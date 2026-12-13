@@ -1,7 +1,8 @@
-import {halfSizes,stageDefaults} from './stage.js?v=b65e7449e4cb';
-import {earcut} from './geo.js?v=b65e7449e4cb'
-import {sunlight,inside} from './mapdata.js?v=b65e7449e4cb'
-import {rng,clamp,generate} from './world.js?v=b65e7449e4cb'
+import {actors} from './actors.js?v=6130880ab04a';
+import {halfSizes,stageDefaults} from './stage.js?v=6130880ab04a';
+import {earcut} from './geo.js?v=6130880ab04a'
+import {sunlight,inside} from './mapdata.js?v=6130880ab04a'
+import {rng,clamp,generate} from './world.js?v=6130880ab04a'
 export const places=new Map();
 export const attach=(key,data)=>{places.set(key,data);return data};
 const {hypot,max,min,sin,cos,abs,atan2,PI,floor}=Math;
@@ -190,11 +191,34 @@ export function buildCity(s){
      box(A,(x1+x2)/2,(h+base)/2,(z1+z2)/2,1,(x2-x1)*.44,(h-base)/2,(z2-z1)*.44,0,k,theme,region);continue
    }
    triangles(A,p,h,2,k);
-   if(h>12&&d<100&&inside(X,Z,p))box(A,X,h+.77,Z,7,1.6,.77,1.35,0,k);
+   if(h>12&&d<140&&inside(X,Z,p)){
+     const size=1.15+1.1*k;
+     box(A,X,h+.72,Z,7,size,.72,size*.82,0,k);
+     box(A,X,h+1.52,Z,7,size+.12,.081,size*.82+.12,0,k);
+     if(k>.67){
+       box(A,X,h+3.48,Z,7,.05,2.1,.05,0,k);
+       box(A,X,h+5.61,Z,8,.072,.093,.072,0,.84)
+     }
+   }
    for(let j=0;j<p.length;j+=2){
      const b=(j+2)%p.length,x=p[j],z=p[j+1],dx=p[b]-x,dz=p[b+1]-z,l=hypot(dx,dz);if(l<.2)continue;
      const a=atan2(-dz,dx),mx=x+dx*.5,mz=z+dz*.5;
      box(A,mx,(h+base)/2,mz,1,l*.5+.035,(h-base)/2,.105,a,k,theme,s.key==='paris'&&d<31?4:region);
+     if(d<94&&l>3&&h>5&&A.length<28000){
+       // Projecting lintels, roof caps and a storefront canopy.
+       box(A,mx,h-.13,mz,7,l*.5+.059,.134,.274,a,k);
+       if(base<1&&h>6){
+         box(A,mx,3.587,mz,7,l*.5+.034,.096,.286,a,k);
+         if(l>5&&k<.65){
+           box(A,mx,3.39,mz,7,l*.5,.093,.72,a,k);
+           if(k<.33)box(A,mx,3.25,mz,13,l*.5,.019,.697,a,k,2)
+         }
+         if(d<60)for(let i=0;i<Math.min(9,Math.ceil(l/5));i++){
+           const u=i/Math.ceil(l/5);
+           box(A,x+u*dx,1.75,z+u*dz,7,.115,1.75,.199,a,k)
+         }
+       }
+     }
      if(d<103&&l>3&&h>4&&random()<s.signs*(region===3?.88:region===2?.18:.53)){
        const ht=min(h-.5,r(4.6,region===1?13:8)),w=min(l*.35,r(.7,2.1)),u=r(-.27,.27);
        const label=floor(region===3&&random()<.68?r(0,8):r(8,24));
@@ -215,40 +239,10 @@ export function buildCity(s){
  }
  return {key:s.key,region,static:tree(A.slice(0,30000),0,true),routes,crosses}
 }
-export function moving(s,city,live=false){
- const A=[],r=rng(s.seed+775),time=s.time;
- for(const [i,o] of s.objects.entries())box(A,o.x,o.y,o.z,o.form?19:18,...halfSizes(o),o.angle,i);
- function walker(x,z,a,k,speed){
-   let h=.88+.20*k,sway=speed?sin(time*speed*5.5+k*71):.14,bob=abs(sway)*.047,dx=sin(a),dz=cos(a);
-   function part(u,y,v,w,b,l,c,t=14){
-     box(A,x+u*dz+v*dx,(y+bob)*h,z-u*dx+v*dz,t,w*h,b*h,l*h,a,k,c,0,dx*speed,dz*speed)
-   }
-   part(0,1.095,0,.218,.404,.146,1);part(0,.859,0,.193,.168,.162,1);part(0,1.428,0,.091,.089,.087,2);part(0,1.602,0,.123,.163,.132,2);part(0,1.681,-.024,.133,.097,.145,3);if(k>.76)part(0,1.59,-.091,.133,.17,.089,3);
-   if(hypot(x,z)<38)part(0,1.113,-.16,.168,.28,.101,0);
-   for(let j of [-1,1]){
-     part(j*.093,.58,j*sway*.106,.086,.28,.095,0);part(j*.096,.261,j*sway*.177,.073,.233,.073,0);
-     if(hypot(x,z)<42){part(j*.11,.061,.063+j*sway*.214,.092,.059,.155,3);part(j*.208,1.178,-j*sway*.095,.073,.237,.081,1);part(j*.233,.931,-j*sway*.18,.066,.193,.071,1);part(j*.231,.736,-j*sway*.22,.05,.068,.054,2)}
-   }
-   if(k<s.rain*.67){part(0,1.978,0,.652,.133,.652,1,15);part(0,2.103,0,.028,.046,.028,3,7);part(.17,1.55,.113,.016,.39,.016,0,7)}
- }
- function car(x,z,a,k,speed){
-   let dx=sin(a),dz=cos(a);
-   function part(u,y,v,w,b,l,c,t=10){
-     box(A,x+u*dz+v*dx,y,z-u*dx+v*dz,t,w,b,l,a,k,c,k<.21?1:0,dx*speed,dz*speed)
-   }
-   part(0,.539,0,.886,.255,2,0);part(0,.812,-.095,.862,.102,1.845,0);
-   part(0,1.133,-.178,.817,.249,1.346,0,11);part(0,1.394,-.215,.706,.035,.943,0);
-   for(let j of [-1,1]){
-     part(0,.411,j*2.015,.849,.054,.032,1,7);part(0,.641,j*2.019,.387,.088,.024,1,7);
-     part(0,.54,j*2.05,.207,.058,.014,2,17);part(j*.935,.995,.761,.098,.057,.095,0);
-     part(j*.813,1.128,-.223,.024,.23,.043,0,7)
-   }
-   if(k<.21)part(0,1.494,-.17,.257,.083,.144,2,13);
-   for(let m of [-1,1]){
-     part(m*.618,.687,2.001,.222,.073,.03,0,13);part(m*.638,.706,-2.014,.204,.085,.03,1,13);
-     if(hypot(x,z)<55)for(let d of [-1,1]){part(m*.831,.32,d*1.256,.134,.31,.32,0,12);part(m*.959,.32,d*1.256,.025,.177,.177,1,12)}
-   }
- }
+export function moving(s,city,live=false,side=1440){
+ const r=rng(s.seed+775),time=s.time;
+ const {item,walker,car,build}=actors(s,side,live);
+ for(const [i,o] of s.objects.entries())item(o,i,halfSizes(o));
  for(let {x,z,a,w} of city.crosses)for(let i=0;i<Math.round(s.people*12);i++){
     const phase=time%28,j=(i%2===0?1:-1)*(floor(time/28)%2?-1:1),k=r();
     const lane=(i>>1)%3,b=j*(.37+.66*lane+.11*(r()-.5)),delay=1.25*floor(i/6)+.7*r();
@@ -257,7 +251,7 @@ export function moving(s,city,live=false){
  }
  let count=0;
  for(let path of city.routes){
-   if(A.length>4100||count++>58)break;
+   if(count++>58)break;
    const {w,d,one}=path;
    for(let m of [-1,1]){
      let density=path.best>40?.36:1;
@@ -265,7 +259,7 @@ export function moving(s,city,live=false){
      for(let i=0;i<n;i++){
        let k=r(),v=1.01+.48*r(),dd=((i+r()*.74)/n+v*time/d)%1;
        let [x,z,a]=sample(path,m>0?dd*d:d-dd*d,(w*.56+.74+1.6*r())*m);
-       if(hypot(x,z)<87)walker(x,z,a+(m>0?0:PI),k,v)
+       walker(x,z,a+(m>0?0:PI),k,v)
      }
      if(one&&m<0)continue;
      n=min(12,Math.round(s.traffic*d/19*density));let v=4.7+r()*5.7,offset=r();
@@ -283,12 +277,12 @@ export function moving(s,city,live=false){
          if(m<0)at=d-at;
        }
        let [x,z,a]=sample(path,at,(one?0:w*.25)*m*(city.region===3?-1:1));
-       if(hypot(x,z)>132||hypot(x-s.target[0],z-s.target[2])<2.6&&s.target[1]<2)continue;
+       if(hypot(x-s.target[0],z-s.target[2])<2.6&&s.target[1]<2)continue;
        car(x,z,a+(m>0?0:PI),k,vel)
      }
    }
  }
- return tree(A.slice(0,5600),s.shutter,false,live?(city.tracking??={}):null)
+ return build()
 }
 
 // Append a compact traversal for the camera. Leaves keep absolute offsets into
@@ -296,7 +290,7 @@ export function moving(s,city,live=false){
 // For an ideal lens the lateral ray spread at depth z is bounded above by
 // irisRadius + z * (sensorSlope + irisRadius / focus). Use full sensor extents
 // to cover every crop, landscape or portrait, and all possible pixel jitter.
-export function cameraTree(source,s,format){
+export function cameraTree(source,s,format,walking=false){
  if(!source[0])return source;
  const [x,y,z]=s.target,c=cos(s.yaw),b=sin(s.yaw),t=sin(s.pitch),a=cos(s.pitch);
  const r=s.lens*.0005/s.stop,f=[b*a,-t,c*a],planes=[f];
@@ -305,9 +299,21 @@ export function cameraTree(source,s,format){
  }
  // Arbitrary curved optics may project outside a rectilinear frustum.
  if(s.optic)planes.length=0;
+ // Keep a conservative camera cone for several metres of travel and turns.
+ // If the camera rotates by theta, each unit plane normal moves by at most
+ // theta. Bound the resulting change in support by theta * farthest corner.
+ const norms=planes.map(v=>hypot(...v));
  function visible(j){
-   for(const [dx,dy,dz] of planes){
-     if(dx*(source[j+(dx>0?4:0)]-x)+dy*(source[j+(dy>0?5:1)]-y)+dz*(source[j+(dz>0?6:2)]-z)<-r-.002)return false
+   let extra=0;
+   if(walking){
+     const ax=max(abs(source[j]-x),abs(source[j+4]-x));
+     const ay=max(abs(source[j+1]-y),abs(source[j+5]-y));
+     const az=max(abs(source[j+2]-z),abs(source[j+6]-z));
+     extra=4+.15*Math.sqrt(ax*ax+ay*ay+az*az)
+   }
+   for(let i=0;i<planes.length;i++){
+     const [dx,dy,dz]=planes[i];
+     if(dx*(source[j+(dx>0?4:0)]-x)+dy*(source[j+(dy>0?5:1)]-y)+dz*(source[j+(dz>0?6:2)]-z)<-r-.002-extra*norms[i])return false
    }
    return true
  }

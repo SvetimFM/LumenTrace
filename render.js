@@ -1,4 +1,4 @@
-import {clamp,C,TAU,corners,polar,dist,dir} from './engine.js?v=b65e7449e4cb';
+import {clamp,C,TAU,corners,polar,dist,dir} from './engine.js?v=6130880ab04a';
 const $=s=>document.getElementById(s);
 const sheet=()=>document.createElement('canvas');
 const atlas=$('atlas'), trails=$('trails'), ink=$('ink'), lines=sheet(),glow=sheet();

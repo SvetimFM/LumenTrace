@@ -1,7 +1,7 @@
-import {points} from './sampling.js?v=b65e7449e4cb';
-import {exposure} from './world.js?v=b65e7449e4cb';
+import {points} from './sampling.js?v=6130880ab04a';
+import {exposure} from './world.js?v=6130880ab04a';
 async function shader(file){
-  const r=await fetch('./'+file+'.wgsl?v=b65e7449e4cb');
+  const r=await fetch('./'+file+'.wgsl?v=6130880ab04a');
   if(!r.ok)throw Error('Shader missing');
   return r.text()
 }
@@ -40,7 +40,38 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
    Math.max(2097152,Math.ceil(1.12*Math.max(innerWidth*innerHeight,screen.width*screen.height)*devicePixelRatio**2)));
  const boxes=[1440012*4,179204*4,1280*4,capacity*16,98304].map(buffer);
  const present=bind(display,[boxes[3],boxes[2]]);
- const streets=()=>city??=pipeline('viewfinder').then(pipe=>[pipe,bind(pipe,boxes)]);
+ let guide;
+ const streets=()=>city??=pipeline('viewfinder').then(pipe=>{
+   guide=buffer(capacity*8);
+   return [pipe,bind(pipe,[...boxes,guide])]
+ });
+ // History stays in GPU memory at the physical output size. A change of
+ // tracing scale does not reallocate it, discard it or resize the canvas.
+ let filters,frames=[],index=0;
+ const historyFormats=['rgba16float','rg16float'];
+ async function renderPipeline(file,formats){
+   const module=d.createShaderModule({code:await shader(file)});
+   return d.createRenderPipelineAsync({layout:'auto',vertex:{module,entryPoint:'vertex'},
+     fragment:{module,entryPoint:'fragment',targets:formats.map(format=>({format}))}})
+ }
+ function group(pipe,resources){
+   return d.createBindGroup({layout:pipe.getBindGroupLayout(0),entries:resources.map((resource,binding)=>({binding,resource}))})
+ }
+ const attachment=view=>({view,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,0]});
+ function draw(cmd,pipe,group,colorAttachments){
+   const pass=cmd.beginRenderPass({colorAttachments});
+   pass.setPipeline(pipe);pass.setBindGroup(0,group);pass.draw(3);pass.end()
+ }
+ function targets(w,h,[resolve,motion]){
+   if(frames[0]?.w===w&&frames[0].h===h)return;
+   for(const f of frames)for(const t of f.tex)t.destroy();
+   frames=[0,1].map(()=>{
+     const tex=historyFormats.map(format=>d.createTexture({size:[w,h],format,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING}));
+     const views=tex.map(t=>t.createView());
+     return {w,h,tex,views,outputs:views.map(attachment),show:group(motion,[{buffer:boxes[2]},...views])}
+   });
+   for(const [i,f] of frames.entries())f.resolve=group(resolve,[{buffer:boxes[2]},{buffer:boxes[3]},{buffer:guide},...frames[1-i].views])
+ }
  // Reuse the large immutable panorama and wave buffers while the lens or
  // camera moves. Only the object planes and caustic map can change per pose.
  let tableKey,studioPreview;
@@ -99,14 +130,33 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
      return rgb
    }finally{read.unmap()}
  }
- async function live(world,moving,params,w,h,scene,first=-1,last=false,tables=null){
+ let previousFrame;
+ async function live(world,moving,params,w,h,scene,first=-1,last=false,tables=null,completed=null){
    if(world)upload(world,moving);
-   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+   const temporal=params[1033]===1&&first<0&&params[1]===6;
+   const ow=temporal?params[1036]:w,oh=temporal?params[1037]:h;
+   if(canvas.width!==ow||canvas.height!==oh){canvas.width=ow;canvas.height=oh}
+   if(temporal)filters??=Promise.all([renderPipeline('resolve',historyFormats),renderPipeline('motion',[format])]);
    params.set([w,h,0,h,Math.max(0,first),1,+(first<0),2**exposure(scene),(scene.wb-5400)/3400,scene.film,+(scene.sensor===5),+(Math.max(w,h)>=800)],1020);
    const [pipe,g]=tables?await optical(tables):params[1]>=7?await study(world):await streets();
+   const fx=temporal?await filters:null;
+   if(temporal)targets(ow,oh,fx);
    const cmd=dispatch(pipe,g,w,h,params);
-   const pass=cmd.beginRenderPass({colorAttachments:[{view:ctx.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store',clearValue:[0,0,0,1]}]});
-   pass.setPipeline(display);pass.setBindGroup(0,present);pass.draw(3);pass.end();
+   const screen=[attachment(ctx.getCurrentTexture().createView())];
+   if(temporal){
+     const f=frames[index^=1];
+     draw(cmd,fx[0],f.resolve,f.outputs);
+     draw(cmd,fx[1],f.show,screen)
+   }else draw(cmd,display,present,screen);
+   if(completed){
+     // One pending fence plus the just-submitted frame. The next RAF can
+     // prepare geometry without blocking on a round trip to the GPU process.
+     const prior=previousFrame;
+     Q.submit([cmd.finish()]);
+     previousFrame=Q.onSubmittedWorkDone().then(()=>{check();completed()}).catch(e=>fail(e.message));
+     if(prior)await prior;
+     return
+   }
    const read=last?staging(w*h*16):null;
    try{return await submit(cmd,read,w*h)}finally{read?.destroy()}
  }

@@ -76,7 +76,7 @@ fn camera(coord:vec2u,i:u32,size:vec2f)->Ray{
  let p=rgb(30u)-u[29]*f;let seed=coord.x+coord.y*u32(size.x)+u32(u[0]);
  state=hash32(seed*1619u+i*3266489917u)|1u;
  let j=1200u+(i%16u)*5u;
- let jitter=select(vec2f(shifted(j,seed),shifted(j+1u,seed+757u)),vec2f(.5),quick);
+ let jitter=select(vec2f(shifted(j,seed),shifted(j+1u,seed+757u)),vec2f(.5)+vec2f(u[1034],u[1035])*u[1033],quick);
  let xy=(vec2f(coord)+jitter-.5*size)*vec2f(1,-1)/max(max(size.x,size.y)/u[45],min(size.x,size.y)/u[46]);
  shutterPhase=select(shifted(j+4u,seed+45238u),0.,quick);
  tm=u[38]+select((shifted(j+4u,seed+45238u)-.5)*u[36],0.,quick);
@@ -88,12 +88,13 @@ fn camera(coord:vec2u,i:u32,size:vec2f)->Ray{
  let shift=radius*(cos(theta)*r+sin(theta)*up);
  return Ray(p+shift,normalize(chief*u[35]-shift),1.);
 }
+var<private> filmIndex:u32;
 @compute @workgroup_size(8,8)
 fn main(@builtin(global_invocation_id) id:vec3u){
  let size=vec2f(u[1020],u[1021]);
  if(id.x>=u32(size.x)||id.y>=u32(u[1023])){return;}
  let xy=id.xy+vec2u(0,u32(u[1022]));
- let j=id.y*u32(size.x)+id.x;
+ let j=id.y*u32(size.x)+id.x;filmIndex=j;
  let first=u32(u[1024]);let n=u32(u[1025]);
  quick=u[1026]>.5;
  sun=vec3f(sin(u[3])*cos(u[4]),sin(u[4]),cos(u[3])*cos(u[4]));

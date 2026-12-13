@@ -1,6 +1,6 @@
-import {buildDrape} from './drape.js?v=b65e7449e4cb';
-import {formats,pack,develop,halation} from './world.js?v=b65e7449e4cb';
-import {moving,cameraTree} from './streets.js?v=b65e7449e4cb';
+import {buildDrape} from './drape.js?v=6130880ab04a';
+import {formats,pack,develop,halation} from './world.js?v=6130880ab04a';
+import {moving,cameraTree} from './streets.js?v=6130880ab04a';
 
 export const dimensions=(ar,side)=>[Math.max(1,Math.round(ar>1?side:side*ar)),Math.max(1,Math.round(ar>1?side/ar:side))];
 export function resolution(room,spec){
@@ -49,9 +49,9 @@ function cpu(room,params,geo,dynamic){
 }
 export async function capture(room,choice,signal,report,benchmark=false){
  const s=room.scene,fullMesh=s.type===10?buildDrape(s):null;
- const params=pack(s),dynamic=s.type===6?moving(s,room.city):fullMesh?.dynamic||room.dynamic;
- params[1032]=choice.bounces??10;
  const spec=resolution(room,choice);
+ const params=pack(s),dynamic=s.type===6?moving(s,room.city,false,Math.max(spec.side,room.displaySide||1440)):fullMesh?.dynamic||room.dynamic;
+ params[1032]=choice.bounces??10;
  // A measured result is only valid for the tested frame, transport limit and device.
  const key=s.type===6?JSON.stringify([s,room.aspect,spec.device?.label,params[1032]]):null;
  const useFull=!benchmark&&key&&room.treeChoice?.key===key&&room.treeChoice.full;

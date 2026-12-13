@@ -1,6 +1,6 @@
 // City editing is expressed in world metres. Camera motion leaves props in place.
-import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=b65e7449e4cb';
-import {sunlight} from './mapdata.js?v=b65e7449e4cb';
+import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=6130880ab04a';
+import {sunlight} from './mapdata.js?v=6130880ab04a';
 const {cos,sin,tan,atan2,hypot,PI}=Math,rad=PI/180;
 export const instants=['Clock','Sunrise','Noon','Golden hour','Blue hour','Night','Manual'];
 export const finishes=['Light','Chrome','Crystal','Gold','Amber','Lagoon','Porcelain','Obsidian'];
