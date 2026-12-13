@@ -1,6 +1,6 @@
 // Nocturne's gesture mapping, photographic fabric and plucked-string instrument.
-import {cloth,STRIDE,COLS,ROWS,HZ,COUNT} from './drape.js';
-import {filmScale,clamp} from './world.js';
+import {cloth,STRIDE,COLS,ROWS,HZ,COUNT} from './drape.js?v=b65e7449e4cb';
+import {filmScale,clamp} from './world.js?v=b65e7449e4cb';
 const {sin,cos,abs,round,min,max,hypot}=Math;
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 

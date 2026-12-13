@@ -1,43 +1,92 @@
-import {pack,develop,engine,formats} from './world.js';
-import {buildCity,moving,cameraTree} from './streets.js';
-import {loadPortrait,buildSubject} from './subjects.js';
-import {geometryKey} from './stage.js';
-import {motionDisplay} from './weave.js';
-import {gpuPreview} from './gpu.js';
+import {pack,develop,engine,formats} from './world.js?v=b65e7449e4cb';
+import {buildCity,moving,cameraTree} from './streets.js?v=b65e7449e4cb';
+import {loadPortrait,buildSubject} from './subjects.js?v=b65e7449e4cb';
+import {geometryKey} from './stage.js?v=b65e7449e4cb';
+import {motionDisplay} from './weave.js?v=b65e7449e4cb';
+import {gpuPreview} from './gpu.js?v=b65e7449e4cb';
+// Round both axes the same way as dispatch, including for portrait screens.
+export function nativeSide(w,h,dpr=1,capacity=3840*2160){
+  const ar=Math.max(w/h,h/w);
+  let n=Math.max(1,Math.min(3840,Math.round(Math.max(w,h)*dpr),Math.floor(Math.sqrt(capacity*ar))+1));
+  while(n*Math.max(1,Math.round(n/ar))>capacity&&n>1)n--;
+  return n
+}
 export class Darkroom{
   constructor(canvas,feedback){
     this.canvas=canvas;this.ctx=canvas.getContext('2d',{alpha:false});
     this.feedback=feedback;this.rev=0;this.id=0;this.pendingPick=0;this.team=[];this.tasks=[];
     this.output=null;this.busy=false;this.pending=false;this.frame=null;
   }
-  async init(){
-    let [texture,wasm,atlas]=await Promise.all([loadPortrait().catch(()=>null),fetch('./lens.wasm').then(r=>r.arrayBuffer()).then(v=>WebAssembly.compile(v)),fetch('./type.bin').then(r=>r.arrayBuffer()).then(x=>new Uint8Array(x))]);
+  renderer(s=this.scene){
+    if(this.backend==='cpu')return null;
+    const usable=g=>g&&!g.lost&&!g.failed?.has(s?.type);
+    const gpu=usable(this.gpu)?this.gpu:null;
+    const gl=s?.type===6&&usable(this.cityGL)?this.cityGL:null;
+    return this.backend==='gl'&&s?.type===6?gl:gpu||gl
+  }
+  resolved(label,w,h){
+    const key=label+' · '+w+'×'+h;
+    if(key!==this.frame){this.frame=key;this.feedback('device')}
+  }
+  async portrait(){
+    if(this.hasPortrait)return true;
+    this.loadingPortrait??=loadPortrait().catch(()=>null);
+    this.portraitMap=await this.loadingPortrait;this.loadingPortrait=null;
+    return this.hasPortrait=!!this.portraitMap
+  }
+  async init(head=false){
+    const [wasm,atlas]=await Promise.all([
+      fetch('./lens.wasm?v=b65e7449e4cb').then(r=>r.arrayBuffer()).then(v=>WebAssembly.compile(v)),
+      fetch('./type.bin?v=b65e7449e4cb').then(r=>r.arrayBuffer()).then(x=>new Uint8Array(x)),
+      head?this.portrait():null
+    ]);
     this.live=document.getElementById('liveGPU');
     this.motion=document.getElementById('motionGL');
-    this.hasPortrait=!!texture;
+    this.glCanvas=document.getElementById('streetGL');
+    this.camera=engine(wasm);
+    this.ensureCityGPU=async()=>{
+      if(this.glTried||this.glProbing||this.backend==='cpu'||this.exporting)return;
+      this.glTried=true;this.glProbing=true;this.glReason='';this.feedback('device');
+      try{
+        const {cityGPU}=await import('./city-gl.js?v=b65e7449e4cb');
+        const gl=await cityGPU(this.glCanvas,atlas,why=>{
+          if(this.cityGL!==gl)return;
+          this.glReason=why;this.feedback('device');
+          if(this.scene?.type===6&&!this.exporting)this.update(this.scene,this.quick)
+        });
+        this.cityGL=gl;this.photoFailed=false;this.gpuSpeed=null;
+      }catch(error){this.cityGL=null;this.glReason=String(error.message).slice(0,160)}
+      finally{
+        this.glProbing=false;this.feedback('device');
+        if(this.cityGL&&this.scene?.type===6&&this.renderer()===this.cityGL&&!this.exporting)this.update(this.scene,this.quick)
+      }
+    };
     this.connectGPU=async()=>{
       if(this.probing||this.exporting)return;
       this.probing=true;this.reason='';this.feedback('device');
       try{
-        const g=await gpuPreview(atlas,this.live,texture,why=>{
+        const g=await gpuPreview(atlas,this.live,null,why=>{
           if(this.gpu!==g)return;
           this.reason=why;this.feedback('device');
           if(this.scene&&!this.exporting)this.update(this.scene,this.quick)
         });
-        this.gpu=g;this.camera=engine(wasm);this.photoFailed=false;this.slowGpu=false;
+        this.gpu=g;this.photoFailed=false;
         this.optKey=null;this.gpuSpeed=null;
         // A late adapter must also accelerate the composition already on screen.
         if(this.scene&&this.backend!=='cpu'&&!this.exporting)this.update(this.scene,this.quick)
       }catch(error){this.gpu=null;this.reason=error.message}
-      finally{this.probing=false;this.feedback('device')}
+      finally{
+        this.probing=false;this.feedback('device');
+        if(this.scene?.type===6&&(!this.gpu||this.backend==='gl'))this.ensureCityGPU()
+      }
     };
     this.connectGPU();
     let count=Math.min(6,Math.max(2,(navigator.hardwareConcurrency||5)-1));
     for(let i=0;i<count;i++){
-      let w=new Worker('./trace-worker.js',{type:'module'});
+      let w=new Worker('./trace-worker.js?v=b65e7449e4cb',{type:'module'});
       w.onmessage=({data})=>this.complete(w,data);
       w.onerror=()=>{if(w.request){w.request.reject(Error('Worker stopped'));w.request=null}else this.feedback('error')};
-      w.postMessage({module:wasm,atlas,texture});this.team.push(w)
+      w.postMessage({module:wasm,atlas});this.team.push(w)
     }
   }
   pick(x,y){
@@ -50,14 +99,15 @@ export class Darkroom{
     })
   }
   motionPreview(scene){
-    if(this.motionFailed||this.exporting||this.backend==='cpu'||scene.optic||this.gpu&&!this.gpu.lost&&!this.slowGpu)return false;
+    if(this.motionFailed||this.exporting||this.backend==='cpu'||scene.optic||this.renderer(scene)?.canPresent)return false;
     if(!(this.canvas.clientWidth>1&&this.canvas.clientHeight>1))return false;
     try{
       this.display??=motionDisplay(this.motion);
       if(!this.display){this.motionFailed=true;return false}
       this.motion.hidden=false;
-      const h=this.display(scene,this.target);
-      this.live.hidden=true;
+      const h=this.display(scene,this.target,this.detail,nativeSide(this.canvas.clientWidth,this.canvas.clientHeight,devicePixelRatio||1));
+      this.live.hidden=this.glCanvas.hidden=true;
+      this.resolved('WebGL 2',this.motion.width,this.motion.height);
       this.id++;this.tasks.length=0;this.pendingFrame=null;this.next=null;
       this.scene=scene;this.aspect=this.canvas.clientWidth/this.canvas.clientHeight;this.busy=false;this.quick=true;
       this.fps(h);this.feedback('present');return true
@@ -68,10 +118,13 @@ export class Darkroom{
   }
   update(scene,quick=false,post=false){
     if(this.exporting)return;
+    const changed=this.scene?.type!==scene.type;
     this.scene=scene;
+    if(changed){this.speed=this.gpuSpeed=null;this.photoFailed=false;this.frame=null;this.feedback('device')}
+    if(scene.type===6&&!this.probing&&!this.renderer()?.canPresent)this.ensureCityGPU();
     if(quick&&scene.type===10&&this.motionPreview(scene))return;
     this.motion.hidden=true;
-    if(!this.live.hidden)post=false;
+    if(!this.live.hidden||!this.glCanvas.hidden||this.renderer()?.canPresent)post=false;
     if(post&&this.output){this.draw(this.output);return}
     if(scene.type===6){
        let key=[scene.key,scene.signs,scene.seed].join('|');
@@ -80,7 +133,9 @@ export class Darkroom{
        let rev=[key,geometryKey(scene),scene.people,scene.traffic,scene.shutter,quick?Math.floor(scene.time*24):scene.time,quick,scene.rain,...scene.target.map(v=>quick?Math.round(v):v)].join('/');
        if(rev!==this.actorsKey){this.actorsKey=rev;this.dynamic=moving(scene,this.city,quick)}
     }else if(scene.type>=7){
-       const g=buildSubject(scene,quick);this.geometry=g.static;this.dynamic=g.dynamic;this.actorsKey=null
+       const g=buildSubject(scene,quick);
+       if(scene.type===8)g.static.art=this.portraitMap;
+       this.geometry=g.static;this.dynamic=g.dynamic;this.actorsKey=null
     }else{this.geometry=null;this.dynamic=null;this.actorsKey=null}
     this.rev++;this.packed=pack(scene);this.packed[1032]=Math.min(10,this.bounces??10);
     this.next={scene,quick};if(!quick||!this.quick)this.feedback(quick?'move':'preview');
@@ -93,9 +148,10 @@ export class Darkroom{
     // Leave the queue idle until a drawable viewport returns.
     if(!(W>1&&H>1)){this.busy=false;this.next={quick};return}
     this.aspect=ar;
-    let side=Math.min(Math.max(W,H)*Math.min(devicePixelRatio||1,1.6),1500);
-    this.full=Math.max(910,Math.round(side));
-    this.quick=quick;this.displaySide=this.full;
+    this.device=this.renderer();
+    this.displaySide=nativeSide(W,H,devicePixelRatio||1,this.device?.capacity);
+    this.full=Math.min(1500,Math.max(910,this.displaySide));
+    this.quick=quick;
     this.passGeo=this.geometry;this.passDyn=this.dynamic;
     if(this.scene.type===6&&this.geometry){
       const s=this.scene;
@@ -110,24 +166,35 @@ export class Darkroom{
         this.passGeo=this.near
       }
     }
-    if(!this.geometry&&this.gpu?.canPresent&&!this.gpu.lost&&!this.slowGpu&&this.backend!=='cpu'){
-      return this.accelerated(quick?this.gpuSpeed||616:Math.max(810,this.gpuSpeed||0))
+    const native=this.detail==='native',fast=this.detail==='fast',side=this.displaySide;
+    if(this.device?.canPresent){
+      this.full=side;
+      this.floor=native?side:Math.min(side,fast?480:Math.max(1440,Math.ceil(.7*side)));
+      const speed=Math.max(this.floor,Math.min(side,this.gpuSpeed||(fast?1024:side)));
+      return this.accelerated(quick?speed:side)
     }
+    if(this.scene.type===6){
+      this.full=native?side:Math.min(side,fast?1280:1920);
+      this.floor=Math.min(this.full,native?side:fast?320:640);
+      const live=Math.max(this.floor,Math.min(this.full,this.speed||(fast?480:848)));
+      return this.start(quick?live:Math.min(this.full,720),0,0)
+    }
+    this.floor=224;
+    if(native)this.full=side;
     if(this.geometry){
-      this.full=Math.min(this.full,Math.max(850,Math.round(1050*Math.sqrt(Math.max(ar,1/ar)/1.64))));
-      if(this.gpu?.canPresent&&!this.gpu.lost&&!this.slowGpu&&this.backend!=="cpu")return this.accelerated(quick?this.gpuSpeed||660:Math.max(900,this.gpuSpeed||0));
-      if(this.scene.type===7)this.full=Math.min(this.full,760);
+      if(!native)this.full=Math.min(this.full,Math.max(850,Math.round(1050*Math.sqrt(Math.max(ar,1/ar)/1.64))));
+      if(!native&&this.scene.type===7)this.full=Math.min(this.full,760);
       if(this.scene.type===10){
-        this.full=Math.min(this.full,this.scene.echo===2?792:1024);
+        if(!native)this.full=Math.min(this.full,this.scene.echo===2?792:1024);
         if(!quick&&(this.scene.echo||this.scene.shutter>.05))return this.start(410,0,1)
       }
-      this.start(quick?this.speed||268:470,0,0)
-    }else this.start(quick?326:546,0,0)
+      this.start(quick?native?side:this.speed||340:470,0,0)
+    }else this.start(quick?native?side:426:546,0,0)
   }
   syncWorld(w,geometry,dynamic){
     if(!geometry)return;
     if(w.art!==geometry.art){w.art=geometry.art;w.postMessage({art:w.art||null})}
-    if(geometry!==w.static){w.postMessage({blocks:geometry});w.static=geometry}
+    if(geometry!==w.static){w.postMessage({blocks:geometry.subarray()});w.static=geometry}
     if(dynamic!==w.dynamic){w.postMessage({actors:dynamic});w.dynamic=dynamic}
   }
   fps(height){
@@ -143,52 +210,53 @@ export class Darkroom{
     const ratio=Math.sqrt((820/this.target)/Math.max(1,ms));
     const step=gpu?32:16;
     const next=step*Math.round(size*(Math.abs(ratio-1)<.10?1:Math.max(.78,Math.min(1.12,ratio)))/step);
-    if(gpu)this.gpuSpeed=Math.min(1536,Math.max(320,next));
-    else this.speed=Math.min(672,Math.max(224,next))
+    if(this.detail==='native')return;
+    if(gpu)this.gpuSpeed=Math.min(this.displaySide,Math.max(this.floor,next));
+    else this.speed=Math.min(this.scene.type===6?this.full:780,Math.max(this.floor,next))
   }
   async accelerated(size){
     this.busy=true;const id=++this.id;this.tasks.length=0;
-    const ar=this.aspect;
+    const ar=this.aspect,device=this.device,sceneType=this.scene.type;
     const dimensions=side=>[Math.max(1,Math.round(ar>1?side:side*ar)),Math.max(1,Math.round(ar>1?side/ar:side))];
     try{
       const start=performance.now();
       let params=this.packed,tables=null;
       if(!this.passGeo){
         this.camera.set(params);tables=this.camera.prepare(true);params=tables.params;
-        if(quick){params[10]=0;params[1032]=Math.min(4,params[1032])}
+        if(this.quick){params[10]=0;params[1032]=Math.min(4,params[1032])}
       }else if(this.scene.optic){
         const key=JSON.stringify(this.scene.profile||null)+'/'+this.scene.optic+' '+this.scene.focus+' '+this.scene.stop;
         if(key!==this.optKey){this.camera.set(params);this.optics=this.camera.prepare().params.subarray(560,1016);this.optKey=key}
         params.set(this.optics,560)
       }
       const [w,h]=dimensions(size);
-      await this.gpu.live(this.passGeo,this.passDyn,params,w,h,this.scene,-1,false,tables);
+      await device.live(this.passGeo,this.passDyn,params,w,h,this.scene,-1,false,tables);
       if(this.id!==id)return;
       const dt=performance.now()-start;
-      if(this.quick){
-        // Compilation may dominate the first frame. Never disable a GPU from one cold start.
-        this.stalls=dt>850?(this.stalls||0)+1:0;
-        if(this.stalls>=3&&this.backend==='auto'){this.reason='Repeated slow frames. GPU still enabled for photos.';this.slowGpu=true;this.feedback('device')}
-      }
       if(this.quick){this.adjust(size,dt,true);this.fps(h)}
-      this.live.hidden=false;this.feedback('present');
+      this.live.hidden=device!==this.gpu;this.glCanvas.hidden=device!==this.cityGL;
+      this.resolved(device.label,w,h);this.feedback('present');
       if(this.next)return this.begin();
       if(this.quick){this.busy=false;return}
-      const side=Math.min(this.displaySide,Math.max(960,Math.round((this.gpuSpeed||960)*1.7)));
-      const [width,height]=dimensions(side),n=16;
+      const [width,height]=dimensions(this.displaySide),n=this.still||(this.scene.preset==='after-rain'?48:16);
       for(let i=0;i<n;i++){
-        const sum=await this.gpu.live(this.passGeo,this.passDyn,params,width,height,this.scene,i,i+1===n,tables);
+        const sum=await device.live(this.passGeo,this.passDyn,params,width,height,this.scene,i,!!this.metering&&i+1===n,tables);
         if(this.id!==id)return;
         if(this.next)return this.begin();
+        if(!i||(i+1)%4===0)this.feedback('render',i+1,n);
         if(sum){
           this.output={w:width,h:height,n,rev:this.rev,quality:1,sum,image:new ImageData(width,height)};
-          this.draw(this.output)
+          const f=this.output;develop(f.image.data,f.sum,f.w,f.h,f.n,this.scene,0,f.h,false)
         }
       }
       this.busy=false;this.feedback('ready',n,n)
     }catch(error){
       if(this.id!==id)return;
-      this.reason=String(error.message).slice(0,180);this.slowGpu=true;this.busy=false;this.live.hidden=true;this.feedback('device');
+      const message=String(error.message).slice(0,180);
+      if(device===this.cityGL)this.glReason=message;else this.reason=message;
+      (device.failed??=new Set()).add(sceneType);this.frame=null;
+      this.busy=false;this.live.hidden=this.glCanvas.hidden=true;this.feedback('device');
+      if(this.scene.type===6&&!this.renderer())this.ensureCityGPU();
       if(this.next)this.begin();else this.update(this.scene,this.quick)
     }
   }
@@ -214,7 +282,7 @@ export class Darkroom{
       this.pendingFrame={w,h,n:0,rev:this.rev,quality,sum:new Float32Array(w*h*3),image:new ImageData(w,h)};
     }
     this.passPack=this.packed;this.running=m;
-    const interlace=!quality&&this.quick&&this.geometry&&w>4;
+    const interlace=!quality&&this.quick&&this.geometry&&this.detail==='fast'&&this.scene.type!==6&&w>4;
     if(interlace)m.quality=-1;
     let block=Math.max(5,Math.min(58,Math.ceil(h/(this.team.length*(interlace?2:4)))));
     this.tasks.length=0;this.remaining=0;
@@ -258,12 +326,12 @@ export class Darkroom{
     }
     if(this.next){this.begin();return}
     if(this.passGeo&&this.scene.type===10&&!this.quick&&r.quality>0&&Math.max(r.w,r.h)===410){
-      this.maxSamples=this.scene.echo===2?5:10;
+      this.maxSamples=this.still||(this.scene.echo===2?5:10);
       this.start(this.full,0,1);return
     }
     if(r.quality<=0){
       if(this.quick)return;
-      this.maxSamples=this.geometry?10:this.scene.type===1?24:this.scene.disp>0?9:15;
+      this.maxSamples=this.still||(this.scene.preset==='after-rain'?16:this.geometry?10:this.scene.type===1?24:this.scene.disp>0?9:15);
       this.start(this.full,0,1);return
     }
     this.feedback(f.n>=this.maxSamples?'ready':'render',f.n,this.maxSamples);
@@ -272,6 +340,7 @@ export class Darkroom{
   draw(f){
     if(this.canvas.width!==f.w||this.canvas.height!==f.h){this.canvas.width=f.w;this.canvas.height=f.h}
     develop(f.image.data,f.sum,f.w,f.h,f.n,this.scene,0,f.h,false,this.quick&&!!this.passGeo);
-    this.ctx.putImageData(f.image,0,0);this.live.hidden=true;
+    this.ctx.putImageData(f.image,0,0);this.live.hidden=this.glCanvas.hidden=true;
+    this.resolved('WASM',f.w,f.h);this.feedback('present');
   }
 }

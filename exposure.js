@@ -1,18 +1,19 @@
-import {buildDrape} from './drape.js';
-import {formats,pack,develop,halation} from './world.js';
-import {moving,cameraTree} from './streets.js';
+import {buildDrape} from './drape.js?v=b65e7449e4cb';
+import {formats,pack,develop,halation} from './world.js?v=b65e7449e4cb';
+import {moving,cameraTree} from './streets.js?v=b65e7449e4cb';
 
 export const dimensions=(ar,side)=>[Math.max(1,Math.round(ar>1?side:side*ar)),Math.max(1,Math.round(ar>1?side/ar:side))];
 export function resolution(room,spec){
- const gpu=!!(room.backend!=='cpu'&&!room.photoFailed&&room.gpu&&!room.gpu.lost);
+ const device=room.renderer?room.renderer():room.gpu;
+ const gpu=!!(room.backend!=='cpu'&&!room.photoFailed&&device&&!device.lost);
  const autoN=gpu?32:room.scene?.type>=7?16:room.geometry?room.scene.shutter>.05?8:4:room.scene?.type===1?12:8;
- return {side:spec.side||(gpu?1920:Math.min(1280,room.full||1024)),n:spec.n||autoN,gpu}
+ return {side:spec.side||(gpu?1920:Math.min(1280,room.full||1024)),n:spec.n||autoN,gpu,device:gpu?device:null}
 }
-async function prepareGPU(room,params,geo,dynamic){
+async function prepareGPU(room,params,geo,dynamic,device){
  const w=room.team[0];
  w.rev=++room.rev;
  const {prepared}=await room.request(w,{prepare:true,pack:params,rev:w.rev});
- return room.gpu.photo(prepared,geo,dynamic)
+ return device.photo(prepared,geo,dynamic)
 }
 function cpu(room,params,geo,dynamic){
  const workers=room.team;
@@ -52,7 +53,7 @@ export async function capture(room,choice,signal,report,benchmark=false){
  params[1032]=choice.bounces??10;
  const spec=resolution(room,choice);
  // A measured result is only valid for the tested frame, transport limit and device.
- const key=s.type===6?JSON.stringify([s,room.aspect,spec.gpu,params[1032]]):null;
+ const key=s.type===6?JSON.stringify([s,room.aspect,spec.device?.label,params[1032]]):null;
  const useFull=!benchmark&&key&&room.treeChoice?.key===key&&room.treeChoice.full;
  const geo=s.type===6&&!useFull?cameraTree(room.geometry,s,formats[s.sensor||0]):fullMesh?.static||room.geometry;
  let gpu=spec.gpu,attempt=0;
@@ -64,7 +65,7 @@ export async function capture(room,choice,signal,report,benchmark=false){
     check();let engine;
     const [w,h]=dimensions(ar,benchmark?gpu?640:304:spec.side);
     const n=benchmark?gpu?8:3:spec.n;
-    const total=w*h*n,backend=gpu?'WebGPU':'WASM';
+    const total=w*h*n,backend=gpu?spec.device.label||'WebGPU':'WASM';
     let done=0,start=performance.now(),last=0,baseline=0;
     const send=(status,force=false)=>{
       const t=performance.now();
@@ -75,7 +76,7 @@ export async function capture(room,choice,signal,report,benchmark=false){
       const stride=Math.max(1,Math.floor((gpu?196608:131072)/w)-2);
       // Test on one frozen frame. The baseline uses the complete centre-ordered tree.
       if(benchmark&&s.type===6){
-        const full=gpu?await prepareGPU(room,params,room.geometry,dynamic):cpu(room,params,room.geometry,dynamic);
+        const full=gpu?await prepareGPU(room,params,room.geometry,dynamic,spec.device):cpu(room,params,room.geometry,dynamic);
         try{
           await full.band(w,h,0,Math.min(10,h),1,()=>{},check);
           check();start=performance.now();send('Full tree',true);
@@ -86,7 +87,7 @@ export async function capture(room,choice,signal,report,benchmark=false){
           baseline=(performance.now()-start)/1000;done=0;check()
         }finally{full.dispose()}
       }
-      engine=gpu?await prepareGPU(room,params,geo,dynamic):cpu(room,params,geo,dynamic);
+      engine=gpu?await prepareGPU(room,params,geo,dynamic,spec.device):cpu(room,params,geo,dynamic);
       check();
       if(benchmark)await engine.band(w,h,0,Math.min(10,h),1,()=>{},check);
       start=performance.now();send('Tracing',true);

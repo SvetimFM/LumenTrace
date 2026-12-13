@@ -14,6 +14,7 @@
 <meta property="og:title" content="Glass and water · Ray tracing photography studio · LumenTrace">
 <meta property="og:description" content="Arrange glass prisms and spheres over water. Trace reflection, refraction and dispersion through the lens of a virtual camera.">
 <meta property="og:image" content="https://svetimfm.github.io/LumenTrace/cards/glass.jpg">
+<meta property="og:image:secure_url" content="https://svetimfm.github.io/LumenTrace/cards/glass.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -25,7 +26,7 @@
 <meta name="twitter:image:alt" content="Ray-traced glass shapes and reflections at sunset">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Glass and water · Ray tracing photography studio · LumenTrace", "url": "https://svetimfm.github.io/LumenTrace/glass.html", "description": "Arrange glass prisms and spheres over water. Trace reflection, refraction and dispersion through the lens of a virtual camera.", "image": "https://svetimfm.github.io/LumenTrace/cards/glass.jpg", "inLanguage": "en", "applicationCategory": "MultimediaApplication", "operatingSystem": "Any", "browserRequirements": "JavaScript and WebAssembly", "isAccessibleForFree": true}</script>
 <!-- /social -->
-<link rel="icon" href="iris.svg"><link rel="stylesheet" href="camera.css">
+<link rel="icon" href="iris.svg"><link rel="stylesheet" href="camera.css?v=b65e7449e4cb">
 </head>
 <body data-scene="glass">
 <noscript><h1>Glass and water · Ray tracing photography studio</h1><p>Arrange glass prisms and spheres over water. Trace reflection, refraction and dispersion through the lens of a virtual camera. Enable JavaScript to use the camera.</p><a href="explore.html">Explore LumenTrace</a></noscript>
@@ -45,6 +46,7 @@
 <main id="view">
   <canvas id="screen" aria-label="Camera viewfinder. Tap to focus, drag to orbit, pinch or scroll to zoom." tabindex="0"></canvas>
   <canvas id="motionGL" hidden aria-hidden="true"></canvas>
+  <canvas id="streetGL" hidden aria-hidden="true"></canvas>
   <canvas id="liveGPU" hidden aria-hidden="true"></canvas>
   <div id="load"><img src="iris.svg" alt="">Tracing the first light…</div>
   <div id="shade"></div><div id="gridlines" hidden></div>
@@ -133,6 +135,6 @@
 </footer>
 <div id="printing" hidden><div><strong id="progressName"></strong><progress id="progressBar" max="100"></progress><small id="printRate"></small></div><button id="cancelPhoto" class="secondary">Cancel</button></div>
 <dialog id="dialog"></dialog>
-<script src="icons.js"></script><script type="module" src="camera.js"></script>
+<script src="icons.js?v=b65e7449e4cb"></script><script type="module" src="camera.js?v=b65e7449e4cb"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
-import {buildDrape} from './drape.js'
-import {tree} from './streets.js'
-import {rng} from './world.js'
+import {buildDrape} from './drape.js?v=b65e7449e4cb'
+import {tree} from './streets.js?v=b65e7449e4cb'
+import {rng} from './world.js?v=b65e7449e4cb'
 const {cos,sin,sqrt,pow,PI,abs,max,min}=Math,tau=2*PI;
 const plus=(a,b,v=1)=>a.map((x,i)=>x+v*b[i]),minus=(a,b)=>plus(a,b,-1);
 const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];

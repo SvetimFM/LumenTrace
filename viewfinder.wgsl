@@ -43,6 +43,21 @@ fn find(p:vec3f,d:vec3f,shadow:bool,primary:bool)->Hit{
        let inv=1./(y+vec3f(1e-12));let lo=(-x-z.xyz)*inv;let hi=(-x+z.xyz)*inv;
        let e=min(lo,hi);dist=most(e);if(dist>least(max(lo,hi))){continue;}
        normal=select(vec3f(0),-sign(y),e==vec3f(dist));
+       // Bevel the body and slope the windshield. Intersect the four
+       // half-spaces with the box interval, including at grazing angles.
+       if((t==10||t==11)&&dist>.001&&dist<h.t){
+         var exitDist=least(max(lo,hi));
+         for(var side=-1;side<=1;side+=2){
+           for(var wing=-1;wing<=1;wing+=2){
+             let g=select(vec3f(.83*f32(wing),0,f32(side)),vec3f(.13*f32(wing),1,f32(side)*select(1.44,1.08,side>0)),t==11);
+             let bound=dot(z.xyz,abs(g))-select(.135,.54,t==11);
+             let denom=dot(g,y);let cut=(bound-dot(x,g))/(denom+1e-10);
+             if(denom<0.){if(cut>dist){normal=normalize(g);dist=cut;}}
+             else{exitDist=min(exitDist,cut);}
+           }
+         }
+         if(dist>exitDist){continue;}
+       }
        if(t==19&&dist<=.001){dist=least(max(lo,hi));normal=select(vec3f(0),sign(y),max(lo,hi)==vec3f(dist));}
       }
       if(dist>.001&&(dist<h.t||(dist==h.t&&k<best))){h=Hit(dist,t,turn(normal,z.w,-a.x),x+y*dist,z,a);best=k;if(shadow){return h;}}
@@ -102,23 +117,36 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool)->vec3f{
    let f=unit(u32(i32(floor(X)))*139u+u32(i32(floor(Y)))*781u+u32(k*10007.));
    a=mix(vec3f(.092,.127,.166),vec3f(.61,.49,.38),k);
    if(h.prop.w==2.){a=vec3f(.66,.56,.45);}
+   let wall=a;
+   // Project a pixel onto the facade for motion. Jittered photo samples
+   // integrate the true edges instead.
+   let footprint=h.t/(u[33]*max(max(u[1020],u[1021])/u[45],min(u[1020],u[1021])/u[46]));
+   let dx=select(0.,min(.34,.52*footprint/((1.58+.66*k)*max(.13,1.-angle))),quick);
+   let dy=select(0.,min(.21,.52*footprint/(3.+.82*k)),quick);
    if(h.prop.w==4.){
     a=vec3f(.75,.63,.52)*(.86+.13*noise(vec2f(pos.y,sx)*.7,512u))*select(1.,.64,fract(pos.y*.225)<.045);
     if(pos.y>32.&&pos.y<36.){a*=.55+.38*smoothstep(.15,.26,fract(sx*.65));}
     if(pos.y>42.){a*=.58+.31*smoothstep(.17,.20,fract(sx*.19));}
-   }else if(x>b&&x<1.-b&&y>.112&&y<select(.79,.98,shop)){
+   }else if(x>b-dx&&x<1.-b+dx&&y>.112-dy&&y<select(.79,.98,shop)+dy&&abs(n.y)<.5){
      a=mix(vec3f(.044,.088,.132),vec3f(.2,.37,.52),.35+.29*n.x+.27*n.z);
-     if(x<b+.024||y<.14){a=vec3f(.022);}
+     if((x<b+.024||y<.14)&&dx<.013&&dy<.012){a=vec3f(.022);}
      else{
        if(f>select(.66,.18,shop)||shop&&k>.6){
          let l=select(select(tint(c),vec3f(.43,.75,1),f>.7),vec3f(1,.64,.3),f>.82);
          var v=(.5+.5*f)*(smoothstep(.14,.32,y)+.2);
          if(shop){v*=.5+.48*smoothstep(.1,.3,fract(x*5.))+select(0.,.64,y>.78);}
+         let blind=smoothstep(.245,.275,abs(x-.5+.19*(f-.7)));
+         if(!shop){v*=1.-(.11+.26*f)*blind*(1.-smoothstep(.025,.12,dx));}
          e=l*v*(.094+night*select(.69,1.6,shop));
        }
-       if(y>.731&&y<.749){e+=vec3f(.81,.94,1)*.63*night;}
+       let strip=clamp((min(y+dy+.00001,.749)-max(y-dy-.00001,.731))/(2.*dy+.00002),0.,1.);
+       e+=vec3f(.81,.94,1)*(.63*night*strip);
        if(!quick&&abs(n.y)<.5){gloss=.075+.55*pow(angle,5.);}
        else if(day>.02){a+=sky(reflect(d,n))*(.24+.38*angle);}
+       if(quick){
+         let coverage=smoothstep(-dx-.00001,dx+.00001,min(x,1.-x)-b)*smoothstep(-dy-.00001,dy+.00001,min(y-.112,select(.79,.98,shop)-y));
+         a=mix(wall,a,coverage);e*=coverage;
+       }
      }
    }else{
      if(y>.935){a*=.54;}
@@ -174,7 +202,7 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool)->vec3f{
      let ray=rgb(j)-pos;let r=u[j+3u];let l2=dot(ray,ray);
      if(l2>625.||l2<.0001){continue;}
      let dist=sqrt(l2);let wi=ray/dist;let nl=dot(n,wi);if(nl<=0.){continue;}
-     if(!quick&&!bounce){
+     if((!quick||u[1031]>.5)&&!bounce){
        shadowLimit=dist-r-.04;
        let blocked=find(pos+n*.014,wi,true,false).kind>=0;
        shadowLimit=270.;if(blocked){continue;}
@@ -182,7 +210,7 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool)->vec3f{
      l+=rgb(j+4u)*nl*8.*r*r/(l2+r*r)*(1.-smoothstep(324.,625.,l2));
    }
  }
- if(quick&&gloss>0.){e+=gloss*sky(reflect(d,n));}else{mirror=gloss;}
+ if(quick&&gloss>0.&&(u[1031]<.5||h.t>55.||bounce)){e+=gloss*sky(reflect(d,n));}else{mirror=gloss;}
  return mix(a*l+e,mist,1.-exp(-h.t*(.0025+u[49]*.013+u[48]*.00145)));
 }
 fn radiance(origin:vec3f,dir:vec3f)->vec3f{
@@ -191,7 +219,7 @@ fn radiance(origin:vec3f,dir:vec3f)->vec3f{
  mist=mix(vec3f(.035,.074,.149),vec3f(.63,.76,.94),day)+vec3f(1,.37,.145)*dusk*.225;
  sunlight=mix(vec3f(1,.285,.075),vec3f(1,.87,.68),smoothstep(.02,.67,u[4]))*smoothstep(-.035,.16,u[4])*2.55*u[6]*(1.-u[49]*.6);
  var p=origin;var d=dir;var col=vec3f(0);var throughput=1.;
- let limit=select(i32(u[1032]),select(1,3,u[37]>0.),quick);
+ let limit=select(i32(u[1032]),min(i32(u[1032]),select(1,3,u[37]>0.)),quick);
  var tintWeight=vec3f(1);
  for(var depth=0;depth<=limit;depth++){
  pathDepth=depth;

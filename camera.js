@@ -1,16 +1,17 @@
-import {instants,finishes,shapes,sunAt,aimSun,sunXY,stageDefaults,halfSizes,setFinish,depthOf,moveDepth,moveOnScreen,place} from './stage.js';
-import {route,linkTo,restoreLink} from './share.js';
-import {silks,skies,styles,cloth,saveFrame,HZ} from './drape.js';
-import {frameSilk,touchSilk,instrument,makePrint,loadPrint} from './nocturne.js';
-import {rig,rigs,gels,papers} from './lighting.js';
-import {helios,profileSpec,parseProfile,section} from './profiles.js';
-import {walker} from './walk.js';
-import {quality} from './quality.js';
-import {atlas,destination} from './atlas.js';
-import {places,attach,wander} from './streets.js';
-import {spots,timeLabel,sunlight} from './mapdata.js';
-import {formats,glass,filmScale,worlds,forms,materials,changeMaterial,generate,startSeed,clamp,object,exposure} from './world.js';
-import {Darkroom} from './darkroom.js';
+import {instants,finishes,shapes,sunAt,aimSun,sunXY,stageDefaults,halfSizes,setFinish,depthOf,moveDepth,moveOnScreen,place} from './stage.js?v=b65e7449e4cb';
+import {afterRain} from './after-rain.js?v=b65e7449e4cb';
+import {route,linkTo,restoreLink} from './share.js?v=b65e7449e4cb';
+import {silks,skies,styles,cloth,saveFrame,HZ} from './drape.js?v=b65e7449e4cb';
+import {frameSilk,touchSilk,instrument,makePrint,loadPrint} from './nocturne.js?v=b65e7449e4cb';
+import {rig,rigs,gels,papers} from './lighting.js?v=b65e7449e4cb';
+import {helios,profileSpec,parseProfile,section} from './profiles.js?v=b65e7449e4cb';
+import {walker} from './walk.js?v=b65e7449e4cb';
+import {quality} from './quality.js?v=b65e7449e4cb';
+import {atlas,destination} from './atlas.js?v=b65e7449e4cb';
+import {places,attach,wander} from './streets.js?v=b65e7449e4cb';
+import {spots,timeLabel,sunlight} from './mapdata.js?v=b65e7449e4cb';
+import {formats,glass,filmScale,worlds,forms,materials,changeMaterial,generate,startSeed,clamp,object,exposure} from './world.js?v=b65e7449e4cb';
+import {Darkroom} from './darkroom.js?v=b65e7449e4cb';
 const $=q=>document.getElementById(q),$$=q=>Array.from(document.querySelectorAll(q)),pic=$('screen'),ctx=pic.getContext('2d');
 const room=new Darkroom(pic,feedback);
 const qualityPanel=quality(room,dialog,notify);
@@ -24,6 +25,7 @@ const nearLimit=()=>!scene.optic&&scene.type===9?Math.max(.1,scene.lens*.00105):
 const focusLabel=x=>x>=999?'∞':scene.type===9&&x<1?one(1000*x,1)+' mm':x.toFixed(subject()?3:2)+' m';
 const gelColors=['#fdf8ed','#ffac65','#ffd789','#96c3ff','#54e4ff','#ff5575','#bc7bff'];
 const lampNames=['Key','Fill','Rim'];
+const rainPreset=document.body.dataset.scene==='after-rain';
 const initial=route(location.search,document.body.dataset.scene),firstType=initial.type;
 let custom=[];
 try{custom=JSON.parse(localStorage.lumenLenses||'[]').slice(0,8).map(x=>parseProfile(JSON.stringify(x)))}catch{}
@@ -186,12 +188,13 @@ function notify(t,ms=2100){
 function feedback(status,n,max){
   if(status==='device'){qualityPanel.label();return}
   if(status==='frames'){$('fps').textContent=Math.round(n)+' fps · '+max+'p';return}
-  if(status==='ready'||status==='preview')$('fps').textContent='';
+  if(status==='ready'||status==='preview'||status==='move')$('fps').textContent='';
+  if(status==='render'&&max&&!saveBusy&&!playing&&urban())$('fps').textContent=n+' / '+max+' spp';
   if(status==='error'){$('load').hidden=false;$('load').textContent='Renderer interrupted. Reload to try again.';return}
   if(!loaded&&(room.output||status==='present')){$('load').hidden=true;loaded=true}
   const text=saveBusy?'Exposing':status==='ready'?'Ready':silk()&&!playing&&status==='render'&&max?'Tracing '+n+'/'+max:'Live';
   $('status').querySelector('span').textContent=text;$('status').classList.toggle('busy',saveBusy);
-  if(!slider('hist'))return;
+  if(!slider('hist')||status==='render'&&room.renderer()?.canPresent)return;
   if(status==='ready'||status==='render'&&(!n||n%3===0||n===1))histogram()
 }
 const slider=id=>$(id).classList.contains('active');
@@ -312,10 +315,15 @@ for(let [id,k] of [['prevObject',-1],['nextObject',1]])$(id).onclick=()=>{
  obj=(obj+scene.objects.length+k)%scene.objects.length;sync();locateObject()
 };
 $('addObject').onclick=()=>editObject('add');$('delObject').onclick=()=>editObject('delete');
-function next(type=scene.type,seed=Math.floor(Math.random()*15000000)+1){
+async function next(type=scene.type,seed=Math.floor(Math.random()*15000000)+1){
   if(saveBusy)return;
   if(type===6)return visit(wander(scene,seed),false);
-  if(type===8&&!room.hasPortrait){notify('The portrait asset could not load. Reload to retry.');return}
+  if(type===8&&!room.hasPortrait){
+    const before=scene;notify('Loading portrait…');
+    if(!await room.portrait()){notify('Could not load the portrait. Try again.');return}
+    if(before!==scene||saveBusy)return;
+    $('notice').hidden=true
+  }
   stopMotion(false);log();let next=generate(type,seed);
   const newStudy=type!==scene.type&&(type>=7||subject());
   for(let k of (newStudy?['iso','shutter','wb','ev','auto','film','sensor']:['stop','iso','shutter','wb','ev','auto','blades','film','polar','sensor','optic','profile']))next[k]=scene[k];
@@ -853,7 +861,7 @@ $('resetView').onclick=()=>{
  scene.optic=def.optic||0;scene.profile=undefined;if(subject()){scene.stop=def.stop;scene.blades=def.blades}switchMode('Camera');paint();notify('Camera reset')
 };
 $('grid').onclick=()=>{setOn($('grid'),!slider('grid'));$('gridlines').hidden=!slider('grid')};
-$('hist').onclick=()=>{setOn($('hist'),!slider('hist'));$('histogram').hidden=!slider('hist');histogram()};
+$('hist').onclick=()=>{setOn($('hist'),!slider('hist'));$('histogram').hidden=!slider('hist');room.metering=slider('hist');if(room.metering&&room.renderer()&&!room.busy&&!playing)paint();else histogram()};
 $('clean').onclick=()=>{
  let on=document.body.classList.toggle('clean');$('clean').innerHTML=icon(on?'shrink':'expand');$('clean').setAttribute('aria-label',on?'Show controls':'Full view');reticleOff()
 };
@@ -885,7 +893,11 @@ $('share').onclick=()=>{
  if(photo)$('shareLast').onclick=()=>showShot(photo)
 };
 $('world').onclick=()=>{
- dialog('Choose a scene','<div id="picker"><button class="nocturneCard" data-world="10"><img alt="" src="scene10.jpg"><span><b>Nocturne'+(silk()?icon('check'):'')+'</b>Play the silk. Photograph time.</span></button><h3>Close studies</h3><div class="tiles studies">'+studies.map((name,i)=>'<button data-world="'+(7+i)+'"><img src="scene'+(7+i)+'.jpg" alt=""><strong>'+name+(scene.type===7+i?icon('check'):'')+'</strong></button>').join('')+'</div><h3>City streets</h3><div class="tiles">'+spots.map(([name,key],i)=>'<button data-city="'+i+'"><img src="city'+i+'.jpg" alt=""><strong>'+name+(scene.key===key?icon('check'):'')+'</strong></button>').join('')+'</div><h3>Optical studies</h3><div class="tiles">'+worlds.map((name,i)=>'<button data-world="'+i+'"><img src="scene'+i+'.jpg" alt=""><strong>'+name+(scene.type===i?icon('check'):'')+'</strong><small>'+['Sunset','Neon bokeh','Softboxes','Mountains','Caustics','Neon studio'][i]+'</small></button>').join('')+'</div><div class="galleryActions"><button class="secondary" id="random">'+icon('shuffle')+' Surprise me</button><button class="secondary" id="restore">Reset studio</button></div></div>');
+ dialog('Choose a scene','<div id="picker"><button class="nocturneCard" data-world="10"><img alt="" src="scene10.jpg"><span><b>Nocturne'+(silk()?icon('check'):'')+'</b>Play the silk. Photograph time.</span></button><h3>Close studies</h3><div class="tiles studies">'+studies.map((name,i)=>'<button data-world="'+(7+i)+'"><img src="scene'+(7+i)+'.jpg" alt=""><strong>'+name+(scene.type===7+i?icon('check'):'')+'</strong></button>').join('')+'</div><h3>City streets</h3><button id="afterRain" class="nocturneCard"><img alt="" src="cards/after-rain.jpg"><span><b>After Rain</b>Glass above Shibuya.</span></button><div class="tiles">'+spots.map(([name,key],i)=>'<button data-city="'+i+'"><img src="city'+i+'.jpg" alt=""><strong>'+name+(scene.key===key?icon('check'):'')+'</strong></button>').join('')+'</div><h3>Optical studies</h3><div class="tiles">'+worlds.map((name,i)=>'<button data-world="'+i+'"><img src="scene'+i+'.jpg" alt=""><strong>'+name+(scene.type===i?icon('check'):'')+'</strong><small>'+['Sunset','Neon bokeh','Softboxes','Mountains','Caustics','Neon studio'][i]+'</small></button>').join('')+'</div><div class="galleryActions"><button class="secondary" id="random">'+icon('shuffle')+' Surprise me</button><button class="secondary" id="restore">Reset studio</button></div></div>');
+ $('afterRain').onclick=async()=>{
+   $('dialog').close();
+   try{visit(afterRain(await destination(0)),false)}catch{notify('Could not open Shibuya')}
+ };
  for(let b of $$('[data-city]'))b.onclick=()=>{ $('dialog').close();loadSpot(+b.dataset.city) };
  for(let b of $$('[data-world]'))b.onclick=()=>{$('dialog').close();let i=Number(b.dataset.world);next(i,defaults[i])};
  $('random').onclick=()=>{$('dialog').close();Math.random()<.5?loadSpot(Math.floor(Math.random()*spots.length)):next([0,1,2,3,4,5,7,8,9,10][Math.floor(Math.random()*10)])};
@@ -897,7 +909,7 @@ $('guide').onclick=()=>{
  <details ${silk()?'':'open'}><summary>Street photography</summary><p>Choose a city or open Map. Drag the view to look around. Tap Walk and steer with the left thumbstick. Drag the view to turn. On a keyboard use WASD, Shift to run and the arrow keys to look. Freeze street holds the moment while you move. Escape exits walking. In Street, set local time, camera height, wetness, crowds and traffic. Use Play street for movement. Try a one-second shutter as cars pass.</p><p>Each location covers a few blocks. Default places use bundled geometry. Custom pins fetch map tiles, including building footprints and roads. Heights are partly estimated. Lighting follows the selected date and local clock. Architecture, crowds, weather and traffic are simulated, including for dates in the past. Rural views may be sparse.</p></details>
  <details><summary>Sunlight and street objects</summary><p>Light uses the map date and location for sunrise, solar noon, warm evening light and twilight. Front, Side and Backlight aim a manual sun relative to the camera. Tap the image to reposition it or choose Clock to restore the calculated direction. Sky fill lifts shadows. City lights changes the signs and windows.</p><p>Choose Lamp or Objects to add local lights, glass and metal. Tap the frame to place or select, drag to move across it and set Distance to push a prop farther away. The crosshair focuses on a prop. Use the stack icon to duplicate. Objects remain in place when you walk. You can place up to 24 objects, including eight lamps. Props do not stop traffic or pedestrians.</p></details>
  <details><summary>Flowers, portraits and macro</summary><p>Try Flowers at ƒ/2 with the Helios-44M, then stop down to ƒ/8. Tap a flower centre to refocus. In Macro, tap the beetle or a water bead and adjust Focus by 0.1 mm. The Ideal zoom models lens extension in Macro.</p><p>Open Studio lights. Choose a rig, select Key, Fill or Rim, then drag across the photograph to move that lamp. Try zero fill power and a large key. New scene varies the seed. Portrait uses Infinite, a 3D head scan by Lee Perry-Smith, under <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank">CC BY 3.0</a>.</p></details>
- <details><summary>Sensor and renderer</summary><p>Tap the camera badge in the frame. The sensor changes framing, pixel pitch and noise. Try ISO 3200 on a one-inch sensor and on full frame. Grain follows a shot and read noise approximation, with a separate monochrome response. Pixel counts describe modeled formats. Tap the processor badge to set photo dimensions and samples independently of the viewfinder. Fixed lenses use published prescriptions and a paraxial focus calculation. Aberrations and clipping can shift focus at the edges.</p><p>The motion target adjusts viewfinder resolution as you move. WebGPU accelerates city and close study previews and photos on compatible hardware. WebAssembly prepares optical tables and caustics, renders studio previews and provides a CPU fallback. Test speed times a small exposure of your composition.</p><p><a target="_blank" href="research.html">Research, implementation and measurements</a></p><p><a target="_blank" href="credits.txt">Lens prescriptions and map credits</a></p></details>
+ <details><summary>Sensor and renderer</summary><p>Tap the camera badge in the frame. The sensor changes framing, pixel pitch and noise. Try ISO 3200 on a one-inch sensor and on full frame. Grain follows a shot and read noise approximation, with a separate monochrome response. Pixel counts describe modeled formats. The processor badge shows the current live rendering size. GPU first tries WebGPU, then WebGL 2 on streets. Use Native to lock resolution, Detail for a sharper adaptive view, or Speed to prioritize motion. The photo has its own size and samples. Fixed lenses use published prescriptions and a paraxial focus calculation. Aberrations and clipping can shift focus at the edges.</p><p>The motion target adjusts viewfinder resolution as you move. WebGPU accelerates city and close study previews and photos on compatible hardware. WebAssembly prepares optical tables and caustics, renders studio previews and provides a CPU fallback. Test speed times a small exposure of your composition.</p><p><a target="_blank" href="research.html">Research, implementation and measurements</a></p><p><a target="_blank" href="credits.txt">Lens prescriptions and map credits</a></p></details>
  <p>Shuffle finds a new vantage point and time nearby or generates a new studio composition. Tap the world name to switch locations. Each shot in your gallery keeps a copy of the scene so you can shoot it again.</p>
  <details><summary>Studio experiments</summary><p>Tap a glass sphere. Open the aperture to ƒ/1.4 and zoom to 85 mm. Tap the distant sky and watch focus shift. In Water, set the shutter to 1 second, then compare it with 1/1000. Leave Auto exposure on to compare motion and focus at the same brightness.</p></details>
  <details><summary>Controls and gestures</summary><p>Drag to orbit. Pinch or scroll for focal length. Tap the four arrows to pan, or hold Shift as you drag. On a phone, swipe across the settings to see more. Select a setting and tap or slide along its scale. In Light, drag to reposition the source. In Objects, tap a subject to select it, then drag to move it. Depth moves it along the world’s z-axis. The arrows under Live cycle through subjects, including any outside your frame.</p><p>Space takes a photo. N shuffles. G toggles thirds. H hides the controls. R resets the view. Ctrl/⌘ Z undoes an edit. The gallery is stored in this browser. Download a shot for a permanent copy.</p></details>
@@ -948,7 +960,9 @@ function showShot(item){
    $('removeShot').before(b)
  }
  $('allShots').onclick=gallery;$('drapeShot').onclick=()=>printSilk(item.url);
- $('reopen').onclick=()=>{$('dialog').close();log();if(item.geo)attach(s.key,item.geo);scene={polar:-1,...clone(s)};obj=0;switchMode(silk()?'Silk':'Camera');paint();notify('Scene and camera restored')};
+ $('reopen').onclick=async()=>{
+   if(s.type===8&&!await room.portrait()){notify('Could not load the portrait. Try again.');return}
+   $('dialog').close();log();if(item.geo)attach(s.key,item.geo);scene={polar:-1,...clone(s)};obj=0;switchMode(silk()?'Silk':'Camera');paint();notify('Scene and camera restored')};
  $('removeShot').onclick=async()=>{
    if(!$('removeShot').dataset.sure){$('removeShot').dataset.sure=1;$('removeShot').textContent='Delete?';return}
    await idbPut(item,true);roll=roll.filter(x=>x.id!==item.id);rollUI();gallery()
@@ -1002,6 +1016,6 @@ document.onkeydown=e=>{
  if(k==='?')$('guide').click();
  if(k==='arrowleft'||k==='arrowright')step(k==='arrowleft'?-1:1)
 };
-readRoll();Promise.all([room.init(),firstType!==6?generate(firstType,initial.seed||defaults[firstType]):destination(initial.city,initial.date,initial.hour).catch(()=>generate())]).then(([,s])=>{
- scene=s.type===8&&!room.hasPortrait?generate(7,defaults[7]):s;opening=true;frameSilk(scene,pic.clientWidth,pic.clientHeight);scene=restoreLink(scene,location.hash);switchMode(silk()?'Silk':scene.type===8?'Light':'Camera');paint()
+readRoll();Promise.all([room.init(firstType===8),firstType!==6?generate(firstType,initial.seed||defaults[firstType]):destination(initial.city,initial.date,initial.hour).catch(()=>generate())]).then(([,s])=>{
+ scene=s.type===8&&!room.hasPortrait?generate(7,defaults[7]):rainPreset&&s.type===6?afterRain(s):s;opening=true;frameSilk(scene,pic.clientWidth,pic.clientHeight);scene=restoreLink(scene,location.hash);switchMode(silk()?'Silk':scene.type===8?'Light':'Camera');paint()
 }).catch(()=>feedback('error'));

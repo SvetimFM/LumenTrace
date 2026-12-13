@@ -14,6 +14,7 @@
 <meta property="og:title" content="Flower photography with a virtual Helios-44M · LumenTrace">
 <meta property="og:description" content="Frame a generative flower garden. Adjust aperture and focus to explore how the simulated Helios-44M lens shapes out-of-focus highlights.">
 <meta property="og:image" content="https://svetimfm.github.io/LumenTrace/cards/flowers.jpg">
+<meta property="og:image:secure_url" content="https://svetimfm.github.io/LumenTrace/cards/flowers.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -25,7 +26,7 @@
 <meta name="twitter:image:alt" content="A flower captured with the virtual Helios lens">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Flower photography with a virtual Helios-44M · LumenTrace", "url": "https://svetimfm.github.io/LumenTrace/flowers.html", "description": "Frame a generative flower garden. Adjust aperture and focus to explore how the simulated Helios-44M lens shapes out-of-focus highlights.", "image": "https://svetimfm.github.io/LumenTrace/cards/flowers.jpg", "inLanguage": "en", "applicationCategory": "MultimediaApplication", "operatingSystem": "Any", "browserRequirements": "JavaScript and WebAssembly", "isAccessibleForFree": true}</script>
 <!-- /social -->
-<link rel="icon" href="iris.svg"><link rel="stylesheet" href="camera.css">
+<link rel="icon" href="iris.svg"><link rel="stylesheet" href="camera.css?v=b65e7449e4cb">
 </head>
 <body data-scene="flowers">
 <noscript><h1>Flower photography with a virtual Helios-44M</h1><p>Frame a generative flower garden. Adjust aperture and focus to explore how the simulated Helios-44M lens shapes out-of-focus highlights. Enable JavaScript to use the camera.</p><a href="explore.html">Explore LumenTrace</a></noscript>
@@ -45,6 +46,7 @@
 <main id="view">
   <canvas id="screen" aria-label="Camera viewfinder. Tap to focus, drag to orbit, pinch or scroll to zoom." tabindex="0"></canvas>
   <canvas id="motionGL" hidden aria-hidden="true"></canvas>
+  <canvas id="streetGL" hidden aria-hidden="true"></canvas>
   <canvas id="liveGPU" hidden aria-hidden="true"></canvas>
   <div id="load"><img src="iris.svg" alt="">Tracing the first light…</div>
   <div id="shade"></div><div id="gridlines" hidden></div>
@@ -133,6 +135,6 @@
 </footer>
 <div id="printing" hidden><div><strong id="progressName"></strong><progress id="progressBar" max="100"></progress><small id="printRate"></small></div><button id="cancelPhoto" class="secondary">Cancel</button></div>
 <dialog id="dialog"></dialog>
-<script src="icons.js"></script><script type="module" src="camera.js"></script>
+<script src="icons.js?v=b65e7449e4cb"></script><script type="module" src="camera.js?v=b65e7449e4cb"></script>
 </body>
 </html>

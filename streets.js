@@ -1,7 +1,7 @@
-import {halfSizes,stageDefaults} from './stage.js';
-import {earcut} from './geo.js'
-import {sunlight,inside} from './mapdata.js'
-import {rng,clamp,generate} from './world.js'
+import {halfSizes,stageDefaults} from './stage.js?v=b65e7449e4cb';
+import {earcut} from './geo.js?v=b65e7449e4cb'
+import {sunlight,inside} from './mapdata.js?v=b65e7449e4cb'
+import {rng,clamp,generate} from './world.js?v=b65e7449e4cb'
 export const places=new Map();
 export const attach=(key,data)=>{places.set(key,data);return data};
 const {hypot,max,min,sin,cos,abs,atan2,PI,floor}=Math;

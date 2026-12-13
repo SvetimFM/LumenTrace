@@ -1,7 +1,7 @@
-import {points} from './sampling.js';
-import {exposure} from './world.js';
+import {points} from './sampling.js?v=b65e7449e4cb';
+import {exposure} from './world.js?v=b65e7449e4cb';
 async function shader(file){
-  const r=await fetch('./'+file+'.wgsl');
+  const r=await fetch('./'+file+'.wgsl?v=b65e7449e4cb');
   if(!r.ok)throw Error('Shader missing');
   return r.text()
 }
@@ -35,7 +35,10 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
  const buffer=size=>d.createBuffer({size,usage:U.STORAGE|U.COPY_DST|U.COPY_SRC});
  const staging=size=>d.createBuffer({size,usage:U.COPY_DST|U.MAP_READ});
  const bind=(pipeline,buffers)=>d.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:buffers.map((buffer,binding)=>({binding,resource:{buffer}}))});
- const boxes=[1440012*4,179204*4,1280*4,1536*1536*16,98304].map(buffer);
+ // Use one HDR accumulator for motion, static exposures and tiled photos.
+ const capacity=Math.min(3840*2160,Math.floor(Math.min(d.limits.maxBufferSize,d.limits.maxStorageBufferBindingSize)/16),
+   Math.max(2097152,Math.ceil(1.12*Math.max(innerWidth*innerHeight,screen.width*screen.height)*devicePixelRatio**2)));
+ const boxes=[1440012*4,179204*4,1280*4,capacity*16,98304].map(buffer);
  const present=bind(display,[boxes[3],boxes[2]]);
  const streets=()=>city??=pipeline('viewfinder').then(pipe=>[pipe,bind(pipe,boxes)]);
  // Reuse the large immutable panorama and wave buffers while the lens or
@@ -139,5 +142,5 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
      }}
    }catch(error){dispose();throw error}
  }
- return {name,live,photo,canPresent:!!ctx,get lost(){return lost}}
+ return {name,capacity,label:"WebGPU",live,photo,canPresent:!!ctx,get lost(){return lost}}
 }

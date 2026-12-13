@@ -1,9 +1,9 @@
 // WebGL 2 motion preview for devices without a high-performance WebGPU
 // adapter. Same mesh and direct lighting as the photo, rasterized twice
 // (camera and mirror camera). A photograph always follows the optical path.
-import {skySource,fabricSource} from './weave-shader.js';
-import {COUNT,cloth,indices,fillVertices} from './drape.js';
-import {exposure,filmScale,pack} from './world.js';
+import {skySource,fabricSource} from './weave-shader.js?v=b65e7449e4cb';
+import {COUNT,cloth,indices,fillVertices} from './drape.js?v=b65e7449e4cb';
+import {exposure,filmScale,pack} from './world.js?v=b65e7449e4cb';
 
 const shared=`#version 300 es
 precision highp float;
@@ -130,7 +130,7 @@ export function motionDisplay(canvas){
  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth);
  gl.enable(gl.DEPTH_TEST);
  let side=832,size='',lastImage=null,last=0,frames=0,elapsed=0;
- return (s,goal)=>{
+ return (s,goal,detail,limit)=>{
    if(gl.isContextLost())throw Error('Playback context lost');
    const now=performance.now(),dt=now-last;last=now;
    if(dt>180){frames=elapsed=0}
@@ -143,7 +143,8 @@ export function motionDisplay(canvas){
        frames=elapsed=0
      }
    }
-   const ar=canvas.clientWidth/canvas.clientHeight,w=Math.max(3,Math.round(side*Math.min(1,ar))),h=Math.max(3,Math.round(side*Math.min(1,1/ar)));
+   const n=detail==='native'?limit:Math.min(limit,Math.max(detail==='detail'?Math.max(1440,Math.ceil(.7*limit)):400,side));
+   const ar=canvas.clientWidth/canvas.clientHeight,w=Math.max(3,Math.round(n*Math.min(1,ar))),h=Math.max(3,Math.round(n*Math.min(1,1/ar)));
    const sim=cloth(s),print=sim.texture;
    if(print&&lastImage!==print){
      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,art);
