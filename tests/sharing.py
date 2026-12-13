@@ -1,0 +1,50 @@
+"""Validate static previews before publishing. No client-side scripts required."""
+from pathlib import Path
+import sys, json, re, subprocess
+from xml.etree.ElementTree import parse
+from html.parser import HTMLParser
+root=Path(sys.argv[1] if len(sys.argv)>1 else 'dist')
+base='https://svetimfm.github.io/LumenTrace/'
+urls={el.text for el in parse(root/'sitemap.xml').iter() if el.tag.endswith('}loc')}
+class Head(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.values={}
+    def handle_starttag(self,tag,attrs):
+        a=dict(attrs)
+        if tag=='meta':
+            k=a.get('property',a.get('name'))
+            if k and 'content' in a:
+                assert k not in self.values,k
+                self.values[k]=a['content']
+        if tag=='link' and a.get('rel')=='canonical':
+            self.values['canonical']=a['href']
+cards=set()
+for page in sorted(root.glob('*.html')):
+    doc=page.read_text()
+    parser=Head();parser.feed(doc)
+    tags=parser.values
+    canonical=base+('' if page.name=='index.html' else page.name)
+    assert canonical in urls and canonical==tags['canonical']==tags['og:url'],page
+    assert tags['description'] and tags['og:title'] and tags['og:image:alt']
+    assert tags['twitter:card']=='summary_large_image'
+    src=tags['og:image']
+    assert src.startswith(base+'cards/') and src==tags['twitter:image']==tags['og:image:secure_url']
+    assert (tags['og:image:width'],tags['og:image:height'])==('1200','630')
+    schema=json.loads(re.search(r'application/ld\+json">(.*?)</script>',doc)[1])
+    assert schema['url']==canonical and schema['image']==src
+    card=root/src[len(base):]
+    assert card.stat().st_size<1_000_000
+    if card not in cards:
+        assert subprocess.check_output(['identify','-format','%m %wx%h',str(card)])==b'JPEG 1200x630'
+        cards.add(card)
+assert len(cards)==7
+if root!=Path('dist'):
+    versions=set()
+    for page in [*root.glob('*.js'),*root.glob('*.html')]:
+        for name,rev in re.findall(r"""['"]((?:\./)?[\w-]*\.(?:js|css|frag|wgsl|bin|wasm))(\?v=[0-9a-f]{12})?['"]""",page.read_text()):
+            if name=='.wgsl' or (root/name).is_file():
+                assert rev,(page,name)
+                versions.add(rev)
+    assert len(versions)==1
+print(len(urls),'canonical pages,',len(cards),'large JPEG cards, Open Graph, Twitter and structured data passed.')

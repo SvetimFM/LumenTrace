@@ -11,6 +11,7 @@ scenes=[
  ('portrait','Portrait','Portrait lighting simulator · Three studio lights','Practise portrait lighting on a 3D head scan. Move the key, fill and rim lights, change gels and soften shadows with a larger light source.','A portrait model lit with a soft key light'),
  ('macro','Macro','Macro photography simulator · Focus and depth of field','Study a miniature world up close. Move focus by fractions of a millimetre, stop down the virtual lens and compare sensor formats.','A close view of the macro scene with shallow depth of field'),
  ('glass','Glass tide','Glass and water · Ray tracing photography studio','Arrange glass prisms and spheres over water. Trace reflection, refraction and dispersion through the lens of a virtual camera.','Ray-traced glass shapes and reflections at sunset')]
+rain=('after-rain','After Rain','After Rain · Glass above Shibuya','Look through a crystal sphere at Tokyo after dark. Walk around it, move the lights and photograph the refracted skyline.','A crystal sphere turns a rain-soaked city upside down between cyan and rose lights')
 other=[('explore','Explore','Explore LumenTrace · Six photography experiments','Choose a virtual photography experiment in optics, light, time and motion. Each scene opens directly in the camera.','Silk above dark water'),('research','Field notes','How LumenTrace renders long rays and moving subjects','Explore camera-aware acceleration, sampling, path lengths and the limits of browser-based ray tracing.','Shibuya crossing in the LumenTrace renderer'),('lab','Optics lab','Lumen optics lab · Interactive ray tracing sandbox','Experiment with rays, glass, mirrors and water in an interactive optics sandbox.','Glass and water in LumenTrace')]
 def url(k):return origin+('' if k=='streets' else k+'.html')
 def head(row):
@@ -33,6 +34,7 @@ def head(row):
 <meta property="og:title" content="{t}">
 <meta property="og:description" content="{d}">
 <meta property="og:image" content="{img}">
+<meta property="og:image:secure_url" content="{img}">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -47,7 +49,7 @@ def head(row):
 def patch(s,row):
  return re.sub(r'<!-- social -->.*?<!-- /social -->|<title>.*?</title>',lambda m:head(row),s,count=1,flags=re.S)
 base=(out/'index.html').read_text()
-for scene in scenes:
+for scene in scenes+[rain]:
  k,label,title,desc,alt=scene
  s=patch(base,scene)
  s=re.sub('<body[^>]*>',f'<body data-scene="{k}">',s,count=1)
@@ -57,7 +59,7 @@ for scene in scenes:
 for row in other[1:]:
  f=out/(row[0]+'.html')
  f.write_text(patch(f.read_text(),row))
-cards='\n'.join(f'<a href="{k+".html" if k!="streets" else "./"}"><img alt="{alt}" width="1200" height="630" src="cards/{k}.jpg"><h2>{name} ↗</h2><p>{desc}</p></a>' for k,name,t,desc,alt in scenes)
+cards='\n'.join(f'<a href="{k+".html" if k!="streets" else "./"}"><img alt="{alt}" width="1200" height="630" src="cards/{k}.jpg"><h2>{name} ↗</h2><p>{desc}</p></a>' for k,name,t,desc,alt in [rain]+scenes)
 (out/'explore.html').write_text('''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="iris.svg">'''+head(other[0])+'''
@@ -71,8 +73,8 @@ main img{width:100%;height:auto;border-radius:14px;display:block}h2{font-size:21
 footer{margin-top:42px;border-top:1px solid #ffffff20;padding-top:20px}footer p{font-size:13px;margin-top:16px}
 </style></head><body>
 <header><a href="./"><img src="iris.svg" width="28" height="28" alt="">LumenTrace</a><nav><a href="research.html">Field notes</a></nav></header>
-<h1>Six ways to see light</h1>
+<h1>Seven ways to see light</h1>
 <main>'''+cards+'''</main>
 <footer><nav><a href="lab.html">Optics lab ↗</a><a href="credits.txt">Data and credits</a><a href="https://github.com/SvetimFM/LumenTrace">GitHub ↗</a></nav>
-<p>Photographs stay in your browser. The camera prefers WebGPU and can run on WebAssembly.</p></footer></body></html>''')
-(out/'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+''.join('  <url><loc>'+url(k)+'</loc></url>\n' for k,*_ in scenes+other)+'</urlset>\n')
+<p>Photographs stay in your browser. The camera prefers WebGPU. Streets also support WebGL 2, with WebAssembly available across all scenes.</p></footer></body></html>''')
+(out/'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+''.join('  <url><loc>'+url(k)+'</loc></url>\n' for k,*_ in scenes+[rain]+other)+'</urlset>\n')

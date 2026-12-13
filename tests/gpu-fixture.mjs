@@ -1,5 +1,6 @@
 import {readFileSync as read,writeFileSync as write} from 'node:fs'
 import {execFileSync} from 'node:child_process'
+import {place,sunAt} from '../dist/stage.js'
 import {points} from '../dist/sampling.js'
 import {readPortrait,buildSubject} from '../dist/subjects.js'
 import {engine,generate,pack,formats} from '../dist/world.js'
@@ -11,6 +12,12 @@ let s,geo,items,texture
 if(city){
  attach('tokyo',JSON.parse(read('dist/locations/tokyo.json')))
  s=street('tokyo','Shibuya','2026-06-14',20.5)
+ if(process.argv[6]==='edit'){
+   sunAt(s,4);
+   place(s,128,80,39,40,null,'Chrome');
+   place(s,128,80,64,40,null,'Crystal');
+   const lamp=place(s,128,80,90,40);lamp.form=2;lamp.gel=1;lamp.energy=5;
+ }
  geo=buildCity(s);items=moving(s,geo);e.upload(geo.static,items,read('dist/type.bin'))
 }else if(type>=7){
  s=generate(type,1101*type)

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {afterRain} from '../dist/after-rain.js';
 import {engine,pack,develop} from '../dist/world.js';
 import {attach,street,buildCity,moving} from '../dist/streets.js';
 import {spots,sunlight} from '../dist/mapdata.js';
@@ -6,7 +7,7 @@ let e=engine(new WebAssembly.Module(fs.readFileSync('dist/lens.wasm')));
 let [idx=0,w=750,h=425,n=1]=process.argv.slice(2).map(Number);
 const [name,key,,,hour]=spots[idx];
 attach(key,JSON.parse(fs.readFileSync('dist/locations/'+key+'.json')));
-let s=street(key,name,'2026-06-14',hour);Object.assign(s,JSON.parse(process.env.TUNE||'{}'));sunlight(s);
+let s=street(key,name,'2026-06-14',hour);if(process.env.RAIN)afterRain(s);Object.assign(s,JSON.parse(process.env.TUNE||'{}'));sunlight(s);
 console.time('prepare');let a=buildCity(s),b=moving(s,a);console.timeEnd('prepare');
 console.log(key,a.static[0],b[0],s.target,s.yaw,s.alt);
 e.upload(a.static,b,fs.readFileSync('dist/type.bin'));e.set(pack(s));

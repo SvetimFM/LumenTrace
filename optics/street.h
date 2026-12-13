@@ -1,4 +1,5 @@
 // Static and animated scene buffers. Units in metres, linear output.
+static float streetPixel;
 static float city[1440012],moving[179204];
 static unsigned char signs[98304];
 float *blocks(){return city;}float *actors(){return moving;}unsigned char *letters(){return signs;}
@@ -120,7 +121,7 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
  float *q=h.q,k=q?q[9]:0;
  int type=h.type,theme=q?q[10]:0;
  float angle=1-sat(-dot(d,n)),gloss=0;
- int limit=quality?(int)in[1032]:(in[37]>0?3:1),more=bounce<limit;
+ int limit=quality?(int)in[1032]:(int)lo(in[1032],in[37]>0?3:1),more=bounce<limit;
  if(type>=18){
    int j=64+(int)k*8,mat=(int)in[j];
    V color=IN(j+4);float rough=in[j+2];
@@ -152,7 +153,9 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
    float xx=fract(x),yy=fract(y),f=hsh((int)floorf(x)*139u+(int)floorf(y)*781u+(int)(k*10007));
    int shop=pos.y<4.4f;
    float frame=shop?.046f:q[11]==2?.195f:k>.76f?.042f:.118f;
-   int pane=xx>frame&&xx<1-frame&&yy>.112f&&yy<(shop?.98f:.79f);
+   float footprint=quality?0:h.t*streetPixel;
+   float dx=lo(.34f,.52f*footprint/((1.58f+.66f*k)*hi(.13f,1-angle))),dy=lo(.21f,.52f*footprint/(3+.82f*k));
+   int pane=xx>frame-dx&&xx<1-frame+dx&&yy>.112f-dy&&yy<(shop?.98f:.79f)+dy&&fabsf(n.y)<.5f;
    albedo=lerp(v(.092f,.127f,.166f),v(.61f,.49f,.38f),k);
    if(q[11]==2)albedo=v(.66f,.56f,.45f);
    if(q[11]==4){
@@ -161,18 +164,25 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
      if(pos.y>32&&pos.y<36)albedo=mul(albedo,.55f+.38f*smooth(.15f,.26f,fract(sx*.65f)));
      if(pos.y>42)albedo=mul(albedo,.58f+.31f*smooth(.17f,.20f,fract(sx*.19f)));
    }else if(pane){
+     V wall=albedo;
      albedo=lerp(v(.044f,.088f,.132f),v(.2f,.37f,.52f),.35f+.29f*n.x+.27f*n.z);
-     float metal=xx<frame+.024f||yy<.14f;
+     int metal=(xx<frame+.024f||yy<.14f)&&dx<.013f&&dy<.012f;
      if(metal)albedo=uni(.022f);
      if(!metal&&(f>(shop?.18f:.66f)||shop&&k>.6f)){
        V light=f>.82f?v(1,.64f,.30f):f>.7f?v(.43f,.75f,1):neon(theme);
        float flicker=(.5f+.5f*f)*(smooth(.14f,.32f,yy)+.2f);
        if(shop)flicker*=.5f+.48f*smooth(.1f,.3f,fract(x*5))+.64f*(yy>.78f);
+       else flicker*=1-(.11f+.26f*f)*smooth(.245f,.275f,fabsf(xx-.5f+.19f*(f-.7f)))*(1-smooth(.025f,.12f,dx));
        emission=mul(light,flicker*(.094f+night*(shop?1.6f:.69f)));
      }
-     if(!metal&&yy>.731f&&yy<.749f)emission=mad(emission,v(.81f,.94f,1),.63f*night);
+     float strip=sat((lo(yy+dy+.00001f,.749f)-hi(yy-dy-.00001f,.731f))/(2*dy+.00002f));
+     if(!metal)emission=mad(emission,v(.81f,.94f,1),.63f*night*strip);
      if(!metal&&quality&&fabsf(n.y)<.5f)gloss=.075f+.55f*angle*angle*angle*angle*angle;
      else if(!metal&&day>.02f)albedo=mad(albedo,backdrop(mad(d,n,-2*dot(d,n))),.24f+.38f*angle);
+     if(!quality&&!metal){
+       float coverage=smooth(-dx-.00001f,dx+.00001f,lo(xx,1-xx)-frame)*smooth(-dy-.00001f,dy+.00001f,lo(yy-.112f,(shop?.98f:.79f)-yy));
+       albedo=lerp(wall,albedo,coverage);emission=mul(emission,coverage);
+     }
    }else{
      if(yy>.935f)albedo=mul(albedo,.54f);
      if(yy>.975f&&k>.65f&&h.t<100)emission=mul(neon(theme),night*.64f);

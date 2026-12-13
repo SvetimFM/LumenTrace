@@ -4,38 +4,47 @@ const sizes=[0,1280,1920,2560,3840],samples=[0,4,8,16,32,64,128,256,512,1024,204
 const duration=v=>v<60?Math.max(.01,v).toFixed(v<2?2:1)+' s':v<3600?(v/60).toFixed(1)+' min':(v/3600).toFixed(1)+' h';
 const amount=v=>v>=1e9?(v/1e9).toFixed(2)+' billion':(v/1e6).toFixed(1)+' million';
 export function quality(room,dialog,notify){
- const settings={backend:'auto',fps:60,side:0,n:0,bounces:10};
+ const settings={backend:'auto',detail:'detail',still:0,fps:60,side:0,n:0,bounces:10};
  try{
   const obj=JSON.parse(localStorage.lumenEngine);
-  if(sizes.includes(obj.side)&&samples.includes(obj.n)&&[30,60,90].includes(obj.fps)&&['auto','cpu','gpu'].includes(obj.backend))Object.assign(settings,obj,{n:!obj.side&&obj.bounces==null?0:obj.n})
+  if(sizes.includes(obj.side)&&samples.includes(obj.n)&&[30,60,90].includes(obj.fps)&&['auto','cpu','gpu','gl'].includes(obj.backend))Object.assign(settings,obj,{n:!obj.side&&obj.bounces==null?0:obj.n})
  }catch{}
+ if(!['fast','detail','native'].includes(settings.detail))settings.detail='detail';
+ if(![0,4,16,32,64,128].includes(settings.still))settings.still=0;
  if(!bounces.includes(settings.bounces))settings.bounces=10;
  let active,testing,testResult;
  function configure(){
-   room.bounces=settings.bounces;room.target=settings.fps;room.backend=settings.backend;
+   room.bounces=settings.bounces;room.target=settings.fps;room.backend=settings.backend;room.detail=settings.detail;room.still=settings.still;
+   if(room.scene?.type===6&&!room.probing&&(room.backend==='gl'||!room.renderer()))room.ensureCityGPU?.();
    try{localStorage.lumenEngine=JSON.stringify(settings)}catch{}
    label()
  }
  function label(){
-   const cap=resolution(room,settings);
-   $('quality').textContent=(cap.gpu?'WebGPU':room.probing&&settings.backend!=='cpu'?'GPU…':'WASM')+' · '+(settings.side?(cap.side===3840?'4K':cap.side):'Auto');
+   const label=room.renderer()?.label||((room.probing||room.glProbing)&&settings.backend!=='cpu'?'GPU…':'WASM');
+   $('quality').textContent=room.frame||label;
    if($('qualityBody')&&$('dialog').open)refresh()
  }
  function refresh(){
    const spec=resolution(room,settings);
-   const g=room.gpu&&!room.gpu.lost,wanted=settings.backend;
+   const dev=room.renderer(),wanted=settings.backend,city=room.scene?.type===6;
    const [w,h]=dimensions(room.aspect||1.5,spec.side);
-   $('deviceName').textContent=g?room.gpu.name:'WebAssembly · '+room.team.length+' workers';
-   const preview=room.slowGpu||!room.gpu?.canPresent?'WASM preview · WebGPU photos':'WebGPU preview and photos';
-   $('deviceDesc').textContent=wanted==='cpu'?'WASM selected · '+room.team.length+' workers':room.probing?'Looking for a WebGPU adapter…':g&&!room.photoFailed?preview+(room.slowGpu&&room.reason?' · '+room.reason:''):(room.reason||'WebGPU unavailable')+' Using WASM.';
-   $('retryGPU').hidden=!!(g&&!room.slowGpu&&!room.photoFailed);
-   $('retryGPU').disabled=testing||room.probing;
+   const probing=room.probing||room.glProbing;
+   const desc=[room.reason,city?room.glReason:''].filter(Boolean).join(' ');
+   $('adapterState').style.background=dev?'#9cf5b4':'#ffb28d';
+   $('deviceName').textContent=dev?.name||'WebAssembly · '+room.team.length+' workers';
+   const actual=(dev?.canPresent?dev.label:'WASM')+' preview · '+(spec.device?.label||'WASM')+' photos';
+   $('deviceDesc').textContent=wanted==='cpu'?'WASM selected':probing?'Checking for accelerated rendering…':actual+
+     (desc&&(!dev||room.photoFailed||dev===room.cityGL&&wanted!=='gl')?' · '+desc:'');
+   $('retryGPU').hidden=!!(dev&&!room.photoFailed&&(dev===room.gpu||wanted==='gl'));
+   $('retryGPU').disabled=!!testing||probing;
+   $('bench').disabled=!!probing&&!testing;
+   $('detailInfo').textContent=({fast:'Favor frame rate while moving. Stopping starts a finer exposure.',detail:'Preserve detail while moving. GPU motion keeps at least 70% of the long edge, up to 4K.',native:'Lock motion to the screen’s physical pixels, up to 3840 px and 8.3 MP. Frame rate can drop, especially on WASM.'})[settings.detail];
    $('frameInfo').textContent=w+' × '+h+'  ·  '+spec.n+' samples/pixel';
    $('rayInfo').textContent=amount(w*h*spec.n)+' camera samples · '+settings.bounces+' secondary bounces max';
    for(let b of $('qualityBody').querySelectorAll('[data-option]')){
      const k=b.dataset.option;
      b.setAttribute('aria-pressed',String(b.dataset.v===String(settings[k])));
-     b.disabled=!!testing||k==='backend'&&b.dataset.v==='gpu'&&!g
+     b.disabled=!!testing||k==='backend'&&b.dataset.v==='gpu'&&(!room.gpu||room.gpu.lost||room.gpu.failed?.has(room.scene.type))||k==='fps'&&settings.detail==='native'
    }
    $('automaticInfo').textContent=!settings.n?'Auto picks samples for this renderer. Set the sample count and maximum bounces independently of image size.':(spec.n>=512?'Long exposure. Test speed before committing. ':'')+'Samples reduce noise. Bounces extend reflections and refraction. Opaque surfaces may stop early.';
    if(!testing){
@@ -50,27 +59,32 @@ export function quality(room,dialog,notify){
  function open(){
    if(testing||active||!room.scene)return;
    testResult=null;
-   dialog('Performance & quality','<div id="qualityBody"><div class="adapter"><i></i><div><strong id="deviceName"></strong><small id="deviceDesc"></small></div><button id="retryGPU" class="secondary">Retry GPU</button></div>'+
-   group('Renderer','backend',['auto','gpu','cpu'],v=>({auto:'GPU first',gpu:'WebGPU',cpu:'WASM'})[v])+
+   dialog('Performance & quality','<div id="qualityBody"><div class="adapter"><i id="adapterState"></i><div><strong id="deviceName"></strong><small id="deviceDesc"></small></div><button id="retryGPU" class="secondary">Retry GPU</button></div>'+
+   group('Renderer','backend',['auto','gpu',...(room.scene.type===6?['gl']:[]),'cpu'],v=>({auto:'GPU first',gpu:'WebGPU',gl:'WebGL 2',cpu:'WASM'})[v])+
+   group('Live detail','detail',['fast','detail','native'],v=>({fast:'Speed',detail:'Detail',native:'Native'})[v])+'<small id="detailInfo"></small>'+
    group('Motion target','fps',[30,60,90],v=>v+' fps')+
+   group('Viewfinder · samples when still','still',[0,4,16,32,64,128],v=>v||'Auto')+
    group('Photo · long edge','side',sizes,v=>v||'Auto')+
-   group('Samples per pixel','n',samples,v=>v||'Auto')+group('Maximum bounces per path','bounces',bounces)+
+   group('Photo · samples per pixel','n',samples,v=>v||'Auto')+group('Maximum bounces per path','bounces',bounces)+
    '<small id="automaticInfo"></small><div class="qStats"><strong id="frameInfo"></strong><small id="rayInfo"></small></div><a class="learnLink" target="_blank" href="research.html">How Lumen traces long rays ↗</a><div class="testRow"><span id="speedResult"></span><button class="secondary" id="bench">Test speed</button></div><button class="primary" id="finishQuality">Back to camera</button></div>');
    const box=$('dialog');
    for(const button of $('qualityBody').querySelectorAll('[data-option]')){
      button.onclick=()=>{
        const k=button.dataset.option;
-       settings[k]=k==='backend'?button.dataset.v:+button.dataset.v;
-       if(k==='backend'){room.slowGpu=false;room.photoFailed=false;room.stalls=0;testResult=null}
+       settings[k]=k==='backend'||k==='detail'?button.dataset.v:+button.dataset.v;
+       if(k==='backend'){room.photoFailed=false;testResult=null}
        if(k==='bounces')testResult=null;
-       if(k==='fps'){room.speed=null;room.gpuSpeed=null}
+       if(['fps','detail','backend'].includes(k)){room.speed=null;room.gpuSpeed=null}
        configure()
      }
    }
    $('retryGPU').onclick=async()=>{
-     if(testing||room.probing)return;
-     settings.backend='auto';room.slowGpu=false;room.photoFailed=false;room.stalls=0;room.reason='';
+     if(testing||room.probing||room.glProbing)return;
+     settings.backend=room.backend='auto';room.photoFailed=false;room.reason='';room.glReason='';
+     room.gpu?.failed?.clear();room.cityGL?.failed?.clear();testResult=null;
+     if(!room.cityGL||room.cityGL.lost)room.glTried=false;
      if(!room.gpu||room.gpu.lost)await room.connectGPU();
+     if(room.scene.type===6&&!room.renderer())await room.ensureCityGPU();
      configure()
    };
    $('finishQuality').onclick=()=>box.close();

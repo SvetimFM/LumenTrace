@@ -14,3 +14,4 @@ do
  fi
  convert -size 1200x630 -depth 8 "rgba:$frame" -strip -quality 91 "dist/cards/$3.jpg"
 done
+node optics/rain-card.mjs 96

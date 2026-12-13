@@ -364,7 +364,7 @@ summary{font-size:15px;cursor:pointer;font-weight:530;color:white}
 @media(max-height:590px) and (orientation:landscape){#timePlace{top:10px}#sceneTools{top:46px}#bag{padding:5px 7px;margin-bottom:4px;font-size:11px}#tip{font-size:10px}}
 
 .saving #timePlace{display:none}.saving #bag{pointer-events:none}
-#liveGPU,#motionGL{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#streetGL,#liveGPU,#motionGL{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .kitRow,#sceneTools{display:flex;align-items:center;gap:8px}
 .kitRow{margin-bottom:10px;max-width:calc(100vw - 60px)}
 #bag{margin:0;min-width:0}
@@ -496,3 +496,4 @@ summary{font-size:15px;cursor:pointer;font-weight:530;color:white}
 @media(max-width:1000px){.urban #tabs button svg{display:none}.urban #tabs{gap:18px}.urban .param[data-key=sunMode]{min-width:105px}.urban .param[data-key=sunMode] b{font-size:14px}}
 @media(max-width:680px){.urban #tabs{gap:3px;justify-content:space-between}.urban #tabs button{font-size:12px}.urban .param[data-key=material]{min-width:86px}#sunTools button{font-size:12px;padding:0 8px;height:30px}.urban #fps{position:absolute;left:0;top:40px;white-space:nowrap}}
 @media(max-width:365px){.urban #which button{width:29px}#sunTools button{padding:0 6px}}
+#picker #afterRain{margin-bottom:12px}

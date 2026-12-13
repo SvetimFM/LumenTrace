@@ -22,9 +22,9 @@ def present(buffers):
 for name,scenes in [('subject',[(7,5),(8,0),(8,5),(9,0),(10,0),(10,5)]),('viewfinder',[(6,i) for i in range(6)]),('studio',[(i,0) for i in range(6)]+[(0,1)])]:
   module=d.create_shader_module(code=base+Path('dist/'+name+'.wgsl').read_text())
   pipe=d.create_compute_pipeline(layout='auto',compute={'module':module,'entry_point':'main'})
-  for mode,lens in scenes:
+  for mode,lens,edit in [(i,j,'') for i,j in scenes]+([(6,0,'edit'),(6,5,'edit')] if name=='viewfinder' else []):
     with tempfile.TemporaryDirectory() as tmp:
-      subprocess.run(['node','tests/gpu-fixture.mjs',tmp,str(mode),str(lens),'4'],check=True)
+      subprocess.run(['node','tests/gpu-fixture.mjs',tmp,str(mode),str(lens),'4',edit],check=True)
       src=Path(tmp)
       buffers=[d.create_buffer_with_data(data=(src/(str(i)+'.bin')).read_bytes() if i!=3 else bytes(128*80*16),usage=wgpu.BufferUsage.STORAGE|wgpu.BufferUsage.COPY_SRC|wgpu.BufferUsage.COPY_DST) for i in range(5 if mode>=6 else 6)]
       group=d.create_bind_group(layout=pipe.get_bind_group_layout(0),entries=[dict(binding=i,resource=dict(buffer=b,size=b.size))for i,b in enumerate(buffers)])
@@ -38,6 +38,6 @@ for name,scenes in [('subject',[(7,5),(8,0),(8,5),(9,0),(10,0),(10,5)]),('viewfi
       f=np.frombuffer(d.queue.read_buffer(buffers[3]),dtype='f').reshape(80,128,4)[:,:,:3]/4
       ref=np.fromfile(src/'reference.bin',dtype='f').reshape(f.shape)/4
       err=np.abs(np.clip(f,0,1)-np.clip(ref,0,1)).mean()
-      print(mode,lens,'mean',np.mean(f),'CPU',ref.mean(),'clipped MAE',err,flush=True)
+      print(mode,lens,edit,'mean',np.mean(f),'CPU',ref.mean(),'clipped MAE',err,flush=True)
       assert np.isfinite(f).all() and f.max()>.01 and err<.12
       for b in buffers:b.destroy()

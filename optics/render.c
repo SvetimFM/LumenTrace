@@ -540,7 +540,7 @@ void pick(float x,float y,float w,float h){
 void render(int w,int h,int y,int rows,int sample,int q){
   int checker=q<0&&env>=6&&w>2;
   if(checker)q=0;
-  quality=q;if(env==6)lighting();
+  quality=q;if(env==6){streetPixel=1/(pxScale(w,h)*in[33]);lighting();}
   if(env==4&&q&&sample==0)photons();
   uint32_t sobol[5]={0};
   if(q)for(int v=sample&4095,j=1164;v;v>>=1,j+=5)if(v&1)
