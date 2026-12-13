@@ -1,0 +1,276 @@
+import {pack,develop,engine,formats} from './world.js';
+import {buildCity,moving,cameraTree} from './streets.js';
+import {loadPortrait,buildSubject} from './subjects.js';
+import {motionDisplay} from './weave.js';
+import {gpuPreview} from './gpu.js';
+export class Darkroom{
+  constructor(canvas,feedback){
+    this.canvas=canvas;this.ctx=canvas.getContext('2d',{alpha:false});
+    this.feedback=feedback;this.rev=0;this.id=0;this.pendingPick=0;this.team=[];this.tasks=[];
+    this.output=null;this.busy=false;this.pending=false;this.frame=null;
+  }
+  async init(){
+    let [texture,wasm,atlas]=await Promise.all([loadPortrait().catch(()=>null),fetch('./lens.wasm').then(r=>r.arrayBuffer()).then(v=>WebAssembly.compile(v)),fetch('./type.bin').then(r=>r.arrayBuffer()).then(x=>new Uint8Array(x))]);
+    this.live=document.getElementById('liveGPU');
+    this.motion=document.getElementById('motionGL');
+    this.hasPortrait=!!texture;
+    this.connectGPU=async()=>{
+      if(this.probing||this.exporting)return;
+      this.probing=true;this.reason='';this.feedback('device');
+      try{
+        const g=await gpuPreview(atlas,this.live,texture,why=>{
+          if(this.gpu!==g)return;
+          this.reason=why;this.feedback('device');
+          if(this.scene&&!this.exporting)this.update(this.scene,this.quick)
+        });
+        this.gpu=g;this.camera=engine(wasm);this.photoFailed=false;this.slowGpu=false;
+        this.optKey=null;this.gpuSpeed=null;
+        // A late adapter must also accelerate the composition already on screen.
+        if(this.scene&&this.backend!=='cpu'&&!this.exporting)this.update(this.scene,this.quick)
+      }catch(error){this.gpu=null;this.reason=error.message}
+      finally{this.probing=false;this.feedback('device')}
+    };
+    this.connectGPU();
+    let count=Math.min(6,Math.max(2,(navigator.hardwareConcurrency||5)-1));
+    for(let i=0;i<count;i++){
+      let w=new Worker('./trace-worker.js',{type:'module'});
+      w.onmessage=({data})=>this.complete(w,data);
+      w.onerror=()=>{if(w.request){w.request.reject(Error('Worker stopped'));w.request=null}else this.feedback('error')};
+      w.postMessage({module:wasm,atlas,texture});this.team.push(w)
+    }
+  }
+  pick(x,y){
+    let w=this.team[0];if(!this.packed||!w)return Promise.resolve(null);
+    if(this.pickResolve)this.pickResolve(null);
+    return new Promise(resolve=>{
+      this.pickResolve=resolve;
+      this.syncWorld(w,this.geometry,this.dynamic);w.postMessage({pick:++this.pendingPick,rev:this.rev,pack:this.packed,at:[x,y,this.canvas.clientWidth,this.canvas.clientHeight]});
+      w.rev=this.rev
+    })
+  }
+  motionPreview(scene){
+    if(this.motionFailed||this.exporting||this.backend==='cpu'||scene.optic||this.gpu&&!this.gpu.lost&&!this.slowGpu)return false;
+    if(!(this.canvas.clientWidth>1&&this.canvas.clientHeight>1))return false;
+    try{
+      this.display??=motionDisplay(this.motion);
+      if(!this.display){this.motionFailed=true;return false}
+      this.motion.hidden=false;
+      const h=this.display(scene,this.target);
+      this.live.hidden=true;
+      this.id++;this.tasks.length=0;this.pendingFrame=null;this.next=null;
+      this.scene=scene;this.aspect=this.canvas.clientWidth/this.canvas.clientHeight;this.busy=false;this.quick=true;
+      this.fps(h);this.feedback('present');return true
+    }catch(e){
+      this.motionFailed=true;this.motion.hidden=true;
+      console.warn('Using ray preview for motion',e.message);return false
+    }
+  }
+  update(scene,quick=false,post=false){
+    if(this.exporting)return;
+    this.scene=scene;
+    if(quick&&scene.type===10&&this.motionPreview(scene))return;
+    this.motion.hidden=true;
+    if(!this.live.hidden)post=false;
+    if(post&&this.output){this.draw(this.output);return}
+    if(scene.type===6){
+       let key=[scene.key,scene.signs,scene.seed].join('|');
+       if(key!==this.cityKey){this.cityKey=key;this.city=buildCity(scene)}
+       this.geometry=this.city.static;
+       let rev=[key,scene.people,scene.traffic,scene.shutter,quick?Math.floor(scene.time*24):scene.time,quick,scene.rain,...scene.target.map(v=>quick?Math.round(v):v)].join('/');
+       if(rev!==this.actorsKey){this.actorsKey=rev;this.dynamic=moving(scene,this.city,quick)}
+    }else if(scene.type>=7){
+       const g=buildSubject(scene,quick);this.geometry=g.static;this.dynamic=g.dynamic;this.actorsKey=null
+    }else{this.geometry=null;this.dynamic=null;this.actorsKey=null}
+    this.rev++;this.packed=pack(scene);this.packed[1032]=Math.min(10,this.bounces??10);
+    this.next={scene,quick};if(!quick||!this.quick)this.feedback(quick?'move':'preview');
+    if(!this.busy)this.begin()
+  }
+  begin(){
+    let {quick}=this.next;this.next=null;
+    const W=this.canvas.clientWidth,H=this.canvas.clientHeight,ar=W/H;
+    // ResizeObserver also fires as hidden tabs and transient viewports collapse.
+    // Leave the queue idle until a drawable viewport returns.
+    if(!(W>1&&H>1)){this.busy=false;this.next={quick};return}
+    this.aspect=ar;
+    let side=Math.min(Math.max(W,H)*Math.min(devicePixelRatio||1,1.6),1500);
+    this.full=Math.max(910,Math.round(side));
+    this.quick=quick;this.displaySide=this.full;
+    this.passGeo=this.geometry;this.passDyn=this.dynamic;
+    if(this.scene.type===6&&this.geometry){
+      const s=this.scene;
+      if(!quick){
+        const key=[this.cityKey,...s.target,s.yaw,s.pitch,s.lens,s.focus,s.optic,s.stop,s.sensor].join('/');
+        if(this.primaryKey!==key){this.primaryKey=key;this.primary=cameraTree(this.geometry,s,formats[s.sensor||0])}
+        this.passGeo=this.primary
+      }else if(Math.hypot(s.target[0],s.target[2])>75||s.target[1]>50){
+        // Motion reuses a complete hierarchy ordered for the last 20 m cell.
+        const key=[this.cityKey,...s.target.map(x=>Math.round(x/20))].join('/');
+        if(this.nearKey!==key){this.nearKey=key;this.near=cameraTree(this.geometry,{...s,optic:1},formats[0])}
+        this.passGeo=this.near
+      }
+    }
+    if(!this.geometry&&this.gpu?.canPresent&&!this.gpu.lost&&!this.slowGpu&&this.backend!=='cpu'){
+      return this.accelerated(quick?this.gpuSpeed||616:Math.max(810,this.gpuSpeed||0))
+    }
+    if(this.geometry){
+      this.full=Math.min(this.full,Math.max(850,Math.round(1050*Math.sqrt(Math.max(ar,1/ar)/1.64))));
+      if(this.gpu?.canPresent&&!this.gpu.lost&&!this.slowGpu&&this.backend!=="cpu")return this.accelerated(quick?this.gpuSpeed||660:Math.max(900,this.gpuSpeed||0));
+      if(this.scene.type===7)this.full=Math.min(this.full,760);
+      if(this.scene.type===10){
+        this.full=Math.min(this.full,this.scene.echo===2?792:1024);
+        if(!quick&&(this.scene.echo||this.scene.shutter>.05))return this.start(410,0,1)
+      }
+      this.start(quick?this.speed||268:470,0,0)
+    }else this.start(quick?326:546,0,0)
+  }
+  syncWorld(w,geometry,dynamic){
+    if(!geometry)return;
+    if(w.art!==geometry.art){w.art=geometry.art;w.postMessage({art:w.art||null})}
+    if(geometry!==w.static){w.postMessage({blocks:geometry});w.static=geometry}
+    if(dynamic!==w.dynamic){w.postMessage({actors:dynamic});w.dynamic=dynamic}
+  }
+  fps(height){
+    const now=performance.now();
+    if(!this.lastFrame||now-this.lastFrame>520){this.firstFrame=now;this.frames=0}
+    this.lastFrame=now;this.frames++;
+    if(now-this.firstFrame>=360){
+      this.feedback('frames',(this.frames-1)*1000/(now-this.firstFrame),height);
+      this.frames=1;this.firstFrame=now
+    }
+  }
+  adjust(size,ms,gpu){
+    const ratio=Math.sqrt((820/this.target)/Math.max(1,ms));
+    const step=gpu?32:16;
+    const next=step*Math.round(size*(Math.abs(ratio-1)<.10?1:Math.max(.78,Math.min(1.12,ratio)))/step);
+    if(gpu)this.gpuSpeed=Math.min(1536,Math.max(320,next));
+    else this.speed=Math.min(672,Math.max(224,next))
+  }
+  async accelerated(size){
+    this.busy=true;const id=++this.id;this.tasks.length=0;
+    const ar=this.aspect;
+    const dimensions=side=>[Math.max(1,Math.round(ar>1?side:side*ar)),Math.max(1,Math.round(ar>1?side/ar:side))];
+    try{
+      const start=performance.now();
+      let params=this.packed,tables=null;
+      if(!this.passGeo){
+        this.camera.set(params);tables=this.camera.prepare(true);params=tables.params;
+        if(quick){params[10]=0;params[1032]=Math.min(4,params[1032])}
+      }else if(this.scene.optic){
+        const key=JSON.stringify(this.scene.profile||null)+'/'+this.scene.optic+' '+this.scene.focus+' '+this.scene.stop;
+        if(key!==this.optKey){this.camera.set(params);this.optics=this.camera.prepare().params.subarray(560,1016);this.optKey=key}
+        params.set(this.optics,560)
+      }
+      const [w,h]=dimensions(size);
+      await this.gpu.live(this.passGeo,this.passDyn,params,w,h,this.scene,-1,false,tables);
+      if(this.id!==id)return;
+      const dt=performance.now()-start;
+      if(this.quick){
+        // Compilation may dominate the first frame. Never disable a GPU from one cold start.
+        this.stalls=dt>850?(this.stalls||0)+1:0;
+        if(this.stalls>=3&&this.backend==='auto'){this.reason='Repeated slow frames. GPU still enabled for photos.';this.slowGpu=true;this.feedback('device')}
+      }
+      if(this.quick){this.adjust(size,dt,true);this.fps(h)}
+      this.live.hidden=false;this.feedback('present');
+      if(this.next)return this.begin();
+      if(this.quick){this.busy=false;return}
+      const side=Math.min(this.displaySide,Math.max(960,Math.round((this.gpuSpeed||960)*1.7)));
+      const [width,height]=dimensions(side),n=16;
+      for(let i=0;i<n;i++){
+        const sum=await this.gpu.live(this.passGeo,this.passDyn,params,width,height,this.scene,i,i+1===n,tables);
+        if(this.id!==id)return;
+        if(this.next)return this.begin();
+        if(sum){
+          this.output={w:width,h:height,n,rev:this.rev,quality:1,sum,image:new ImageData(width,height)};
+          this.draw(this.output)
+        }
+      }
+      this.busy=false;this.feedback('ready',n,n)
+    }catch(error){
+      if(this.id!==id)return;
+      this.reason=String(error.message).slice(0,180);this.slowGpu=true;this.busy=false;this.live.hidden=true;this.feedback('device');
+      if(this.next)this.begin();else this.update(this.scene,this.quick)
+    }
+  }
+  request(w,message){
+    if(w.request)throw Error('Busy worker');
+    return new Promise((resolve,reject)=>{
+      w.request={resolve,reject};w.postMessage({...message,special:true})
+    })
+  }
+  lock(){
+    this.id++;this.tasks.length=0;this.next=null;this.exporting=true;this.busy=true;
+    this.pendingFrame=null
+  }
+  unlock(){
+    this.exporting=false;this.busy=false;this.update(this.scene)
+  }
+  start(size,sample,quality){
+    this.busy=true;
+    this.startTime=performance.now();const ar=this.aspect;
+    let w=Math.max(1,Math.round(ar>1?size:size*ar)),h=Math.max(1,Math.round(ar>1?size/ar:size));
+    const m={id:++this.id,w,h,sample,quality,rev:this.rev};
+    if(sample===0){
+      this.pendingFrame={w,h,n:0,rev:this.rev,quality,sum:new Float32Array(w*h*3),image:new ImageData(w,h)};
+    }
+    this.passPack=this.packed;this.running=m;
+    const interlace=!quality&&this.quick&&this.geometry&&w>4;
+    if(interlace)m.quality=-1;
+    let block=Math.max(5,Math.min(58,Math.ceil(h/(this.team.length*(interlace?2:4)))));
+    this.tasks.length=0;this.remaining=0;
+    for(let y=0;y<h;y+=block){this.tasks.push({...m,y,rows:Math.min(block,h-y)});this.remaining++}
+    for(let w of this.team)this.send(w)
+  }
+  send(w){
+    if(w.occupied||!this.tasks.length)return;
+    let m=this.tasks.shift();w.occupied=true;
+    this.syncWorld(w,this.passGeo,this.passDyn);if(w.rev!==m.rev){w.rev=m.rev;m.pack=this.passPack}
+    w.postMessage(m)
+  }
+  complete(w,m){
+    if(m.special){
+      const r=w.request;w.request=null;
+      if(m.error)r.reject(Error(m.error));else r.resolve(m);return
+    }
+    if(m.pick){
+      if(m.pick===this.pendingPick&&this.pickResolve){this.pickResolve(m.result);this.pickResolve=null}
+      return
+    }
+    w.occupied=false;
+    if(m.id!==this.id){this.send(w);return}
+    const r=this.running,f=this.pendingFrame;
+    if(this.next&&r.quality>0){this.busy=false;this.begin();return}
+    let p=m.pixels;
+    if(!r.sample)f.sum.set(p,m.y*r.w*3);
+    else{
+      // Only expose complete passes to the shutter and the color controls.
+      f.pass??=new Float32Array(f.sum.length);
+      f.pass.set(p,m.y*r.w*3)
+    }
+    this.send(w);
+    if(--this.remaining)return;
+    if(r.sample)for(let j=0;j<f.sum.length;j++)f.sum[j]+=f.pass[j];
+    f.n++;this.output=f;
+    if(r.quality<=0||f.n<=4||f.n%3===0||f.n===this.maxSamples)this.draw(f);
+    this.busy=false;
+    if(this.quick&&this.passGeo){
+      this.fps(f.h);this.adjust(Math.max(f.w,f.h),performance.now()-this.startTime,false)
+    }
+    if(this.next){this.begin();return}
+    if(this.passGeo&&this.scene.type===10&&!this.quick&&r.quality>0&&Math.max(r.w,r.h)===410){
+      this.maxSamples=this.scene.echo===2?5:10;
+      this.start(this.full,0,1);return
+    }
+    if(r.quality<=0){
+      if(this.quick)return;
+      this.maxSamples=this.geometry?10:this.scene.type===1?24:this.scene.disp>0?9:15;
+      this.start(this.full,0,1);return
+    }
+    this.feedback(f.n>=this.maxSamples?'ready':'render',f.n,this.maxSamples);
+    if(f.n<this.maxSamples)this.start(this.full,f.n,1)
+  }
+  draw(f){
+    if(this.canvas.width!==f.w||this.canvas.height!==f.h){this.canvas.width=f.w;this.canvas.height=f.h}
+    develop(f.image.data,f.sum,f.w,f.h,f.n,this.scene,0,f.h,false,this.quick&&!!this.passGeo);
+    this.ctx.putImageData(f.image,0,0);this.live.hidden=true;
+  }
+}

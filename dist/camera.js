@@ -1,0 +1,869 @@
+import {silks,skies,styles,cloth,saveFrame,HZ} from './drape.js';
+import {frameSilk,touchSilk,instrument,makePrint,loadPrint} from './nocturne.js';
+import {rig,rigs,gels,papers} from './lighting.js';
+import {helios,profileSpec,parseProfile,section} from './profiles.js';
+import {walker} from './walk.js';
+import {quality} from './quality.js';
+import {atlas,destination} from './atlas.js';
+import {places,attach,wander} from './streets.js';
+import {spots,timeLabel,sunlight} from './mapdata.js';
+import {formats,glass,filmScale,worlds,forms,materials,changeMaterial,generate,startSeed,clamp,object,exposure} from './world.js';
+import {Darkroom} from './darkroom.js';
+const $=q=>document.getElementById(q),$$=q=>Array.from(document.querySelectorAll(q)),pic=$('screen'),ctx=pic.getContext('2d');
+const room=new Darkroom(pic,feedback);
+const qualityPanel=quality(room,dialog,notify);
+const clone=o=>structuredClone(o),rad=x=>Math.PI*x/180,deg=x=>x*180/Math.PI;
+const seq=(min,max,step=1)=>Array.from({length:Math.round((max-min)/step)+1},(_,i)=>+(min+i*step).toFixed(5));
+const defaults=[startSeed,2919,4200,7878,1558,7107,null,7707,8808,9909,14032];
+const studies=['Flowers','Portrait','Macro'],subject=()=>scene.type>=7;
+const sceneTitle=s=>s.type===10?'Nocturne':s.type>=7?studies[s.type-7]:worlds[s.type];
+const lensOf=s=>s.optic>=6?profileSpec(s.profile):glass[s.optic||0];
+const nearLimit=()=>!scene.optic&&scene.type===9?Math.max(.1,scene.lens*.00105):lensOf(scene)[3];
+const focusLabel=x=>x>=999?'∞':scene.type===9&&x<1?one(1000*x,1)+' mm':x.toFixed(subject()?3:2)+' m';
+const gelColors=['#fdf8ed','#ffac65','#ffd789','#96c3ff','#54e4ff','#ff5575','#bc7bff'];
+const lampNames=['Key','Fill','Rim'];
+const firstType=({flowers:7,portrait:8,macro:9,nocturne:10})[new URLSearchParams(location.search).get('scene')];
+let custom=[];
+try{custom=JSON.parse(localStorage.lumenLenses||'[]').slice(0,8).map(x=>parseProfile(JSON.stringify(x)))}catch{}
+function saveLenses(){try{localStorage.lumenLenses=JSON.stringify(custom)}catch{notify('Profiles will stay for this session')}}
+let scene=generate(),obj=0,mode='Camera',active='lens',current,noticeTimer,focusTimer,history=[],future=[],saveBusy=false;
+let roll=[],db,loaded=false,gesture=null,drag=null,zoomTimer,opening=false,playing=false,ticker=0;
+const selected=()=>scene.objects[obj],one=(n,k=1)=>Number(n.toFixed(k)),plus=n=>(n>0?'+':'')+one(n,2);
+const time=t=>t>=1?t+'″':t>.125?one(t,2)+'″':'1/'+Math.round(1/t);
+const urban=()=>scene.type===6;
+const nameOf=s=>s.type===6?s.name+' · '+s.date+' · '+timeLabel(s.hour):sceneTitle(s)+' · '+s.seed.toString(36).toUpperCase();
+const setOn=(el,value)=>{el.classList.toggle('active',value);el.setAttribute('aria-pressed',String(value))};
+const keyStart={Silk:'echo',Street:'hour',Camera:'lens',Light:'az',Water:'wind',Objects:'material',Film:'film'};
+const silk=()=>scene.type===10;
+let noteTimeout;
+const music=instrument(name=>{
+ const el=$('chime');el.hidden=!name;el.textContent=name;clearTimeout(noteTimeout);
+ noteTimeout=setTimeout(()=>el.hidden=true,980)
+});
+function silkLabels(){
+ $('runSilk').innerHTML=icon(playing?'pause':'play')+(playing?'Freeze':'Play');
+ $('runSilk').setAttribute('aria-label',playing?'Freeze silk':'Play silk');
+ $('listen').innerHTML=icon(music.on?'sound':'muted')+'Sound';
+ setOn($('listen'),music.on);setOn($('project'),!!scene.photo)
+}
+function restorePrint(){
+ const s=scene;
+ if(!silk()||!s.photo||cloth(s).print===s.photo)return;
+ loadPrint(s).then(loaded=>{
+   if(loaded&&scene===s)paint()
+ }).catch(()=>{if(scene===s){delete s.photo;notify('Could not reopen this print');paint()}})
+}
+function startSilk(){
+ if(playing||!silk()||saveBusy||!opening)return;
+ if(scene.rewind>0){
+   const {print,texture}=cloth(scene);
+   scene=saveFrame(scene);Object.assign(cloth(scene),{print,texture});
+   refreshValues()
+ }
+ const s=scene,sim=cloth(s);playing=true;silkLabels();
+ let last=performance.now(),changed=true;
+ function animate(now){
+   if(!playing||s!==scene)return;
+   if(!document.hidden){
+     const contact=sim.lastContact;
+     changed=sim.advance(s,(now-last)/1000)||changed;
+     if(contact!==sim.lastContact&&sim.grab===undefined&&s.rings.length){
+       const [x,,,power]=s.rings.at(-1);
+       music.play({x:clamp(.5+x/4,0,1),kind:'water',y:.7,sim},power*.42)
+     }
+     if(changed&&(!room.busy||!room.quick)&&!room.exporting){paint(true);changed=false}
+   }
+   last=now;ticker=requestAnimationFrame(animate)
+ }
+ ticker=requestAnimationFrame(animate)
+}
+$('runSilk').onclick=()=>{if(playing)stopMotion();else{log();startSilk()}};
+$('gust').onclick=()=>{
+ if(!silk())return;
+ log();startSilk();const sim=cloth(scene);sim.burst(1.65);music.gust(sim)
+};
+$('listen').onclick=async()=>{
+ try{
+   await music.toggle();silkLabels();
+   if(music.on)notify('Pluck a fold or tap the water',1650)
+ }catch{notify('Sound is unavailable in this browser')}
+};
+function grab(d,p){
+ log(d.source);startSilk();
+ const hand=d.hand=touchSilk(scene,pic.clientWidth,pic.clientHeight,p.x,p.y);
+ if(hand.kind==='air')music.gust(hand.sim);
+ else music.play(hand,.48);
+ if(hand.move)grip(p)
+}
+function grip(p){
+ const a=$('pluck');a.hidden=false;
+ a.style.left=p.x+'px';a.style.top=p.y+'px'
+}
+function releaseHand(d,cancel=false){
+ $('pluck').hidden=true;
+ if(!d?.hand)return;
+ const h=d.hand;
+ if(cancel)h.sim.release();
+ else if(h.release){const e=h.release();if(d.moved)music.play(h,.33+.67*e)}
+ d.hand=null
+}
+async function printSilk(url){
+ const parent=scene,box=$('dialog');
+ try{
+   const encoded=await makePrint(url);
+   if(parent!==scene||!box.open)return;
+   box.close();
+   if(!silk())next(10,defaults[10]);else log();
+   const s=scene;s.photo=encoded;
+   await loadPrint(s);
+   if(scene!==s)return;
+   switchMode('Silk');paint();notify('Printed on silk · drag a fold to play it',2200)
+ }catch{notify('Choose a JPEG, PNG or WebP image');if(box.open&&$('printFeedback'))$('printFeedback').textContent='This photo could not be decoded. Try a JPEG, PNG or WebP.'}
+}
+$('project').onclick=()=>{
+ const cards=[...roll.map(r=>[nameOf(r.scene),r.url]),['Flowers','scene7.jpg'],['Shibuya','city0.jpg'],['Macro','scene9.jpg']];
+ const tile=([title,src],i)=>'<button data-print="'+i+'"><img alt="" loading="lazy" src="'+src+'"><strong>'+title+'</strong></button>';
+ dialog('Print on silk','<div id="printChoices"><p>Wrap a photograph around the moving fabric. Bright areas give each note a brighter tone. Photos stay in this browser.</p><div class="galleryActions"><button id="addPrint" class="primary">'+icon('plus')+' Open photo</button><input type="file" accept="image/jpeg,image/png,image/webp,image/avif" id="silkFile">'+(scene.photo?'<button id="plain" class="secondary">Remove print</button>':'')+'</div><p id="printFeedback" role="status"></p>'+(roll.length?'<h3>Gallery</h3><div class="tiles">'+cards.slice(0,roll.length).map(tile).join('')+'</div>':'')+'<h3>From Lumen</h3><div class="tiles">'+cards.slice(-3).map((c,i)=>tile(c,roll.length+i)).join('')+'</div></div>');
+ $('addPrint').onclick=()=>$('silkFile').click();
+ $('silkFile').onchange=async e=>{
+   const file=e.target.files[0];if(!file)return;
+   if(!/^image\/(jpeg|png|webp|avif)$/.test(file.type)){$('printFeedback').textContent='Choose a JPEG, PNG, WebP or AVIF.';return}
+   const src=URL.createObjectURL(file);try{await printSilk(src)}finally{URL.revokeObjectURL(src)}
+ };
+ if($('plain'))$('plain').onclick=()=>{log();delete scene.photo;loadPrint(scene);$('dialog').close();sync();paint()};
+ for(const b of $$('[data-print]'))b.onclick=()=>printSilk(cards[+b.dataset.print][1])
+};
+let autoPlay=false;
+const walk=walker({
+ room,current:()=>scene,enabled:()=>urban()&&loaded&&!saveBusy&&!qualityPanel.busy&&!$('dialog').open,
+ onEnter:()=>{if(!playing){$('motion').click();autoPlay=true}},
+ onExit:()=>{if(autoPlay)stopMotion()},
+ start:()=>{log();reticleOff();if(room.busy)paint(true)},
+ frame:()=>{if(!room.busy&&!playing)room.update(scene,true)},
+ finish:()=>{if(!saveBusy&&!qualityPanel.busy)paint()},tell:notify
+});
+function stopMotion(refine=true){
+ if(!playing)return;
+ playing=false;autoPlay=false;cancelAnimationFrame(ticker);$('motion').innerHTML=icon('play')+(urban()?'Play street':'Play water');
+ if(silk()){releaseHand(drag,true);cloth(scene).release();silkLabels()}
+ if(refine)paint()
+}
+$('motion').onclick=()=>{
+ if(playing){stopMotion();return}
+ if(room.busy)paint(true);log();playing=true;
+ $('motion').innerHTML=icon('pause')+(urban()?'Freeze street':'Freeze water');
+ let last=performance.now();
+ function animate(){
+   if(!playing)return;
+   let t=performance.now();
+   if(!room.busy&&!document.hidden&&(!drag||urban())){
+     scene.time=urban()?(scene.time+Math.min(.35,(t-last)/1000)*scene.rate)%2800:(scene.time+Math.min(.15,(t-last)/1000))%10;last=t;
+     if(scene.ripple&&scene.time<scene.ripple[2])scene.ripple=null;
+     const readout=$('params').querySelector('[data-key="time"] b');
+     if(readout)readout.textContent=one(scene.time,2)+' s';
+     if(current?.key==='time')drawRuler();
+     if(urban())room.update(scene,true);else paint(true)
+   }
+   ticker=requestAnimationFrame(animate)
+ }
+ animate()
+};
+const help={
+ Silk:'Pull the silk · Tap water for ripples · Freeze to see the exposure',
+ Street:'Drag to walk · Tap to focus · Height lifts the camera',
+ Camera:'Tap to focus · Drag to orbit · Pinch or scroll to zoom',
+ Light:'Drag across the scene to move the light',
+ Water:'Tap the water to make ripples · Drag to change the waves',
+ Objects:'Tap an object to select it · Drag to move it',
+ Film:'Rotate the polarizer · Shape the iris · Choose a profile'
+};
+function notify(t,ms=2100){
+  clearTimeout(noticeTimer);$('notice').textContent=t;$('notice').hidden=false;
+  noticeTimer=setTimeout(()=>$('notice').hidden=true,ms)
+}
+function feedback(status,n,max){
+  if(status==='device'){qualityPanel.label();return}
+  if(status==='frames'){$('fps').textContent=Math.round(n)+' fps · '+max+'p';return}
+  if(status==='ready'||status==='preview')$('fps').textContent='';
+  if(status==='error'){$('load').hidden=false;$('load').textContent='Renderer interrupted. Reload to try again.';return}
+  if(!loaded&&(room.output||status==='present')){$('load').hidden=true;loaded=true}
+  const text=saveBusy?'Exposing':status==='ready'?'Ready':silk()&&!playing&&status==='render'&&max?'Tracing '+n+'/'+max:'Live';
+  $('status').querySelector('span').textContent=text;$('status').classList.toggle('busy',saveBusy);
+  if(!slider('hist'))return;
+  if(status==='ready'||status==='render'&&(!n||n%3===0||n===1))histogram()
+}
+const slider=id=>$(id).classList.contains('active');
+function histogram(){
+  if(!room.output)return;
+  const {image}=room.output,d=image.data,c=$('histogram').getContext('2d');
+  c.clearRect(0,0,286,116);
+  const bins=new Float32Array(128);
+  for(let k=0;k<d.length;k+=20)bins[Math.floor((d[k]*.21+d[k+1]*.72+d[k+2]*.07)/2)]++;
+  const top=Math.max(...bins,1);
+  c.fillStyle='#fafafaeb';c.beginPath();c.moveTo(8,107);
+  bins.forEach((v,i)=>c.lineTo(8+i*2.12,107-Math.sqrt(v/top)*98));c.lineTo(278,107);c.fill()
+}
+function meter(){
+  const box=$('evMeter');if(!box.childNodes.length){
+    for(let i=-12;i<=12;i++){
+      let node=document.createElement(i%4?'i':'span');
+      if(i%4===0)node.textContent=i===0?'0':plus(i/4);
+      box.append(node)
+    }
+    box.append(document.createElement('b'))
+  }
+  let ev=exposure(scene);box.lastChild.style.left=clamp((ev+3)*100/6,1.5,98.5)+'%';
+  box.lastChild.style.borderTopColor=Math.abs(ev)>3?'#ff8049':'white';
+  box.title='Exposure '+plus(ev)+' EV'
+}
+function paint(quick=false,post=false){
+ if(!opening)return;
+ if(!urban()&&!subject())scene.pitch=Math.max(scene.pitch,Math.asin(clamp((scene.water+.032-scene.target[1])/scene.distance,-.65,.96)));
+ if(silk())restorePrint();
+ if(!post)reticleOff();
+ kitLabel();room.update(scene,quick||playing,post);meter();
+ if(post&&slider('hist'))histogram();
+ if(mode==='Objects')locateObject()
+}
+function reticleOff(){clearTimeout(focusTimer);$('reticle').hidden=true}
+function bracket(x,y,caption,lock=false){
+  const el=$('reticle');clearTimeout(focusTimer);el.hidden=false;
+  el.style.left=x+'px';el.style.top=y+'px';el.classList.toggle('lock',lock);
+  el.querySelector('span').textContent=caption;
+  if(lock)focusTimer=setTimeout(()=>el.hidden=true,1600)
+}
+function locateObject(){
+  let o=selected();if(!o)return;
+  const {yaw:a,pitch:b,target:[x,y,z],distance,lens}=scene;
+  let dx=o.x-x,dy=o.y-y,dz=o.z-z;
+  let along=dx*Math.sin(a)+dz*Math.cos(a);
+  let width=pic.clientWidth,height=pic.clientHeight;
+  let q=filmScale(scene,width,height)/(distance+along*Math.cos(b)-dy*Math.sin(b));
+  const sx=width/2+q*(dx*Math.cos(a)-dz*Math.sin(a)),sy=height/2-q*(dy*Math.cos(b)+along*Math.sin(b));
+  if(sx<10||sx>width-10||sy<10||sy>height-10){reticleOff();return}
+  bracket(sx,sy,'')
+}
+function state(){return {scene:saveFrame(scene),obj}}
+function log(before=state()){
+  history.push(before);if(history.length>80)history.shift();future.length=0;buttons()
+}
+let lastKit='';
+function kitLabel(){
+ const signature=[scene.sensor,scene.optic,scene.profile?.name,scene.lens,scene.hour,scene.date,scene.alt,scene.type].join('/');
+ if(signature===lastKit)return;
+ lastKit=signature;
+ $('bag').innerHTML=icon('camera')+'<span>'+formats[scene.sensor||0][0]+' · '+(scene.optic?lensOf(scene)[0]+' ':'')+scene.lens+' mm</span>'+icon('down');
+ $('timePlace').hidden=!urban();
+ if(urban())$('timePlace').textContent=timeLabel(scene.hour)+' · '+scene.date.slice(5).replace('-','/')+' · '+(scene.alt<-.105?'Night':scene.alt<0?'Twilight':Math.round(deg(scene.alt))+'° sun')
+}
+function buttons(){
+  $('walk').hidden=!urban();if(!urban()&&walk.active)walk.set(false,false);
+  kitLabel();
+  for(let b of $$('[data-mode]'))b.hidden=b.dataset.mode==='Silk'?!silk():subject()?['Water','Street','Objects'].includes(b.dataset.mode):urban()?['Water','Light','Objects'].includes(b.dataset.mode):b.dataset.mode==='Street';
+  if(mode==='Silk'&&!silk()||subject()&&['Objects','Water'].includes(mode)||urban()&&['Objects','Light','Water'].includes(mode)||!urban()&&mode==='Street'){mode='Camera';active='lens'}
+  document.body.classList.toggle('urban',urban());
+  $('undoCam').disabled=$('mobileUndo').disabled=!history.length;
+  $('redoCam').disabled=$('mobileRedo').disabled=!future.length;
+  const lamps=$('lamps');
+  $('sceneTools').hidden=!urban()&&!subject()&&mode!=='Objects'&&mode!=='Water';
+  document.body.classList.toggle('nocturne',silk());
+  lamps.hidden=!subject()||silk()&&mode!=='Light';
+  $('silkTools').hidden=!silk()||mode==='Light';
+  pic.setAttribute('aria-label',silk()&&mode==='Silk'?'Drag the silk, tap the water, or tap the sky to send wind.':'Camera viewfinder. Tap to focus, drag to orbit, pinch or scroll to zoom.');
+  if(silk())silkLabels();
+  else{$('pluck').hidden=true;$('chime').hidden=true}
+  if(subject()){
+    lamps.innerHTML=mode!=='Light'?'<button id="lightShortcut">'+icon('sun')+' Studio lights</button>':lampNames.map((name,j)=>'<button aria-pressed="'+(scene.lamp===j)+'" style="--gel:'+gelColors[scene.lights[j].gel]+'"><i></i>'+name+'</button>').join('');
+    [...lamps.children].forEach((b,i)=>b.onclick=()=>{
+      if(mode!=='Light'){switchMode('Light');return}
+      scene.lamp=i;if(active==='rig'||active==='backdrop')active='intensity';sync()
+    })
+  }
+  if(!playing)$('motion').innerHTML=icon('play')+(urban()?'Play street':'Play water');
+  $('which').hidden=mode!=='Objects';$('motion').hidden=!urban()&&mode!=='Water';$('pan').hidden=mode!=='Camera';
+  $('number').textContent=(obj+1)+' / '+scene.objects.length;
+  $('delObject').disabled=scene.objects.length<2;
+  $('mobileAuto').textContent=scene.auto?'Auto':'Manual';setOn($('auto'),scene.auto);
+  $('worldName').textContent=urban()?scene.name:sceneTitle(scene);
+  $('world').firstChild.style.backgroundImage='url(./'+(urban()?'city'+Math.max(0,spots.findIndex(p=>p[1]===scene.key)):'scene'+scene.type)+'.jpg)';
+  $('world').title=nameOf(scene);
+}
+function undo(back=true){
+  const src=back?history:future,dst=back?future:history;if(!src.length||saveBusy)return;
+  stopMotion(false);dst.push(state());let saved=src.pop();scene=saved.scene;obj=saved.obj;sync();paint()
+}
+$('undoCam').onclick=$('mobileUndo').onclick=()=>undo();$('redoCam').onclick=$('mobileRedo').onclick=()=>undo(false);
+$('pan').onclick=()=>{
+ const pan=!slider('pan');setOn($('pan'),pan);$('pan').title=pan?'Return to orbit':'Drag to pan';
+ switchMode('Camera');notify(pan?'Drag to pan the camera':'Drag to orbit the subject',1400)
+};
+for(let [id,k] of [['prevObject',-1],['nextObject',1]])$(id).onclick=()=>{
+ obj=(obj+scene.objects.length+k)%scene.objects.length;sync();locateObject()
+};
+$('addObject').onclick=()=>editObject('add');$('delObject').onclick=()=>editObject('delete');
+function next(type=scene.type,seed=Math.floor(Math.random()*15000000)+1){
+  if(saveBusy)return;
+  if(type===6)return visit(wander(scene,seed),false);
+  if(type===8&&!room.hasPortrait){notify('The portrait asset could not load. Reload to retry.');return}
+  stopMotion(false);log();let next=generate(type,seed);
+  const newStudy=type!==scene.type&&(type>=7||subject());
+  for(let k of (newStudy?['iso','shutter','wb','ev','auto','film','sensor']:['stop','iso','shutter','wb','ev','auto','blades','film','polar','sensor','optic','profile']))next[k]=scene[k];
+  if(next.optic){next.lens=lensOf(next)[1];next.focus=Math.max(next.focus,lensOf(next)[3])}
+  if(type===10){
+    if(!next.optic)frameSilk(next,pic.clientWidth,pic.clientHeight);
+    if(newStudy){next.shutter=1/125;next.auto=true}
+  }
+  scene=next;obj=0;
+  if(scene.type===9&&!scene.optic)scene.focus=Math.max(nearLimit(),scene.focus);
+  setOn($('pan'),false);switchMode(type===10?'Silk':type===8?'Light':'Camera');paint()
+}
+$('new').onclick=()=>next();
+function switchMode(m){
+  if(!urban())stopMotion();mode=m;active=subject()&&m==='Light'?'rig':keyStart[mode];reticleOff();sync();
+  const tip=(subject()&&m==='Light'?'Choose Key, Fill or Rim · Drag the frame to move that light':subject()&&m==='Camera'&&scene.optic?'Tap to focus · Drag to orbit · Change lenses in Camera kit':urban()&&mode==='Camera'?'Tap to focus · Drag to look · Pinch or scroll to zoom':help[m]).replace('Drag to look',slider('pan')?'Drag to walk':'Drag to look').replace('Drag to orbit',slider('pan')?'Drag to pan':'Drag to orbit').replace('Pinch or scroll',matchMedia('(pointer:coarse), (max-width:680px)').matches?'Pinch':'Scroll');
+  $('tip').innerHTML=tip.split(' · ').join(' <span>·</span> ');
+  if(m==='Objects')locateObject()
+}
+for(let b of $$('[data-mode]'))b.onclick=()=>switchMode(b.dataset.mode);
+function visit(s,keep=true){
+  if(saveBusy)return;
+  walk.set(false,false);stopMotion(false);log();
+  if(keep){
+    for(let k of ['sensor','optic','profile','film','blades','polar'])s[k]=scene[k];
+    if(s.optic){s.lens=lensOf(s)[1];s.stop=Math.max(s.stop,lensOf(s)[2]);s.focus=Math.max(s.focus,lensOf(s)[3])}
+  }
+  scene=s;obj=0;setOn($('pan'),false);switchMode('Camera');paint();
+  let g=places.get(s.key);
+  if(g&&!g.buildings.length&&!g.roads.length)notify('Sparse map coverage · terrain and sky only');
+  else if(s.target[1]>25)notify('Starting above the rooftops · adjust Height in Street')
+}
+async function loadSpot(i){
+  try{visit(await destination(i))}catch{notify('Could not open this location')}
+}
+$('mapBtn').onclick=$('timePlace').onclick=()=>atlas(scene,dialog,visit);
+function mountLens(id,profile){
+ if(!scene.optic)scene.zoomMemory=scene.lens;
+ scene.optic=id;scene.profile=profile;
+ const [,mm,stop,close]=lensOf(scene);
+ scene.lens=mm||clamp(scene.zoomMemory||scene.lens,18,150);
+ scene.stop=id>=5?stop:Math.max(stop,scene.stop);
+ scene.blades=id>=5?(profile||helios).blades:0;
+ scene.focus=Math.max(nearLimit(),scene.focus);
+ if(scene.type===9&&id&&close>.2)notify('Minimum focus '+close+' m · use Dolly or return to Ideal zoom',3200)
+}
+function openKit(){
+ const i=scene.sensor||0,j=scene.optic===6?6+custom.findIndex(p=>JSON.stringify(p)===JSON.stringify(scene.profile)):scene.optic||0,F=formats[i],crop=Math.hypot(36,24)/Math.hypot(F[1],F[2]),eq=scene.lens*crop;
+ const line=(list,index,type)=>list.map(([name,x,y,a,b],k)=>'<button data-'+type+'="'+k+'" class="kitChoice '+(index===k?'chosen':'')+'"><strong>'+name+(type==='prime'&&k?' · '+x+' mm':'')+'</strong><small>'+(type==='body'?x+' × '+y+' mm · '+a+' MP':b+(k?' · ƒ/'+y:''))+'</small></button>').join('');
+ dialog('Camera kit','<div id="kit"><div class="sensorView"><div style="width:'+F[1]*2.2+'px;height:'+F[2]*2.2+'px"></div><span>'+Math.round(eq)+' mm equivalent<br><small>'+one(crop,2)+'× crop · '+one(Math.sqrt(F[1]*F[2]/F[3]),2)+' μm pitch</small></span></div><h3>Sensor</h3><div class="gear">'+line(formats,i,'body')+'</div><h3>Lens</h3>'+(scene.optic>=5?section(scene.profile||helios,scene.stop):'')+'<div class="gear">'+line([...glass,...custom.map(profileSpec)],scene.optic===6&&j<6?-1:j,'prime')+'</div><div class="profileRow"><button class="secondary" id="importLens">Upload profile</button><input id="lensFile" hidden type="file" accept=".json,.dat,.txt"><a id="exampleLens" href="./Helios-44M.json" download="Helios-44M.json">Helios example ↓</a></div><p id="profileError" role="alert" hidden></p><p>Helios-44M uses a 58 mm ƒ/2 family prescription with an eight-blade iris. A smaller image circle may leave dark corners.</p><details><summary>Lens files and saved profiles</summary><p>Choose JSON or PBRT .dat with 3–16 rows from scene to film. Each row gives radius, gap, index after the surface, and clear diameter. Dimensions are in mm. Put one stop in air with zero radius and index. Lumen solves the film gap at focus.</p><textarea aria-label="Paste a lens profile" id="profileText" placeholder="Paste a JSON or DAT profile" maxlength="32768" spellcheck="false"></textarea><div class="profileRow"><button class="secondary" id="pasteLens">Mount profile</button><button id="sampleLens">Fill example</button></div><p>The eight most recent profiles stay on this device. Lens correction files such as LCP contain different data.</p>'+custom.map((p,k)=>'<button class="secondary forget" data-forget="'+k+'">Forget '+p.name+'</button>').join('')+'</details><button class="primary" id="doneKit">Back to camera</button></div>');
+ function install(p){
+   custom=[p,...custom.filter(c=>JSON.stringify(c)!==JSON.stringify(p))].slice(0,8);saveLenses();
+   log();mountLens(6,p);sync();paint();openKit();$('kit').querySelector('.cutaway').scrollIntoView({block:'nearest'})
+ }
+ function problem(err){const box=$('profileError');if(box){box.textContent=err.message;box.hidden=false;box.scrollIntoView({block:'nearest'})}}
+ $('sampleLens').onclick=()=>{$('profileText').value=JSON.stringify(helios,null,2);$('profileText').focus()};
+ $('pasteLens').onclick=()=>{try{install(parseProfile($('profileText').value))}catch(err){problem(err)}};
+ $('importLens').onclick=()=>$('lensFile').click();
+ for(let b of $$('[data-forget]'))b.onclick=()=>{custom.splice(+b.dataset.forget,1);saveLenses();openKit()};
+ $('lensFile').onchange=async e=>{
+   const file=e.target.files[0];if(!file)return;
+   try{
+     if(file.size>32768)throw Error('Profiles must be under 32 KB.');
+     const p=parseProfile(await file.text(),file.name.replace(/\.[^.]+$/,''));
+     if(!e.target.isConnected||!$('dialog').open)return;
+     install(p)
+   }catch(err){problem(err);e.target.value=''}
+ };
+ $('doneKit').onclick=()=>$('dialog').close();
+ for(let b of $$('.kitChoice'))b.onclick=()=>{
+   log();
+   if(b.dataset.body!==undefined)scene.sensor=+b.dataset.body;
+   else{
+     const id=+b.dataset.prime;mountLens(Math.min(id,6),custom[id-6])
+   }
+   sync();paint();openKit();
+   if(b.dataset.prime!==undefined&&scene.optic>=5)$('kit').querySelector('.cutaway').scrollIntoView({block:'nearest'})
+ }
+}
+$('bag').onclick=openKit;
+const stops=[1,1.2,1.4,1.8,2,2.4,2.8,3.5,4,4.5,5.6,6.3,8,9,11,13,16,18,22];
+const times=[8000,4000,2000,1000,500,250,125,60,30,15,8,4,2,1,.5,.25].map(n=>1/n);
+const lenses=seq(18,150,1);
+const focusVals=[...seq(.2,1,.02),...seq(1.025,4,.025),...seq(4.1,7,.1),8,9,10,12,15,20,35,60,1000];
+const preciseFocus=[...seq(.1,.26,.0001),...seq(.261,1,.001),...focusVals.filter(v=>v>1)];
+const closeFocus=[...seq(.2,1.6,.002),...focusVals.filter(v=>v>1.6)];
+const filmNames=['Natural','Warm stock','Monochrome','Cross-process'];
+function param(key,label,values,format,hint,options={}){
+ return {key,label,values,format,hint,...options}
+}
+const float=(v,u='')=>one(v,2)+u;
+function parameters(){
+  const o=selected();
+  if(mode==='Silk')return [
+    param('echo','Exposure',styles.map((_,i)=>i),x=>styles[x],'Freeze to see the shutter integrate the motion you just made.',{chips:true}),
+    param('shutter','Shutter',times,time,'Sample the motion leading up to this frame.'),
+    param('rewind','Rewind',seq(0,4,.025),x=>x?'−'+one(x,2)+' s':'Now','Scrub up to four seconds of recent motion. Play to continue from here.'),
+    param('finish','Fabric',silks.map((_,i)=>i),x=>x===5?'Photo':silks[x],'Select a fabric or use Print for a photograph.',{chips:true}),
+    param('skyMode','Sky',skies.map((_,i)=>i),x=>skies[x],'The sky also appears in reflections.',{chips:true}),
+    param('pin','Anchors',[0,1,2],x=>['Sail','Veil','Twist'][x],'Move the two suspension points.',{chips:true}),
+    param('wind','Wind',seq(0,2.5,.05),x=>one(x,2)+'×','Air flow over the sheet.'),
+    param('speed','Speed',[.1,.25,.5,.7,1,1.5,2],x=>x+'×','Slow the simulation to catch a fold.'),
+    param('waves','Water',seq(0,2,.02),x=>one(x,2)+'×','Reduce the wind ripples for a clear reflection.'),
+    param('glow','Glow',seq(0,3,.05),x=>one(x,2)+'×','Light emitted along the weave and gold hems.'),
+    param('gravity','Gravity',seq(0,2,.025),x=>one(x,2)+'×','Scale the downward force on the silk.')
+  ];
+  if(mode==='Street')return [
+    param('hour','Local time',seq(0,1439).map(v=>v/60),timeLabel,'Sun position for this date and place.',{labels:[0,4,8,12,16,20,1439/60]}),
+    param('height','Height',[...seq(.3,3,.1),...seq(3.5,10,.5),...seq(11,50,1),...seq(55,350,5)],x=>one(x)+' m','Rise from pavement to rooftops.',{labels:[.3,1.6,3,5,10,25,50,100,200,350]}),
+    param('rain','Wetness',seq(0,1,.01),x=>Math.round(x*100)+'%','Pavement reflections and umbrellas.'),
+    param('weather','Haze',seq(0,1,.01),x=>Math.round(x*100)+'%','Atmospheric extinction.'),
+    param('people','Crowd',seq(0,1.5,.05),x=>Math.round(x*100)+'%','Pedestrians use nearby streets and crossings.'),
+    param('traffic','Traffic',seq(0,1.5,.05),x=>Math.round(x*100)+'%','Cars follow mapped streets.'),
+    param('rate','Speed',[.125,.25,.5,1,2,4],x=>x+'×','Street playback speed.'),
+    param('time','Moment',seq(0,56,.05),x=>one(x)+' s','Scrub two signal cycles.'),
+  ];
+  if(mode==='Camera')return [
+    param('lens','Lens',lenses,x=>x+' mm','Focal length changes the angle of view.',{labels:[18,24,35,50,70,85,105,135,150]}),
+    param('stop','Aperture',[lensOf(scene)[2],...stops.filter(f=>f>lensOf(scene)[2]&&(scene.optic!==5||f<=16))],x=>'ƒ/'+x,'A smaller f-number opens the iris and narrows depth of field.',{labels:[1,1.4,2,2.8,4,5.6,8,11,16,22]}),
+    param('shutter','Shutter',times,time,'Slow the shutter to blur traffic or smooth moving water.'),
+    param('iso','ISO',[50,100,200,400,800,1600,3200,6400,12800],x=>x,'Higher sensitivity raises simulated sensor noise.'),
+    param('focus','Focus',(scene.type===9?preciseFocus:subject()?closeFocus:focusVals).filter(f=>f>=nearLimit()),focusLabel,'Tap a surface to focus at its distance.',subject()?{}:{labels:[.2,.5,1,1.5,2,2.5,3,4,5,7,1000]}),
+    ...(urban()?[param('height','Height',[...seq(.3,3,.1),...seq(3.5,10,.5),...seq(11,50,1),...seq(55,350,5)],x=>one(x)+' m','Adjust tripod height.')]:[param('distance','Dolly',scene.type===9?[...seq(.11,.25,.0002),...seq(.255,1,.005),...seq(1.05,6,.05)]:silk()?seq(.5,20,.025):subject()?seq(.2,4,.005):seq(.85,6,.01),focusLabel,'Move the camera without changing the focal length. Tap to refocus.')]),
+    param('wb','White balance',seq(2500,9000,100),x=>x+' K','Match the white point to the color of the light.',{post:true}),
+    param('ev','Exposure',seq(-3,3,.25),x=>plus(x)+' EV','Adjust the full image by stops.',{post:true})
+  ];
+  if(mode==='Light'&&subject())return [
+    param('rig','Lighting',rigs.map((_,i)=>i),x=>rigs[x]||'Custom','Load a three-light arrangement.',{chips:true}),
+    param('intensity','Power',seq(0,4,.01),x=>x?one(x,2)+'×':'Off','Relative lamp power. Set zero to switch off.',{lamp:true}),
+    param('size','Diameter',seq(1,120),x=>x+' cm','Larger emitters soften shadow edges.',{lamp:true}),
+    param('gel','Gel',gels.map((_,i)=>i),x=>gels[x],'Tint the active lamp.',{lamp:true,chips:true}),
+    param('direction','Direction',seq(-180,180),x=>x+'°','Drag on the photograph to move this light.',{lamp:true}),
+    param('elevation','Elevation',seq(-80,85),x=>x+'°','Raise the lamp above the subject.',{lamp:true}),
+    param('range','Distance',seq(.35,3,.01),x=>one(x,2)+' m','Light falls off with the square of distance.',{lamp:true}),
+    ...(scene.type===8?[param('backdrop','Backdrop',papers.map((_,i)=>i),x=>papers[x],'Seamless studio background.',{chips:true})]:[])
+  ];
+  if(mode==='Light')return [
+    param('az','Direction',seq(-180,180).map(rad),x=>Math.round(deg(x))+'°','Rotate the light horizontally.'),
+    param('alt','Elevation',seq(0,82,.5).map(rad),x=>one(deg(x))+'°','Raise the key light above the horizon.'),
+    param('power','Intensity',seq(.05,3,.05),x=>one(x,2)+'×','Adjust the key light independently of the camera.'),
+    param('sunR','Source size',seq(.003,.06,.001),x=>one(deg(x)*2,1)+'°','The apparent width of the light source.'),
+    param('style','Palette',scene.type<4?[scene.type,scene.type+4]:[scene.type*2,scene.type*2+1],x=>x>=(scene.type<4?4:scene.type*2+1)?'Alternate':'Original','Change the environment colors.',{chips:true}),
+    param('disp','Dispersion',seq(0,3,.1),x=>x===0?'Off':one(x)+'×','Trace three wavelength bands through glass and water. This takes more time.')
+  ];
+  if(mode==='Water')return [
+    param('wind','Waves',seq(0,1.6,.01),x=>Math.round(x*100)+'%','Smooth the surface to see a clean reflection.'),
+    ...(scene.type===4?[param('poolDepth','Pool depth',seq(.04,.62,.005),x=>one(x*100)+' cm','Move the tiled floor until the sunlight converges.')]:[]),
+    param('water','Waterline',seq(-.12,.28,.005),x=>plus(x*100)+' cm','Raise or lower the water around your subject.'),
+    param('time','Time',seq(0,10,.05),x=>float(x,' s'),'Scrub the moving surface.'),
+    param('liquid','Refractive index',seq(1.01,1.7,.001),x=>x.toFixed(3),'Water is about 1.333. Change the index to bend rays differently.',{labels:[1.01,1.1,1.2,1.333,1.4,1.5,1.6,1.7]}),
+    param('shutter','Shutter',times,time,'Try 1 second for a long exposure.')
+  ];
+  if(mode==='Objects')return [
+    param('material','Material',Object.keys(materials),x=>x,'Change the selected object’s optical properties.',{chips:true,object:true}),
+    param('form','Shape',[0,1,2,3],x=>forms[x],'Swap the shape in place.',{chips:true,object:true}),
+    param('r','Radius',seq(.01,.48,.005),x=>float(x*100,' cm'),'Resize the selected object.',{object:true}),
+    param('z','Depth',seq(-1.4,1.4,.02),x=>float(x,' m'),'Move the object through the scene.',{object:true}),
+    param('angle','Rotate',seq(-180,180).map(rad),x=>Math.round(deg(x))+'°','Rotate the shape around its vertical axis.',{object:true}),
+    ...(materials[o.material][0]===0?[param('ior','Glass index',seq(1.01,2.5,.01),x=>x.toFixed(2),'Change refraction and the critical angle.',{object:true})]:[]),
+    param('rough','Roughness',seq(0,.45,.005),x=>Math.round(x*100)+'%','Rough surfaces scatter highlights.',{object:true}),
+
+  ];
+  return [
+    param('film','Color profile',[0,1,2,3],x=>filmNames[x],'Choose a color response.',{chips:true,post:true}),
+    param('polar','Polarizer',seq(-1,180),x=>x<0?'Off':x+'°','Rotate the polarizer to control reflections. Manual exposure loses one stop.',{labels:[-1,30,45,60,90,120,135,150,180]}),
+    param('blades','Iris',[0,3,5,6,7,8,9],x=>x?x+' blades':'Round','Aperture geometry changes the shape of out-of-focus lights.',{chips:true}),
+    param('wb','White balance',seq(2500,9000,100),x=>x+' K','Warm or cool the frame.',{post:true}),
+    param('iso','ISO',[50,100,200,400,800,1600,3200,6400,12800],x=>x,'Raise the ISO to add grain.'),
+    param('ev','Exposure',seq(-3,3,.25),x=>plus(x)+' EV','Adjust overall brightness.',{post:true})
+  ]
+}
+function target(p){return p.lamp?scene.lights[scene.lamp]:p.object?selected():scene}
+function value(p){return p.key==='finish'&&scene.photo?5:p.key==='height'?scene.target[1]:target(p)[p.key]}
+function index(p){let v=value(p);return p.values.reduce((best,x,i)=>x===v||Math.abs(x-v)<Math.abs(p.values[best]-v)?i:best,0)}
+let paramCache=[];
+function sync(){
+  buttons();meter();
+  for(let b of $$('[data-mode]'))setOn(b,b.dataset.mode===mode);
+  const ps=paramCache=parameters();current=ps.find(p=>p.key===active)||ps[0];active=current.key;
+  const el=$('params');el.innerHTML='';
+  for(let p of ps){
+    let b=document.createElement('button');b.className='param';b.dataset.key=p.key;
+    const short={poolDepth:'Depth',wb:'WB',ev:'EV',liquid:'Index',wind:silk()?'Wind':'Waves',water:'Level',disp:'Spectrum',ior:'Index',rough:'Rough.',sunR:'Size',film:'Profile',polar:'Polarizer'};
+    b.innerHTML='<span>'+p.label+'</span><span class="smallLabel">'+(short[p.key]||p.label)+'</span><b>'+p.format(value(p))+'</b>';
+    if(p.hint)b.title=p.hint;
+    setOn(b,active===p.key);
+    b.onclick=()=>{
+      if(p.key==='lens'&&scene.optic){openKit();return}
+      active=p.key;current=p;
+      for(let k of $$('.param'))setOn(k,k===b);
+      dial();
+      let x=b.offsetLeft-el.offsetLeft;
+      if(el.scrollWidth>el.clientWidth)el.scrollTo({left:x-(el.clientWidth-b.offsetWidth)/2,behavior:'smooth'});
+    };
+    el.append(b)
+  }
+  const b=el.querySelector('.active');
+  if(b&&el.scrollWidth>el.clientWidth)el.scrollLeft=b.offsetLeft-el.offsetLeft-(el.clientWidth-b.offsetWidth)/2;
+  dial();stripArrows()
+}
+function stripArrows(){
+ const p=$('params'),b=$('more'),overflow=p.scrollWidth-p.clientWidth>1;
+ b.hidden=!overflow;
+ const left=p.scrollLeft+p.clientWidth>=p.scrollWidth-5;
+ b.classList.toggle('back',left);b.setAttribute('aria-label',left?'First settings':'More settings')
+}
+$('params').onscroll=stripArrows;
+$('more').onclick=()=>{
+ let p=$('params');p.scrollTo({left:$('more').classList.contains('back')?0:p.scrollWidth,behavior:'smooth'})
+};
+function editObject(k){
+  if(k==='delete'&&scene.objects.length===1){notify('Leave one subject in the frame.');return}
+  if(k==='add'&&scene.objects.length>=30){notify('Scene full. Remove an object to add another.');return}
+  log();
+  if(k==='add'){
+    const [x,y,z]=scene.target;
+    scene.objects.push(object(x,y+.105,z-.47,.069,0,'Crystal'));obj=scene.objects.length-1;
+    notify('Drag your new sphere into position')
+  }else{scene.objects.splice(obj,1);obj=Math.min(obj,scene.objects.length-1)}
+  active='material';sync();paint()
+}
+function refreshValues(){
+  let ps=paramCache;
+  for(let p of ps){
+    let el=$('params').querySelector('[data-key="'+p.key+'"] b');if(el&&!p.symbol)el.textContent=p.format(value(p))
+  }
+  drawRuler()
+}
+function change(i,quick=false){
+  const p=current,v=p.values[clamp(i,0,p.values.length-1)],o=target(p);
+  if(p.key==='lens'&&scene.optic)return;
+  if(p.key==='material')changeMaterial(o,v);else if(p.key==='height')scene.target[1]=v;else o[p.key]=v;
+  if(silk()){
+    if(p.key==='rewind'){
+       stopMotion(false);
+       const sim=cloth(scene);
+       const available=sim.past?(sim.steps-sim.origin+sim.past.spacing*(sim.past.poses.length-1))/HZ:sim.steps/HZ;
+       scene.rewind=Math.min(Math.round(v*HZ)/HZ,available)
+    }
+    if(p.key==='echo'){
+       stopMotion(false);
+       if(v&&scene.shutter<.125)scene.shutter=.5;
+       if(v)notify(v===1?'Five flashes across '+time(scene.shutter):'Red opens first, green halfway, blue last',2400)
+    }
+    if(p.key==='shutter')stopMotion(false);
+    if(p.key==='finish'&&scene.photo){delete scene.photo;loadPrint(scene)}
+    if(['wind','gravity','pin','speed'].includes(p.key))startSilk()
+  }
+  if(p.key==='rig'){
+    Object.assign(scene,rig(v));
+    if(silk())scene.lights.forEach(l=>{l.range=2.15;l.intensity*=1.35})
+  }
+  if(p.lamp||p.key==='backdrop')scene.rig=-1;
+  if(p.key==='hour')sunlight(scene);
+  if(p.key==='lens'&&scene.type===9){scene.focus=Math.max(nearLimit(),scene.focus);paramCache.find(a=>a.key==='focus').values=preciseFocus.filter(x=>x>=nearLimit())}
+  if(p.chips)sync();else refreshValues();paint(quick,p.post)
+}
+function step(i){
+ if(!current||current.chips)return;
+ let j=clamp(index(current)+i,0,current.values.length-1);if(current.values[j]===value(current))return;
+ log();change(j)
+}
+function dial(){
+ const p=current,root=$('dial');root.innerHTML='';
+ if(p.key==='lens'&&scene.optic){root.innerHTML='<button class="secondary" id="swapLens">'+icon('camera')+lensOf(scene)[0]+' · Change lens</button>';$('swapLens').onclick=openKit;return}
+ if(p.chips){
+   const c=document.createElement('div');c.className='chips';root.append(c);
+   p.values.forEach((x,i)=>{
+     let b=document.createElement('button');b.textContent=p.format(x);if(p.key==='gel'){const dot=document.createElement('i');dot.style.background=gelColors[x];b.prepend(dot)}setOn(b,x===value(p));
+     if(p.key==='finish'||p.key==='skyMode'){
+       const dot=document.createElement('i');dot.className='swatch';
+       dot.style.setProperty('--dye',(p.key==='finish'?['linear-gradient(120deg,#3bf5ce,#5367ed,#ff5baa)','#e14422','#bed3cd','#ac63ee','#242337']:['#f8b764','#ff7750','#7ee3ef','#202350'])[x]);b.prepend(dot)
+     }
+     b.onclick=()=>{if(x!==value(p)){log();change(i)}};c.append(b)
+   });
+   let b=c.querySelector('.active');if(b)c.scrollLeft=b.offsetLeft-c.offsetLeft-c.clientWidth*.5+b.offsetWidth*.5;
+   return
+ }
+ root.innerHTML='<button class="adjust" aria-label="Decrease '+p.label+'">'+icon('minus')+'</button><div class="ruler"><canvas></canvas><input type="range" min="0" max="'+(p.values.length-1)+'" aria-label="'+p.label+'"></div><button aria-label="Increase '+p.label+'" class="adjust">'+icon('plus')+'</button>';
+ let d=root.querySelector('.ruler'),input=d.lastChild;
+ root.firstChild.onclick=()=>step(-1);root.lastChild.onclick=()=>step(1);
+ input.oninput=()=>{log();change(+input.value)};
+ let held=false;
+ function slide(e){
+   const rect=d.getBoundingClientRect();let f=clamp((e.clientX-rect.left-17)/(rect.width-34),0,1);
+   const i=Math.round(f*(p.values.length-1));if(i!==index(p))change(i,true)
+ }
+ d.onpointerdown=e=>{if(saveBusy)return;e.preventDefault();d.setPointerCapture(e.pointerId);held=true;log();slide(e)};
+ d.onpointermove=e=>{if(held)slide(e)};
+ d.onpointerup=d.onpointercancel=()=>{if(held){held=false;paint(false,p.post)}};
+ d.onwheel=e=>{e.preventDefault();step(Math.sign(-e.deltaY))};
+ drawRuler()
+}
+function drawRuler(){
+  let el=$('dial').querySelector('canvas');if(!el||!current)return;
+  let W=el.clientWidth,H=el.clientHeight,dpr=Math.min(devicePixelRatio,2);
+  if(!W)return;
+  el.width=W*dpr;el.height=H*dpr;
+  let c=el.getContext('2d');c.scale(dpr,dpr);
+  const p=current,l=p.values.length-1,j=index(p),step=Math.max(1,Math.ceil(l/(W/60)));
+  el.nextElementSibling.value=j;el.nextElementSibling.setAttribute('aria-valuetext',p.format(value(p)));
+  const x=i=>17+i*(W-34)/l;
+  const ticks=l<35?l*(l<=10?8:4):l;
+  let minor=Math.ceil(ticks/(W/6));
+  for(let i=0;i<=ticks;i+=minor){
+    let a=x(i*l/ticks);
+    c.fillStyle='#65666a';c.fillRect(Math.round(a),8,1,8)
+  }
+  const maxMarks=Math.max(2,Math.floor((W-32)/58));
+  let labels=p.labels?p.labels.map(x=>p.values.indexOf(x)).filter(j=>j>=0):p.values.map((_,i)=>i).filter(i=>i%step===0||i===l);
+  c.textAlign='center';c.font='500 12px Inter,system-ui,sans-serif';
+  let end=-999;
+  for(let i of labels){
+    let a=x(i);
+    if(a-end<Math.min(49,W/maxMarks-7)&&i!==l)continue;
+    if(x(l)-a<41&&i!==l)continue;
+    end=a;
+    c.fillStyle='#a6a7ae';c.fillRect(Math.round(a),6,1,15);
+    let v=p.values[i],label=String(p.format(v)).replace(' mm','').replace(' K','').replace(' m','').replace('ƒ/','').replace(' EV','').replace(' cm','').replace(' s','');
+    c.fillStyle=i===j?'#ff8956':'#aaaab0';
+    c.fillText(label,a,Math.min(39,H-5))
+  }
+  c.fillStyle='#ff8043';c.fillRect(Math.round(x(j))-1,2,3,23)
+}
+$('auto').onclick=$('mobileAuto').onclick=()=>{
+ log();scene.auto=!scene.auto;buttons();paint(false,true);
+ notify(scene.auto?'Exposure compensated · depth of field and motion still change':'Manual exposure · aperture, shutter and ISO set brightness',2900)
+};
+const pts=new Map(),pos=e=>{let r=pic.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}};
+const stretch=()=>{let [p,q]=pts.values();return Math.hypot(q.x-p.x,q.y-p.y)};
+const pinchZoom=k=>{
+  if(scene.optic){notify('Fixed prime · change lenses in Camera kit');return}
+  scene.lens=clamp(Math.round(k),18,150);if(scene.type===9){scene.focus=Math.max(nearLimit(),scene.focus);const f=paramCache.find(a=>a.key==='focus');if(f)f.values=preciseFocus.filter(x=>x>=nearLimit())}refreshValues();paint(true)
+};
+pic.onpointerdown=e=>{
+ if(saveBusy||!loaded)return;
+ pic.setPointerCapture(e.pointerId);let p=pos(e);pts.set(e.pointerId,p);
+ if(pts.size===2){releaseHand(drag,true);gesture={gap:Math.max(1,stretch()),lens:scene.lens};drag=null;log();return}
+ if(pts.size!==1)return;
+ let d=drag={p,source:state(),moved:false,id:e.pointerId,pan:(mode==="Camera"&&slider("pan"))||e.shiftKey||e.button===2};
+ if(mode==='Silk'&&!d.pan){grab(d,p);return}
+ if(mode==='Objects'){
+   room.pick(p.x,p.y).then(hit=>{
+     if(d!==drag||!hit||hit[0]<0)return;
+     obj=hit[0];d.source.obj=obj;sync();locateObject()
+   })
+ }
+};
+pic.oncontextmenu=e=>e.preventDefault();
+pic.onpointermove=e=>{
+ if(!pts.has(e.pointerId))return;
+ const p=pos(e);pts.set(e.pointerId,p);
+ if(gesture&&pts.size===2){pinchZoom(gesture.lens*stretch()/gesture.gap);return}
+ if(!drag||drag.id!==e.pointerId)return;
+ const dx=p.x-drag.p.x,dy=p.y-drag.p.y,old=drag.source.scene;
+ if(drag.hand){
+   if(Math.hypot(dx,dy)>3)drag.moved=true;
+   if(drag.hand.move){grip(p);drag.hand.move(dx,dy)}
+   return
+ }
+ if(!drag.moved&&Math.hypot(dx,dy)<4)return;
+ if(!drag.moved){drag.moved=true;log(drag.source)}
+ const scale=filmScale(old,pic.clientWidth,pic.clientHeight),delta=old.distance/scale;
+ if(urban()){
+   if(!walk.active&&(mode==='Street'||drag.pan)){
+     const f=Math.max(.025,old.target[1]*.004),c=Math.cos(old.yaw),b=Math.sin(old.yaw);
+     scene.target[0]=clamp(old.target[0]-f*(dx*c-dy*b),-320,320);
+     scene.target[2]=clamp(old.target[2]+f*(dx*b+dy*c),-320,320)
+   }else{scene.yaw=old.yaw-dx/scale;scene.pitch=clamp(old.pitch-dy/scale,-1.52,1.52)}
+ }else if(mode==='Light'&&subject()){
+   const l=scene.lights[scene.lamp],base=old.lights[scene.lamp];scene.rig=-1;
+   l.direction=Math.round(((base.direction+dx*300/pic.clientWidth+540)%360)-180);
+   l.elevation=clamp(Math.round(base.elevation-dy*155/pic.clientHeight),-80,85);
+   if(active==='rig')for(const b of $$('.chips button'))setOn(b,false)
+ }else if(mode==='Light'){
+   scene.az=clamp(old.az+dx*.0016,-Math.PI,Math.PI);
+   scene.alt=clamp(old.alt-dy*.0016,0,1.43)
+ }else if(mode==='Objects'&&!drag.pan){
+   let o=selected(),base=old.objects[obj];
+   const a=Math.cos(old.yaw),b=Math.sin(old.yaw),c=Math.cos(old.pitch),d=Math.sin(old.pitch);
+   const depth=old.distance+((base.x-old.target[0])*b+(base.z-old.target[2])*a)*c-(base.y-old.target[1])*d;
+   const perPixel=delta*depth/old.distance;
+   o.x=clamp(base.x+(dx*a-dy*d*b)*perPixel,-1.6,1.6);
+   o.z=clamp(base.z-(dx*b+dy*d*a)*perPixel,-1.4,1.4);
+   o.y=clamp(base.y-dy*c*perPixel,-.17,1.55)
+ }else if(mode==='Water'){
+   scene.time=clamp(old.time+dx*.006,0,10);
+   scene.wind=clamp(old.wind-dy*.004,0,1.6)
+ }else if(drag.pan){
+   scene.target[0]=old.target[0]-dx*delta*Math.cos(old.yaw);scene.target[2]=old.target[2]+dx*delta*Math.sin(old.yaw);
+   scene.target[1]=clamp(old.target[1]+dy*delta,subject()?-1:scene.water+.05,1.25)
+ }else{
+   scene.yaw=old.yaw-dx*.003;
+   scene.pitch=clamp(old.pitch+dy*.0021,subject()?-1.39:Math.asin(clamp((scene.water+.04-scene.target[1])/scene.distance,-.65,.9)),1.39)
+ }
+ if(!urban())refreshValues();
+ if(!urban()||!playing&&(!room.busy||!room.quick))paint(true)
+};
+async function end(e){
+ pts.delete(e.pointerId);
+ if(gesture){if(pts.size<2){gesture=null;paint()}return}
+ if(!drag||drag.id!==e.pointerId)return;
+ let d=drag;drag=null;
+ if(d.hand){releaseHand(d,e.type==='pointercancel');return}
+ if(d.moved){paint();return}
+ if(e.type==='pointercancel')return;
+ const {x,y}=d.p,hit=await room.pick(x,y);if(!hit||drag)return;
+ if(mode==='Objects'){
+   if(hit[0]>=0){obj=hit[0];sync();locateObject()}else notify('Tap a subject to edit its material or shape');
+ }else if(mode==='Water'&&hit[0]===-1){
+   log();scene.ripple=[hit[2],hit[4],scene.time];paint();
+   notify('Ripple placed · scrub Time to move the wave',1800)
+ }else{
+   log();scene.focus=hit[0]===-2?1000:clamp(hit[1],nearLimit(),urban()?500:60);
+   if(mode==='Camera'){active='focus';sync()}paint();bracket(x,y,focusLabel(scene.focus),true)
+ }
+}
+pic.onpointerup=pic.onpointercancel=end;
+pic.addEventListener('wheel',e=>{
+  e.preventDefault();if(saveBusy||!loaded)return;
+  if(!zoomTimer)log();
+  pinchZoom(scene.lens*Math.exp(-clamp(e.deltaY,-120,120)*.0016));
+  clearTimeout(zoomTimer);zoomTimer=setTimeout(()=>{zoomTimer=null;paint()},160)
+},{passive:false});
+$('resetView').onclick=()=>{
+ if(urban()){
+   log();setOn($('pan'),false);scene.target=scene.start.slice(0,3);
+   [scene.yaw,scene.pitch,scene.lens,scene.focus]=scene.start.slice(3);scene.optic=0;switchMode('Camera');paint();notify('View reset');return
+ }
+ setOn($('pan'),false);log();const def=generate(scene.type,scene.seed);frameSilk(def,pic.clientWidth,pic.clientHeight);
+ for(let k of ['yaw','pitch','distance','target','lens','focus'])scene[k]=def[k];
+ scene.optic=def.optic||0;scene.profile=undefined;if(subject()){scene.stop=def.stop;scene.blades=def.blades}switchMode('Camera');paint();notify('Camera reset')
+};
+$('grid').onclick=()=>{setOn($('grid'),!slider('grid'));$('gridlines').hidden=!slider('grid')};
+$('hist').onclick=()=>{setOn($('hist'),!slider('hist'));$('histogram').hidden=!slider('hist');histogram()};
+$('clean').onclick=()=>{
+ let on=document.body.classList.toggle('clean');$('clean').innerHTML=icon(on?'shrink':'expand');$('clean').setAttribute('aria-label',on?'Show controls':'Full view');reticleOff()
+};
+let lastBounds='';
+const sizeWatch=new ResizeObserver(()=>{
+ let s=pic.clientWidth+','+pic.clientHeight;
+ if(lastBounds===s)return;lastBounds=s;
+ drawRuler();stripArrows();if(!saveBusy)paint()
+});
+sizeWatch.observe(pic);
+function dialog(title,body,wide=false){
+ walk.settle(false);stopMotion();const box=$('dialog');
+ box.classList.toggle('wide',wide);
+ box.innerHTML='<div class="dialogTitle"><h2>'+title+'</h2><button id="close" aria-label="Close">'+icon('close')+'</button></div>'+body;
+ $('close').onclick=()=>box.close();if(!box.open)box.showModal();box.scrollTop=0
+}
+$('dialog').onclick=e=>{
+ if(e.target===$('dialog')){let b=e.target.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)e.target.close()}
+};
+$('world').onclick=()=>{
+ dialog('Choose a scene','<div id="picker"><button class="nocturneCard" data-world="10"><img alt="" src="scene10.jpg"><span><b>Nocturne'+(silk()?icon('check'):'')+'</b>Play the silk. Photograph time.</span></button><h3>Close studies</h3><div class="tiles studies">'+studies.map((name,i)=>'<button data-world="'+(7+i)+'"><img src="scene'+(7+i)+'.jpg" alt=""><strong>'+name+(scene.type===7+i?icon('check'):'')+'</strong></button>').join('')+'</div><h3>City streets</h3><div class="tiles">'+spots.map(([name,key],i)=>'<button data-city="'+i+'"><img src="city'+i+'.jpg" alt=""><strong>'+name+(scene.key===key?icon('check'):'')+'</strong></button>').join('')+'</div><h3>Optical studies</h3><div class="tiles">'+worlds.map((name,i)=>'<button data-world="'+i+'"><img src="scene'+i+'.jpg" alt=""><strong>'+name+(scene.type===i?icon('check'):'')+'</strong><small>'+['Sunset','Neon bokeh','Softboxes','Mountains','Caustics','Neon studio'][i]+'</small></button>').join('')+'</div><div class="galleryActions"><button class="secondary" id="random">'+icon('shuffle')+' Surprise me</button><button class="secondary" id="restore">Reset studio</button></div></div>');
+ for(let b of $$('[data-city]'))b.onclick=()=>{ $('dialog').close();loadSpot(+b.dataset.city) };
+ for(let b of $$('[data-world]'))b.onclick=()=>{$('dialog').close();let i=Number(b.dataset.world);next(i,defaults[i])};
+ $('random').onclick=()=>{$('dialog').close();Math.random()<.5?loadSpot(Math.floor(Math.random()*spots.length)):next([0,1,2,3,4,5,7,8,9,10][Math.floor(Math.random()*10)])};
+ $('restore').onclick=()=>{$('dialog').close();log();scene=generate();obj=0;switchMode('Camera');paint()}
+};
+$('guide').onclick=()=>{
+ dialog('Field guide',`
+ <details ${silk()?'open':''}><summary>Nocturne · photographing time</summary><p>In Silk, pull a fold and let go. Touch the sky for wind or tap the lake to set off a ripple. Press Play or Freeze (P), or send a Gust (B). Switch on Sound (S) to pluck the fabric. Higher notes live on the right edge of the weave. A brighter print brings out higher harmonics.</p><p>Freeze and drag Rewind to travel back up to four seconds. Play branches from that moment. Continuous integrates the shutter interval, Strobe samples five instants and Trichrome exposes red, green and blue in sequence. Start at ½ second. Motion previews show the latest instant. Hold still or take a photo to see the full exposure.</p><p>Print wraps a local image, sample or Gallery shot around the cloth. Photograph the result and print it again. Reopen restores the recorded exposure and its sampled poses. Use Camera to orbit, focus or change lenses and Light to move the three lamps.</p><p>The cloth uses position constraints with two moving anchors and contact with a flat water surface. Water ripples perturb reflection normals. The sky and silk sheen are stylized. At rest, the path tracer samples area lights, diffuse interreflection and reflected paths across up to 13 poses per shutter interval.</p></details>
+ <details ${silk()?'':'open'}><summary>Street photography</summary><p>Choose a city or open Map. Drag the view to look around. Tap Walk and steer with the left thumbstick. Drag the view to turn. On a keyboard use WASD, Shift to run and the arrow keys to look. Freeze street holds the moment while you move. Escape exits walking. In Street, set local time, camera height, wetness, crowds and traffic. Use Play street for movement. Try a one-second shutter as cars pass.</p><p>Each location covers a few blocks. Default places use bundled geometry. Custom pins fetch map tiles, including building footprints and roads. Heights are partly estimated. Lighting follows the selected date and local clock. Architecture, crowds, weather and traffic are simulated, including for dates in the past. Rural views may be sparse.</p></details>
+ <details><summary>Flowers, portraits and macro</summary><p>Try Flowers at ƒ/2 with the Helios-44M, then stop down to ƒ/8. Tap a flower centre to refocus. In Macro, tap the beetle or a water bead and adjust Focus by 0.1 mm. The Ideal zoom models lens extension in Macro.</p><p>Open Studio lights. Choose a rig, select Key, Fill or Rim, then drag across the photograph to move that lamp. Try zero fill power and a large key. New scene varies the seed. Portrait uses Infinite, a 3D head scan by Lee Perry-Smith, under <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank">CC BY 3.0</a>.</p></details>
+ <details><summary>Sensor and renderer</summary><p>Tap the camera badge in the frame. The sensor changes framing, pixel pitch and noise. Try ISO 3200 on a one-inch sensor and on full frame. Grain follows a shot and read noise approximation, with a separate monochrome response. Pixel counts describe modeled formats. Tap the processor badge to set photo dimensions and samples independently of the viewfinder. Fixed lenses use published prescriptions and a paraxial focus calculation. Aberrations and clipping can shift focus at the edges.</p><p>The motion target adjusts viewfinder resolution as you move. WebGPU accelerates city and close study previews and photos on compatible hardware. WebAssembly prepares optical tables and caustics, renders studio previews and provides a CPU fallback. Test speed times a small exposure of your composition.</p><p><a target="_blank" href="research.html">Research, implementation and measurements</a></p><p><a target="_blank" href="credits.txt">Lens prescriptions and map credits</a></p></details>
+ <p>Shuffle finds a new vantage point and time nearby or generates a new studio composition. Tap the world name to switch locations. Each shot in your gallery keeps a copy of the scene so you can shoot it again.</p>
+ <details><summary>Studio experiments</summary><p>Tap a glass sphere. Open the aperture to ƒ/1.4 and zoom to 85 mm. Tap the distant sky and watch focus shift. In Water, set the shutter to 1 second, then compare it with 1/1000. Leave Auto exposure on to compare motion and focus at the same brightness.</p></details>
+ <details><summary>Controls and gestures</summary><p>Drag to orbit. Pinch or scroll for focal length. Tap the four arrows to pan, or hold Shift as you drag. On a phone, swipe across the settings to see more. Select a setting and tap or slide along its scale. In Light, drag to reposition the source. In Objects, tap a subject to select it, then drag to move it. Depth moves it along the world’s z-axis. The arrows under Live cycle through subjects, including any outside your frame.</p><p>Space takes a photo. N shuffles. G toggles thirds. H hides the controls. R resets the view. Ctrl/⌘ Z undoes an edit. The gallery is stored in this browser. Download a shot for a permanent copy.</p></details>
+ <details><summary>Light and glass</summary><p>Camera rays follow Fresnel reflection, Snell refraction, internal reflection and color absorption through the objects. Change the glass index or enable Dispersion to trace three color bands. Keep objects apart for clean boundaries. A higher roughness scatters rays.</p><p>Try the Polarizer in Film. Aim down at the water, then compare 0° with 90°. The filter weights the first dielectric reflection by polarization. It assumes unpolarized illumination and costs one stop in manual mode.</p><p>Water uses a moving wave surface with a refractive boundary and an underwater floor. The sky and distant landscapes are procedural environments. Scattering, shadows and wave intersections are approximations. This renderer does not solve full indirect light transport.</p></details>
+ <details><summary>Exposure and lenses</summary><p>A thin lens samples a circular or polygonal aperture. Aperture changes defocus, ISO adds modeled noise, and shutter time averages wave motion. Manual brightness scales with ISO × shutter time / f-number². Auto compensates those brightness changes, with EV for creative adjustments.</p><p>Focal lengths are physical. The view crops the selected sensor to fit the screen and rotates it for portrait orientation. The view adapts to the screen. The preview accumulates samples while the camera is still. Fine noise is normal in glass and defocused lights.</p></details>
+ <details><summary>Finding caustics</summary><p>Choose Sun pool. Open Water, then slide Pool depth between 6 and 30 cm. Watch the bright spot in the big sphere’s shadow tighten and spread. In Light, widen the source to soften it.</p><p>For each settled lighting setup, the renderer sends 589,824 rays from the light through the objects and waves to the tiles. This pass uses the middle of the exposure and a single refractive index per material. The moving preview uses simpler shadows.</p></details>
+ <details><summary>Behind the skyline</summary><p>Neon rain’s forward view uses 535 building footprints in downtown Seattle. Heights come from map tags, floor counts or estimates. Terrain, surrounding buildings and window lights are artistic interpretations.</p><p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · <a href="skyline.txt" download="seattle-skyline.txt">Projected data</a> under <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a></p></details>
+ <div class="galleryActions"><a class="secondary" href="lab.html">${icon('layers')} Original 2D optics lab</a></div>`)
+};
+function idbPut(item,del=false){
+ return new Promise(resolve=>{
+   if(!db)return resolve(false);
+   try{
+     const tx=db.transaction('shots','readwrite');let os=tx.objectStore('shots');
+     if(del)os.delete(item.id);else os.put(item);
+     tx.oncomplete=()=>resolve(true);tx.onerror=tx.onabort=()=>resolve(false)
+   }catch{resolve(false)}
+ })
+}
+function readRoll(){
+ try{
+   let req=indexedDB.open('lumen-camera-v1',1);
+   req.onupgradeneeded=()=>req.result.createObjectStore('shots',{keyPath:'id'});
+   req.onsuccess=()=>{
+     db=req.result;let oq=db.transaction('shots').objectStore('shots').getAll();
+     oq.onsuccess=()=>{let seen=new Set(roll.map(x=>x.id));roll.push(...oq.result.filter(x=>!seen.has(x.id)));roll.sort((a,b)=>b.id-a.id);rollUI()}
+   }
+ }catch{}
+}
+function rollUI(){
+ $('gallery').querySelector('b').hidden=!roll.length;$('gallery').querySelector('b').textContent=roll.length;
+ $('last').style.backgroundImage=roll[0]?'url('+roll[0].url+')':'none';$('last').innerHTML=roll[0]?'':icon('gallery')
+}
+const exif=s=>[s.lens+' mm','ƒ/'+s.stop,s.shutter>.125?time(s.shutter):time(s.shutter)+' s','ISO '+s.iso,s.wb+' K',plus(s.ev)+' EV',formats[s.sensor||0][0],lensOf(s)[0]];
+function showShot(item){
+ let s=item.scene;
+ dialog(nameOf(s),'<img class="photo" alt="Ray-traced photograph" src="'+item.url+'"><p class="exif">'+exif(s).concat(item.stats?[item.stats.w+' × '+item.stats.h,item.stats.backend+' · '+item.stats.n+' spp · '+(item.stats.bounces??10)+' bounces · '+item.stats.seconds.toFixed(1)+' s']:[]).map(x=>'<span>'+x+'</span>').join('')+'</p><div class="galleryActions"><button class="secondary" id="allShots">'+icon('gallery')+' Gallery</button><button class="secondary" id="drapeShot">'+icon('silk')+' Print on silk</button><button class="secondary" id="reopen">'+icon('reset')+' Reopen</button><a class="primary" href="'+item.url+'" download="Lumen-'+item.id+'.jpg">'+icon('download')+' Save</a><button aria-label="Delete shot" id="removeShot">'+icon('trash')+'</button></div>',true);
+ $('allShots').onclick=gallery;$('drapeShot').onclick=()=>printSilk(item.url);
+ $('reopen').onclick=()=>{$('dialog').close();log();if(item.geo)attach(s.key,item.geo);scene={polar:-1,...clone(s)};obj=0;switchMode(silk()?'Silk':'Camera');paint();notify('Scene and camera restored')};
+ $('removeShot').onclick=async()=>{
+   if(!$('removeShot').dataset.sure){$('removeShot').dataset.sure=1;$('removeShot').textContent='Delete?';return}
+   await idbPut(item,true);roll=roll.filter(x=>x.id!==item.id);rollUI();gallery()
+ }
+}
+function gallery(){
+ if(!roll.length){
+   dialog('Gallery','<p>Your photographs will appear here. Press the white shutter button to capture your first shot.</p><p>Photos and camera settings stay in this browser. Download the images you want to keep.</p>');return
+ }
+ dialog('Gallery','<div class="tiles">'+roll.map((item,i)=>'<button data-shot="'+i+'"><img loading="lazy" alt="Saved photograph" src="'+item.url+'"><strong>'+nameOf(item.scene)+'</strong><small>'+exif(item.scene).slice(0,4).join(' · ')+'</small></button>').join('')+'</div>',true);
+ for(let b of $$('[data-shot]'))b.onclick=()=>showShot(roll[+b.dataset.shot])
+}
+$('gallery').onclick=gallery;$('last').onclick=()=>roll.length?showShot(roll[0]):gallery();
+async function take(){
+ if(saveBusy||!loaded||qualityPanel.busy)return;
+ walk.settle(false);stopMotion(false);saveBusy=true;document.body.classList.add('saving');$('shoot').disabled=true;
+ clearTimeout(zoomTimer);zoomTimer=null;
+ $('flash').classList.remove('go');void $('flash').offsetWidth;$('flash').classList.add('go');
+ feedback('render',0,1);
+ try{
+   const {url,stats}=await qualityPanel.shoot();
+   const item={id:Date.now(),url,stats,scene:saveFrame(scene),geo:urban()?places.get(scene.key):null};
+   roll.unshift(item);rollUI();const stored=await idbPut(item);
+   notify(stored?(stats.fallback?'GPU interrupted · ':'')+stats.backend+' · '+stats.w+' × '+stats.h+' · Saved to Gallery':'Saved for this session · download from Gallery',2700)
+ }catch(error){notify(error.name==='AbortError'?'Exposure cancelled':'Exposure interrupted · try a smaller size')}
+ finally{
+   saveBusy=false;$('shoot').disabled=false;document.body.classList.remove('saving');
+   feedback(room.busy?'render':'ready');if(room.aspect!==pic.clientWidth/pic.clientHeight)paint()
+ }
+}
+$('shoot').onclick=take;
+document.onkeydown=e=>{
+ if(saveBusy&&e.key==='Escape'){qualityPanel.stop();return}
+ if($('dialog').open||saveBusy||!loaded)return;
+ const k=e.key.toLowerCase();
+ if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();undo(!e.shiftKey);return}
+ if(e.ctrlKey||e.metaKey||e.altKey)return;
+ if(k===' '){e.preventDefault();if(!e.repeat)take();return}
+ if(walk.handle(e))return;
+ if(e.target.matches('input'))return;
+ if(silk()&&!e.repeat){
+   if(k==='p')$('runSilk').click();
+   if(k==='b')$('gust').click();
+   if(k==='s')$('listen').click()
+ }
+ if(k==='m')$('mapBtn').click();
+ if(k==='n')next();
+ if(k==='h'||(k==='escape'&&document.body.classList.contains('clean')))$('clean').click();
+ if(k==='g')$('grid').click();
+ if(k==='r')$('resetView').click();
+ if(k==='?')$('guide').click();
+ if(k==='arrowleft'||k==='arrowright')step(k==='arrowleft'?-1:1)
+};
+readRoll();Promise.all([room.init(),Number.isInteger(firstType)?generate(firstType,defaults[firstType]):destination(0).catch(()=>generate())]).then(([,s])=>{
+ scene=s.type===8&&!room.hasPortrait?generate(7,defaults[7]):s;opening=true;frameSilk(scene,pic.clientWidth,pic.clientHeight);switchMode(silk()?'Silk':scene.type===8?'Light':'Camera');paint()
+}).catch(()=>feedback('error'));

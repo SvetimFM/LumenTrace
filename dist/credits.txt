@@ -1,0 +1,31 @@
+Lumen · Street photography
+
+City scenes and map
+OpenFreeMap · https://openfreemap.org
+© OpenMapTiles · https://openmaptiles.org
+Map data © OpenStreetMap contributors · https://www.openstreetmap.org/copyright
+Geographic data is available under ODbL 1.0 · https://opendatacommons.org/licenses/odbl/1-0/
+The starting location extracts are provided in ./locations/ as tokyo.json, seattle.json, nyc.json, paris.json, london.json, venice.json. They contain selected features translated to local metre coordinates from the OpenFreeMap vector tiles. Building appearance, estimated heights, signals, traffic and people are procedural. Road widths, roofs, bridges and terrain are simplified. Dates change solar geometry, not the map vintage. Clock conversion uses tz-lookup and device time zone rules. It is approximate near borders and clock transitions.
+The mapping code uses @mapbox/vector-tile, pbf, tz-lookup and earcut. See ./geo-LICENSE.txt.
+
+Optical data
+Numeric prescriptions from the PBRT v4 scene collection · https://github.com/mmp/pbrt-v4-scenes/tree/master/lenses
+dgauss.50mm.dat · Tronnier, US patent 2673491, scaled 50 mm
+wide.22mm.dat · Nakamura wide angle, scaled 22 mm
+telephoto.250mm.dat · Sigler superachromat, scaled 250 mm
+fisheye.10mm.dat · Müller fisheye, scaled 10 mm
+Optical reference · https://www.pbr-book.org/3ed-2018/Camera_Models/Realistic_Cameras
+The renderer uses geometrical optics, constant indices in the photographic lens and paraxial focusing. Nominal f-stops are approximate. Sensor profiles are illustrative. Diffraction, coatings, spectral response, readout electronics and manufacturer-specific calibration are outside this model.
+
+Close studies
+Infinite, 3D Head Scan by Lee Perry-Smith. Based on a work at www.triplegangers.com.
+Creative Commons Attribution 3.0 Unported · https://creativecommons.org/licenses/by/3.0/
+Model and colour map via https://github.com/mrdoob/three.js/tree/dev/examples/models/gltf/LeePerrySmith
+Changes in the rendered work include coordinate conversion, rescaling, UV orientation, material response, photographic projection, lighting and tone mapping.
+See LeePerrySmith_License.txt. The same credit applies to the portrait thumbnail.
+
+Helios-44M
+Nominal 58 mm ƒ/2, 8 blades, minimum focus 0.5 m. The glass is a Helios-44 family approximation.
+Numerical data from the GOI catalog, 1971, ST01FB06, transcribed by Amarthgul in ZemaxSims.
+https://github.com/Amarthgul/ZemaxSims/tree/main/Helios/Helios-44
+The effective paraxial focal length of the table is 58.6 mm. No individual 44M specimen was measured.

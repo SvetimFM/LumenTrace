@@ -1,0 +1,624 @@
+// Lumen · CPU thin-lens ray tracer. Metres, seconds, linear RGB.
+#include <math.h>
+#include <stdint.h>
+#include "skyline.h"
+#define PI 3.14159265359f
+#define TAU (2*PI)
+#define EPS 0.000031f
+#define MAXOBJ 32
+#define MAXP 18
+#define SZ 512
+#define EW 2048
+#define EH 280
+typedef struct {float x,y,z;} V;
+typedef struct {V n;float b;} Plane;
+typedef struct {V p,filter;float r,ior,rough,angle,spread;int form,mat,count;Plane planes[MAXP];} Object;
+typedef struct {float t; V n; int id;} Hit;
+static inline V v(float x,float y,float z){return (V){x,y,z};}
+static inline V uni(float k){return v(k,k,k);}
+static inline V add(V a,V b){return v(a.x+b.x,a.y+b.y,a.z+b.z);}
+static inline V sub(V a,V b){return v(a.x-b.x,a.y-b.y,a.z-b.z);}
+static inline V mul(V a,float k){return v(a.x*k,a.y*k,a.z*k);}
+static inline V prod(V a,V b){return v(a.x*b.x,a.y*b.y,a.z*b.z);}
+static inline float dot(V a,V b){return a.x*b.x+a.y*b.y+a.z*b.z;}
+static inline V norm(V a){return mul(a,1/sqrtf(dot(a,a)+1e-22f));}
+static inline V mad(V a,V b,float t){return add(a,mul(b,t));}
+static inline float mix(float a,float b,float t){return a+(b-a)*t;}
+static inline V lerp(V a,V b,float t){return mad(a,sub(b,a),t);}
+static inline float sq(float a){return a*a;}
+static inline float hi(float a,float b){return a>b?a:b;}
+static inline float lo(float a,float b){return a<b?a:b;}
+static inline float sat(float a){return lo(1,hi(a,0));}
+static inline float smooth(float a,float b,float t){float k=sat((t-a)/(b-a));return k*k*(3-2*k);}
+static inline float fract(float a){return a-floorf(a);}
+static inline uint32_t hash(uint32_t a){a^=a>>16;a*=0x7feb352d;a^=a>>15;a*=0x846ca68b;return a^(a>>16);}
+static inline float hsh(uint32_t a){return (hash(a)>>8)*(1.0f/16777216);}
+static uint32_t rng,seed,oldseed;
+static inline float rnd(){rng^=rng<<13;rng^=rng>>17;rng^=rng<<5;return (rng>>8)*(1.0f/16777216);}
+static inline float noise(float x,float y,int m){
+  int i=(int)floorf(x),j=(int)floorf(y);float a=x-i,b=y-j;
+  a=a*a*(3-2*a);b=b*b*(3-2*b);
+  uint32_t k=j*83839u+seed,p=k+(i&(m-1)),q=k+((i+1)&(m-1));
+  return mix(mix(hsh(p),hsh(q),a),mix(hsh(p+83839),hsh(q+83839),a),b);
+}
+static float fbm(float x,float y,int n,int oct,float gain){
+  float f=0,g=1,w=0;
+  for(int i=0;i<oct;i++){f+=g*noise(x,y,n);w+=g;g*=gain;n*=2;x*=2;y*=2;y+=17.44f;}
+  return f/w;
+}
+static V sky[EW*(EH+1)],wave[SZ*SZ];
+static Object obj[MAXOBJ];
+static V analyzer;
+static V cam,forward,right,up,sun,lightTint,skyTop,horizon,rose,sea;
+static int count,env,style,quality,channel,blades;
+static float az,alt,wind,tm,power,sunR,focal,aperture,focus,shutter,waterlevel,liquid,abbe;
+static float in[1280],out[512*512*3];
+float *input(){return in;}float *output(){return out;}
+static float wrap(float x){return fract(x+.5f)-.5f;}
+void initWave(){
+  // A tile of directional gravity and capillary waves, including analytic slopes.
+  float xx[SZ],zz[SZ],cc[SZ],ss[SZ];
+  for(int i=0;i<SZ*SZ;i++)wave[i]=uni(0);
+  for(int j=0;j<54;j++){
+    float dir=TAU*hsh(seed+13*j)+.4f;
+    float freq=4.1f*powf(39.f,j/54.f);
+    int nx=roundf(freq*cosf(dir)*.68f),nz=roundf(freq*sinf(dir)*1.22f);
+    float phase=hsh(seed+29*j)*TAU;
+    float amp=.0021f*powf(freq/4.f,-1.15f);
+    float kx=nx*TAU/3.4f,kz=nz*TAU/3.4f;
+    for(int i=0;i<SZ;i++){
+      float a=i*nx*(TAU/SZ)+phase,b=i*nz*(TAU/SZ);
+      xx[i]=amp*sinf(a);zz[i]=amp*cosf(a);cc[i]=cosf(b);ss[i]=sinf(b);
+    }
+    for(int y=0;y<SZ;y++)for(int x=0;x<SZ;x++){
+      V *w=wave+y*SZ+x;float slope=zz[x]*cc[y]-xx[x]*ss[y];
+      w->x+=xx[x]*cc[y]+zz[x]*ss[y];w->y+=slope*kx;w->z+=slope*kz;
+    }
+  }
+}
+static inline V waves(float x,float z){
+  float a=(x+.227f*tm)*(SZ/3.4f),b=(z+.151f*tm)*(SZ/3.4f);
+  int i=(int)floorf(a),j=(int)floorf(b),i0=i&511,j0=(j&511)*SZ,i1=(i+1)&511,j1=((j+1)&511)*SZ;
+  V water=mul(lerp(lerp(wave[i0+j0],wave[i1+j0],a-i),lerp(wave[i0+j1],wave[i1+j1],a-i),b-j),wind);
+  if(in[39]>0){
+    float dx=x-in[40],dz=z-in[41],r=sqrtf(dx*dx+dz*dz+.000001f);
+    float t=fabsf(tm-in[42])+.35f;
+    float q=r-t*.39f;
+    if(fabsf(q)<.36f){
+      float env=.0052f*expf(-q*q*67-1.35f*t);
+      float phase=r*105.f-t*43.f;
+      float strength=env*(105*cosf(phase)-134*q*sinf(phase))/r;
+      water=add(water,v(env*sinf(phase),strength*dx,strength*dz));
+    }
+  }
+  return water;
+}
+static void environment(){
+  if(env==5)return;
+  for(int x=0;x<EW;x++){
+    float u=x*(1.f/EW),a=(u-.5f)*TAU;
+    float mountains[5];
+    for(int i=0;i<5;i++){
+      float h=fbm(u*64,83.01f+i*3.62f,64,6,.55f);
+      float shape=fbm(u*8,13.6f+i*4,8,4,.58f);
+      mountains[i]=(h*.129f+shape*.17f-.085f)*(1-i*.136f)-.006f*i;
+    }
+    int block=(int)(u*224);
+    float tower=.025f+.14f*sq(hsh(block*79+seed))+.13f*sq(hsh((block/7)*88+seed));
+    float tx=fract(u*224);
+    int sections[64],n=0;
+    if(env==1&&x>=798&&x<=1250){
+      for(int j=0;j<(int)(sizeof(roofs)/sizeof(*roofs))&&n<64;j++){
+        if(x>=roofs[j][0]&&x<roofs[j][1])sections[n++]=j;
+      }
+      if(!n)tower=.016f;
+    }
+    for(int y=0;y<=EH;y++){
+      float q=(float)y/EH,el=q*q*.94f-.10f;
+      float h=hi(el,0);
+      float k=1/(1+h*9);
+      V color=lerp(skyTop,rose,powf(k,1.35f));
+      color=lerp(color,horizon,expf(-h*22));
+      float cloud=fbm(u*32,h*38+12,32,6,.56f);
+      float thin=fbm(u*64,h*177+48+cloud*1.7f,64,5,.51f);
+      float cover=smooth(.46,.72,cloud*.72f+thin*.28f);
+      color=mul(color,.82f+.34f*thin);
+      color=lerp(color,add(mul(rose,.75f),mul(skyTop,.62f)),cover*.38f);
+      color=mad(color,rose,.5f*cover*smooth(.16f,.67f,thin));
+      float transmission=1;
+      if(env==0){
+        float a=expf(-h*14);
+        float b=expf(-h*49);
+        color=lerp(skyTop,rose,a*a*.78f);
+        color=lerp(color,horizon,b);
+        float haze=smooth(.35f,.74f,.63f*thin+.37f*cloud);
+        float strand=smooth(.39f,.78f,thin*.5f+cloud*.5f);
+        color=mul(color,.9f+thin*.21f);
+        color=mad(color,rose,(.12f*strand+.92f*sq(haze))*expf(-h*9.f));
+        color=lerp(color,mul(skyTop,.53f),smooth(.69f,.8f,thin)*.64f);
+      }
+      if(env==1){
+        // Night lights at a range of elevations. Keep sub-pixel sources in HDR.
+        if(n){
+          tower=-1;
+          for(int j=0;j<n;j++){
+            const float *b=roofs[sections[j]];
+            if(el<b[2]){
+              tower=b[2];block=sections[j]+224;tx=(x-b[0])/(b[1]-b[0]);break;
+            }
+          }
+        }
+        if(el<tower&&tx>.02f&&tx<.98f){
+          float band=floorf(el*248.f),col=floorf(tx*7.f);
+          float s=hsh(block*571+((int)band)*43+seed+(int)col);
+          float c=hsh(block*127+seed);
+          V neon=c<.38f?v(.06f,1.7f,3.8f):c<.62f?v(4,.08f,.7f):v(3,1.23f,.28f);
+          color=mul(skyTop,.55f);
+          color=mad(color,neon,(s>.81f?.045f+.38f*sq(s):.002f)*(.28f+.72f*sat((.26f-el)*6)));
+          if((c>.78f&&tx<.2f)||fabsf(tower-el)<.002f)color=mad(color,neon,.23f);
+          transmission=0;
+        }
+        if(el<.058f){
+          float point=hsh(x/2+seed*31);
+          float y0=.003f+.052f*sq(hsh(x/2+seed*61));
+          if(point>.64f&&fabsf(y0-el)<.0026f)
+            color=mul(point>.86f?v(.16f,.9f,1):point>.76f?v(1,.1f,.32f):v(1,.5f,.13f),2+9*point);
+        }
+      }else if(env!=2&&env!=4&&env!=5){
+        for(int i=0;i<5;i++)if(el<mountains[i]){
+          float f=(i+1)*.2f;
+          V stone=lerp(mul(rose,.16f),mul(skyTop,.10f),sqrtf(f));
+          color=mul(stone,1.04f-.32f*sat(16*(mountains[i]-el)));
+          transmission=1-f*.94f;
+        }
+      }
+      sky[x+y*EW]=v(color.x,color.y,color.z);
+      (void)transmission;(void)a;
+    }
+  }
+}
+static V skyRay(V d){
+  float dy=hi(-.0999f,d.y);
+  float sx=atan2f(d.x,d.z)*(EW/TAU)+EW*.5f;
+  float sy=sqrtf(lo(.9999f,(dy+.1f)/.94f))*EH;
+  int ix=((int)sx)&(EW-1),ix1=(ix+1)&(EW-1),iy=(int)sy*EW;
+  V col=lerp(lerp(sky[iy+ix],sky[iy+ix1],fract(sx)),lerp(sky[iy+ix+EW],sky[iy+ix1+EW],fract(sx)),fract(sy));
+  float a=sq(d.x-sun.x)+sq(d.y-sun.y)+sq(d.z-sun.z);
+  if(env==4){
+    float a=atan2f(d.x,d.z);
+    float stripe=smooth(.13f,.22f,d.y)*smooth(.57f,.48f,d.y);
+    float bar=smooth(.47f,.52f,fabsf(sinf(7*a)));
+    col=lerp(col,mul(horizon,.085f+bar*.83f),stripe);
+  }
+  if(env==5){
+    float theta=atan2f(d.x,d.z)-az;
+    float u=cosf(theta),v1=sinf(theta),v2=d.y;
+    float line=smooth(.008f+sunR,.001f,fabsf(v2-alt*.47f-.06f*sinf(theta*7)));
+    float band=1-smooth(.005f,.022f+sunR,fabsf(u-.512f));
+    float ring=smooth(.11f,.085f,fabsf(d.y-.81f));
+    return mul(add(mad(mul(skyTop,1.f+.35f*u),rose,(band*1.4f+ring)*.98f),mul(lightTint,line*2.8f)),power);
+  }
+  if(env==2){
+    // An enclosed softbox cyclorama, with colored edge lights and dark flags.
+    float r=(sx/EW-.5f)*TAU-az;
+    float wide=sunR*3;
+    float side=sinf(r),f=cosf(r);
+    float l=smooth(.945f-wide,.95f-wide,side)*smooth(.68f+alt*.45f,.66f+alt*.45f,d.y);
+    float w=smooth(-.62f,-.76f,side)*smooth(-.985f,-.95f,side)*smooth(.93f,.67f,d.y);
+    col=mul(col,.04f+.36f*sat(f)*sat(.9f-dy*1.4f));
+    col=mad(col,lightTint,l*power*3.7f);
+    col=mad(col,rose,w*power*4.2f);
+    if(d.y>.83f)col=add(col,uni(2.85f*power));
+    if(f>.5f)col=mad(col,horizon,2*sq(f)*smooth(.43f,-.1f,dy));
+    return col;
+  }
+  float scale=env==1?.048f:1.f;
+  float sunGlow=(.075f/(.014f+a*12.f)+.0024f/(a*17+.0007f));
+  if(env==0){
+    float glint=smooth(.26f,.28f,d.y)*smooth(.39f,.30f,d.y)*smooth(-.27f,-.76f,d.x)*smooth(.05f,-.43f,d.z);
+    float strip=smooth(.20f,.226f,d.x)*smooth(.27f,.24f,d.x)*smooth(.14f,.31f,d.y)*smooth(.79f,.64f,d.y)*smooth(0,-.3f,d.z);
+    col=mad(col,v(.57f,.85f,1),4.1f*(glint+strip));
+    float fog=expf(-a*10);
+    col=mad(col,rose,.33f*fog);
+  }
+  float disk=1-smooth(sunR*sunR*.95f,sunR*sunR*1.08f,a);
+  col=mad(col,lightTint,power*scale*(sunGlow+disk*53.f));
+  return col;
+}
+static void plane(Object *o,float x,float y,float z,float b){
+  float c=cosf(o->angle),s=sinf(o->angle);
+  V n=norm(v(x*c-z*s,y,x*s+z*c));
+  o->planes[o->count++]=(Plane){n,b*o->r};
+}
+static float sampleAngle,sampleRadius;
+static inline float shifted(uint32_t v,uint32_t key){
+ return (float)((hash(key)>>8)^(v<<8))*(1.f/16777216);
+}
+#include "lenses.h"
+static uint32_t cache;
+void setup(){
+  seed=(uint32_t)in[0];env=in[1];style=in[2];az=in[3];alt=in[4];sunR=in[5];power=in[6];
+  wind=in[7];waterlevel=in[8];liquid=in[9];abbe=in[10];blades=in[11];
+  #define IN(i) v(in[i],in[(i)+1],in[(i)+2])
+  sun=v(sinf(az)*cosf(alt),sinf(alt),cosf(az)*cosf(alt));
+  skyTop=IN(12);rose=IN(15);horizon=IN(18);lightTint=IN(21);sea=IN(24);
+  float yaw=in[27],pitch=in[28],distance=in[29];
+  forward=v(sinf(yaw)*cosf(pitch),-sinf(pitch),cosf(yaw)*cosf(pitch));
+  right=v(cosf(yaw),0,-sinf(yaw));up=v(sinf(yaw)*sinf(pitch),cosf(pitch),cosf(yaw)*sinf(pitch));
+  cam=mad(IN(30),forward,-distance);
+  analyzer=add(mul(right,cosf(in[43])),mul(up,sinf(in[43])));
+  focal=in[33]*.001f;aperture=focal/(2*in[34]);focus=in[35];shutter=in[36];
+  cameraSetup();
+  if(env>=6){count=0;return;}
+  uint32_t key=seed*31+env*133+style*555;
+  if(cache!=key){environment();cache=key;}
+  if(oldseed!=seed){initWave();oldseed=seed;}
+  count=(int)in[37];
+  for(int i=0;i<count;i++){
+    Object *o=obj+i;int p=48+i*16;
+    o->p=IN(p);o->r=in[p+3];o->form=in[p+4];o->mat=in[p+5];o->ior=in[p+6];o->rough=in[p+7];o->filter=IN(p+8);o->angle=in[p+11];o->spread=in[p+12];o->count=0;
+    if(o->form==1){
+      for(int j=0;j<3;j++)plane(o,cosf(j*TAU/3),0,sinf(j*TAU/3),.45f);
+      plane(o,0,1,0,.88f);plane(o,0,-1,0,.88f);
+    }
+    if(o->form==2){
+      for(int j=0;j<4;j++)plane(o,cosf(j*PI/2),0,sinf(j*PI/2),.64f);
+      plane(o,0,1,0,.64f);plane(o,0,-1,0,.64f);
+      for(int j=0;j<4;j++)plane(o,cosf(j*PI/2+.785398f),0,sinf(j*PI/2+.785398f),.884f);
+    }
+    if(o->form==3){
+      for(int j=0;j<8;j++){
+        float a=j*PI/4;
+        plane(o,cosf(a),.68f,sinf(a),.74f);
+        plane(o,cosf(a),-1.15f,sinf(a),.64f);
+      }
+      plane(o,0,1,0,.48f);plane(o,0,-1,0,.79f);
+    }
+  }
+}
+static inline Hit closest(V p,V d,int inside,int underwater){
+  Hit h={60.f,{0,1,0},-2};
+  for(int i=0;i<count;i++){
+    Object *o=obj+i;
+    V l=sub(o->p,p);
+    float t=dot(l,d),r=o->r*(o->form?1.33f:1.f);
+    if(t+r<0||t-r>=h.t)continue;
+    V diff=mad(l,d,-t);
+    float disc=r*r-dot(diff,diff);
+    if(disc<=0)continue;
+    V N;
+    if(o->form==0){
+      t+=i==inside?sqrtf(disc):-sqrtf(disc);
+      if(t<=EPS||t>=h.t)continue;
+      N=mul(mad(l,d,-t),(inside==i?1.f:-1.f)/r);
+    }else{
+      float low=-100,high=100;
+      V en={0,1,0},ex={0,1,0};
+      for(int j=0;j<o->count;j++){
+        Plane f=o->planes[j];
+        float c=dot(f.n,d),a=(dot(l,f.n)+f.b)/(c+1e-15f);
+        if(c<0&&a>low){low=a;en=f.n;}
+        if(c>=0&&a<high){high=a;ex=f.n;}
+        if(high<low)break;
+      }
+      if(high<low)continue;
+      t=i==inside?high:low;
+      if(t<=EPS||t>=h.t)continue;
+      N=i==inside?mul(ex,-1):en;
+    }
+    h=(Hit){t,N,i};
+  }
+  if(inside<0){
+    if(underwater&&d.y<0){
+      float k=(waterlevel-(env==4?in[44]:.32f)-p.y)/d.y;
+      if(k>EPS&&k<h.t)h=(Hit){k,{0,1,0},-3};
+    }
+    if(underwater?d.y>.0005f:d.y<-.0005f){
+      float base=waterlevel-p.y,k=base/d.y;
+      if(k>-.08f&&k<h.t+.28f){
+        V w=uni(0);
+        if(wind>.0001f||in[39]>0){
+          for(int i=0;i<3;i++){
+            w=waves(p.x+k*d.x,p.z+k*d.z);
+            float test=(base+w.x)/d.y;
+            k=mix(k,test,.8f);
+          }
+        }
+        if(k>.00008f&&k<h.t){
+          V n=norm(v(-w.y,1,-w.z));
+          if(underwater)n=mul(n,-1);
+          if(dot(n,d)>-.0001f)n=v(0,underwater?-1:1,0);
+          h=(Hit){k,n,-1};
+        }
+      }
+    }
+  }
+  return h;
+}
+static inline V reflect(V d,V n,float c){return mad(d,n,2*c);}
+static inline float fresnel(float a,float b,float c,float k){
+  float rs=(a*c-b*k)/(a*c+b*k+1e-6f);
+  float rp=(b*c-a*k)/(b*c+a*k+1e-6f);
+  return .5f*(rs*rs+rp*rp);
+}
+static float indexAt(int i){
+  if(i==-1)return liquid+.003f*channel*abbe;
+  if(i==-2)return 1;
+  return obj[i].ior+obj[i].spread*abbe*channel;
+}
+static inline float shade(V p,V dir,int ignore){
+  float a=1;
+  for(int i=0;i<count;i++)if(i!=ignore){
+    V l=sub(obj[i].p,p);float t=dot(l,dir);if(t<=0)continue;
+    V q=mad(l,dir,-t);float u=dot(q,q)/sq(obj[i].r);
+    if(u<1)a*=mix(obj[i].mat==0?.24f:.008f,1,smooth(.76f,1,u));
+  }
+  return a;
+}
+static V transmission(V col,float d){
+  return v(expf(-d*col.x),expf(-d*col.y),expf(-d*col.z));
+}
+// Forward pass through the water surface and the glass. Photons splat onto
+// a diffuse tile floor. The first non-delta interaction ends the light path.
+#define MAP 384
+#define AREA 3.2f
+static V flux[MAP*MAP],fluxCopy[MAP*MAP];
+static uint32_t fluxkey;
+static int fluxReady;
+static inline V bedLight(V p){
+  float x=MAP*(p.x/AREA+.5f),y=MAP*(p.z/AREA+.5f);
+  int i=(int)x,j=(int)y;
+  if(!fluxReady||i<2||j<2||i>=MAP-2||j>=MAP-2)return uni(.91f);
+  V *q=flux+i+MAP*j;
+  V k=lerp(lerp(q[0],q[1],x-i),lerp(q[MAP],q[MAP+1],x-i),y-j);
+  float edge=lo(lo(x,y),lo(MAP-x,MAP-y));
+  return lerp(uni(.91f),k,smooth(3,32,edge));
+}
+static void photons(){
+  uint32_t key=seed;
+  for(int j=1;j<48+count*16;j++){
+    if(j==2||j==6||j==11||(j>=12&&j<37)||j==43)continue;
+    union {float f;uint32_t i;} item={in[j]};
+    key=hash(key^item.i);
+  }
+  if(fluxkey==key&&fluxReady)return;
+  fluxkey=key;fluxReady=1;
+  for(int j=0;j<MAP*MAP;j++)flux[j]=uni(0);
+  if(sun.y<.022f)return;
+  tm=in[38];channel=0;rng=seed|1;
+  float startY=1.7f;
+  for(int i=0;i<count;i++)startY=hi(startY,obj[i].p.y+obj[i].r*1.34f+.02f);
+  // Stratification on a virtual horizontal plane through the mean water level.
+  for(int j=0;j<MAP*MAP*4;j++){
+    float x=(j%(MAP*2)+rnd())/(2*MAP)-.5f,z=((j/(MAP*2))+rnd())/(2*MAP)-.5f;
+    V d=norm(mad(sun,v(rnd()-.5f,rnd()-.5f,rnd()-.5f),sunR*1.7f));
+    V p=mad(v(x*AREA,waterlevel,z*AREA),d,(startY-waterlevel)/d.y);
+    V watt=uni(.25f);
+    d=mul(d,-1);
+    int wet=0,inside=-1;
+    for(int b=0;b<9;b++){
+      Hit h=closest(p,d,inside,wet);p=mad(p,d,h.t);
+      if(h.id==-3){
+        float px=MAP*(p.x/AREA+.5f),pz=MAP*(p.z/AREA+.5f);
+        int a=(int)px,c=(int)pz;
+        if(a>=0&&c>=0&&a<MAP-1&&c<MAP-1){
+          V *q=flux+a+c*MAP;
+          px-=a;pz-=c;
+          q[0]=mad(q[0],watt,(1-px)*(1-pz));q[1]=mad(q[1],watt,px*(1-pz));
+          q[MAP]=mad(q[MAP],watt,(1-px)*pz);q[MAP+1]=mad(q[MAP+1],watt,px*pz);
+        }
+        break;
+      }
+      if(h.id==-2)break;
+      if(inside>=0)watt=prod(watt,transmission(obj[inside].filter,h.t));
+      if(h.id>=0&&obj[h.id].mat){
+        if(obj[h.id].mat==2)break;
+        d=reflect(d,h.n,-dot(h.n,d));p=mad(p,h.n,EPS*2);watt=prod(watt,obj[h.id].filter);continue;
+      }
+      int ni=h.id==inside?-1:h.id,nw=h.id==-1?!wet:ni<0?(p.y<waterlevel+waves(p.x,p.z).x):0;
+      float n1=indexAt(inside>=0?inside:wet?-1:-2),n2=indexAt(ni>=0?ni:nw?-1:-2);
+      float eta=n1/n2,c=lo(1,-dot(h.n,d)),k=1-eta*eta*(1-c*c);
+      if(k<=0){d=reflect(d,h.n,c);p=mad(p,h.n,EPS*2);continue;}
+      float cs=sqrtf(k);watt=mul(watt,1-fresnel(n1,n2,c,cs));
+      d=mad(mul(d,eta),h.n,eta*c-cs);p=mad(p,h.n,-EPS*2);
+      wet=nw;inside=ni;
+    }
+  }
+  for(int i=1;i<MAP*MAP-1;i++)
+    fluxCopy[i]=mul(add(add(flux[i-1],flux[i+1]),mul(flux[i],2)),.25f);
+  for(int i=MAP;i<MAP*(MAP-1);i++)
+    flux[i]=mul(add(add(fluxCopy[i-MAP],fluxCopy[i+MAP]),mul(fluxCopy[i],2)),.25f);
+}
+
+static V trace(V p,V d,int depth,int inside,int wet,float weight,int split){
+  if(depth>(int)in[1032]||weight<.0014f)return mul(skyRay(d),.33f);
+  Hit h=closest(p,d,inside,wet);
+  if(h.id==-2)return wet?mul(sea,.3f):skyRay(d);
+  V hit=mad(p,d,h.t),n=h.n;
+  V filter=uni(1);
+  if(inside>=0)filter=transmission(obj[inside].filter,h.t);
+  if(wet)filter=transmission(v(3.2f,1.5f,.85f),h.t);
+  if(h.id==-3){
+    if(env==4){
+      float x=hit.x*7.2f,z=hit.z*7.2f;
+      float edge=hi(fabsf(fract(x)-.5f),fabsf(fract(z)-.5f));
+      float v1=.53f+.40f*noise(floorf(x),floorf(z),256)+.063f*noise(x*33,z*33,256);
+      V tile=mul(v(.18f,.51f,.52f),v1*(1-.5f*smooth(.473f,.495f,edge)));
+      if(style==9)tile=mul(v(.59f,.36f,.25f),v1*(1-.45f*smooth(.48f,.5f,edge)));
+      V light=quality?bedLight(hit):uni(.9f*shade(hit,sun,-1));
+      return prod(prod(filter,tile),add(v(.074f,.15f,.23f),mul(prod(lightTint,light),power*sun.y*1.27f)));
+    }
+    float freckle=noise(hit.x*170,hit.z*170,1024);
+    V bed=mul(sea,(.68f+.62f*freckle)*(.5f+.5f*shade(hit,sun,-1)));
+    return prod(filter,bed);
+  }
+  Object *o=h.id>=0?obj+h.id:0;
+  float rough=o?o->rough:0;
+  if(quality&&rough>.0001f){
+    V jitter=v(rnd()-.5f,rnd()-.5f,rnd()-.5f);
+    V j=norm(mad(n,jitter,rough));
+    if(dot(j,d)<-.002f)n=j;
+  }
+  float c=lo(1,hi(.0001f,-dot(n,d)));
+  V rd=reflect(d,n,c);
+  V startR=mad(hit,h.n,EPS*1.8f);
+  if(o&&o->mat){
+    if(o->mat==1){
+      V metallic=lerp(o->filter,uni(1),sq(1-c));
+      return prod(prod(filter,metallic),trace(startR,rd,depth+1,inside,wet,weight*.9f,split));
+    }
+    float cosine=hi(0,dot(n,sun))*shade(hit,sun,h.id);
+    V irradiance=add(mul(lerp(sea,horizon,.5f+.5f*n.y),.51f),mul(lightTint,cosine*power*1.7f));
+    V spec=mul(skyRay(rd),.035f+.23f*sq(1-c));
+    return prod(filter,add(prod(o->filter,irradiance),spec));
+  }
+  int nextInside=h.id==inside?-1:h.id;
+  int nextWet=h.id==-1?!wet:nextInside<0?(hit.y<waterlevel+waves(hit.x,hit.z).x):0;
+  float a=indexAt(inside>=0?inside:wet?-1:-2),b=indexAt(nextInside>=0?nextInside:nextWet?-1:-2);
+  float eta=a/b,k=1-eta*eta*(1-c*c);
+  if(k<=0)return prod(filter,trace(startR,rd,depth+1,inside,wet,weight,split));
+  float cs=sqrtf(k),F=fresnel(a,b,c,cs);
+  // Approximate the analyzer at the first dielectric. Later bounces are unpolarized.
+  if(depth==0&&in[43]>=0){
+    V s=norm(v(n.y*d.z-n.z*d.y,n.z*d.x-n.x*d.z,n.x*d.y-n.y*d.x));
+    float t=sat(sq(dot(analyzer,s))/hi(.000001f,1-sq(dot(analyzer,d))));
+    float Rs=sq((a*c-b*cs)/(a*c+b*cs+1e-6f));
+    F=mix(2*F-Rs,Rs,t);
+  }
+  V td=mad(mul(d,eta),n,eta*c-cs);
+  V startT=mad(hit,h.n,-EPS*1.8f);
+  V L;
+  if(split<3&&depth<5){
+    V reflected=trace(startR,rd,depth+1,inside,wet,weight*F,split+1);
+    V through=trace(startT,td,depth+1,nextInside,nextWet,weight*(1-F),split+1);
+    L=lerp(through,reflected,F);
+  }else{
+    if(quality>=1&&rnd()<F)L=trace(startR,rd,depth+1,inside,wet,weight,split);
+    else if(!quality&&F>.5f)L=trace(startR,rd,depth+1,inside,wet,weight*F,split);
+    else L=trace(startT,td,depth+1,nextInside,nextWet,weight*(1-F),split);
+  }
+  if(h.id==-1&&!wet){
+    // Ripples reveal a scattering layer under the surface.
+    float contact=1;
+    for(int i=0;i<count;i++){
+      V dp=sub(hit,obj[i].p);
+      contact*=1-.94f*sat(obj[i].r*obj[i].r/(dot(dp,dp)+.00001f));
+    }
+    L=mad(mul(L,.52f+.48f*contact),sea,(1-F)*(.48f+.28f*contact));
+    L=lerp(L,mul(horizon,.48f),smooth(12,58,h.t)*.6f);
+  }
+  return prod(filter,L);
+}
+#include "street.h"
+#include "subjects.h"
+#include "nocturne.h"
+static inline V stageLight(V origin,V dir,float age){
+  if(in[92]==2&&quality){
+    exposurePose(1);float red=silkPath(origin,dir,in[94]-shutter).x;
+    exposurePose(.5f);float green=silkPath(origin,dir,in[94]-shutter*.5f).y;
+    exposurePose(0);float blue=silkPath(origin,dir,in[94]).z;
+    return v(red,green,blue);
+  }
+  if(in[92]==1)age=lo(4,floorf(age*5))*.25f;
+  exposurePose(age);return silkPath(origin,dir,in[94]-age*shutter);
+}
+static V ray(float x,float y,float w,float h){
+  float scale=pxScale(w,h)*focal*1000;
+  if(env==9&&!lensID)scale/=hi(.05f,1-focal/focus);
+  return norm(mad(mad(forward,right,(x-w*.5f)/scale),up,(h*.5f-y)/scale));
+}
+void pick(float x,float y,float w,float h){
+  tm=in[38];V r=ray(x,y,w,h),origin=cam; if(lensID)lensRay(x,y,w,h,0,&origin,&r);if(env==10){
+   exposurePose(0);float t=r.y<-.00001f?lo(80,-origin.y/r.y):80;
+   SurfaceHit h=subjectHit(origin,r,t,0);out[0]=h.type>=0?-4:t<80?-1:-2;out[1]=h.t*dot(r,forward);
+   V q=mad(origin,r,h.t);out[2]=q.x;out[3]=q.y;out[4]=q.z;return;
+  }if(env>=7){SurfaceHit h=subjectHit(origin,r,30,0);out[0]=h.type<0?-2:-4;out[1]=h.t*dot(r,forward);return;}if(env==6){SurfaceHit h=cityHit(origin,r,1);out[0]=h.type<0?-2:-4;out[1]=h.t*dot(r,forward);return;}Hit hit=closest(origin,r,-1,0);
+  V p=mad(cam,r,hit.t);
+  out[0]=hit.id;out[1]=dot(r,forward)*hit.t;out[2]=p.x;out[3]=p.y;out[4]=p.z;
+}
+void render(int w,int h,int y,int rows,int sample,int q){
+  int checker=q<0&&env>=6&&w>2;
+  if(checker)q=0;
+  quality=q;if(env==6)lighting();
+  if(env==4&&q&&sample==0)photons();
+  uint32_t sobol[5]={0};
+  if(q)for(int v=sample&4095,j=1164;v;v>>=1,j+=5)if(v&1)
+    for(int k=0;k<5;k++)sobol[k]^=(uint32_t)in[j+k];
+  for(int i=0;i<w*rows;i++){
+    int px=i%w,py=y+i/w;
+    if(checker&&((px+py)&1))continue;
+    uint32_t key=py*w+px+seed;
+    rng=hash(key*1619u+sample*3266489917u)|1;
+    float jx=.5f,jy=.5f;
+    V p=cam;
+    if(q){
+      jx=shifted(sobol[0],key);jy=shifted(sobol[1],key+757u);
+      sampleAngle=TAU*shifted(sobol[2],key+231u);sampleRadius=sqrtf(shifted(sobol[3],key+4919u));
+      if(!lensID){
+      float angle=sampleAngle,radius=sampleRadius*aperture;
+      if(blades>=3)radius*=cosf(PI/blades)/cosf((fract(angle/TAU*blades)-.5f)*TAU/blades);
+      p=mad(mad(p,right,radius*cosf(angle)),up,radius*sinf(angle));}
+    }
+    V d=ray(px+jx,py+jy,w,h);
+    float gain=1;
+    if(lensID){
+      gain=lensRay(px+jx,py+jy,w,h,q,&p,&d);
+      if(!gain){out[i*3]=out[i*3+1]=out[i*3+2]=0;continue;}
+    }
+    else if(q)d=norm(mad(sub(cam,p),d,focus/dot(d,forward)));
+    tm=in[38]+(q?(shifted(sobol[4],key+45238u)-.5f)*shutter:0);
+    channel=0;V rgb;
+    if(env==10)rgb=stageLight(p,d,q?shifted(sobol[4],key+45238u):0);
+    else if(env>=7)rgb=subjectLight(p,d);
+    else if(env==6)rgb=cityLight(p,d,cityHit(p,d,1),0,1);
+    else if(q&&abbe>.005f){
+      channel=-1;rgb.x=trace(p,d,0,-1,0,1,0).x;
+      channel=0;rgb.y=trace(p,d,0,-1,0,1,0).y;
+      channel=1;rgb.z=trace(p,d,0,-1,0,1,0).z;
+    }else rgb=trace(p,d,0,-1,0,1,0);
+    rgb=mul(rgb,gain);out[i*3]=rgb.x;out[i*3+1]=rgb.y;out[i*3+2]=rgb.z;
+  }
+
+  // Reconstruct only the interactive preview. Never interlace a photograph.
+  if(checker)for(int j=0;j<rows;j++){
+    for(int x=1-((y+j)&1);x<w;x+=2){
+      int center=3*(j*w+x),left=center+(x? -3:3),right=center+(x<w-1?3:-3);
+      for(int c=0;c<3;c++)out[center+c]=.5f*(out[left+c]+out[right+c]);
+    }
+  }
+}
+static float accumulated[65536*3];
+float *renderBatch(int w,int h,int y,int rows,int first,int samples){
+  int size=w*rows*3;
+  if(size>65536*3)return 0;
+  for(int j=0;j<samples;j++){
+    render(w,h,y,rows,first+j,1);
+    for(int i=0;i<size;i++)accumulated[i]=j?accumulated[i]+out[i]:out[i];
+  }
+  return accumulated;
+}
+V *getSky(){return sky;}
+V *getWave(){return wave;}
+V *getFlux(){return flux;}
+static float facets[MAXOBJ*76];
+float *prepare(){
+ if(lensID){
+   in[560]=nl;in[561]=filmZ;in[562]=iris;
+   for(int i=0;i<nl;i++){
+     Surface t=lenses[lensID][i];float *dst=in+564+4*i;
+     dst[0]=t.r;dst[1]=vertex[i];dst[2]=t.index/(i?hi(lenses[lensID][i-1].index,1):1);dst[3]=t.diam*.5f;
+   }
+   for(int i=0;i<129;i++){
+     in[628+3*i]=pupil[i].x;in[629+3*i]=pupil[i].y;in[630+3*i]=pupil[i].z;
+   }
+ }
+ if(env==4)photons();
+ for(int j=0;j<count;j++){
+   float *dst=facets+76*j;dst[0]=obj[j].count;
+   for(int i=0;i<obj[j].count;i++){
+     Plane a=obj[j].planes[i];dst[4+i*4]=a.n.x;dst[5+i*4]=a.n.y;dst[6+i*4]=a.n.z;dst[7+i*4]=a.b;
+   }
+ }
+ return facets;
+}
+int main(void){return 0;}

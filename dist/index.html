@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111214"><title>Lumen · Endless photography</title>
+<link rel="icon" href="iris.svg"><link rel="stylesheet" href="camera.css">
+</head>
+<body>
+<header>
+  <div class="brand"><img src="./iris.svg" alt="">Lumen</div>
+  <div class="world">
+    <button id="world" aria-label="Choose a world"><span class="thumb"></span><span id="worldName">Shibuya</span><i data-i="down"></i></button>
+    <button id="mapBtn" aria-label="Map and date" title="Map and date"><i data-i="pin"></i><span>Map</span></button>
+    <button id="new" aria-label="New scene" title="Generate another scene (N)"><i data-i="shuffle"></i><span>New scene</span></button>
+  </div>
+  <nav>
+    <button id="gallery" aria-label="Gallery"><i data-i="gallery"></i><span>Gallery</span><b hidden></b></button>
+    <button id="guide" aria-label="Field guide" title="Field guide"><i data-i="help"></i></button>
+  </nav>
+</header>
+<main id="view">
+  <canvas id="screen" aria-label="Camera viewfinder. Tap to focus, drag to orbit, pinch or scroll to zoom." tabindex="0"></canvas>
+  <canvas id="motionGL" hidden aria-hidden="true"></canvas>
+  <canvas id="liveGPU" hidden aria-hidden="true"></canvas>
+  <div id="load"><img src="iris.svg" alt="">Tracing the first light…</div>
+  <div id="shade"></div><div id="gridlines" hidden></div>
+  <div id="reticle" hidden><i></i><i></i><i></i><i></i><span></span></div>
+  <aside class="status" id="status"><i></i><span>Live</span></aside>
+  <button id="timePlace" hidden title="Location and local time"></button>
+  <div id="sceneTools" hidden>
+    <button id="motion" hidden><i data-i="play"></i>Play water</button>
+    <button id="walk" hidden aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><circle cx="14" cy="4" r="2"/><path d="m5 13 2-4 5-2 4 5 4 1M12 7l-2 7 5 3 2 5M10 14l-2 4-4 4"/></svg><span>Walk</span></button>
+    <div id="silkTools" hidden role="group" aria-label="Nocturne">
+      <button id="runSilk" aria-label="Play silk"><i data-i="play"></i>Play</button>
+      <button id="gust" title="Send a gust through the silk (B)" aria-label="Gust"><i data-i="gust"></i><span>Gust</span></button>
+      <button id="listen" title="Play notes with the silk (S)" aria-label="Sound" aria-pressed="false"><i data-i="muted"></i>Sound</button>
+      <button id="project" title="Print a photograph on the fabric" aria-label="Print on silk"><i data-i="gallery"></i><span>Print</span></button>
+    </div>
+    <div id="lamps" hidden aria-label="Active light"></div>
+    <span id="fps"></span>
+    <div id="which" hidden>
+      <button id="prevObject" aria-label="Previous object"><i data-i="down"></i></button>
+      <span id="number"></span>
+      <button id="nextObject" aria-label="Next object"><i data-i="down"></i></button>
+      <button id="addObject" aria-label="Add object"><i data-i="plus"></i></button>
+      <button id="delObject" aria-label="Remove object"><i data-i="trash"></i></button>
+    </div>
+  </div>
+  <div id="pluck" hidden></div><div id="chime" hidden></div>
+  <div id="stick" role="group" aria-label="Drag to walk"><i></i></div>
+  <div class="tools">
+    <button id="clean" aria-label="Full view" title="Full view (H)"><i data-i="expand"></i></button>
+    <button id="grid" aria-label="Rule of thirds" title="Rule of thirds (G)"><i data-i="grid"></i></button>
+    <button id="hist" aria-label="Histogram" title="Histogram"><i data-i="histogram"></i></button>
+    <button id="pan" aria-label="Pan camera" title="Drag to pan" aria-pressed="false"><i data-i="pan"></i></button>
+    <button id="resetView" aria-label="Reset view" title="Reset camera position (R)"><i data-i="reset"></i></button>
+  </div>
+  <div id="hud">
+    <canvas id="histogram" width="286" height="116" hidden></canvas>
+    <div class="kitRow"><button id="bag" title="Sensor and lens kit"><i data-i="camera"></i> Camera kit</button><button id="quality" title="Performance and quality" aria-label="Performance and quality">Auto</button></div>
+    <div id="tip">Tap to focus <span>•</span> Drag to orbit <span>•</span> Scroll to zoom</div>
+  </div>
+  <div id="evMeter"></div>
+  <div id="notice" role="status" hidden></div>
+  <div id="flash"></div>
+
+</main>
+<footer id="deck">
+  <section class="modeRow">
+    <div id="tabs">
+      <button data-mode="Silk" hidden><i data-i="silk"></i>Silk</button>
+      <button data-mode="Camera"><i data-i="aperture"></i>Camera</button>
+      <button data-mode="Street" hidden><i data-i="layers"></i>Street</button>
+      <button data-mode="Light"><i data-i="sun"></i>Light</button>
+      <button data-mode="Water"><i data-i="water"></i>Water</button>
+      <button data-mode="Objects"><i data-i="cube"></i>Objects</button>
+      <button data-mode="Film"><i data-i="film"></i>Film</button>
+    </div>
+    <div class="actions">
+      <button id="auto" title="Compensate for aperture, shutter speed and ISO"><span>Auto exposure</span><div></div></button>
+      <button id="undoCam" aria-label="Undo" title="Undo"><i data-i="undo"></i></button>
+      <button id="redoCam" aria-label="Redo" title="Redo"><i data-i="redo"></i></button>
+    </div>
+  </section>
+  <section class="settings">
+    <div id="controls">
+      <div id="strip"><div id="params"></div><button id="more" hidden aria-label="More settings"><i data-i="down"></i></button></div>
+      <div id="dial"></div>
+    </div>
+    <div class="shootArea">
+      <div class="mobileHistory">
+        <button id="mobileUndo" aria-label="Undo"><i data-i="undo"></i></button>
+        <button id="mobileRedo" aria-label="Redo"><i data-i="redo"></i></button>
+      </div>
+      <button id="last" title="Open latest photo" aria-label="Latest photo"><i data-i="gallery"></i></button>
+      <button id="shoot" aria-label="Take photo" title="Take photo (Space)"><span></span></button>
+      <button id="mobileAuto" title="Toggle automatic exposure">Auto</button>
+    </div>
+  </section>
+</footer>
+<div id="printing" hidden><div><strong id="progressName"></strong><progress id="progressBar" max="100"></progress><small id="printRate"></small></div><button id="cancelPhoto" class="secondary">Cancel</button></div>
+<dialog id="dialog"></dialog>
+<script src="icons.js"></script><script type="module" src="camera.js"></script>
+</body>
+</html>

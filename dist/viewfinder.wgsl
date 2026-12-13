@@ -1,0 +1,191 @@
+// Ray-traced interactive street preview. Each tree is threaded in front-to-back memory order.
+@group(0) @binding(0) var<storage,read> scene:array<vec4f>;
+@group(0) @binding(1) var<storage,read> actors:array<vec4f>;
+@group(0) @binding(4) var<storage,read> glyph:array<u32>;
+struct Hit{t:f32,kind:i32,n:vec3f,uv:vec3f,sz:vec4f,prop:vec4f}
+fn load4(j:u32,which:bool)->vec4f{
+ if(which){return actors[j];}return scene[j];
+}
+fn least(p:vec3f)->f32{return min(min(p.x,p.y),p.z);}
+fn most(p:vec3f)->f32{return max(max(p.x,p.y),p.z);}
+fn turn(p:vec3f,c:f32,s:f32)->vec3f{return vec3f(p.x*c-p.z*s,p.y,p.x*s+p.z*c);}
+fn find(p:vec3f,d:vec3f,shadow:bool,primary:bool)->Hit{
+ let id=1./(d+vec3f(1e-12));
+ var h=Hit(1200.,-1,vec3f(0,1,0),vec3f(0),vec4f(1),vec4f(0));
+ if(d.y< -.0001&&p.y>0.&&-p.y*id.y<1200.){h.kind=0;h.t=-p.y*id.y;}
+ if(shadow){h.t=270.;h.kind=-1;}
+ for(var layer=0;layer<2;layer++){
+   let dyn=layer==1;let base=select(0u,u32(scene[0].z)/4u,primary&&!dyn);let end=u32(load4(base,dyn).x);var j=0u;var best=0u;
+   while(j<end){
+    let l=load4(base+1u+j*2u,dyn);let b=load4(base+2u+j*2u,dyn);
+    let r=(l.xyz-p)*id;let q=(b.xyz-p)*id;
+    if(max(.001,most(min(r,q)))>min(h.t,least(max(r,q))*1.000001)){j=u32(l.w);continue;}
+    j++;if(b.w==0.){continue;}
+    let k=u32(b.w)/4u;let v=load4(k,dyn);let z=load4(k+1u,dyn);let a=load4(k+2u,dyn);
+    let t=i32(v.w);var o=p-v.xyz;
+    if(dyn&&!quick){let vel=load4(k+3u,true).xy;o-=vec3f(vel.x,0,vel.y)*(tm-u[38]);}
+    if(t==2||t==4||t==5){
+      let dist=-o.y*id.y;if(dist<.001||dist>h.t||(dist==h.t&&k>=best)){continue;}
+      let m=z.xy-v.xz;let n=vec2f(z.z,a.x)-v.xz;let w=o.xz+dist*d.xz;
+      let det=m.x*n.y-m.y*n.x;
+      let x=(w.x*n.y-w.y*n.x)/det;let y=(m.x*w.y-m.y*w.x)/det;
+      if(x>=0.&&y>=0.&&x+y<=1.){h=Hit(dist,t,vec3f(0,1,0),o,z,a);best=k;if(shadow){return h;}}
+    }else{
+      let x=turn(o,z.w,a.x);let y=turn(d,z.w,a.x);
+      var normal=vec3f(0);var dist=0.;
+      if(t==9||t==14||t==15||t==12){
+       let s=x/z.xyz;let f=y/z.xyz;let g=dot(s,f);let r2=dot(f,f);
+       let disc=g*g-(dot(s,s)-1.)*r2;if(disc<0.){continue;}
+       dist=(-g-sqrt(disc))/r2;normal=normalize((x+dist*y)/(z.xyz*z.xyz));
+      }else{
+       let inv=1./(y+vec3f(1e-12));let lo=(-x-z.xyz)*inv;let hi=(-x+z.xyz)*inv;
+       let e=min(lo,hi);dist=most(e);if(dist>least(max(lo,hi))){continue;}
+       normal=select(vec3f(0),-sign(y),e==vec3f(dist));
+      }
+      if(dist>.001&&(dist<h.t||(dist==h.t&&k<best))){h=Hit(dist,t,turn(normal,z.w,-a.x),x+y*dist,z,a);best=k;if(shadow){return h;}}
+    }
+   }
+   if(shadow&&h.kind>0){return h;}
+ }
+ return h;
+}
+fn hash(m:vec2f)->f32{
+ var v=fract(vec3f(m.xyx)*vec3f(.1031,.103,.0973));
+ v+=dot(v,v.yzx+33.33);return fract((v.x+v.y)*v.z);
+}
+fn tint(x:i32)->vec3f{
+ switch(x%7){
+ case 0:{return vec3f(1,.038,.048);}case 1:{return vec3f(.075,.72,1);}
+ case 2:{return vec3f(1,.42,.056);}case 3:{return vec3f(.93,.054,.32);}
+ case 4:{return vec3f(.18,.31,1);}case 5:{return vec3f(.036,.95,.68);}
+ default:{return vec3f(1,.72,.46);}
+ }
+}
+var<private> day:f32;
+var<private> night:f32;
+var<private> dusk:f32;
+var<private> mist:vec3f;
+var<private> sunlight:vec3f;
+fn sky(d:vec3f)->vec3f{
+ let mu=min(1.,dot(sun,d));
+ var col=mix(mist,mix(vec3f(.006,.012,.036),vec3f(.072,.263,.63),day),sqrt(clamp(d.y*1.74,0.,1.)));
+ col+=vec3f(1,.37,.13)*dusk*pow(max(mu,0.),7.)*1.4+sunlight*min(55.,.0024/(1.00001-mu));
+ if(d.y>.018&&day>.05){
+  let q=d.xz/d.y;let cover=.7*noise(3.*q,1024u)+.3*noise(13.*q,1024u);
+  col=mix(col,mist+.4,smoothstep(.52,.78,cover)*.55*day);
+ }
+ return col;
+}
+fn cloth(k:f32)->vec3f{
+ if(k<.54){return vec3f(.055,.065,.11);}
+ if(k<.7){return vec3f(.75,.18,.068);}
+ if(k<.8){return vec3f(.09,.42,.42);}
+ return select(vec3f(.84,.68,.52),vec3f(.86,.53,.16),k<.91);
+}
+var<private> mirror:f32;
+fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool)->vec3f{
+ mirror=0.;let t=h.kind;if(t<0){return sky(d);}
+ var e=vec3f(0);var a=vec3f(.16);let k=h.prop.y;let c=i32(h.prop.z);
+ let pos=p+d*h.t;let n=h.n;let angle=1.-clamp(-dot(d,n),0.,1.);var gloss=0.;
+ if(t==1){
+   let sx=select(h.uv.x,h.uv.z,abs(h.uv.x/h.sz.x)>.9998);
+   let X=sx/(1.58+.66*k)+k*7.;let Y=pos.y/(3.+.82*k);
+   let x=fract(X);let y=fract(Y);let shop=pos.y<4.4;
+   let b=select(select(select(.118,.042,k>.76),.195,h.prop.w==2.),.046,shop);
+   let f=unit(u32(i32(floor(X)))*139u+u32(i32(floor(Y)))*781u+u32(k*10007.));
+   a=mix(vec3f(.092,.127,.166),vec3f(.61,.49,.38),k);
+   if(h.prop.w==2.){a=vec3f(.66,.56,.45);}
+   if(h.prop.w==4.){
+    a=vec3f(.75,.63,.52)*(.86+.13*noise(vec2f(pos.y,sx)*.7,512u))*select(1.,.64,fract(pos.y*.225)<.045);
+    if(pos.y>32.&&pos.y<36.){a*=.55+.38*smoothstep(.15,.26,fract(sx*.65));}
+    if(pos.y>42.){a*=.58+.31*smoothstep(.17,.20,fract(sx*.19));}
+   }else if(x>b&&x<1.-b&&y>.112&&y<select(.79,.98,shop)){
+     a=mix(vec3f(.044,.088,.132),vec3f(.2,.37,.52),.35+.29*n.x+.27*n.z);
+     if(x<b+.024||y<.14){a=vec3f(.022);}
+     else{
+       if(f>select(.66,.18,shop)||shop&&k>.6){
+         let l=select(select(tint(c),vec3f(.43,.75,1),f>.7),vec3f(1,.64,.3),f>.82);
+         var v=(.5+.5*f)*(smoothstep(.14,.32,y)+.2);
+         if(shop){v*=.5+.48*smoothstep(.1,.3,fract(x*5.))+select(0.,.64,y>.78);}
+         e=l*v*(.094+night*select(.69,1.6,shop));
+       }
+       if(y>.731&&y<.749){e+=vec3f(.81,.94,1)*.63*night;}
+       if(!quick&&abs(n.y)<.5){gloss=.075+.55*pow(angle,5.);}
+       else if(day>.02){a+=sky(reflect(d,n))*(.24+.38*angle);}
+     }
+   }else{
+     if(y>.935){a*=.54;}
+     if(y>.975&&k>.65&&h.t<100.){e=tint(c)*night*.64;}
+     if(shop&&y>.92){e=tint(c)*(night*2.8+.24);}
+   }
+ }else if(t==6){
+   let orient=select(1.,-1.,dot(n,vec3f(h.prop.x,0,h.sz.w))<0.);
+   let b=u32(h.prop.w)*32768u+u32(clamp(.5-.5*h.uv.y/h.sz.y,0.,1.)*255.)*128u+u32(clamp(.5+.5*orient*h.uv.x/h.sz.x,0.,1.)*127.);
+   let mask=(glyph[b>>5u]&(1u<<(b&31u)))!=0u;
+   e=tint(c)*select(.058,2.9+2.4*k,mask);
+   if(i32(h.prop.w)%3==0&&!mask){e=vec3f(1.55);}
+   if(abs(h.uv.z)<h.sz.z-.001){e=tint(c)*.25;}
+   a=vec3f(.065);
+ }else if(t==0||t==3||t==16||t==4){
+   let q=pos.xz;
+   var paint=t==16;
+   if(t==3){paint=(abs(h.uv.x)>h.sz.x-.285&&abs(h.uv.x)<h.sz.x-.14)||(h.prop.z>5.&&abs(h.uv.x)<.065&&fract(h.uv.z*.147)<.46);}
+   a=select(vec3f(.159,.17,.18),vec3f(.07,.085,.104),t==3);
+   if(paint){a=vec3f(.65);}
+   if(t==4){a=vec3f(.021,.135,.169);}
+   if(t==0&&(fract(q.x)>.974||fract(q.y)>.974)){a*=.51;}
+   a*=.47+.58*noise(q*128.,4096u)+.32*noise(q*11.,4096u);
+ }else if(t==8){e=select(vec3f(9,5.3,2.53),select(vec3f(.03,6,2),vec3f(9,.04,.01),fract(tm/28.)<.5),k>.5);}
+ else if(t==7){a=vec3f(.073);}
+ else if(t==5||t==9){a=vec3f(.08,.23,.064)*(.54+noise(vec2f(pos.x,pos.z+pos.y*.75)*4.,512u));}
+ else if(t==13){e=select(select(vec3f(9,8,6.8),vec3f(4,2,.25),c==2),vec3f(12,.035,.008),c==1);}
+ else if(t==10||t==11){
+   a=select(select(select(vec3f(.065,.09,.15),vec3f(.63,.032,.018),k<.33),vec3f(.58,.55,.52),k>.66),vec3f(.99,.53,.034),h.prop.w>0.);
+   if(t==11){a=select(vec3f(.016,.033,.055),vec3f(.021),abs(h.uv.z)<.055);}
+   gloss=.23+.4*angle;e=tint(i32(k*24.))*night*select(.014,.117,n.y>.1);
+ }else if(t==14||t==15){
+   a=select(vec3f(.037,.051,.079),cloth(k),c==1);
+   if(c==2){a=vec3f(.46,.231,.131);}
+   if(c==3){a=vec3f(.021);}
+   if(t==15){a=cloth(1.-k)*1.27;}
+   e=tint(i32(k*13.))*night*.084*angle*angle;
+ }else if(t==12){a=vec3f(select(.011,.29,c==1));}else if(t==17){a=vec3f(.88);}
+ var l=mix(vec3f(.084,.10,.172),vec3f(.63,.75,.94),day)*(.46+.27*n.y+.14*n.x);
+ let cosine=dot(n,sun);
+ if(day>.045&&cosine>0.&&sun.y>0.){
+   if(bounce||(quick&&u[1031]<.5)||find(pos+n*.035,sun,true,false).kind<0){l+=sunlight*cosine;}
+ }
+ if(night>.01&&pos.y<12.){
+   let color=noise(pos.xz*vec2f(.083,.078),2048u);
+   l+=mix(vec3f(.04,.57,1.45),vec3f(1.19,.12,.1),smoothstep(.34,.74,color))*night*(.14+.71*n.x*n.x)*(1.-.068*pos.y);
+ }
+ if(quick&&gloss>0.){e+=gloss*sky(reflect(d,n));}else{mirror=gloss;}
+ return mix(a*l+e,mist,1.-exp(-h.t*(.0025+u[49]*.013+u[48]*.00145)));
+}
+fn radiance(origin:vec3f,dir:vec3f)->vec3f{
+ day=smoothstep(-.14,.23,u[4]);night=1.-smoothstep(-.14,.06,u[4]);
+ dusk=smoothstep(-.21,.015,u[4])*(1.-smoothstep(.015,.48,u[4]));
+ mist=mix(vec3f(.035,.074,.149),vec3f(.63,.76,.94),day)+vec3f(1,.37,.145)*dusk*.225;
+ sunlight=mix(vec3f(1,.285,.075),vec3f(1,.87,.68),smoothstep(.02,.67,u[4]))*smoothstep(-.035,.16,u[4])*2.55*u[6]*(1.-u[49]*.6);
+ var p=origin;var d=dir;var col=vec3f(0);var throughput=1.;
+ let limit=select(i32(u[1032]),1,quick);
+ for(var depth=0;depth<=limit;depth++){
+ let h=find(p,d,false,depth==0);col+=throughput*shade(p,d,h,depth>0);
+ if(depth==limit||h.kind<0){break;}
+ throughput*=exp(-h.t*(.0025+u[49]*.013+u[48]*.00145));
+ if((h.kind==0||h.kind==3||h.kind==4||h.kind==16)&&(u[48]>.015||h.kind==4)){
+   let q=p+h.t*d;let g=noise(q.xz*11.,4096u);let wave=select(.025,.061,h.kind==4);
+   let m=normalize(vec3f((g-.5)*wave,1.,(noise(q.xz*vec2f(5,16)+vec2f(0,tm*1.7),2048u)-.5)*wave*1.7));
+   var rd=reflect(d,m);rd.y=abs(rd.y);
+   var start=q+h.n*.018;if(h.kind!=4){start.y=max(start.y,.105);}
+   var F=.036+.95*pow(1.-clamp(dot(-d,h.n),0.,1.),5.);
+   if(u[43]>=0.){F*=.18+1.59*sq(cos(u[43]));}
+   throughput*=(.075+.68*F)*select(u[48]*(.74+.46*g),1.,h.kind==4);
+   p=start;d=rd;
+ }else if(mirror>0.){
+   throughput*=mirror;p+=h.t*d+h.n*.012;d=reflect(d,h.n);
+ }else{break;}
+ if(throughput<.0015){break;}
+ }
+ return col;
+}

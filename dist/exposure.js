@@ -1,0 +1,127 @@
+import {buildDrape} from './drape.js';
+import {formats,pack,develop,halation} from './world.js';
+import {moving,cameraTree} from './streets.js';
+
+export const dimensions=(ar,side)=>[Math.max(1,Math.round(ar>1?side:side*ar)),Math.max(1,Math.round(ar>1?side/ar:side))];
+export function resolution(room,spec){
+ const gpu=!!(room.backend!=='cpu'&&!room.photoFailed&&room.gpu&&!room.gpu.lost);
+ const autoN=gpu?32:room.scene?.type>=7?16:room.geometry?room.scene.shutter>.05?8:4:room.scene?.type===1?12:8;
+ return {side:spec.side||(gpu?1920:Math.min(1280,room.full||1024)),n:spec.n||autoN,gpu}
+}
+async function prepareGPU(room,params,geo,dynamic){
+ const w=room.team[0];
+ w.rev=++room.rev;
+ const {prepared}=await room.request(w,{prepare:true,pack:params,rev:w.rev});
+ return room.gpu.photo(prepared,geo,dynamic)
+}
+function cpu(room,params,geo,dynamic){
+ const workers=room.team;
+ const rev=++room.rev;
+ for(let w of workers){
+   room.syncWorld(w,geo,dynamic);w.rev=rev;w.postMessage({setup:true,rev,pack:params})
+ }
+ return {
+  dispose(){},
+  async band(w,h,top,height,n,progress,check){
+    const sum=new Float32Array(w*height*3);
+    const per=Math.max(1,Math.min(Math.ceil(height/(workers.length*2)),Math.floor(13000/w)));
+    let next=0;
+    const run=async worker=>{
+      while(next<height){
+        const offset=next,rows=Math.min(height-next,per);next+=rows;
+        const batch=Math.max(1,Math.min(8,Math.floor(18000/(w*rows))));
+        for(let first=0;first<n;first+=batch){
+          check();
+          const count=Math.min(n-first,batch);
+          const {pixels}=await room.request(worker,{w,h,y:top+offset,rows,sample:first,batch:count,rev});
+          let i=w*offset*3;
+          for(let j=0;j<pixels.length;j++)sum[i++]+=pixels[j];
+          progress(rows*w*count)
+        }
+      }
+    };
+    const result=await Promise.allSettled(workers.map(run)),failure=result.find(r=>r.status==='rejected');
+    if(failure)throw failure.reason;
+    return sum
+  }
+ }
+}
+export async function capture(room,choice,signal,report,benchmark=false){
+ const s=room.scene,fullMesh=s.type===10?buildDrape(s):null;
+ const params=pack(s),dynamic=s.type===6?moving(s,room.city):fullMesh?.dynamic||room.dynamic;
+ params[1032]=choice.bounces??10;
+ const spec=resolution(room,choice);
+ // A measured result is only valid for the tested frame, transport limit and device.
+ const key=s.type===6?JSON.stringify([s,room.aspect,spec.gpu,params[1032]]):null;
+ const useFull=!benchmark&&key&&room.treeChoice?.key===key&&room.treeChoice.full;
+ const geo=s.type===6&&!useFull?cameraTree(room.geometry,s,formats[s.sensor||0]):fullMesh?.static||room.geometry;
+ let gpu=spec.gpu,attempt=0;
+ const check=()=>{if(signal.aborted)throw new DOMException('Stopped','AbortError')};
+ const ar=room.aspect;
+ room.lock();
+ try{
+  for(;;){
+    check();let engine;
+    const [w,h]=dimensions(ar,benchmark?gpu?640:304:spec.side);
+    const n=benchmark?gpu?8:3:spec.n;
+    const total=w*h*n,backend=gpu?'WebGPU':'WASM';
+    let done=0,start=performance.now(),last=0,baseline=0;
+    const send=(status,force=false)=>{
+      const t=performance.now();
+      if(force||t-last>80){last=t;report({status,backend,done,total,n,w,h,seconds:(t-start)/1000})}
+    };
+    send(attempt?'GPU interrupted · switching to WASM':'Preparing '+backend,true);
+    try{
+      const stride=Math.max(1,Math.floor((gpu?196608:131072)/w)-2);
+      // Test on one frozen frame. The baseline uses the complete centre-ordered tree.
+      if(benchmark&&s.type===6){
+        const full=gpu?await prepareGPU(room,params,room.geometry,dynamic):cpu(room,params,room.geometry,dynamic);
+        try{
+          await full.band(w,h,0,Math.min(10,h),1,()=>{},check);
+          check();start=performance.now();send('Full tree',true);
+          for(let y=0;y<h;y+=stride){
+            const stop=Math.min(h,y+stride),top=Math.max(0,y-1),rows=Math.min(h,stop+1)-top;
+            await full.band(w,h,top,rows,n,count=>{done+=count*(stop-y)/rows;send('Full tree')},check)
+          }
+          baseline=(performance.now()-start)/1000;done=0;check()
+        }finally{full.dispose()}
+      }
+      engine=gpu?await prepareGPU(room,params,geo,dynamic):cpu(room,params,geo,dynamic);
+      check();
+      if(benchmark)await engine.band(w,h,0,Math.min(10,h),1,()=>{},check);
+      start=performance.now();send('Tracing',true);
+      const result=benchmark?null:new ImageData(w,h);
+      // Retain one row of overlap for the low-sample filter.
+      for(let y=0;y<h;y+=stride){
+        check();const stop=Math.min(h,y+stride),edge=n<32?1:0,top=Math.max(0,y-edge),rows=Math.min(h,stop+edge)-top;
+        const sum=await engine.band(w,h,top,rows,n,count=>{done+=count*(stop-y)/rows;send('Tracing')},check);
+        if(!benchmark){
+          const rgb=new Uint8ClampedArray(w*rows*4);
+          develop(rgb,sum,w,rows,n,s,top,h,true);
+          result.data.set(rgb.subarray((y-top)*w*4,(stop-top)*w*4),y*w*4)
+        }
+      }
+      check();const seconds=(performance.now()-start)/1000;
+      const stats={w,h,n,bounces:params[1032],backend,seconds,rate:total/1e6/Math.max(seconds,.001),fallback:!!attempt};
+      if(benchmark){
+        const relative=baseline/Math.max(seconds,.001);
+        if(key&&!attempt)room.treeChoice={key,full:relative<1};
+        return {...stats,relative,rate:Math.max(stats.rate,baseline?total/1e6/baseline:0)}
+      }
+      send('Developing',true);
+      if(s.type===6&&s.alt<.16)halation(result.data,w,h);
+      const c=document.createElement('canvas');c.width=w;c.height=h;
+      c.getContext('2d',{alpha:false}).putImageData(result,0,0);
+      const url=await new Promise((ok,no)=>c.toBlob(blob=>{
+        if(!blob){no(Error('JPEG encoder failed'));return}
+        const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(r.error);r.readAsDataURL(blob)
+      },'image/jpeg',.974));
+      c.width=c.height=1;check();
+      return {stats,url}
+    }catch(error){
+      check();if(!gpu||attempt||error.name==='RangeError'||done>=total)throw error;
+      gpu=false;attempt++;room.reason=String(error.message).slice(0,180);room.photoFailed=true;room.feedback('device');
+    }finally{engine?.dispose()}
+  }
+ }finally{room.unlock()}
+}

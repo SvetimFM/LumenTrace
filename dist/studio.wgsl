@@ -1,0 +1,194 @@
+// Geometry, illumination and wave tables are shared with the WASM implementation.
+@group(0) @binding(0) var<storage,read> facets:array<vec4f>;
+@group(0) @binding(1) var<storage,read> panorama:array<f32>;
+@group(0) @binding(4) var<storage,read> waves:array<f32>;
+@group(0) @binding(5) var<storage,read> caustics:array<f32>;
+fn texel(i:u32,kind:u32)->vec3f{
+ let j=3u*i;
+ if(kind==0u){return vec3f(panorama[j],panorama[j+1u],panorama[j+2u]);}
+ if(kind==1u){return vec3f(waves[j],waves[j+1u],waves[j+2u]);}
+ return vec3f(caustics[j],caustics[j+1u],caustics[j+2u]);
+}
+fn lookup(p:vec2f,width:u32,height:u32,kind:u32)->vec3f{
+ let t=fract(p);let a=vec2i(floor(p));let b=a+vec2i(1);
+ let x=u32(a.x)%width;let y=u32(a.y)%height*width;
+ let xx=u32(b.x)%width;let yy=u32(b.y)%height*width;
+ return mix(mix(texel(x+y,kind),texel(xx+y,kind),t.x),mix(texel(x+yy,kind),texel(xx+yy,kind),t.x),t.y);
+}
+fn swell(p:vec2f)->vec3f{
+ var w=lookup((p+tm*vec2f(.227,.151))*(512./3.4),512u,512u,1u)*u[7];
+ if(u[39]>0.){
+   let d=p-vec2f(u[40],u[41]);let r=sqrt(dot(d,d)+.000001);
+   let t=abs(tm-u[42])+.35;let q=r-t*.39;
+   let env=.0052*exp(-q*q*67.-1.35*t);let phase=r*105.-t*43.;
+   w+=vec3f(env*sin(phase),d*env*(105.*cos(phase)-134.*q*sin(phase))/r);
+ }
+ return w;
+}
+fn sky(d:vec3f)->vec3f{
+ let az=atan2(d.x,d.z);let theta=az-u[3];let mode=i32(u[1]);
+ let horizon=rgb(18u);let rose=rgb(15u);let light=rgb(21u);
+ let y=max(-.0999,d.y);
+ var col=lookup(vec2f(2048.*(az/tau+.5),280.*sqrt(min(.9999,(y+.1)/.94))),2048u,281u,0u);
+ if(mode==4){
+   let stripe=smoothstep(.13,.22,d.y)*(1.-smoothstep(.48,.57,d.y));
+   col=mix(col,horizon*(.085+smoothstep(.47,.52,abs(sin(7.*az)))*.83),stripe);
+ }
+ if(mode==5){
+   let line=1.-smoothstep(.001,.008+u[5],abs(d.y-u[4]*.47-.06*sin(theta*7.)));
+   let band=1.-smoothstep(.005,.022+u[5],abs(cos(theta)-.512));
+   let ring=1.-smoothstep(.085,.11,abs(d.y-.81));
+   return (rgb(12u)*(1.+.35*cos(theta))+rose*(band*1.4+ring)*.98+light*line*2.8)*u[6];
+ }
+ if(mode==2){
+   let side=sin(theta);let f=cos(theta);
+   let l=smoothstep(.945,.95,side+u[5]*3.)*(1.-smoothstep(.66,.68,d.y-u[4]*.45));
+   let w=(1.-smoothstep(-.76,-.62,side))*smoothstep(-.985,-.95,side)*(1.-smoothstep(.67,.93,d.y));
+   col*=.04+.36*clamp(f,0.,1.)*clamp(.9-y*1.4,0.,1.);
+   col+=(light*l*3.7+rose*w*4.2)*u[6];
+   if(d.y>.83){col+=2.85*u[6];}
+   if(f>.5){col+=horizon*2.*f*f*(1.-smoothstep(-.1,.43,y));}
+   return col;
+ }
+ let a=dot(d-sun,d-sun);
+ if(mode==0){
+   let glint=smoothstep(.26,.28,d.y)*(1.-smoothstep(.30,.39,d.y))*smoothstep(.27,.76,-d.x)*smoothstep(-.05,.43,-d.z);
+   let strip=smoothstep(.20,.226,d.x)*(1.-smoothstep(.24,.27,d.x))*smoothstep(.14,.31,d.y)*(1.-smoothstep(.64,.79,d.y))*smoothstep(0.,.3,-d.z);
+   col+=vec3f(.57,.85,1)*4.1*(glint+strip)+rose*.33*exp(-a*10.);
+ }
+ let disk=1.-smoothstep(.95,1.08,a/max(1e-10,sq(u[5])));
+ return col+light*u[6]*select(1.,.048,mode==1)*(.075/(.014+a*12.)+.0024/(a*17.+.0007)+disk*53.);
+}
+struct Hit{t:f32,n:vec3f,id:i32}
+fn closest(p:vec3f,d:vec3f,inside:i32,wet:bool)->Hit{
+ var hit=Hit(60.,vec3f(0,1,0),-2);
+ for(var i=0;i<i32(u[37]);i++){
+   let off=48u+16u*u32(i);let l=rgb(off)-p;
+   let curved=u[off+4u]==0.;let r=u[off+3u]*select(1.33,1.,curved);
+   var t=dot(l,d);let diff=l-t*d;let disc=r*r-dot(diff,diff);
+   if(t+r<0.||t-r>=hit.t||disc<=0.){continue;}
+   var n=vec3f(0,1,0);
+   if(curved){
+     t+=select(-1.,1.,inside==i)*sqrt(disc);
+     n=(l-t*d)*select(-1.,1.,inside==i)/r;
+   }else{
+     var lo=-100.;var hi=100.;var en=n;var ex=n;
+     let base=19u*u32(i);
+     for(var j=1u;j<=u32(facets[base].x);j++){
+       let plane=facets[base+j];let c=dot(plane.xyz,d);
+       let a=(dot(l,plane.xyz)+plane.w)/(c+1e-15);
+       if(c<0.&&a>lo){lo=a;en=plane.xyz;}
+       if(c>=0.&&a<hi){hi=a;ex=plane.xyz;}
+       if(hi<lo){break;}
+     }
+     if(hi<lo){continue;}
+     t=select(lo,hi,i==inside);n=select(en,-ex,i==inside);
+   }
+   if(t>.000031&&t<hit.t){hit=Hit(t,n,i);}
+ }
+ if(inside>=0){return hit;}
+ if(wet&&d.y<0.){
+   let t=(u[8]-select(.32,u[44],u[1]==4.)-p.y)/d.y;
+   if(t>.000031&&t<hit.t){hit=Hit(t,vec3f(0,1,0),-3);}
+ }
+ if(select((d.y< -.0005),(d.y>.0005),wet)){
+   let base=u[8]-p.y;var t=base/d.y;
+   if(t> -.08&&t<hit.t+.28){
+     var w=vec3f(0);
+     if(u[7]>.0001||u[39]>0.){
+       for(var k=0;k<3;k++){w=swell(p.xz+t*d.xz);t=mix(t,(base+w.x)/d.y,.8);}
+     }
+     if(t>.00008&&t<hit.t){
+       let signY=select(1.,-1.,wet);
+       var n=normalize(vec3f(-w.y,1,-w.z))*signY;
+       if(dot(n,d)> -.0001){n=vec3f(0,signY,0);}
+       hit=Hit(t,n,-1);
+     }
+   }
+ }
+ return hit;
+}
+fn shade(p:vec3f,ignore:i32)->f32{
+ var a=1.;
+ for(var i=0;i<i32(u[37]);i++){
+   if(i==ignore){continue;}
+   let j=48u+16u*u32(i);let l=rgb(j)-p;let t=dot(l,sun);
+   if(t<=0.){continue;}
+   let q=l-t*sun;let k=dot(q,q)/sq(u[j+3u]);
+   a*=mix(select(.008,.24,u[j+5u]==0.),1.,smoothstep(.76,1.,k));
+ }
+ return a;
+}
+fn bed(p:vec3f)->vec3f{
+ if(u[1]!=4.){return rgb(24u)*(.68+.62*noise(p.xz*170.,1024u))*(.5+.5*shade(p,-1));}
+ let xy=p.xz*7.2;let edge=max(abs(fract(xy.x)-.5),abs(fract(xy.y)-.5));
+ let value=.53+.40*noise(floor(xy),256u)+.063*noise(xy*33.,256u);
+ let tile=select(vec3f(.18,.51,.52)*(1.-.5*smoothstep(.473,.495,edge)),vec3f(.59,.36,.25)*(1.-.45*smoothstep(.48,.5,edge)),u[2]==9.);
+ let coord=384.*(p.xz/3.2+.5);
+ let rim=min(min(coord.x,coord.y),384.-max(coord.x,coord.y));
+ var flux=vec3f(.91);
+ if(rim>2.){flux=mix(flux,lookup(coord,384u,384u,2u),smoothstep(3.,32.,rim));}
+ return tile*value*(vec3f(.074,.15,.23)+rgb(21u)*flux*u[6]*sun.y*1.27);
+}
+fn indexOf(i:i32,wet:bool,channel:f32)->f32{
+ if(i<0){return select(1.,u[9]+.003*channel*u[10],wet);}
+ let k=48u+16u*u32(i);return u[k+6u]+u[k+12u]*u[10]*channel;
+}
+fn path(origin:vec3f,dir:vec3f,channel:f32)->vec3f{
+ var p=origin;var d=dir;var inside=-1;var wet=false;
+ var result=vec3f(0);var weight=vec3f(1);
+ for(var depth=0;depth<=i32(u[1032]);depth++){
+   if(max(weight.x,max(weight.y,weight.z))<.0014){break;}
+   let h=closest(p,d,inside,wet);
+   if(h.id== -2){return result+weight*select(sky(d),rgb(24u)*.3,wet);}
+   let pos=p+d*h.t;var n=h.n;
+   if(inside>=0){weight*=exp(-h.t*rgb(56u+16u*u32(inside)));}
+   if(wet){weight*=exp(-h.t*vec3f(3.2,1.5,.85));}
+   if(h.id== -3){return result+weight*bed(pos);}
+   let k=48u+16u*u32(max(0,h.id));
+   if(h.id>=0&&u[k+7u]>.0001){
+     let j=normalize(n+(vec3f(random(),random(),random())-.5)*u[k+7u]);
+     if(dot(j,d)< -.002){n=j;}
+   }
+   let c=clamp(-dot(n,d),.0001,1.);let rd=reflect(d,n);
+   if(h.id>=0&&u[k+5u]>0.){
+     if(u[k+5u]==1.){
+       weight*=mix(rgb(k+8u),vec3f(1),sq(1.-c));d=rd;p=pos+h.n*.000056;continue;
+     }
+     let irradiance=mix(rgb(24u),rgb(18u),.5+.5*n.y)*.51+rgb(21u)*max(0.,dot(n,sun))*shade(pos,h.id)*u[6]*1.7;
+     return result+weight*(rgb(k+8u)*irradiance+sky(rd)*(.035+.23*sq(1.-c)));
+   }
+   let next=select(h.id,-1,h.id==inside);
+   var nextWet=false;
+   if(h.id== -1){nextWet=!wet;}
+   else if(next<0){nextWet=pos.y<u[8]+swell(pos.xz).x;}
+   let a=indexOf(inside,wet,channel);let b=indexOf(next,nextWet,channel);
+   let eta=a/b;let disc=1.-eta*eta*(1.-c*c);
+   if(disc<=0.){d=rd;p=pos+h.n*.000056;continue;}
+   let cs=sqrt(disc);let rs=sq((a*c-b*cs)/(a*c+b*cs+1e-6));let rp=sq((b*c-a*cs)/(b*c+a*cs+1e-6));
+   var F=.5*(rs+rp);
+   if(depth==0&&u[43]>=0.){
+     let side=cross(n,d);let t=sq(dot(axis,side))/max(1e-9,dot(side,side)*(1.-sq(dot(axis,d))));
+     F=mix(rp,rs,clamp(t,0.,1.));
+   }
+   if(h.id== -1&&!wet){
+     var contact=1.;
+     for(var j=0u;j<u32(u[37]);j++){
+       let off=48u+j*16u;let dist=pos-rgb(off);
+       contact*=1.-.94*min(1.,sq(u[off+3u])/(dot(dist,dist)+.00001));
+     }
+     let fog=smoothstep(12.,58.,h.t)*.6;
+     result+=weight*(fog*rgb(18u)*.48+(1.-fog)*rgb(24u)*(1.-F)*(.48+.28*contact));
+     weight*=(1.-fog)*(.52+.48*contact);
+   }
+   if(random()<F){d=rd;p=pos+h.n*.000056;}
+   else{d=normalize(eta*d+n*(eta*c-cs));p=pos-h.n*.000056;inside=next;wet=nextWet;}
+ }
+ return result+weight*sky(d)*.33;
+}
+fn radiance(p:vec3f,d:vec3f)->vec3f{
+ if(u[10]<=.005){return path(p,d,0.);}
+ let initial=state;let r=path(p,d,-1.).r;state=initial;
+ let g=path(p,d,0.).g;state=initial;
+ return vec3f(r,g,path(p,d,1.).b);
+}

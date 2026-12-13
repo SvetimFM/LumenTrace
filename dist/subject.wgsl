@@ -1,0 +1,397 @@
+// Same geometry layout, transport and surface definitions as optics/subjects.h.
+@group(0) @binding(0) var<storage,read> mesh:array<vec4f>;
+@group(0) @binding(1) var<storage,read> verts:array<vec4f>;
+@group(0) @binding(4) var<storage,read> albedo:array<u32>;
+struct Contact{t:f32,kind:i32,n:vec3f,uv:vec3f,tint:vec3f}
+fn largest(v:vec3f)->f32{return max(v.x,max(v.y,v.z));}
+fn intersect(p:vec3f,d:vec3f,limit:f32,shadow:bool)->Contact{
+ var h=Contact(limit,-1,vec3f(0),vec3f(0),vec3f(0));
+ let id=1./(d+vec3f(1e-16));let eps=select(.000003,.00000025,u[1]==9.);
+ var j=0u;let end=u32(mesh[0].x);
+ while(j<end){
+   let offs=1u+j*2u+select(0u,nodeA,u[1]==10.);
+   let l=mesh[offs];let b=mesh[offs+1u];var v0=l.xyz;var v1=b.xyz;
+   if(u[1]==10.&&nodeStep!=0u){
+     v0=mix(v0,mesh[offs+nodeStep].xyz,poseLerp);
+     v1=mix(v1,mesh[offs+nodeStep+1u].xyz,poseLerp);
+   }
+   let m=(v0-p)*id;let r=(v1-p)*id;
+   if(max(eps,largest(min(m,r)))>min(h.t,-largest(-max(m,r))*1.000001)){j=u32(l.w);continue;}
+   j++;if(b.w==0.){continue;}
+   let k=u32(b.w)/4u;let low=mesh[k];let high=mesh[k+1u];
+   var t:f32;var n:vec3f;var uv:vec3f;
+   if(high.w>0.){
+     let extent=.5*(high.xyz-low.xyz);let a=(p-low.xyz-extent)/extent;let v=d/extent;
+     let il=1./dot(v,v);let mid=-dot(a,v)*il;let perp=a+v*mid;let disc=(1.-dot(perp,perp))*il;
+     if(disc<=0.){continue;}
+     let radius=sqrt(disc);t=mid-radius;if(t<=eps){t=mid+radius;}
+     if(t<=eps||t>=h.t){continue;}
+     uv=perp+v*(t-mid);n=normalize(uv/extent);
+   }else{
+     let idx=vec3u(mesh[k+2u].xyz)*2u;
+     let a=animated(idx.x);let b1=animated(idx.y);let c=animated(idx.z);
+     let e=b1.xyz-a.xyz;let f=c.xyz-a.xyz;let ray=cross(d,f);
+     let det=dot(e,ray);if(abs(det)<1e-16){continue;}
+     let o=p-a.xyz;let x=dot(o,ray)/det;if(x<0.||x>1.){continue;}
+     let side=cross(o,e);let y=dot(d,side)/det;if(y<0.||x+y>1.){continue;}
+     t=dot(f,side)/det;if(t<=eps||t>=h.t){continue;}
+     let z=1.-x-y;let normal=animated(idx.x+1u)*z+animated(idx.y+1u)*x+animated(idx.z+1u)*y;
+     n=normalize(normal.xyz);uv=vec3f(a.w*z+b1.w*x+c.w*y,normal.w,0.);
+   }
+   h=Contact(t,i32(low.w),n,uv,mesh[k+3u].xyz);if(shadow){return h;}
+ }
+ return h;
+}
+fn texel(i:u32)->vec3f{return unpack4x8unorm(albedo[i]).xyz;}
+fn paintSubject(h:Contact,p:vec3f)->vec3f{
+ var c=h.tint;let uv=h.uv;
+ if(h.kind==30){
+   let xy=saturate(uv.xy)*1022.;let j=u32(xy.y)*1024u+u32(xy.x);
+   let ab=fract(xy);
+   let skin=mix(mix(texel(j),texel(j+1u),ab.x),mix(texel(j+1024u),texel(j+1025u),ab.x),ab.y);
+   return skin*skin*vec3f(.78,.72,.69);
+ }
+ if(h.kind==31){
+   let line=sin(173.*uv.x+1.8*sin(uv.y*8.+uv.x*36.));
+   c=mix(vec3f(.35,.009,.024),c,smoothstep(.045,.58,uv.y));
+   return c*(.91+.068*line+.04*sin(uv.x*371.)+.15*uv.y);
+ }
+ if(h.kind==34){
+   let x=p.x*1000.;let z=abs(p.z*1000.);
+   let rib=1.-smoothstep(.05,.52,z);let branch=1.-smoothstep(0.,.045,abs(fract(x*.56-z*.67-.023*z*z+.5)-.5));
+   return mix(c,vec3f(.45,.61,.062),.75*rib+.34*branch)*(.58+.5*noise(vec2f(x,z)*13.,4096u)+.13*sin(37.*z-21.*x));
+ }
+ if(h.kind==35){
+   let x=uv.x;let z=abs(uv.z);let y=uv.y;
+   let r=min(min(sq(x+.51)+sq(y-.34),sq(x-.12)+sq(y-.67)),min(sq(x-.53)+sq(y-.18),sq(x+.19)+sq(y+.12)));
+   if(z<.014||r<.039||sq(x+.67)+sq(z)<.042){return vec3f(.006,.004,.006);}
+ }
+ return c;
+}
+fn garden(d:vec3f)->vec3f{
+ if(u[1]==8.){return rgb(48u)*(.23+1.45*exp(-9.*(sq(d.x+.1)+sq(d.y-.045))));}
+ let a=atan2(d.x,d.z);let b=d.y;let cloud=noise(vec2f(a,b)*12.,8192u);
+ var c=mix(vec3f(.004,.017,.019),vec3f(.088,.225,.108),saturate(.14+1.35*b+cloud*.74));
+ for(var j=0;j<2;j++){
+   let f=select(8.,12.,u[1]==9.)*(1.+f32(j)*1.5);
+   let xy=vec2f(a,b)*f+vec2f(11.7,28.4);
+   let q=vec2u(vec2i(floor(xy)));let k=q.x*9323u+q.y*175927u+u32(u[0]);
+   let t=unit(k);let r=fract(xy)-.18-.64*vec2f(unit(k+1u),unit(k+2u));
+   c+=mix(vec3f(.48,.87,.61),vec3f(1,.76,.25),t)*(.08+5.5*t*t*t)*(1.-smoothstep(.001,.028,dot(r,r)));
+ }
+ return c;
+}
+fn radiance(origin:vec3f,dir:vec3f)->vec3f{
+ if(u[1]==10.){return stageLight(origin,dir);}
+ var result=vec3f(0);var weight=vec3f(1);var diffuse=false;var p=origin;var d=dir;
+ for(var depth=0;depth<=32;depth++){
+   let h=intersect(p,d,30.,false);
+   if(h.kind<0){if(diffuse){break;}return result+garden(d)*weight;}
+   p+=d*h.t;let inside=dot(h.n,d)>0.;let n=select(h.n,-h.n,inside);
+   let color=paintSubject(h,p);var light=color*select(.085,.035,h.kind==30)*min(1.,u[68]+u[76]+u[84]);
+   let gloss=select(select(30.,190.,h.kind>=35),54.,h.kind==30);
+   let shine=select(select(.034,1.45,h.kind>=35),.116,h.kind==30);
+   let eps=select(.000012,.0000009,u[1]==9.);
+   for(var j=0u;j<3u;j++){
+     let q=64u+8u*j;let tint=rgb(q+4u);if(largest(tint)<=0.){continue;}
+     let plane=normalize(rgb(q));let a=normalize(cross(plane,vec3f(0,1,0)));let b=cross(a,plane);
+     var l=rgb(q)-p;
+     if(!quick){let t=tau*random();let rad=u[q+3u]*sqrt(random());l+=rad*(a*cos(t)+b*sin(t));}
+     let l2=dot(l,l);let dist=sqrt(l2);l/=dist;
+     let nd=dot(n,l);var diff=max(0.,nd);
+     if(h.kind==31||h.kind==34){diff=max(diff,-.48*nd);}
+     if(h.kind==30){diff=saturate((nd+.142)/1.142);}
+     if(diff<=0.){continue;}
+     var vis=1.;
+     if(!quick||j!=1u){
+       let blocker=intersect(p+n*select(eps,-eps,nd<0.),l,dist,true);
+       if(blocker.kind>0){vis=select(select(.022,.22,h.kind==31),.68,blocker.kind==37);}
+     }
+     let spec=shine*pow(saturate(dot(n,normalize(l-d))),gloss);
+     light+=tint*(color*diff+spec)*vis/max(.012,l2);
+   }
+   if(depth>=select(i32(u[1032]),2,quick)){return result+light*weight;}
+   if(h.kind==37){
+     let f=.0204+.9796*pow(max(0.,1.+dot(d,n)),5.);
+     let transmitted=refract(d,n,select(1./1.333,1.333,inside));
+     result+=light*weight*.045;
+     if(dot(transmitted,transmitted)<.5||select(random()<f,f>.54,quick)){d=reflect(d,n);p+=n*eps;}
+     else{d=normalize(transmitted);p-=n*eps;}
+     weight*=.987;
+   }else if(h.kind==35||h.kind==36){
+     let f=.056+.85*pow(max(0.,1.+dot(d,n)),5.);
+     result+=light*weight*(1.-f);weight*=f;
+     d=reflect(d,n);p+=n*eps;
+   }else{
+     result+=light*weight;
+     if(quick){break;}
+     diffuse=true;weight*=color*.68;
+     let angle=tau*random();let z=sqrt(random());let t=normalize(cross(n,select(vec3f(0,1,0),vec3f(1,0,0),abs(n.y)>.9)));
+     d=n*z+(t*cos(angle)+cross(n,t)*sin(angle))*sqrt(max(0.,1.-z*z));
+     p+=n*eps;
+   }
+   if(largest(weight)<.0015){break;}
+ }
+ return result;
+}
+
+// BEGIN GENERATED NOCTURNE • run optics/nocturne.py to update
+
+var<private> offsetA:u32;
+var<private> offsetB:u32;
+var<private> poseLerp:f32;
+var<private> nodeA:u32;
+var<private> nodeStep:u32;
+fn exposurePose(age:f32){
+ let header=mesh[0];let count=u32(header.w);let stride=u32(header.z);
+ let frame=saturate(age)*(header.w-1.);let j=u32(frame);
+ offsetA=j*stride;offsetB=min(j+1u,count-1u)*stride;poseLerp=fract(frame);
+ nodeA=j*2u*u32(header.x);nodeStep=select(0u,2u*u32(header.x),poseLerp>0.);
+}
+fn animated(k:u32)->vec4f{
+ if(u[1]!=10.){return verts[k];}
+ if(nodeStep==0u){return verts[k+offsetA];}
+ return mix(verts[k+offsetA],verts[k+offsetB],poseLerp);
+}
+fn uni(x:f32)->vec3f{return vec3f(x);}
+fn v(x:f32,y:f32,z:f32)->vec3f{return vec3f(x,y,z);}
+fn add(a:vec3f,b:vec3f)->vec3f{return a+b;}
+fn sub(a:vec3f,b:vec3f)->vec3f{return a-b;}
+fn prod(a:vec3f,b:vec3f)->vec3f{return a*b;}
+fn mul(a:vec3f,t:f32)->vec3f{return a*t;}
+fn mad(a:vec3f,b:vec3f,t:f32)->vec3f{return a+b*t;}
+fn lerp(a:vec3f,b:vec3f,t:f32)->vec3f{return mix(a,b,t);}
+fn wrap(x:f32)->f32{return fract(x+.5)-.5;}
+// Nocturne. Common material and light transport source. See nocturne.py for
+// the intentionally small C to WGSL translation used by the WebGPU path.
+fn power5(x:f32)->f32{
+ var xx:f32=x*x;
+ return x*xx*xx;
+}
+fn veil(x:f32,y:f32)->f32{
+ return .52*noise(vec2f(x,y),4096u)+.285*noise(vec2f(x*2.4,y*2.4),4096u)+.195*noise(vec2f(x*6.7,y*6.7),4096u);
+}
+fn horizonLight(d:vec3f)->vec3f{
+ var mode:f32=u[89];
+ var a:f32=atan2(d.x,d.z);
+ var y:f32=d.y;
+ var offset:f32=wrap((a-.285)/tau)*tau;
+ var disk:f32=sqrt(sq(offset)+sq(y-.093));
+ var low:vec3f=v(.24,.088,.104);
+ var high:vec3f=v(.006,.014,.052);
+ var fire:vec3f=v(1.,.49,.185);
+ var dark:vec3f=v(.0018,.006,.016);
+ if(mode==1.){
+   low=v(.59,.205,.115);high=v(.094,.038,.116);fire=v(1.,.44,.13);dark=v(.043,.018,.043);
+ }
+ if(mode==2.){
+   low=v(.126,.28,.305);high=v(.005,.021,.042);fire=v(.42,.946,1.);dark=v(.004,.015,.025);
+ }
+ if(mode==3.){
+   low=v(.019,.038,.088);high=v(.0003,.0005,.006);fire=v(.63,.73,1.);dark=v(.0007,.001,.003);
+ }
+ var clouds:f32=veil(a*4.+2.*y,26.*y+3.4);
+ var air:f32=exp(-12.*max(y,0.));
+ var c:vec3f=lerp(high,low,air*(.77+.38*clouds));
+ c=mad(c,fire,(.25+clouds)*.36*exp(-8.*disk));
+ c=mad(c,v(.02,.041,.053),sq(clouds)*smoothstep(.1,.62,y));
+ var radius:f32=.069;
+ var edge:f32=abs(disk-radius);
+ var moon:f32=1.-smoothstep(radius-.001,radius+.0007,disk);
+ var glow:f32=exp(-36.*edge);
+ if(mode==0.){
+   c=lerp(c,mul(dark,.58+.6*clouds),moon);
+   var crescent:f32=smoothstep(.063,.067,sqrt(sq(offset+.006)+sq(y-.096)));
+   c=mad(c,fire,.28*glow+(.25+2.3*crescent)*moon*exp(-235.*edge)+4.7*exp(-827.*edge));
+ }else{
+   var detail:f32=.82+.24*veil(offset*90.,76.*y);
+   c=mad(c,fire,moon*detail*2.6+glow*.45);
+ }
+ var cellX:f32=a*147.;
+ var cellY:f32=y*147.;
+ var star:f32=noise(vec2f(floor(cellX),floor(cellY)),4096u);
+ var radial:f32=sq(fract(cellX)-.5)+sq(fract(cellY)-.5);
+ c=mad(c,v(.78,.89,1.),smoothstep(.84,1.,star)*exp(-74.*radial)*(1.-moon)*smoothstep(.012,.13,y)*1.7);
+ if(y<.19){
+   for(var k:i32=0;k<3;k++){
+     var i:f32=f32(k);
+     var slope:f32=.26+.88*smoothstep(.09,.57,abs(offset));
+     var ridge:f32=veil(8.*a+19.*i,14.71+i)+.062*noise(vec2f(175.*a,12.48+i),4096u);
+     var top:f32=.002+(.115-.025*i)*slope*ridge;
+     var stone:vec3f=lerp(dark,low,(.45-.189*i)*(.64+.24*ridge));
+     c=lerp(c,stone,1.-smoothstep(top-.0011,top+.00055,y));
+   }
+ }
+ return c;
+}
+fn poolNormal(p:vec3f,clock:f32)->vec3f{
+ var x:f32=p.x;
+ var z:f32=p.z;
+ var t:f32=clock*.86;
+ var g:f32=sin(14.*z+2.1*x+1.2*sin(x*4.1)-t*2.1);
+ var h:f32=sin(33.*z+5.1*x+t*4.1+sin(x*9.2-t));
+ var j:f32=noise(vec2f(13.1*x+t,73.7*z-t*2.),8192u)-.5;
+ var f:f32=noise(vec2f(3.5*x,16.*z+t),8192u)-.5;
+ var a:f32=u[91]*(.005*g+.008*h+.022*j+.015*f);
+ var b:f32=u[91]*(.014*g+.014*h+.053*j+.061*f);
+ for(var i:i32=0;i<i32(u[95]);i++){
+    var q:i32=104+4*i;
+    var age:f32=clock-u[q+2];
+    if(age<=0.||age>3.8){continue;}
+    var dx:f32=x-u[q];
+    var dz:f32=z-u[q+1];
+    var r:f32=sqrt(dx*dx+dz*dz+.00001);
+    var phase:f32=r-age*1.55;
+    var amp:f32=u[q+3]*.165*cos(phase*33.)*exp(-10.*phase*phase-1.36*age)/r;
+    a+=amp*dx;b+=amp*dz;
+ }
+ return normalize(v(a,1.,b));
+}
+fn dye(uv:vec3f,n:vec3f,ray:vec3f)->vec3f{
+ var x:f32=uv.x;
+ var y:f32=uv.y;
+ var m:f32=u[88];
+ var f:f32=.16*sin(y*5.+4.5*x)+.065*sin(13.*x-4.*y)+.095*dot(n,ray);
+ var t:f32=saturate(x+f);
+ var a:vec3f=v(.012,.75,.6);
+ var b:vec3f=v(.014,.048,.435);
+ var c:vec3f=v(.79,.041,.245);
+ var e:vec3f=v(1.,.382,.05);
+ if(m==1.){
+   a=v(.123,.001,.008);b=v(.965,.021,.003);c=v(.91,.102,.002);e=v(1.,.68,.24);
+ }
+ if(m==2.){
+   a=v(.128,.217,.273);b=v(.49,.734,.696);c=v(.83,.68,.56);e=v(.48,.295,.19);
+ }
+ if(m==3.){
+   a=v(.154,.014,.59);b=v(.815,.058,.387);c=v(.39,.093,.83);e=v(.083,.685,.91);
+ }
+ if(m==4.){
+   a=v(.004,.015,.022);b=v(.012,.018,.032);c=v(.021,.009,.043);e=v(.081,.032,.015);
+ }
+ var col:vec3f=lerp(lerp(a,b,smoothstep(.05,.44,t)),lerp(c,e,smoothstep(.66,.985,t)),smoothstep(.29,.73,t));
+ if(u[93]>.5){
+   var sx:f32=saturate(x)*1022.;
+   var sy:f32=saturate(y)*1022.;
+   var j:i32=i32(floor(sy))*1024+i32(floor(sx));
+   var image:vec3f=lerp(lerp(texel(u32(j)),texel(u32(j+1)),fract(sx)),lerp(texel(u32(j+1024)),texel(u32(j+1025)),fract(sx)),fract(sy));
+   col=prod(image,image);
+ }
+ return col;
+}
+fn silkPath(origin:vec3f,dir:vec3f,clock:f32)->vec3f{
+ var p:vec3f=origin;
+ var d:vec3f=dir;
+ var total:vec3f=uni(0.);
+ var weight:vec3f=uni(1.);
+ var depthLimit:i32=i32(u[1032]);
+ if(quick){depthLimit=1;}
+ for(var depth:i32=0;depth<=depthLimit;depth++){
+   var dist:f32=80.;
+   if(d.y< -.00002&&p.y>.0001){dist=min(80.,-p.y/d.y);}
+   var hit:Contact=intersect(p,d,dist,false);
+   if(hit.kind<0){
+     if(dist>=79.999){
+       var sky:vec3f=horizonLight(d);
+       if(depth>0){sky=mul(sky,.84);}
+       total=add(total,prod(weight,sky));
+       break;
+     }
+     p=mad(p,d,dist);
+     var m:vec3f=poolNormal(p,clock);
+     var mu:f32=saturate(-dot(d,m));
+     var fresnel:f32=.0204+.9796*power5(1.-mu);
+     if(u[43]>=0.){fresnel*=.23+1.31*sq(cos(u[43]));}
+     var base:vec3f=lerp(v(.0018,.008,.018),v(.023,.035,.051),smoothstep(4.,35.,dist));
+     total=add(total,prod(weight,base));
+     if(depth>=depthLimit){break;}
+     d=mad(d,m,2.*mu);
+     d.y=max(.00002,abs(d.y));
+     weight=mul(weight,min(1.,fresnel)*.94);
+     p.y=.0005;
+     continue;
+   }
+   p=mad(p,d,hit.t);
+   var n:vec3f=hit.n;
+   if(dot(d,n)>0.){n=mul(n,-1.);}
+   var uv:vec3f=hit.uv;
+   var color:vec3f=dye(uv,n,d);
+   var grazing:f32=power5(1.-saturate(-dot(n,d)));
+   var x:f32=uv.x;
+   var y:f32=uv.y;
+   var hem:f32=min(min(x,1.-x)*2.1,min(y,1.-y));
+   var strand:f32=y+.14*sin(x*6.6+y*2.)+.043*sin(17.*x-y*5.)+.092*x;
+   var wave:f32=fract(strand*15.5);
+   var thread:f32=1.-smoothstep(.002,.06,abs(wave-.5));
+   var rim:f32=1.-smoothstep(.001,.0052,hem);
+   var brocade:f32=rim+.67*(1.-smoothstep(.0005,.0028,abs(hem-.019)));
+   var pattern:f32=thread*(.068+.39*power5(.5+.5*sin(x*35.-y*3.)));
+   if(u[93]>.5){pattern*=.09;}
+   var gold:vec3f=v(1.,.655,.27);
+   var light:vec3f=mul(color,.057+u[90]*(.082+.19*grazing+pattern));
+   if(u[93]>.5){light=mad(light,color,u[90]*.48);}
+   light=mad(light,gold,(brocade*1.61+.18*pattern)*(.14+u[90]));
+   for(var j:i32=0;j<3;j++){
+     var q:i32=64+8*j;
+     var tint:vec3f=rgb(u32(q+4));
+     if(largest(tint)<=0.){continue;}
+     var l:vec3f=sub(rgb(u32(q)),p);
+     if((!quick)){
+       var plane:vec3f=normalize(sub(rgb(u32(q)),v(0.,1.16,0.)));
+       var a:vec3f=normalize(cross(plane,v(0.,1.,0.)));
+       var b:vec3f=cross(a,plane);
+       var theta:f32=tau*random();
+       var r:f32=u[q+3]*sqrt(random());
+       l=mad(mad(l,a,r*cos(theta)),b,r*sin(theta));
+     }
+     var l2:f32=max(.14,dot(l,l));
+     l=normalize(l);
+     var nd:f32=dot(n,l);
+     var vis:f32=1.;
+     if((!quick)){
+       var shift:f32=.00065;
+       if(nd<0.){shift=-.00065;}
+       var shadeHit:Contact=intersect(mad(p,n,shift),l,sqrt(l2),true);
+       if(shadeHit.kind>0){vis=.12;}
+     }
+     var co:f32=max(0.,nd)+max(0.,-nd)*.32;
+     var hs:f32=saturate(dot(n,normalize(sub(l,d))));
+     var sheen:f32=.62*pow(hs,56.)+.095*pow(hs,9.)+.22*grazing*sqrt(abs(nd));
+     var material:vec3f=mad(mul(color,co*.86),lerp(uni(.59),color,.48),sheen);
+     light=mad(light,prod(tint,material),vis/l2);
+   }
+   total=add(total,prod(weight,light));
+   if(quick||depth>=depthLimit){break;}
+   // Cosine-weighted diffuse transport samples the rest of the hemisphere.
+   weight=prod(weight,mul(color,.47));
+   if(largest(weight)<.002){break;}
+   if(depth>=2){
+     var survive:f32=min(.94,max(.12,largest(weight)));
+     if(random()>survive){break;}
+     weight=mul(weight,1./survive);
+   }
+   var tangent:vec3f=cross(n,v(0.,1.,0.));
+   if(abs(n.y)>.96){tangent=cross(n,v(1.,0.,0.));}
+   tangent=normalize(tangent);
+   var azimuth:f32=tau*random();
+   var z:f32=sqrt(random());
+   d=mad(mul(n,z),mad(mul(tangent,cos(azimuth)),cross(n,tangent),sin(azimuth)),sqrt(max(0.,1.-z*z)));
+   p=mad(p,n,.00065);
+ }
+ return total;
+}
+
+fn stageLight(origin:vec3f,dir:vec3f)->vec3f{
+  var age=shutterPhase;
+  let separate=u[92]==2. && !quick;
+  if(u[92]==1.){age=min(4.,floor(age*5.))*.25;}
+  var result=vec3f(0);
+  for(var i=0;i<3;i++){
+    if(separate){age=1.-f32(i)*.5;}
+    exposurePose(age);
+    let light=silkPath(origin,dir,u[94]-age*u[36]);
+    if(!separate){return light;}
+    result[i]=light[i];
+  }
+  return result;
+}
