@@ -1,3 +1,4 @@
+import {packStreet} from './stage.js';
 import {directions} from './sampling.js';
 import {helios} from './profiles.js';
 import {subjectSettings,packLights} from './lighting.js';
@@ -186,7 +187,7 @@ export function pack(s){
     a.set(p.surfaces.flat(),1100)
   }
   if(s.type>=7)packLights(s,a);
-  if(s.type===6)a.set([s.rain,s.weather,s.region||0],48);
+  if(s.type===6){packStreet(s,a);return a}
   if(s.ripple)a.set([1,...s.ripple],39);
   s.objects.forEach((o,i)=>{const [mat,,,tint,spread]=materials[o.material];a.set([o.x,o.y,o.z,o.r,o.form,mat,o.ior,o.rough,...tint,o.angle,spread],48+i*16)});
   return a

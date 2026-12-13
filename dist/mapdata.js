@@ -13,10 +13,12 @@ export function unproject(x,y,z=14){let n=2**z;return [Math.atan(Math.sinh(Math.
 export const meters=(lat,z=14)=>40075016.69*Math.cos(lat*rad)/2**z;
 export function zone(lat,lon){try{return tz(lat,lon)}catch{return 'UTC'}}
 export const timeLabel=h=>[Math.floor(h)%24,Math.floor(h*60+.001)%60].map(x=>('0'+x).slice(-2)).join(':');
+let solarFormat,solarZone;
 export function sunlight(s){
  let {lat,lon,date,hour}=s;
  s.zone=zone(lat,lon);
- const base=Date.parse(date+'T00:00:00Z')+hour*36e5,fmt=new Intl.DateTimeFormat('en-GB',{timeZone:s.zone,timeZoneName:'longOffset'});
+ if(solarZone!==s.zone){solarZone=s.zone;solarFormat=new Intl.DateTimeFormat('en-GB',{timeZone:s.zone,timeZoneName:'longOffset'})}
+ const base=Date.parse(date+'T00:00:00Z')+hour*36e5,fmt=solarFormat;
  let instant=base;
  for(let i=0;i<2;i++){
     const parts=fmt.formatToParts(instant).find(p=>p.type==='timeZoneName').value.match(/([+-])(\d+):(\d+)/);

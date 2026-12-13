@@ -1,3 +1,4 @@
+import {halfSizes,stageDefaults} from './stage.js';
 import {earcut} from './geo.js'
 import {sunlight,inside} from './mapdata.js'
 import {rng,clamp,generate} from './world.js'
@@ -44,7 +45,7 @@ export function street(key,name,date='2026-06-14',hour=19.25,heading=null,snap=t
  if(key==='paris'){s.lens=25;s.pitch=-.27}
  s.start=[...s.target,s.yaw,s.pitch,s.lens,s.focus];
  s.snap=snap;s.region=key==='nyc'?1:key==='paris'||key==='venice'?2:key==='tokyo'||(lon>120&&lon<143)?3:0;
- sunlight(s);return s
+ stageDefaults(s);s.sunMode=0;sunlight(s);return s
 }
 // Select a repeatable walk within the loaded blocks. Keep the optical settings.
 export function wander(previous,seed){
@@ -69,7 +70,7 @@ export function wander(previous,seed){
    s.pitch=(random()-.68)*.26;break
  }
  s.start=[...s.target,s.yaw,s.pitch,s.optic?previous.start[5]:s.lens,s.focus];
- sunlight(s);return s
+ stageDefaults(s);s.sunMode=0;sunlight(s);return s
 }
 // Threaded BVH. Each node packs bounds plus skip index and primitive offset.
 function bounds(a,shutter){
@@ -216,6 +217,7 @@ export function buildCity(s){
 }
 export function moving(s,city,live=false){
  const A=[],r=rng(s.seed+775),time=s.time;
+ for(const [i,o] of s.objects.entries())box(A,o.x,o.y,o.z,o.form?19:18,...halfSizes(o),o.angle,i);
  function walker(x,z,a,k,speed){
    let h=.88+.20*k,sway=speed?sin(time*speed*5.5+k*71):.14,bob=abs(sway)*.047,dx=sin(a),dz=cos(a);
    function part(u,y,v,w,b,l,c,t=14){

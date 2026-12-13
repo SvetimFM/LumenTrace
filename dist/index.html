@@ -2,18 +2,42 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#111214"><title>Lumen · Endless photography</title>
+<meta name="theme-color" content="#111214"><!-- social -->
+<title>LumenTrace · Free 3D photography simulator</title>
+<meta name="description" content="Walk Shibuya, Seattle or Venice with a virtual camera. Move the sun, place your own lights and photograph rainy streets with simulated lenses and sensors.">
+<link rel="canonical" href="https://svetimfm.github.io/LumenTrace/">
+<link rel="sitemap" type="application/xml" href="https://svetimfm.github.io/LumenTrace/sitemap.xml">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="LumenTrace">
+<meta property="og:url" content="https://svetimfm.github.io/LumenTrace/">
+<meta property="og:title" content="LumenTrace · Free 3D photography simulator">
+<meta property="og:description" content="Walk Shibuya, Seattle or Venice with a virtual camera. Move the sun, place your own lights and photograph rainy streets with simulated lenses and sensors.">
+<meta property="og:image" content="https://svetimfm.github.io/LumenTrace/cards/streets.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Night traffic and street lights on a wet crossing in Shibuya">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="LumenTrace · Free 3D photography simulator">
+<meta name="twitter:description" content="Walk Shibuya, Seattle or Venice with a virtual camera. Move the sun, place your own lights and photograph rainy streets with simulated lenses and sensors.">
+<meta name="twitter:image" content="https://svetimfm.github.io/LumenTrace/cards/streets.jpg">
+<meta name="twitter:image:alt" content="Night traffic and street lights on a wet crossing in Shibuya">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "LumenTrace · Free 3D photography simulator", "url": "https://svetimfm.github.io/LumenTrace/", "description": "Walk Shibuya, Seattle or Venice with a virtual camera. Move the sun, place your own lights and photograph rainy streets with simulated lenses and sensors.", "image": "https://svetimfm.github.io/LumenTrace/cards/streets.jpg", "inLanguage": "en", "applicationCategory": "MultimediaApplication", "operatingSystem": "Any", "browserRequirements": "JavaScript and WebAssembly", "isAccessibleForFree": true}</script>
+<!-- /social -->
 <link rel="icon" href="iris.svg"><link rel="stylesheet" href="camera.css">
 </head>
-<body>
+<body data-scene="streets">
+<noscript><h1>LumenTrace · Free 3D photography simulator</h1><p>Walk Shibuya, Seattle or Venice with a virtual camera. Move the sun, place your own lights and photograph rainy streets with simulated lenses and sensors. Enable JavaScript to use the camera.</p><a href="explore.html">Explore LumenTrace</a></noscript>
 <header>
-  <div class="brand"><img src="./iris.svg" alt="">Lumen</div>
+  <a class="brand" href="explore.html" title="Explore LumenTrace"><img src="./iris.svg" alt="">Lumen</a>
   <div class="world">
     <button id="world" aria-label="Choose a world"><span class="thumb"></span><span id="worldName">Shibuya</span><i data-i="down"></i></button>
     <button id="mapBtn" aria-label="Map and date" title="Map and date"><i data-i="pin"></i><span>Map</span></button>
     <button id="new" aria-label="New scene" title="Generate another scene (N)"><i data-i="shuffle"></i><span>New scene</span></button>
   </div>
   <nav>
+    <button id="share" aria-label="Share scene" title="Share scene"><i data-i="share"></i></button>
     <button id="gallery" aria-label="Gallery"><i data-i="gallery"></i><span>Gallery</span><b hidden></b></button>
     <button id="guide" aria-label="Field guide" title="Field guide"><i data-i="help"></i></button>
   </nav>
@@ -27,6 +51,7 @@
   <div id="reticle" hidden><i></i><i></i><i></i><i></i><span></span></div>
   <aside class="status" id="status"><i></i><span>Live</span></aside>
   <button id="timePlace" hidden title="Location and local time"></button>
+  <div id="sunAim" hidden aria-hidden="true"></div>
   <div id="sceneTools" hidden>
     <button id="motion" hidden><i data-i="play"></i>Play water</button>
     <button id="walk" hidden aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><circle cx="14" cy="4" r="2"/><path d="m5 13 2-4 5-2 4 5 4 1M12 7l-2 7 5 3 2 5M10 14l-2 4-4 4"/></svg><span>Walk</span></button>
@@ -38,7 +63,15 @@
     </div>
     <div id="lamps" hidden aria-label="Active light"></div>
     <span id="fps"></span>
+    <div id="sunTools" role="group" aria-label="Street lighting" hidden>
+      <button data-sun="180" title="Light from behind the camera">Front</button>
+      <button data-sun="-90" title="Side lighting">Side</button>
+      <button data-sun="0" title="Aim the sun into the lens">Backlight</button>
+      <button id="streetLamp"><i data-i="plus"></i>Lamp</button>
+    </div>
     <div id="which" hidden>
+      <button id="focusProp" hidden aria-label="Focus on object" title="Focus on object"><i data-i="focus"></i></button>
+      <button id="copyProp" hidden aria-label="Duplicate object" title="Duplicate object"><i data-i="layers"></i></button>
       <button id="prevObject" aria-label="Previous object"><i data-i="down"></i></button>
       <span id="number"></span>
       <button id="nextObject" aria-label="Next object"><i data-i="down"></i></button>

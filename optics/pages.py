@@ -1,0 +1,78 @@
+"""Rebuild static page titles and link previews after editing dist/index.html."""
+from pathlib import Path
+from html import escape
+import json,re
+out=Path('dist')
+origin='https://svetimfm.github.io/LumenTrace/'
+scenes=[
+ ('streets','Street photography','LumenTrace · Free 3D photography simulator','Walk Shibuya, Seattle or Venice with a virtual camera. Move the sun, place your own lights and photograph rainy streets with simulated lenses and sensors.','Night traffic and street lights on a wet crossing in Shibuya'),
+ ('nocturne','Nocturne','Nocturne · Interactive cloth and motion photography','Pull a shimmering sheet of silk over a lake. Turn on sound, rewind a gesture, then expose three moments in red, green and blue.','Aurora silk reflected on a lake beneath a solar eclipse'),
+ ('flowers','Flowers','Flower photography with a virtual Helios-44M','Frame a generative flower garden. Adjust aperture and focus to explore how the simulated Helios-44M lens shapes out-of-focus highlights.','A flower captured with the virtual Helios lens'),
+ ('portrait','Portrait','Portrait lighting simulator · Three studio lights','Practise portrait lighting on a 3D head scan. Move the key, fill and rim lights, change gels and soften shadows with a larger light source.','A portrait model lit with a soft key light'),
+ ('macro','Macro','Macro photography simulator · Focus and depth of field','Study a miniature world up close. Move focus by fractions of a millimetre, stop down the virtual lens and compare sensor formats.','A close view of the macro scene with shallow depth of field'),
+ ('glass','Glass tide','Glass and water · Ray tracing photography studio','Arrange glass prisms and spheres over water. Trace reflection, refraction and dispersion through the lens of a virtual camera.','Ray-traced glass shapes and reflections at sunset')]
+other=[('explore','Explore','Explore LumenTrace · Six photography experiments','Choose a virtual photography experiment in optics, light, time and motion. Each scene opens directly in the camera.','Silk above dark water'),('research','Field notes','How LumenTrace renders long rays and moving subjects','Explore camera-aware acceleration, sampling, path lengths and the limits of browser-based ray tracing.','Shibuya crossing in the LumenTrace renderer'),('lab','Optics lab','Lumen optics lab · Interactive ray tracing sandbox','Experiment with rays, glass, mirrors and water in an interactive optics sandbox.','Glass and water in LumenTrace')]
+def url(k):return origin+('' if k=='streets' else k+'.html')
+def head(row):
+ k,name,title,desc,alt=row
+ if not title.startswith('LumenTrace'):title+=' · LumenTrace'
+ hero={'explore':'nocturne','research':'streets','lab':'glass'}.get(k,k)
+ img=origin+'cards/'+hero+'.jpg'
+ t=escape(title);d=escape(desc);a=escape(alt)
+ schema={'@context':'https://schema.org','@type':'CollectionPage' if k=='explore' else 'TechArticle' if k=='research' else 'WebApplication','name':title,'url':url(k),'description':desc,'image':img,'inLanguage':'en'}
+ if schema['@type']=='WebApplication':schema.update(applicationCategory='MultimediaApplication',operatingSystem='Any',browserRequirements='JavaScript and WebAssembly',isAccessibleForFree=True)
+ return f'''<!-- social -->
+<title>{t}</title>
+<meta name="description" content="{d}">
+<link rel="canonical" href="{url(k)}">
+<link rel="sitemap" type="application/xml" href="{origin}sitemap.xml">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="LumenTrace">
+<meta property="og:url" content="{url(k)}">
+<meta property="og:title" content="{t}">
+<meta property="og:description" content="{d}">
+<meta property="og:image" content="{img}">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{a}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{t}">
+<meta name="twitter:description" content="{d}">
+<meta name="twitter:image" content="{img}">
+<meta name="twitter:image:alt" content="{a}">
+<script type="application/ld+json">{json.dumps(schema,ensure_ascii=False)}</script>
+<!-- /social -->'''
+def patch(s,row):
+ return re.sub(r'<!-- social -->.*?<!-- /social -->|<title>.*?</title>',lambda m:head(row),s,count=1,flags=re.S)
+base=(out/'index.html').read_text()
+for scene in scenes:
+ k,label,title,desc,alt=scene
+ s=patch(base,scene)
+ s=re.sub('<body[^>]*>',f'<body data-scene="{k}">',s,count=1)
+ s=re.sub(r'<noscript>.*?</noscript>\n?', '',s,flags=re.S)
+ s=s.replace('<header>',f'<noscript><h1>{escape(title)}</h1><p>{escape(desc)} Enable JavaScript to use the camera.</p><a href="explore.html">Explore LumenTrace</a></noscript>\n<header>',1)
+ (out/('index.html' if k=='streets' else k+'.html')).write_text(s)
+for row in other[1:]:
+ f=out/(row[0]+'.html')
+ f.write_text(patch(f.read_text(),row))
+cards='\n'.join(f'<a href="{k+".html" if k!="streets" else "./"}"><img alt="{alt}" width="1200" height="630" src="cards/{k}.jpg"><h2>{name} ↗</h2><p>{desc}</p></a>' for k,name,t,desc,alt in scenes)
+(out/'explore.html').write_text('''<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="iris.svg">'''+head(other[0])+'''
+<style>
+@font-face{font-family:Inter;src:url(inter.woff2);font-display:swap}*{box-sizing:border-box}
+body{max-width:1190px;margin:auto;padding:30px 5vw 70px;background:#0f1012;color:#f3f3f6;font:15px/1.55 Inter,system-ui,sans-serif}
+a{color:inherit;text-decoration:none}header,nav,header a{display:flex;align-items:center;gap:12px}header{justify-content:space-between;padding-bottom:25px;border-bottom:1px solid #ffffff20;font-size:18px;font-weight:550}
+nav{font-size:14px;color:#ff986a;gap:18px;flex-wrap:wrap}h1{letter-spacing:-.055em;font-size:clamp(36px,6vw,64px);font-weight:500;line-height:1.06;margin:56px 0 38px}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));gap:36px 22px}
+main img{width:100%;height:auto;border-radius:14px;display:block}h2{font-size:21px;font-weight:550;margin:14px 0 5px;letter-spacing:-.03em}p{margin:0;color:#bcbcc4}a:hover h2,header a:hover{color:#ffa073}
+footer{margin-top:42px;border-top:1px solid #ffffff20;padding-top:20px}footer p{font-size:13px;margin-top:16px}
+</style></head><body>
+<header><a href="./"><img src="iris.svg" width="28" height="28" alt="">LumenTrace</a><nav><a href="research.html">Field notes</a></nav></header>
+<h1>Six ways to see light</h1>
+<main>'''+cards+'''</main>
+<footer><nav><a href="lab.html">Optics lab ↗</a><a href="credits.txt">Data and credits</a><a href="https://github.com/SvetimFM/LumenTrace">GitHub ↗</a></nav>
+<p>Photographs stay in your browser. The camera prefers WebGPU and can run on WebAssembly.</p></footer></body></html>''')
+(out/'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+''.join('  <url><loc>'+url(k)+'</loc></url>\n' for k,*_ in scenes+other)+'</urlset>\n')
