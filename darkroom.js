@@ -1,10 +1,10 @@
-import {pack,develop,engine,formats} from './world.js?v=6130880ab04a';
-import {buildCity,moving,cameraTree} from './streets.js?v=6130880ab04a';
-import {loadPortrait,buildSubject} from './subjects.js?v=6130880ab04a';
-import {geometryKey} from './stage.js?v=6130880ab04a';
-import {motionDisplay} from './weave.js?v=6130880ab04a';
-import {History} from './temporal.js?v=6130880ab04a';
-import {gpuPreview} from './gpu.js?v=6130880ab04a';
+import {pack,develop,engine,formats} from './world.js?v=d06f2ad65b46';
+import {buildCity,moving,cameraTree} from './streets.js?v=d06f2ad65b46';
+import {loadPortrait,buildSubject} from './subjects.js?v=d06f2ad65b46';
+import {geometryKey} from './stage.js?v=d06f2ad65b46';
+import {motionDisplay} from './weave.js?v=d06f2ad65b46';
+import {History} from './temporal.js?v=d06f2ad65b46';
+import {gpuPreview} from './gpu.js?v=d06f2ad65b46';
 // Round both axes the same way as dispatch, including for portrait screens.
 export function nativeSide(w,h,dpr=1,capacity=3840*2160){
   const ar=Math.max(w/h,h/w);
@@ -39,8 +39,8 @@ export class Darkroom{
   }
   async init(head=false){
     const [wasm,atlas]=await Promise.all([
-      fetch('./lens.wasm?v=6130880ab04a').then(r=>r.arrayBuffer()).then(v=>WebAssembly.compile(v)),
-      fetch('./type.bin?v=6130880ab04a').then(r=>r.arrayBuffer()).then(x=>new Uint8Array(x)),
+      fetch('./lens.wasm?v=d06f2ad65b46').then(r=>r.arrayBuffer()).then(v=>WebAssembly.compile(v)),
+      fetch('./type.bin?v=d06f2ad65b46').then(r=>r.arrayBuffer()).then(x=>new Uint8Array(x)),
       head?this.portrait():null
     ]);
     this.live=document.getElementById('liveGPU');
@@ -51,7 +51,7 @@ export class Darkroom{
       if(this.glTried||this.glProbing||this.backend==='cpu'||this.exporting)return;
       this.glTried=true;this.glProbing=true;this.glReason='';this.feedback('device');
       try{
-        const {cityGPU}=await import('./city-gl.js?v=6130880ab04a');
+        const {cityGPU}=await import('./city-gl.js?v=d06f2ad65b46');
         const gl=await cityGPU(this.glCanvas,atlas,why=>{
           if(this.cityGL!==gl)return;
           this.glReason=why;this.feedback('device');
@@ -86,7 +86,7 @@ export class Darkroom{
     this.connectGPU();
     let count=Math.min(6,Math.max(2,(navigator.hardwareConcurrency||5)-1));
     for(let i=0;i<count;i++){
-      let w=new Worker('./trace-worker.js?v=6130880ab04a',{type:'module'});
+      let w=new Worker('./trace-worker.js?v=d06f2ad65b46',{type:'module'});
       w.onmessage=({data})=>this.complete(w,data);
       w.onerror=()=>{if(w.request){w.request.reject(Error('Worker stopped'));w.request=null}else this.feedback('error')};
       w.postMessage({module:wasm,atlas});this.team.push(w)
@@ -159,7 +159,7 @@ export class Darkroom{
     this.displaySide=nativeSide(W,H,devicePixelRatio||1,this.device?.capacity);
     this.full=Math.min(1500,Math.max(910,this.displaySide));
     this.quick=quick;
-    this.reconstruct=!!(this.device?.canPresent&&!this.device.motionError&&quick&&this.temporal&&this.scene.type===6&&!this.scene.optic);
+    this.reconstruct=!!(this.device?.canPresent&&!this.device.motionError&&quick&&this.temporal);
     if(!this.reconstruct)this.history.clear();
     this.passGeo=this.geometry;this.passDyn=this.dynamic;
     if(this.scene.type===6&&this.geometry){
@@ -199,17 +199,18 @@ export class Darkroom{
       const live=Math.max(this.floor,Math.min(this.full,this.speed||(fast?480:848)));
       return this.start(quick?live:Math.min(this.full,720),0,0)
     }
-    this.floor=224;
+    this.floor=Math.min(side,fast?224:this.geometry?352:448);
+    const live=native?side:Math.min(side,Math.max(this.floor,this.speed||(fast?336:this.geometry?448:544)));
     if(native)this.full=side;
     if(this.geometry){
       if(!native)this.full=Math.min(this.full,Math.max(850,Math.round(1050*Math.sqrt(Math.max(ar,1/ar)/1.64))));
-      if(!native&&this.scene.type===7)this.full=Math.min(this.full,760);
+      if(fast&&this.scene.type===7)this.full=Math.min(this.full,760);
       if(this.scene.type===10){
         if(!native)this.full=Math.min(this.full,this.scene.echo===2?792:1024);
         if(!quick&&(this.scene.echo||this.scene.shutter>.05))return this.start(410,0,1)
       }
-      this.start(quick?native?side:this.speed||340:470,0,0)
-    }else this.start(quick?native?side:426:546,0,0)
+      this.start(quick?live:Math.min(this.full,fast?470:576),0,0)
+    }else this.start(quick?live:546,0,0)
   }
   syncWorld(w,geometry,dynamic){
     if(!geometry)return;
@@ -258,16 +259,20 @@ export class Darkroom{
       const start=performance.now();
       let params=this.packed,tables=null;
       if(!this.passGeo){
+        // Live caustics have their own GPU passes. Keep CPU reference
+        // photon tracing out of the interactive frame budget.
+        if(this.quick&&sceneType===4&&device.liveCaustics)params[1026]=1;
         this.camera.set(params);tables=this.camera.prepare(true);params=tables.params;
+        tables.gpuLight=params[1026]===1;
         if(this.quick){params[10]=0;params[1032]=Math.min(4,params[1032])}
       }else if(this.scene.optic){
         const key=JSON.stringify(this.scene.profile||null)+'/'+this.scene.optic+' '+this.scene.focus+' '+this.scene.stop;
-        if(key!==this.optKey){this.camera.set(params);this.optics=this.camera.prepare().params.subarray(560,1016);this.optKey=key}
-        params.set(this.optics,560)
+        if(key!==this.optKey){this.camera.set(params);const data=this.camera.prepare().params;this.optics=data.subarray(560,1016);this.chief=data.subarray(1064,1080);this.optKey=key}
+        params.set(this.optics,560);params.set(this.chief,1064)
       }
       const [w,h]=dimensions(size),out=this.reconstruct?dimensions(this.displaySide):null;
       if(out){params.set([w,h],1020);this.history.write(params,this.scene,...out,device)}
-      const pipelined=this.quick&&sceneType===6&&device===this.gpu;
+      const pipelined=this.quick&&device===this.gpu;
       const complete=()=>{
         if(!this.quick||this.exporting||this.device!==device||this.scene.type!==sceneType)return;
         const now=performance.now();

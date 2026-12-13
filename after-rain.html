@@ -26,7 +26,7 @@
 <meta name="twitter:image:alt" content="A crystal sphere turns a rain-soaked city upside down between cyan and rose lights">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "After Rain · Glass above Shibuya · LumenTrace", "url": "https://svetimfm.github.io/LumenTrace/after-rain.html", "description": "Look through a crystal sphere at Tokyo after dark. Walk around it, move the lights and photograph the refracted skyline.", "image": "https://svetimfm.github.io/LumenTrace/cards/after-rain.jpg", "inLanguage": "en", "applicationCategory": "MultimediaApplication", "operatingSystem": "Any", "browserRequirements": "JavaScript and WebAssembly", "isAccessibleForFree": true}</script>
 <!-- /social -->
-<link rel="icon" href="iris.svg"><link rel="stylesheet" href="camera.css?v=6130880ab04a">
+<link rel="icon" href="iris.svg"><link rel="stylesheet" href="camera.css?v=d06f2ad65b46">
 </head>
 <body data-scene="after-rain">
 <noscript><h1>After Rain · Glass above Shibuya</h1><p>Look through a crystal sphere at Tokyo after dark. Walk around it, move the lights and photograph the refracted skyline. Enable JavaScript to use the camera.</p><a href="explore.html">Explore LumenTrace</a></noscript>
@@ -57,6 +57,10 @@
   <div id="sceneTools" hidden>
     <button id="motion" hidden><i data-i="play"></i>Play water</button>
     <button id="walk" hidden aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><circle cx="14" cy="4" r="2"/><path d="m5 13 2-4 5-2 4 5 4 1M12 7l-2 7 5 3 2 5M10 14l-2 4-4 4"/></svg><span>Walk</span></button>
+    <div id="flowerTools" hidden role="group" aria-label="Flower motion">
+      <button id="breeze" title="Send a gust through the garden (B)"><i data-i="gust"></i>Gust</button>
+      <button id="plantReset" aria-label="Reset stems" title="Return stems to their original positions"><i data-i="undo"></i>Reset</button>
+    </div>
     <div id="silkTools" hidden role="group" aria-label="Nocturne">
       <button id="runSilk" aria-label="Play silk"><i data-i="play"></i>Play</button>
       <button id="gust" title="Send a gust through the silk (B)" aria-label="Gust"><i data-i="gust"></i><span>Gust</span></button>
@@ -103,6 +107,7 @@
 <footer id="deck">
   <section class="modeRow">
     <div id="tabs">
+      <button data-mode="Garden" hidden><i data-i="gust"></i>Garden</button>
       <button data-mode="Silk" hidden><i data-i="silk"></i>Silk</button>
       <button data-mode="Camera"><i data-i="aperture"></i>Camera</button>
       <button data-mode="Street" hidden><i data-i="layers"></i>Street</button>
@@ -135,6 +140,6 @@
 </footer>
 <div id="printing" hidden><div><strong id="progressName"></strong><progress id="progressBar" max="100"></progress><small id="printRate"></small></div><button id="cancelPhoto" class="secondary">Cancel</button></div>
 <dialog id="dialog"></dialog>
-<script src="icons.js?v=6130880ab04a"></script><script type="module" src="camera.js?v=6130880ab04a"></script>
+<script src="icons.js?v=d06f2ad65b46"></script><script type="module" src="camera.js?v=d06f2ad65b46"></script>
 </body>
 </html>

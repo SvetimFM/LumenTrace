@@ -1,4 +1,4 @@
-import {barriers,move} from './walk.js?v=6130880ab04a'
+import {barriers,move} from './walk.js?v=d06f2ad65b46'
 const percentile=(a,p)=>a.slice().sort((x,y)=>x-y)[Math.ceil(a.length*p)-1]
 export function summarize(frames){
  if(frames.length<3)throw Error('Too few completed frames for a measurement.');
@@ -16,11 +16,12 @@ export async function walkTest(room,signal,progress){
  let first=0,started=0,updated=0,last=performance.now();
  const frames=[];
  const tick=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+ let view=s;
  const pose=t=>{
    const target=start.slice(),walk=2.4*Math.sin(t*1.05),side=.5*Math.sin(t*2.1);
-   move(grid,target,walk*Math.sin(a)+side*Math.cos(a),walk*Math.cos(a)-side*Math.sin(a));
+   move(grid,target,walk*Math.sin(a)+side*Math.cos(a),walk*Math.cos(a)-side*Math.sin(a),room.city);
    target[1]+=.019*Math.sin(10*t);
-   return {...s,target,yaw:a+.17*Math.sin(t*1.5),time:(s.time+t)%2800}
+   return view={...s,transit:view.transit,target,yaw:a+.17*Math.sin(t*1.5),time:(s.time+t)%2800}
  };
  const hidden=()=>{if(document.hidden)cancel()};
  let cancel;

@@ -1,8 +1,8 @@
-import {actors} from './actors.js?v=6130880ab04a';
-import {halfSizes,stageDefaults} from './stage.js?v=6130880ab04a';
-import {earcut} from './geo.js?v=6130880ab04a'
-import {sunlight,inside} from './mapdata.js?v=6130880ab04a'
-import {rng,clamp,generate} from './world.js?v=6130880ab04a'
+import {actors} from './actors.js?v=d06f2ad65b46';
+import {halfSizes,stageDefaults} from './stage.js?v=d06f2ad65b46';
+import {earcut} from './geo.js?v=d06f2ad65b46'
+import {sunlight,inside} from './mapdata.js?v=d06f2ad65b46'
+import {rng,clamp,generate} from './world.js?v=d06f2ad65b46'
 export const places=new Map();
 export const attach=(key,data)=>{places.set(key,data);return data};
 const {hypot,max,min,sin,cos,abs,atan2,PI,floor}=Math;
@@ -241,7 +241,7 @@ export function buildCity(s){
 }
 export function moving(s,city,live=false,side=1440){
  const r=rng(s.seed+775),time=s.time;
- const {item,walker,car,build}=actors(s,side,live);
+ const {item,walker,car,build}=actors(s,side,live,city);
  for(const [i,o] of s.objects.entries())item(o,i,halfSizes(o));
  for(let {x,z,a,w} of city.crosses)for(let i=0;i<Math.round(s.people*12);i++){
     const phase=time%28,j=(i%2===0?1:-1)*(floor(time/28)%2?-1:1),k=r();
@@ -272,13 +272,15 @@ export function moving(s,city,live=false,side=1440){
          let cross=m===1?path.cross:d-path.cross,base=cross-5;
          if(phase<14){
             vel=0;
-            if(Math.abs(at-cross)<5)at=base;
+            // Only queue the vehicles that would block this crossing.
+            // The solver reserves actual bumper lengths for followers.
+            if(Math.abs(at-cross)<5)at=max(0,base);
          }
          if(m<0)at=d-at;
        }
-       let [x,z,a]=sample(path,at,(one?0:w*.25)*m*(city.region===3?-1:1));
-       if(hypot(x-s.target[0],z-s.target[2])<2.6&&s.target[1]<2)continue;
-       car(x,z,a+(m>0?0:PI),k,vel)
+       const offsetLane=(one?0:w*.25)*m*(city.region===3?-1:1);
+       let [x,z,a]=sample(path,at,offsetLane);
+       car(x,z,a+(m>0?0:PI),k,vel,{path,m,offset:offsetLane,cruise:v,travel:m===1?at:d-at})
      }
    }
  }

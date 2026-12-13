@@ -1,12 +1,12 @@
 // Links contain a bounded numeric recipe. Never serialize Gallery data, user
 // images, file names, imported optical prescriptions or custom map coordinates.
-import {spots,sunlight} from './mapdata.js?v=6130880ab04a';
-import {instants,finishes,stageDefaults,setFinish} from './stage.js?v=6130880ab04a';
-import {glass,clamp,object,materials} from './world.js?v=6130880ab04a';
+import {spots,sunlight} from './mapdata.js?v=d06f2ad65b46';
+import {instants,finishes,stageDefaults,setFinish} from './stage.js?v=d06f2ad65b46';
+import {glass,clamp,object,materials} from './world.js?v=d06f2ad65b46';
 const names={0:'glass',7:'flowers',8:'portrait',9:'macro',10:'nocturne'};
 const finite=(n,a,b)=>Number.isFinite(n)&&n>=a&&n<=b;
 const knownDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&finite(Date.parse(d),-2208988800000,7258118400000);
-const ranges={lens:[10,250],stop:[1,32],focus:[.06,1000],shutter:[1/8000,4],iso:[50,12800],wb:[2500,9000],ev:[-3,3],polar:[-1,180],blades:[0,16],yaw:[-200,200],pitch:[-1.52,1.52],distance:[0,50],sensor:[0,5],optic:[0,5],film:[0,3],wind:[0,2.5],az:[-6.29,6.29],alt:[-1.58,1.58],power:[0,5],rain:[0,1],weather:[0,1],people:[0,1.5],traffic:[0,1.5],time:[0,2800],sunMode:[0,instants.length-1],neon:[0,4],fill:[0,4],finish:[0,4],skyMode:[0,3],pin:[0,2],echo:[0,2],gravity:[0,2],waves:[0,2],glow:[0,3],speed:[.1,2],backdrop:[0,5],rig:[-1,4],poolDepth:[.04,.62],water:[-.12,.28],liquid:[1.01,2.5],disp:[0,3]};
+const ranges={lens:[10,250],stop:[1,32],focus:[.06,1000],shutter:[1/8000,4],iso:[50,12800],wb:[2500,9000],ev:[-3,3],polar:[-1,180],blades:[0,16],yaw:[-200,200],pitch:[-1.52,1.52],distance:[0,50],sensor:[0,5],optic:[0,5],film:[0,3],wind:[0,2.5],az:[-6.29,6.29],alt:[-1.58,1.58],power:[0,5],rain:[0,1],weather:[0,1],people:[0,1.5],traffic:[0,1.5],time:[0,2800],sunMode:[0,instants.length-1],neon:[0,4],fill:[0,4],finish:[0,4],skyMode:[0,3],pin:[0,2],echo:[0,2],gravity:[0,2],waves:[0,2],glow:[0,3],speed:[.1,2],backdrop:[0,5],rig:[-1,4],poolDepth:[.04,.62],water:[-.12,.28],liquid:[1.01,2.5],disp:[0,3],stiffness:[.3,2.5],damping:[1,10]};
 const ids=new Set(['sensor','optic','film','blades','sunMode','finish','skyMode','pin','echo','backdrop','rig']);
 const fixed=a=>a.map(x=>typeof x==='number'?+x.toFixed(6):null);
 export function route(search,original){
@@ -32,14 +32,15 @@ export function linkTo(s,base){
  const list=s.type===6?finishes:Object.keys(materials);
  const entries=s.objects.map(o=>fixed([o.x,o.y,o.z,o.r,o.form,list.indexOf(o.material),o.angle,o.rough,o.ior,o.gel,o.energy]));
  const lamps=(s.lights||[]).map(l=>fixed([l.direction,l.elevation,l.intensity,l.range,l.size,l.gel]));
- const recipe=JSON.stringify([1,fixed(params),fixed(s.target),entries,lamps,+!!s.auto]);
+ const garden=s.type===7&&s.blooms?Array.from(s.blooms.points,x=>Math.round(x*100000)):null;
+ const recipe=JSON.stringify([1,fixed(params),fixed(s.target),entries,lamps,+!!s.auto,garden]);
  url.hash='v='+btoa(recipe).replace(/=+$/,'').replaceAll('+','-').replaceAll('/','_');
  return url.href
 }
 export function restoreLink(s,hash){
  if(!hash.startsWith('#v=')||hash.length>6500)return s;
  try{
-   const [version,p,xyz,items,lamps,auto]=JSON.parse(atob(hash.slice(3).replaceAll('-','+').replaceAll('_','/')));
+   const [version,p,xyz,items,lamps,auto,garden]=JSON.parse(atob(hash.slice(3).replaceAll('-','+').replaceAll('_','/')));
    if(version!==1||!Array.isArray(p)||!Array.isArray(xyz)||xyz.length!==3||!xyz.every(x=>finite(x,-500,500)))return s;
    const copy={...s,target:xyz,auto:!!auto};
    Object.entries(ranges).forEach(([k,[min,max]],i)=>{
@@ -51,6 +52,10 @@ export function restoreLink(s,hash){
    if(city){copy.distance=0;stageDefaults(copy);if(copy.sunMode!==6)sunlight(copy)}
    else if(copy.distance<=.05)return s;
    if(s.type===10)copy.time=0;
+   if(s.type===7&&Array.isArray(garden)&&garden.length===306&&garden.every(v=>Number.isInteger(v)&&Math.abs(v)<400000)){
+     const points=Float32Array.from(garden,v=>v/100000);
+     copy.blooms={points,prev:points.slice(),steps:Math.round(copy.time*90),residual:0,gust:0}
+   }
    if(s.type<=6&&Array.isArray(items)&&items.length<=(city?24:30)&&(city||items.length)){
      const list=city?finishes:Object.keys(materials);
      copy.objects=items.map(([x,y,z,r,shape,index,a,rough,ior,gel,energy])=>{

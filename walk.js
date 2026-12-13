@@ -1,3 +1,4 @@
+import {moveThroughTraffic} from './traffic.js?v=d06f2ad65b46'
 // Index the actual oriented boxes used for walls, including simplified distant buildings.
 const cell=12, radius=.34;
 const key=(x,z)=>Math.floor(x/cell)*10000+Math.floor(z/cell);
@@ -20,11 +21,14 @@ export function barriers(tree){
   return grid
 }
 const clamp=(x,b)=>Math.min(b,Math.max(-b,x));
-export function move(grid,pos,vx,vz){
+export function move(grid,pos,vx,vz,city){
   let [x,y,z]=pos;
   const steps=Math.max(1,Math.ceil(Math.hypot(vx,vz)/.16));
   for(let i=0;i<steps;i++){
     x+=vx/steps;z+=vz/steps;
+    if(city?.bodies){
+      const point=[x,y,z];moveThroughTraffic(point,city);x=point[0];z=point[2]
+    }
     const walls=grid.get(key(x,z));
     if(!walls)continue;
     for(let pass=0;pass<2;pass++)for(const a of walls){
@@ -79,7 +83,7 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
       if(held===null)settle();else animation=requestAnimationFrame(tick);
       return
     }
-    const bound=move(grid,s.target,speedX*dt,speedZ*dt);
+    const bound=move(grid,s.target,speedX*dt,speedZ*dt,room.city);
     if(bound&&!edge)tell('Edge of this area · open Map to continue');
     edge=bound;frame();animation=requestAnimationFrame(tick)
   }

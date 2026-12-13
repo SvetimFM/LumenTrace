@@ -38,6 +38,7 @@ fn intersect(p:vec3f,d:vec3f,limit:f32,shadow:bool)->Contact{
      let z=1.-x-y;let normal=animated(idx.x+1u)*z+animated(idx.y+1u)*x+animated(idx.z+1u)*y;
      n=normalize(normal.xyz);uv=vec3f(a.w*z+b1.w*x+c.w*y,normal.w,0.);
    }
+   if(quick&&u[1]==7.&&!shadow){uv.z=mesh[k+3u].w;}
    h=Contact(t,i32(low.w),n,uv,mesh[k+3u].xyz);if(shadow){return h;}
  }
  return h;
@@ -86,6 +87,15 @@ fn radiance(origin:vec3f,dir:vec3f)->vec3f{
  var result=vec3f(0);var weight=vec3f(1);var diffuse=false;var p=origin;var d=dir;
  for(var depth=0;depth<=32;depth++){
    let h=intersect(p,d,30.,false);
+   if(depth==0&&quick&&u[1033]>.5){
+     var tag=f32(64*(h.kind-9));
+     if(h.kind<0){tag=0.;}
+     motionGuide=vec4f(h.t,tag,0.,0.);
+     if(u[1]==7.&&h.uv.z>0.){
+       let head=128u+3u*(u32(h.uv.z)-1u);
+       motionGuide=vec4f(h.t,tag+h.uv.z,u[head],u[head+1u]);
+     }
+   }
    if(h.kind<0){if(diffuse){break;}return result+garden(d)*weight;}
    p+=d*h.t;let inside=dot(h.n,d)>0.;let n=select(h.n,-h.n,inside);
    let color=paintSubject(h,p);var light=color*select(.085,.035,h.kind==30)*min(1.,u[68]+u[76]+u[84]);
@@ -96,21 +106,29 @@ fn radiance(origin:vec3f,dir:vec3f)->vec3f{
      let q=64u+8u*j;let tint=rgb(q+4u);if(largest(tint)<=0.){continue;}
      let plane=normalize(rgb(q));let a=normalize(cross(plane,vec3f(0,1,0)));let b=cross(a,plane);
      var l=rgb(q)-p;
-     if(!quick){let t=tau*random();let rad=u[q+3u]*sqrt(random());l+=rad*(a*cos(t)+b*sin(t));}
+     if(!quick||u[1033]>.5){
+       var t=tau*random();var rad=u[q+3u]*sqrt(random());
+       if(quick){
+         let phase=u[1063]+f32(j)*2.;
+         t=phase*2.399963+tau*unit(filmIndex/4u);
+         rad=u[q+3u]*sqrt(fract(phase*.625+.0625));
+       }
+       l+=rad*(a*cos(t)+b*sin(t));
+     }
      let l2=dot(l,l);let dist=sqrt(l2);l/=dist;
      let nd=dot(n,l);var diff=max(0.,nd);
      if(h.kind==31||h.kind==34){diff=max(diff,-.48*nd);}
      if(h.kind==30){diff=saturate((nd+.142)/1.142);}
      if(diff<=0.){continue;}
      var vis=1.;
-     if(!quick||j!=1u){
+     if(!quick||j!=1u||u[1033]>.5&&u[1031]>.5){
        let blocker=intersect(p+n*select(eps,-eps,nd<0.),l,dist,true);
        if(blocker.kind>0){vis=select(select(.022,.22,h.kind==31),.68,blocker.kind==37);}
      }
      let spec=shine*pow(saturate(dot(n,normalize(l-d))),gloss);
      light+=tint*(color*diff+spec)*vis/max(.012,l2);
    }
-   if(depth>=select(i32(u[1032]),2,quick)){return result+light*weight;}
+   if(depth>=select(i32(u[1032]),min(i32(u[1032]),3),quick)){return result+light*weight;}
    if(h.kind==37){
      let f=.0204+.9796*pow(max(0.,1.+dot(d,n)),5.);
      let transmitted=refract(d,n,select(1./1.333,1.333,inside));
@@ -290,6 +308,10 @@ fn silkPath(origin:vec3f,dir:vec3f,clock:f32)->vec3f{
    var dist:f32=80.;
    if(d.y< -.00002&&p.y>.0001){dist=min(80.,-p.y/d.y);}
    var hit:Contact=intersect(p,d,dist,false);
+   if(depth==0&&quick&&u[1033]>.5){
+     motionGuide=vec4f(dist,select(320.,0.,dist>=79.999),0.,0.);
+     if(hit.kind>=0){motionGuide=vec4f(hit.t,1920.,0.,0.);}
+   }
    if(hit.kind<0){
      if(dist>=79.999){
        var sky:vec3f=horizonLight(d);

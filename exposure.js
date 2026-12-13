@@ -1,6 +1,7 @@
-import {buildDrape} from './drape.js?v=6130880ab04a';
-import {formats,pack,develop,halation} from './world.js?v=6130880ab04a';
-import {moving,cameraTree} from './streets.js?v=6130880ab04a';
+import {buildSubject} from './subjects.js?v=d06f2ad65b46';
+import {buildDrape} from './drape.js?v=d06f2ad65b46';
+import {formats,pack,develop,halation} from './world.js?v=d06f2ad65b46';
+import {moving,cameraTree} from './streets.js?v=d06f2ad65b46';
 
 export const dimensions=(ar,side)=>[Math.max(1,Math.round(ar>1?side:side*ar)),Math.max(1,Math.round(ar>1?side/ar:side))];
 export function resolution(room,spec){
@@ -48,7 +49,7 @@ function cpu(room,params,geo,dynamic){
  }
 }
 export async function capture(room,choice,signal,report,benchmark=false){
- const s=room.scene,fullMesh=s.type===10?buildDrape(s):null;
+ const s=room.scene,fullMesh=s.type===10?buildDrape(s):s.type===7?buildSubject(s):null;
  const spec=resolution(room,choice);
  const params=pack(s),dynamic=s.type===6?moving(s,room.city,false,Math.max(spec.side,room.displaySide||1440)):fullMesh?.dynamic||room.dynamic;
  params[1032]=choice.bounces??10;

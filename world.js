@@ -1,7 +1,7 @@
-import {packStreet} from './stage.js?v=6130880ab04a';
-import {directions} from './sampling.js?v=6130880ab04a';
-import {helios} from './profiles.js?v=6130880ab04a';
-import {subjectSettings,packLights} from './lighting.js?v=6130880ab04a';
+import {packStreet} from './stage.js?v=d06f2ad65b46';
+import {directions} from './sampling.js?v=d06f2ad65b46';
+import {helios} from './profiles.js?v=d06f2ad65b46';
+import {subjectSettings,packLights} from './lighting.js?v=d06f2ad65b46';
 export const formats=[
   ['Full frame',36,24,24,2.1],['APS-C',23.5,15.6,26,2.3],['Micro 4/3',17.3,13,20,2.6],['1-inch',13.2,8.8,20,3.2],['Medium format',43.8,32.9,50,2.0],['Monochrome',36,24,40,1.4]
 ];

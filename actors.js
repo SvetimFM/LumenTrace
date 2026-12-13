@@ -1,3 +1,4 @@
+import {resolveTraffic,vehicleModel,lengths,widths} from './traffic.js?v=d06f2ad65b46'
 // Rigid groups share a spatial key. Keep all parts of a person or vehicle in
 // the same subtree, with straight-line writes into a reusable staging buffer.
 // The final packed tree is immutable so a previous frame can still be in flight.
@@ -52,7 +53,7 @@ function hierarchy(groups,n,exposure){
  top(0,groups.length);
  return buf
 }
-export function actors(s,side=1440,live=false){
+export function actors(s,side=1440,live=false,city=null){
  const groups=[],queue=[];
  const [cx,cy,cz]=s.target,scale=side*s.lens/[36,23.5,17.3,13.2,43.8,36][s.sensor||0];
  let count=0,x,z,dx,dz,k,vx,vz,code;
@@ -77,9 +78,9 @@ export function actors(s,side=1440,live=false){
  function person(a,px){
    const {x,z,angle,seed,speed}=a;
    const H=.9+.19*seed,style=floor(seed*531)%8,coat=style===0||style===3||style===6;
-   const phase=s.time*speed*5.4+seed*71,step=speed?sin(phase):.05;
+   const phase=s.time*(a.cruise??speed)*5.4+seed*71,step=speed?sin(phase):.05;
    const bob=abs(step)*.028,rain=(seed*13%1)<s.rain*.69;
-   start(x,z,angle,seed,speed,style);
+   start(x,z,angle,seed,speed,style);vx=a.vx??vx;vz=a.vz??vz;
    function p(u,y,v,w,h,l,c,pitch=0,t=14){part(u*H,(y+bob)*H,v*H,w*H,h*H,l*H,t,c,pitch)}
    // A recognizable silhouette even below 18 projected pixels.
    p(0,1.09,0,.219,.395,.147,1,.065);
@@ -133,14 +134,13 @@ export function actors(s,side=1440,live=false){
  // Taxi, hatch, saloon, estate, crossover, coupe and delivery van.
  function vehicle(a,px){
    const {x,z,angle,seed,speed}=a;
-   const model=seed<.154?1:2+floor(seed*87)%6,van=model===7,suv=model===5,fast=model===6;
-   const w=van?.987:suv?.948:fast?.932:.875;
-   const l=[0,2.13,1.76,2.15,2.33,2.19,2.12,2.48][model];
+   const model=vehicleModel(seed),van=model===7,suv=model===5,fast=model===6;
+   const w=widths[model],l=lengths[model];
    const h=[0,1.49,1.45,1.43,1.52,1.72,1.26,2.18][model];
    const hood=fast?.794:van?1.065:suv?.995:.91;
    const back=model===4||suv||van||model===2;
    const roof=back?l*.736:l*.624;
-   start(x,z,angle,seed,speed,model);
+   start(x,z,angle,seed,speed,model);vx=a.vx??vx;vz=a.vz??vz;
    part(0,(hood+.254)/2,0,w,(hood-.254)/2,l,10);
    part(0,(hood+h)*.5-.02,-.23,w*.934,(h-hood)*.5+.039,roof,11);
    part(0,h,-.27,w*.86,.042,roof-.338,10);
@@ -174,18 +174,25 @@ export function actors(s,side=1440,live=false){
    }
    finish()
  }
- function add(car,x,z,angle,seed,speed){
+ let serial=0;
+ function add(car,x,z,angle,seed,speed,route=null){
+   const id=serial++;
    const r2=(x-cx)**2+(z-cz)**2+(cy-1)**2;
    if(r2>(car?260:168)**2)return;
-   queue.push({x,z,angle,seed,speed,car,r2})
+   queue.push({x,z,angle,seed,speed,car,r2,route,id})
  }
  function build(){
-   queue.sort((a,b)=>a.r2-b.r2);
-   for(const a of queue){
+   const ready=city?resolveTraffic(s,city,queue):queue;
+   if(city)for(const a of ready)a.r2=(a.x-cx)**2+(a.z-cz)**2+(cy-1)**2;
+   ready.sort((a,b)=>a.r2-b.r2);
+   let drawn=0;
+   for(const a of ready){
      if(count>MAX-48)break;
+     drawn++;
      const px=scale/sqrt(max(.02,a.r2));
      if(a.car)vehicle(a,px*3);else person(a,px*1.76)
    }
+   if(city)city.bodies.length=drawn;
    return hierarchy(groups,count,live?0:s.shutter*.5)
  }
  return {build,item,walker:(...v)=>add(false,...v),car:(...v)=>add(true,...v)}

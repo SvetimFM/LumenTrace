@@ -503,3 +503,9 @@ summary{font-size:15px;cursor:pointer;font-weight:530;color:white}
 #dialog.walkTesting::backdrop{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none}
 .walkTesting .dialogTitle,.walkTesting #qualityBody>:not(#walkRow){display:none}
 .walkTesting #walkRow{margin:0}
+#flowerTools{display:flex;align-items:center;border:1px solid #fff3;background:#090a0f99;backdrop-filter:blur(16px);border-radius:11px;padding:3px}
+#flowerTools button{display:flex;align-items:center;gap:6px;border-radius:8px;padding:7px 10px;font-size:13px;color:white}
+#flowerTools button:hover{background:#ffffff20}
+#flowerTools svg{width:15px;height:15px}
+#flowerTools button+button{border-left:1px solid #fff2}
+@media(max-width:680px){#flowerTools button{padding:5px 8px;font-size:12px}}

@@ -1,4 +1,4 @@
-import {stageSettings,packStage} from './drape.js?v=6130880ab04a';
+import {stageSettings,packStage} from './drape.js?v=d06f2ad65b46';
 export const gels=['Daylight','Tungsten','Straw','Ice','Cyan','Rose','Violet'];
 const filters=[[1,.958,.915],[1,.50,.22],[1,.73,.36],[.42,.65,1],[.035,.73,1],[1,.075,.19],[.52,.16,1]];
 export const papers=['Slate','Ink','Linen','Oxblood','Marine','Orchid'];
@@ -24,7 +24,7 @@ export function subjectSettings(type,seed){
    Object.assign(a,{gel:2,intensity:1.25,size:32});Object.assign(b,{intensity:.42});
    Object.assign(c,{direction:127,elevation:45,intensity:2.25,size:18,gel:0})
  }
- return {type,seed,style:0,objects:[],...settings,lamp:0,wind:0,
+ return {type,seed,style:0,objects:[],...settings,lamp:0,wind:type===7?.5:0,...(type===7?{stiffness:1,damping:3.6,speed:1}:{}),
    target:face?[0,.045,0]:[0,0,0],yaw:face?-.13:0,pitch:macro?.38:0,
    distance:face?1.14:macro?.159:.56,lens:face?72:macro?95:58,stop:face?4:macro?11:2,
    optic:type===7?5:0,blades:type===7?8:0,focus:face?1.045:macro?.1568:.546}

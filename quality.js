@@ -1,5 +1,5 @@
-import {walkTest} from './walk-test.js?v=6130880ab04a'
-import {capture,resolution,dimensions} from './exposure.js?v=6130880ab04a'
+import {walkTest} from './walk-test.js?v=d06f2ad65b46'
+import {capture,resolution,dimensions} from './exposure.js?v=d06f2ad65b46'
 const $=id=>document.getElementById(id);
 const sizes=[0,1280,1920,2560,3840],samples=[0,4,8,16,32,64,128,256,512,1024,2048,4096],bounces=[0,1,2,3,4,6,8,10,12,16,24,32];
 const duration=v=>v<60?Math.max(.01,v).toFixed(v<2?2:1)+' s':v<3600?(v/60).toFixed(1)+' min':(v/3600).toFixed(1)+' h';
@@ -41,16 +41,17 @@ export function quality(room,dialog,notify){
    $('retryGPU').hidden=!!(dev&&!room.photoFailed&&(dev===room.gpu||wanted==='gl'));
    $('retryGPU').disabled=!!testing||probing;
    $('bench').disabled=walking||!!probing&&!testing;
-   const canReuse=city&&dev?.canPresent&&!dev.motionError&&!room.scene.optic;
+   const canReuse=dev?.canPresent&&!dev.motionError;
    if($('walkBench')){
      $('walkBench').disabled=!walking&&!!(probing||testing);
      if(!walking){
        $('walkBench').textContent=walkResult?'Test again':'Test walk';
        $('walkResult').textContent=walkResult||'5 s walk · completed frames and 95th percentile frame time';
      }
-     $('motionInfo').textContent=!dev?.canPresent?'Temporal filtering needs WebGPU or WebGL 2. WASM traces individual frames.':
+   }
+   if($('motionInfo')){
+     $('motionInfo').textContent=!dev?.canPresent?(city?'Temporal filtering needs WebGPU or WebGL 2.':'Temporal filtering needs WebGPU.')+' Single frames are active.':
        dev.motionError?'Single frame active. Temporal filter unavailable. '+dev.motionError:
-       room.scene.optic?'Switch to Ideal zoom for temporal filtering. Multi-element lenses use their own ray paths.':
        settings.temporal?'Reuse samples as you move. The ↑ badge shows the traced size before reconstruction.':'One fresh ray per pixel. No history or motion filtering.';
    }
    $('detailInfo').textContent=({fast:'Favor frame rate while moving. Stopping starts a finer exposure.',detail:canReuse&&settings.temporal?'Adapt the tracing grid to frame time and reconstruct at display resolution, up to 4K.':'Adaptive preview with a higher resolution floor. Stopping starts a finer exposure.',native:'Lock motion to the screen’s physical pixels, up to 3840 px and 8.3 MP. Frame rate can drop, especially on WASM.'})[settings.detail];
@@ -78,8 +79,8 @@ export function quality(room,dialog,notify){
    group('Renderer','backend',['auto','gpu',...(room.scene.type===6?['gl']:[]),'cpu'],v=>({auto:'GPU first',gpu:'WebGPU',gl:'WebGL 2',cpu:'WASM'})[v])+
    group('Live detail','detail',['fast','detail','native'],v=>({fast:'Speed',detail:'Detail',native:'Native'})[v])+'<small id="detailInfo"></small>'+
    group('Motion target','fps',[30,60,90],v=>v+' fps')+
-   (room.scene.type===6?group('Street motion','temporal',[1,0],v=>v?'Temporal':'Single frame')+
-     '<small id="motionInfo"></small><div class="testRow" id="walkRow"><span id="walkResult" role="status"></span><button class="secondary" id="walkBench">Test walk</button></div><a target="_blank" class="learnLink" href="research.html#motion">Compare the same frame ↗</a>':'')+
+   group('Live filtering','temporal',[1,0],v=>v?'Temporal':'Single frame')+'<small id="motionInfo"></small>'+
+   (room.scene.type===6?'<div class="testRow" id="walkRow"><span id="walkResult" role="status"></span><button class="secondary" id="walkBench">Test walk</button></div><a target="_blank" class="learnLink" href="research.html#motion">Compare the same frame ↗</a>':'')+
    group('Viewfinder · samples when still','still',[0,4,16,32,64,128],v=>v||'Auto')+
    group('Photo · long edge','side',sizes,v=>v||'Auto')+
    group('Photo · samples per pixel','n',samples,v=>v||'Auto')+group('Maximum bounces per path','bounces',bounces)+
