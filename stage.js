@@ -1,0 +1,107 @@
+// City editing is expressed in world metres. Camera motion leaves props in place.
+import {clamp,filmScale,object,materials,changeMaterial} from './world.js';
+import {sunlight} from './mapdata.js';
+const {cos,sin,tan,atan2,hypot,PI}=Math,rad=PI/180;
+export const instants=['Clock','Sunrise','Noon','Golden hour','Blue hour','Night','Manual'];
+export const finishes=['Light','Chrome','Crystal','Gold','Amber','Lagoon','Porcelain','Obsidian'];
+export const shapes=['Sphere','Box','Panel','Column'];
+export const lampColors=[[1,.958,.915],[1,.395,.13],[1,.72,.25],[.39,.65,1],[.018,.76,1],[1,.056,.24],[.48,.075,1]];
+export function stageDefaults(s){
+ if(s.type!==6)return;
+ s.sunMode??=0;s.fill??=1;s.neon??=1;s.objects??=[];
+ for(let o of s.objects){o.gel??=4;o.energy??=2.5}
+}
+export function sunAt(s,mode){
+ if(mode===6){s.sunMode=6;return}
+ if(mode===0){sunlight(s);s.sunMode=0;return}
+ // Solve local altitude using the same date, time zone and position as the map.
+ // A coarse sweep followed by a minute search also handles high latitudes.
+ const p={lat:s.lat,lon:s.lon,date:s.date};
+ let low=1e9,high=-1e9,noon=720,midnight=0;
+ const altitude=m=>{p.hour=m/60;sunlight(p);return p.alt/rad};
+ for(let m=0;m<1440;m+=20){
+   const a=altitude(m);if(a>high){noon=m;high=a}if(a<low){low=a;midnight=m}
+ }
+ const target=[0,.3,90,5,-4,-17][mode];
+ let best=noon,error=Infinity;
+ function test(m){
+   if(m<0||m>=1440)return;
+   const h=altitude(m),phase=(m-noon+2160)%1440-720;
+   const score=Math.abs(h-target)+(mode===1?phase>0:mode===2?false:phase<0)*200;
+   if(score<error){error=score;best=m}
+ }
+ if(mode===5&&low>target)best=midnight;
+ else for(let m=0;m<1440;m+=15)test(m);
+ const m0=best;
+ for(let m=m0-18;m<=m0+18;m++)test(m);
+ s.hour=best/60;sunlight(s);s.sunMode=mode;
+ return mode!==2&&mode!==5&&Math.abs(s.alt/rad-target)>1
+}
+export function frameBasis(s){
+ const a=cos(s.yaw),b=sin(s.yaw),c=cos(s.pitch),d=sin(s.pitch);
+ return [[b*c,-d,a*c],[a,0,-b],[b*d,c,a*d]]
+}
+export function pointRay(s,w,h,x,y){
+ const [f,r,u]=frameBasis(s),scale=filmScale(s,w,h);
+ return f.map((v,j)=>v+((x-w/2)*r[j]+(h/2-y)*u[j])/scale)
+}
+export function aimSun(s,w,h,x,y){
+ const [a,b,c]=pointRay(s,w,h,x,y);
+ s.az=atan2(a,c);s.alt=clamp(atan2(b,hypot(a,c)),-.26,1.55);s.sunMode=6
+}
+export function sunXY(s,w,h){
+ const v=[sin(s.az)*cos(s.alt),sin(s.alt),cos(s.az)*cos(s.alt)];
+ const [z,x,y]=frameBasis(s).map(a=>a.reduce((n,t,i)=>n+t*v[i],0));
+ const k=filmScale(s,w,h)/Math.max(.001,z);
+ return [w/2+x*k,h/2-y*k,z]
+}
+export function geometryKey(s){return s.objects.map(o=>[o.x,o.y,o.z,o.r,o.form,o.angle].join(',')).join('/')}
+export function halfSizes(o){
+ const r=o.r;
+ return o.form===2?[r*1.5,r,.12*r]:o.form===3?[r*.34,r*1.9,r*.34]:[r,r,r]
+}
+export function setFinish(o,name){
+ if(name==='Light'){o.material=name;o.rough=0;o.ior=1}
+ else changeMaterial(o,name)
+}
+export function depthOf(s,o){
+ const f=frameBasis(s)[0];
+ return f[0]*(o.x-s.target[0])+f[1]*(o.y-s.target[1])+f[2]*(o.z-s.target[2])
+}
+export function moveDepth(s,o,dist){
+ const t=depthOf(s,o);
+ if(t<.01){
+   const f=frameBasis(s)[0];[o.x,o.y,o.z]=s.target.map((v,j)=>v+dist*f[j])
+ }else{
+   const factor=dist/t;
+   [o.x,o.y,o.z]=[o.x,o.y,o.z].map((v,i)=>s.target[i]+(v-s.target[i])*factor)
+ }
+ o.y=Math.max(halfSizes(o)[1]+.01,o.y)
+}
+export function moveOnScreen(s,o,base,dx,dy,w,h){
+ const [,r,u]=frameBasis(s),scale=Math.max(.5,depthOf(s,base))/filmScale(s,w,h);
+ [o.x,o.y,o.z]=[base.x,base.y,base.z].map((v,i)=>v+(dx*r[i]-dy*u[i])*scale);
+ o.y=clamp(o.y,halfSizes(o)[1]+.01,500)
+}
+export function place(s,w,h,x=w/2,y=h/2,hit=null,material='Light'){
+ if(s.objects.length>=24)return;
+ const ray=pointRay(s,w,h,x,y),near=hit&&hit[0]!==-2&&hit[1]>.05?hit[1]:Infinity;
+ const radius=clamp(4.8*36/s.lens*.067,.18,.75);
+ const depth=clamp(Math.min(near-1.24*radius,hit?14:4.8),1.15,24);
+ const v=s.target.map((a,j)=>a+depth*ray[j]);
+ const o=object(v[0],Math.max(radius+.085,v[1]),v[2],radius,0,'Chrome',s.yaw);
+ o.energy=2.5;o.gel=[4,5,1,6,0][s.objects.length%5];setFinish(o,material);
+ s.objects.push(o);return o
+}
+export function packStreet(s,a){
+ a.set([s.rain,s.weather,s.region||0,s.fill??1,s.neon??1,0],48);
+ let count=0;
+ for(const [j,o] of s.objects.entries()){
+   const [kind,,,color]=o.material==='Light'?[3,0,0,lampColors[o.gel]]:materials[o.material];
+   a.set([kind,o.ior,o.rough,o.energy??0,...color,o.r],64+j*8);
+   if(kind===3&&o.energy>0&&count<8){
+     a.set([o.x,o.y,o.z,o.r,...color.map(v=>v*o.energy),j],256+8*count++);
+   }
+ }
+ a[53]=count
+}

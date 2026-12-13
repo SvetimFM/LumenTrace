@@ -473,3 +473,26 @@ summary{font-size:15px;cursor:pointer;font-weight:530;color:white}
 .nocturne .param[data-key=rewind]{min-width:83px}
 @media(min-width:961px){.nocturne #params:has([data-key=echo]) .param b{font-size:17px}.nocturne #params:has([data-key=echo]) .param{min-width:72px}}
 @media(max-width:960px){.nocturne .param[data-key=echo]{min-width:97px}.nocturne .param[data-key=finish],.nocturne .param[data-key=skyMode]{min-width:88px}}
+#share{padding:0 7px}
+#share svg{width:18px;height:18px}
+#setupURL{width:100%;margin-top:12px;background:#121216;border:1px solid var(--line);border-radius:9px;color:#c1bec7;font:12px Inter,sans-serif;padding:13px 11px}
+#deviceDesc{overflow-wrap:anywhere}
+#retryGPU{font-size:12px;padding:8px 10px}
+@media(max-width:680px){#share{width:28px;padding:0}.brand{font-size:0;gap:0}header .world{left:44%}}
+#sunTools{display:flex;padding:4px;gap:1px;background:#0e0b12aa;backdrop-filter:blur(16px);border:1px solid #fff3;border-radius:12px}
+#sunTools button{height:31px;font-size:13px;font-weight:530;padding:0 11px}
+#sunTools button:hover{background:#ffffff24}
+#sunTools button:last-child{background:#fff2df;color:#18151a;gap:4px;padding:0 10px}
+#sunTools svg{width:14px}
+#sunAim{position:absolute;width:38px;height:38px;pointer-events:none;border-radius:50%;border:1px solid white;box-shadow:0 0 1px 1px #0004,0 0 24px #ffb8497f;transform:translate(-50%,-50%)}
+#sunAim:before,#sunAim:after{content:'';position:absolute;background:white;top:50%;left:50%;transform:translate(-50%,-50%);width:12px;height:1px;box-shadow:0 1px 2px #32130690}
+#sunAim:after{height:12px;width:1px}
+.clean #sunAim{display:none}
+.urban .param[data-key=sunMode],.urban .param[data-key=material]{min-width:122px}
+.urban .param[data-key=sunMode] b{font-size:16px}
+.urban #which{padding:2px}
+.urban #which button{width:34px;height:33px}
+.urban .param[data-key=create] b{font-size:17px}
+@media(max-width:1000px){.urban #tabs button svg{display:none}.urban #tabs{gap:18px}.urban .param[data-key=sunMode]{min-width:105px}.urban .param[data-key=sunMode] b{font-size:14px}}
+@media(max-width:680px){.urban #tabs{gap:3px;justify-content:space-between}.urban #tabs button{font-size:12px}.urban .param[data-key=material]{min-width:86px}#sunTools button{font-size:12px;padding:0 8px;height:30px}.urban #fps{position:absolute;left:0;top:40px;white-space:nowrap}}
+@media(max-width:365px){.urban #which button{width:29px}#sunTools button{padding:0 6px}}

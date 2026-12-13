@@ -1,6 +1,7 @@
 import {pack,develop,engine,formats} from './world.js';
 import {buildCity,moving,cameraTree} from './streets.js';
 import {loadPortrait,buildSubject} from './subjects.js';
+import {geometryKey} from './stage.js';
 import {motionDisplay} from './weave.js';
 import {gpuPreview} from './gpu.js';
 export class Darkroom{
@@ -76,7 +77,7 @@ export class Darkroom{
        let key=[scene.key,scene.signs,scene.seed].join('|');
        if(key!==this.cityKey){this.cityKey=key;this.city=buildCity(scene)}
        this.geometry=this.city.static;
-       let rev=[key,scene.people,scene.traffic,scene.shutter,quick?Math.floor(scene.time*24):scene.time,quick,scene.rain,...scene.target.map(v=>quick?Math.round(v):v)].join('/');
+       let rev=[key,geometryKey(scene),scene.people,scene.traffic,scene.shutter,quick?Math.floor(scene.time*24):scene.time,quick,scene.rain,...scene.target.map(v=>quick?Math.round(v):v)].join('/');
        if(rev!==this.actorsKey){this.actorsKey=rev;this.dynamic=moving(scene,this.city,quick)}
     }else if(scene.type>=7){
        const g=buildSubject(scene,quick);this.geometry=g.static;this.dynamic=g.dynamic;this.actorsKey=null

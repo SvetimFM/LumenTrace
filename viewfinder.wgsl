@@ -9,11 +9,13 @@ fn load4(j:u32,which:bool)->vec4f{
 fn least(p:vec3f)->f32{return min(min(p.x,p.y),p.z);}
 fn most(p:vec3f)->f32{return max(max(p.x,p.y),p.z);}
 fn turn(p:vec3f,c:f32,s:f32)->vec3f{return vec3f(p.x*c-p.z*s,p.y,p.x*s+p.z*c);}
+var<private> pathDepth:i32;
+var<private> shadowLimit:f32=270.;
 fn find(p:vec3f,d:vec3f,shadow:bool,primary:bool)->Hit{
  let id=1./(d+vec3f(1e-12));
  var h=Hit(1200.,-1,vec3f(0,1,0),vec3f(0),vec4f(1),vec4f(0));
  if(d.y< -.0001&&p.y>0.&&-p.y*id.y<1200.){h.kind=0;h.t=-p.y*id.y;}
- if(shadow){h.t=270.;h.kind=-1;}
+ if(shadow){h.t=shadowLimit;h.kind=-1;}
  for(var layer=0;layer<2;layer++){
    let dyn=layer==1;let base=select(0u,u32(scene[0].z)/4u,primary&&!dyn);let end=u32(load4(base,dyn).x);var j=0u;var best=0u;
    while(j<end){
@@ -33,14 +35,15 @@ fn find(p:vec3f,d:vec3f,shadow:bool,primary:bool)->Hit{
     }else{
       let x=turn(o,z.w,a.x);let y=turn(d,z.w,a.x);
       var normal=vec3f(0);var dist=0.;
-      if(t==9||t==14||t==15||t==12){
+      if(t==9||t==14||t==15||t==12||t==18){
        let s=x/z.xyz;let f=y/z.xyz;let g=dot(s,f);let r2=dot(f,f);
        let disc=g*g-(dot(s,s)-1.)*r2;if(disc<0.){continue;}
-       dist=(-g-sqrt(disc))/r2;normal=normalize((x+dist*y)/(z.xyz*z.xyz));
+       dist=(-g-sqrt(disc))/r2;if(t==18&&dist<=.001){dist=(-g+sqrt(disc))/r2;}normal=normalize((x+dist*y)/(z.xyz*z.xyz));
       }else{
        let inv=1./(y+vec3f(1e-12));let lo=(-x-z.xyz)*inv;let hi=(-x+z.xyz)*inv;
        let e=min(lo,hi);dist=most(e);if(dist>least(max(lo,hi))){continue;}
        normal=select(vec3f(0),-sign(y),e==vec3f(dist));
+       if(t==19&&dist<=.001){dist=least(max(lo,hi));normal=select(vec3f(0),sign(y),max(lo,hi)==vec3f(dist));}
       }
       if(dist>.001&&(dist<h.t||(dist==h.t&&k<best))){h=Hit(dist,t,turn(normal,z.w,-a.x),x+y*dist,z,a);best=k;if(shadow){return h;}}
     }
@@ -87,7 +90,11 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool)->vec3f{
  mirror=0.;let t=h.kind;if(t<0){return sky(d);}
  var e=vec3f(0);var a=vec3f(.16);let k=h.prop.y;let c=i32(h.prop.z);
  let pos=p+d*h.t;let n=h.n;let angle=1.-clamp(-dot(d,n),0.,1.);var gloss=0.;
- if(t==1){
+ if(t>=18){
+   let j=64u+u32(k)*8u;let color=rgb(j+4u);
+   a=color;
+   if(u[j]==3.){e=color*u[j+3u]*(1.6+.8*(1.-angle));a*=.085;}
+ }else if(t==1){
    let sx=select(h.uv.x,h.uv.z,abs(h.uv.x/h.sz.x)>.9998);
    let X=sx/(1.58+.66*k)+k*7.;let Y=pos.y/(3.+.82*k);
    let x=fract(X);let y=fract(Y);let shop=pos.y<4.4;
@@ -150,7 +157,8 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool)->vec3f{
    if(t==15){a=cloth(1.-k)*1.27;}
    e=tint(i32(k*13.))*night*.084*angle*angle;
  }else if(t==12){a=vec3f(select(.011,.29,c==1));}else if(t==17){a=vec3f(.88);}
- var l=mix(vec3f(.084,.10,.172),vec3f(.63,.75,.94),day)*(.46+.27*n.y+.14*n.x);
+ if(t<18){e*=u[52];}
+ var l=mix(vec3f(.084,.10,.172),vec3f(.63,.75,.94),day)*u[51]*(.46+.27*n.y+.14*n.x);
  let cosine=dot(n,sun);
  if(day>.045&&cosine>0.&&sun.y>0.){
    if(bounce||(quick&&u[1031]<.5)||find(pos+n*.035,sun,true,false).kind<0){l+=sunlight*cosine;}
@@ -158,6 +166,21 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool)->vec3f{
  if(night>.01&&pos.y<12.){
    let color=noise(pos.xz*vec2f(.083,.078),2048u);
    l+=mix(vec3f(.04,.57,1.45),vec3f(1.19,.12,.1),smoothstep(.34,.74,color))*night*(.14+.71*n.x*n.x)*(1.-.068*pos.y);
+ }
+ if(u[53]>0.&&pathDepth<2){
+   for(var i=0u;i<u32(u[53]);i++){
+     let j=256u+i*8u;
+     if(t>=18&&k==u[j+7u]){continue;}
+     let ray=rgb(j)-pos;let r=u[j+3u];let l2=dot(ray,ray);
+     if(l2>625.||l2<.0001){continue;}
+     let dist=sqrt(l2);let wi=ray/dist;let nl=dot(n,wi);if(nl<=0.){continue;}
+     if(!quick&&!bounce){
+       shadowLimit=dist-r-.04;
+       let blocked=find(pos+n*.014,wi,true,false).kind>=0;
+       shadowLimit=270.;if(blocked){continue;}
+     }
+     l+=rgb(j+4u)*nl*8.*r*r/(l2+r*r)*(1.-smoothstep(324.,625.,l2));
+   }
  }
  if(quick&&gloss>0.){e+=gloss*sky(reflect(d,n));}else{mirror=gloss;}
  return mix(a*l+e,mist,1.-exp(-h.t*(.0025+u[49]*.013+u[48]*.00145)));
@@ -168,9 +191,36 @@ fn radiance(origin:vec3f,dir:vec3f)->vec3f{
  mist=mix(vec3f(.035,.074,.149),vec3f(.63,.76,.94),day)+vec3f(1,.37,.145)*dusk*.225;
  sunlight=mix(vec3f(1,.285,.075),vec3f(1,.87,.68),smoothstep(.02,.67,u[4]))*smoothstep(-.035,.16,u[4])*2.55*u[6]*(1.-u[49]*.6);
  var p=origin;var d=dir;var col=vec3f(0);var throughput=1.;
- let limit=select(i32(u[1032]),1,quick);
+ let limit=select(i32(u[1032]),select(1,3,u[37]>0.),quick);
+ var tintWeight=vec3f(1);
  for(var depth=0;depth<=limit;depth++){
- let h=find(p,d,false,depth==0);col+=throughput*shade(p,d,h,depth>0);
+ pathDepth=depth;
+ let h=find(p,d,false,depth==0);
+ if(h.kind>=18){
+   let j=64u+u32(h.prop.y)*8u;
+   if(u[j]<2.){
+     let pos=p+h.t*d;let color=rgb(j+4u);let rough=u[j+2u];
+     var m=h.n;
+     if(!quick&&rough>.0001){
+       let b=normalize(m+(vec3f(random(),random(),random())-.5)*rough);
+       if(dot(b,d)*dot(h.n,d)>0.){m=b;}
+     }
+     let leaving=dot(d,h.n)>0.;let face=select(m,-m,leaving);
+     var rd=reflect(d,face);var atten=color;
+     if(u[j]==0.){
+       let ior=u[j+1u];let eta=select(1./ior,ior,leaving);
+       let cosTheta=saturate(-dot(d,face));let disc=1.-eta*eta*(1.-cosTheta*cosTheta);
+       let f0=sq((ior-1.)/(ior+1.));let F=f0+(1.-f0)*pow(1.-cosTheta,5.);
+       if(disc>0.&&(quick||random()>F)){rd=normalize(eta*d+face*(eta*cosTheta-sqrt(disc)));}
+       atten=select(vec3f(1),exp(-h.t*color),leaving);
+     }
+     let transmission=exp(-h.t*(.0025+u[49]*.013+u[48]*.00145));
+     col+=throughput*tintWeight*mist*(1.-transmission);tintWeight*=atten*transmission;
+     if(depth==limit){col+=throughput*tintWeight*sky(rd);break;}
+     d=rd;p=pos+rd*.002;continue;
+   }
+ }
+ col+=throughput*tintWeight*shade(p,d,h,depth>0);
  if(depth==limit||h.kind<0){break;}
  throughput*=exp(-h.t*(.0025+u[49]*.013+u[48]*.00145));
  if((h.kind==0||h.kind==3||h.kind==4||h.kind==16)&&(u[48]>.015||h.kind==4)){
