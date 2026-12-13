@@ -26,7 +26,7 @@ for name,scenes in [('subject',[(7,5),(8,0),(8,5),(9,0),(10,0),(10,5)]),('viewfi
     with tempfile.TemporaryDirectory() as tmp:
       subprocess.run(['node','tests/gpu-fixture.mjs',tmp,str(mode),str(lens),'4',edit],check=True)
       src=Path(tmp)
-      buffers=[d.create_buffer_with_data(data=(src/(str(i)+'.bin')).read_bytes() if i!=3 else bytes(128*80*16),usage=wgpu.BufferUsage.STORAGE|wgpu.BufferUsage.COPY_SRC|wgpu.BufferUsage.COPY_DST) for i in range(5 if mode>=6 else 6)]
+      buffers=[d.create_buffer_with_data(data=bytes(128*80*8) if i==5 and mode==6 else (src/(str(i)+'.bin')).read_bytes() if i!=3 else bytes(128*80*16),usage=wgpu.BufferUsage.STORAGE|wgpu.BufferUsage.COPY_SRC|wgpu.BufferUsage.COPY_DST) for i in range(5 if mode>=7 else 6)]
       group=d.create_bind_group(layout=pipe.get_bind_group_layout(0),entries=[dict(binding=i,resource=dict(buffer=b,size=b.size))for i,b in enumerate(buffers)])
       means=[]
       for start in [0,2]:

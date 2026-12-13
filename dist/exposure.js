@@ -49,9 +49,9 @@ function cpu(room,params,geo,dynamic){
 }
 export async function capture(room,choice,signal,report,benchmark=false){
  const s=room.scene,fullMesh=s.type===10?buildDrape(s):null;
- const params=pack(s),dynamic=s.type===6?moving(s,room.city):fullMesh?.dynamic||room.dynamic;
- params[1032]=choice.bounces??10;
  const spec=resolution(room,choice);
+ const params=pack(s),dynamic=s.type===6?moving(s,room.city,false,Math.max(spec.side,room.displaySide||1440)):fullMesh?.dynamic||room.dynamic;
+ params[1032]=choice.bounces??10;
  // A measured result is only valid for the tested frame, transport limit and device.
  const key=s.type===6?JSON.stringify([s,room.aspect,spec.device?.label,params[1032]]):null;
  const useFull=!benchmark&&key&&room.treeChoice?.key===key&&room.treeChoice.full;

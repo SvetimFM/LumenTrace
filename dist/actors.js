@@ -1,0 +1,192 @@
+// Rigid groups share a spatial key. Keep all parts of a person or vehicle in
+// the same subtree, with straight-line writes into a reusable staging buffer.
+// The final packed tree is immutable so a previous frame can still be in flight.
+const {cos,sin,sqrt,abs,min,max,floor}=Math;
+const MAX=5600;
+const parts=new Float32Array(MAX*16);
+function spread(n){
+ n=(n|n<<8)&0x00ff00ff;n=(n|n<<4)&0x0f0f0f0f;
+ n=(n|n<<2)&0x33333333;return (n|n<<1)&0x55555555
+}
+const cell=x=>spread(max(0,min(65535,floor(x*32)+32768)));
+function hierarchy(groups,n,exposure){
+ if(!n)return new Float32Array(4);
+ const start=4+8*(2*n-1),buf=new Float32Array(start+16*n);
+ buf[0]=2*n-1;buf[1]=start;buf.set(parts.subarray(0,n*16),start);
+ let next=4;
+ function leaf(j,i){
+   const p=start+16*i,x=buf[p],y=buf[p+1],z=buf[p+2];
+   const c=abs(buf[p+7]),s=abs(buf[p+8]),w=buf[p+4],h=buf[p+5],l=buf[p+6];
+   const tilt=abs(buf[p+14]),a=tilt?abs(buf[p+15]):1;
+   const dz=l*a+h*tilt,dx=c*w+s*dz+abs(buf[p+12])*exposure+.0002;
+   const dy=h*a+l*tilt+.0002,d=s*w+c*dz+abs(buf[p+13])*exposure+.0002;
+   buf[j]=x-dx;buf[j+1]=y-dy;buf[j+2]=z-d;buf[j+3]=(next-4)/8;
+   buf[j+4]=x+dx;buf[j+5]=y+dy;buf[j+6]=z+d;buf[j+7]=p
+ }
+ function join(j,k){
+   for(let i=0;i<3;i++){
+     buf[j+i]=min(buf[j+8+i],buf[k+i]);
+     buf[j+4+i]=max(buf[j+12+i],buf[k+4+i])
+   }
+   buf[j+3]=(next-4)/8
+ }
+ function branch(lo,hi){
+   const j=next;next+=8;
+   if(hi===lo+1){leaf(j,lo);return}
+   const mid=(hi+lo)>>1;branch(lo,mid);const k=next;branch(mid,hi);join(j,k)
+ }
+ groups.sort((a,b)=>a.key-b.key);
+ function top(lo,hi){
+   const a=groups[lo],b=groups[hi-1];
+   if(hi===lo+1){branch(a.first,a.end);return}
+   const j=next;next+=8;
+   const mask=1<<(31-Math.clz32(a.key^b.key));
+   let mid=(lo+hi)>>1;
+   if(a.key!==b.key){
+     let l=lo,r=hi-1;
+     while(l+1<r){const i=(l+r)>>1;if((groups[i].key&mask)===(a.key&mask))l=i;else r=i}
+     mid=r
+   }
+   top(lo,mid);const k=next;top(mid,hi);join(j,k)
+ }
+ top(0,groups.length);
+ return buf
+}
+export function actors(s,side=1440,live=false){
+ const groups=[],queue=[];
+ const [cx,cy,cz]=s.target,scale=side*s.lens/[36,23.5,17.3,13.2,43.8,36][s.sensor||0];
+ let count=0,x,z,dx,dz,k,vx,vz,code;
+ function start(X,Z,angle,seed,velocity,id=0){
+   x=X;z=Z;dx=sin(angle);dz=cos(angle);k=seed;code=id;
+   vx=velocity*dx;vz=velocity*dz;
+   groups.push({key:(cell(x)|(cell(z)<<1))>>>0,first:count,end:0})
+ }
+ function part(u,y,v,w,h,l,t,c=0,pitch=0){
+   const j=count++*16;
+   parts[j]=x+u*dz+v*dx;parts[j+1]=y;parts[j+2]=z-u*dx+v*dz;parts[j+3]=t;
+   parts[j+4]=w;parts[j+5]=h;parts[j+6]=l;parts[j+7]=dz;parts[j+8]=dx;
+   parts[j+9]=k;parts[j+10]=c;parts[j+11]=code;parts[j+12]=vx;parts[j+13]=vz;
+   parts[j+14]=pitch?sin(pitch):0;parts[j+15]=pitch?cos(pitch):1
+ }
+ function finish(){groups[groups.length-1].end=count}
+ function item(o,i,ext){
+   start(o.x,o.z,o.angle,i,0);
+   part(0,o.y,0,...ext,o.form?19:18);
+   finish()
+ }
+ function person(a,px){
+   const {x,z,angle,seed,speed}=a;
+   const H=.9+.19*seed,style=floor(seed*531)%8,coat=style===0||style===3||style===6;
+   const phase=s.time*speed*5.4+seed*71,step=speed?sin(phase):.05;
+   const bob=abs(step)*.028,rain=(seed*13%1)<s.rain*.69;
+   start(x,z,angle,seed,speed,style);
+   function p(u,y,v,w,h,l,c,pitch=0,t=14){part(u*H,(y+bob)*H,v*H,w*H,h*H,l*H,t,c,pitch)}
+   // A recognizable silhouette even below 18 projected pixels.
+   p(0,1.09,0,.219,.395,.147,1,.065);
+   if(px<17)p(0,.51,0,.158,.48,.116,0);
+   else{
+     p(0,coat?.833:.885,-.013,coat?.233:.197,coat?.297:.184,.163,1);
+     if(px>45){
+       p(0,1.332,.013,.269,.122,.144,1);
+       p(0,1.443,.018,.084,.089,.083,2);
+       p(0,1.396,.02,.147,.062,.136,style%3===0?4:1);
+       if(style===2||style===5)p(0,1.146,-.163,.168,.257,.095,5,-.085);
+       if(style===3)p(-.105,1.223,.136,.052,.218,.035,4,.12)
+     }
+     for(let j=-1;j<=1;j+=2){
+       const stride=j*step,leg=.46*stride,bend=leg+.41*max(0,-j*cos(phase))*(speed?1:0);
+       const kneeZ=-.39*sin(leg),kneeY=.854-.39*cos(leg);
+       p(j*.098,.854-.195*cos(leg),kneeZ*.5,.091,.255,.1,0,leg);
+       p(j*.1,kneeY-.197*cos(bend),kneeZ-.197*sin(bend),.069,.246,.076,0,bend);
+       if(px>33){
+         p(j*.101,max(.07,kneeY-.394*cos(bend)),kneeZ-.394*sin(bend)+.063,.084,.066,.143,6);
+         const arm=rain&&j===1?-.24:-.35*stride;
+         p(j*.216,1.205,-.126*sin(arm),.073,.211,.088,1,arm);
+         const elbow=-.28*sin(arm),lower=rain&&j===1?-1.94:arm-.32;
+         p(j*.241,1.047-.122*cos(lower),elbow-.122*sin(lower),.063,.174,.07,1,lower);
+         p(j*.241,1.047-.272*cos(lower),elbow-.272*sin(lower),.046,.066,.052,2,lower)
+       }
+     }
+   }
+   p(0,1.607,.024,.117,.157,.131,2,-.09);
+   p(0,1.685,-.008,.132,.111,.153,3);
+   if(px>50){
+     p(0,1.605,-.055,.128,.124,.107,3);
+     if(style===1||style===6)p(0,1.527,-.097,.147,.213,.097,3);
+     if(style===4){p(0,1.731,-.008,.143,.102,.152,4);p(0,1.695,.076,.147,.021,.161,4)}
+     if(style===7)p(0,1.665,-.144,.082,.087,.085,3);
+     if(px>96){
+       p(0,1.587,.145,.023,.034,.03,2);
+       for(let j=-1;j<=1;j+=2){
+         p(j*.045,1.624,.146,.016,.007,.009,7);
+         p(j*.047,1.647,.137,.029,.006,.012,3);
+         p(j*.116,1.578,.01,.019,.037,.024,2)
+       }
+     }
+   }
+   if(rain){
+     p(.046,1.885,.052,.644,.237,.644,1,0,15);
+     if(px>27){p(.046,2.128,.052,.023,.049,.023,3,0,7);p(.223,1.561,.258,.012,.41,.012,0,0,7)}
+   }
+   finish()
+ }
+ // Taxi, hatch, saloon, estate, crossover, coupe and delivery van.
+ function vehicle(a,px){
+   const {x,z,angle,seed,speed}=a;
+   const model=seed<.154?1:2+floor(seed*87)%6,van=model===7,suv=model===5,fast=model===6;
+   const w=van?.987:suv?.948:fast?.932:.875;
+   const l=[0,2.13,1.76,2.15,2.33,2.19,2.12,2.48][model];
+   const h=[0,1.49,1.45,1.43,1.52,1.72,1.26,2.18][model];
+   const hood=fast?.794:van?1.065:suv?.995:.91;
+   const back=model===4||suv||van||model===2;
+   const roof=back?l*.736:l*.624;
+   start(x,z,angle,seed,speed,model);
+   part(0,(hood+.254)/2,0,w,(hood-.254)/2,l,10);
+   part(0,(hood+h)*.5-.02,-.23,w*.934,(h-hood)*.5+.039,roof,11);
+   part(0,h,-.27,w*.86,.042,roof-.338,10);
+   if(van)part(0,1.516,-.847,w*.962,.637,1.571,10,4);
+   if(model===1)part(0,h+.109,-.17,.267,.079,.15,13,2);
+   if(px>48){
+     for(let j=-1;j<=1;j+=2){
+       part(j*(w+.064),hood+.099,.761,.103,.059,.094,10);
+       part(j*w*.934,(h+hood)*.5,-.136,.021,(h-hood)*.5,.046,7);
+       part(j*w,.343,0,.016,.052,l*.81,7);
+       if(px>118){
+         part(j*w,hood-.115,.115,.016,.018,.098,17);
+         part(j*w,hood-.115,-.91,.016,.018,.098,17);
+         if(suv||model===4)part(j*w*.68,h+.064,-.35,.032,.042,roof*.76,7)
+       }
+     }
+     for(let d=-1;d<=1;d+=2){
+       part(0,.383,d*(l+.014),w*.92,.052,.036,7);
+       part(0,.615,d*(l+.013),.362,.092,.025,7);
+       part(0,.514,d*(l+.03),.204,.058,.022,17)
+     }
+   }
+   for(let j=-1;j<=1;j+=2){
+     part(j*w*.7,hood-.16,l+.001,.211,fast?.037:.061,.029,13,0);
+     part(j*w*.7,hood-.111,-l-.015,.203,van?.141:.065,.031,13,1);
+     const radius=suv||van?.353:.309;
+     if(px>16)for(let d=-1;d<=1;d+=2){
+       part(j*(w-.055),radius+.033,d*l*.624,.144,radius,radius,12);
+       if(px>57)part(j*(w+.079),radius+.033,d*l*.624,.025,radius*.62,radius*.62,12,1)
+     }
+   }
+   finish()
+ }
+ function add(car,x,z,angle,seed,speed){
+   const r2=(x-cx)**2+(z-cz)**2+(cy-1)**2;
+   if(r2>(car?260:168)**2)return;
+   queue.push({x,z,angle,seed,speed,car,r2})
+ }
+ function build(){
+   queue.sort((a,b)=>a.r2-b.r2);
+   for(const a of queue){
+     if(count>MAX-48)break;
+     const px=scale/sqrt(max(.02,a.r2));
+     if(a.car)vehicle(a,px*3);else person(a,px*1.76)
+   }
+   return hierarchy(groups,count,live?0:s.shutter*.5)
+ }
+ return {build,item,walker:(...v)=>add(false,...v),car:(...v)=>add(true,...v)}
+}

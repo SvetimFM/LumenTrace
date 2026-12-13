@@ -2,7 +2,7 @@
 # Produce the social previews directly through Lumen's WebAssembly renderer.
 set -eu
 mkdir -p dist/cards
-for spec in '10 14032 nocturne 12' '6 0 streets 6' '7 7707 flowers 10' '8 8808 portrait 10' '9 9909 macro 10' '0 48713 glass 8'
+for spec in '10 14032 nocturne 12' '6 0 streets 16' '7 7707 flowers 10' '8 8808 portrait 10' '9 9909 macro 10' '0 48713 glass 8'
 do
  set -- $spec
  if [ "$1" = 6 ];then

@@ -9,7 +9,8 @@ uniform sampler2D geometryMap;
 uniform sampler2D actorMap;
 uniform usampler2D atlasMap;
 uniform sampler2D previous;
-out vec4 outPixel;
+layout(location=0) out vec4 outPixel;
+layout(location=1) out vec4 outGuide;
 float P(uint k){return parameters[k>>2u][k&3u];}
 ivec2 address(uint j){return ivec2(j&1023u,j>>10u);}
 vec4 load4(uint j,bool moving){
@@ -100,7 +101,7 @@ Ray camera(uvec2 coord,uint i,vec2 size){
  vec3 p=rgb(30u)-P(uint(29))*f;uint seed=coord.x+coord.y*uint(size.x)+uint(P(uint(0)));
  state=hash32(seed*1619u+i*3266489917u)|1u;
  uint j=1200u+(i%16u)*5u;
- vec2 jitter=choose(vec2(shifted(j,seed),shifted(j+1u,seed+757u)),vec2(.5),quick);
+ vec2 jitter=choose(vec2(shifted(j,seed),shifted(j+1u,seed+757u)),vec2(.5)+vec2(P(uint(1034)),P(uint(1035)))*P(uint(1033)),quick);
  vec2 xy=(vec2(coord)+jitter-.5*size)*vec2(1,-1)/max(max(size.x,size.y)/P(uint(45)),min(size.x,size.y)/P(uint(46)));
  shutterPhase=choose(shifted(j+4u,seed+45238u),0.,quick);
  tm=P(uint(38))+choose((shifted(j+4u,seed+45238u)-.5)*P(uint(36)),0.,quick);
@@ -112,8 +113,10 @@ Ray camera(uvec2 coord,uint i,vec2 size){
  vec3 shift=radius*(cos(theta)*r+sin(theta)*up);
  return Ray(p+shift,normalize(chief*P(uint(35))-shift),1.);
 }
+uint filmIndex;
 // Ray-traced interactive street preview. Each tree is threaded in front-to-back memory order.
-struct Hit{float t;int kind;vec3 n;vec3 uv;vec4 sz;vec4 prop;};
+vec4 motionGuide;
+struct Hit{float t;int kind;vec3 n;vec3 uv;vec4 sz;vec4 prop;vec2 velocity;};
 
 float least(vec3 p){return min(min(p.x,p.y),p.z);}
 float most(vec3 p){return max(max(p.x,p.y),p.z);}
@@ -122,7 +125,7 @@ int pathDepth;
 float shadowLimit=270.;
 Hit find(vec3 p,vec3 d,bool shadow,bool primary){
  vec3 id=1./(d+vec3(1e-12));
- Hit h=Hit(1200.,-1,vec3(0,1,0),vec3(0),vec4(1),vec4(0));
+ Hit h=Hit(1200.,-1,vec3(0,1,0),vec3(0),vec4(1),vec4(0),vec2(0));
  if(d.y< -.0001&&p.y>0.&&-p.y*id.y<1200.){h.kind=0;h.t=-p.y*id.y;}
  if(shadow){h.t=shadowLimit;h.kind=-1;}
  for(int layer=0;layer<2;layer++){
@@ -140,14 +143,24 @@ Hit find(vec3 p,vec3 d,bool shadow,bool primary){
       vec2 m=z.xy-v.xz;vec2 n=vec2(z.z,a.x)-v.xz;vec2 w=o.xz+dist*d.xz;
       float det=m.x*n.y-m.y*n.x;
       float x=(w.x*n.y-w.y*n.x)/det;float y=(m.x*w.y-m.y*w.x)/det;
-      if(x>=0.&&y>=0.&&x+y<=1.){h=Hit(dist,t,vec3(0,1,0),o,z,a);best=k;if(shadow){return h;}}
+      if(x>=0.&&y>=0.&&x+y<=1.){h=Hit(dist,t,vec3(0,1,0),o,z,a,vec2(0));best=k;if(shadow){return h;}}
     }else{
       vec3 x=turn(o,z.w,a.x);vec3 y=turn(d,z.w,a.x);
+      vec2 tilt=vec2(0,1);
+      if(t==14){
+        tilt=load4(k+3u,true).zw;
+        x=vec3(x.x,tilt.y*x.y+tilt.x*x.z,tilt.y*x.z-tilt.x*x.y);
+        y=vec3(y.x,tilt.y*y.y+tilt.x*y.z,tilt.y*y.z-tilt.x*y.y);
+      }
       vec3 normal=vec3(0);float dist=0.;
       if(t==9||t==14||t==15||t==12||t==18){
        vec3 s=x/z.xyz;vec3 f=y/z.xyz;float g=dot(s,f);float r2=dot(f,f);
        float disc=g*g-(dot(s,s)-1.)*r2;if(disc<0.){continue;}
-       dist=(-g-sqrt(disc))/r2;if(t==18&&dist<=.001){dist=(-g+sqrt(disc))/r2;}normal=normalize((x+dist*y)/(z.xyz*z.xyz));
+       dist=(-g-sqrt(disc))/r2;
+       if(t==15&&x.y+dist*y.y<0.){dist=(-g+sqrt(disc))/r2;if(x.y+dist*y.y<0.){continue;}}
+       if(t==18&&dist<=.001){dist=(-g+sqrt(disc))/r2;}normal=normalize((x+dist*y)/(z.xyz*z.xyz));
+       if(t==14){normal=vec3(normal.x,tilt.y*normal.y-tilt.x*normal.z,tilt.y*normal.z+tilt.x*normal.y);}
+       if(t==15&&dot(normal,y)>0.){normal=-normal;}
       }else{
        vec3 inv=1./(y+vec3(1e-12));vec3 lo=(-x-z.xyz)*inv;vec3 hi=(-x+z.xyz)*inv;
        vec3 e=min(lo,hi);dist=most(e);if(dist>least(max(lo,hi))){continue;}
@@ -169,9 +182,10 @@ Hit find(vec3 p,vec3 d,bool shadow,bool primary){
        }
        if(t==19&&dist<=.001){dist=least(max(lo,hi));normal=choose(vec3(0),sign(y),equal(max(lo,hi),vec3(dist)));}
       }
-      if(dist>.001&&(dist<h.t||(dist==h.t&&k<best))){h=Hit(dist,t,turn(normal,z.w,-a.x),x+y*dist,z,a);best=k;if(shadow){return h;}}
+      if(dist>.001&&(dist<h.t||(dist==h.t&&k<best))){h=Hit(dist,t,turn(normal,z.w,-a.x),x+y*dist,z,a,vec2(0));best=k;if(shadow){return h;}}
     }
    }
+   if(dyn&&primary&&quick&&best>0u&&P(uint(1033))>.5){h.velocity=load4(best+3u,true).xy;}
    if(shadow&&h.kind>0){return h;}
  }
  return h;
@@ -204,10 +218,35 @@ vec3 sky(vec3 d){
  return col;
 }
 vec3 cloth(float k){
- if(k<.54){return vec3(.055,.065,.11);}
- if(k<.7){return vec3(.75,.18,.068);}
- if(k<.8){return vec3(.09,.42,.42);}
- return choose(vec3(.84,.68,.52),vec3(.86,.53,.16),k<.91);
+ switch(int(k*379.)%14){
+ case 0:{return vec3(0.035,0.047,0.079);}
+ case 1:{return vec3(0.78,0.147,0.067);}
+ case 2:{return vec3(0.035,0.305,0.324);}
+ case 3:{return vec3(0.91,0.556,0.087);}
+ case 4:{return vec3(0.9,0.751,0.572);}
+ case 5:{return vec3(0.48,0.061,0.114);}
+ case 6:{return vec3(0.118,0.169,0.379);}
+ case 7:{return vec3(0.205,0.263,0.102);}
+ case 8:{return vec3(0.59,0.301,0.368);}
+ case 9:{return vec3(0.31,0.192,0.088);}
+ case 10:{return vec3(0.146,0.13,0.229);}
+ case 11:{return vec3(0.94,0.88,0.845);}
+ case 12:{return vec3(0.102,0.14,0.149);}
+ default:{return vec3(0.16,0.421,0.551);}
+ }
+}
+vec3 enamel(float k){
+ switch(int(k*379.)%9){
+ case 0:{return vec3(0.031,0.046,0.084);}
+ case 1:{return vec3(0.574,0.031,0.019);}
+ case 2:{return vec3(0.68,0.67,0.62);}
+ case 3:{return vec3(0.007,0.097,0.086);}
+ case 4:{return vec3(0.15,0.156,0.168);}
+ case 5:{return vec3(0.052,0.17,0.39);}
+ case 6:{return vec3(0.38,0.081,0.031);}
+ case 7:{return vec3(0.249,0.31,0.341);}
+ default:{return vec3(0.051,0.037,0.062);}
+ }
 }
 float mirror;
 vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
@@ -226,6 +265,17 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
    float f=unit(uint(int(floor(X)))*139u+uint(int(floor(Y)))*781u+uint(k*10007.));
    a=mix(vec3(.092,.127,.166),vec3(.61,.49,.38),k);
    if(h.prop.w==2.){a=vec3(.66,.56,.45);}
+   if(h.t<108.&&abs(n.y)<.5){
+     if(k<.38){
+       float row=pos.y*7.;float brick=fract(sx*2.7+.5*floor(row));
+       a*=.54+.18*field(vec2(sx*2.7,row),512u);
+       a+=vec3(.082,.036,.014);
+       if(fract(row)<.072||brick<.027){a*=.58;}
+     }else{
+       a*=.88+.13*field(vec2(sx*2.,pos.y*.28),512u);
+       if(x<.028||y<.018){a*=.37;}
+     }
+   }
    vec3 wall=a;
    // Project a pixel onto the facade for motion. Jittered photo samples
    // integrate the true edges instead.
@@ -250,7 +300,17 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
        }
        float strip=clamp((min(y+dy+.00001,.749)-max(y-dy-.00001,.731))/(2.*dy+.00002),0.,1.);
        e+=vec3(.81,.94,1)*(.63*night*strip);
-       if(!quick&&abs(n.y)<.5){gloss=.075+.55*pow(angle,5.);}
+       // A parallax-shifted interior behind the glass and exterior mullions.
+       if(h.t<135.){
+         float roomX=fract(x+.21*dot(d,vec3(h.sz.w,0,-h.prop.x))/max(.18,1.-angle)+f*.33);
+         float roomY=y+.124*d.y/max(.18,1.-angle);
+         if(roomX<.17&&roomY<.52){e*=.38;}
+         if(roomY>.41&&roomY<.46&&f>.45){e*=.33;}
+         if(y>.64&&f<.45){e*=.52;}
+         if(shop&&roomY<.53){e*=.33+.44*smoothstep(.19,.41,fract(roomX*4.));}
+         if((shop||k>.48)&&abs(x-.5)<.014||abs(y-.595)<.011&&k>.76){a*=.39;e*=.078;}
+       }
+       if((!quick||(P(uint(1033))>.5&&P(uint(1031))>.5&&!bounce&&h.t<39.&&(angle>.42||shop)))&&abs(n.y)<.5){gloss=.075+.55*pow(angle,5.);}
        else if(day>.02){a+=sky(reflect(d,n))*(.24+.38*angle);}
        if(quick){
          float coverage=smoothstep(-dx-.00001,dx+.00001,min(x,1.-x)-b)*smoothstep(-dy-.00001,dy+.00001,min(y-.112,choose(.79,.98,shop)-y));
@@ -284,16 +344,50 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
  else if(t==5||t==9){a=vec3(.08,.23,.064)*(.54+field(vec2(pos.x,pos.z+pos.y*.75)*4.,512u));}
  else if(t==13){e=choose(choose(vec3(9,8,6.8),vec3(4,2,.25),c==2),vec3(12,.035,.008),c==1);}
  else if(t==10||t==11){
-   a=choose(choose(choose(vec3(.065,.09,.15),vec3(.63,.032,.018),k<.33),vec3(.58,.55,.52),k>.66),vec3(.99,.53,.034),h.prop.w>0.);
-   if(t==11){a=choose(vec3(.016,.033,.055),vec3(.021),abs(h.uv.z)<.055);}
-   gloss=.23+.4*angle;e=tint(int(k*24.))*night*choose(.014,.117,n.y>.1);
+   a=choose(enamel(k),vec3(.99,.53,.034),h.prop.w==1.);
+   if(t==11){
+     a=mix(vec3(.009,.019,.035),vec3(.052,.108,.156),smoothstep(-.26,.19,h.uv.y));
+     if(abs(h.uv.z)<.044||abs(h.uv.y)>.84*h.sz.y){a=vec3(.019);}
+   }else{
+     a*=.68+.32*smoothstep(-.24,.15,h.uv.y);
+     if(c==4){a=vec3(.7,.711,.681);if(abs(h.uv.y)<.099){a=vec3(.12,.265,.49);}}
+     if(abs(h.uv.z)<.012&&abs(h.uv.y)<.225){a*=.43;}
+   }
+   gloss=choose(.125,.256,t==11)+.46*angle*angle;
+   e=tint(int(k*24.))*night*choose(.011,.066,n.y>.1);
  }else if(t==14||t==15){
-   a=choose(vec3(.037,.051,.079),cloth(k),c==1);
-   if(c==2){a=vec3(.46,.231,.131);}
-   if(c==3){a=vec3(.021);}
-   if(t==15){a=cloth(1.-k)*1.27;}
-   e=tint(int(k*13.))*night*.084*angle*angle;
- }else if(t==12){a=vec3(choose(.011,.29,c==1));}else if(t==17){a=vec3(.88);}
+   a=mix(vec3(.021,.027,.039),vec3(.068,.119,.207),fract(k*71.));
+   if(c==1){
+     a=cloth(k);
+     if(h.t<30.){
+       if(h.prop.w==2.&&fract(h.uv.y*9.)<.3){a=mix(a,vec3(.855),.38);}
+       if(h.prop.w==5.&&min(fract(h.uv.y*11.),fract(h.uv.x*11.))<.145){a*=.46;}
+       if(h.sz.x>.17&&abs(h.uv.x)<.009&&h.uv.z>0.){a*=.37;}
+       a*=.94+.06*cos(68.*h.uv.y+11.*h.uv.z);
+     }
+   }
+   if(c==2){a=mix(vec3(.172,.061,.032),vec3(.85,.485,.298),fract(k*17.));}
+   if(c==3){a=mix(vec3(.012,.01,.014),vec3(.29,.139,.055),sq(fract(k*43.)));}
+   if(c==4){a=cloth(1.-k);}
+   if(c==5){a=vec3(.072,.048,.037);}
+   if(c==6){a=choose(vec3(.022,.023,.028),vec3(.73),h.uv.y< -.024);}
+   if(c==7){a=vec3(.006);}
+   if(t==15){
+     a=cloth(1.-k)*1.32;
+     if(h.t<55.){
+       float rib=abs(sin(4.*atan(h.uv.z,h.uv.x)));
+       a*=.81+.23*rib;if(rib<.05){a*=.35;}
+       if(h.uv.y<.048){a=mix(a,vec3(.84),.51);}
+     }
+   }
+   e=tint(int(k*13.))*night*.11*angle*angle;
+ }else if(t==12){
+   a=vec3(.012);
+   if(c==1){
+     float spoke=abs(cos(5.*atan(h.uv.z,h.uv.y)));
+     a=vec3(choose(.04,.49,spoke>.71||length(h.uv.yz)<.064||length(h.uv.yz)>.161));gloss=.105;
+   }
+ }else if(t==17){a=vec3(.81);}
  if(t<18){e*=P(uint(52));}
  vec3 l=mix(vec3(.084,.10,.172),vec3(.63,.75,.94),day)*P(uint(51))*(.46+.27*n.y+.14*n.x);
  float cosine=dot(n,sun);
@@ -333,6 +427,11 @@ vec3 radiance(vec3 origin,vec3 dir){
  for(int depth=0;depth<=limit;depth++){
  pathDepth=depth;
  Hit h=find(p,d,false,depth==0);
+ if(depth==0&&quick&&P(uint(1033))>.5){
+   // Integers through 2048 are exact in the packed half-float guide.
+   motionGuide=vec4(h.t,64.*float(h.kind+1)+floor(fract(h.prop.y*13.719)*64.),h.velocity);
+
+ }
  if(h.kind>=18){
    uint j=64u+uint(h.prop.y)*8u;
    if(P(uint(j))<2.){
@@ -391,5 +490,5 @@ void main(){
     Ray ray=camera(xy,i,size);
     if(ray.gain>0.)accum+=max(vec3(0),radiance(ray.p,ray.d)*ray.gain);
  }
- outPixel=vec4(accum,1.);
+ outPixel=vec4(accum,1.);outGuide=motionGuide;
 }

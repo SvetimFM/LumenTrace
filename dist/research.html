@@ -52,6 +52,21 @@ button[aria-pressed=true]{color:#ffb08b;border-color:#ff905e9d;background:#ff7d4
 .studies img{width:100%;display:block;margin-bottom:6px;border-radius:10px}
 li{padding:6px 0}
 ul{padding-left:18px}
+#motion{scroll-margin-top:22px}
+#compare{padding:14px}
+#compare .buttons{margin-top:12px}
+#compare .buttons span{margin-right:auto;font-size:13px}
+#compare button{padding:8px 11px}
+#pair{--split:48%;isolation:isolate;overflow:hidden;position:relative;border-radius:9px;background:#0c101b;aspect-ratio:16/9}
+#pair img,#split{position:absolute;inset:0;width:100%;height:100%;margin:0;display:block}
+#pair img+img{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+#pair::after{content:"";position:absolute;top:0;bottom:0;left:var(--split);width:1px;background:white;pointer-events:none}
+#pair::before{content:"‹ ›";font:600 17px/32px system-ui;text-align:center;position:absolute;top:50%;left:var(--split);transform:translate(-50%,-50%);width:32px;color:#18191c;border-radius:50%;background:white;z-index:2;pointer-events:none}
+#pair span{position:absolute;bottom:9px;left:9px;border-radius:6px;background:#080a10bd;padding:3px 9px;color:white;font-size:12px}
+#pair span+span{left:auto;right:9px}
+#split{opacity:0;cursor:ew-resize;z-index:1;touch-action:pan-y}
+#pair:focus-within{outline:2px solid #ff9762;outline-offset:3px}
+#compare figcaption{margin-top:12px}
 </style>
 <nav><a href="./"><img src="iris.svg" alt="">Lumen</a><a href="./">Open camera ↗</a></nav>
 <main>
@@ -61,7 +76,7 @@ ul{padding-left:18px}
 <h2>One camera, two ways to search</h2>
 <p>A bounding volume hierarchy (BVH) lets a ray skip whole blocks of geometry at a time. Lumen sorts the nearer child of each box first for the current camera. The first close hit can then rule out boxes far behind it.</p>
 <p>With the Ideal zoom, Lumen also excludes boxes outside a conservative view cone. For a sensor half-width <em>h</em>, focal length <em>f</em>, iris radius <em>r</em> and focus distance <em>D</em>, its horizontal bound at forward depth <em>z</em> is <strong>r + z(h/f + r/D)</strong>. All lengths use the same units. Both axes use the longer sensor dimension to cover rotations and crops. Fixed and imported lenses keep the whole scene because their projected rays can curve away from this model.</p>
-<p>The smaller tree only serves camera rays. A mirror, a shadow or wet asphalt can still see geometry behind you. Motion reuses a complete tree ordered by camera position outside the central area. Stopped views and photographs get a fresh camera order. City rays can travel up to 1,200 m within the loaded scene. Map coverage still limits which buildings exist.</p>
+<p>The smaller tree only serves camera rays. A mirror, a shadow or wet asphalt can still see geometry behind you. On accelerated walks with the Ideal zoom, the cone includes up to 4 m of camera travel and 0.15 radians of rotation. Crossing either boundary rebuilds it. People and vehicles share one spatial key per character or car. Projected height controls the number of parts, so zooming reveals umbrella ribs, sleeves and wheel spokes. Stopped views and photographs get a fresh camera order. City rays can travel up to 1,200 m within the loaded scene. Map coverage still limits which buildings exist.</p>
 <figure>
 <div class="buttons" aria-label="Test lens"><button>28 mm</button><button>85 mm</button><button>135 mm</button><button>250 mm</button></div>
 <div id="chart" aria-live="polite"></div>
@@ -76,13 +91,29 @@ ul{padding-left:18px}
 <p>Viewfinder motion trades resolution and shading detail for response. The settled preview caps the requested depth at ten. The shutter uses the chosen depth through 32, and up to 4,096 camera samples per pixel. The capture works in strips, accumulates linear light before tone mapping and adapts dispatch size to measured completion time.</p>
 <h2>What the live image costs</h2>
 <p>Read the badge in the lower left for the actual renderer and pixel count. GPU first asks for a high-performance WebGPU device. On streets, a browser with hardware WebGL 2 and float targets can also run the ray tracer as a fragment shader. The two implementations share the camera, scene traversal, surface and transport code. WASM workers handle fallback rendering, optical preparation and picking.</p>
-<p>In <strong>Detail</strong>, accelerated motion starts at display resolution and adapts to frame time. <strong>Native</strong> holds the physical resolution up to the smaller of the device limit, a 3,840-pixel long edge and 8.29 million pixels. With limited hardware, choose <strong>Speed</strong>. These settings change the viewfinder. Set up to 128 samples per pixel when still. The shutter has its own size and sampling budget.</p>
-<p>Moving through a street uses a central lens ray per pixel. Projecting that pixel onto a distant wall softens thin lights as they approach subpixel size. Stop moving to integrate jittered rays through the aperture. During accelerated preview, each new sample accumulates on the GPU. Reading back for a histogram or a saved photo costs more.</p>
+<h2 id="motion">Shibuya, mid-stride</h2>
+<p>Drag across the crosswalk and watch the window frames, umbrellas and ripples. Switch the left side to the 16-sample exposure to see where live tracing still loses detail.</p>
+<figure id="compare">
+<div id="pair">
+<img src="motion/temporal.webp" width="768" height="432" alt="Shibuya crossing, reconstructed during a walk">
+<img id="comparison" src="motion/single.webp" width="768" height="432" alt="Shibuya crossing, single frame">
+<span id="leftLabel">Single frame</span><span>Temporal</span>
+<input id="split" type="range" min="0" max="100" value="48" aria-label="Reveal the left image">
+</div>
+<div class="buttons"><span>Compare with</span><button data-photo="single" aria-pressed="true">Single frame</button><button data-photo="reference" aria-pressed="false">16 samples</button></div>
+<figcaption>Same camera pose, time, exposure and 768 × 432 grid. The live frames use WebGPU shaders on Mesa llvmpipe. The reference uses 16 WebAssembly samples per pixel. The slider compares the displayed images.</figcaption>
+</figure>
+<p>In this walking frame, the average error fell from 0.02533 to 0.02364. With the camera and scene held still for 11 temporal frames, it fell from 0.02425 to 0.01810. Both comparisons use mean absolute RGB error after clipping linear values to [0, 1] and taking the square root, before display grading. These two frames illustrate one scene. They do not measure frame rate or flicker over a full walk.</p>
+<p><strong>Try your own GPU.</strong> In a street, open the renderer badge and select <strong>Test walk</strong>. The test warms up and times five seconds of completed frames. At 60 fps each frame has 16.7 ms. The 95th percentile shows how long the slower frames took. Use Native to compare filters at the same pixel count. Detail adapts the tracing grid to measured render time. Speed can go lower. The arrow on the badge marks reconstruction at display size, subject to a 3,840-pixel long edge and 8.29 million pixels.</p>
+<p>With Ideal zoom, one primary ray per tracing pixel moves through an eight-position pattern. The motion pass projects the visible point into the previous frame, accounting for camera movement and pedestrian or vehicle velocity. It checks depth and surface tags at each of four taps, bounds the old colour using nearby samples and shortens its memory during turns. Wet surfaces get a wider filter. Reflections, swinging limbs and newly exposed edges can still shimmer.</p>
+<p>Live defocus uses an approximate circle of confusion. Multi-element lenses keep their optical rays and skip the temporal pass. Stopping to refine or taking a photo starts a fresh exposure and samples the iris. WASM is a single-frame motion fallback.</p>
 <h2>A shutter that sees time</h2>
 <p>In <a href="nocturne.html">Nocturne</a>, pull the fabric, freeze and wind back. The scene stores four seconds of simulated motion. Continuous exposure samples that history across the shutter interval. Strobe takes five instants. Trichrome exposes red at the beginning, green in the middle and blue at the end. Try 1/2 s against a stationary horizon to see motion turn into color.</p>
 <p>The fabric is a constrained triangle mesh. For a photograph, the tracer samples intermediate poses and bounds the moving triangles over time, then traces reflected paths from the rippled water. The material and eclipse lighting are artistic approximations. On a browser without WebGPU, WebGL 2 can rasterize the playing cloth. Freeze it for the ray-traced image.</p>
 <h2>What the papers change</h2>
 <ul>
+<li><a href="https://doi.org/10.1111/cgf.14018">Yang, Liu and Salvi, A Survey of Temporal Antialiasing Techniques</a> (2020) separates sample accumulation from history validation. Lumen uses a subpixel sequence and rejects history at depth or surface changes.</li>
+<li><a href="https://research.nvidia.com/labs/rtr/publication/schied2017spatiotemporal/">Schied et al., Spatiotemporal Variance-Guided Filtering</a> (2017) uses temporal information to guide spatial denoising. Lumen uses a smaller depth-aware cross and a colour bound. It omits the full multiscale variance filter.</li>
 <li><a href="https://doi.org/10.1111/j.1467-8659.2009.01598.x">Fast Ray Sorting and Breadth-First Packet Traversal</a> (2009) exploits coherent ray groups. Lumen uses a single conservative camera cone. Per-packet sorting would add work for the short, divergent secondary paths here.</li>
 <li><a href="https://jcgt.org/published/0002/02/02/">Ize, Robust BVH Ray Traversal</a> (2013) explains precision failures at box boundaries. Lumen pads the far slab test and uses a stable primitive order for equal distances on coincident roads. This is a practical guard, without a formal guarantee for every GPU.</li>
 <li><a href="https://research.nvidia.com/publication/2017-07_efficient-incoherent-ray-traversal-gpus-through-compressed-wide-bvhs">Ylitie, Karras and Laine</a> (HPG 2017) combine compressed wide trees with direction-aware traversal. <a href="https://graphics.cs.utah.edu/research/projects/bvh-merged-nodes/">Haydel and colleagues</a> (HPG 2026) group internal nodes and leaves to reduce memory traffic in hardware traversal. Lumen retains its threaded binary layout and reuses primitive records across both search orders. Appending a camera tree costs extra storage. Its value depends on how many boxes can be skipped.</li>

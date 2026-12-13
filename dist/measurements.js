@@ -4,7 +4,7 @@ const runs=[
  ['Elevated, 135 mm Ideal zoom focused at 295 m. The narrow field allows more pruning.',[137.24,80.92],[207.75,85.10],[168.49,128.72]],
  ['Elevated, 250 mm multi-element telephoto. Only traversal order changes.',[136.1,88.53],[214.03,110.37],[154.71,146.33]]
 ];
-const names=['Shibuya','Times Square','Rialto'],buttons=[...document.querySelectorAll('button')];
+const names=['Shibuya','Times Square','Rialto'],buttons=[...document.querySelectorAll('button:not([data-photo])')];
 function show(i){
  const [caption,...pairs]=runs[i],max=Math.max(...pairs.flat());
  buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
@@ -12,3 +12,14 @@ function show(i){
  document.getElementById('caption').textContent=caption
 }
 buttons.forEach((b,i)=>b.onclick=()=>show(i));show(2)
+
+const slider=document.getElementById('split'),pair=document.getElementById('pair');
+slider.oninput=()=>pair.style.setProperty('--split',slider.value+'%');
+const comparison=document.getElementById('comparison'),label=document.getElementById('leftLabel');
+const frames=document.querySelectorAll('[data-photo]');
+for(const button of frames)button.onclick=()=>{
+ for(const b of frames)b.setAttribute('aria-pressed',String(b===button));
+ comparison.src='motion/'+button.dataset.photo+'.webp';
+ label.textContent=button.textContent;
+ comparison.alt='Shibuya crossing, '+button.textContent
+}

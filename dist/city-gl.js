@@ -75,15 +75,54 @@ export async function cityGPU(canvas,atlas,fail){
    if(remain){pad.set(src.subarray(rows*4096));gl.texSubImage2D(gl.TEXTURE_2D,0,0,rows,1024,1,gl.RGBA,gl.FLOAT,pad)}
    saved[i]=src
  }
- let w0=0,h0=0,pair=[],front=0;
+ let w0=0,h0=0,pair=[],front=0,guide;
+ let filters,hist=[],index=0;
+ async function loadFilters(){
+   const [resolve,motion]=await Promise.all(['./resolve.frag','./motion.frag'].map(async url=>{
+     const res=await fetch(url);if(!res.ok)throw Error('Missing motion filter');
+     const p=link(await res.text());
+     gl.uniformBlockBinding(p,gl.getUniformBlockIndex(p,'Settings'),0);
+     return p
+   }));
+   gl.useProgram(resolve);
+   ['film','geom','oldFilm','oldGeom'].forEach((k,i)=>gl.uniform1i(loc(resolve,k),3+i));
+   gl.useProgram(motion);
+   gl.uniform1i(loc(motion,'imageMap'),5);gl.uniform1i(loc(motion,'depthMap'),6);
+   return [resolve,motion]
+ }
+ function attach(f,a,b){
+   gl.bindFramebuffer(gl.FRAMEBUFFER,f);
+   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,a,0);
+   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,b,0);
+   gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
+   if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('WebGL frame allocation failed')
+ }
+ function resolveFrame(w,h,[resolve,motion]){
+   if(hist[0]?.w!==w||hist[0].h!==h){
+     for(const t of hist){gl.deleteFramebuffer(t.f);gl.deleteTexture(t.color);gl.deleteTexture(t.depth)}
+     hist=[0,1].map(()=>{
+       const f=gl.createFramebuffer(),color=make(5,w,h,gl.RGBA16F),depth=make(6,w,h,gl.RG16F);
+       attach(f,color,depth);
+       return {f,color,depth,w,h}
+     })
+   }
+   const prev=hist[index],next=hist[index^=1];
+   gl.viewport(0,0,w,h);gl.useProgram(resolve);
+   gl.bindFramebuffer(gl.FRAMEBUFFER,next.f);bind(3,pair[front].tex);bind(4,guide);bind(5,prev.color);bind(6,prev.depth);
+   gl.drawArrays(gl.TRIANGLES,0,3);
+   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.useProgram(motion);bind(5,next.color);bind(6,next.depth);
+   gl.drawArrays(gl.TRIANGLES,0,3);
+   if(gl.getError()!==gl.NO_ERROR)throw Error('WebGL reconstruction failed')
+ }
  function targets(w,h){
    if(w===w0&&h===h0)return;
    for(const t of pair){gl.deleteFramebuffer(t.f);gl.deleteTexture(t.tex)}
    pair=[];w0=h0=0;
+   if(guide)gl.deleteTexture(guide);
+   guide=make(4,w,h,gl.RGBA16F);
    for(let i=0;i<2;i++){
      const t={tex:make(3,w,h),f:gl.createFramebuffer()};pair.push(t);
-     gl.bindFramebuffer(gl.FRAMEBUFFER,t.f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t.tex,0);
-     if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('WebGL frame allocation failed')
+     attach(t.f,t.tex,guide)
    }
    w0=w;h0=h;front=0
  }
@@ -123,8 +162,12 @@ export async function cityGPU(canvas,atlas,fail){
  }
  async function live(world,items,params,w,h,s,first=-1,last=false){
    upload(0,world);upload(1,items);
-   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+   const temporal=params[1033]===1&&first<0,ow=temporal?params[1036]:w,oh=temporal?params[1037]:h;
+   if(canvas.width!==ow||canvas.height!==oh){canvas.width=ow;canvas.height=oh}
+   const fx=temporal?await(filters??=loadFilters()):null;
+   params.set([2**exposure(s),(s.wb-5400)/3400,s.film,+(s.sensor===5)],1027);
    dispatch(params,w,h,h,0,Math.max(0,first),1,first<0);
+   if(temporal){resolveFrame(ow,oh,fx);await complete();return}
    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.useProgram(screen);bind(3,pair[front].tex);
    gl.uniform4f(grade,2**exposure(s),(s.wb-5400)/3400,s.film,s.sensor||0);
    gl.uniform1f(samples,Math.max(0,first)+1);gl.uniform1f(night,+(s.alt<.16));

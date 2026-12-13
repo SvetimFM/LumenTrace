@@ -25,6 +25,8 @@ vs=js[1]
 def pipeline(frag):
     return compileProgram(compileShader(vs,gl.GL_VERTEX_SHADER),compileShader(frag,gl.GL_FRAGMENT_SHADER),validate=False)
 screen=pipeline(js[3])
+resolve=pipeline(Path("dist/resolve.frag").read_text())
+motion=pipeline(Path("dist/motion.frag").read_text())
 prog=pipeline(Path('dist/street.frag').read_text())
 gl.glUseProgram(prog)
 ubo=gl.glGenBuffers(1);gl.glBindBuffer(gl.GL_UNIFORM_BUFFER,ubo)
@@ -78,3 +80,54 @@ image=np.zeros((h,w,4),'uint8')
 gl.glReadPixels(0,0,w,h,gl.GL_RGBA,gl.GL_UNSIGNED_BYTE,image)
 assert 5<image[:,:,:3].mean()<240
 print('Presentation pass OK')
+
+# Render the live path with the two original half-precision output formats.
+def target(unit,fmt):
+ t=gl.glGenTextures(1);bind(unit,t)
+ for k in [gl.GL_TEXTURE_MIN_FILTER,gl.GL_TEXTURE_MAG_FILTER]:
+  gl.glTexParameteri(gl.GL_TEXTURE_2D,k,gl.GL_NEAREST)
+ gl.glTexImage2D(gl.GL_TEXTURE_2D,0,fmt,w,h,0,gl.GL_RG if fmt==gl.GL_RG16F else gl.GL_RGBA,gl.GL_FLOAT,None)
+ return t
+def outputs(a,b):
+ f=gl.glGenFramebuffers(1)
+ gl.glBindFramebuffer(gl.GL_FRAMEBUFFER,f)
+ gl.glFramebufferTexture2D(gl.GL_FRAMEBUFFER,gl.GL_COLOR_ATTACHMENT0,gl.GL_TEXTURE_2D,a,0)
+ gl.glFramebufferTexture2D(gl.GL_FRAMEBUFFER,gl.GL_COLOR_ATTACHMENT1,gl.GL_TEXTURE_2D,b,0)
+ gl.glDrawBuffers(2,[gl.GL_COLOR_ATTACHMENT0,gl.GL_COLOR_ATTACHMENT1])
+ assert gl.glCheckFramebufferStatus(gl.GL_FRAMEBUFFER)==gl.GL_FRAMEBUFFER_COMPLETE
+ return f
+guide=target(4,gl.GL_RGBA16F)
+work=outputs(pair[0],guide)
+history=[]
+for i in range(2):
+ c=target(5,gl.GL_RGBA16F);z=target(6,gl.GL_RG16F)
+ history.append((outputs(c,z),c,z))
+for pipe,units in [(resolve,['film','geom','oldFilm','oldGeom']),(motion,['imageMap','depthMap'])]:
+ gl.glUseProgram(pipe)
+ gl.glUniformBlockBinding(pipe,gl.glGetUniformBlockIndex(pipe,'Settings'),0)
+ for i,name in enumerate(units):
+  gl.glUniform1i(gl.glGetUniformLocation(pipe,name),(3 if pipe==resolve else 5)+i)
+params[47]=0
+params[1024:1033]=[0,1,1,1,0,0,0,0,1]
+params[1033:1040]=[1,.11,-.14,w,h,0,0]
+a,b=params[27:29]
+s,c,t,v=np.sin(a),np.cos(a),np.sin(b),np.cos(b)
+params[1040:1058]=[s*v,-t,c*v,c,0,-s,s*t,v,c*t]*2
+params[1061]=max(w/params[45],h/params[46])*params[33]
+for i in range(3):
+ params[1039]=int(i>0)
+ gl.glBufferData(gl.GL_UNIFORM_BUFFER,params.nbytes,params,gl.GL_DYNAMIC_DRAW)
+ gl.glBindFramebuffer(gl.GL_FRAMEBUFFER,work)
+ gl.glUseProgram(prog);bind(3,pair[1]);gl.glDrawArrays(gl.GL_TRIANGLES,0,3)
+ prior,output=history[1-i%2],history[i%2]
+ gl.glBindFramebuffer(gl.GL_FRAMEBUFFER,output[0]);gl.glUseProgram(resolve)
+ bind(3,pair[0]);bind(4,guide);bind(5,prior[1]);bind(6,prior[2])
+ gl.glDrawArrays(gl.GL_TRIANGLES,0,3)
+ frame=np.empty((h,w,4),'f')
+ gl.glReadPixels(0,0,w,h,gl.GL_RGBA,gl.GL_FLOAT,frame)
+ assert np.isfinite(frame).all() and abs(frame[:,:,3].mean()-i-1)<.1
+ gl.glBindFramebuffer(gl.GL_FRAMEBUFFER,0);gl.glUseProgram(motion)
+ bind(5,output[1]);bind(6,output[2]);gl.glDrawArrays(gl.GL_TRIANGLES,0,3)
+ gl.glReadPixels(0,0,w,h,gl.GL_RGBA,gl.GL_UNSIGNED_BYTE,image)
+ assert 5<image[:,:,:3].mean()<240
+print('WebGL temporal accumulation and motion preview passed')

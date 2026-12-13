@@ -14,7 +14,7 @@ import {formats,glass,filmScale,worlds,forms,materials,changeMaterial,generate,s
 import {Darkroom} from './darkroom.js';
 const $=q=>document.getElementById(q),$$=q=>Array.from(document.querySelectorAll(q)),pic=$('screen'),ctx=pic.getContext('2d');
 const room=new Darkroom(pic,feedback);
-const qualityPanel=quality(room,dialog,notify);
+const qualityPanel=quality(room,(title,body)=>dialog(title,body,false,true),notify);
 const clone=o=>structuredClone(o),rad=x=>Math.PI*x/180,deg=x=>x*180/Math.PI;
 const seq=(min,max,step=1)=>Array.from({length:Math.round((max-min)/step)+1},(_,i)=>+(min+i*step).toFixed(5));
 const defaults=[startSeed,2919,4200,7878,1558,7107,null,7707,8808,9909,14032];
@@ -160,7 +160,8 @@ $('motion').onclick=()=>{
  function animate(){
    if(!playing)return;
    let t=performance.now();
-   if(!room.busy&&!document.hidden&&(!drag||urban())){
+   if(qualityPanel.busy)last=t;
+   if(!qualityPanel.busy&&!room.busy&&!document.hidden&&(!drag||urban())){
      scene.time=urban()?(scene.time+Math.min(.35,(t-last)/1000)*scene.rate)%2800:(scene.time+Math.min(.15,(t-last)/1000))%10;last=t;
      if(scene.ripple&&scene.time<scene.ripple[2])scene.ripple=null;
      const readout=$('params').querySelector('[data-key="time"] b');
@@ -872,8 +873,14 @@ const sizeWatch=new ResizeObserver(()=>{
  drawRuler();stripArrows();if(!saveBusy)paint()
 });
 sizeWatch.observe(pic);
-function dialog(title,body,wide=false){
+function dialog(title,body,wide=false,resume=false){
+ const resumeWalk=resume&&walk.active&&playing&&urban();
  walk.settle(false);stopMotion();const box=$('dialog');
+ if(resumeWalk)box.addEventListener('close',()=>requestAnimationFrame(()=>{
+   if(walk.active&&urban()&&!playing&&!box.open&&!saveBusy&&!qualityPanel.busy){
+     $('motion').click();autoPlay=true
+   }
+ }),{once:true});
  box.classList.toggle('wide',wide);
  box.innerHTML='<div class="dialogTitle"><h2>'+title+'</h2><button id="close" aria-label="Close">'+icon('close')+'</button></div>'+body;
  $('close').onclick=()=>box.close();if(!box.open)box.showModal();box.scrollTop=0
@@ -909,7 +916,7 @@ $('guide').onclick=()=>{
  <details ${silk()?'':'open'}><summary>Street photography</summary><p>Choose a city or open Map. Drag the view to look around. Tap Walk and steer with the left thumbstick. Drag the view to turn. On a keyboard use WASD, Shift to run and the arrow keys to look. Freeze street holds the moment while you move. Escape exits walking. In Street, set local time, camera height, wetness, crowds and traffic. Use Play street for movement. Try a one-second shutter as cars pass.</p><p>Each location covers a few blocks. Default places use bundled geometry. Custom pins fetch map tiles, including building footprints and roads. Heights are partly estimated. Lighting follows the selected date and local clock. Architecture, crowds, weather and traffic are simulated, including for dates in the past. Rural views may be sparse.</p></details>
  <details><summary>Sunlight and street objects</summary><p>Light uses the map date and location for sunrise, solar noon, warm evening light and twilight. Front, Side and Backlight aim a manual sun relative to the camera. Tap the image to reposition it or choose Clock to restore the calculated direction. Sky fill lifts shadows. City lights changes the signs and windows.</p><p>Choose Lamp or Objects to add local lights, glass and metal. Tap the frame to place or select, drag to move across it and set Distance to push a prop farther away. The crosshair focuses on a prop. Use the stack icon to duplicate. Objects remain in place when you walk. You can place up to 24 objects, including eight lamps. Props do not stop traffic or pedestrians.</p></details>
  <details><summary>Flowers, portraits and macro</summary><p>Try Flowers at ƒ/2 with the Helios-44M, then stop down to ƒ/8. Tap a flower centre to refocus. In Macro, tap the beetle or a water bead and adjust Focus by 0.1 mm. The Ideal zoom models lens extension in Macro.</p><p>Open Studio lights. Choose a rig, select Key, Fill or Rim, then drag across the photograph to move that lamp. Try zero fill power and a large key. New scene varies the seed. Portrait uses Infinite, a 3D head scan by Lee Perry-Smith, under <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank">CC BY 3.0</a>.</p></details>
- <details><summary>Sensor and renderer</summary><p>Tap the camera badge in the frame. The sensor changes framing, pixel pitch and noise. Try ISO 3200 on a one-inch sensor and on full frame. Grain follows a shot and read noise approximation, with a separate monochrome response. Pixel counts describe modeled formats. The processor badge shows the current live rendering size. GPU first tries WebGPU, then WebGL 2 on streets. Use Native to lock resolution, Detail for a sharper adaptive view, or Speed to prioritize motion. The photo has its own size and samples. Fixed lenses use published prescriptions and a paraxial focus calculation. Aberrations and clipping can shift focus at the edges.</p><p>The motion target adjusts viewfinder resolution as you move. WebGPU accelerates city and close study previews and photos on compatible hardware. WebAssembly prepares optical tables and caustics, renders studio previews and provides a CPU fallback. Test speed times a small exposure of your composition.</p><p><a target="_blank" href="research.html">Research, implementation and measurements</a></p><p><a target="_blank" href="credits.txt">Lens prescriptions and map credits</a></p></details>
+ <details><summary>Sensor and renderer</summary><p>Tap the camera badge in the frame. The sensor changes framing, pixel pitch and noise. Try ISO 3200 on a one-inch sensor and on full frame. Grain follows a shot and read noise approximation, with a separate monochrome response. Pixel counts describe modeled formats. The processor badge shows the current live rendering size. GPU first tries WebGPU, then WebGL 2 on streets. Use Native to lock resolution, Detail for a sharper adaptive view, or Speed to prioritize motion. The photo has its own size and samples. Fixed lenses use published prescriptions and a paraxial focus calculation. Aberrations and clipping can shift focus at the edges.</p><p>The motion target adjusts viewfinder resolution as you move. WebGPU accelerates city and close study previews and photos on compatible hardware. WebAssembly prepares optical tables and caustics, renders studio previews and provides a CPU fallback. Test speed times a small exposure of your composition. In a city, Test walk measures five seconds of completed frames, then restores your position. Temporal works on WebGPU and WebGL 2 with Ideal zoom. The ↑ after the traced size means the preview is reconstructed at display size.</p><p><a target="_blank" href="research.html">Research, implementation and measurements</a></p><p><a target="_blank" href="credits.txt">Lens prescriptions and map credits</a></p></details>
  <p>Shuffle finds a new vantage point and time nearby or generates a new studio composition. Tap the world name to switch locations. Each shot in your gallery keeps a copy of the scene so you can shoot it again.</p>
  <details><summary>Studio experiments</summary><p>Tap a glass sphere. Open the aperture to ƒ/1.4 and zoom to 85 mm. Tap the distant sky and watch focus shift. In Water, set the shutter to 1 second, then compare it with 1/1000. Leave Auto exposure on to compare motion and focus at the same brightness.</p></details>
  <details><summary>Controls and gestures</summary><p>Drag to orbit. Pinch or scroll for focal length. Tap the four arrows to pan, or hold Shift as you drag. On a phone, swipe across the settings to see more. Select a setting and tap or slide along its scale. In Light, drag to reposition the source. In Objects, tap a subject to select it, then drag to move it. Depth moves it along the world’s z-axis. The arrows under Live cycle through subjects, including any outside your frame.</p><p>Space takes a photo. N shuffles. G toggles thirds. H hides the controls. R resets the view. Ctrl/⌘ Z undoes an edit. The gallery is stored in this browser. Download a shot for a permanent copy.</p></details>

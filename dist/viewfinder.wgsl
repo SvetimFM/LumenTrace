@@ -2,7 +2,9 @@
 @group(0) @binding(0) var<storage,read> scene:array<vec4f>;
 @group(0) @binding(1) var<storage,read> actors:array<vec4f>;
 @group(0) @binding(4) var<storage,read> glyph:array<u32>;
-struct Hit{t:f32,kind:i32,n:vec3f,uv:vec3f,sz:vec4f,prop:vec4f}
+@group(0) @binding(5) var<storage,read_write> guides:array<vec2u>;
+var<private> motionGuide:vec4f;
+struct Hit{t:f32,kind:i32,n:vec3f,uv:vec3f,sz:vec4f,prop:vec4f,velocity:vec2f}
 fn load4(j:u32,which:bool)->vec4f{
  if(which){return actors[j];}return scene[j];
 }
@@ -13,7 +15,7 @@ var<private> pathDepth:i32;
 var<private> shadowLimit:f32=270.;
 fn find(p:vec3f,d:vec3f,shadow:bool,primary:bool)->Hit{
  let id=1./(d+vec3f(1e-12));
- var h=Hit(1200.,-1,vec3f(0,1,0),vec3f(0),vec4f(1),vec4f(0));
+ var h=Hit(1200.,-1,vec3f(0,1,0),vec3f(0),vec4f(1),vec4f(0),vec2f(0));
  if(d.y< -.0001&&p.y>0.&&-p.y*id.y<1200.){h.kind=0;h.t=-p.y*id.y;}
  if(shadow){h.t=shadowLimit;h.kind=-1;}
  for(var layer=0;layer<2;layer++){
@@ -31,14 +33,24 @@ fn find(p:vec3f,d:vec3f,shadow:bool,primary:bool)->Hit{
       let m=z.xy-v.xz;let n=vec2f(z.z,a.x)-v.xz;let w=o.xz+dist*d.xz;
       let det=m.x*n.y-m.y*n.x;
       let x=(w.x*n.y-w.y*n.x)/det;let y=(m.x*w.y-m.y*w.x)/det;
-      if(x>=0.&&y>=0.&&x+y<=1.){h=Hit(dist,t,vec3f(0,1,0),o,z,a);best=k;if(shadow){return h;}}
+      if(x>=0.&&y>=0.&&x+y<=1.){h=Hit(dist,t,vec3f(0,1,0),o,z,a,vec2f(0));best=k;if(shadow){return h;}}
     }else{
-      let x=turn(o,z.w,a.x);let y=turn(d,z.w,a.x);
+      var x=turn(o,z.w,a.x);var y=turn(d,z.w,a.x);
+      var tilt=vec2f(0,1);
+      if(t==14){
+        tilt=load4(k+3u,true).zw;
+        x=vec3f(x.x,tilt.y*x.y+tilt.x*x.z,tilt.y*x.z-tilt.x*x.y);
+        y=vec3f(y.x,tilt.y*y.y+tilt.x*y.z,tilt.y*y.z-tilt.x*y.y);
+      }
       var normal=vec3f(0);var dist=0.;
       if(t==9||t==14||t==15||t==12||t==18){
        let s=x/z.xyz;let f=y/z.xyz;let g=dot(s,f);let r2=dot(f,f);
        let disc=g*g-(dot(s,s)-1.)*r2;if(disc<0.){continue;}
-       dist=(-g-sqrt(disc))/r2;if(t==18&&dist<=.001){dist=(-g+sqrt(disc))/r2;}normal=normalize((x+dist*y)/(z.xyz*z.xyz));
+       dist=(-g-sqrt(disc))/r2;
+       if(t==15&&x.y+dist*y.y<0.){dist=(-g+sqrt(disc))/r2;if(x.y+dist*y.y<0.){continue;}}
+       if(t==18&&dist<=.001){dist=(-g+sqrt(disc))/r2;}normal=normalize((x+dist*y)/(z.xyz*z.xyz));
+       if(t==14){normal=vec3f(normal.x,tilt.y*normal.y-tilt.x*normal.z,tilt.y*normal.z+tilt.x*normal.y);}
+       if(t==15&&dot(normal,y)>0.){normal=-normal;}
       }else{
        let inv=1./(y+vec3f(1e-12));let lo=(-x-z.xyz)*inv;let hi=(-x+z.xyz)*inv;
        let e=min(lo,hi);dist=most(e);if(dist>least(max(lo,hi))){continue;}
@@ -60,9 +72,10 @@ fn find(p:vec3f,d:vec3f,shadow:bool,primary:bool)->Hit{
        }
        if(t==19&&dist<=.001){dist=least(max(lo,hi));normal=select(vec3f(0),sign(y),max(lo,hi)==vec3f(dist));}
       }
-      if(dist>.001&&(dist<h.t||(dist==h.t&&k<best))){h=Hit(dist,t,turn(normal,z.w,-a.x),x+y*dist,z,a);best=k;if(shadow){return h;}}
+      if(dist>.001&&(dist<h.t||(dist==h.t&&k<best))){h=Hit(dist,t,turn(normal,z.w,-a.x),x+y*dist,z,a,vec2f(0));best=k;if(shadow){return h;}}
     }
    }
+   if(dyn&&primary&&quick&&best>0u&&u[1033]>.5){h.velocity=load4(best+3u,true).xy;}
    if(shadow&&h.kind>0){return h;}
  }
  return h;
@@ -95,10 +108,35 @@ fn sky(d:vec3f)->vec3f{
  return col;
 }
 fn cloth(k:f32)->vec3f{
- if(k<.54){return vec3f(.055,.065,.11);}
- if(k<.7){return vec3f(.75,.18,.068);}
- if(k<.8){return vec3f(.09,.42,.42);}
- return select(vec3f(.84,.68,.52),vec3f(.86,.53,.16),k<.91);
+ switch(i32(k*379.)%14){
+ case 0:{return vec3f(0.035,0.047,0.079);}
+ case 1:{return vec3f(0.78,0.147,0.067);}
+ case 2:{return vec3f(0.035,0.305,0.324);}
+ case 3:{return vec3f(0.91,0.556,0.087);}
+ case 4:{return vec3f(0.9,0.751,0.572);}
+ case 5:{return vec3f(0.48,0.061,0.114);}
+ case 6:{return vec3f(0.118,0.169,0.379);}
+ case 7:{return vec3f(0.205,0.263,0.102);}
+ case 8:{return vec3f(0.59,0.301,0.368);}
+ case 9:{return vec3f(0.31,0.192,0.088);}
+ case 10:{return vec3f(0.146,0.13,0.229);}
+ case 11:{return vec3f(0.94,0.88,0.845);}
+ case 12:{return vec3f(0.102,0.14,0.149);}
+ default:{return vec3f(0.16,0.421,0.551);}
+ }
+}
+fn enamel(k:f32)->vec3f{
+ switch(i32(k*379.)%9){
+ case 0:{return vec3f(0.031,0.046,0.084);}
+ case 1:{return vec3f(0.574,0.031,0.019);}
+ case 2:{return vec3f(0.68,0.67,0.62);}
+ case 3:{return vec3f(0.007,0.097,0.086);}
+ case 4:{return vec3f(0.15,0.156,0.168);}
+ case 5:{return vec3f(0.052,0.17,0.39);}
+ case 6:{return vec3f(0.38,0.081,0.031);}
+ case 7:{return vec3f(0.249,0.31,0.341);}
+ default:{return vec3f(0.051,0.037,0.062);}
+ }
 }
 var<private> mirror:f32;
 fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool)->vec3f{
@@ -117,6 +155,17 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool)->vec3f{
    let f=unit(u32(i32(floor(X)))*139u+u32(i32(floor(Y)))*781u+u32(k*10007.));
    a=mix(vec3f(.092,.127,.166),vec3f(.61,.49,.38),k);
    if(h.prop.w==2.){a=vec3f(.66,.56,.45);}
+   if(h.t<108.&&abs(n.y)<.5){
+     if(k<.38){
+       let row=pos.y*7.;let brick=fract(sx*2.7+.5*floor(row));
+       a*=.54+.18*noise(vec2f(sx*2.7,row),512u);
+       a+=vec3f(.082,.036,.014);
+       if(fract(row)<.072||brick<.027){a*=.58;}
+     }else{
+       a*=.88+.13*noise(vec2f(sx*2.,pos.y*.28),512u);
+       if(x<.028||y<.018){a*=.37;}
+     }
+   }
    let wall=a;
    // Project a pixel onto the facade for motion. Jittered photo samples
    // integrate the true edges instead.
@@ -141,7 +190,17 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool)->vec3f{
        }
        let strip=clamp((min(y+dy+.00001,.749)-max(y-dy-.00001,.731))/(2.*dy+.00002),0.,1.);
        e+=vec3f(.81,.94,1)*(.63*night*strip);
-       if(!quick&&abs(n.y)<.5){gloss=.075+.55*pow(angle,5.);}
+       // A parallax-shifted interior behind the glass and exterior mullions.
+       if(h.t<135.){
+         let roomX=fract(x+.21*dot(d,vec3f(h.sz.w,0,-h.prop.x))/max(.18,1.-angle)+f*.33);
+         let roomY=y+.124*d.y/max(.18,1.-angle);
+         if(roomX<.17&&roomY<.52){e*=.38;}
+         if(roomY>.41&&roomY<.46&&f>.45){e*=.33;}
+         if(y>.64&&f<.45){e*=.52;}
+         if(shop&&roomY<.53){e*=.33+.44*smoothstep(.19,.41,fract(roomX*4.));}
+         if((shop||k>.48)&&abs(x-.5)<.014||abs(y-.595)<.011&&k>.76){a*=.39;e*=.078;}
+       }
+       if((!quick||(u[1033]>.5&&u[1031]>.5&&!bounce&&h.t<39.&&(angle>.42||shop)))&&abs(n.y)<.5){gloss=.075+.55*pow(angle,5.);}
        else if(day>.02){a+=sky(reflect(d,n))*(.24+.38*angle);}
        if(quick){
          let coverage=smoothstep(-dx-.00001,dx+.00001,min(x,1.-x)-b)*smoothstep(-dy-.00001,dy+.00001,min(y-.112,select(.79,.98,shop)-y));
@@ -175,16 +234,50 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool)->vec3f{
  else if(t==5||t==9){a=vec3f(.08,.23,.064)*(.54+noise(vec2f(pos.x,pos.z+pos.y*.75)*4.,512u));}
  else if(t==13){e=select(select(vec3f(9,8,6.8),vec3f(4,2,.25),c==2),vec3f(12,.035,.008),c==1);}
  else if(t==10||t==11){
-   a=select(select(select(vec3f(.065,.09,.15),vec3f(.63,.032,.018),k<.33),vec3f(.58,.55,.52),k>.66),vec3f(.99,.53,.034),h.prop.w>0.);
-   if(t==11){a=select(vec3f(.016,.033,.055),vec3f(.021),abs(h.uv.z)<.055);}
-   gloss=.23+.4*angle;e=tint(i32(k*24.))*night*select(.014,.117,n.y>.1);
+   a=select(enamel(k),vec3f(.99,.53,.034),h.prop.w==1.);
+   if(t==11){
+     a=mix(vec3f(.009,.019,.035),vec3f(.052,.108,.156),smoothstep(-.26,.19,h.uv.y));
+     if(abs(h.uv.z)<.044||abs(h.uv.y)>.84*h.sz.y){a=vec3f(.019);}
+   }else{
+     a*=.68+.32*smoothstep(-.24,.15,h.uv.y);
+     if(c==4){a=vec3f(.7,.711,.681);if(abs(h.uv.y)<.099){a=vec3f(.12,.265,.49);}}
+     if(abs(h.uv.z)<.012&&abs(h.uv.y)<.225){a*=.43;}
+   }
+   gloss=select(.125,.256,t==11)+.46*angle*angle;
+   e=tint(i32(k*24.))*night*select(.011,.066,n.y>.1);
  }else if(t==14||t==15){
-   a=select(vec3f(.037,.051,.079),cloth(k),c==1);
-   if(c==2){a=vec3f(.46,.231,.131);}
-   if(c==3){a=vec3f(.021);}
-   if(t==15){a=cloth(1.-k)*1.27;}
-   e=tint(i32(k*13.))*night*.084*angle*angle;
- }else if(t==12){a=vec3f(select(.011,.29,c==1));}else if(t==17){a=vec3f(.88);}
+   a=mix(vec3f(.021,.027,.039),vec3f(.068,.119,.207),fract(k*71.));
+   if(c==1){
+     a=cloth(k);
+     if(h.t<30.){
+       if(h.prop.w==2.&&fract(h.uv.y*9.)<.3){a=mix(a,vec3f(.855),.38);}
+       if(h.prop.w==5.&&min(fract(h.uv.y*11.),fract(h.uv.x*11.))<.145){a*=.46;}
+       if(h.sz.x>.17&&abs(h.uv.x)<.009&&h.uv.z>0.){a*=.37;}
+       a*=.94+.06*cos(68.*h.uv.y+11.*h.uv.z);
+     }
+   }
+   if(c==2){a=mix(vec3f(.172,.061,.032),vec3f(.85,.485,.298),fract(k*17.));}
+   if(c==3){a=mix(vec3f(.012,.01,.014),vec3f(.29,.139,.055),sq(fract(k*43.)));}
+   if(c==4){a=cloth(1.-k);}
+   if(c==5){a=vec3f(.072,.048,.037);}
+   if(c==6){a=select(vec3f(.022,.023,.028),vec3f(.73),h.uv.y< -.024);}
+   if(c==7){a=vec3f(.006);}
+   if(t==15){
+     a=cloth(1.-k)*1.32;
+     if(h.t<55.){
+       let rib=abs(sin(4.*atan2(h.uv.z,h.uv.x)));
+       a*=.81+.23*rib;if(rib<.05){a*=.35;}
+       if(h.uv.y<.048){a=mix(a,vec3f(.84),.51);}
+     }
+   }
+   e=tint(i32(k*13.))*night*.11*angle*angle;
+ }else if(t==12){
+   a=vec3f(.012);
+   if(c==1){
+     let spoke=abs(cos(5.*atan2(h.uv.z,h.uv.y)));
+     a=vec3f(select(.04,.49,spoke>.71||length(h.uv.yz)<.064||length(h.uv.yz)>.161));gloss=.105;
+   }
+ }else if(t==17){a=vec3f(.81);}
  if(t<18){e*=u[52];}
  var l=mix(vec3f(.084,.10,.172),vec3f(.63,.75,.94),day)*u[51]*(.46+.27*n.y+.14*n.x);
  let cosine=dot(n,sun);
@@ -224,6 +317,11 @@ fn radiance(origin:vec3f,dir:vec3f)->vec3f{
  for(var depth=0;depth<=limit;depth++){
  pathDepth=depth;
  let h=find(p,d,false,depth==0);
+ if(depth==0&&quick&&u[1033]>.5){
+   // Integers through 2048 are exact in the packed half-float guide.
+   motionGuide=vec4f(h.t,64.*f32(h.kind+1)+floor(fract(h.prop.y*13.719)*64.),h.velocity);
+   guides[filmIndex]=vec2u(pack2x16float(motionGuide.xy),pack2x16float(motionGuide.zw));
+ }
  if(h.kind>=18){
    let j=64u+u32(h.prop.y)*8u;
    if(u[j]<2.){

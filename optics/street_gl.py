@@ -8,16 +8,17 @@ source=re.sub(r'@group.*\n','',source)
 source=re.sub(r'fn load4\(.*?\n}', '',source,flags=re.S)
 source=source.replace('scene[0].z','load4(0u,false).z').replace('glyph[b>>5u]','letter(b>>5u)')
 source=source.replace('e==vec3f(dist)','equal(e,vec3f(dist))').replace('max(lo,hi)==vec3f(dist)','equal(max(lo,hi),vec3f(dist))')
+source=re.sub(r' +guides\[filmIndex\].*?;', '',source)
 types={
 'hash32':'uint a',
 'noise':'ivec2 i vec2 q uint k a b',
 'blade':'float b',
 'lens':'float rad ix uint j vec3 pup float z int trial float theta radSample a vec2 q vec3 p d bool ok int i uint offset vec3 t float R vec3 center l float h disc vec3 n float scale',
 'camera':'float a b vec3 f r up p uint seed j vec2 jitter xy float theta radSample vec3 chief float radius vec3 shift',
-'find':'vec3 id Hit h int layer bool dyn uint base end j best vec4 l b vec3 r q uint k vec4 v z a int t vec3 o vec2 vel float dist vec2 m n w float det x y vec3 x y normal float dist vec3 s f float g r2 disc vec3 inv lo hi e float exitDist int side wing vec3 g float bound denom cut',
+'find':'vec3 id Hit h int layer bool dyn uint base end j best vec4 l b vec3 r q uint k vec4 v z a int t vec3 o vec2 vel float dist vec2 m n w float det x y vec3 x y vec2 tilt vec3 normal float dist vec3 s f float g r2 disc vec3 inv lo hi e float exitDist int side wing vec3 g float bound denom cut',
 'hash':'vec3 v',
 'sky':'float mu vec3 col vec2 q float cover',
-'shade':'int t vec3 e a float k int c vec3 pos n float angle gloss uint j vec3 color float sx X Y x y bool shop float b f vec3 wall float footprint dx dy vec3 l float v blind strip coverage orient uint b bool mask vec2 q bool paint vec3 l float cosine color uint i j vec3 ray float r l2 dist vec3 wi float nl bool blocked',
+'shade':'int t vec3 e a float k int c vec3 pos n float angle gloss uint j vec3 color float sx X Y x y bool shop float b f row brick vec3 wall float footprint dx dy vec3 l float v blind strip roomX roomY coverage orient uint b bool mask vec2 q bool paint float rib spoke vec3 l float cosine color uint i j vec3 ray float r l2 dist vec3 wi float nl bool blocked',
 'radiance':'vec3 p d col float throughput int limit vec3 tintWeight int depth Hit h uint j vec3 pos color float rough vec3 m b bool leaving vec3 face rd atten float ior eta cosTheta disc f0 F transmission vec3 q float g wave vec3 m rd start float F'
 }
 def members(s,sep):
@@ -57,7 +58,8 @@ uniform sampler2D geometryMap;
 uniform sampler2D actorMap;
 uniform usampler2D atlasMap;
 uniform sampler2D previous;
-out vec4 outPixel;
+layout(location=0) out vec4 outPixel;
+layout(location=1) out vec4 outGuide;
 float P(uint k){return parameters[k>>2u][k&3u];}
 ivec2 address(uint j){return ivec2(j&1023u,j>>10u);}
 vec4 load4(uint j,bool moving){
@@ -88,7 +90,7 @@ void main(){
     Ray ray=camera(xy,i,size);
     if(ray.gain>0.)accum+=max(vec3(0),radiance(ray.p,ray.d)*ray.gain);
  }
- outPixel=vec4(accum,1.);
+ outPixel=vec4(accum,1.);outGuide=motionGuide;
 }
 """
 Path('dist/street.frag').write_text(start+source+end)

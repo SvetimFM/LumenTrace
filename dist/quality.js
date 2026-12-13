@@ -1,10 +1,11 @@
+import {walkTest} from './walk-test.js'
 import {capture,resolution,dimensions} from './exposure.js'
 const $=id=>document.getElementById(id);
 const sizes=[0,1280,1920,2560,3840],samples=[0,4,8,16,32,64,128,256,512,1024,2048,4096],bounces=[0,1,2,3,4,6,8,10,12,16,24,32];
 const duration=v=>v<60?Math.max(.01,v).toFixed(v<2?2:1)+' s':v<3600?(v/60).toFixed(1)+' min':(v/3600).toFixed(1)+' h';
 const amount=v=>v>=1e9?(v/1e9).toFixed(2)+' billion':(v/1e6).toFixed(1)+' million';
 export function quality(room,dialog,notify){
- const settings={backend:'auto',detail:'detail',still:0,fps:60,side:0,n:0,bounces:10};
+ const settings={backend:'auto',detail:'detail',temporal:1,still:0,fps:60,side:0,n:0,bounces:10};
  try{
   const obj=JSON.parse(localStorage.lumenEngine);
   if(sizes.includes(obj.side)&&samples.includes(obj.n)&&[30,60,90].includes(obj.fps)&&['auto','cpu','gpu','gl'].includes(obj.backend))Object.assign(settings,obj,{n:!obj.side&&obj.bounces==null?0:obj.n})
@@ -12,9 +13,10 @@ export function quality(room,dialog,notify){
  if(!['fast','detail','native'].includes(settings.detail))settings.detail='detail';
  if(![0,4,16,32,64,128].includes(settings.still))settings.still=0;
  if(!bounces.includes(settings.bounces))settings.bounces=10;
- let active,testing,testResult;
+ let active,testing,testResult,walking=false,walkResult='';
+ if(settings.temporal!==0)settings.temporal=1;
  function configure(){
-   room.bounces=settings.bounces;room.target=settings.fps;room.backend=settings.backend;room.detail=settings.detail;room.still=settings.still;
+   room.temporal=!!settings.temporal;room.bounces=settings.bounces;room.target=settings.fps;room.backend=settings.backend;room.detail=settings.detail;room.still=settings.still;
    if(room.scene?.type===6&&!room.probing&&(room.backend==='gl'||!room.renderer()))room.ensureCityGPU?.();
    try{localStorage.lumenEngine=JSON.stringify(settings)}catch{}
    label()
@@ -22,6 +24,7 @@ export function quality(room,dialog,notify){
  function label(){
    const label=room.renderer()?.label||((room.probing||room.glProbing)&&settings.backend!=='cpu'?'GPU…':'WASM');
    $('quality').textContent=room.frame||label;
+   $('quality').title=room.reconstruct&&room.frameSize?'Temporal · '+room.frameSize.join(' × ')+' output':'Performance and quality';
    if($('qualityBody')&&$('dialog').open)refresh()
  }
  function refresh(){
@@ -37,14 +40,26 @@ export function quality(room,dialog,notify){
      (desc&&(!dev||room.photoFailed||dev===room.cityGL&&wanted!=='gl')?' · '+desc:'');
    $('retryGPU').hidden=!!(dev&&!room.photoFailed&&(dev===room.gpu||wanted==='gl'));
    $('retryGPU').disabled=!!testing||probing;
-   $('bench').disabled=!!probing&&!testing;
-   $('detailInfo').textContent=({fast:'Favor frame rate while moving. Stopping starts a finer exposure.',detail:'Preserve detail while moving. GPU motion keeps at least 70% of the long edge, up to 4K.',native:'Lock motion to the screen’s physical pixels, up to 3840 px and 8.3 MP. Frame rate can drop, especially on WASM.'})[settings.detail];
+   $('bench').disabled=walking||!!probing&&!testing;
+   const canReuse=city&&dev?.canPresent&&!dev.motionError&&!room.scene.optic;
+   if($('walkBench')){
+     $('walkBench').disabled=!walking&&!!(probing||testing);
+     if(!walking){
+       $('walkBench').textContent=walkResult?'Test again':'Test walk';
+       $('walkResult').textContent=walkResult||'5 s walk · completed frames and 95th percentile frame time';
+     }
+     $('motionInfo').textContent=!dev?.canPresent?'Temporal filtering needs WebGPU or WebGL 2. WASM traces individual frames.':
+       dev.motionError?'Single frame active. Temporal filter unavailable. '+dev.motionError:
+       room.scene.optic?'Switch to Ideal zoom for temporal filtering. Multi-element lenses use their own ray paths.':
+       settings.temporal?'Reuse samples as you move. The ↑ badge shows the traced size before reconstruction.':'One fresh ray per pixel. No history or motion filtering.';
+   }
+   $('detailInfo').textContent=({fast:'Favor frame rate while moving. Stopping starts a finer exposure.',detail:canReuse&&settings.temporal?'Adapt the tracing grid to frame time and reconstruct at display resolution, up to 4K.':'Adaptive preview with a higher resolution floor. Stopping starts a finer exposure.',native:'Lock motion to the screen’s physical pixels, up to 3840 px and 8.3 MP. Frame rate can drop, especially on WASM.'})[settings.detail];
    $('frameInfo').textContent=w+' × '+h+'  ·  '+spec.n+' samples/pixel';
    $('rayInfo').textContent=amount(w*h*spec.n)+' camera samples · '+settings.bounces+' secondary bounces max';
    for(let b of $('qualityBody').querySelectorAll('[data-option]')){
      const k=b.dataset.option;
      b.setAttribute('aria-pressed',String(b.dataset.v===String(settings[k])));
-     b.disabled=!!testing||k==='backend'&&b.dataset.v==='gpu'&&(!room.gpu||room.gpu.lost||room.gpu.failed?.has(room.scene.type))||k==='fps'&&settings.detail==='native'
+     b.disabled=!!testing||k==='temporal'&&!canReuse||k==='backend'&&b.dataset.v==='gpu'&&(!room.gpu||room.gpu.lost||room.gpu.failed?.has(room.scene.type))||k==='fps'&&settings.detail==='native'
    }
    $('automaticInfo').textContent=!settings.n?'Auto picks samples for this renderer. Set the sample count and maximum bounces independently of image size.':(spec.n>=512?'Long exposure. Test speed before committing. ':'')+'Samples reduce noise. Bounces extend reflections and refraction. Opaque surfaces may stop early.';
    if(!testing){
@@ -58,11 +73,13 @@ export function quality(room,dialog,notify){
  }
  function open(){
    if(testing||active||!room.scene)return;
-   testResult=null;
+   testResult=null;walkResult='';
    dialog('Performance & quality','<div id="qualityBody"><div class="adapter"><i id="adapterState"></i><div><strong id="deviceName"></strong><small id="deviceDesc"></small></div><button id="retryGPU" class="secondary">Retry GPU</button></div>'+
    group('Renderer','backend',['auto','gpu',...(room.scene.type===6?['gl']:[]),'cpu'],v=>({auto:'GPU first',gpu:'WebGPU',gl:'WebGL 2',cpu:'WASM'})[v])+
    group('Live detail','detail',['fast','detail','native'],v=>({fast:'Speed',detail:'Detail',native:'Native'})[v])+'<small id="detailInfo"></small>'+
    group('Motion target','fps',[30,60,90],v=>v+' fps')+
+   (room.scene.type===6?group('Street motion','temporal',[1,0],v=>v?'Temporal':'Single frame')+
+     '<small id="motionInfo"></small><div class="testRow" id="walkRow"><span id="walkResult" role="status"></span><button class="secondary" id="walkBench">Test walk</button></div><a target="_blank" class="learnLink" href="research.html#motion">Compare the same frame ↗</a>':'')+
    group('Viewfinder · samples when still','still',[0,4,16,32,64,128],v=>v||'Auto')+
    group('Photo · long edge','side',sizes,v=>v||'Auto')+
    group('Photo · samples per pixel','n',samples,v=>v||'Auto')+group('Maximum bounces per path','bounces',bounces)+
@@ -74,7 +91,7 @@ export function quality(room,dialog,notify){
        settings[k]=k==='backend'||k==='detail'?button.dataset.v:+button.dataset.v;
        if(k==='backend'){room.photoFailed=false;testResult=null}
        if(k==='bounces')testResult=null;
-       if(['fps','detail','backend'].includes(k)){room.speed=null;room.gpuSpeed=null}
+       if(['fps','detail','backend','temporal'].includes(k)){room.speed=null;room.gpuSpeed=null;room.motionStamp=0;walkResult=''}
        configure()
      }
    }
@@ -86,6 +103,25 @@ export function quality(room,dialog,notify){
      if(!room.gpu||room.gpu.lost)await room.connectGPU();
      if(room.scene.type===6&&!room.renderer())await room.ensureCityGPU();
      configure()
+   };
+   if($('walkBench'))$('walkBench').onclick=async()=>{
+     if(walking){testing.abort();return}
+     if(testing)return;
+     testing=new AbortController();walking=true;walkResult='';
+     const scroll=box.scrollTop;
+     refresh();box.classList.add('walkTesting');
+     $('walkBench').textContent='Stop';$('walkResult').textContent='Warming up…';
+     try{
+       const {fps,p95,median,backend,temporal}=await walkTest(room,testing.signal,(t,n)=>{
+         if($('walkResult'))$('walkResult').textContent=t?'Walking · '+t.toFixed(1)+' / 5 s · '+n+' frames':'Warming up…'
+       });
+       const size=median.w+'×'+median.h+(temporal?' → '+median.size.join('×'):'');
+       walkResult=fps.toFixed(1)+' fps · p95 '+p95.toFixed(1)+' ms · '+backend+' · '+size+' (median)'
+     }catch(err){if(err.name!=='AbortError')walkResult=err.message}
+     finally{
+       box.classList.remove('walkTesting');walking=false;testing=null;
+       if(box.open&&$('qualityBody')){refresh();box.scrollTop=scroll;$('walkBench').focus()}
+     }
    };
    $('finishQuality').onclick=()=>box.close();
    $('bench').onclick=async()=>{
