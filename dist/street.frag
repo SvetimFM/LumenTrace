@@ -26,6 +26,7 @@ int choose(int a,int b,bool v){return v?b:a;}
 uint choose(uint a,uint b,bool v){return v?b:a;}
 float choose(float a,float b,bool v){return v?b:a;}
 // Shared film and camera. Lens surfaces in millimetres, world in metres.
+vec4 motionGuide;
 const float tau=6.28318530718;
 uint state;
 vec3 sun;
@@ -115,7 +116,6 @@ Ray camera(uvec2 coord,uint i,vec2 size){
 }
 uint filmIndex;
 // Ray-traced interactive street preview. Each tree is threaded in front-to-back memory order.
-vec4 motionGuide;
 struct Hit{float t;int kind;vec3 n;vec3 uv;vec4 sz;vec4 prop;vec2 velocity;};
 
 float least(vec3 p){return min(min(p.x,p.y),p.z);}
@@ -430,7 +430,6 @@ vec3 radiance(vec3 origin,vec3 dir){
  if(depth==0&&quick&&P(uint(1033))>.5){
    // Integers through 2048 are exact in the packed half-float guide.
    motionGuide=vec4(h.t,64.*float(h.kind+1)+floor(fract(h.prop.y*13.719)*64.),h.velocity);
-
  }
  if(h.kind>=18){
    uint j=64u+uint(h.prop.y)*8u;
@@ -480,6 +479,7 @@ void main(){
  ivec2 pixel=ivec2(gl_FragCoord.xy);
  vec2 size=vec2(P(1020u),P(1021u));
  uvec2 xy=uvec2(pixel)+uvec2(0,uint(P(1022u)));
+ motionGuide=vec4(0.,-1.,0.,0.);
  quick=P(1026u)>.5;
  float a=P(3u),b=P(4u);
  sun=vec3(sin(a)*cos(b),sin(b),cos(a)*cos(b));

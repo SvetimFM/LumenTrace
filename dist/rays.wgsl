@@ -1,6 +1,8 @@
 // Shared film and camera. Lens surfaces in millimetres, world in metres.
 @group(0) @binding(2) var<storage,read> u:array<f32>;
 @group(0) @binding(3) var<storage,read_write> pixels:array<vec4f>;
+@group(0) @binding(5) var<storage,read_write> guides:array<vec2u>;
+var<private> motionGuide:vec4f;
 const tau=6.28318530718;
 var<private> state:u32;
 var<private> sun:vec3f;
@@ -98,11 +100,15 @@ fn main(@builtin(global_invocation_id) id:vec3u){
  let first=u32(u[1024]);let n=u32(u[1025]);
  quick=u[1026]>.5;
  sun=vec3f(sin(u[3])*cos(u[4]),sin(u[4]),cos(u[3])*cos(u[4]));
+ motionGuide=vec4f(0.,-1.,0.,0.);
  var sum=vec3f(0);
  if(first>0u){sum=pixels[j].rgb;}
  for(var i=first;i<first+n;i++){
   let ray=camera(xy,i,size);
   if(ray.gain>0.){sum+=max(vec3f(0),radiance(ray.p,ray.d)*ray.gain);}
+ }
+ if(quick&&u[1033]>.5){
+   guides[filmIndex]=vec2u(pack2x16float(motionGuide.xy),pack2x16float(motionGuide.zw));
  }
  pixels[j]=vec4f(sum,1);
 }

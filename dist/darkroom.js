@@ -159,7 +159,7 @@ export class Darkroom{
     this.displaySide=nativeSide(W,H,devicePixelRatio||1,this.device?.capacity);
     this.full=Math.min(1500,Math.max(910,this.displaySide));
     this.quick=quick;
-    this.reconstruct=!!(this.device?.canPresent&&!this.device.motionError&&quick&&this.temporal&&this.scene.type===6&&!this.scene.optic);
+    this.reconstruct=!!(this.device?.canPresent&&!this.device.motionError&&quick&&this.temporal);
     if(!this.reconstruct)this.history.clear();
     this.passGeo=this.geometry;this.passDyn=this.dynamic;
     if(this.scene.type===6&&this.geometry){
@@ -199,17 +199,18 @@ export class Darkroom{
       const live=Math.max(this.floor,Math.min(this.full,this.speed||(fast?480:848)));
       return this.start(quick?live:Math.min(this.full,720),0,0)
     }
-    this.floor=224;
+    this.floor=Math.min(side,fast?224:this.geometry?352:448);
+    const live=native?side:Math.min(side,Math.max(this.floor,this.speed||(fast?336:this.geometry?448:544)));
     if(native)this.full=side;
     if(this.geometry){
       if(!native)this.full=Math.min(this.full,Math.max(850,Math.round(1050*Math.sqrt(Math.max(ar,1/ar)/1.64))));
-      if(!native&&this.scene.type===7)this.full=Math.min(this.full,760);
+      if(fast&&this.scene.type===7)this.full=Math.min(this.full,760);
       if(this.scene.type===10){
         if(!native)this.full=Math.min(this.full,this.scene.echo===2?792:1024);
         if(!quick&&(this.scene.echo||this.scene.shutter>.05))return this.start(410,0,1)
       }
-      this.start(quick?native?side:this.speed||340:470,0,0)
-    }else this.start(quick?native?side:426:546,0,0)
+      this.start(quick?live:Math.min(this.full,fast?470:576),0,0)
+    }else this.start(quick?live:546,0,0)
   }
   syncWorld(w,geometry,dynamic){
     if(!geometry)return;
@@ -258,16 +259,20 @@ export class Darkroom{
       const start=performance.now();
       let params=this.packed,tables=null;
       if(!this.passGeo){
+        // Live caustics have their own GPU passes. Keep CPU reference
+        // photon tracing out of the interactive frame budget.
+        if(this.quick&&sceneType===4&&device.liveCaustics)params[1026]=1;
         this.camera.set(params);tables=this.camera.prepare(true);params=tables.params;
+        tables.gpuLight=params[1026]===1;
         if(this.quick){params[10]=0;params[1032]=Math.min(4,params[1032])}
       }else if(this.scene.optic){
         const key=JSON.stringify(this.scene.profile||null)+'/'+this.scene.optic+' '+this.scene.focus+' '+this.scene.stop;
-        if(key!==this.optKey){this.camera.set(params);this.optics=this.camera.prepare().params.subarray(560,1016);this.optKey=key}
-        params.set(this.optics,560)
+        if(key!==this.optKey){this.camera.set(params);const data=this.camera.prepare().params;this.optics=data.subarray(560,1016);this.chief=data.subarray(1064,1080);this.optKey=key}
+        params.set(this.optics,560);params.set(this.chief,1064)
       }
       const [w,h]=dimensions(size),out=this.reconstruct?dimensions(this.displaySide):null;
       if(out){params.set([w,h],1020);this.history.write(params,this.scene,...out,device)}
-      const pipelined=this.quick&&sceneType===6&&device===this.gpu;
+      const pipelined=this.quick&&device===this.gpu;
       const complete=()=>{
         if(!this.quick||this.exporting||this.device!==device||this.scene.type!==sceneType)return;
         const now=performance.now();

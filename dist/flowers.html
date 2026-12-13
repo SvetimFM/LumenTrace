@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111214"><!-- social -->
 <title>Flower photography with a virtual Helios-44M · LumenTrace</title>
-<meta name="description" content="Frame a generative flower garden. Adjust aperture and focus to explore how the simulated Helios-44M lens shapes out-of-focus highlights.">
+<meta name="description" content="Bend flowers in a breeze, send a gust through the garden and freeze the motion. Photograph the petals with a simulated Helios-44M lens.">
 <link rel="canonical" href="https://svetimfm.github.io/LumenTrace/flowers.html">
 <link rel="sitemap" type="application/xml" href="https://svetimfm.github.io/LumenTrace/sitemap.xml">
 <meta name="robots" content="index,follow,max-image-preview:large">
@@ -12,7 +12,7 @@
 <meta property="og:site_name" content="LumenTrace">
 <meta property="og:url" content="https://svetimfm.github.io/LumenTrace/flowers.html">
 <meta property="og:title" content="Flower photography with a virtual Helios-44M · LumenTrace">
-<meta property="og:description" content="Frame a generative flower garden. Adjust aperture and focus to explore how the simulated Helios-44M lens shapes out-of-focus highlights.">
+<meta property="og:description" content="Bend flowers in a breeze, send a gust through the garden and freeze the motion. Photograph the petals with a simulated Helios-44M lens.">
 <meta property="og:image" content="https://svetimfm.github.io/LumenTrace/cards/flowers.jpg">
 <meta property="og:image:secure_url" content="https://svetimfm.github.io/LumenTrace/cards/flowers.jpg">
 <meta property="og:image:type" content="image/jpeg">
@@ -21,15 +21,15 @@
 <meta property="og:image:alt" content="A flower captured with the virtual Helios lens">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Flower photography with a virtual Helios-44M · LumenTrace">
-<meta name="twitter:description" content="Frame a generative flower garden. Adjust aperture and focus to explore how the simulated Helios-44M lens shapes out-of-focus highlights.">
+<meta name="twitter:description" content="Bend flowers in a breeze, send a gust through the garden and freeze the motion. Photograph the petals with a simulated Helios-44M lens.">
 <meta name="twitter:image" content="https://svetimfm.github.io/LumenTrace/cards/flowers.jpg">
 <meta name="twitter:image:alt" content="A flower captured with the virtual Helios lens">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Flower photography with a virtual Helios-44M · LumenTrace", "url": "https://svetimfm.github.io/LumenTrace/flowers.html", "description": "Frame a generative flower garden. Adjust aperture and focus to explore how the simulated Helios-44M lens shapes out-of-focus highlights.", "image": "https://svetimfm.github.io/LumenTrace/cards/flowers.jpg", "inLanguage": "en", "applicationCategory": "MultimediaApplication", "operatingSystem": "Any", "browserRequirements": "JavaScript and WebAssembly", "isAccessibleForFree": true}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Flower photography with a virtual Helios-44M · LumenTrace", "url": "https://svetimfm.github.io/LumenTrace/flowers.html", "description": "Bend flowers in a breeze, send a gust through the garden and freeze the motion. Photograph the petals with a simulated Helios-44M lens.", "image": "https://svetimfm.github.io/LumenTrace/cards/flowers.jpg", "inLanguage": "en", "applicationCategory": "MultimediaApplication", "operatingSystem": "Any", "browserRequirements": "JavaScript and WebAssembly", "isAccessibleForFree": true}</script>
 <!-- /social -->
 <link rel="icon" href="iris.svg"><link rel="stylesheet" href="camera.css">
 </head>
 <body data-scene="flowers">
-<noscript><h1>Flower photography with a virtual Helios-44M</h1><p>Frame a generative flower garden. Adjust aperture and focus to explore how the simulated Helios-44M lens shapes out-of-focus highlights. Enable JavaScript to use the camera.</p><a href="explore.html">Explore LumenTrace</a></noscript>
+<noscript><h1>Flower photography with a virtual Helios-44M</h1><p>Bend flowers in a breeze, send a gust through the garden and freeze the motion. Photograph the petals with a simulated Helios-44M lens. Enable JavaScript to use the camera.</p><a href="explore.html">Explore LumenTrace</a></noscript>
 <header>
   <a class="brand" href="explore.html" title="Explore LumenTrace"><img src="./iris.svg" alt="">Lumen</a>
   <div class="world">
@@ -57,6 +57,10 @@
   <div id="sceneTools" hidden>
     <button id="motion" hidden><i data-i="play"></i>Play water</button>
     <button id="walk" hidden aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><circle cx="14" cy="4" r="2"/><path d="m5 13 2-4 5-2 4 5 4 1M12 7l-2 7 5 3 2 5M10 14l-2 4-4 4"/></svg><span>Walk</span></button>
+    <div id="flowerTools" hidden role="group" aria-label="Flower motion">
+      <button id="breeze" title="Send a gust through the garden (B)"><i data-i="gust"></i>Gust</button>
+      <button id="plantReset" aria-label="Reset stems" title="Return stems to their original positions"><i data-i="undo"></i>Reset</button>
+    </div>
     <div id="silkTools" hidden role="group" aria-label="Nocturne">
       <button id="runSilk" aria-label="Play silk"><i data-i="play"></i>Play</button>
       <button id="gust" title="Send a gust through the silk (B)" aria-label="Gust"><i data-i="gust"></i><span>Gust</span></button>
@@ -103,6 +107,7 @@
 <footer id="deck">
   <section class="modeRow">
     <div id="tabs">
+      <button data-mode="Garden" hidden><i data-i="gust"></i>Garden</button>
       <button data-mode="Silk" hidden><i data-i="silk"></i>Silk</button>
       <button data-mode="Camera"><i data-i="aperture"></i>Camera</button>
       <button data-mode="Street" hidden><i data-i="layers"></i>Street</button>

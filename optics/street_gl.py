@@ -80,6 +80,7 @@ void main(){
  ivec2 pixel=ivec2(gl_FragCoord.xy);
  vec2 size=vec2(P(1020u),P(1021u));
  uvec2 xy=uvec2(pixel)+uvec2(0,uint(P(1022u)));
+ motionGuide=vec4(0.,-1.,0.,0.);
  quick=P(1026u)>.5;
  float a=P(3u),b=P(4u);
  sun=vec3(sin(a)*cos(b),sin(b),cos(a)*cos(b));

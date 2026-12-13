@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
 import {attach,buildCity,street,cameraTree,moving} from '../dist/streets.js'
-import {engine,pack,formats} from '../dist/world.js'
+import {readPortrait} from '../dist/subjects.js'
+import {engine,pack,formats,generate} from '../dist/world.js'
 import {Darkroom} from '../dist/darkroom.js'
 import {walkTest} from '../dist/walk-test.js'
 
@@ -27,7 +28,8 @@ globalThis.devicePixelRatio=1
 const fake={getContext:()=>({}),clientWidth:1920,clientHeight:1080}
 const room=new Darkroom(fake,()=>{})
 const submissions=[]
-const gpu={canPresent:true,label:'test',async live(geo,dyn,p,w,h,s,first,last,tables,done){
+const gpu={canPresent:true,liveCaustics:true,label:'test',async live(geo,dyn,p,w,h,s,first,last,tables,done){
+ if(s.type===4&&p[1026])assert(tables.gpuLight);
  submissions.push({w,h,reuse:p[1039],on:p[1033],out:p[1036]})
  done?.()
 }}
@@ -50,6 +52,18 @@ assert.equal((await frame(home)).w,1920)
 room.temporal=false
 assert.equal((await frame(home)).on,0)
 room.temporal=true
+room.camera=e
+readPortrait(read('dist/portrait.glb').buffer)
+for(const type of [0,1,2,3,4,5,7,8,9,10]){
+ const scene=generate(type,1101*(type+1))
+ const first=await frame(scene)
+ assert.equal(first.on,1);assert.equal(first.reuse,0)
+ scene.yaw+=.001;scene.time+=1/60
+ const second=await frame(scene)
+ assert.equal(second.reuse,1,'Unexpected history reset in scene '+type)
+ assert.equal((await frame({...scene,focus:scene.focus+.025})).reuse,0)
+}
+await frame(home)
 const prev=home.target.slice()
 let now=0
 globalThis.requestAnimationFrame=fn=>setImmediate(()=>fn(now+=1000/60))

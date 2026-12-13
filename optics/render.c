@@ -604,6 +604,16 @@ V *getFlux(){return flux;}
 static float facets[MAXOBJ*76];
 float *prepare(){
  if(lensID){
+   // Sample chief-ray angle at 2 mm increments. Reprojection uses this
+   // radial map for the active prescription, focus and entrance pupil.
+   float preceding=0,step=.002f/focal;
+   for(int j=0;j<16;j++){
+     V origin=cam,d=forward;
+     float gain=lensRay(512+(j+1)*2*pxScale(1024,512),256,1024,512,0,&origin,&d);
+     float angle=gain?atan2f(dot(d,right),dot(d,forward)):0;
+     if(angle>preceding+.0001f&&angle<3.14f)step=angle-preceding;
+     in[1064+j]=preceding+=step;
+   }
    in[560]=nl;in[561]=filmZ;in[562]=iris;
    for(int i=0;i<nl;i++){
      Surface t=lenses[lensID][i];float *dst=in+564+4*i;
@@ -613,7 +623,7 @@ float *prepare(){
      in[628+3*i]=pupil[i].x;in[629+3*i]=pupil[i].y;in[630+3*i]=pupil[i].z;
    }
  }
- if(env==4)photons();
+ if(env==4&&in[1026]<.5f)photons();
  for(int j=0;j<count;j++){
    float *dst=facets+76*j;dst[0]=obj[j].count;
    for(int i=0;i<obj[j].count;i++){

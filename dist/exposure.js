@@ -1,3 +1,4 @@
+import {buildSubject} from './subjects.js';
 import {buildDrape} from './drape.js';
 import {formats,pack,develop,halation} from './world.js';
 import {moving,cameraTree} from './streets.js';
@@ -48,7 +49,7 @@ function cpu(room,params,geo,dynamic){
  }
 }
 export async function capture(room,choice,signal,report,benchmark=false){
- const s=room.scene,fullMesh=s.type===10?buildDrape(s):null;
+ const s=room.scene,fullMesh=s.type===10?buildDrape(s):s.type===7?buildSubject(s):null;
  const spec=resolution(room,choice);
  const params=pack(s),dynamic=s.type===6?moving(s,room.city,false,Math.max(spec.side,room.displaySide||1440)):fullMesh?.dynamic||room.dynamic;
  params[1032]=choice.bounces??10;

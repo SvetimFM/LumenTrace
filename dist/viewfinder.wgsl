@@ -2,8 +2,6 @@
 @group(0) @binding(0) var<storage,read> scene:array<vec4f>;
 @group(0) @binding(1) var<storage,read> actors:array<vec4f>;
 @group(0) @binding(4) var<storage,read> glyph:array<u32>;
-@group(0) @binding(5) var<storage,read_write> guides:array<vec2u>;
-var<private> motionGuide:vec4f;
 struct Hit{t:f32,kind:i32,n:vec3f,uv:vec3f,sz:vec4f,prop:vec4f,velocity:vec2f}
 fn load4(j:u32,which:bool)->vec4f{
  if(which){return actors[j];}return scene[j];
@@ -320,7 +318,6 @@ fn radiance(origin:vec3f,dir:vec3f)->vec3f{
  if(depth==0&&quick&&u[1033]>.5){
    // Integers through 2048 are exact in the packed half-float guide.
    motionGuide=vec4f(h.t,64.*f32(h.kind+1)+floor(fract(h.prop.y*13.719)*64.),h.velocity);
-   guides[filmIndex]=vec2u(pack2x16float(motionGuide.xy),pack2x16float(motionGuide.zw));
  }
  if(h.kind>=18){
    let j=64u+u32(h.prop.y)*8u;

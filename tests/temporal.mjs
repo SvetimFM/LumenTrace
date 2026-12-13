@@ -70,14 +70,16 @@ if(process.argv[2]){
  const rows=Array.from({length:Math.ceil(h/32)},(_,j)=>Buffer.from(e.batch(w,h,j*32,Math.min(32,h-j*32),0,16).buffer))
  put('truth',Buffer.concat(rows))
  history.clear()
+ let transit=s.transit
  for(let i=0;i<21;i++){
    const t=Math.max(0,i-11)/60
-   const view={...s,target:[home[0]+t*.4,home[1],home[2]+t*1.8],yaw:s.yaw+.17*t,time:s.time+t}
+   const view={...s,transit,target:[home[0]+t*.4,home[1],home[2]+t*1.8],yaw:s.yaw+.17*t,time:s.time+t}
    const p=pack(view),k=i===20?.625:1
    p.set([Math.round(w*k),Math.round(h*k),0,Math.round(h*k),0,1,1,1,0,0,0,1],1020)
    points(p,0,1)
    if(i>0)history.write(p,view,w,h,device,i*16)
    put('params'+i,p);put('moving'+i,moving(view,city,true))
+   transit=view.transit
    if(i===19){
      e.upload(null,moving(view,city));e.set(pack(view))
      put('walktruth',Buffer.concat(Array.from({length:Math.ceil(h/32)},(_,j)=>Buffer.from(e.batch(w,h,j*32,Math.min(32,h-j*32),0,16).buffer))))

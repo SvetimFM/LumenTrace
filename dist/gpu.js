@@ -40,9 +40,8 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
    Math.max(2097152,Math.ceil(1.12*Math.max(innerWidth*innerHeight,screen.width*screen.height)*devicePixelRatio**2)));
  const boxes=[1440012*4,179204*4,1280*4,capacity*16,98304].map(buffer);
  const present=bind(display,[boxes[3],boxes[2]]);
- let guide;
+ const guide=buffer(capacity*8);
  const streets=()=>city??=pipeline('viewfinder').then(pipe=>{
-   guide=buffer(capacity*8);
    return [pipe,bind(pipe,[...boxes,guide])]
  });
  // History stays in GPU memory at the physical output size. A change of
@@ -75,16 +74,40 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
  // Reuse the large immutable panorama and wave buffers while the lens or
  // camera moves. Only the object planes and caustic map can change per pose.
  let tableKey,studioPreview;
+ let illumination,lightFailed=false;
+ async function lightPasses(b){
+   const module=d.createShaderModule({code:common+'\n'+await shader('studio')});
+   const sums=buffer(384*384*12);
+   async function compile(entryPoint,slots){
+     const pipeline=await d.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint}});
+     const entries=slots.map(binding=>({binding,resource:{buffer:binding===7?sums:binding===8?b[6]:b[binding]}}));
+     return [pipeline,d.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries})]
+   }
+   const kernels=await Promise.all([compile('photons',[0,1,2,4,6,7]),compile('filterLight',[7,8])]);
+   return cmd=>{
+     cmd.clearBuffer(sums);
+     for(const [pipeline,group] of kernels){
+       const pass=cmd.beginComputePass();
+       pass.setPipeline(pipeline);pass.setBindGroup(0,group);pass.dispatchWorkgroups(48,48);pass.end()
+     }
+   }
+ }
  async function optical(data){
    studioPreview??=pipeline('studio').then(pipe=>{
-     const buffers=[buffer(32*76*4),buffer(2048*281*12),boxes[2],boxes[3],buffer(512*512*12),buffer(384*384*12)];
+     const buffers=[buffer(32*76*4),buffer(2048*281*12),boxes[2],boxes[3],buffer(512*512*12),guide,buffer(384*384*12)];
      return [pipe,bind(pipe,buffers),buffers]
    });
    const [pipe,g,b]=await studioPreview;
    Q.writeBuffer(b[0],0,data.planes);
    const key=data.params.slice(0,3).join('/');
    if(tableKey!==key){Q.writeBuffer(b[1],0,data.sky);Q.writeBuffer(b[4],0,data.wave);tableKey=key}
-   if(data.params[1]===4)Q.writeBuffer(b[5],0,data.flux);
+   if(data.params[1]===4){
+     if(data.gpuLight){
+       try{return [pipe,g,await (illumination??=lightPasses(b))]}
+       catch(error){lightFailed=true;throw error}
+     }
+     Q.writeBuffer(b[6],0,data.flux)
+   }
    return [pipe,g]
  }
  Q.writeBuffer(boxes[4],0,atlas);
@@ -92,7 +115,7 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
  async function study(world){
    subject??=pipeline('subject').then(pipe=>{
      const map=buffer(4194304);
-     return [pipe,bind(pipe,[...boxes.slice(0,4),map]),map]
+     return [pipe,bind(pipe,[...boxes.slice(0,4),map,guide]),map]
    });
    const [pipe,group,map]=await subject,tex=world.art||texture;
    if(tex&&tex!==lastTexture){Q.writeBuffer(map,0,tex);lastTexture=tex}
@@ -108,9 +131,11 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
    if(prev!==world){Q.writeBuffer(boxes[0],0,world);prev=world}
    if(prevDynamic!==moving){Q.writeBuffer(boxes[1],0,moving);prevDynamic=moving}
  }
- function dispatch(pipe,g,w,h,params){
+ function dispatch(pipe,g,w,h,params,light){
    check();points(params,params[1024],params[1025]);Q.writeBuffer(boxes[2],0,params);
-   const cmd=d.createCommandEncoder(),pass=cmd.beginComputePass();
+   const cmd=d.createCommandEncoder();
+   light?.(cmd);
+   const pass=cmd.beginComputePass();
    pass.setPipeline(pipe);pass.setBindGroup(0,g);pass.dispatchWorkgroups(Math.ceil(w/8),Math.ceil(h/8));pass.end();
    return cmd
  }
@@ -133,15 +158,15 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
  let previousFrame;
  async function live(world,moving,params,w,h,scene,first=-1,last=false,tables=null,completed=null){
    if(world)upload(world,moving);
-   const temporal=params[1033]===1&&first<0&&params[1]===6;
+   const temporal=params[1033]===1&&first<0;
    const ow=temporal?params[1036]:w,oh=temporal?params[1037]:h;
    if(canvas.width!==ow||canvas.height!==oh){canvas.width=ow;canvas.height=oh}
    if(temporal)filters??=Promise.all([renderPipeline('resolve',historyFormats),renderPipeline('motion',[format])]);
    params.set([w,h,0,h,Math.max(0,first),1,+(first<0),2**exposure(scene),(scene.wb-5400)/3400,scene.film,+(scene.sensor===5),+(Math.max(w,h)>=800)],1020);
-   const [pipe,g]=tables?await optical(tables):params[1]>=7?await study(world):await streets();
+   const [pipe,g,light]=tables?await optical(tables):params[1]>=7?await study(world):await streets();
    const fx=temporal?await filters:null;
    if(temporal)targets(ow,oh,fx);
-   const cmd=dispatch(pipe,g,w,h,params);
+   const cmd=dispatch(pipe,g,w,h,params,light);
    const screen=[attachment(ctx.getCurrentTexture().createView())];
    if(temporal){
      const f=frames[index^=1];
@@ -169,7 +194,7 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
      else{
        if(studioPreview)pipe=(await studioPreview)[0];else{studio??=pipeline('studio');pipe=await studio}
        const put=src=>{let b=buffer(src.byteLength);temp.push(b);Q.writeBuffer(b,0,src);return b};
-       g=bind(pipe,[put(data.planes),put(data.sky),boxes[2],boxes[3],put(data.wave),put(data.flux)])
+       g=bind(pipe,[put(data.planes),put(data.sky),boxes[2],boxes[3],put(data.wave),guide,put(data.flux)])
      }
      const read=staging(262144*16);temp.push(read);
      let budget=128*1024;
@@ -192,5 +217,5 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
      }}
    }catch(error){dispose();throw error}
  }
- return {name,capacity,label:"WebGPU",live,photo,canPresent:!!ctx,get lost(){return lost}}
+ return {name,capacity,label:"WebGPU",live,photo,canPresent:!!ctx,get liveCaustics(){return !lightFailed},get lost(){return lost}}
 }

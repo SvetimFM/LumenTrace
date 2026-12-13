@@ -1,4 +1,5 @@
 import {buildDrape} from './drape.js'
+import {planting,bend} from './garden.js'
 import {tree} from './streets.js'
 import {rng} from './world.js'
 const {cos,sin,sqrt,pow,PI,abs,max,min}=Math,tau=2*PI;
@@ -21,9 +22,13 @@ export async function loadPortrait(){
  return ctx.getImageData(0,0,1024,1024).data
 }
 export function buildSubject(s,quick=false){
+ const base=subjectBase(s,quick)
+ return s.type===7?bend(base,s.blooms):base
+}
+export function subjectBase(s,quick=false){
  if(s.type===10)return buildDrape(s,quick);
  const key=s.type===8?'head':s.type+'-'+s.seed;if(cache?.key===key)return cache;
- const verts=[],items=[],rand=rng(s.seed),range=(a,b)=>a+(b-a)*rand();
+ const flowers=[],verts=[],items=[],rand=rng(s.seed),range=(a,b)=>a+(b-a)*rand();
  function vertex(p,n,u,v){const i=verts.length/8;verts.push(...p,u,...n,v);return i}
  function tri(i,j,k,m,color){
    const a=8*i,b=8*j,c=8*k,bounds=fn=>[0,1,2].map(x=>fn(verts[a+x],verts[b+x],verts[c+x]));
@@ -53,6 +58,11 @@ export function buildSubject(s,quick=false){
  }else if(s.type===7){
    const palette=[[1,.072,.24],[1,.27,.37],[1,.72,.53],[.87,.14,.43],[1,.32,.075],[.89,.58,.72]];
    function flower(p,R,tilt,yaw,color,detail){
+     // Keep the seeded arrangement free of deep initial penetrations.
+     const radius=R*1.015
+     for(let tries=0;tries<32&&flowers.some(f=>Math.hypot(...minus(f.center,p))<radius+f.radius+.003);tries++)p[2]+=.048
+     const info={center:p,radius,stem:[p],start:verts.length,balls:[]},first=items.length
+     flowers.push(info)
      const z=[sin(yaw)*cos(tilt),sin(tilt),-cos(yaw)*cos(tilt)],x=[cos(yaw),0,sin(yaw)],y=cross(x,z);
      function at(a,b,c){return plus(plus(plus(p,x,R*a),y,R*b),z,R*c)}
      const petals=8,phase=range(0,tau);
@@ -72,11 +82,13 @@ export function buildSubject(s,quick=false){
        ball(pt,[r,r*1.18,r*1.48],32,[range(.77,1.22),range(.23,.64),.009]);
        if(detail&&i%3===0)tube(at(t*cos(a),t*sin(a),.045),pt,r*.45,32,[.98,.23,.018],4)
      }
-     let prev=at(0,0,-.02);
+     info.tube=verts.length;let prev=at(0,0,-.02);
      for(let k=1;k<=5;k++){
        const pt=plus(p,[.022*sin(k*.84+yaw),-k*.071,.019*k]);
-       tube(prev,pt,.0019,33,[.05,.17,.013]);prev=pt
+       info.stem.push(pt);tube(prev,pt,.0019,33,[.05,.17,.013]);prev=pt
      }
+     info.end=verts.length
+     for(let i=first;i<items.length;i++)items[i][15]=flowers.length
    }
    flower([-.026,.008,0],.070,.27,.31,palette[s.seed%6],true);
    flower([.112,-.034,.093],.061,.51,-.62,palette[(s.seed+2)%6],true);
@@ -120,5 +132,11 @@ export function buildSubject(s,quick=false){
    }
  }
  if(verts.length>179204||items.length>30000)throw RangeError('Subject exceeds geometry budget');
- return cache={key,static:tree(items,0,true),dynamic:new Float32Array(verts)}
+ const mesh=tree(items,0,true)
+ cache={key,static:mesh,dynamic:new Float32Array(verts)}
+ if(flowers.length){
+   for(let i=mesh[1];i<mesh.length;i+=16)if(mesh[i+7]&&mesh[i+15])flowers[mesh[i+15]-1].balls.push(i)
+   Object.assign(cache,planting(flowers))
+ }
+ return cache
 }

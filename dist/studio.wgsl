@@ -2,7 +2,7 @@
 @group(0) @binding(0) var<storage,read> facets:array<vec4f>;
 @group(0) @binding(1) var<storage,read> panorama:array<f32>;
 @group(0) @binding(4) var<storage,read> waves:array<f32>;
-@group(0) @binding(5) var<storage,read> caustics:array<f32>;
+@group(0) @binding(6) var<storage,read> caustics:array<f32>;
 fn texel(i:u32,kind:u32)->vec3f{
  let j=3u*i;
  if(kind==0u){return vec3f(panorama[j],panorama[j+1u],panorama[j+2u]);}
@@ -140,6 +140,13 @@ fn path(origin:vec3f,dir:vec3f,channel:f32)->vec3f{
  for(var depth=0;depth<=i32(u[1032]);depth++){
    if(max(weight.x,max(weight.y,weight.z))<.0014){break;}
    let h=closest(p,d,inside,wet);
+   if(depth==0&&quick&&u[1033]>.5){
+     var surface=f32(1216+h.id);
+     if(h.id== -1){surface=320.;}
+     if(h.id== -2){surface=0.;}
+     if(h.id== -3){surface=128.;}
+     motionGuide=vec4f(h.t,surface,0.,0.);
+   }
    if(h.id== -2){return result+weight*select(sky(d),rgb(24u)*.3,wet);}
    let pos=p+d*h.t;var n=h.n;
    if(inside>=0){weight*=exp(-h.t*rgb(56u+16u*u32(inside)));}
@@ -191,4 +198,81 @@ fn radiance(p:vec3f,d:vec3f)->vec3f{
  let initial=state;let r=path(p,d,-1.).r;state=initial;
  let g=path(p,d,0.).g;state=initial;
  return vec3f(r,g,path(p,d,1.).b);
+}
+
+// The live pool traces one stratified sunlight path per texel into fixed-point
+// RGB counters. Separate passes provide a device-wide barrier before filtering
+// and camera tracing. Still exposures use the four-sample reference map.
+@group(0) @binding(7) var<storage,read_write> lightSum:array<atomic<u32>>;
+@group(0) @binding(8) var<storage,read_write> filteredLight:array<f32>;
+fn splat(i:u32,intensity:vec3f){
+ let q=vec3u(round(clamp(intensity,vec3f(0.),vec3f(1.))*4096.));
+ atomicAdd(&lightSum[3u*i],q.x);
+ atomicAdd(&lightSum[3u*i+1u],q.y);
+ atomicAdd(&lightSum[3u*i+2u],q.z);
+}
+@compute @workgroup_size(8,8)
+fn photons(@builtin(global_invocation_id) id:vec3u){
+ tm=u[38];
+ sun=vec3f(sin(u[3])*cos(u[4]),sin(u[4]),cos(u[3])*cos(u[4]));
+ if(sun.y<.022){return;}
+ state=hash32(id.x+384u*id.y+u32(u[0]))|1u;
+ var startY=1.7;
+ for(var i=0u;i<u32(u[37]);i++){
+   let k=48u+16u*i;
+   startY=max(startY,u[k+1u]+1.34*u[k+3u]+.02);
+ }
+ let xz=((vec2f(id.xy)+vec2f(random(),random()))/384.-.5)*3.2;
+ var d=normalize(-sun+(vec3f(random(),random(),random())-.5)*1.7*u[5]);
+ var p=vec3f(xz.x,u[8],xz.y)+d*((startY-u[8])/min(-.001,d.y));
+ var power=vec3f(1.);
+ var inside=-1;
+ var wet=false;
+ for(var bounce=0;bounce<7;bounce++){
+   let h=closest(p,d,inside,wet);
+   if(h.id== -2){break;}
+   p+=h.t*d;
+   if(h.id== -3){
+     let st=384.*(p.xz/3.2+.5);
+     if(all(st>=vec2f(0.))&&all(st<vec2f(383.))){
+       let i=u32(st.x)+384u*u32(st.y);
+       let f=fract(st);
+       splat(i,power*(1.-f.x)*(1.-f.y));splat(i+1u,power*f.x*(1.-f.y));
+       splat(i+384u,power*(1.-f.x)*f.y);splat(i+385u,power*f.x*f.y);
+     }
+     return;
+   }
+   if(inside>=0){power*=exp(-h.t*rgb(56u+16u*u32(inside)));}
+   let k=48u+16u*u32(max(h.id,0));
+   if(h.id>=0&&u[k+5u]>0.){
+     if(u[k+5u]==2.){break;}
+     power*=rgb(k+8u);d=reflect(d,h.n);p+=h.n*.000062;continue;
+   }
+   let next=select(h.id,-1,h.id==inside);
+   var nextWet=false;
+   if(h.id== -1){nextWet=!wet;}
+   else if(next<0){nextWet=p.y<u[8]+swell(p.xz).x;}
+   let a=indexOf(inside,wet,0.);let b=indexOf(next,nextWet,0.);
+   let c=clamp(-dot(h.n,d),.0001,1.);let eta=a/b;
+   let k2=1.-eta*eta*(1.-c*c);
+   if(k2<=0.){d=reflect(d,h.n);p+=h.n*.000062;continue;}
+   let cs=sqrt(k2);
+   power*=1.-.5*(sq((a*c-b*cs)/(a*c+b*cs+1e-6))+sq((b*c-a*cs)/(b*c+a*cs+1e-6)));
+   d=d*eta+h.n*(eta*c-cs);p-=h.n*.000062;
+   inside=next;wet=nextWet;
+ }
+}
+@compute @workgroup_size(8,8)
+fn filterLight(@builtin(global_invocation_id) id:vec3u){
+ let i=3u*(id.x+384u*id.y);
+ for(var c=0u;c<3u;c++){
+   var sum=0u;
+   for(var y=-1;y<=1;y++){
+     for(var x=-1;x<=1;x++){
+       let k=clamp(vec2i(id.xy)+vec2i(x,y),vec2i(0),vec2i(383));
+       sum+=atomicLoad(&lightSum[3u*u32(k.x+384*k.y)+c])*u32((2-abs(x))*(2-abs(y)));
+     }
+   }
+   filteredLight[i+c]=f32(sum)/65536.;
+ }
 }

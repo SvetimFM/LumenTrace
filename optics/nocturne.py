@@ -73,6 +73,11 @@ s=re.sub(r'subjectHit\((.*),([01])\);',lambda m:'intersect('+m[1]+','+['false','
 s=s.replace('.type','.kind').replace('.normal','.n').replace('<-','< -')
 for k,val in dict(hi='max',lo='min',rnd='random',norm='normalize',sat='saturate',wedge='cross',smooth='smoothstep',TAU='tau',vmax='largest',atan2f='atan2',fabsf='abs',expf='exp',sqrtf='sqrt',cosf='cos',sinf='sin',powf='pow',floorf='floor').items():
     s=re.sub(r'\b'+k+r'\b',val,s)
+s=s.replace("var hit:Contact=intersect(p,d,dist,false);","""var hit:Contact=intersect(p,d,dist,false);
+   if(depth==0&&quick&&u[1033]>.5){
+     motionGuide=vec4f(dist,select(320.,0.,dist>=79.999),0.,0.);
+     if(hit.kind>=0){motionGuide=vec4f(hit.t,1920.,0.,0.);}
+   }""")
 file.write_text(prefix+'\n\n'+marker+' • run optics/nocturne.py to update\n'+prolog+'\n'.join(map(braces,s.splitlines()))+'\n'+epilog)
 
 # Use the same sky, water, dyes and direct lighting for rasterized live motion.

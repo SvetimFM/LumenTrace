@@ -7,6 +7,8 @@ layout(std140) uniform Settings{vec4 parameters[320];};
 float P(int k){return parameters[k>>2][k&3];}
 
 uniform sampler2D film,geom,oldFilm,oldGeom;
+float plantZ(int i){return P(127+i*3);}
+float lensAngle(int i){return i<=0?0.:P(1063+min(i,16));}
 vec3 raw(ivec2 p){return texelFetch(film,p,0).rgb;}
 vec4 guide(ivec2 p){return texelFetch(geom,p,0);}
 vec4 oldAt(ivec2 p){return texelFetch(oldFilm,p,0);}
@@ -24,6 +26,9 @@ void main(){
  vec4 anchor=guide(base);
  vec3 center=raw(base);
  int kind=int(anchor.y/64.)-1;
+ float distanceBias=.025;
+ if(P(1)>=7.){distanceBias=.0012;}
+ if(P(1)==9.){distanceBias=.000025;}
  bool wet=kind==4||((kind==0||kind==3||kind==16)&&P(48)>.05);
  vec2 diff=sourcePos-vec2(base)-vec2(.5);
  vec3 value=center;
@@ -36,10 +41,10 @@ void main(){
    ivec2 o=ivec2((1-i/2)*(1-2*(i%2)),(i/2)*(1-2*(i%2)));
    ivec2 at=clamp(base+o,ivec2(0),endPixel);
    vec2 g=guide(at).xy;
-   if(g.y!=anchor.y||abs(g.x-anchor.x)>.026*anchor.x+.034){continue;}
+   if(g.y!=anchor.y||abs(g.x-anchor.x)>.021*anchor.x+distanceBias){continue;}
    vec3 c=raw(at);
    float a=max(0.,dot(diff,vec2(o)));
-   float wt=.018+3.5*a*a;
+   float wt=.0025+3.5*a*a;
    // Wet asphalt reflects a rapidly changing high-frequency wave field.
    // Average a slightly wider footprint there than on text and clothing.
    if(wet){wt+=.155;}
@@ -48,7 +53,7 @@ void main(){
  }
  value/=total;
  float weight=1.;
- if(P(1039)>.5){
+ if(P(1039)>.5&&anchor.x>0.){
    vec3 f=vec3(P(1040),P(1041),P(1042));
    vec3 r=vec3(P(1043),P(1044),P(1045));
    vec3 t=vec3(P(1046),P(1047),P(1048));
@@ -56,13 +61,39 @@ void main(){
    vec3 pr=vec3(P(1052),P(1053),P(1054));
    vec3 pt=vec3(P(1055),P(1056),P(1057));
    vec2 halfSize=size*.5;
-   vec3 dir=normalize(f*P(1061)+r*(pos.x-halfSize.x)-t*(pos.y-halfSize.y));
+   vec2 sensor=pos.xy-halfSize;
+   vec3 dir=normalize(f*P(1061)+r*sensor.x-t*sensor.y);
+   // Invert the same measured chief-ray curve for the previous pose.
+   if(P(47)>.5){
+     float radial=length(sensor);
+     float k=min(15.999,radial/(2.*P(1062)));
+     int j=int(k);
+     float theta=mix(lensAngle(j),lensAngle(j+1),fract(k));
+     dir=f*cos(theta)+(r*sensor.x-t*sensor.y)*(sin(theta)/max(.00001,radial));
+   }
    vec3 relative=dir*anchor.x;
    if(anchor.y>=64.){
-     relative+=vec3(P(1058),P(1059),P(1060))-P(1038)*vec3(anchor.z,0.,anchor.w);
+     relative+=vec3(P(1058),P(1059),P(1060));
+     if(P(1)==6.){relative-=P(1038)*vec3(anchor.z,0.,anchor.w);}
+     if(P(1)==7.&&anchor.y>=64.){
+       int plant=int(anchor.y)%64;
+       if(plant>0&&plant<=17){relative-=vec3(anchor.z,anchor.w,plantZ(plant));}
+     }
    }
    float z=dot(relative,pf);
-   vec2 lastPos=halfSize+vec2(dot(relative,pr),-dot(relative,pt))*(P(1061)/max(.0001,z));
+   vec2 projected=vec2(dot(relative,pr),-dot(relative,pt));
+   vec2 lastPos=halfSize+projected*(P(1061)/max(.0001,z));
+   if(P(47)>.5){
+     float radius=length(projected);
+     float angle=atan(radius,max(.000001,z));
+     int lo=0;
+     for(int stride=8;stride>0;stride=stride/2){
+       if(lensAngle(lo+stride)<angle){lo+=stride;}
+     }
+     float theta=lensAngle(lo);
+     float frac=(angle-theta)/max(.00001,lensAngle(lo+1)-theta);
+     lastPos=halfSize+projected*(2.*P(1062)*(float(lo)+frac)/max(.000001,radius));
+   }
    if(z>.001&&lastPos.x>=.5&&lastPos.y>=.5&&lastPos.x<=size.x-.5&&lastPos.y<=size.y-.5){
      float depth=length(relative);
      ivec2 origin=ivec2(floor(lastPos-vec2(.5)));
@@ -74,7 +105,7 @@ void main(){
        ivec2 delta=ivec2(i%2,i/2);
        ivec2 p=min(origin+delta,ivec2(size)-ivec2(1));
        vec2 tag=prior(p);
-       if(tag.y!=anchor.y||abs(tag.x-depth)>.019*depth+.025){continue;}
+       if(tag.y!=anchor.y||abs(tag.x-depth)>.019*depth+distanceBias){continue;}
        vec2 v=vec2(1.)-abs(phase-vec2(delta));
        float b=v.x*v.y;
        history+=b*oldAt(p);valid+=b;
@@ -82,17 +113,24 @@ void main(){
      if(valid>.18){
        history/=valid;
        vec3 span=high-low;
-       vec3 slack=.09*span+.045*value+vec3(.002);
+       vec3 slack=.045*span+.045*value+vec3(.002);
        vec3 past=clamp(history.rgb,low-slack,high+slack);
        vec3 luma=vec3(.24,.68,.08);
        float change=dot(abs(history.rgb-value),luma)/(.04+dot(history.rgb+value+span,luma));
        // Repeated non-integer reprojection is itself a low-pass filter.
        // Reduce persistence under camera motion, especially on a native grid.
        float travel=length(lastPos-pos.xy);
-       float age=mix(11.,1.7,smoothstep(.018,.68,travel));
+       float motion=smoothstep(.018,.68,travel);
+       // At native resolution, repeated bilinear sampling of a thin bright
+       // edge (windows, petals, eyelashes) rapidly bleeds into a dark pixel.
+       // Preserve coverage there. Undersampled grids still need history.
+       float detail=smoothstep(.7,.98,grid.x/size.x)*smoothstep(.025,.15,dot(span,luma));
+       float age=mix(11.,mix(1.7,.34,detail),motion);
        if(wet){age=3.;}
-       if(kind>=18){age=min(age,2.);}
-       if(dot(anchor.zw,anchor.zw)>.01||kind==14){age=min(age,2.5);}
+       if(kind==18||kind==19||kind==27){age=min(age,2.);}
+       if(kind==29){age=min(age,1.25);}
+       if(P(1)==7.&&length(anchor.zw)>.00025){age=min(age,2.5);}
+       if((P(1)==6.&&dot(anchor.zw,anchor.zw)>.01)||kind==14){age=min(age,2.5);}
        float trust=valid*(1.-.93*smoothstep(.12,.56,change));
        weight+=trust*min(age,history.a);
        value=mix(past,value,1./weight);

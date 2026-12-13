@@ -17,7 +17,7 @@ float P(int k){return parameters[k>>2][k&3];}
 def lower(code):
     src=re.sub(r'(?:let|var) (\w+):(\w+)=',r'\2 \1=',code)
     src=re.sub(r'u\[(\d+)\]',r'P(\1)',src)
-    for k,v in dict(vec2f='vec2',vec3f='vec3',vec4f='vec4',vec2i='ivec2',i32='int',f32='float').items():
+    for k,v in dict(atan2='atan',vec2f='vec2',vec3f='vec3',vec4f='vec4',vec2i='ivec2',i32='int',f32='float').items():
         src=re.sub(r'\b'+k+r'\b',v,src)
     return src
 wgsl=header+settings+vertex+'''
@@ -25,6 +25,8 @@ wgsl=header+settings+vertex+'''
 @group(0) @binding(2) var<storage,read> geom:array<vec2u>;
 @group(0) @binding(3) var oldFilm:texture_2d<f32>;
 @group(0) @binding(4) var oldGeom:texture_2d<f32>;
+fn plantZ(i:i32)->f32{return u[127+i*3];}
+fn lensAngle(i:i32)->f32{if(i<=0){return 0.;}return u[1063+min(i,16)];}
 fn raw(p:vec2i)->vec3f{return film[p.y*i32(u[1020])+p.x].rgb;}
 fn guide(p:vec2i)->vec4f{
  let v=geom[p.y*i32(u[1020])+p.x];
@@ -37,6 +39,8 @@ struct Result{@location(0) color:vec4f,@location(1) depthTag:vec2f}
 '''
 glsl=gl_start+'''
 uniform sampler2D film,geom,oldFilm,oldGeom;
+float plantZ(int i){return P(127+i*3);}
+float lensAngle(int i){return i<=0?0.:P(1063+min(i,16));}
 vec3 raw(ivec2 p){return texelFetch(film,p,0).rgb;}
 vec4 guide(ivec2 p){return texelFetch(geom,p,0);}
 vec4 oldAt(ivec2 p){return texelFetch(oldFilm,p,0);}
@@ -55,6 +59,9 @@ body='''
  let anchor:vec4f=guide(base);
  let center:vec3f=raw(base);
  let kind:i32=i32(anchor.y/64.)-1;
+ var distanceBias:f32=.025;
+ if(u[1]>=7.){distanceBias=.0012;}
+ if(u[1]==9.){distanceBias=.000025;}
  let wet:bool=kind==4||((kind==0||kind==3||kind==16)&&u[48]>.05);
  let diff:vec2f=sourcePos-vec2f(base)-vec2f(.5);
  var value:vec3f=center;
@@ -67,10 +74,10 @@ body='''
    let o:vec2i=vec2i((1-i/2)*(1-2*(i%2)),(i/2)*(1-2*(i%2)));
    let at:vec2i=clamp(base+o,vec2i(0),endPixel);
    let g:vec2f=guide(at).xy;
-   if(g.y!=anchor.y||abs(g.x-anchor.x)>.026*anchor.x+.034){continue;}
+   if(g.y!=anchor.y||abs(g.x-anchor.x)>.021*anchor.x+distanceBias){continue;}
    let c:vec3f=raw(at);
    let a:f32=max(0.,dot(diff,vec2f(o)));
-   var wt:f32=.018+3.5*a*a;
+   var wt:f32=.0025+3.5*a*a;
    // Wet asphalt reflects a rapidly changing high-frequency wave field.
    // Average a slightly wider footprint there than on text and clothing.
    if(wet){wt+=.155;}
@@ -79,7 +86,7 @@ body='''
  }
  value/=total;
  var weight:f32=1.;
- if(u[1039]>.5){
+ if(u[1039]>.5&&anchor.x>0.){
    let f:vec3f=vec3f(u[1040],u[1041],u[1042]);
    let r:vec3f=vec3f(u[1043],u[1044],u[1045]);
    let t:vec3f=vec3f(u[1046],u[1047],u[1048]);
@@ -87,13 +94,39 @@ body='''
    let pr:vec3f=vec3f(u[1052],u[1053],u[1054]);
    let pt:vec3f=vec3f(u[1055],u[1056],u[1057]);
    let halfSize:vec2f=size*.5;
-   let dir:vec3f=normalize(f*u[1061]+r*(pos.x-halfSize.x)-t*(pos.y-halfSize.y));
+   let sensor:vec2f=pos.xy-halfSize;
+   var dir:vec3f=normalize(f*u[1061]+r*sensor.x-t*sensor.y);
+   // Invert the same measured chief-ray curve for the previous pose.
+   if(u[47]>.5){
+     let radial:f32=length(sensor);
+     let k:f32=min(15.999,radial/(2.*u[1062]));
+     let j:i32=i32(k);
+     let theta:f32=mix(lensAngle(j),lensAngle(j+1),fract(k));
+     dir=f*cos(theta)+(r*sensor.x-t*sensor.y)*(sin(theta)/max(.00001,radial));
+   }
    var relative:vec3f=dir*anchor.x;
    if(anchor.y>=64.){
-     relative+=vec3f(u[1058],u[1059],u[1060])-u[1038]*vec3f(anchor.z,0.,anchor.w);
+     relative+=vec3f(u[1058],u[1059],u[1060]);
+     if(u[1]==6.){relative-=u[1038]*vec3f(anchor.z,0.,anchor.w);}
+     if(u[1]==7.&&anchor.y>=64.){
+       let plant:i32=i32(anchor.y)%64;
+       if(plant>0&&plant<=17){relative-=vec3f(anchor.z,anchor.w,plantZ(plant));}
+     }
    }
    let z:f32=dot(relative,pf);
-   let lastPos:vec2f=halfSize+vec2f(dot(relative,pr),-dot(relative,pt))*(u[1061]/max(.0001,z));
+   let projected:vec2f=vec2f(dot(relative,pr),-dot(relative,pt));
+   var lastPos:vec2f=halfSize+projected*(u[1061]/max(.0001,z));
+   if(u[47]>.5){
+     let radius:f32=length(projected);
+     let angle:f32=atan2(radius,max(.000001,z));
+     var lo:i32=0;
+     for(var stride:i32=8;stride>0;stride=stride/2){
+       if(lensAngle(lo+stride)<angle){lo+=stride;}
+     }
+     let theta:f32=lensAngle(lo);
+     let frac:f32=(angle-theta)/max(.00001,lensAngle(lo+1)-theta);
+     lastPos=halfSize+projected*(2.*u[1062]*(f32(lo)+frac)/max(.000001,radius));
+   }
    if(z>.001&&lastPos.x>=.5&&lastPos.y>=.5&&lastPos.x<=size.x-.5&&lastPos.y<=size.y-.5){
      let depth:f32=length(relative);
      let origin:vec2i=vec2i(floor(lastPos-vec2f(.5)));
@@ -105,7 +138,7 @@ body='''
        let delta:vec2i=vec2i(i%2,i/2);
        let p:vec2i=min(origin+delta,vec2i(size)-vec2i(1));
        let tag:vec2f=prior(p);
-       if(tag.y!=anchor.y||abs(tag.x-depth)>.019*depth+.025){continue;}
+       if(tag.y!=anchor.y||abs(tag.x-depth)>.019*depth+distanceBias){continue;}
        let v:vec2f=vec2f(1.)-abs(phase-vec2f(delta));
        let b:f32=v.x*v.y;
        history+=b*oldAt(p);valid+=b;
@@ -113,17 +146,24 @@ body='''
      if(valid>.18){
        history/=valid;
        let span:vec3f=high-low;
-       let slack:vec3f=.09*span+.045*value+vec3f(.002);
+       let slack:vec3f=.045*span+.045*value+vec3f(.002);
        let past:vec3f=clamp(history.rgb,low-slack,high+slack);
        let luma:vec3f=vec3f(.24,.68,.08);
        let change:f32=dot(abs(history.rgb-value),luma)/(.04+dot(history.rgb+value+span,luma));
        // Repeated non-integer reprojection is itself a low-pass filter.
        // Reduce persistence under camera motion, especially on a native grid.
        let travel:f32=length(lastPos-pos.xy);
-       var age:f32=mix(11.,1.7,smoothstep(.018,.68,travel));
+       let motion:f32=smoothstep(.018,.68,travel);
+       // At native resolution, repeated bilinear sampling of a thin bright
+       // edge (windows, petals, eyelashes) rapidly bleeds into a dark pixel.
+       // Preserve coverage there. Undersampled grids still need history.
+       let detail:f32=smoothstep(.7,.98,grid.x/size.x)*smoothstep(.025,.15,dot(span,luma));
+       var age:f32=mix(11.,mix(1.7,.34,detail),motion);
        if(wet){age=3.;}
-       if(kind>=18){age=min(age,2.);}
-       if(dot(anchor.zw,anchor.zw)>.01||kind==14){age=min(age,2.5);}
+       if(kind==18||kind==19||kind==27){age=min(age,2.);}
+       if(kind==29){age=min(age,1.25);}
+       if(u[1]==7.&&length(anchor.zw)>.00025){age=min(age,2.5);}
+       if((u[1]==6.&&dot(anchor.zw,anchor.zw)>.01)||kind==14){age=min(age,2.5);}
        let trust:f32=valid*(1.-.93*smoothstep(.12,.56,change));
        weight+=trust*min(age,history.a);
        value=mix(past,value,1./weight);
