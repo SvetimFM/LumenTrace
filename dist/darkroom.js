@@ -323,7 +323,7 @@ export class Darkroom{
     }catch(error){
       if(this.id!==id)return;
       const message=String(error.message).slice(0,180);
-      if(this.reconstruct&&!device.lost&&!device.motionError){
+      if(this.reconstruct&&error.motionFilter&&!device.lost&&!device.motionError){
         // If an optional filter cannot be created, keep the base ray tracer.
         device.motionError=message;this.history.clear();this.busy=false;this.feedback('device');
         if(this.next)this.begin();else this.update(this.scene,this.quick);

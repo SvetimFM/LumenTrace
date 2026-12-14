@@ -121,7 +121,7 @@ fn radiance(origin:vec3f,dir:vec3f)->vec3f{
      if(h.kind==30){diff=saturate((nd+.142)/1.142);}
      if(diff<=0.){continue;}
      var vis=1.;
-     if(!quick||j!=1u||u[1033]>.5&&u[1031]>.5){
+     if(!quick||j!=1u||(u[1033]>.5&&u[1031]>.5)){
        let blocker=intersect(p+n*select(eps,-eps,nd<0.),l,dist,true);
        if(blocker.kind>0){vis=select(select(.022,.22,h.kind==31),.68,blocker.kind==37);}
      }

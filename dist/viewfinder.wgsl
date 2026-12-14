@@ -329,7 +329,7 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool)->vec3f{
        let gx:f32=x+recess*run/pitchX;
        let gy:f32=y+recess*rise/pitchY;
        let trim:f32=min((min(gx,1.-gx)-b)*pitchX,min(gy-sill,head-gy)*pitchY);
-       let border:bool=abs(gy-.728)<.009&&(shop||!curtain)||abs(gx-.5)<.012&&!curtain;
+       let border:bool=(abs(gy-.728)<.009&&(shop||!curtain))||(abs(gx-.5)<.012&&!curtain);
        let detail:f32=1.-smoothstep(.045,.163,footprint/cosineG);
        if((trim<.036||border)&&detail>.35){
          a=mix(wall,select(vec3f(.026,.034,.042),wall*.56,trim<0.),coverage);

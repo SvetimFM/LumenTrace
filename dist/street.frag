@@ -441,7 +441,7 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
        float gx=x+recess*run/pitchX;
        float gy=y+recess*rise/pitchY;
        float trim=min((min(gx,1.-gx)-b)*pitchX,min(gy-sill,head-gy)*pitchY);
-       bool border=abs(gy-.728)<.009&&(shop||!curtain)||abs(gx-.5)<.012&&!curtain;
+       bool border=(abs(gy-.728)<.009&&(shop||!curtain))||(abs(gx-.5)<.012&&!curtain);
        float detail=1.-smoothstep(.045,.163,footprint/cosineG);
        if((trim<.036||border)&&detail>.35){
          a=mix(wall,choose(vec3(.026,.034,.042),wall*.56,trim<0.),coverage);

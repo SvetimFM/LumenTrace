@@ -37,7 +37,8 @@ export function quality(room,dialog,notify){
    $('deviceName').textContent=dev?.name||'WebAssembly · '+room.team.length+' workers';
    const actual=(dev?.canPresent?dev.label:'WASM')+' preview · '+(spec.device?.label||'WASM')+' photos';
    $('deviceDesc').textContent=wanted==='cpu'?'WASM selected':probing?'Checking for accelerated rendering…':actual+
-     (desc&&(!dev||room.photoFailed||dev===room.cityGL&&wanted!=='gl')?' · '+desc:'');
+     (desc&&(!dev||room.photoFailed||dev===room.cityGL&&wanted!=='gl')?' · '+desc:'')+
+     (dev?.motionError?' · Temporal filter off · '+dev.motionError:'');
    $('retryGPU').hidden=!!(dev&&!room.photoFailed&&(dev===room.gpu||wanted==='gl'));
    $('retryGPU').disabled=!!testing||probing;
    $('bench').disabled=walking||!!probing&&!testing;
