@@ -6,6 +6,20 @@ An interactive photography simulator for the browser. Walk a mapped city or a ge
 
 [![After Rain, crystal glass over Shibuya](dist/cards/after-rain.jpg)](https://svetimfm.github.io/LumenTrace/after-rain.html)
 
+## Field guide
+
+- [Daily frame](https://lumen-raylab-7pa.sorason.chatgpt.site/?daily=1) gives everyone the same starting scene, time and weather. The UTC day sets the assignment. Shoot privately, then sign in and choose one image to publish. One slot per account per UTC day. Withdrawing during the day clears the image and leaves the slot closed. Shared links remain public until removal. Only the resized frame, thumbnail and four exposure settings are shown. Browser storage is origin-specific. A Pages gallery stays on Pages.
+- [Tidal City](https://svetimfm.github.io/LumenTrace/estuary.html) combines neighbourhood, block and parcel seeds. V switches between ground and aerial views. Walk for the next district. [Far Meridian](https://svetimfm.github.io/LumenTrace/orbit.html) is an invented lunar station with a ray-intersected ring system. The sky is artistic. Mapped city facades, roof details, street life and lighting are procedural approximations.
+- Open the camera badge for a preview through each sensor and lens, including the Helios-44M family model. The preview is a smaller independent exposure of the same scene.
+- Z arms a surface pick in free shoot. Choose a visible point, zoom with the wheel, pinch or +/−, and drag the material to pan. Capture saves an image and its exact position. Under the lens is an artistic extension of surface data with relative magnification, not a measurement or scientific microscope. Each octave blends two new scales. BigInt retains the high bits of the pan coordinate.
+- Startup shows a previous frame of the scene until the first real preview arrives. A worker prepares bundled districts. The camera defers Gallery reads until after that first frame.
+
+### Compatibility checks
+
+After `sh optics/build.sh`, run `npm install --prefix /tmp/lumen-dawn webgpu@0.6.2` and `DAWN_MODULE=/tmp/lumen-dawn/node_modules/webgpu/index.js node tests/dawn.mjs`. Dawn checks all eight pipeline entry points and makes sure a deliberate WGSL grammar error is attributed to the right source line. This uses a validation backend. It cannot measure GPU speed. The Mesa comparison tests execute the shader paths.
+
+`node tests/surfaces.mjs` checks surface picking, 4,096 doublings, the lens preview data and new scenes. `node tests/daily.mjs` checks the D1 handler against in-memory SQLite, including racing submissions, removal and rollover. Use Node 24. The optional server directory contains the daily endpoint, Drizzle schema, SQL and a route adapter for the hosted edition. Supply a trusted signed-in viewer identity and a D1 binding named DB. Static Pages links to the hosted challenge. The service validates JPEG structure, size and numeric metadata. It does not attest that images were created by an unmodified camera.
+
 ## A first shot
 
 Open [After Rain](https://svetimfm.github.io/LumenTrace/after-rain.html), try the Objects tab, and change the large sphere from Crystal to Chrome. In Light, go from Golden hour to Night and move a lamp. Take a photo to save the scene to the local Gallery. The Share button can copy a reproducible setup without sending private map coordinates, uploaded lens prescriptions or saved photos.

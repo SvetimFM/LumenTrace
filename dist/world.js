@@ -218,7 +218,7 @@ export function engine(wasm){
     if(blocks)new Float32Array(api.memory.buffer,api.blocks(),1440012).set(blocks);
     if(actors)new Float32Array(api.memory.buffer,api.actors(),179204).set(actors);
     if(letters)new Uint8Array(api.memory.buffer,api.letters(),98304).set(letters)
-  },set(p){data.set(p);api.setup()},pixels,render:api.render,pick(x,y,w,h){api.pick(x,y,w,h);return pixels.slice(0,5)}}
+  },set(p){data.set(p);api.setup()},pixels,render:api.render,pick(x,y,w,h){api.pick(x,y,w,h);return pixels.slice(0,9)}}
 }
 export function exposure(s){
   const bias=Math.log2(s.shutter*250*s.iso/100*16/(s.stop*s.stop));

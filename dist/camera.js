@@ -6,7 +6,10 @@ import {route,linkTo,restoreLink} from './share.js';
 import {silks,skies,styles,cloth,saveFrame,HZ} from './drape.js';
 import {frameSilk,touchSilk,instrument,makePrint,loadPrint} from './nocturne.js';
 import {rig,rigs,gels,papers} from './lighting.js';
-import {helios,profileSpec,parseProfile,section} from './profiles.js';
+import {surface,microscope,samples,zoomLabel} from './matter.js';
+import {dailyCamera} from './daily.js';
+import {kitHTML,previewKit} from './kit.js';
+import {helios,profileSpec,parseProfile} from './profiles.js';
 import {walker} from './walk.js';
 import {quality} from './quality.js';
 import {fields} from './field.js';
@@ -30,7 +33,8 @@ const focusLabel=x=>x>=999?'∞':scene.type===9&&x<1?one(1000*x,1)+' mm':x.toFix
 const gelColors=['#fdf8ed','#ffac65','#ffd789','#96c3ff','#54e4ff','#ff5575','#bc7bff'];
 const lampNames=['Key','Fill','Rim'];
 const rainPreset=document.body.dataset.scene==='after-rain';
-const initial=route(location.search,document.body.dataset.scene),firstType=initial.type;
+const daily=dailyCamera(dialog,notify,()=>roll);
+const initial=route(location.search,document.body.dataset.scene),firstType=daily?6:initial.type;
 let custom=[];
 try{custom=JSON.parse(localStorage.lumenLenses||'[]').slice(0,8).map(x=>parseProfile(JSON.stringify(x)))}catch{}
 function saveLenses(){try{localStorage.lumenLenses=JSON.stringify(custom)}catch{notify('Profiles will stay for this session')}}
@@ -145,7 +149,7 @@ $('project').onclick=()=>{
 let autoPlay=false;
 const walk=walker({
  room,current:()=>scene,enabled:()=>urban()&&!['Light','Objects'].includes(mode)&&loaded&&!saveBusy&&!qualityPanel.busy&&!$('dialog').open,
- onEnter:()=>{if(!playing){$('motion').click();autoPlay=true}},
+ onEnter:()=>{if(!daily&&!playing){$('motion').click();autoPlay=true}},
  onExit:()=>{if(autoPlay)stopMotion()},
  start:()=>{log();reticleOff();if(room.busy)paint(true)},
  frame:()=>{
@@ -230,8 +234,11 @@ function feedback(status,n,max){
   if(status==='frames'){$('fps').textContent=Math.round(n)+' fps · '+max+'p';return}
   if(status==='ready'||status==='preview'||status==='move')$('fps').textContent='';
   if(status==='render'&&max&&!saveBusy&&!playing&&urban())$('fps').textContent=n+' / '+max+' spp';
-  if(status==='error'){$('load').hidden=false;$('load').textContent='Renderer interrupted. Reload to try again.';return}
-  if(!loaded&&(room.output||status==='present')){$('load').hidden=true;loaded=true}
+  if(status==='error'){startup('Renderer interrupted. Please retry.',0);return}
+  if(!loaded&&status==='present'){
+    loaded=true;startup('',5);performance.mark('lumen-first-frame');
+    requestAnimationFrame(()=>setTimeout(()=>{readRoll();daily?.ready()},0))
+  }
   const text=saveBusy?'Exposing':status==='ready'?'Ready':silk()&&!playing&&status==='render'&&max?'Tracing '+n+'/'+max:'Live';
   $('status').querySelector('span').textContent=text;$('status').classList.toggle('busy',saveBusy);
   if(!slider('hist')||status==='render'&&room.renderer()?.canPresent)return;
@@ -305,7 +312,9 @@ function kitLabel(){
 function buttons(){
   stageDefaults(scene);
   const edit=urban()&&(mode==='Light'||mode==='Objects');
-  $('walk').hidden=!urban()||edit;
+  $('walk').hidden=$('aerial').hidden=!urban()||edit;
+  setOn($('aerial'),!!scene.landing);$('aerial').querySelector('span').textContent=scene.landing?'Land':'Rise';
+  $('aerial').setAttribute('aria-label',scene.landing?'Return to ground':'Aerial view');
   if((edit||!urban())&&walk.active)walk.set(false,false);
   $('sunTools').hidden=!urban()||mode!=='Light';
   $('focusProp').hidden=$('copyProp').hidden=!urban()||!selected();
@@ -380,6 +389,7 @@ async function next(type=scene.type,seed=Math.floor(Math.random()*15000000)+1){
 }
 $('new').onclick=()=>next();
 function switchMode(m){
+  if(daily&&m!=='Camera'&&m!=='Film')return;
   if(!urban()||m==='Objects'||m==='Light')stopMotion();
   if(urban()&&(m==='Objects'||m==='Light'))walk.set(false,false);
   mode=m;active=urban()&&m==='Light'?'sunMode':subject()&&m==='Light'?'rig':keyStart[mode];reticleOff();sync();
@@ -389,7 +399,7 @@ function switchMode(m){
 }
 for(let b of $$('[data-mode]'))b.onclick=()=>switchMode(b.dataset.mode);
 function visit(s,keep=true){
-  if(saveBusy)return;
+  if(saveBusy||daily)return;
   walk.set(false,false);stopMotion(false);log();
   if(keep){
     if(urban()&&scene.key===s.key){
@@ -434,9 +444,9 @@ function mountLens(id,profile){
  if(scene.type===9&&id&&close>.2)notify('Minimum focus '+close+' m · use Dolly or return to Ideal zoom',3200)
 }
 function openKit(){
- const i=scene.sensor||0,j=scene.optic===6?6+custom.findIndex(p=>JSON.stringify(p)===JSON.stringify(scene.profile)):scene.optic||0,F=formats[i],crop=Math.hypot(36,24)/Math.hypot(F[1],F[2]),eq=scene.lens*crop;
- const line=(list,index,type)=>list.map(([name,x,y,a,b],k)=>'<button data-'+type+'="'+k+'" class="kitChoice '+(index===k?'chosen':'')+'"><strong>'+name+(type==='prime'&&k?' · '+x+' mm':'')+'</strong><small>'+(type==='body'?x+' × '+y+' mm · '+a+' MP':b+(k?' · ƒ/'+y:''))+'</small></button>').join('');
- dialog('Camera kit','<div id="kit"><div class="sensorView"><div style="width:'+F[1]*2.2+'px;height:'+F[2]*2.2+'px"></div><span>'+Math.round(eq)+' mm equivalent<br><small>'+one(crop,2)+'× crop · '+one(Math.sqrt(F[1]*F[2]/F[3]),2)+' μm pitch</small></span></div><h3>Sensor</h3><div class="gear">'+line(formats,i,'body')+'</div><h3>Lens</h3>'+(scene.optic>=5?section(scene.profile||helios,scene.stop):'')+'<div class="gear">'+line([...glass,...custom.map(profileSpec)],scene.optic===6&&j<6?-1:j,'prime')+'</div><div class="profileRow"><button class="secondary" id="importLens">Upload profile</button><input id="lensFile" hidden type="file" accept=".json,.dat,.txt"><a id="exampleLens" href="./Helios-44M.json" download="Helios-44M.json">Helios example ↓</a></div><p id="profileError" role="alert" hidden></p><p>Helios-44M uses a 58 mm ƒ/2 family prescription with an eight-blade iris. A smaller image circle may leave dark corners.</p><details><summary>Lens files and saved profiles</summary><p>Choose JSON or PBRT .dat with 3–16 rows from scene to film. Each row gives radius, gap, index after the surface, and clear diameter. Dimensions are in mm. Put one stop in air with zero radius and index. Lumen solves the film gap at focus.</p><textarea aria-label="Paste a lens profile" id="profileText" placeholder="Paste a JSON or DAT profile" maxlength="32768" spellcheck="false"></textarea><div class="profileRow"><button class="secondary" id="pasteLens">Mount profile</button><button id="sampleLens">Fill example</button></div><p>The eight most recent profiles stay on this device. Lens correction files such as LCP contain different data.</p>'+custom.map((p,k)=>'<button class="secondary forget" data-forget="'+k+'">Forget '+p.name+'</button>').join('')+'</details><button class="primary" id="doneKit">Back to camera</button></div>');
+ const old=$('kit')?$('dialog').scrollTop:0;
+ dialog('Camera kit','<div id="kit">'+kitHTML(scene,custom)+'<div class="profileRow"><button class="secondary" id="importLens">Upload profile</button><input id="lensFile" hidden type="file" accept=".json,.dat,.txt"><a id="exampleLens" href="./Helios-44M.json" download="Helios-44M.json">Helios example ↓</a></div><p id="profileError" role="alert" hidden></p><p>Helios-44M uses a 58 mm ƒ/2 family prescription with an eight-blade iris. A smaller image circle may leave dark corners.</p><details><summary>Lens files and saved profiles</summary><p>Choose JSON or PBRT .dat with 3–16 rows from scene to film. Each row gives radius, gap, index after the surface, and clear diameter. Dimensions are in mm. Put one stop in air with zero radius and index. Lumen solves the film gap at focus.</p><textarea aria-label="Paste a lens profile" id="profileText" placeholder="Paste a JSON or DAT profile" maxlength="32768" spellcheck="false"></textarea><div class="profileRow"><button class="secondary" id="pasteLens">Mount profile</button><button id="sampleLens">Fill example</button></div><p>The eight most recent profiles stay on this device. Lens correction files such as LCP contain different data.</p>'+custom.map((p,k)=>'<button class="secondary forget" data-forget="'+k+'">Forget '+p.name+'</button>').join('')+'</details><button class="primary" id="doneKit">Back to camera</button></div>',true);
+ $('dialog').scrollTop=old;previewKit(room,scene);
  function install(p){
    custom=[p,...custom.filter(c=>JSON.stringify(c)!==JSON.stringify(p))].slice(0,8);saveLenses();
    log();mountLens(6,p);sync();paint();openKit();$('kit').querySelector('.cutaway').scrollIntoView({block:'nearest'})
@@ -463,7 +473,7 @@ function openKit(){
      const id=+b.dataset.prime;mountLens(Math.min(id,6),custom[id-6])
    }
    sync();paint();openKit();
-   if(b.dataset.prime!==undefined&&scene.optic>=5)$('kit').querySelector('.cutaway').scrollIntoView({block:'nearest'})
+   $('kit').querySelector('[aria-pressed=true][data-'+(b.dataset.prime!==undefined?'prime':'body')+']')?.focus({preventScroll:true})
  }
 }
 $('bag').onclick=openKit;
@@ -816,8 +826,29 @@ const pinchZoom=k=>{
   if(scene.optic){notify('Fixed prime · change lenses in Camera kit');return}
   scene.lens=clamp(Math.round(k),18,150);if(scene.type===9){scene.focus=Math.max(nearLimit(),scene.focus);const f=paramCache.find(a=>a.key==='focus');if(f)f.values=preciseFocus.filter(x=>x>=nearLimit())}refreshValues();paint(true)
 };
+function exploreSurface(m,s){
+ const source=saveFrame(s);
+ microscope(m,room.previewAssets.module,async(url,matter)=>{
+   const item={id:Date.now(),url,matter,scene:source}
+   roll.unshift(item);rollUI();return idbPut(item)
+ })
+}
+$('dive').onclick=()=>{
+ if(!loaded||saveBusy)return;
+ walk.set(false,false);stopMotion();switchMode('Camera');
+ setOn($('dive'),!slider('dive'));pic.classList.toggle('probing',slider('dive'));
+ if(slider('dive'))notify('Tap any surface to explore its microstructure',3800)
+};
 pic.onpointerdown=e=>{
  if(saveBusy||!loaded)return;
+ if(slider('dive')){
+   const {x,y}=pos(e),original=scene;
+   room.pick(x,y).then(hit=>{
+     if(scene!==original||!slider('dive'))return;
+     if(!hit||hit[0]===-2){notify('Choose a solid surface or water');return}
+     setOn($('dive'),false);pic.classList.remove('probing');exploreSurface(surface(scene,hit),scene)
+   });return
+ }
  if(silk()&&playing&&mode!=='Silk')stopMotion();
  pic.setPointerCapture(e.pointerId);let p=pos(e);pts.set(e.pointerId,p);
  if(pts.size===2){releaseHand(drag,true);gesture={gap:Math.max(1,stretch()),lens:scene.lens};drag=null;log();return}
@@ -919,9 +950,22 @@ pic.addEventListener('wheel',e=>{
   pinchZoom(scene.lens*Math.exp(-clamp(e.deltaY,-120,120)*.0016));
   clearTimeout(zoomTimer);zoomTimer=setTimeout(()=>{zoomTimer=null;paint()},160)
 },{passive:false});
+$('aerial').onclick=()=>{
+ if(!urban()||saveBusy||!loaded)return;
+ walk.set(false,false);stopMotion(false);log();
+ if(scene.landing){
+   const {landing}=scene;delete scene.landing;Object.assign(scene,landing)
+ }else{
+   const {target,yaw,pitch,lens,focus,optic,profile,stop,blades}=scene;
+   scene.landing={target:[...target],yaw,pitch,lens,focus,optic,profile,stop,blades};
+   const rise=Math.max(178,target[1]+35);
+   Object.assign(scene,{target:[target[0],Math.min(350,rise),target[2]],lens:26,pitch:1.08,focus:rise,optic:0,profile:undefined,blades:0})
+ }
+ switchMode('Camera');paint()
+};
 $('resetView').onclick=()=>{
  if(urban()){
-   log();setOn($('pan'),false);scene.target=scene.start.slice(0,3);
+   log();delete scene.landing;setOn($('pan'),false);scene.target=scene.start.slice(0,3);
    [scene.yaw,scene.pitch,scene.lens,scene.focus]=scene.start.slice(3);scene.optic=0;switchMode('Camera');paint();notify('View reset');return
  }
  setOn($('pan'),false);log();const def=generate(scene.type,scene.seed);frameSilk(def,pic.clientWidth,pic.clientHeight);
@@ -967,7 +1011,7 @@ $('share').onclick=()=>{
  if(photo)$('shareLast').onclick=()=>showShot(photo)
 };
 $('world').onclick=()=>{
- dialog('Choose a scene','<div id="picker"><button class="nocturneCard" data-world="10"><img alt="" src="scene10.jpg"><span><b>Nocturne'+(silk()?icon('check'):'')+'</b>Play the silk. Photograph time.</span></button><h3>Close studies</h3><div class="tiles studies">'+studies.map((name,i)=>'<button data-world="'+(7+i)+'"><img src="scene'+(7+i)+'.jpg" alt=""><strong>'+name+(scene.type===7+i?icon('check'):'')+'</strong></button>').join('')+'</div><h3>Generated worlds</h3><div class="tiles studies">'+fields.map(f=>'<button data-field="'+f.id+'"><img src="'+f.id+'.jpg" alt=""><strong>'+f.name+(scene.field===f.id?icon('check'):'')+'</strong></button>').join('')+'</div><h3>City streets</h3><button id="afterRain" class="nocturneCard"><img alt="" src="cards/after-rain.jpg"><span><b>After Rain</b>Glass above Shibuya.</span></button><div class="tiles">'+spots.map(([name,key],i)=>'<button data-city="'+i+'"><img src="city'+i+'.jpg" alt=""><strong>'+name+(scene.key===key?icon('check'):'')+'</strong></button>').join('')+'</div><h3>Optical studies</h3><div class="tiles">'+worlds.map((name,i)=>'<button data-world="'+i+'"><img src="scene'+i+'.jpg" alt=""><strong>'+name+(scene.type===i?icon('check'):'')+'</strong><small>'+['Sunset','Neon bokeh','Softboxes','Mountains','Caustics','Neon studio'][i]+'</small></button>').join('')+'</div><div class="galleryActions"><button class="secondary" id="random">'+icon('shuffle')+' Surprise me</button><button class="secondary" id="restore">Reset studio</button></div></div>');
+ dialog('Choose a scene','<div id="picker"><button class="nocturneCard" data-world="10"><img alt="" src="scene10.jpg"><span><b>Nocturne'+(silk()?icon('check'):'')+'</b>Play the silk. Photograph time.</span></button><h3>Close studies</h3><div class="tiles studies">'+studies.map((name,i)=>'<button data-world="'+(7+i)+'"><img src="scene'+(7+i)+'.jpg" alt=""><strong>'+name+(scene.type===7+i?icon('check'):'')+'</strong></button>').join('')+'</div><h3>Generated worlds</h3><p>Each seed changes the landscape. Choose New scene to roll another.</p><div class="tiles studies">'+fields.map(f=>'<button data-field="'+f.id+'"><img src="'+f.id+'.jpg" alt=""><strong>'+f.name+(scene.field===f.id?icon('check'):'')+'</strong></button>').join('')+'</div><h3>Mapped streets</h3><p>Map footprints and approximate heights with generated facades, light and street life.</p><button id="afterRain" class="nocturneCard"><img alt="" src="cards/after-rain.jpg"><span><b>After Rain</b>Glass above Shibuya.</span></button><div class="tiles">'+spots.map(([name,key],i)=>'<button data-city="'+i+'"><img src="city'+i+'.jpg" alt=""><strong>'+name+(scene.key===key?icon('check'):'')+'</strong></button>').join('')+'</div><h3>Optical studies</h3><div class="tiles">'+worlds.map((name,i)=>'<button data-world="'+i+'"><img src="scene'+i+'.jpg" alt=""><strong>'+name+(scene.type===i?icon('check'):'')+'</strong><small>'+['Sunset','Neon bokeh','Softboxes','Mountains','Caustics','Neon studio'][i]+'</small></button>').join('')+'</div><div class="galleryActions"><button class="secondary" id="random">'+icon('shuffle')+' Surprise me</button><button class="secondary" id="restore">Reset studio</button></div></div>');
  $('afterRain').onclick=async()=>{
    $('dialog').close();
    try{visit(afterRain(await destination(0)),false)}catch{notify('Could not open Shibuya')}
@@ -975,7 +1019,7 @@ $('world').onclick=()=>{
  for(let b of $$('[data-field]'))b.onclick=()=>{$('dialog').close();loadField(b.dataset.field)};
  for(let b of $$('[data-city]'))b.onclick=()=>{ $('dialog').close();loadSpot(+b.dataset.city) };
  for(let b of $$('[data-world]'))b.onclick=()=>{$('dialog').close();let i=Number(b.dataset.world);next(i,defaults[i])};
- $('random').onclick=()=>{$('dialog').close();Math.random()<.5?loadSpot(Math.floor(Math.random()*spots.length)):next([0,1,2,3,4,5,7,8,9,10][Math.floor(Math.random()*10)])};
+ $('random').onclick=()=>{$('dialog').close();Math.random()<.35?loadField(fields[Math.floor(Math.random()*fields.length)].id,1+Math.floor(Math.random()*15000000)):Math.random()<.5?loadSpot(Math.floor(Math.random()*spots.length)):next([0,1,2,3,4,5,7,8,9,10][Math.floor(Math.random()*10)])};
  $('restore').onclick=()=>{$('dialog').close();log();scene=generate();obj=0;switchMode('Camera');paint()}
 };
 $('guide').onclick=()=>{
@@ -1010,7 +1054,7 @@ function readRoll(){
    req.onupgradeneeded=()=>req.result.createObjectStore('shots',{keyPath:'id'});
    req.onsuccess=()=>{
      db=req.result;let oq=db.transaction('shots').objectStore('shots').getAll();
-     oq.onsuccess=()=>{let seen=new Set(roll.map(x=>x.id));roll.push(...oq.result.filter(x=>!seen.has(x.id)));roll.sort((a,b)=>b.id-a.id);rollUI()}
+     oq.onsuccess=()=>{let seen=new Set(roll.map(x=>x.id));roll.push(...oq.result.filter(x=>!seen.has(x.id)));roll.sort((a,b)=>b.id-a.id);rollUI();daily?.restore()}
    }
  }catch{}
 }
@@ -1021,7 +1065,7 @@ function rollUI(){
 const exif=s=>[s.lens+' mm','ƒ/'+s.stop,s.shutter>.125?time(s.shutter):time(s.shutter)+' s','ISO '+s.iso,s.wb+' K',plus(s.ev)+' EV',formats[s.sensor||0][0],lensOf(s)[0]];
 function showShot(item){
  let s=item.scene;
- dialog(nameOf(s),'<img class="photo" alt="Ray-traced photograph" src="'+item.url+'"><p class="exif">'+exif(s).concat(item.stats?[item.stats.w+' × '+item.stats.h,item.stats.backend+' · '+item.stats.n+' spp · '+(item.stats.bounces??10)+' bounces · '+item.stats.seconds.toFixed(1)+' s']:[]).map(x=>'<span>'+x+'</span>').join('')+'</p><div class="galleryActions"><button class="secondary" id="allShots">'+icon('gallery')+' Gallery</button><button class="secondary" id="drapeShot">'+icon('silk')+' Print on silk</button><button class="secondary" id="reopen">'+icon('reset')+' Reopen</button><a class="primary" href="'+item.url+'" download="Lumen-'+item.id+'.jpg">'+icon('download')+' Save</a><button aria-label="Delete shot" id="removeShot">'+icon('trash')+'</button></div>',true);
+ dialog(item.matter?samples[item.matter.mode]+' · '+zoomLabel(item.matter.z):nameOf(s),'<img class="photo" alt="Ray-traced photograph" src="'+item.url+'"><p class="exif">'+exif(s).concat(item.stats?[item.stats.w+' × '+item.stats.h,item.stats.backend+' · '+item.stats.n+' spp · '+(item.stats.bounces??10)+' bounces · '+item.stats.seconds.toFixed(1)+' s']:[]).map(x=>'<span>'+x+'</span>').join('')+'</p><div class="galleryActions"><button class="secondary" id="allShots">'+icon('gallery')+' Gallery</button><button class="secondary" id="drapeShot">'+icon('silk')+' Print on silk</button><button class="secondary" id="reopen">'+icon('reset')+' Reopen</button><a class="primary" href="'+item.url+'" download="Lumen-'+item.id+'.jpg">'+icon('download')+' Save</a><button aria-label="Delete shot" id="removeShot">'+icon('trash')+'</button></div>',true);
  if(navigator.canShare&&navigator.share){
    const b=document.createElement('button');b.className='secondary';b.textContent='Share photo';
    b.onclick=async()=>{
@@ -1035,7 +1079,11 @@ function showShot(item){
    $('removeShot').before(b)
  }
  $('allShots').onclick=gallery;$('drapeShot').onclick=()=>printSilk(item.url);
+ if(daily&&item.daily===daily.day()){
+   const b=document.createElement('button');b.className='primary';b.textContent='Review daily take';b.onclick=()=>daily.review(item);$('removeShot').before(b)
+ }
  $('reopen').onclick=async()=>{
+   if(item.matter){$('dialog').close();exploreSurface(clone(item.matter),s);return}
    if(s.type===8&&!await room.portrait()){notify('Could not load the portrait. Try again.');return}
    $('dialog').close();log();if(item.geo)attach(s.key,item.geo);scene={polar:-1,...clone(s)};obj=0;switchMode(silk()?'Silk':'Camera');paint();notify('Scene and camera restored')};
  $('removeShot').onclick=async()=>{
@@ -1059,8 +1107,9 @@ async function take(){
  feedback('render',0,1);
  try{
    const {url,stats}=await qualityPanel.shoot();
-   const item={id:Date.now(),url,stats,scene:saveFrame(scene),geo:urban()?places.get(scene.key):null};
+   const item={id:Date.now(),url,stats,daily:daily?.day(),scene:saveFrame(scene),geo:urban()?places.get(scene.key):null};
    roll.unshift(item);rollUI();const stored=await idbPut(item);
+   if(daily){daily.review(item);return}
    notify(stored?(stats.fallback?'GPU interrupted · ':'')+stats.backend+' · '+stats.w+' × '+stats.h+' · Saved to Gallery':'Saved for this session · download from Gallery',2700)
  }catch(error){notify(error.name==='AbortError'?'Exposure cancelled':'Exposure interrupted · try a smaller size')}
  finally{
@@ -1071,7 +1120,7 @@ async function take(){
 $('shoot').onclick=take;
 document.onkeydown=e=>{
  if(saveBusy&&e.key==='Escape'){qualityPanel.stop();return}
- if($('dialog').open||saveBusy||!loaded)return;
+ if($('dialog').open||$('matter')||saveBusy||!loaded)return;
  const k=e.key.toLowerCase();
  if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();undo(!e.shiftKey);return}
  if(e.ctrlKey||e.metaKey||e.altKey)return;
@@ -1087,14 +1136,34 @@ document.onkeydown=e=>{
    if(k==='b')$('gust').click();
    if(k==='s')$('listen').click()
  }
- if(k==='m')$('mapBtn').click();
- if(k==='n')next();
+ if((k==='z'||(k==='escape'&&slider('dive')))&&!e.repeat)$('dive').click();
+ if(k==='v'&&!e.repeat)$('aerial').click();
+ if(!daily&&k==='m')$('mapBtn').click();
+ if(!daily&&k==='n')next();
  if(k==='h'||(k==='escape'&&document.body.classList.contains('clean')))$('clean').click();
  if(k==='g')$('grid').click();
  if(k==='r')$('resetView').click();
  if(k==='?')$('guide').click();
  if(k==='arrowleft'||k==='arrowright')step(k==='arrowleft'?-1:1)
 };
-readRoll();Promise.all([room.init(firstType===8),firstType!==6?generate(firstType,initial.seed||defaults[firstType]):(initial.field?fieldDestination(initial.field,initial.seed,initial.date,initial.hour,initial.ox,initial.oz):initial.overlook?overlookDestination(initial.overlook,initial.date,initial.hour):destination(initial.city,initial.date,initial.hour)).catch(()=>generate())]).then(([,s])=>{
- scene=s.type===8&&!room.hasPortrait?generate(7,defaults[7]):rainPreset&&s.type===6?afterRain(s):s;opening=true;frameSilk(scene,pic.clientWidth,pic.clientHeight);scene=restoreLink(scene,location.hash);switchMode(silk()?'Silk':flowers()?'Garden':scene.type===8?'Light':'Camera');paint()
-}).catch(()=>feedback('error'));
+async function openCamera(){
+ startup('Preparing the lens and sensor…',1);
+ const engine=room.init(firstType===8);
+ const world=async()=>{
+   if(daily)return daily.start(destination,fieldDestination,timeLabel);
+   if(firstType!==6)return generate(firstType,initial.seed||defaults[firstType]);
+   if(initial.field)return fieldDestination(initial.field,initial.seed,initial.date,initial.hour,initial.ox,initial.oz);
+   if(initial.overlook)return overlookDestination(initial.overlook,initial.date,initial.hour);
+   return destination(initial.city,initial.date,initial.hour)
+ };
+ const [,s]=await Promise.all([engine.then(()=>startup(firstType===6?'Building the district…':'Preparing the scene…',2)),world()]);
+ startup('Setting the light…',3);
+ scene=s.type===8&&!room.hasPortrait?generate(7,defaults[7]):!daily&&rainPreset&&s.type===6?afterRain(s):s;
+ frameSilk(scene,pic.clientWidth,pic.clientHeight);
+ if(!daily)scene=restoreLink(scene,location.hash);
+ switchMode(silk()?'Silk':flowers()?'Garden':scene.type===8?'Light':'Camera');
+ startup('Tracing the first frame…',4);
+ await new Promise(requestAnimationFrame);
+ opening=true;paint()
+}
+openCamera().catch(error=>{console.error('Camera initialization',error);startup('Unable to open this scene. Check the connection and retry.',0)});

@@ -1,7 +1,10 @@
+import {estuary,terminator,lotSeed} from './architecture.js'
 import {rng} from './world.js'
 import {invented,shifted} from './relief.js'
 // Fictional locations. Coordinates are lighting references only.
 export const fields=[
+ {id:'estuary',name:'Tidal City',lat:47.61,lon:-122.34,hour:20.12,seed:9413},
+ {id:'orbit',name:'Far Meridian',lat:10,lon:0,hour:17.9,seed:7193},
  {id:'quay',name:'Glass Quay',lat:47.61,lon:-122.34,hour:21.35,seed:8220},
  {id:'alpine',name:'Mirror Lake',lat:46.82,lon:-121.74,hour:7.12,seed:8322},
  {id:'canyon',name:'Red Narrows',lat:36.13,lon:-112.11,hour:17.84,seed:7396}
@@ -15,7 +18,9 @@ export function generateField(id,seed,ox=0,oz=0){
  function polygon(x,z,w,l){
    return [x-w-ox,z-l-oz,x+w-ox,z-l-oz,x+w-ox,z+l-oz,x-w-ox,z+l-oz]
  }
- if(id==='quay'){
+ if(id==='estuary')estuary(g)
+ else if(id==='orbit')terminator(g)
+ else if(id==='quay'){
    // Global city lots, deterministic even when the camera crosses districts.
    for(let i=Math.round(ox/64)-8;i<=Math.round(ox/64)+8;i++){
      const x=i*64
@@ -30,7 +35,20 @@ export function generateField(id,seed,ox=0,oz=0){
          const height=18+Math.round(r()**1.53*42)*3.78,style=.38+r()*.61
          const base=7.56+3.78*Math.floor(r()*3)
          g.buildings.push([base,polygon(mid,z+32,w,23),0,style])
-         g.buildings.push([height+base,polygon(mid,z+32,w-1.6,17+r()*4),base,style])
+         const side=17+r()*4
+         const pattern=lotSeed(seed,i,j,k)%5
+         if(pattern===0&&height>30){
+           const y=base+height*.54
+           g.buildings.push([y,polygon(mid,z+32,w-1.6,side),base,style])
+           g.buildings.push([height+base,polygon(mid+w*.13,z+32,w*.77,side*.78),y,style])
+         }else if(pattern===1&&!cut){
+           const poly=[]
+           for(let t=0;t<8;t++){
+             const angle=(t+.5)*Math.PI/4
+             poly.push(mid-ox+Math.cos(angle)*(w-1),z+32-oz+Math.sin(angle)*side)
+           }
+           g.buildings.push([height+base,poly,base,style])
+         }else g.buildings.push([height+base,polygon(mid,z+32,w-1.6,side),base,style])
          if(height>48)g.buildings.push([height+base+3.78*(2+Math.round(r()*3)),polygon(mid,z+32,w*.6,12),height+base,style])
        }
      }
@@ -68,6 +86,8 @@ export function frameField(s,id){
    pitch:quay?-.126:lake?-.089:-.145,lens:quay?28:lake?24:22,
    focus:quay?14:420,people:quay?.84:0,traffic:quay?.6:0,region:0,time:quay?4.53:0,
    field:id,stream:true})
+ if(id==='estuary')Object.assign(s,{target:[-34,3.8,-25],lens:21,focus:32,yaw:1.01,pitch:-.064,rain:.43,traffic:.53,people:.67,signs:.15})
+ if(id==='orbit')Object.assign(s,{target:[0,2.5,0],yaw:.017,pitch:-.336,lens:24,focus:112,weather:0,fill:.42})
  s.start=[...s.target,s.yaw,s.pitch,s.lens,s.focus]
  return s
 }

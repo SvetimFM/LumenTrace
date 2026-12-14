@@ -43,8 +43,9 @@ export function takeMesh(s){
  prepared.delete(g)
  return w.city
 }
-async function warm(s,g){
- const id=geometryID(s),city=await mesh(s,g)
+export async function warm(s,g=places.get(s.key)){
+ const side=Math.min(3840,Math.max(960,Math.max(globalThis.innerWidth||1440,globalThis.innerHeight||0)*(globalThis.devicePixelRatio||1)))
+ const id=geometryID(s),city=await mesh(s,g,detailView(s,side))
  prepared.set(g,{id,city})
  return s
 }
@@ -91,6 +92,7 @@ export function advance(s,tell=()=>{},task=run){
      if(d<196)return false
      const key=keyFor(g)
      attach(key,g)
+     if(s.landing){s.landing.target[0]-=dx;s.landing.target[2]-=dz}
      s.target[0]-=dx;s.target[2]-=dz
      for(const o of s.objects){o.x-=dx;o.z-=dz}
      Object.assign(s,{key,lat:g.lat,lon:g.lon,ox:g.ox,oz:g.oz})

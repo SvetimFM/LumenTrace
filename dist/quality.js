@@ -45,7 +45,7 @@ export function quality(room,dialog,notify){
    if($('detailStats')&&city&&room.city?.stats){
      const {stats,static:tree}=room.city;
      const text=stats.detailed+stats.footprints+stats.distant?
-       stats.detailed+' detailed · '+stats.footprints+' footprints · '+stats.distant+' distant shells':'';
+       stats.detailed+' detailed · '+(stats.roofs||0)+' roof parts · '+stats.footprints+' footprints · '+stats.distant+' distant shells':'';
      $('detailStats').textContent=[text,tree[3]?tree[3].toLocaleString()+' terrain triangles':'',room.refining?'Updating detail…':''].filter(Boolean).join(' · ')
    }
    const canReuse=dev?.canPresent&&!dev.motionError;

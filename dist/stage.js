@@ -103,5 +103,6 @@ export function packStreet(s,a){
      a.set([o.x,o.y,o.z,o.r,...color.map(v=>v*o.energy),j],256+8*count++);
    }
  }
+ a[54]=s.field==='orbit'?1+(s.seed%1009)/1009:0;
  a[53]=count
 }

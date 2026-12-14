@@ -125,6 +125,23 @@ export function actors(s,side=1440,live=false,city=null){
        }
      }
    }
+   if(px>105){
+     // Cuffs, joined shoulder straps, a collar and carried accessories.
+     for(const j of [-1,1]){
+       if(style===2||style===5)p(j*.136,1.239,.121,.024,.173,.022,5,.115)
+       if(coat)p(j*.086,1.335,.143,.057,.111,.027,4,-.42)
+       if(style===1||style===6)p(j*.108,1.565,.061,.042,.139,.056,3,-.21)
+       if(px>182&&seed*113%1<.26)p(j*.049,1.619,.15,.044,.026,.011,7)
+     }
+     p(0,1.54,.141,.03,.005,.008,8)
+     if(style===2)p(0,1.767,-.099,.068,.071,.078,3)
+     if(style===0||style===7){
+       p(-.278,1.031,-.004,.072,.126,.184,5)
+       p(-.226,1.245,0,.021,.188,.039,5,-.22)
+     }
+     if(style===6||style===7)p(.062,1.241,.158,.048,.154,.037,4)
+     if(px>162&&coat)for(let n=0;n<4;n++)p(.017,1.25-.086*n,.148,.01,.01,.01,6)
+   }
    if(rain){
      p(.046,1.885,.052,.644,.237,.644,1,0,15);
      if(px>27){p(.046,2.128,.052,.023,.049,.023,3,0,7);p(.223,1.561,.258,.012,.41,.012,0,0,7)}
@@ -144,6 +161,23 @@ export function actors(s,side=1440,live=false,city=null){
    part(0,(hood+.254)/2,0,w,(hood-.254)/2,l,10);
    part(0,(hood+h)*.5-.02,-.23,w*.934,(h-hood)*.5+.039,roof,11);
    part(0,h,-.27,w*.86,.042,roof-.338,10);
+   if(px>117){
+     // Sealed roof glazing, window surrounds, grille, split lamps, rails.
+     if(!van&&model!==1&&seed*151%1<.61)part(0,h+.044,-.25,w*.695,.007,(roof-.34)*.57,7,92)
+     for(const j of [-1,1]){
+       part(j*w*.935,(hood+h)*.5,-roof*.54,.018,(h-hood)*.49,.051,7)
+       part(j*w*.936,hood+.02,-.238,.012,.015,roof*.92,7,91)
+       part(j*(w+.065),hood+.11,.667,.078,.038,.009,7,92)
+       part(j*(w+.012),hood-.02,-.17,.022,.019,l*.72,7,91)
+       part(j*w*.56,hood-.216,l+.034,.087,.017,.012,13,0)
+       part(j*w*.64,hood-.19,-l-.043,.129,.017,.012,13,1)
+     }
+     if(px>214){
+       for(let i=0;i<4;i++)part(0,.56+i*.036,l+.042,.318,.007,.011,7,91)
+       part(0,hood-.112,-l-.039,.43,.014,.012,13,1)
+       if(van)part(0,1.496,-2.421,.021,.583,.013,7)
+     }
+   }
    if(van)part(0,1.516,-.847,w*.962,.637,1.571,10,4);
    if(model===1)part(0,h+.109,-.17,.267,.079,.15,13,2);
    if(px>48){
@@ -187,7 +221,7 @@ export function actors(s,side=1440,live=false,city=null){
    ready.sort((a,b)=>a.r2-b.r2);
    let drawn=0;
    for(const a of ready){
-     if(count>MAX-48)break;
+     if(count>MAX-76)break;
      drawn++;
      const px=scale/sqrt(max(.02,a.r2));
      if(a.car)vehicle(a,px*3);else person(a,px*1.76)

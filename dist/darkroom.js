@@ -47,7 +47,7 @@ export class Darkroom{
     this.live=document.getElementById('liveGPU');
     this.motion=document.getElementById('motionGL');
     this.glCanvas=document.getElementById('streetGL');
-    this.camera=engine(wasm);
+    this.camera=engine(wasm);this.previewAssets={module:wasm,atlas};
     this.ensureCityGPU=async()=>{
       if(this.glTried||this.glProbing||this.backend==='cpu'||this.exporting)return;
       this.glTried=true;this.glProbing=true;this.glReason='';this.feedback('device');
@@ -219,7 +219,7 @@ export class Darkroom{
       this.full=native?side:Math.min(side,fast?1280:1920);
       this.floor=Math.min(this.full,native?side:fast?320:640);
       const live=Math.max(this.floor,Math.min(this.full,this.speed||(fast?480:848)));
-      return this.start(quick?live:Math.min(this.full,720),0,0)
+      return this.start(quick?live:Math.min(this.full,this.output?720:448),0,0)
     }
     this.floor=Math.min(side,fast?224:this.geometry?352:448);
     const live=native?side:Math.min(side,Math.max(this.floor,this.speed||(fast?336:this.geometry?448:544)));
@@ -323,7 +323,7 @@ export class Darkroom{
     }catch(error){
       if(this.id!==id)return;
       const message=String(error.message).slice(0,180);
-      if(this.reconstruct&&error.motionFilter&&!device.lost&&!device.motionError){
+      if(this.reconstruct&&(error.motionFilter||device===this.cityGL)&&!device.lost&&!device.motionError){
         // If an optional filter cannot be created, keep the base ray tracer.
         device.motionError=message;this.history.clear();this.busy=false;this.feedback('device');
         if(this.next)this.begin();else this.update(this.scene,this.quick);

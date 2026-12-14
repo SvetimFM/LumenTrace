@@ -50,7 +50,7 @@ static int traverse(float *B,V p,V d,SurfaceHit *hit,int any){
    }else{
      o.x-=q[12]*delta;o.z-=q[13]*delta;
      float c=q[7],s=q[8];V r=local(o,c,s),dir=local(d,c,s),ext=read3(q+4);
-     int tilt=type==14&&q[14]!=0;
+     int tilt=(type==14||type==7)&&q[14]!=0;
      if(tilt){
        r=v(r.x,q[15]*r.y+q[14]*r.z,q[15]*r.z-q[14]*r.y);
        dir=v(dir.x,q[15]*dir.y+q[14]*dir.z,q[15]*dir.z-q[14]*dir.y);
@@ -91,6 +91,7 @@ static int traverse(float *B,V p,V d,SurfaceHit *hit,int any){
        l=mad(r,dir,t);
        if(vmax(prod(v(fabsf(l.x),fabsf(l.y),fabsf(l.z)),inv(ext)))>1.0003f)continue;
      }
+     if(type==7&&tilt)n=v(n.x,q[15]*n.y-q[14]*n.z,q[15]*n.z+q[14]*n.y);
      n=local(n,c,-s);
    }
    *hit=(SurfaceHit){t,type,q,n,l};if(any==1)return 1;
@@ -125,7 +126,35 @@ static void lighting(){
  mist=lerp(v(.035f,.074f,.149f),v(.63f,.76f,.94f),day);
  mist=mad(mist,v(1,.37f,.145f),dusk*.225f);
 }
+static V meridian(V d){
+ float key=in[54]-1;
+ V center=norm(v(-.31f+.42f*key,.43f,1)),right=norm(v(center.z,0,-center.x)),up=v(center.y*right.z,center.z*right.x-center.x*right.z,-center.y*right.x);
+ float x=dot(d,right),y=dot(d,up),z=dot(d,center),r=.225f+.091f*key,rr=r*r-x*x-y*y;
+ float u=d.x*351+d.z*92,b=d.y*351+d.z*213,star=noise(floorf(u),floorf(b),4096);
+ V col=mad(v(.002f,.004f,.014f),v(.004f,.007f,.022f),noise(u*.018f,b*.018f,4096));
+ if(star>.981f)col=mad(col,lerp(v(.68f,.79f,1),v(1,.72f,.34f),fract(star*166)),hi(0,1-2.6f*sqrtf(sq(fract(u)-.5f)+sq(fract(b)-.5f)))*(1+(star-.981f)*135));
+ float t=z-sqrtf(hi(0,rr));
+ if(rr>0&&z>0){
+   V n=mul(v(x*t,y*t,z*t-1),1/r);
+   float lat=n.y-.23f*n.x+.045f*noise(n.x*6,n.y*6,4096)+.015f*noise(n.x*17,n.y*17,4096);
+   float bands=.59f*noise(lat*22,3,512)+.27f*noise(lat*112,4,512)+.14f*noise(lat*331,7,1024);
+   V tint=lerp(v(.137f,.035f,.046f),v(1.31f,.798f,.431f),bands);
+   float nl=hi(0,dot(n,v(-.81f,.53f,-.25f)));
+   col=mad(mul(lerp(tint,v(tint.z,tint.y,tint.x),key*.74f),.02f+1.25f*nl),v(.078f,.22f,.42f),powf(hi(0,1-sqrtf(rr)/r),3)*(nl+.23f));
+ }
+ float ring=.288f/(.288f*z+y-.23f*x+.000001f);
+ if(ring>0&&(rr<=0||ring<t)){
+   float rad=sqrtf(sq(x*ring)+sq(y*ring)+sq(z*ring-1))/r;
+   if(rad>1.28f&&rad<2.49f){
+     float grain=noise(rad*282,4,2048)*.37f+noise(rad*43,9,512)*.63f;
+     float gap=smooth(.017f,.034f,fabsf(rad-1.95f));
+     col=lerp(col,mul(v(.69f,.505f,.34f),.46f+.65f*grain),gap*smooth(1.28f,1.47f,rad)*(1-smooth(2.21f,2.49f,rad))*(.28f+.67f*grain));
+   }
+ }
+ return mad(col,v(.116f,.032f,.018f),expf(-fabsf(d.y)*24));
+}
 static V backdrop(V d){
+ if(in[54]>0)return meridian(d);
  float y=sat(d.y),mu=lo(dot(sun,d),1);
  V sky=lerp(mist,lerp(v(.006f,.012f,.036f),v(.072f,.263f,.63f),day),sqrtf(sat(y*1.74f)));
  sky=mad(sky,v(1,.37f,.13f),dusk*powf(sat(mu),7)*1.4f);
@@ -308,7 +337,8 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
      if(q[10]>5&&fabsf(uv.x)<.065f&&fract(uv.z*.147f)<.46f)paint=1;
    }
    albedo=type==4?(city[3]>0?v(.011f,.043f,.048f):v(.021f,.135f,.169f)):paint?uni(.65f):type==3?v(.07f,.085f,.104f):v(.159f,.17f,.18f);
-   if(!type&&(fract(pos.x)>.974f||fract(pos.z)>.974f))albedo=mul(albedo,.51f);
+   if(!type&&in[54]>0)albedo=mul(v(.213f,.168f,.146f),.54f+noise(pos.x*.09f,pos.z*.09f,4096));
+   if(!type&&!in[54]&&(fract(pos.x)>.974f||fract(pos.z)>.974f))albedo=mul(albedo,.51f);
    albedo=mul(albedo,.47f+.58f*fine+.32f*g);
    if(more&&(rain>.015f||type==4)){
      float wave=type==4?(city[3]>0?.009f:.061f):.025f;
@@ -323,10 +353,26 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
      if(throughput*f>.0015f)emission=mad(emission,cityLight(from,rd,cityHit(from,rd,0),bounce+1,throughput*f),f);
    }
  }else if(type==8)emission=k>.5f?(fract(tm/28)<.50f?v(9,.04f,.01f):v(.03f,6,2)):v(9,5.3f,2.53f);
- else if(type==7)albedo=uni(.073f);
+ else if(type==2){
+   albedo=mul(lerp(v(.122f,.126f,.139f),v(.36f,.338f,.304f),k),.81f+.31f*noise(pos.x*1.9f,pos.z*1.9f,4096));
+   if(h.t<210&&lo(fract(pos.x*.28f),fract(pos.z*.28f))<.014f)albedo=mul(albedo,.61f);
+   gloss=.044f*rain;
+ }else if(type==7){
+   albedo=uni(.073f);
+   if(theme==90){albedo=v(.66f,.28f,.085f);gloss=.09f;}
+   if(theme==91){albedo=v(.34f,.373f,.391f);gloss=.048f;}
+   if(theme==92){
+     albedo=v(.021f,.072f,.135f);gloss=.31f+.4f*angle;
+     if(lo(fract(uv.x*1.45f),fract(uv.z*.83f))<.054f){albedo=uni(.4f);gloss=.067f;}
+   }
+   if(theme==93)albedo=mul(v(.36f,.23f,.136f),.47f+.39f*fract(uv.z*2.5f));
+   if(theme==94)albedo=sq(uv.x/q[4])+sq(uv.z/q[6])<sq(.84f)?uni(.078f+.091f*cosf(atan2f(uv.x,uv.z)*11)):v(.42f,.453f,.47f);
+   if(theme==95){albedo=v(.48f,.54f,.62f);gloss=.16f;}
+ }
  else if(type==5||type==9){
    albedo=mul(k>1?v(.57f,.242f,.091f):theme==81?v(.034f,.108f,.059f):v(.08f,.23f,.064f),.54f+noise(pos.x*4,pos.z*4+pos.y*3,512));
    if(k>1)albedo=mul(albedo,.79f+.33f*noise(pos.x*.6f,pos.z*.6f,1024));
+   if(theme==82)albedo=mul(v(.21f,.172f,.15f),.55f+noise(pos.x*3+pos.y*.56f,pos.z*3+pos.y*.56f,4096));
  }
  else if(type==13)emission=theme==1?v(12,.035f,.008f):theme==2?v(4,2,.25f):v(9,8,6.8f);
  else if(type==10||type==11){
@@ -357,7 +403,8 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
    if(theme==4)albedo=cloth(1-k);
    if(theme==5)albedo=v(.072f,.048f,.037f);
    if(theme==6)albedo=uv.y<-.024f?uni(.73f):v(.022f,.023f,.028f);
-   if(theme==7)albedo=uni(.006f);
+   if(theme==7){albedo=uni(.006f);gloss=.06f;}
+   if(theme==8)albedo=v(.32f,.061f,.047f);
    if(type==15){
      albedo=mul(cloth(1-k),1.32f);
      if(h.t<55){

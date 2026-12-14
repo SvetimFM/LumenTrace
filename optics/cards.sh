@@ -15,7 +15,7 @@ do
  convert -size 1200x630 -depth 8 "rgba:$frame" -strip -quality 91 "dist/cards/$3.jpg"
 done
 node optics/rain-card.mjs 96
-for id in quay alpine canyon
+for id in orbit estuary quay alpine canyon
 do
  node optics/expedition.mjs "$id" 0 1200 630 16
  convert -size 1200x630 -depth 8 "rgba:/tmp/$id.rgba" -strip -quality 92 "dist/cards/$id.jpg"

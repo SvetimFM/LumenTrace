@@ -24,6 +24,7 @@ js=Path('dist/city-gl.js').read_text().split(chr(96))
 vs=js[1]
 def pipeline(frag):
     return compileProgram(compileShader(vs,gl.GL_VERTEX_SHADER),compileShader(frag,gl.GL_FRAGMENT_SHADER),validate=False)
+matter=pipeline(Path('dist/matter.frag').read_text())
 screen=pipeline(js[3])
 resolve=pipeline(Path("dist/resolve.frag").read_text())
 motion=pipeline(Path("dist/motion.frag").read_text())

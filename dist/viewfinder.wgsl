@@ -54,8 +54,8 @@ fn find(p:vec3f,d:vec3f,shadow:bool,primary:bool)->Hit{
     }else{
       var x=turn(o,z.w,a.x);var y=turn(d,z.w,a.x);
       var tilt=vec2f(0,1);
-      if(t==14){
-        tilt=load4(k+3u,true).zw;
+      if(t==14||(t==7&&(a.z==90.||a.z==95.))){
+        tilt=load4(k+3u,dyn).zw;
         x=vec3f(x.x,tilt.y*x.y+tilt.x*x.z,tilt.y*x.z-tilt.x*x.y);
         y=vec3f(y.x,tilt.y*y.y+tilt.x*y.z,tilt.y*y.z-tilt.x*y.y);
       }
@@ -89,6 +89,7 @@ fn find(p:vec3f,d:vec3f,shadow:bool,primary:bool)->Hit{
        }
        if(t==19&&dist<=.001){dist=least(max(lo,hi));normal=select(vec3f(0),sign(y),max(lo,hi)==vec3f(dist));}
       }
+      if(t==7&&tilt.x!=0.){normal=vec3f(normal.x,tilt.y*normal.y-tilt.x*normal.z,tilt.y*normal.z+tilt.x*normal.y);}
       if(dist>.001&&(dist<h.t||(dist==h.t&&k<best))){h=Hit(dist,t,turn(normal,z.w,-a.x),x+y*dist,z,a,vec2f(0));best=k;if(shadow){return h;}}
     }
    }
@@ -114,7 +115,43 @@ var<private> night:f32;
 var<private> dusk:f32;
 var<private> mist:vec3f;
 var<private> sunlight:vec3f;
+// Ray/sphere and inclined ring intersections in a distant local sky frame.
+fn meridian(d:vec3f)->vec3f{
+ let key:f32=u[54]-1.;
+ let center:vec3f=normalize(vec3f(-.31+.42*key,.43,1.));
+ let right:vec3f=normalize(vec3f(center.z,0.,-center.x));
+ let up:vec3f=cross(center,right);
+ let x:f32=dot(d,right);
+ let y:f32=dot(d,up);
+ let z:f32=dot(d,center);
+ let r:f32=.225+.091*key;
+ let rr:f32=r*r-x*x-y*y;
+ let uv:vec2f=d.xy*vec2f(351.,351.)+d.z*vec2f(92.,213.);
+ let star:f32=noise(floor(uv),4096u);
+ var col:vec3f=vec3f(.002,.004,.014)+vec3f(.004,.007,.022)*noise(uv*.018,4096u);
+ if(star>.981){col+=mix(vec3f(.68,.79,1.),vec3f(1.,.72,.34),fract(star*166.))*max(0.,1.-2.6*length(fract(uv)-.5))*(1.+(star-.981)*135.);}
+ let nearT:f32=z-sqrt(max(0.,rr));
+ if(rr>0.&&z>0.){
+   let n:vec3f=vec3f(x*nearT,y*nearT,z*nearT-1.)/r;
+   let lat:f32=n.y-.23*n.x+.045*noise(n.xy*6.,4096u)+.015*noise(n.xy*17.,4096u);
+   let bands:f32=.59*noise(vec2f(lat*22.,3.),512u)+.27*noise(vec2f(lat*112.,4.),512u)+.14*noise(vec2f(lat*331.,7.),1024u);
+   let tinting:vec3f=mix(vec3f(.137,.035,.046),vec3f(1.31,.798,.431),bands);
+   let NL:f32=max(0.,dot(n,vec3f(-.81,.53,-.25)));
+   col=mix(tinting,tinting.zyx,key*.74)*(.02+1.25*NL)+vec3f(.078,.22,.42)*pow(1.-sqrt(rr)/r,3.)*(NL+.23);
+ }
+ let ring:f32=.288/(.288*z+y-.23*x+.000001);
+ if(ring>0.&&(rr<=0.||ring<nearT)){
+   let rad:f32=length(vec3f(x*ring,y*ring,z*ring-1.))/r;
+   if(rad>1.28&&rad<2.49){
+     let grain:f32=noise(vec2f(rad*282.,4.),2048u)*.37+noise(vec2f(rad*43.,9.),512u)*.63;
+     let gap:f32=smoothstep(.017,.034,abs(rad-1.95));
+     col=mix(col,vec3f(.69,.505,.34)*(.46+.65*grain),gap*smoothstep(1.28,1.47,rad)*(1.-smoothstep(2.21,2.49,rad))*(.28+.67*grain));
+   }
+ }
+ return col+vec3f(.116,.032,.018)*exp(-abs(d.y)*24.);
+}
 fn sky(d:vec3f)->vec3f{
+ if(u[54]>0.){return meridian(d);}
  let mu=min(1.,dot(sun,d));
  var col=mix(mist,mix(vec3f(.006,.012,.036),vec3f(.072,.263,.63),day),sqrt(clamp(d.y*1.74,0.,1.)));
  col+=vec3f(1,.37,.13)*dusk*pow(max(mu,0.),7.)*1.4+sunlight*min(55.,.0024/(1.00001-mu));
@@ -368,12 +405,32 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool)->vec3f{
    a=select(vec3f(.159,.17,.18),vec3f(.07,.085,.104),t==3);
    if(paint){a=vec3f(.65);}
    if(t==4){a=select(vec3f(.021,.135,.169),vec3f(.011,.043,.048),scene[0].w>0.);}
-   if(t==0&&(fract(q.x)>.974||fract(q.y)>.974)){a*=.51;}
+   if(t==0&&u[54]>0.){a=vec3f(.213,.168,.146)*(.54+noise(q*.09,4096u));}
+   if(t==0&&u[54]==0.&&(fract(q.x)>.974||fract(q.y)>.974)){a*=.51;}
    a*=.47+.58*noise(q*128.,4096u)+.32*noise(q*11.,4096u);
  }else if(t==8){e=select(vec3f(9,5.3,2.53),select(vec3f(.03,6,2),vec3f(9,.04,.01),fract(tm/28.)<.5),k>.5);}
- else if(t==7){a=vec3f(.073);}
+ else if(t==2){
+   a=mix(vec3f(.122,.126,.139),vec3f(.36,.338,.304),k)*(.81+.31*noise(pos.xz*1.9,4096u));
+   if(h.t<210.&&min(fract(pos.x*.28),fract(pos.z*.28))<.014){a*=.61;}
+   gloss=.044*u[48];
+ }else if(t==7){
+   a=vec3f(.073);
+   if(c==90){a=vec3f(.66,.28,.085);gloss=.09;}
+   if(c==91){a=vec3f(.34,.373,.391);gloss=.048;}
+   if(c==92){
+     a=vec3f(.021,.072,.135);gloss=.31+.4*angle;
+     if(min(fract(h.uv.x*1.45),fract(h.uv.z*.83))<.054){a=vec3f(.4);gloss=.067;}
+   }
+   if(c==93){a=vec3f(.36,.23,.136)*(.47+.39*fract(h.uv.z*2.5));}
+   if(c==94){
+     a=vec3f(.42,.453,.47);
+     if(length(h.uv.xz/h.sz.xz)<.84){a=vec3f(.078+.091*cos(atan2(h.uv.x,h.uv.z)*11.));}
+   }
+   if(c==95){a=vec3f(.48,.54,.62);gloss=.16;}
+ }
  else if(t==5||t==9){
    a=select(select(vec3f(.08,.23,.064),vec3f(.034,.108,.059),c==81),vec3f(.57,.242,.091),k>1.)*(.54+noise(vec2f(pos.x,pos.z+pos.y*.75)*4.,512u));
+   if(c==82){a=vec3f(.21,.172,.15)*(.55+noise(pos.xz*3.+pos.y*.56,4096u));}
    if(k>1.){a*=.79+.33*noise(pos.xz*.6,1024u);}
  }
  else if(t==13){e=select(select(vec3f(9,8,6.8),vec3f(4,2,.25),c==2),vec3f(12,.035,.008),c==1);}
@@ -405,7 +462,8 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool)->vec3f{
    if(c==4){a=cloth(1.-k);}
    if(c==5){a=vec3f(.072,.048,.037);}
    if(c==6){a=select(vec3f(.022,.023,.028),vec3f(.73),h.uv.y< -.024);}
-   if(c==7){a=vec3f(.006);}
+   if(c==7){a=vec3f(.006);gloss=.06;}
+   if(c==8){a=vec3f(.32,.061,.047);}
    if(t==15){
      a=cloth(1.-k)*1.32;
      if(h.t<55.){
