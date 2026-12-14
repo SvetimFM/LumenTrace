@@ -1,8 +1,10 @@
 // Links contain a bounded numeric recipe. Never serialize Gallery data, user
 // images, file names, imported optical prescriptions or custom map coordinates.
-import {spots,sunlight} from './mapdata.js?v=d06f2ad65b46';
-import {instants,finishes,stageDefaults,setFinish} from './stage.js?v=d06f2ad65b46';
-import {glass,clamp,object,materials} from './world.js?v=d06f2ad65b46';
+import {overlooks} from './overlooks.js?v=beee14528db2';
+import {fields} from './field.js?v=beee14528db2';
+import {spots,sunlight} from './mapdata.js?v=beee14528db2';
+import {instants,finishes,stageDefaults,setFinish} from './stage.js?v=beee14528db2';
+import {glass,clamp,object,materials} from './world.js?v=beee14528db2';
 const names={0:'glass',7:'flowers',8:'portrait',9:'macro',10:'nocturne'};
 const finite=(n,a,b)=>Number.isFinite(n)&&n>=a&&n<=b;
 const knownDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&finite(Date.parse(d),-2208988800000,7258118400000);
@@ -15,14 +17,20 @@ export function route(search,original){
  const i=spots.findIndex(a=>a[1]===q.get('city'));
  let type=named!=null?+named:/^[0-5]$/.test(slug||'')?+slug:6;
  const seed=+q.get('seed'),hour=+q.get('hour'),date=q.get('date');
- return {type,seed:Number.isInteger(seed)&&finite(seed,1,16000000)?seed:null,city:Math.max(i,0),hour:q.has('hour')&&finite(hour,0,23.99999)?hour:undefined,date:knownDate(date)?date:undefined}
+ const offset=k=>{const v=+q.get(k);return Number.isInteger(v)&&Math.abs(v)<=1000000&&v%192===0?v:0};
+ return {type,overlook:overlooks.find(o=>o.id===q.get('view'))?.id,field:fields.find(f=>f.id===(q.get('field')||slug))?.id,ox:offset('east'),oz:offset('north'),seed:Number.isInteger(seed)&&finite(seed,1,16000000)?seed:null,city:Math.max(i,0),hour:q.has('hour')&&finite(hour,0,23.99999)?hour:undefined,date:knownDate(date)?date:undefined}
 }
 export function linkTo(s,base){
- const url=new URL(s.type===6&&s.preset==='after-rain'?'after-rain.html':names[s.type]?names[s.type]+'.html':'./',base);
+ const url=new URL(s.type===6&&fields.some(f=>f.id===s.field)?s.field+'.html':s.type===6&&s.preset==='after-rain'?'after-rain.html':names[s.type]?names[s.type]+'.html':'./',base);
  const q=url.searchParams;
  if(s.type===6){
-   if(!spots.some(a=>s.key===a[1]))return null;
-   q.set('city',s.key);q.set('date',s.date);q.set('hour',+s.hour.toFixed(8))
+   if(fields.some(f=>f.id===s.field)){
+     q.set('field',s.field);q.set('seed',s.seed)
+     if(s.ox)q.set('east',s.ox);if(s.oz)q.set('north',s.oz)
+   }else if(overlooks.some(p=>s.overlook===p.id&&s.lat===p.lat&&s.lon===p.lon))q.set('view',s.overlook);
+   else if(spots.some(a=>s.key===a[1]))q.set('city',s.key);
+   else return null;
+   q.set('date',s.date);q.set('hour',+s.hour.toFixed(8))
  }else{
    if(!names[s.type])q.set('scene',s.type);
    q.set('seed',s.seed)

@@ -1,7 +1,7 @@
-import {points} from './sampling.js?v=d06f2ad65b46';
-import {exposure} from './world.js?v=d06f2ad65b46';
+import {points} from './sampling.js?v=beee14528db2';
+import {exposure} from './world.js?v=beee14528db2';
 async function shader(file){
-  const r=await fetch('./'+file+'.wgsl?v=d06f2ad65b46');
+  const r=await fetch('./'+file+'.wgsl?v=beee14528db2');
   if(!r.ok)throw Error('Shader missing');
   return r.text()
 }

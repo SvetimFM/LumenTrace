@@ -1,7 +1,7 @@
 // Ray tracing for streets on browsers with accelerated WebGL 2 but no WebGPU.
 // The camera, materials and traversal come from the shared WGSL sources.
-import {points} from './sampling.js?v=d06f2ad65b46';
-import {exposure} from './world.js?v=d06f2ad65b46';
+import {points} from './sampling.js?v=beee14528db2';
+import {exposure} from './world.js?v=beee14528db2';
 const vert=`#version 300 es
 void main(){gl_Position=vec4(gl_VertexID==2?3.:-1.,gl_VertexID==1?3.:-1.,0.,1.);}`;
 const show=`#version 300 es
@@ -32,7 +32,7 @@ export async function cityGPU(canvas,atlas,fail){
  const gl=canvas.getContext('webgl2',{alpha:false,depth:false,antialias:false,powerPreference:'high-performance',failIfMajorPerformanceCaveat:true});
  if(!gl)throw Error('WebGL 2 acceleration unavailable.');
  if(!gl.getExtension('EXT_color_buffer_float'))throw Error('WebGL float render targets unavailable.');
- const res=await fetch('./street.frag?v=d06f2ad65b46');
+ const res=await fetch('./street.frag?v=beee14528db2');
  if(!res.ok)throw Error('Street shader missing');
  function compile(type,src){
    const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
@@ -78,7 +78,7 @@ export async function cityGPU(canvas,atlas,fail){
  let w0=0,h0=0,pair=[],front=0,guide;
  let filters,hist=[],index=0;
  async function loadFilters(){
-   const [resolve,motion]=await Promise.all(['./resolve.frag?v=d06f2ad65b46','./motion.frag?v=d06f2ad65b46'].map(async url=>{
+   const [resolve,motion]=await Promise.all(['./resolve.frag?v=beee14528db2','./motion.frag?v=beee14528db2'].map(async url=>{
      const res=await fetch(url);if(!res.ok)throw Error('Missing motion filter');
      const p=link(await res.text());
      gl.uniformBlockBinding(p,gl.getUniformBlockIndex(p,'Settings'),0);

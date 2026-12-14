@@ -1,6 +1,8 @@
-import {spots,project,unproject,meters,features,roadWidth,zone,vector,timeLabel,extract} from './mapdata.js?v=d06f2ad65b46'
-import {street,places,attach} from './streets.js?v=d06f2ad65b46'
-import {clamp} from './world.js?v=d06f2ad65b46'
+import {spots,project,unproject,meters,features,roadWidth,zone,vector,timeLabel} from './mapdata.js?v=beee14528db2'
+import {street,places,attach} from './streets.js?v=beee14528db2'
+import {clamp} from './world.js?v=beee14528db2'
+import {pinDestination} from './stream.js?v=beee14528db2'
+import {overlooks} from './overlooks.js?v=beee14528db2'
 export async function destination(i,date,hour){
  const [name,key,,,h]=spots[i];
  if(!places.has(key))attach(key,await fetch('./locations/'+key+'.json').then(r=>r.json()));
@@ -9,13 +11,14 @@ export async function destination(i,date,hour){
 const $=id=>document.getElementById(id);
 const copyright='<a target="_blank" rel="noopener" href="https://openfreemap.org">OpenFreeMap</a> · <a target="_blank" rel="noopener" href="https://openmaptiles.org">© OpenMapTiles</a> · <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>';
 export function atlas(s,modal,visit){
- const city=s.type===6;
+ const city=s.type===6&&!s.field;
  let lat=city?s.lat:spots[0][2],lon=city?s.lon:spots[0][3],z=14,version=0;
  const localZoom=()=>Math.ceil(Math.log2(Math.max(canvas.clientWidth,canvas.clientHeight)*meters(lat)/(875*512)))+14;
  let snapToRoad=city?s.snap!==false:true;
  let preset=city?spots.findIndex(a=>a[1]===s.key):0;
  modal('Drop a pin',`<div class="atlas">
  <div id="destinations">${spots.map(([name],i)=>'<button class="secondary" data-spot="'+i+'">'+name+'</button>').join('')}</div>
+ <div class="overlooks"><span>Terrain</span>${overlooks.map((p,i)=>'<button class="secondary" data-peak="'+i+'">'+p.name+'</button>').join('')}</div>
  <div id="atlasMap"><canvas id="basemap" aria-label="Tap to position your camera, drag to pan or use the coordinate fields"></canvas>
  <div id="pin">${icon('pin')}</div><div id="zoom"><button aria-label="Zoom in" id="zi">${icon('plus')}</button><button aria-label="Zoom out" id="zo">${icon('minus')}</button></div>
  <div class="credits">${copyright}</div><span id="tileStatus"></span></div>
@@ -25,10 +28,10 @@ export function atlas(s,modal,visit){
  <label>Date<input id="shootDay" type="date" min="1900-01-01" max="2100-12-31" value="${city?s.date:'2026-06-14'}"></label>
  <label>Local time<input id="shootHour" type="time" value="${timeLabel(city?s.hour:20.5)}"></label>
  </div>
- <div id="mapInfo"><span id="zone"></span><label><input type="checkbox" id="snap"> Nearest street</label></div>
+ <div id="mapInfo"><span id="zone"></span><label><input type="checkbox" id="relief" checked> Elevation</label><label><input type="checkbox" id="snap"> Nearest street</label></div>
  <div id="mapError" role="status"></div>
  <button id="travel" class="primary">${icon('camera')} Open viewfinder</button>
- <small>Drag, tap or enter coordinates. Turn off Nearest street to keep the exact pin. Map tiles load from OpenFreeMap. Six starting views work without outside map requests.</small>
+ <small>Custom pins and extended walks load OpenFreeMap streets and optional AWS elevation. The foreground is level. The six city starts and three mountain height fields are bundled. <a href="./credits.txt" target="_blank" rel="noopener">Terrain credits</a></small>
  </div>`,true);
  const box=$('dialog'),canvas=$('basemap'),ctx=canvas.getContext('2d');
  z=clamp(localZoom(),14,18);
@@ -103,19 +106,28 @@ export function atlas(s,modal,visit){
    const results=await Promise.allSettled(tasks);
    if(ready()&&rev===version)$('tileStatus').textContent=results.some(v=>v.status==='rejected')?'Map unavailable · try a starting view':''
  }
+ const peak=()=>overlooks.find(p=>Math.abs(lat-p.lat)<.000001&&Math.abs(lon-p.lon)<.000001);
+ if(city&&s.relief===false)$('relief').checked=false;
  function update(immediate=true){
+   $('relief').disabled=preset>=0;
+   if(preset>=0)$('relief').checked=false;
+   for(const b of box.querySelectorAll('[data-peak]'))b.classList.toggle('chosen',peak()===overlooks[b.dataset.peak]);
    $('lat').value=lat.toFixed(6);$('lon').value=lon.toFixed(6);
    $('zone').textContent=zone(lat,lon).replaceAll('_',' ');$('snap').disabled=preset>=0;$('snap').checked=preset>=0||snapToRoad;
    for(let el of $('destinations').children)el.classList.toggle('chosen',+el.dataset.spot===preset);
    clearTimeout(pending);if(immediate)refresh();else pending=setTimeout(refresh,170)
  }
+ for(const b of box.querySelectorAll('[data-peak]'))b.onclick=()=>{
+   const p=overlooks[b.dataset.peak];lat=p.lat;lon=p.lon;preset=-1;z=13;snapToRoad=false;
+   $('relief').checked=true;$('shootHour').value=timeLabel(p.hour);$('mapError').textContent='';update()
+ };
  $('snap').onchange=()=>snapToRoad=$('snap').checked;
  for(let el of $('destinations').children)el.onclick=()=>{
     preset=+el.dataset.spot;lat=spots[preset][2];lon=spots[preset][3];z=clamp(localZoom(),14,18);$('mapError').textContent='';update()
  };
  function input(){
    if(!$('lat').value||!$('lon').value)return;
-   lat=clamp(+$('lat').value,-85,85);lon=clamp(+$('lon').value,-180,180);preset=-1;z=Math.max(z,14);update()
+   lat=clamp(+$('lat').value,-85,85);lon=clamp(+$('lon').value,-180,180);if(preset>=0)$('relief').checked=true;preset=-1;z=Math.max(z,14);update()
  }
  $('lat').onchange=$('lon').onchange=input;
  function scale(delta){z=clamp(z+delta,1,18);refresh()}
@@ -143,7 +155,7 @@ export function atlas(s,modal,visit){
    let dx=drag.move?drag.x-e.clientX:e.clientX-rect.left-W/2,dy=drag.move?drag.y-e.clientY:e.clientY-rect.top-H/2;
    let [x,y]=project(drag.lat,drag.lon),factor=drag.scale*meters(drag.lat);
    [lat,lon]=unproject(x+dx/factor,y+dy/factor);lat=clamp(lat,-85,85);
-   drag=null;canvas.style.transform='';preset=-1;update()
+   drag=null;canvas.style.transform='';if(preset>=0)$('relief').checked=true;preset=-1;update()
  };
  $('travel').onclick=async()=>{
    let date=$('shootDay').value,t=$('shootHour').value,button=$('travel'),msg=$('mapError');
@@ -154,14 +166,12 @@ export function atlas(s,modal,visit){
      let target;
      if(preset>=0)target=await destination(preset,date,hour);
      else{
-       const a=lat,b=lon,key='pin-'+a.toFixed(6)+'-'+b.toFixed(6);
-       if(!places.has(key))attach(key,await extract(a,b));
-       target=street(key,'Map pin',date,hour,null,snap);
+       target=await pinDestination(lat,lon,date,hour,snap,$('relief').checked,peak());
      }
      if(!ready())return;
      if(Math.abs(target.lat-lat)>.000001||Math.abs(target.lon-lon)>.000001){msg.textContent='Position changed. Try again.';return}
      box.close();visit(target)
-   }catch{msg.textContent='Map data could not load. Try a nearby point or one of the six starting views.'}
+   }catch{msg.textContent='Map and elevation unavailable here. Try another pin, a city start or a generated world.'}
    finally{button.disabled=false;button.textContent='Open viewfinder'}
  };
  update();

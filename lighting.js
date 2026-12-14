@@ -1,4 +1,4 @@
-import {stageSettings,packStage} from './drape.js?v=d06f2ad65b46';
+import {stageSettings,packStage} from './drape.js?v=beee14528db2';
 export const gels=['Daylight','Tungsten','Straw','Ice','Cyan','Rose','Violet'];
 const filters=[[1,.958,.915],[1,.50,.22],[1,.73,.36],[.42,.65,1],[.035,.73,1],[1,.075,.19],[.52,.16,1]];
 export const papers=['Slate','Ink','Linen','Oxblood','Marine','Orchid'];

@@ -1,7 +1,7 @@
 // Positions in metres. Five inextensible stem segments and one rooted node
 // per bloom. The history is part of the scene so undo and the gallery freeze it.
-import {frameBasis} from './stage.js?v=d06f2ad65b46'
-import {filmScale} from './world.js?v=d06f2ad65b46'
+import {frameBasis} from './stage.js?v=beee14528db2'
+import {filmScale} from './world.js?v=beee14528db2'
 const STEP=1/90,STRIDE=18
 const {sqrt,cos,sin,abs,min,max}=Math
 export function planting(flowers){

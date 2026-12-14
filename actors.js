@@ -1,4 +1,4 @@
-import {resolveTraffic,vehicleModel,lengths,widths} from './traffic.js?v=d06f2ad65b46'
+import {resolveTraffic,vehicleModel,lengths,widths} from './traffic.js?v=beee14528db2'
 // Rigid groups share a spatial key. Keep all parts of a person or vehicle in
 // the same subtree, with straight-line writes into a reusable staging buffer.
 // The final packed tree is immutable so a previous frame can still be in flight.

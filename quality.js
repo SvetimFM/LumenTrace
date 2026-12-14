@@ -1,5 +1,5 @@
-import {walkTest} from './walk-test.js?v=d06f2ad65b46'
-import {capture,resolution,dimensions} from './exposure.js?v=d06f2ad65b46'
+import {walkTest} from './walk-test.js?v=beee14528db2'
+import {capture,resolution,dimensions} from './exposure.js?v=beee14528db2'
 const $=id=>document.getElementById(id);
 const sizes=[0,1280,1920,2560,3840],samples=[0,4,8,16,32,64,128,256,512,1024,2048,4096],bounces=[0,1,2,3,4,6,8,10,12,16,24,32];
 const duration=v=>v<60?Math.max(.01,v).toFixed(v<2?2:1)+' s':v<3600?(v/60).toFixed(1)+' min':(v/3600).toFixed(1)+' h';
@@ -41,6 +41,12 @@ export function quality(room,dialog,notify){
    $('retryGPU').hidden=!!(dev&&!room.photoFailed&&(dev===room.gpu||wanted==='gl'));
    $('retryGPU').disabled=!!testing||probing;
    $('bench').disabled=walking||!!probing&&!testing;
+   if($('detailStats')&&city&&room.city?.stats){
+     const {stats,static:tree}=room.city;
+     const text=stats.detailed+stats.footprints+stats.distant?
+       stats.detailed+' detailed · '+stats.footprints+' footprints · '+stats.distant+' distant shells':'';
+     $('detailStats').textContent=[text,tree[3]?tree[3].toLocaleString()+' terrain triangles':'',room.refining?'Updating detail…':''].filter(Boolean).join(' · ')
+   }
    const canReuse=dev?.canPresent&&!dev.motionError;
    if($('walkBench')){
      $('walkBench').disabled=!walking&&!!(probing||testing);
@@ -77,7 +83,7 @@ export function quality(room,dialog,notify){
    testResult=null;walkResult='';
    dialog('Performance & quality','<div id="qualityBody"><div class="adapter"><i id="adapterState"></i><div><strong id="deviceName"></strong><small id="deviceDesc"></small></div><button id="retryGPU" class="secondary">Retry GPU</button></div>'+
    group('Renderer','backend',['auto','gpu',...(room.scene.type===6?['gl']:[]),'cpu'],v=>({auto:'GPU first',gpu:'WebGPU',gl:'WebGL 2',cpu:'WASM'})[v])+
-   group('Live detail','detail',['fast','detail','native'],v=>({fast:'Speed',detail:'Detail',native:'Native'})[v])+'<small id="detailInfo"></small>'+
+   group('Live detail','detail',['fast','detail','native'],v=>({fast:'Speed',detail:'Detail',native:'Native'})[v])+'<small id="detailInfo"></small><small id="detailStats"></small>'+
    group('Motion target','fps',[30,60,90],v=>v+' fps')+
    group('Live filtering','temporal',[1,0],v=>v?'Temporal':'Single frame')+'<small id="motionInfo"></small>'+
    (room.scene.type===6?'<div class="testRow" id="walkRow"><span id="walkResult" role="status"></span><button class="secondary" id="walkBench">Test walk</button></div><a target="_blank" class="learnLink" href="research.html#motion">Compare the same frame ↗</a>':'')+

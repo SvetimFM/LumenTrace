@@ -29,3 +29,23 @@ Nominal 58 mm ƒ/2, 8 blades, minimum focus 0.5 m. The glass is a Helios-44 fami
 Numerical data from the GOI catalog, 1971, ST01FB06, transcribed by Amarthgul in ZemaxSims.
 https://github.com/Amarthgul/ZemaxSims/tree/main/Helios/Helios-44
 The effective paraxial focal length of the table is 58.6 mm. No individual 44M specimen was measured.
+
+Map elevation
+Terrain Tiles on AWS, Terrarium encoding, assembled by Mapzen and contributors.
+https://registry.opendata.aws/terrain-tiles/
+https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+Original data sources vary by region. Heights are decoded, interpolated, blended across scales, projected into a local frame, adjusted for Earth curvature, flattened near the camera and triangulated. Vegetation, surface colours and snow are simulated.
+
+ArcticDEM © DigitalGlobe, Inc. and the Polar Geospatial Center under NSF awards 1043681, 1559691 and 1542736.
+Australia © Commonwealth of Australia (Geoscience Australia) 2017.
+Austria © offene Daten Österreichs, Digitales Geländemodell Österreich.
+Canada contains information licensed under the Open Government Licence – Canada.
+EU-DEM, European Union, Copernicus Land Monitoring Service.
+Global bathymetry from NOAA ETOPO1.
+Mexico, INEGI, Continental relief, 2016.
+New Zealand © 2011 Crown Copyright, Land Information New Zealand and the New Zealand Government. All rights reserved.
+Norway © Kartverket.
+United Kingdom © Environment Agency copyright and/or database right 2015. All rights reserved.
+US 3DEP, GMTED2010 and SRTM courtesy of the US Geological Survey.
+
+Bundled height fields are derived from Terrain Tiles at 45.9237° N 6.8694° E (Chamonix), 35.5131° N 138.7519° E (Lake Kawaguchi) and 62.1012° N 7.2029° E (Geiranger). The files in locations/ contain height differences in metres rounded to the nearest 25 cm. Rounding describes the storage precision only.

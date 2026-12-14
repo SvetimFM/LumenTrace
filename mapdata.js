@@ -1,4 +1,4 @@
-import {VectorTile,PbfReader,tz} from './geo.js?v=d06f2ad65b46'
+import {VectorTile,PbfReader,tz} from './geo.js?v=beee14528db2'
 export const spots=[
  ['Shibuya','tokyo',35.65952,139.70033,20.5],
  ['Pike Place','seattle',47.60970,-122.34060,20.5],
@@ -54,9 +54,11 @@ export function* features(tile,layer){
  for(let j=0;j<l.length;j++)yield l.feature(j)
 }
 export async function extract(lat,lon,get=vector){
- let [x,y]=project(lat,lon),m=meters(lat),r=Math.min(.5,455/m),requests=[];
+ let [x,y]=project(lat,lon),m=meters(lat),r=Math.min(1.75,455/m),requests=[];
  for(let i=Math.floor(x-r);i<=Math.floor(x+r);i++)for(let j=Math.floor(y-r);j<=Math.floor(y+r);j++)requests.push(get(i,j,14).then(t=>[t,i,j]));
- const list=await Promise.all(requests);
+ const settled=await Promise.allSettled(requests)
+ const list=settled.filter(x=>x.status==='fulfilled').map(x=>x.value)
+ if(!list.some(([tile,i,j])=>tile&&i===Math.floor(x)&&j===Math.floor(y)))throw Error('Missing central tile')
  const take=k=>{
   let keys=new Set(),arr=[];
   for(const [tile,i,j] of list)for(let feat of features(tile,k)){

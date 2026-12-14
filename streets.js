@@ -1,10 +1,16 @@
-import {actors} from './actors.js?v=d06f2ad65b46';
-import {halfSizes,stageDefaults} from './stage.js?v=d06f2ad65b46';
-import {earcut} from './geo.js?v=d06f2ad65b46'
-import {sunlight,inside} from './mapdata.js?v=d06f2ad65b46'
-import {rng,clamp,generate} from './world.js?v=d06f2ad65b46'
+import {mountains} from './relief.js?v=beee14528db2';
+import {actors} from './actors.js?v=beee14528db2';
+import {halfSizes,stageDefaults} from './stage.js?v=beee14528db2';
+import {earcut} from './geo.js?v=beee14528db2'
+import {sunlight,inside} from './mapdata.js?v=beee14528db2'
+import {rng,clamp,generate} from './world.js?v=beee14528db2'
 export const places=new Map();
-export const attach=(key,data)=>{places.set(key,data);return data};
+export function attach(key,data){
+ places.delete(key);places.set(key,data)
+ // Bundled starts stay local. Undo entries and saved photos retain their own references.
+ if(places.size>18)for(const k of places.keys())if(k.startsWith('pin-')||k.includes('/')){places.delete(k);break}
+ return data
+}
 const {hypot,max,min,sin,cos,abs,atan2,PI,floor}=Math;
 function lines(paths){
  let result=[];
@@ -45,7 +51,7 @@ export function street(key,name,date='2026-06-14',hour=19.25,heading=null,snap=t
  if(key==='venice'&&snap){s.target=[12,5,-6];s.lens=25;s.yaw=-2.27;s.pitch=.04}
  if(key==='paris'){s.lens=25;s.pitch=-.27}
  s.start=[...s.target,s.yaw,s.pitch,s.lens,s.focus];
- s.snap=snap;s.region=key==='nyc'?1:key==='paris'||key==='venice'?2:key==='tokyo'||(lon>120&&lon<143)?3:0;
+ s.snap=snap;s.stream=true;s.region=key==='nyc'?1:key==='paris'||key==='venice'?2:key==='tokyo'||(lon>120&&lon<143)?3:0;
  stageDefaults(s);s.sunMode=0;sunlight(s);return s
 }
 // Select a repeatable walk within the loaded blocks. Keep the optical settings.
@@ -76,6 +82,7 @@ export function wander(previous,seed){
 // Threaded BVH. Each node packs bounds plus skip index and primitive offset.
 function bounds(a,shutter){
  let [x,y,z,t,w,h,l,c,b]=a;
+ if(t===20)return [min(x,w,b)-.04,min(y,h,a[12])-.04,min(z,l,a[13])-.04,max(x,w,b)+.04,max(y,h,a[12])+.04,max(z,l,a[13])+.04];
  if(t>=30)return [x-.000001,y-.000001,z-.000001,w+.000001,h+.000001,l+.000001];
  if(t===2||t===4||t===5)return [min(x,w,l)-.01,y-.012,min(z,h,b)-.01,max(x,w,l)+.01,y+.012,max(z,h,b)+.01];
  let sx=abs(w*c)+abs(l*b)+abs(a[12])*shutter*.5,sz=abs(w*b)+abs(l*c)+abs(a[13])*shutter*.5;
@@ -160,12 +167,35 @@ function triangles(A,p,y,type,k){
    A.push([p[a],y,p[a+1],type,p[b],p[b+1],p[c],0,p[c+1],k,0,0,0,0,0,0])
  }
 }
-export function buildCity(s){
- const g=places.get(s.key),A=[],random=rng(s.seed),r=(a,b)=>a+(b-a)*random(),paths=lines(g.roads),region=s.region;
+// A cluster is one footprint and its attachments. Quantise camera cells
+// and pixel density so small changes never rebuild the entire district.
+export function detailView(s,side=1440){
+ const px=side*s.lens/([36,23.5,17.3,13.2,43.8,36][s.sensor||0])
+ const level=clamp(Math.round(Math.log2(Math.max(1,px)/1024)), -1,2)
+ const x=Math.round(s.target[0]/48)*48,z=Math.round(s.target[2]/48)*48
+ return {x,z,pixels:1024*2**level,key:[level,x,z].join(':')}
+}
+export function buildCity(s,view=detailView(s),g=places.get(s.key)){
+ const stats={distant:0,footprints:0,detailed:0,ornaments:0};
+ const focus=(x,z)=>hypot(x-view.x,z-view.z);
+ const hills=mountains(g.relief,g.buildings.length<1150&&view.pixels>512?1:0);
+ const maxCity=30000-hills.length;
+
+ const A=[];let random=rng(s.seed);const r=(a,b)=>a+(b-a)*random(),paths=lines(g.roads),region=s.region;
  for(let [k,p]of g.water)triangles(A,p,.004,4,0);
- for(let [k,p]of g.green)triangles(A,p,.002,5,random());
+ for(let [k,p]of g.green)triangles(A,p,.002,5,k==='sand'?1.5:random());
+ if(g.wild)triangles(A,[-302,-302,302,-302,302,302,-302,302],.001,5,.17);
+ if(g.trees)for(let [x,z,h,v] of g.trees){
+   if(A.length>maxCity-20)break;
+   const n=h>3?(focus(x,z)<115?6:3):1;
+   if(h>3)box(A,x,h*.25,z,7,h*.014,h*.25,h*.014,0,v)
+   for(let i=0;i<n;i++){
+     let t=i/n,w=h*(n===1?.72:(.148-.094*t)*(.8+.36*v))
+     box(A,x,h*(n===1?.38:.28+.62*t),z,9,w,n===1?h*.38:h*(.14+.25/n),w,0,v,81)
+   }
+ }
  const props=(x,z)=>{box(A,x,1.5,z,7,.18,1.5,.18,0,.7);for(let j=0;j<3;j++)box(A,x+r(-1.1,1.1),r(3.3,5.6),z+r(-1.2,1.2),9,r(1.55,2.3),r(1.6,2.7),r(1.7,2.3),0,random())};
- if(g.green.length)for(let i=0;i<320;i++){let x=r(-130,130),z=r(-130,130);if(hypot(x,z)>5&&g.green.some(([,p])=>inside(x,z,p)))props(x,z)}
+ if(!g.field&&g.green.length)for(let i=0;i<320;i++){let x=r(-130,130),z=r(-130,130);if(hypot(x,z)>5&&g.green.some(([,p])=>inside(x,z,p)))props(x,z)}
  for(let {tx,w,bridge} of paths)for(let {x,z,l,a,near}of tx){
    let dx=sin(a),dz=cos(a),y=.024+(bridge?.04:0);
    box(A,x+dx*l*.5,y,z+dz*l*.5,3,w*.56,.012,l*.5+.48,a,random(),w,bridge);
@@ -175,23 +205,47 @@ export function buildCity(s){
      if(random()<(region===2?.76:.048))props(mx+dx*5,mz+dz*5)
    }
  }
- const buildings=g.buildings.map(([h,p,base])=>{
+ const buildings=g.buildings.map(([h,p,base=0,tone])=>{
   let X=0,Z=0;for(let j=0;j<p.length;j+=2){X+=p[j];Z+=p[j+1]}
-  X*=2/p.length;Z*=2/p.length;return {h,p,base,X,Z,d:hypot(X,Z)}
+  X*=2/p.length;Z*=2/p.length;
+  let reach=0;
+  for(let j=0;j<p.length;j+=2)reach=max(reach,hypot(p[j]-X,p[j+1]-Z));
+  const d=max(1,focus(X,Z)-reach);
+  return {h,p,base,X,Z,d,tone}
  }).sort((a,b)=>a.d-b.d);
- for(let {h,p,base,X,Z,d} of buildings){
-   if(A.length>28500)break;
-   let k=random(),theme=floor(r(0,7));
+ let room=maxCity-A.length-buildings.length-480;
+ for(let {h,p,base,X,Z,d,tone} of buildings){
+   if(A.length>maxCity-480)break;
+   // Pick materials by lot, independent of visitation order and mesh tier.
+   const ax=Math.round((X+(g.ox||0))*2),az=Math.round((Z+(g.oz||0))*2)
+   random=rng((s.seed^Math.imul(ax,2246822519)^Math.imul(az,3266489917))>>>0);
+   random();random();
+   let k=tone??random(),theme=floor(r(0,7));
+   let budgetStart=A.length,ppm=view.pixels/d;
+   const close=ppm>10&&d<160&&room>120+p.length*10;
    if(h<=5&&region!==2)h=r(7,region===1?54:region===3?25:15);
    if(h<=5&&region===2)h=r(9,18);
    h=max(h,base+2);
-   if(d>155){
+   if((ppm<5.3&&d>105)||room<p.length+16){
+     // Preserve street alignment by fitting the coarse shell to the longest edge.
+     let longest=0,angle=0;
+     for(let i=0;i<p.length;i+=2){
+       const j=(i+2)%p.length,dx=p[j]-p[i],dz=p[j+1]-p[i+1],len=dx*dx+dz*dz;
+       if(len>longest){angle=atan2(-dz,dx);longest=len}
+     }
      let x1=1e6,z1=1e6,x2=-1e6,z2=-1e6;
-     for(let j=0;j<p.length;j+=2){x1=min(x1,p[j]);x2=max(x2,p[j]);z1=min(z1,p[j+1]);z2=max(z2,p[j+1])}
-     box(A,(x1+x2)/2,(h+base)/2,(z1+z2)/2,1,(x2-x1)*.44,(h-base)/2,(z2-z1)*.44,0,k,theme,region);continue
+     const c=cos(angle),b=sin(angle);
+     for(let j=0;j<p.length;j+=2){
+       const u=p[j]*c-p[j+1]*b,v=p[j]*b+p[j+1]*c;
+       x1=min(x1,u);x2=max(x2,u);z1=min(z1,v);z2=max(z2,v)
+     }
+     const x=(x1+x2)*.5,z=(z1+z2)*.5;
+     box(A,x*c+z*b,(h+base)/2,z*c-x*b,1,(x2-x1)*.477,(h-base)/2,(z2-z1)*.477,angle,k,theme,region);
+     stats.distant++;continue
    }
+   if(close)stats.detailed++;else stats.footprints++;
    triangles(A,p,h,2,k);
-   if(h>12&&d<140&&inside(X,Z,p)){
+   if(h>12&&ppm>7&&inside(X,Z,p)){
      const size=1.15+1.1*k;
      box(A,X,h+.72,Z,7,size,.72,size*.82,0,k);
      box(A,X,h+1.52,Z,7,size+.12,.081,size*.82+.12,0,k);
@@ -204,7 +258,30 @@ export function buildCity(s){
      const b=(j+2)%p.length,x=p[j],z=p[j+1],dx=p[b]-x,dz=p[b+1]-z,l=hypot(dx,dz);if(l<.2)continue;
      const a=atan2(-dz,dx),mx=x+dx*.5,mz=z+dz*.5;
      box(A,mx,(h+base)/2,mz,1,l*.5+.035,(h-base)/2,.105,a,k,theme,s.key==='paris'&&d<31?4:region);
-     if(d<94&&l>3&&h>5&&A.length<28000){
+     if(close&&l>3&&h>5&&A.length<maxCity-540){
+       const before=A.length;
+       // A third tier of real geometry casts shadows and is visible in reflections.
+       const modern=k>.59&&region!==2,step=modern?3.78:3.18+.55*k;
+       if(l>5&&ppm>15){
+         for(let y=Math.max(1,Math.ceil(base/step))*step;y<Math.min(h-.4,base+46);y+=step){
+           if(A.length>maxCity-590)break;
+           if(modern){
+             box(A,mx,y-.096,mz,7,l*.5+.05,.058,.246,a,k)
+           }else if(k>.26&&d<49&&y>4){
+             box(A,mx,y+.157,mz,7,l*.489,.105,.76,a,k)
+             box(A,mx,y+1.12,mz,7,l*.489,.027,.79,a,k)
+             for(let t of [-1,1])box(A,mx+t*dx*.48,y+.66,mz+t*dz*.48,7,.036,.49,.79,a,k)
+           }
+         }
+         if(modern&&d<57){
+           const w=1.38+.38*k;
+           for(let j=Math.ceil(-l/(2*w)+k*7);j<=Math.floor(l/(2*w)+k*7)&&A.length<maxCity-570;j++){
+             const u=(j-k*7)*w/l
+             box(A,mx+dx*u,(base+h)/2,mz+dz*u,7,.036,(h-base)/2,.196,a,k)
+           }
+         }
+       }
+       stats.ornaments+=A.length-before;
        // Projecting lintels, roof caps and a storefront canopy.
        box(A,mx,h-.13,mz,7,l*.5+.059,.134,.274,a,k);
        if(base<1&&h>6){
@@ -219,12 +296,13 @@ export function buildCity(s){
          }
        }
      }
-     if(d<103&&l>3&&h>4&&random()<s.signs*(region===3?.88:region===2?.18:.53)){
+     if(base<1&&d<103&&l>3&&h>4&&random()<s.signs*(region===3?.88:region===2?.18:.53)){
        const ht=min(h-.5,r(4.6,region===1?13:8)),w=min(l*.35,r(.7,2.1)),u=r(-.27,.27);
        const label=floor(region===3&&random()<.68?r(0,8):r(8,24));
        box(A,mx+u*dx,2.1+ht*.5,mz+u*dz,6,w*.5,ht*.5,.22,a,random(),floor(random()*7),label)
      }
    }
+   room-=A.length-budgetStart-1;
  }
  const routes=paths.filter(t=>t.d>14&&t.best<105&&t.w>=3.5),crosses=[];
  for(let t of routes)if(t.w>=5&&t.d>20&&t.best<53&&crosses.length<7){
@@ -237,7 +315,10 @@ export function buildCity(s){
        box(A,dx,2.1,dz,7,.057,2.1,.057,a);box(A,dx,4.35,dz,7,.2,.51,.21,a);box(A,dx,4.59,dz,8,.144,.13,.218,a,.81);
      }
  }
- return {key:s.key,region,static:tree(A.slice(0,30000),0,true),routes,crosses}
+
+ const geometry=tree(A.slice(0,30000-hills.length).concat(hills),0,true);
+ geometry[3]=hills.length;
+ return {key:s.key,region,static:geometry,routes,crosses,view,stats}
 }
 export function moving(s,city,live=false,side=1440){
  const r=rng(s.seed+775),time=s.time;

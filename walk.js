@@ -1,4 +1,4 @@
-import {moveThroughTraffic} from './traffic.js?v=d06f2ad65b46'
+import {moveThroughTraffic} from './traffic.js?v=beee14528db2'
 // Index the actual oriented boxes used for walls, including simplified distant buildings.
 const cell=12, radius=.34;
 const key=(x,z)=>Math.floor(x/cell)*10000+Math.floor(z/cell);
@@ -84,7 +84,7 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
       return
     }
     const bound=move(grid,s.target,speedX*dt,speedZ*dt,room.city);
-    if(bound&&!edge)tell('Edge of this area · open Map to continue');
+    if(bound&&!edge)tell(s.stream?'Waiting for the next area · turn back or retry shortly':'Edge of this area · open Map to continue');
     edge=bound;frame();animation=requestAnimationFrame(tick)
   }
   function wake(){
