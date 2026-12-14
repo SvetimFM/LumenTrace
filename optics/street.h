@@ -11,6 +11,11 @@ static inline V max3(V a,V b){return v(hi(a.x,b.x),hi(a.y,b.y),hi(a.z,b.z));}
 static inline V inv(V a){return v(1/(a.x+1e-16f),1/(a.y+1.e-16f),1/(a.z+1.e-16f));}
 static inline V read3(float *a){return v(a[0],a[1],a[2]);}
 static inline V local(V a,float c,float s){return v(c*a.x-s*a.z,a.y,s*a.x+c*a.z);}
+static inline V topoNormal(float code){
+  float x=((int)code%4096-2048)/2046.f,z=((int)code/4096-2048)/2046.f;
+  return v(x,sqrtf(hi(.00001f,1-x*x-z*z)),z);
+}
+static inline V topoCross(V a,V b){return v(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x);}
 static int traverse(float *B,V p,V d,SurfaceHit *hit,int any){
  V id=inv(d);
  float delta=tm-in[38];
@@ -26,7 +31,15 @@ static int traverse(float *B,V p,V d,SurfaceHit *hit,int any){
    float *q=base+(int)f[7];int type=q[3];
    V o=sub(p,read3(q)),n,l;
    float t;
-   if(type==2||type==4||type==5){
+   if(type==20){
+     V ab=sub(read3(q+4),read3(q)),ac=sub(v(q[8],q[12],q[13]),read3(q));
+     V r1=topoCross(d,ac),r2=topoCross(o,ab);
+     float det=dot(ab,r1);if(fabsf(det)<.000001f)continue;
+     float u=dot(o,r1)/det,w=dot(d,r2)/det;
+     t=dot(ac,r2)/det;
+     if(u<-.000004f||w<-.000004f||u+w>1.000004f||t<.001f||t>=hit->t)continue;
+     n=norm(mad(mad(mul(topoNormal(q[7]),1-u-w),topoNormal(q[14]),u),topoNormal(q[15]),w));l=o;
+   }else if(type==2||type==4||type==5){
      t=-o.y*id.y;
      if(t<=.001f||(t>hit->t||(t==hit->t&&(any!=2||!hit->q||q>=hit->q))))continue;
      float ux=q[4]-q[0],uz=q[5]-q[2],vx=q[6]-q[0],vz=q[8]-q[2];
@@ -87,6 +100,7 @@ static int traverse(float *B,V p,V d,SurfaceHit *hit,int any){
 static inline SurfaceHit cityHit(V p,V d,int primary){
  float dist=(d.y<-.00001f&&p.y>0)?lo(-p.y/d.y,1200):1200;
  SurfaceHit h={dist,dist<1200?0:-1,0,{0,1,0},{0,0,0}};
+ if(city[3]>0&&(h.type<0||sq(p.x+h.t*d.x)+sq(p.z+h.t*d.z)>278*278)){h.t=54000;h.type=-1;}
  traverse(city,p,d,&h,primary?2:0);traverse(moving,p,d,&h,0);return h;
 }
 static inline V neon(int j){
@@ -153,6 +167,7 @@ static inline V enamel(float k){
  default:return v(0.051f,0.037f,0.062f);
  }
 }
+#include "interior.h"
 static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
  if(h.type<0)return backdrop(d);
  V pos=mad(p,d,h.t),n=h.normal,uv=h.uv,emission=uni(0),albedo=uni(.16f);
@@ -160,6 +175,35 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
  int type=h.type,theme=q?q[10]:0;
  float angle=1-sat(-dot(d,n)),gloss=0;
  int limit=quality?(int)in[1032]:(int)lo(in[1032],in[37]>0?3:1),more=bounce<limit;
+ if(type==20){
+   float x=pos.x+.47f*pos.y,z=pos.z-.74f*pos.y;
+   float grain=noise(x*.032f,z*.032f,4096)*.53f+noise(x*.009f,z*.009f,2048)*.3f+noise(x*.37f,z*.37f,2048)*.17f;
+   float slope=smooth(.45f,.921f,n.y+.23f*(grain-.5f));
+   float cap=smooth(-138,115,pos.y+q[10]+310*(grain-.5f))*smooth(.57f,.89f,n.y+.12f*(grain-.5f));
+   V rock=lerp(v(.183f,.175f,.18f),v(.043f,.115f,.061f),slope);
+   if(q[11]==2){
+     float layer=.5f+.5f*sinf(pos.y*.145f+5.1f*grain+2.4f*sinf(.002f*pos.x)+3*sinf(.006f*pos.y));
+     rock=lerp(v(.285f,.061f,.026f),v(.73f,.354f,.137f),layer*.23f+.39f*slope+.22f*grain);
+   }else rock=lerp(rock,v(.94f,.963f,1),cap);
+   float incidence=hi(0,dot(sun,n)),extinction=.000044f+haze*.00029f+rain*.000029f;
+   if(q[11]==0){
+     float crag=noise(pos.x*.005f+pos.y*.002f,pos.z*.005f+pos.y*.003f,4096);
+     float cut=fabsf(.5f-noise(pos.x*.022f+.003f*pos.y,pos.z*.015f+.003f*pos.x,2048));
+     float face=smooth(.56f,.99f,n.y+.31f*(grain-.51f)+.24f*(crag-.56f));
+     float snow=smooth(-115,130,pos.y+q[10]+530*(crag-.43f)+270*(grain-.46f)-340*cut)*smooth(.42f,.83f,n.y+.24f*(grain-.5f));
+     V strata=lerp(v(.102f,.087f,.09f),v(.287f,.267f,.229f),sat(grain*1.33f-cut));
+     rock=lerp(lerp(strata,mul(v(.027f,.083f,.044f),.53f+crag),face),v(.926f,.956f,.998f),snow);
+     incidence=sat(incidence+(.32f*(grain-.5f)+.19f*(crag-.5f))*smooth(0,.25f,incidence));
+     extinction=(.000022f+haze*.00017f+rain*.000029f)*expf(-hi(0,pos.y)*.00021f);
+     if(incidence>.001f&&sun.y>0&&!bounce&&quality){
+       SurfaceHit shad={54000,-1,0,{0},{0}};
+       if(traverse(city,add(pos,v(0,.56f,0)),sun,&shad,1))incidence=0;
+     }
+   }
+   V light=mad(mul(v(.046f,.057f,.085f),(.17f+day*2)*in[51]),sunColor,incidence);
+   float veil=1-expf(-h.t*extinction);
+   return lerp(mul(prod(rock,light),.49f+.94f*grain),mist,veil);
+ }
  if(type>=18){
    int j=64+(int)k*8,mat=(int)in[j];
    V color=IN(j+4);float rough=in[j+2];
@@ -187,13 +231,14 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
    else albedo=color;
  }else if(type==1){
    float sx=fabsf(uv.x/q[4])>.9998f?uv.z:uv.x;
-   float x=sx/(1.58f+.66f*k)+k*7,y=pos.y/(3.0f+.82f*k);
+   int curtain=k>.59f&&q[11]!=2;
+   float pitchX=curtain?1.38f+.38f*k:1.92f+.78f*k,pitchY=curtain?3.78f:3.18f+.55f*k;
+   float x=sx/pitchX+k*7,y=pos.y/pitchY;
    float xx=fract(x),yy=fract(y),f=hsh((int)floorf(x)*139u+(int)floorf(y)*781u+(int)(k*10007));
-   int shop=pos.y<4.4f;
-   float frame=shop?.046f:q[11]==2?.195f:k>.76f?.042f:.118f;
-   float footprint=quality?0:h.t*streetPixel;
-   float dx=lo(.34f,.52f*footprint/((1.58f+.66f*k)*hi(.13f,1-angle))),dy=lo(.21f,.52f*footprint/(3+.82f*k));
-   int pane=xx>frame-dx&&xx<1-frame+dx&&yy>.112f-dy&&yy<(shop?.98f:.79f)+dy&&fabsf(n.y)<.5f;
+   int shop=y<1;
+   float frame=shop?.039f:q[11]==2?.184f:curtain?.022f:.115f;
+   float footprint=h.t*streetPixel;
+   float dx=quality?0:lo(.34f,.52f*footprint/(pitchX*hi(.13f,1-angle))),dy=quality?0:lo(.21f,.52f*footprint/pitchY);
    albedo=lerp(v(.092f,.127f,.166f),v(.61f,.49f,.38f),k);
    if(q[11]==2)albedo=v(.66f,.56f,.45f);
    if(h.t<108&&fabsf(n.y)<.5f){
@@ -206,46 +251,44 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
        if(xx<.028f||yy<.018f)albedo=mul(albedo,.37f);
      }
    }
+   if(curtain){
+     albedo=lerp(v(.024f,.049f,.076f),v(.115f,.193f,.243f),fract(k*24));
+     if(yy>.92f||yy<.022f)albedo=mul(albedo,.45f);
+   }
    if(q[11]==4){
      float bands=fract(pos.y*.225f);
      albedo=mul(v(.75f,.63f,.52f),(.86f+.13f*noise(pos.y*.7f,sx*.7f,512))*(bands<.045f?.64f:1));
      if(pos.y>32&&pos.y<36)albedo=mul(albedo,.55f+.38f*smooth(.15f,.26f,fract(sx*.65f)));
      if(pos.y>42)albedo=mul(albedo,.58f+.31f*smooth(.17f,.20f,fract(sx*.19f)));
-   }else if(pane){
+   }else if(fabsf(n.y)<.5f){
      V wall=albedo;
-     albedo=lerp(v(.044f,.088f,.132f),v(.2f,.37f,.52f),.35f+.29f*n.x+.27f*n.z);
-     int metal=(xx<frame+.024f||yy<.14f)&&dx<.013f&&dy<.012f;
-     if(metal)albedo=uni(.022f);
-     if(!metal&&(f>(shop?.18f:.66f)||shop&&k>.6f)){
-       V light=f>.82f?v(1,.64f,.30f):f>.7f?v(.43f,.75f,1):neon(theme);
-       float flicker=(.5f+.5f*f)*(smooth(.14f,.32f,yy)+.2f);
-       if(shop)flicker*=.5f+.48f*smooth(.1f,.3f,fract(x*5))+.64f*(yy>.78f);
-       else flicker*=1-(.11f+.26f*f)*smooth(.245f,.275f,fabsf(xx-.5f+.19f*(f-.7f)))*(1-smooth(.025f,.12f,dx));
-       emission=mul(light,flicker*(.094f+night*(shop?1.6f:.69f)));
-     }
-     float strip=sat((lo(yy+dy+.00001f,.749f)-hi(yy-dy-.00001f,.731f))/(2*dy+.00002f));
-     if(!metal)emission=mad(emission,v(.81f,.94f,1),.63f*night*strip);
-     if(!metal&&h.t<135){
-       float roomX=fract(xx+.21f*dot(d,v(q[7],0,-q[8]))/hi(.18f,1-angle)+f*.33f);
-       float roomY=yy+.124f*d.y/hi(.18f,1-angle);
-       if(roomX<.17f&&roomY<.52f)emission=mul(emission,.38f);
-       if(roomY>.41f&&roomY<.46f&&f>.45f)emission=mul(emission,.33f);
-       if(yy>.64f&&f<.45f)emission=mul(emission,.52f);
-       if(shop&&roomY<.53f)emission=mul(emission,.33f+.44f*smooth(.19f,.41f,fract(roomX*4)));
-       if(((shop||k>.48f)&&fabsf(xx-.5f)<.014f)||(fabsf(yy-.595f)<.011f&&k>.76f)){
-         albedo=mul(albedo,.39f);emission=mul(emission,.078f);
+     float sill=shop?.041f:curtain?.076f:.178f,head=shop?.91f:curtain?.943f:.865f;
+     float ex=lo(xx,1-xx)-frame,ey=lo(yy-sill,head-yy);
+     if(ex> -dx&&ey> -dy){
+       float coverage=smooth(-dx-.00001f,dx+.00001f,ex)*smooth(-dy-.00001f,dy+.00001f,ey);
+       float cosineG=hi(.025f,1-angle),run=dot(d,v(q[7],0,-q[8]))/cosineG,rise=d.y/cosineG;
+       float recess=curtain||shop?.028f:.124f,gx=xx+recess*run/pitchX,gy=yy+recess*rise/pitchY;
+       float trim=lo((lo(gx,1-gx)-frame)*pitchX,lo(gy-sill,head-gy)*pitchY);
+       int border=(fabsf(gy-.728f)<.009f&&(shop||!curtain))||(fabsf(gx-.5f)<.012f&&!curtain);
+       float detail=1-smooth(.045f,.163f,footprint/cosineG);
+       if((trim<.036f||border)&&detail>.35f){
+         albedo=lerp(wall,trim<0?mul(wall,.56f):v(.026f,.034f,.042f),coverage);
+         if(trim>.023f&&!border)albedo=add(albedo,v(.13f,.14f,.15f));
+       }else{
+         float reflectance=paneFresnel(cosineG,in[43]);
+         float F=reflectance+(1-reflectance)*(curtain?.105f:.008f);
+         V glassColor=lerp(v(.56f,.82f,.92f),v(.95f,.89f,.75f),fract(k*32));
+         V room=bayRoom((gx-frame)/(1-2*frame),(gy-sill)/(head-sill),run*2.65f/(pitchX*(1-2*frame)),rise*2.65f/(pitchY*(head-sill)),f,shop,detail);
+         V lamp=lerp(v(.54f,.77f,1),v(1,.56f,.231f),smooth(.23f,.54f,room.z));
+         emission=mul(prod(mad(mul(lamp,room.x),lerp(lamp,uni(1),.37f),room.y),glassColor),(1-F)*coverage);
+         albedo=lerp(wall,mul(glassColor,.028f+.025f*day),coverage);
+         gloss=F*coverage;
        }
+     }else{
+       if(ey> -.052f&&ey<=0&&ex> -.035f)albedo=mul(albedo,yy<sill?1.34f:.44f);
+       if(yy>.932f)albedo=mul(albedo,.54f);
+       if(shop&&yy>.923f&&yy<.951f)emission=mul(lerp(v(1,.68f,.35f),neon(theme),.22f),night*1.7f+.17f);
      }
-     if(!metal&&quality&&fabsf(n.y)<.5f)gloss=.075f+.55f*angle*angle*angle*angle*angle;
-     else if(!metal&&day>.02f)albedo=mad(albedo,backdrop(mad(d,n,-2*dot(d,n))),.24f+.38f*angle);
-     if(!quality&&!metal){
-       float coverage=smooth(-dx-.00001f,dx+.00001f,lo(xx,1-xx)-frame)*smooth(-dy-.00001f,dy+.00001f,lo(yy-.112f,(shop?.98f:.79f)-yy));
-       albedo=lerp(wall,albedo,coverage);emission=mul(emission,coverage);
-     }
-   }else{
-     if(yy>.935f)albedo=mul(albedo,.54f);
-     if(yy>.975f&&k>.65f&&h.t<100)emission=mul(neon(theme),night*.64f);
-     if(shop&&yy>.92f)emission=mul(neon(theme),night*2.8f+.24f);
    }
  }else if(type==6){
    float u=uv.x/q[4]*.5f+.5f,y=.5f-.5f*uv.y/q[5];
@@ -264,11 +307,11 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
      paint=fabsf(uv.x)>q[4]-.285f&&fabsf(uv.x)<q[4]-.14f;
      if(q[10]>5&&fabsf(uv.x)<.065f&&fract(uv.z*.147f)<.46f)paint=1;
    }
-   albedo=type==4?v(.021f,.135f,.169f):paint?uni(.65f):type==3?v(.07f,.085f,.104f):v(.159f,.17f,.18f);
+   albedo=type==4?(city[3]>0?v(.011f,.043f,.048f):v(.021f,.135f,.169f)):paint?uni(.65f):type==3?v(.07f,.085f,.104f):v(.159f,.17f,.18f);
    if(!type&&(fract(pos.x)>.974f||fract(pos.z)>.974f))albedo=mul(albedo,.51f);
    albedo=mul(albedo,.47f+.58f*fine+.32f*g);
    if(more&&(rain>.015f||type==4)){
-     float wave=type==4?.061f:.025f;
+     float wave=type==4?(city[3]>0?.009f:.061f):.025f;
      V m=norm(v((g-.5f)*wave,1,(noise(pos.x*5,pos.z*16+tm*1.7f,2048)-.5f)*wave*1.7f));
      V rd=mad(d,m,-2*dot(m,d));rd.y=fabsf(rd.y);
      V from=mad(pos,n,.018f);
@@ -281,7 +324,10 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
    }
  }else if(type==8)emission=k>.5f?(fract(tm/28)<.50f?v(9,.04f,.01f):v(.03f,6,2)):v(9,5.3f,2.53f);
  else if(type==7)albedo=uni(.073f);
- else if(type==5||type==9)albedo=mul(v(.08f,.23f,.064f),.54f+noise(pos.x*4,pos.z*4+pos.y*3,512));
+ else if(type==5||type==9){
+   albedo=mul(k>1?v(.57f,.242f,.091f):theme==81?v(.034f,.108f,.059f):v(.08f,.23f,.064f),.54f+noise(pos.x*4,pos.z*4+pos.y*3,512));
+   if(k>1)albedo=mul(albedo,.79f+.33f*noise(pos.x*.6f,pos.z*.6f,1024));
+ }
  else if(type==13)emission=theme==1?v(12,.035f,.008f):theme==2?v(4,2,.25f):v(9,8,6.8f);
  else if(type==10||type==11){
    albedo=q[11]==1?v(.99f,.53f,.034f):enamel(k);
@@ -332,7 +378,7 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
  V diffuse=mul(ambient,.46f+.27f*n.y+.14f*n.x);
  float cosSun=dot(n,sun);
  if(day>.045f&&cosSun>0&&sun.y>0){
-   SurfaceHit shad={270,-1,0,{0},{0}};V start=mad(pos,n,.035f);
+   SurfaceHit shad={city[3]>0?54000:270,-1,0,{0},{0}};V start=mad(pos,n,.035f);
    if(!quality||bounce||(!traverse(city,start,sun,&shad,1)&&!traverse(moving,start,sun,&shad,1)))diffuse=mad(diffuse,sunColor,cosSun);
  }
  if(night>.01f&&pos.y<12){
@@ -358,9 +404,9 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
  V col=add(prod(albedo,diffuse),emission);
  if(gloss>0){
    V rd=mad(d,n,-2*dot(n,d)),from=mad(pos,n,.012f);
-   if(!quality)col=mad(col,backdrop(rd),gloss);
+   if(!quality&&!(type==1&&!bounce&&h.t<29&&streetPixel<.0021f))col=mad(col,backdrop(rd),gloss);
    else if(more&&throughput*gloss>.0015f)col=mad(col,cityLight(from,rd,cityHit(from,rd,0),bounce+1,throughput*gloss),gloss);
  }
- float fog=1-expf(-h.t*(.0025f+haze*.013f+rain*.00145f));
+ float fog=1-expf(-h.t*(city[3]>0?(.000066f+haze*.0011f+rain*.0003f):(.0025f+haze*.013f+rain*.00145f)));
  return lerp(col,mist,fog);
 }

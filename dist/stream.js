@@ -1,0 +1,125 @@
+import {district} from './district.js'
+import {places,attach,street,detailView} from './streets.js'
+import {shifted} from './relief.js'
+import {sunlight} from './mapdata.js'
+import {overlooks} from './overlooks.js'
+import {fields,frameField} from './field.js'
+
+const pending=new Map(),prepared=new WeakMap(),queue=new WeakMap()
+let worker,seq=0,local=typeof Worker==='undefined'
+function run(job){
+ if(!worker&&!local){
+   try{
+     worker=new Worker('./district-worker.js',{type:'module'})
+     worker.onmessage=({data:{id,value,error}})=>{
+       const entry=pending.get(id)
+       if(!entry)return
+       pending.delete(id)
+       if(error)entry.reject(Error(error))
+       else entry.resolve(value)
+     }
+     worker.onerror=()=>{
+       local=true;worker.terminate();worker=null
+       for(const entry of pending.values())entry.resolve(district(entry.job))
+       pending.clear()
+     }
+   }catch{local=true}
+ }
+ if(local)return district(job)
+ return new Promise((resolve,reject)=>{
+   const id=++seq
+   pending.set(id,{resolve,reject,job})
+   try{worker.postMessage({id,job})}catch(e){pending.delete(id);reject(e)}
+ })
+}
+export function geometryID(s){return [s.key,s.signs,s.seed,s.region].join('|')}
+export function mesh(s,g,view=detailView(s)){
+ const {key,seed,region,signs}=s
+ return run({kind:'mesh',scene:{key,seed,region,signs},view,g})
+}
+export function takeMesh(s){
+ const g=places.get(s.key),w=prepared.get(g)
+ if(!w||w.id!==geometryID(s))return null
+ prepared.delete(g)
+ return w.city
+}
+async function warm(s,g){
+ const id=geometryID(s),city=await mesh(s,g)
+ prepared.set(g,{id,city})
+ return s
+}
+const keyFor=g=>g.field?[g.field,g.seed,g.ox,g.oz].join('/'):'pin-'+g.lat.toFixed(6)+'-'+g.lon.toFixed(6)+(g.relief?'-dem':'')+(g.noMap?'-remote':'')
+export async function fieldDestination(field,seed,date,hour,ox=0,oz=0){
+ const spec=fields.find(f=>f.id===field)
+ if(!spec)throw Error('Unknown landscape')
+ const g=await run({kind:'field',field,seed,ox,oz})
+ const key=keyFor(g)
+ attach(key,g)
+ const s=frameField(street(key,spec.name,date,hour??spec.hour,null,false),field)
+ s.seed=g.seed;s.ox=ox;s.oz=oz
+ return warm(s,g)
+}
+export const overlookDestination=(id,date,hour)=>{
+ const place=overlooks.find(p=>p.id===id)
+ return pinDestination(place.lat,place.lon,date,hour??place.hour,false,true,place)
+}
+export async function pinDestination(lat,lon,date,hour,snap,relief,place){
+ const g=await run({kind:'map',lat,lon,relief})
+ const key=keyFor(g)
+ attach(key,g)
+ const s=street(key,place?.name||'Map pin',date,hour,place?.yaw,snap)
+ s.relief=relief
+ if(place&&relief&&!snap)s.overlook=place.id
+ if(g.wild||place){
+   s.pitch=place?.pitch??-.084;s.lens=place?.lens??32;s.focus=450;s.rain=.03;s.weather=.05
+   s.target[1]=g.wild?4:Math.max(32,s.target[1])
+   s.start=[...s.target,s.yaw,s.pitch,s.lens,s.focus]
+ }
+ return warm(s,g)
+}
+// Prefetch with about 10 seconds of runway at running speed. Install completed
+// patches only on an active walk tick, never from an old request's callback.
+export function advance(s,tell=()=>{},task=run){
+ if(s.type!==6||!s.stream)return false
+ const [x,,z]=s.target,d=Math.max(Math.abs(x),Math.abs(z))
+ if(d<132)return false
+ const old=queue.get(s)
+ if(old?.key===s.key){
+   if(old.loading||old.retry>performance.now())return false
+   const {dx,dz,g}=old
+   if(g&&(!dx||x*Math.sign(dx)>76)&&(!dz||z*Math.sign(dz)>76)&&Math.abs(x-dx)<=152&&Math.abs(z-dz)<=152){
+     if(d<196)return false
+     const key=keyFor(g)
+     attach(key,g)
+     s.target[0]-=dx;s.target[2]-=dz
+     for(const o of s.objects){o.x-=dx;o.z-=dz}
+     Object.assign(s,{key,lat:g.lat,lon:g.lon,ox:g.ox,oz:g.oz})
+     if(!s.field){s.name='Map walk';delete s.preset;delete s.overlook}
+     s.start=[...s.target,s.yaw,s.pitch,s.lens,s.focus]
+     delete s.transit
+     if(s.sunMode!==6)sunlight(s)
+     queue.delete(s)
+     if(g.noRelief)tell('Elevation unavailable here · map only')
+     if(g.noMap)tell('Street data unavailable here · terrain only')
+     return true
+   }
+ }
+ const step=v=>Math.abs(v)>=Math.min(110,d*.68)?Math.sign(v)*192:0
+ const dx=step(x),dz=step(z),ox=(s.ox||0)+dx,oz=(s.oz||0)+dz
+ const [lat,lon]=shifted(s.lat,s.lon,dx,dz),entry={key:s.key,dx,dz,loading:true}
+ queue.set(s,entry)
+ const job=s.field?{kind:'field',field:s.field,seed:s.seed,ox,oz}:{kind:'map',lat,lon,ox,oz,relief:s.relief}
+ entry.ready=task(job).then(async g=>{
+   if(s.key!==entry.key)return
+   // Keep a working street if a temporary vector outage returns only terrain.
+   if(g.noMap&&!places.get(s.key)?.noMap)throw Error('Street tiles unavailable')
+   const next={...s,key:keyFor(g),target:[s.target[0]-dx,s.target[1],s.target[2]-dz]}
+   await warm(next,g)
+   entry.g=g
+ }).catch(()=>{
+   entry.retry=performance.now()+15000
+   if(s.key===entry.key&&queue.get(s)===entry)entry.error=true
+ }).finally(()=>{entry.loading=false})
+ return false
+}
+export const scheduled=s=>queue.get(s)

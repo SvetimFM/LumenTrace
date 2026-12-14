@@ -532,7 +532,7 @@ void pick(float x,float y,float w,float h){
    exposurePose(0);float t=r.y<-.00001f?lo(80,-origin.y/r.y):80;
    SurfaceHit h=subjectHit(origin,r,t,0);out[0]=h.type>=0?-4:t<80?-1:-2;out[1]=h.t*dot(r,forward);
    V q=mad(origin,r,h.t);out[2]=q.x;out[3]=q.y;out[4]=q.z;return;
-  }if(env>=7){SurfaceHit h=subjectHit(origin,r,30,0);out[0]=h.type<0?-2:-4;out[1]=h.t*dot(r,forward);return;}if(env==6){SurfaceHit h=cityHit(origin,r,1);out[0]=h.type>=18?h.q[9]:h.type<0?-2:-4;out[1]=h.t*dot(r,forward);
+  }if(env>=7){SurfaceHit h=subjectHit(origin,r,30,0);out[0]=h.type<0?-2:-4;out[1]=h.t*dot(r,forward);return;}if(env==6){SurfaceHit h=cityHit(origin,r,1);out[0]=(h.type==18||h.type==19)?h.q[9]:h.type<0?-2:-4;out[1]=h.t*dot(r,forward);
   V pos=mad(origin,r,h.t);out[2]=pos.x;out[3]=pos.y;out[4]=pos.z;return;}Hit hit=closest(origin,r,-1,0);
   V p=mad(cam,r,hit.t);
   out[0]=hit.id;out[1]=dot(r,forward)*hit.t;out[2]=p.x;out[3]=p.y;out[4]=p.z;

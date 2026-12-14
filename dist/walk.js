@@ -84,7 +84,7 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
       return
     }
     const bound=move(grid,s.target,speedX*dt,speedZ*dt,room.city);
-    if(bound&&!edge)tell('Edge of this area · open Map to continue');
+    if(bound&&!edge)tell(s.stream?'Waiting for the next area · turn back or retry shortly':'Edge of this area · open Map to continue');
     edge=bound;frame();animation=requestAnimationFrame(tick)
   }
   function wake(){

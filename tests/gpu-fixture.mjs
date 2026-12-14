@@ -4,6 +4,7 @@ import {place,sunAt} from '../dist/stage.js'
 import {points} from '../dist/sampling.js'
 import {readPortrait,buildSubject} from '../dist/subjects.js'
 import {engine,generate,pack,formats} from '../dist/world.js'
+import {fields,generateField,frameField} from '../dist/field.js'
 import {attach,street,buildCity,moving,cameraTree} from '../dist/streets.js'
 const e=engine(new WebAssembly.Module(read('dist/lens.wasm')))
 const [dir,mode='6',prime='0',spp='4']=process.argv.slice(2)
@@ -12,6 +13,18 @@ let s,geo,items,texture
 if(city){
  attach('tokyo',JSON.parse(read('dist/locations/tokyo.json')))
  s=street('tokyo','Shibuya','2026-06-14',20.5)
+ const f=fields.find(f=>f.id===process.argv[6])
+ if(f){
+   attach(f.id,generateField(f.id,f.seed))
+   s=frameField(street(f.id,f.name,'2026-06-14',f.hour,null,false),f.id)
+   s.seed=f.seed
+ }
+ if(process.argv[6]==='fuji'){
+   const {relief}=JSON.parse(read('dist/locations/fuji.json'))
+   attach('fuji',{lat:35.5131,lon:138.7519,roads:[],green:[],water:[],buildings:[],wild:true,relief})
+   s=street('fuji','Lake Kawaguchi','2026-06-14',6.3,-3.025,false)
+   Object.assign(s,{target:[0,4,0],pitch:-.055,lens:48,focus:450,rain:.03,weather:.05})
+ }
  if(process.argv[6]==='edit'){
    sunAt(s,4);
    place(s,128,80,39,40,null,'Chrome');

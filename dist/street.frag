@@ -121,12 +121,19 @@ struct Hit{float t;int kind;vec3 n;vec3 uv;vec4 sz;vec4 prop;vec2 velocity;};
 float least(vec3 p){return min(min(p.x,p.y),p.z);}
 float most(vec3 p){return max(max(p.x,p.y),p.z);}
 vec3 turn(vec3 p,float c,float s){return vec3(p.x*c-p.z*s,p.y,p.x*s+p.z*c);}
+vec3 topoNormal(float code){
+ vec2 m=(vec2(float(uint(code)&4095u),floor(code/4096.))-2048.)/2046.;
+ return vec3(m.x,sqrt(max(.00001,1.-dot(m,m))),m.y);
+}
 int pathDepth;
 float shadowLimit=270.;
 Hit find(vec3 p,vec3 d,bool shadow,bool primary){
  vec3 id=1./(d+vec3(1e-12));
  Hit h=Hit(1200.,-1,vec3(0,1,0),vec3(0),vec4(1),vec4(0),vec2(0));
  if(d.y< -.0001&&p.y>0.&&-p.y*id.y<1200.){h.kind=0;h.t=-p.y*id.y;}
+ if(load4(0u,false).w>0.){
+   if(h.kind<0||length(p.xz+h.t*d.xz)>278.){h.t=54000.;h.kind=-1;}
+ }
  if(shadow){h.t=shadowLimit;h.kind=-1;}
  for(int layer=0;layer<2;layer++){
    bool dyn=layer==1;uint base=choose(0u,uint(load4(0u,false).z)/4u,primary&&!dyn);uint end=uint(load4(base,dyn).x);uint j=0u;uint best=0u;
@@ -138,7 +145,19 @@ Hit find(vec3 p,vec3 d,bool shadow,bool primary){
     uint k=uint(b.w)/4u;vec4 v=load4(k,dyn);vec4 z=load4(k+1u,dyn);vec4 a=load4(k+2u,dyn);
     int t=int(v.w);vec3 o=p-v.xyz;
     if(dyn&&!quick){vec2 vel=load4(k+3u,true).xy;o-=vec3(vel.x,0,vel.y)*(tm-P(uint(38)));}
-    if(t==2||t==4||t==5){
+    if(t==20){
+      vec4 extra=load4(k+3u,false);
+      vec3 ab=z.xyz-v.xyz;
+      vec3 ac=vec3(a.x,extra.x,extra.y)-v.xyz;
+      vec3 r1=cross(d,ac);
+      vec3 r2=cross(o,ab);
+      float detT=dot(ab,r1);
+      if(abs(detT)<.000001){continue;}
+      vec3 bary=vec3(dot(o,r1),dot(d,r2),dot(ac,r2))/detT;
+      if(bary.x< -.000004||bary.y< -.000004||bary.x+bary.y>1.000004||bary.z<.001||bary.z>=h.t){continue;}
+      vec3 smoothN=normalize((1.-bary.x-bary.y)*topoNormal(z.w)+bary.x*topoNormal(extra.z)+bary.y*topoNormal(extra.w));
+      h=Hit(bary.z,t,smoothN,o,z,a,vec2(0));best=k;if(shadow){return h;}
+    }else if(t==2||t==4||t==5){
       float dist=-o.y*id.y;if(dist<.001||dist>h.t||(dist==h.t&&k>=best)){continue;}
       vec2 m=z.xy-v.xz;vec2 n=vec2(z.z,a.x)-v.xz;vec2 w=o.xz+dist*d.xz;
       float det=m.x*n.y-m.y*n.x;
@@ -249,19 +268,136 @@ vec3 enamel(float k){
  }
 }
 float mirror;
+// Start analytic panes
+// A pane is a portal into a finite room. Coordinates are normalised to a
+// single bay. The sourceWord ray advances by (du,dv) per unit of inward depth.
+// Return indirect light, light fixture intensity, and a warm/cool tint.
+vec3 bayRoom(float x,float y,float du,float dv,float f,bool shop,float detail){
+ float warm=fract(f*47.31);
+ float fit=fract(f*8.16);
+ float lit=choose(0.,1.,f>choose(.53,.14,shop));
+ float depth=.91+.54*fit;
+ float tx=(choose(0.,1.,du>0.)-x)/choose(du,.00001,abs(du)<.00001);
+ float ty=(choose(0.,1.,dv>0.)-y)/choose(dv,.00001,abs(dv)<.00001);
+ float z=max(0.,min(depth,min(tx,ty)));
+ float U=x+du*z;
+ float V=y+dv*z;
+ float W=z/depth;
+ float span=choose(W,U,z==depth);
+ float value=.19+.39*V;
+ float lamps=0.;
+ if(z==ty){
+   if(dv>0.){
+     value=.84-.17*W;
+     if(abs(U-.5)<.37&&abs(W-.54)<.053){lamps=2.7;}
+     if(abs(U-.5)<.019&&W>.29&&W<.86){lamps=3.7;}
+   }else{
+     value=(.13+.095*fract(U*8.))*(1.-.53*W);
+     if(abs(U-.54)<.24&&W<.6){value+=.09;}
+   }
+ }else{
+   // Recess occlusion, wainscot, and a framed print on the far wall.
+   value*=.52+.48*smoothstep(0.,.21,min(span,1.-span));
+   if(V<.109){value*=.32;}
+   if(z==depth&&abs(U-.53)<.224&&abs(V-.585)<.156){
+     value=choose(.045,.21+.43*fract(U*3.+V+fit),abs(U-.53)<.202&&abs(V-.585)<.139);
+   }
+   if(shop&&V<.74){
+     value*=.37+.59*smoothstep(.21,.3,fract(span*11.+fit));
+     if(fract(V*5.)<.067){lamps=.65;}
+   }
+ }
+ if(detail>.08){
+   // A desk or display counter. Its top and front have different depth.
+   float px=x+du*.41;
+   float py=y+dv*.41;
+   float high=choose(.287,.37,shop);
+   float side=choose(.12,.035,shop);
+   float top=(high-y)/choose(dv,.00001,abs(dv)<.00001);
+   if(top>.41&&top<min(.68,z)&&abs(x+du*top-.5)<.5-side){value=.36;lamps=0.;}
+   if(z>.41&&abs(px-.5)<.5-side&&py<high){
+     value=choose(.033,.113+.06*fract(12.*px),shop);
+     lamps=choose(0.,.72,shop&&py>high-.022);
+   }
+   // Suspended lamp, books, and monitor silhouettes.
+   float lx=abs(x+du*.59-(.25+.52*fit));
+   float ly=y+dv*.59;
+   if(z>.59&&ly>.68&&lx<.004){value=.014;lamps=0.;}
+   if(z>.59&&abs(ly-.684)<.041&&lx<.088+.52*(.684-ly)){lamps=choose(.1,3.9,ly<.671);value=.05;}
+   if(z>.46&&py>high&&py<high+.135&&abs(px-.31)<.112&&fit>.41){value=.012;lamps=choose(.04,.86,shop);}
+   if(z>.19&&shop&&y<.32&&fract((x+du*.19)*6.)<.087){value=.025;lamps=0.;}
+   float curtain=abs(x+du*.064-.5);
+   if(!shop&&fit<.56&&curtain>.21+fit*.37){
+     value=.29+.105*cos(curtain*132.);lamps=0.;
+   }
+   if(!shop&&fit>.72&&y+dv*.054>.5*warm+.32){
+     float slat=fract((y+dv*.054)*27.);
+     value*=.28+.67*smoothstep(.08,.26,slat);lamps*=.25;
+   }
+ }
+ float strength=lit*(.17+night*choose(1.38,2.05,shop))*(.6+.56*fit);
+ return vec3(mix(.38,value,detail)*strength+.024*day*value,lamps*strength*detail,warm);
+}
+// Uncoated air / glass / air slab, incoherent internal reflections and an
+// optional linear analyser. The emerging ray is parallel to the incident ray.
+float paneFresnel(float c,float polar){
+ float t=sqrt(1.-(1.-c*c)/2.3104);
+ float rs=sq((c-1.52*t)/(c+1.52*t));
+ float rp=sq((1.52*c-t)/(1.52*c+t));
+ float s=2.*rs/(1.+rs);
+ float p=2.*rp/(1.+rp);
+ return choose(.5*(p+s),mix(p,s,sq(cos(polar))),polar>=0.);
+}
+// End analytic panes
 vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
  mirror=0.;int t=h.kind;if(t<0){return sky(d);}
  vec3 e=vec3(0);vec3 a=vec3(.16);float k=h.prop.y;int c=int(h.prop.z);
  vec3 pos=p+d*h.t;vec3 n=h.n;float angle=1.-clamp(-dot(d,n),0.,1.);float gloss=0.;
+ if(t==20){
+   vec2 ridge=pos.xz+pos.y*vec2(.47,-.74);
+   float grain=field(ridge*.032,4096u)*.53+field(ridge*.009,2048u)*.3+field(ridge*.37,2048u)*.17;
+   float slope=smoothstep(.45,.921,n.y+.23*(grain-.5));
+   float cap=smoothstep(-138.,115.,pos.y+h.prop.z+310.*(grain-.5))*smoothstep(.57,.89,n.y+.12*(grain-.5));
+   vec3 rock=mix(vec3(.183,.175,.18),vec3(.043,.115,.061),slope);
+   if(h.prop.w==2.){
+     float layer=.5+.5*sin(pos.y*.145+5.1*grain+2.4*sin(.002*pos.x)+3.*sin(.006*pos.y));
+     rock=mix(vec3(.285,.061,.026),vec3(.73,.354,.137),layer*.23+.39*slope+.22*grain);
+   }else{rock=mix(rock,vec3(.94,.963,1.),cap);}
+   float incidence=max(0.,dot(sun,n));
+   float extinction=.000044+P(uint(49))*.00029+P(uint(48))*.000029;
+   if(h.prop.w==0.){
+     // Actual elevation fixes the silhouette. A finer, synthetic layer breaks
+     // up the rock and the snow line below the spacing of the sampled grid.
+     float crag=field(pos.xz*.005+pos.y*vec2(.002,.003),4096u);
+     float cut=abs(.5-field(pos.xz*vec2(.022,.015)+.003*pos.yx,2048u));
+     float face=smoothstep(.56,.99,n.y+.31*(grain-.51)+.24*(crag-.56));
+     float snow=smoothstep(-115.,130.,pos.y+h.prop.z+530.*(crag-.43)+270.*(grain-.46)-340.*cut)*smoothstep(.42,.83,n.y+.24*(grain-.5));
+     vec3 strata=mix(vec3(.102,.087,.09),vec3(.287,.267,.229),clamp(grain*1.33-cut,0.,1.));
+     rock=mix(mix(strata,vec3(.027,.083,.044)*(.53+crag),face),vec3(.926,.956,.998),snow);
+     incidence=clamp(incidence+(.32*(grain-.5)+.19*(crag-.5))*smoothstep(0.,.25,incidence),0.,1.);
+     extinction=(.000022+P(uint(49))*.00017+P(uint(48))*.000029)*exp(-max(0.,pos.y)*.00021);
+     if(incidence>.001&&sun.y>0.&&!bounce&&(!quick||P(uint(1031))>.5)){
+       shadowLimit=54000.;
+       if(find(pos+vec3(0.,.56,0.),sun,true,false).kind>=0){incidence=0.;}
+       shadowLimit=270.;
+     }
+   }
+   vec3 lighting=vec3(.046,.057,.085)*(.17+day*2.)*P(uint(51))+sunlight*incidence;
+   float veil=1.-exp(-h.t*extinction);
+   return mix(rock*lighting*(.49+.94*grain),mist,veil);
+ }
  if(t>=18){
    uint j=64u+uint(k)*8u;vec3 color=rgb(j+4u);
    a=color;
    if(P(uint(j))==3.){e=color*P(uint(j+3u))*(1.6+.8*(1.-angle));a*=.085;}
  }else if(t==1){
    float sx=choose(h.uv.x,h.uv.z,abs(h.uv.x/h.sz.x)>.9998);
-   float X=sx/(1.58+.66*k)+k*7.;float Y=pos.y/(3.+.82*k);
-   float x=fract(X);float y=fract(Y);bool shop=pos.y<4.4;
-   float b=choose(choose(choose(.118,.042,k>.76),.195,h.prop.w==2.),.046,shop);
+   bool curtain=k>.59&&h.prop.w!=2.;
+   float pitchX=choose(1.92+.78*k,1.38+.38*k,curtain);
+   float pitchY=choose(3.18+.55*k,3.78,curtain);
+   float X=sx/pitchX+k*7.;float Y=pos.y/pitchY;
+   float x=fract(X);float y=fract(Y);bool shop=Y<1.;
+   float b=choose(choose(choose(.115,.022,curtain),.184,h.prop.w==2.),.039,shop);
    float f=unit(uint(int(floor(X)))*139u+uint(int(floor(Y)))*781u+uint(k*10007.));
    a=mix(vec3(.092,.127,.166),vec3(.61,.49,.38),k);
    if(h.prop.w==2.){a=vec3(.66,.56,.45);}
@@ -276,51 +412,58 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
        if(x<.028||y<.018){a*=.37;}
      }
    }
+   if(curtain){
+     a=mix(vec3(.024,.049,.076),vec3(.115,.193,.243),fract(k*24.));
+     if(y>.92||y<.022){a*=.45;}
+   }
    vec3 wall=a;
    // Project a pixel onto the facade for motion. Jittered photo samples
    // integrate the true edges instead.
    float footprint=h.t/(P(uint(33))*max(max(P(uint(1020)),P(uint(1021)))/P(uint(45)),min(P(uint(1020)),P(uint(1021)))/P(uint(46))));
-   float dx=choose(0.,min(.34,.52*footprint/((1.58+.66*k)*max(.13,1.-angle))),quick);
-   float dy=choose(0.,min(.21,.52*footprint/(3.+.82*k)),quick);
+   float dx=choose(0.,min(.34,.52*footprint/(pitchX*max(.13,1.-angle))),quick);
+   float dy=choose(0.,min(.21,.52*footprint/pitchY),quick);
    if(h.prop.w==4.){
     a=vec3(.75,.63,.52)*(.86+.13*field(vec2(pos.y,sx)*.7,512u))*choose(1.,.64,fract(pos.y*.225)<.045);
     if(pos.y>32.&&pos.y<36.){a*=.55+.38*smoothstep(.15,.26,fract(sx*.65));}
     if(pos.y>42.){a*=.58+.31*smoothstep(.17,.20,fract(sx*.19));}
-   }else if(x>b-dx&&x<1.-b+dx&&y>.112-dy&&y<choose(.79,.98,shop)+dy&&abs(n.y)<.5){
-     a=mix(vec3(.044,.088,.132),vec3(.2,.37,.52),.35+.29*n.x+.27*n.z);
-     if((x<b+.024||y<.14)&&dx<.013&&dy<.012){a=vec3(.022);}
-     else{
-       if(f>choose(.66,.18,shop)||shop&&k>.6){
-         vec3 l=choose(choose(tint(c),vec3(.43,.75,1),f>.7),vec3(1,.64,.3),f>.82);
-         float v=(.5+.5*f)*(smoothstep(.14,.32,y)+.2);
-         if(shop){v*=.5+.48*smoothstep(.1,.3,fract(x*5.))+choose(0.,.64,y>.78);}
-         float blind=smoothstep(.245,.275,abs(x-.5+.19*(f-.7)));
-         if(!shop){v*=1.-(.11+.26*f)*blind*(1.-smoothstep(.025,.12,dx));}
-         e=l*v*(.094+night*choose(.69,1.6,shop));
+   }else if(abs(n.y)<.5){
+     float sill=choose(choose(.178,.076,curtain),.041,shop);
+     float head=choose(choose(.865,.943,curtain),.91,shop);
+     float ex=min(x,1.-x)-b;
+     float ey=min(y-sill,head-y);
+     if(ex> -dx&&ey> -dy){
+       float coverage=smoothstep(-dx-.00001,dx+.00001,ex)*smoothstep(-dy-.00001,dy+.00001,ey);
+       float cosineG=max(.025,1.-angle);
+       float tangent=dot(d,vec3(h.sz.w,0,-h.prop.x));
+       float run=tangent/cosineG;
+       float rise=d.y/cosineG;
+       float recess=choose(.124,.028,curtain||shop);
+       float gx=x+recess*run/pitchX;
+       float gy=y+recess*rise/pitchY;
+       float trim=min((min(gx,1.-gx)-b)*pitchX,min(gy-sill,head-gy)*pitchY);
+       bool border=abs(gy-.728)<.009&&(shop||!curtain)||abs(gx-.5)<.012&&!curtain;
+       float detail=1.-smoothstep(.045,.163,footprint/cosineG);
+       if((trim<.036||border)&&detail>.35){
+         a=mix(wall,choose(vec3(.026,.034,.042),wall*.56,trim<0.),coverage);
+         if(trim>.023&&!border){a+=vec3(.13,.14,.15);}
+       }else{
+         float reflectance=paneFresnel(cosineG,P(uint(43)));
+         float F=reflectance+(1.-reflectance)*choose(.008,.105,curtain);
+         float hue=fract(k*32.);
+         vec3 glassColor=mix(vec3(.56,.82,.92),vec3(.95,.89,.75),hue);
+         vec3 room=bayRoom((gx-b)/(1.-2.*b),(gy-sill)/(head-sill),run*2.65/(pitchX*(1.-2.*b)),rise*2.65/(pitchY*(head-sill)),f,shop,detail);
+         vec3 lamp=mix(vec3(.54,.77,1.),vec3(1.,.56,.231),smoothstep(.23,.54,room.z));
+         vec3 emission=(lamp*room.x+mix(lamp,vec3(1.),.37)*room.y)*glassColor;
+         e=emission*(1.-F)*coverage;
+         a=mix(wall,glassColor*(.028+.025*day),coverage);
+         gloss=F*coverage;
+         if(quick&&(bounce||h.t>67.||detail<.08)){e+=gloss*sky(reflect(d,n));gloss=0.;}
        }
-       float strip=clamp((min(y+dy+.00001,.749)-max(y-dy-.00001,.731))/(2.*dy+.00002),0.,1.);
-       e+=vec3(.81,.94,1)*(.63*night*strip);
-       // A parallax-shifted interior behind the glass and exterior mullions.
-       if(h.t<135.){
-         float roomX=fract(x+.21*dot(d,vec3(h.sz.w,0,-h.prop.x))/max(.18,1.-angle)+f*.33);
-         float roomY=y+.124*d.y/max(.18,1.-angle);
-         if(roomX<.17&&roomY<.52){e*=.38;}
-         if(roomY>.41&&roomY<.46&&f>.45){e*=.33;}
-         if(y>.64&&f<.45){e*=.52;}
-         if(shop&&roomY<.53){e*=.33+.44*smoothstep(.19,.41,fract(roomX*4.));}
-         if((shop||k>.48)&&abs(x-.5)<.014||abs(y-.595)<.011&&k>.76){a*=.39;e*=.078;}
-       }
-       if((!quick||(P(uint(1033))>.5&&P(uint(1031))>.5&&!bounce&&h.t<39.&&(angle>.42||shop)))&&abs(n.y)<.5){gloss=.075+.55*pow(angle,5.);}
-       else if(day>.02){a+=sky(reflect(d,n))*(.24+.38*angle);}
-       if(quick){
-         float coverage=smoothstep(-dx-.00001,dx+.00001,min(x,1.-x)-b)*smoothstep(-dy-.00001,dy+.00001,min(y-.112,choose(.79,.98,shop)-y));
-         a=mix(wall,a,coverage);e*=coverage;
-       }
+     }else{
+       if(ey> -.052&&ey<=0.&&ex> -.035){a*=choose(.44,1.34,y<sill);}
+       if(y>.932){a*=.54;}
+       if(shop&&y>.923&&y<.951){e=mix(vec3(1.,.68,.35),tint(c),.22)*(night*1.7+.17);}
      }
-   }else{
-     if(y>.935){a*=.54;}
-     if(y>.975&&k>.65&&h.t<100.){e=tint(c)*night*.64;}
-     if(shop&&y>.92){e=tint(c)*(night*2.8+.24);}
    }
  }else if(t==6){
    float orient=choose(1.,-1.,dot(n,vec3(h.prop.x,0,h.sz.w))<0.);
@@ -336,12 +479,15 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
    if(t==3){paint=(abs(h.uv.x)>h.sz.x-.285&&abs(h.uv.x)<h.sz.x-.14)||(h.prop.z>5.&&abs(h.uv.x)<.065&&fract(h.uv.z*.147)<.46);}
    a=choose(vec3(.159,.17,.18),vec3(.07,.085,.104),t==3);
    if(paint){a=vec3(.65);}
-   if(t==4){a=vec3(.021,.135,.169);}
+   if(t==4){a=choose(vec3(.021,.135,.169),vec3(.011,.043,.048),load4(0u,false).w>0.);}
    if(t==0&&(fract(q.x)>.974||fract(q.y)>.974)){a*=.51;}
    a*=.47+.58*field(q*128.,4096u)+.32*field(q*11.,4096u);
  }else if(t==8){e=choose(vec3(9,5.3,2.53),choose(vec3(.03,6,2),vec3(9,.04,.01),fract(tm/28.)<.5),k>.5);}
  else if(t==7){a=vec3(.073);}
- else if(t==5||t==9){a=vec3(.08,.23,.064)*(.54+field(vec2(pos.x,pos.z+pos.y*.75)*4.,512u));}
+ else if(t==5||t==9){
+   a=choose(choose(vec3(.08,.23,.064),vec3(.034,.108,.059),c==81),vec3(.57,.242,.091),k>1.)*(.54+field(vec2(pos.x,pos.z+pos.y*.75)*4.,512u));
+   if(k>1.){a*=.79+.33*field(pos.xz*.6,1024u);}
+ }
  else if(t==13){e=choose(choose(vec3(9,8,6.8),vec3(4,2,.25),c==2),vec3(12,.035,.008),c==1);}
  else if(t==10||t==11){
    a=choose(enamel(k),vec3(.99,.53,.034),h.prop.w==1.);
@@ -392,7 +538,9 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
  vec3 l=mix(vec3(.084,.10,.172),vec3(.63,.75,.94),day)*P(uint(51))*(.46+.27*n.y+.14*n.x);
  float cosine=dot(n,sun);
  if(day>.045&&cosine>0.&&sun.y>0.){
+   if(load4(0u,false).w>0.){shadowLimit=54000.;}
    if(bounce||(quick&&P(uint(1031))<.5)||find(pos+n*.035,sun,true,false).kind<0){l+=sunlight*cosine;}
+   shadowLimit=270.;
  }
  if(night>.01&&pos.y<12.){
    float color=field(pos.xz*vec2(.083,.078),2048u);
@@ -414,7 +562,7 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
    }
  }
  if(quick&&gloss>0.&&(P(uint(1031))<.5||h.t>55.||bounce)){e+=gloss*sky(reflect(d,n));}else{mirror=gloss;}
- return mix(a*l+e,mist,1.-exp(-h.t*(.0025+P(uint(49))*.013+P(uint(48))*.00145)));
+ return mix(a*l+e,mist,1.-exp(-h.t*choose(.0025+P(uint(49))*.013+P(uint(48))*.00145,.000066+P(uint(49))*.0011+P(uint(48))*.0003,load4(0u,false).w>0.)));
 }
 vec3 radiance(vec3 origin,vec3 dir){
  day=smoothstep(-.14,.23,P(uint(4)));night=1.-smoothstep(-.14,.06,P(uint(4)));
@@ -431,7 +579,7 @@ vec3 radiance(vec3 origin,vec3 dir){
    // Integers through 2048 are exact in the packed half-float guide.
    motionGuide=vec4(h.t,64.*float(h.kind+1)+floor(fract(h.prop.y*13.719)*64.),h.velocity);
  }
- if(h.kind>=18){
+ if(h.kind==18||h.kind==19){
    uint j=64u+uint(h.prop.y)*8u;
    if(P(uint(j))<2.){
      vec3 pos=p+h.t*d;vec3 color=rgb(j+4u);float rough=P(uint(j+2u));
@@ -457,9 +605,9 @@ vec3 radiance(vec3 origin,vec3 dir){
  }
  col+=throughput*tintWeight*shade(p,d,h,depth>0);
  if(depth==limit||h.kind<0){break;}
- throughput*=exp(-h.t*(.0025+P(uint(49))*.013+P(uint(48))*.00145));
+ throughput*=exp(-h.t*choose(.0025+P(uint(49))*.013+P(uint(48))*.00145,.000066+P(uint(49))*.0011+P(uint(48))*.0003,load4(0u,false).w>0.));
  if((h.kind==0||h.kind==3||h.kind==4||h.kind==16)&&(P(uint(48))>.015||h.kind==4)){
-   vec3 q=p+h.t*d;float g=field(q.xz*11.,4096u);float wave=choose(.025,.061,h.kind==4);
+   vec3 q=p+h.t*d;float g=field(q.xz*11.,4096u);float wave=choose(.025,choose(.061,.009,load4(0u,false).w>0.),h.kind==4);
    vec3 m=normalize(vec3((g-.5)*wave,1.,(field(q.xz*vec2(5,16)+vec2(0,tm*1.7),2048u)-.5)*wave*1.7));
    vec3 rd=reflect(d,m);rd.y=abs(rd.y);
    vec3 start=q+h.n*.018;if(h.kind!=4){start.y=max(start.y,.105);}

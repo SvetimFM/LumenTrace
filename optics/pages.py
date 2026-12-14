@@ -6,13 +6,16 @@ out=Path('dist')
 origin='https://svetimfm.github.io/LumenTrace/'
 scenes=[
  ('streets','Street photography','LumenTrace · Free 3D photography simulator','Walk Shibuya, Seattle or Venice with a virtual camera. Move the sun, place your own lights and photograph rainy streets with simulated lenses and sensors.','Night traffic and street lights on a wet crossing in Shibuya'),
+ ('quay','Glass Quay','Glass Quay · A generative city of glass','Walk a city in blue hour. Look into lit shops, follow the reflections and turn the polarizer to see through the glass. New generates another street.','Reflections and glowing windows beside a rainy avenue at blue hour'),
+ ('alpine','Mirror Lake','Mirror Lake · Alpine landscape photography','Watch a snow line change colour in the morning light. Photograph a mountain range and its reflection, then generate a different valley.','A snowy mountain range and dark foothills reflected in still water'),
+ ('canyon','Red Narrows','Red Narrows · Light on sandstone','Photograph warm light on the walls of a generated canyon. Move the sun across the valley or frame the rock strata through a telephoto lens.','Sunlit sandstone cliffs around a desert valley'),
  ('nocturne','Nocturne','Nocturne · Interactive cloth and motion photography','Pull a shimmering sheet of silk over a lake. Turn on sound, rewind a gesture, then expose three moments in red, green and blue.','Aurora silk reflected on a lake beneath a solar eclipse'),
  ('flowers','Flowers','Flower photography with a virtual Helios-44M','Bend flowers in a breeze, send a gust through the garden and freeze the motion. Photograph the petals with a simulated Helios-44M lens.','A flower captured with the virtual Helios lens'),
  ('portrait','Portrait','Portrait lighting simulator · Three studio lights','Practise portrait lighting on a 3D head scan. Move the key, fill and rim lights, change gels and soften shadows with a larger light source.','A portrait model lit with a soft key light'),
  ('macro','Macro','Macro photography simulator · Focus and depth of field','Study a miniature world up close. Move focus by fractions of a millimetre, stop down the virtual lens and compare sensor formats.','A close view of the macro scene with shallow depth of field'),
  ('glass','Glass tide','Glass and water · Ray tracing photography studio','Arrange glass prisms and spheres over water. Trace reflection, refraction and dispersion through the lens of a virtual camera.','Ray-traced glass shapes and reflections at sunset')]
 rain=('after-rain','After Rain','After Rain · Glass above Shibuya','Look through a crystal sphere at Tokyo after dark. Walk around it, move the lights and photograph the refracted skyline.','A crystal sphere turns a rain-soaked city upside down between cyan and rose lights')
-other=[('explore','Explore','Explore LumenTrace · Six photography experiments','Choose a virtual photography experiment in optics, light, time and motion. Each scene opens directly in the camera.','Silk above dark water'),('research','Field notes','How LumenTrace renders long rays and moving subjects','Explore camera-aware acceleration, sampling, path lengths and the limits of browser-based ray tracing.','Shibuya crossing in the LumenTrace renderer'),('lab','Optics lab','Lumen optics lab · Interactive ray tracing sandbox','Experiment with rays, glass, mirrors and water in an interactive optics sandbox.','Glass and water in LumenTrace')]
+other=[('explore','Explore','Explore LumenTrace · Ten photography experiments','Choose a virtual photography experiment in optics, light, time and motion. Each scene opens directly in the camera.','Silk above dark water'),('research','Field notes','How LumenTrace renders long rays and moving subjects','Explore camera-aware acceleration, sampling, path lengths and the limits of browser-based ray tracing.','Shibuya crossing in the LumenTrace renderer'),('lab','Optics lab','Lumen optics lab · Interactive ray tracing sandbox','Experiment with rays, glass, mirrors and water in an interactive optics sandbox.','Glass and water in LumenTrace')]
 def url(k):return origin+('' if k=='streets' else k+'.html')
 def head(row):
  k,name,title,desc,alt=row
@@ -73,7 +76,7 @@ main img{width:100%;height:auto;border-radius:14px;display:block}h2{font-size:21
 footer{margin-top:42px;border-top:1px solid #ffffff20;padding-top:20px}footer p{font-size:13px;margin-top:16px}
 </style></head><body>
 <header><a href="./"><img src="iris.svg" width="28" height="28" alt="">LumenTrace</a><nav><a href="research.html">Field notes</a></nav></header>
-<h1>Seven ways to see light</h1>
+<h1>Ten ways to see light</h1>
 <main>'''+cards+'''</main>
 <footer><nav><a href="lab.html">Optics lab ↗</a><a href="credits.txt">Data and credits</a><a href="https://github.com/SvetimFM/LumenTrace">GitHub ↗</a></nav>
 <p>Photographs stay in your browser. The camera prefers WebGPU. Streets also support WebGL 2, with WebAssembly available across all scenes.</p></footer></body></html>''')

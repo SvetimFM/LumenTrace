@@ -87,7 +87,7 @@ def live(src,pipe,bind,buffers):
 for name,scenes in [('subject',[(7,5),(8,0),(8,5),(9,0),(10,0),(10,5)]),('viewfinder',[(6,i) for i in range(6)]),('studio',[(i,0) for i in range(6)]+[(0,1)])]:
   module=d.create_shader_module(code=base+Path('dist/'+name+'.wgsl').read_text())
   pipe=d.create_compute_pipeline(layout='auto',compute={'module':module,'entry_point':'main'})
-  for mode,lens,edit in [(i,j,'') for i,j in scenes]+([(6,0,'edit'),(6,5,'edit')] if name=='viewfinder' else []):
+  for mode,lens,edit in [(i,j,'') for i,j in scenes]+([(6,0,'edit'),(6,5,'edit'),(6,0,'alpine'),(6,0,'canyon'),(6,0,'quay'),(6,0,'fuji')] if name=='viewfinder' else []):
     with tempfile.TemporaryDirectory() as tmp:
       subprocess.run(['node','tests/gpu-fixture.mjs',tmp,str(mode),str(lens),'4',edit],check=True)
       src=Path(tmp)

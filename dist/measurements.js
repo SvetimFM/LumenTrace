@@ -1,14 +1,14 @@
 const runs=[
- ['Street level, 28 mm Ideal zoom.',[306.44,290.79],[258.99,232.54],[151.34,140.07]],
- ['Elevated, 85 mm Ideal zoom with very close focus. The pupil requires a broader cone.',[304.56,250.28],[372.73,130.30],[395.68,358.08]],
- ['Elevated, 135 mm Ideal zoom focused at 295 m. The narrow field allows more pruning.',[137.24,80.92],[207.75,85.10],[168.49,128.72]],
- ['Elevated, 250 mm multi-element telephoto. Only traversal order changes.',[136.1,88.53],[214.03,110.37],[154.71,146.33]]
+ ['Street level, 28 mm Ideal zoom.',[1007.48,1029.18],[472.08,424.96],[614.45,702.01]],
+ ['Elevated, 85 mm Ideal zoom with very close focus. The pupil requires a broader cone.',[645.13,466.33],[656.28,538.58],[863.68,698.04]],
+ ['Elevated, 135 mm Ideal zoom focused at 295 m. The narrow field allows more pruning.',[731.78,363.09],[564.71,216.02],[360.46,245.81]],
+ ['Elevated, 250 mm multi-element telephoto. Only traversal order changes.',[771.28,567.46],[446.07,410.52],[799.04,496.31]]
 ];
 const names=['Shibuya','Times Square','Rialto'],buttons=[...document.querySelectorAll('button:not([data-photo])')];
 function show(i){
  const [caption,...pairs]=runs[i],max=Math.max(...pairs.flat());
  buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
- document.getElementById('chart').innerHTML=pairs.map(([a,b],j)=>'<strong>'+names[j]+'<em>'+Math.round(100*(1-b/a))+'% less time</em></strong>'+[a,b].map((v,k)=>'<div class="bar '+(k?'new':'')+'"><i style="width:calc((100% - 80px) * '+(v/max)+')"></i><span>'+v.toFixed(2)+' ms</span></div>').join('')).join('');
+ document.getElementById('chart').innerHTML=pairs.map(([a,b],j)=>'<strong>'+names[j]+'<em>'+Math.round(100*Math.abs(1-b/a))+(b<=a?'% less time':'% more time')+'</em></strong>'+[a,b].map((v,k)=>'<div class="bar '+(k?'new':'')+'"><i style="width:calc((100% - 80px) * '+(v/max)+')"></i><span>'+v.toFixed(2)+' ms</span></div>').join('')).join('');
  document.getElementById('caption').textContent=caption
 }
 buttons.forEach((b,i)=>b.onclick=()=>show(i));show(2)

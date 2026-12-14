@@ -1,6 +1,6 @@
 # LumenTrace
 
-An interactive photography simulator for the browser. Walk a mapped city, build a tabletop scene, light a portrait or pluck a sheet of silk over a lake. Lumen simulates camera optics, exposure, reflections and moving subjects.
+An interactive photography simulator for the browser. Walk a mapped city or a generated landscape, build a tabletop scene, light a portrait or pluck a sheet of silk over a lake. Lumen simulates camera optics, exposure, reflections and moving subjects.
 
 [Open LumenTrace](https://svetimfm.github.io/LumenTrace/) · [Play Nocturne](https://svetimfm.github.io/LumenTrace/nocturne.html) · [Rendering notes](https://svetimfm.github.io/LumenTrace/research.html)
 
@@ -9,6 +9,20 @@ An interactive photography simulator for the browser. Walk a mapped city, build 
 ## A first shot
 
 Open [After Rain](https://svetimfm.github.io/LumenTrace/after-rain.html), try the Objects tab, and change the large sphere from Crystal to Chrome. In Light, go from Golden hour to Night and move a lamp. Take a photo to save the scene to the local Gallery. The Share button can copy a reproducible setup without sending private map coordinates, uploaded lens prescriptions or saved photos.
+
+## Glass, mountains and streamed walks
+
+[Glass Quay](https://svetimfm.github.io/LumenTrace/quay.html) · [Mirror Lake](https://svetimfm.github.io/LumenTrace/alpine.html) · [Red Narrows](https://svetimfm.github.io/LumenTrace/canyon.html)
+
+![A glass shopping street at blue hour](dist/cards/quay.jpg)
+
+Walk past a shop at an angle in Glass Quay. Adjust the polarizer and watch the balance between indoor light and the reflected city. The pane uses two Fresnel responses for a parallel air–glass–air slab. A ray intersects the walls, ceiling and floor of a virtual room behind each pane. Furnishings and lighting are procedural. Rooms are visible from outside only.
+
+Choose **Map** and try [Chamonix](https://svetimfm.github.io/LumenTrace/?view=chamonix), [Lake Kawaguchi](https://svetimfm.github.io/LumenTrace/?view=fuji) or [Geiranger](https://svetimfm.github.io/LumenTrace/?view=geiranger). These pins have bundled height fields. Custom pins can load OpenFreeMap geometry and AWS Terrarium elevation between 85° S and 85° N. Requests for map tiles disclose the viewed area to their providers. The six bundled city starts require no map service until you walk beyond the initial area.
+
+A worker prepares the next patch once the camera passes 132 m on either axis. If it is ready, the local origin shifts by 192 m after crossing 196 m. Camera and props retain their world positions. Traffic is local and can repopulate at a boundary. If a tile fails, walking may pause at the 310 m edge. The near field stays level, with terrain blending in between 290 and 770 m and extending to about 36 km. The topography uses up to 13,824 triangles. Land cover, snow and room contents are interpretations. The generated worlds use local seeds and require no map requests.
+
+Architecture switches among oriented shells, polygonal façades and individually modeled details. The selection depends on projected size, available primitive budget and a 48 m camera grid. Zoom, switch sensors or walk, then open **Performance & quality** to inspect the current counts. This is a custom procedural LOD implementation. Rebuild the three elevation snapshots using `python optics/overlooks.py` with NumPy, Pillow and Node.
 
 ## Start locally
 
@@ -24,6 +38,7 @@ For the 60 fps target, start with **GPU first → Detail → Temporal** and the 
 
 The GPU reprojects jittered camera rays using camera pose, surface velocity, depth and a surface tag. It rejects hidden samples, limits history against a spatial neighborhood, filters wet asphalt and approximates live defocus. For multi-element lenses a 16-point chief-ray curve approximates the sensor projection. Pool previews use WebGPU to trace 147,456 light paths per frame. Captures start fresh with the higher-density light map. The frame target is a controller setting. Achieved rates depend on the GPU, driver, browser, resolution and scene.
 
+- `node tests/world.mjs` checks terrain seams, failed providers, optical detail, rebasings over 1.34 km, link privacy and stale work.
 - `node tests/live.mjs` checks conservative visibility, renderer scheduling, resolution, timing and cancellation.
 - `node tests/temporal.mjs` checks reprojected camera parameters, reset conditions, actor bounds and projected levels of detail.
 - `node tests/motion-cost.mjs` measures the CPU cost of rebuilding moving geometry in four cities.

@@ -46,7 +46,7 @@ gl.glViewport(0,0,w,h)
 pair=[texture(3,(w,h)) for _ in range(2)]
 gl.glBindFramebuffer(gl.GL_FRAMEBUFFER,gl.glGenFramebuffers(1))
 for i,name in enumerate(['geometryMap','actorMap','atlasMap','previous']):gl.glUniform1i(gl.glGetUniformLocation(prog,name),i)
-for lens,edit in [(0,''),(5,''),(0,'edit'),(5,'edit')]:
+for lens,edit in [(0,''),(5,''),(0,'edit'),(5,'edit'),(0,'alpine'),(0,'canyon'),(0,'quay'),(0,'fuji')]:
   with tempfile.TemporaryDirectory() as folder:
     subprocess.run(['node','tests/gpu-fixture.mjs',folder,'6',str(lens),'4',edit],check=True)
     path=Path(folder)

@@ -1,6 +1,7 @@
 #!/bin/sh
 set -e
 python optics/nocturne.py
+python optics/interior.py
 python optics/street_gl.py
 python optics/motion.py
 cp optics/skyline.h dist/skyline.txt

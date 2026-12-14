@@ -1,7 +1,8 @@
 import {buildSubject} from './subjects.js';
 import {buildDrape} from './drape.js';
 import {formats,pack,develop,halation} from './world.js';
-import {moving,cameraTree} from './streets.js';
+import {moving,cameraTree,detailView,places} from './streets.js';
+import {mesh} from './stream.js';
 
 export const dimensions=(ar,side)=>[Math.max(1,Math.round(ar>1?side:side*ar)),Math.max(1,Math.round(ar>1?side/ar:side))];
 export function resolution(room,spec){
@@ -51,17 +52,26 @@ function cpu(room,params,geo,dynamic){
 export async function capture(room,choice,signal,report,benchmark=false){
  const s=room.scene,fullMesh=s.type===10?buildDrape(s):s.type===7?buildSubject(s):null;
  const spec=resolution(room,choice);
- const params=pack(s),dynamic=s.type===6?moving(s,room.city,false,Math.max(spec.side,room.displaySide||1440)):fullMesh?.dynamic||room.dynamic;
+ const params=pack(s);
  params[1032]=choice.bounces??10;
- // A measured result is only valid for the tested frame, transport limit and device.
- const key=s.type===6?JSON.stringify([s,room.aspect,spec.device?.label,params[1032]]):null;
- const useFull=!benchmark&&key&&room.treeChoice?.key===key&&room.treeChoice.full;
- const geo=s.type===6&&!useFull?cameraTree(room.geometry,s,formats[s.sensor||0]):fullMesh?.static||room.geometry;
  let gpu=spec.gpu,attempt=0;
  const check=()=>{if(signal.aborted)throw new DOMException('Stopped','AbortError')};
  const ar=room.aspect;
  room.lock();
  try{
+  const side=Math.max(spec.side,room.displaySide||1440);
+  let city=room.city;
+  if(s.type===6&&city?.view&&!benchmark){
+    const view=detailView(s,side)
+    if(view.key!==city.view.key)city=await mesh(s,places.get(s.key),view)
+  }
+  const dynamic=s.type===6?moving(s,city,false,side):fullMesh?.dynamic||room.dynamic;
+ // A measured result is only valid for the tested frame, transport limit and device.
+ const key=s.type===6?JSON.stringify([s,city.view?.key,room.aspect,spec.device?.label,params[1032]]):null;
+ const useFull=!benchmark&&key&&room.treeChoice?.key===key&&room.treeChoice.full;
+
+  const geometry=s.type===6?city.static:fullMesh?.static||room.geometry;
+  const geo=s.type===6&&!useFull?cameraTree(geometry,s,formats[s.sensor||0]):geometry;
   for(;;){
     check();let engine;
     const [w,h]=dimensions(ar,benchmark?gpu?640:304:spec.side);

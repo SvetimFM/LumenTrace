@@ -6,7 +6,7 @@ import re
 source=Path('dist/rays.wgsl').read_text().split('@compute')[0]+Path('dist/viewfinder.wgsl').read_text()
 source=re.sub(r'@group.*\n','',source)
 source=re.sub(r'fn load4\(.*?\n}', '',source,flags=re.S)
-source=source.replace('scene[0].z','load4(0u,false).z').replace('glyph[b>>5u]','letter(b>>5u)')
+source=source.replace('scene[0].z','load4(0u,false).z') .replace('scene[0].w','load4(0u,false).w').replace('glyph[b>>5u]','letter(b>>5u)')
 source=source.replace('e==vec3f(dist)','equal(e,vec3f(dist))').replace('max(lo,hi)==vec3f(dist)','equal(max(lo,hi),vec3f(dist))')
 source=re.sub(r' +guides\[filmIndex\].*?;', '',source)
 types={
@@ -18,7 +18,7 @@ types={
 'find':'vec3 id Hit h int layer bool dyn uint base end j best vec4 l b vec3 r q uint k vec4 v z a int t vec3 o vec2 vel float dist vec2 m n w float det x y vec3 x y vec2 tilt vec3 normal float dist vec3 s f float g r2 disc vec3 inv lo hi e float exitDist int side wing vec3 g float bound denom cut',
 'hash':'vec3 v',
 'sky':'float mu vec3 col vec2 q float cover',
-'shade':'int t vec3 e a float k int c vec3 pos n float angle gloss uint j vec3 color float sx X Y x y bool shop float b f row brick vec3 wall float footprint dx dy vec3 l float v blind strip roomX roomY coverage orient uint b bool mask vec2 q bool paint float rib spoke vec3 l float cosine color uint i j vec3 ray float r l2 dist vec3 wi float nl bool blocked',
+'shade':'int t vec3 e a float k int c vec3 pos n float angle gloss uint j vec3 color float sx X Y x y bool shop float b f row brick vec3 wall float footprint dx dy float orient uint b bool mask vec2 q bool paint float rib spoke vec3 l float cosine color uint i j vec3 ray float r l2 dist vec3 wi float nl bool blocked',
 'radiance':'vec3 p d col float throughput int limit vec3 tintWeight int depth Hit h uint j vec3 pos color float rough vec3 m b bool leaving vec3 face rd atten float ior eta cosTheta disc f0 F transmission vec3 q float g wave vec3 m rd start float F'
 }
 def members(s,sep):
@@ -42,6 +42,7 @@ def token(m):
     return tp+' '+key+'='
 source=re.sub(r'fn (\w+)\(([^)]*)\)->(\w+)\{|\b(?:var|let) (\w+)=',token,source)
 assert not declarations,declarations
+source=re.sub(r'\b(?:var|let) (\w+):(\w+)=',r'\2 \1=',source)
 source=re.sub(r'var<private> (\w+):(\w+)',r'\2 \1',source)
 source=source.replace('const tau=','const float tau=')
 source=re.sub(r'\bu\[([^\]]+)\]',r'P(uint(\1))',source)

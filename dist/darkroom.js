@@ -1,5 +1,6 @@
 import {pack,develop,engine,formats} from './world.js';
-import {buildCity,moving,cameraTree} from './streets.js';
+import {buildCity,moving,cameraTree,places,detailView} from './streets.js';
+import {mesh,takeMesh,geometryID} from './stream.js';
 import {loadPortrait,buildSubject} from './subjects.js';
 import {geometryKey} from './stage.js';
 import {motionDisplay} from './weave.js';
@@ -131,10 +132,31 @@ export class Darkroom{
     if(!this.live.hidden||!this.glCanvas.hidden||this.renderer()?.canPresent)post=false;
     if(post&&this.output){this.draw(this.output);return}
     if(scene.type===6){
-       let key=[scene.key,scene.signs,scene.seed].join('|');
-       if(key!==this.cityKey){this.cityKey=key;this.city=buildCity(scene)}
-       this.geometry=this.city.static;
        const side=Math.min(3840,Math.max(960,nativeSide(this.canvas.clientWidth||1,this.canvas.clientHeight||1,devicePixelRatio||1)));
+       const base=geometryID(scene),desired=detailView(scene,side),g=places.get(scene.key);
+       if(this.district!==base||this.mapData!==g){
+         this.district=base;this.mapData=g;
+         this.city=takeMesh(scene)||buildCity(scene,desired);
+         this.cityKey=base+'|'+this.city.view.key;
+         this.primaryKey=this.nearKey=this.cone=this.actorsKey=null;
+         this.history.clear()
+       }
+       // One queued rebuild at a time. Stale work must never replace the viewed
+       // patch, reproject through a topology change, or alter an exposure.
+       if(this.city.view.key!==desired.key&&!this.refining&&typeof Worker!=='undefined'){
+         this.refining=true;
+         mesh(scene,g,desired).then(city=>{
+           this.refining=false;
+           if(this.exporting||this.scene!==scene||this.district!==base||this.mapData!==g)return;
+           if(detailView(scene,this.lodSide).key===city.view.key){
+             this.city=city;this.cityKey=base+'|'+city.view.key;
+             this.history.clear()
+           }
+           this.update(scene,this.quick)
+         }).catch(e=>{this.refining=false;console.warn('District detail unavailable',e)})
+       }
+       this.lodSide=side;this.geometry=this.city.static;
+       const key=this.cityKey;
        // LOD tracks the output, not the adaptive tracing grid. Movement is
        // sampled at every displayed frame, even on high refresh rate screens.
        const rev=[key,geometryKey(scene),scene.people,scene.traffic,scene.shutter,scene.time,quick,scene.rain,scene.lens,scene.sensor,side,...scene.target.map(v=>quick?Math.round(v*5):v)].join('/');
