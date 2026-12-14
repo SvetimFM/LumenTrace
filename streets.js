@@ -1,9 +1,10 @@
-import {mountains} from './relief.js?v=65e3f9ffacb2';
-import {actors} from './actors.js?v=65e3f9ffacb2';
-import {halfSizes,stageDefaults} from './stage.js?v=65e3f9ffacb2';
-import {earcut} from './geo.js?v=65e3f9ffacb2'
-import {sunlight,inside} from './mapdata.js?v=65e3f9ffacb2'
-import {rng,clamp,generate} from './world.js?v=65e3f9ffacb2'
+import {bridgeKit,roofKit,station} from './architecture.js?v=10be40eaa4b9';
+import {mountains} from './relief.js?v=10be40eaa4b9';
+import {actors} from './actors.js?v=10be40eaa4b9';
+import {halfSizes,stageDefaults} from './stage.js?v=10be40eaa4b9';
+import {earcut} from './geo.js?v=10be40eaa4b9'
+import {sunlight,inside} from './mapdata.js?v=10be40eaa4b9'
+import {rng,clamp,generate} from './world.js?v=10be40eaa4b9'
 export const places=new Map();
 export function attach(key,data){
  places.delete(key);places.set(key,data)
@@ -85,6 +86,10 @@ function bounds(a,shutter){
  if(t===20)return [min(x,w,b)-.04,min(y,h,a[12])-.04,min(z,l,a[13])-.04,max(x,w,b)+.04,max(y,h,a[12])+.04,max(z,l,a[13])+.04];
  if(t>=30)return [x-.000001,y-.000001,z-.000001,w+.000001,h+.000001,l+.000001];
  if(t===2||t===4||t===5)return [min(x,w,l)-.01,y-.012,min(z,h,b)-.01,max(x,w,l)+.01,y+.012,max(z,h,b)+.01];
+ if(t===7&&a[14]){
+   const Y=h*abs(a[15])+l*abs(a[14])
+   l=l*abs(a[15])+h*abs(a[14]);h=Y
+ }
  let sx=abs(w*c)+abs(l*b)+abs(a[12])*shutter*.5,sz=abs(w*b)+abs(l*c)+abs(a[13])*shutter*.5;
  return [x-sx,y-h,z-sz,x+sx,y+h,z+sz]
 }
@@ -173,10 +178,11 @@ export function detailView(s,side=1440){
  const px=side*s.lens/([36,23.5,17.3,13.2,43.8,36][s.sensor||0])
  const level=clamp(Math.round(Math.log2(Math.max(1,px)/1024)), -1,2)
  const x=Math.round(s.target[0]/48)*48,z=Math.round(s.target[2]/48)*48
- return {x,z,pixels:1024*2**level,key:[level,x,z].join(':')}
+ const altitude=s.target[1]>28?Math.round(s.target[1]/32)*32:0
+ return {x,z,altitude,pixels:1024*2**level,key:[level,x,z,altitude].join(':')}
 }
 export function buildCity(s,view=detailView(s),g=places.get(s.key)){
- const stats={distant:0,footprints:0,detailed:0,ornaments:0};
+ const stats={roofs:0,bridges:0,distant:0,footprints:0,detailed:0,ornaments:0};
  const focus=(x,z)=>hypot(x-view.x,z-view.z);
  const hills=mountains(g.relief,g.buildings.length<1150&&view.pixels>512?1:0);
  const maxCity=30000-hills.length;
@@ -185,8 +191,10 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
  for(let [k,p]of g.water)triangles(A,p,.004,4,0);
  for(let [k,p]of g.green)triangles(A,p,.002,5,k==='sand'?1.5:random());
  if(g.wild)triangles(A,[-302,-302,302,-302,302,302,-302,302],.001,5,.17);
+ if(g.hoops)for(const [x,z,r] of g.hoops)if(focus(x,z)<380)station(A,box,x,z,r)
  if(g.trees)for(let [x,z,h,v] of g.trees){
    if(A.length>maxCity-20)break;
+   if(g.hoops){box(A,x,.02,z,9,h,h*.51,h*.79,v*5,v,82);continue}
    const n=h>3?(focus(x,z)<115?6:3):1;
    if(h>3)box(A,x,h*.25,z,7,h*.014,h*.25,h*.014,0,v)
    for(let i=0;i<n;i++){
@@ -199,7 +207,12 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
  for(let {tx,w,bridge} of paths)for(let {x,z,l,a,near}of tx){
    let dx=sin(a),dz=cos(a),y=.024+(bridge?.04:0);
    box(A,x+dx*l*.5,y,z+dz*l*.5,3,w*.56,.012,l*.5+.48,a,random(),w,bridge);
-   if(near<140&&l>15&&w>=5)for(let j=6;j<l-2;j+=22){
+   if(bridge&&near<340&&l>=3){
+     const before=A.length
+     bridgeKit(A,box,x,z,l,a,w,bridge,near,maxCity-3200)
+     if(A.length>before)stats.bridges++
+   }
+   if(!bridge&&near<140&&l>15&&w>=5)for(let j=6;j<l-2;j+=22){
      let side=(j%44>20?1:-1)*(w*.56+.62),mx=x+dx*j+dz*side,mz=z+dz*j-dx*side;
      box(A,mx,3.2,mz,7,.065,3.2,.065,a);box(A,mx,6.4,mz,8,.36,.12,.24,a,.2);
      if(random()<(region===2?.76:.048))props(mx+dx*5,mz+dz*5)
@@ -221,12 +234,13 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
    random=rng((s.seed^Math.imul(ax,2246822519)^Math.imul(az,3266489917))>>>0);
    random();random();
    let k=tone??random(),theme=floor(r(0,7));
-   let budgetStart=A.length,ppm=view.pixels/d;
+   const aerial=(view.altitude||0)>h+8
+   let budgetStart=A.length,ppm=view.pixels/hypot(d,aerial?(view.altitude-h)*.59:0);
    const close=ppm>10&&d<160&&room>120+p.length*10;
    if(h<=5&&region!==2)h=r(7,region===1?54:region===3?25:15);
    if(h<=5&&region===2)h=r(9,18);
    h=max(h,base+2);
-   if((ppm<5.3&&d>105)||room<p.length+16){
+   if((ppm<(aerial?3.5:5.3)&&d>105)||room<p.length+16){
      // Preserve street alignment by fitting the coarse shell to the longest edge.
      let longest=0,angle=0;
      for(let i=0;i<p.length;i+=2){
@@ -245,20 +259,16 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
    }
    if(close)stats.detailed++;else stats.footprints++;
    triangles(A,p,h,2,k);
-   if(h>12&&ppm>7&&inside(X,Z,p)){
-     const size=1.15+1.1*k;
-     box(A,X,h+.72,Z,7,size,.72,size*.82,0,k);
-     box(A,X,h+1.52,Z,7,size+.12,.081,size*.82+.12,0,k);
-     if(k>.67){
-       box(A,X,h+3.48,Z,7,.05,2.1,.05,0,k);
-       box(A,X,h+5.61,Z,8,.072,.093,.072,0,.84)
-     }
+   if(h>6&&ppm>(aerial?3.5:7)&&room>p.length*2+60){
+     const before=A.length
+     roofKit(A,box,{X,Z,h,p},k,region,theme,min(room-p.length*2-20,aerial?18:11),aerial,ppm)
+     stats.roofs+=A.length-before
    }
    for(let j=0;j<p.length;j+=2){
      const b=(j+2)%p.length,x=p[j],z=p[j+1],dx=p[b]-x,dz=p[b+1]-z,l=hypot(dx,dz);if(l<.2)continue;
      const a=atan2(-dz,dx),mx=x+dx*.5,mz=z+dz*.5;
      box(A,mx,(h+base)/2,mz,1,l*.5+.035,(h-base)/2,.105,a,k,theme,s.key==='paris'&&d<31?4:region);
-     if(close&&l>3&&h>5&&A.length<maxCity-540){
+     if(close&&!aerial&&l>3&&h>5&&A.length<maxCity-540){
        const before=A.length;
        // A third tier of real geometry casts shadows and is visible in reflections.
        const modern=k>.59&&region!==2,step=modern?3.78:3.18+.55*k;
@@ -296,7 +306,7 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
          }
        }
      }
-     if(base<1&&d<103&&l>3&&h>4&&random()<s.signs*(region===3?.88:region===2?.18:.53)){
+     if(!aerial&&base<1&&d<103&&l>3&&h>4&&random()<s.signs*(region===3?.88:region===2?.18:.53)){
        const ht=min(h-.5,r(4.6,region===1?13:8)),w=min(l*.35,r(.7,2.1)),u=r(-.27,.27);
        const label=floor(region===3&&random()<.68?r(0,8):r(8,24));
        box(A,mx+u*dx,2.1+ht*.5,mz+u*dz,6,w*.5,ht*.5,.22,a,random(),floor(random()*7),label)

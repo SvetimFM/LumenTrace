@@ -26,13 +26,17 @@
 <meta name="twitter:image:alt" content="Night traffic and street lights on a wet crossing in Shibuya">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "LumenTrace · Free 3D photography simulator", "url": "https://svetimfm.github.io/LumenTrace/", "description": "Walk Shibuya, Seattle or Venice with a virtual camera. Move the sun, place your own lights and photograph rainy streets with simulated lenses and sensors.", "image": "https://svetimfm.github.io/LumenTrace/cards/streets.jpg", "inLanguage": "en", "applicationCategory": "MultimediaApplication", "operatingSystem": "Any", "browserRequirements": "JavaScript and WebAssembly", "isAccessibleForFree": true}</script>
 <!-- /social -->
-<link rel="icon" href="iris.svg"><link rel="stylesheet" href="camera.css?v=65e3f9ffacb2">
+<link rel="modulepreload" href="camera.js?v=10be40eaa4b9">
+<link rel="preload" as="fetch" crossorigin href="./lens.wasm?v=10be40eaa4b9">
+<link rel="icon" href="iris.svg"><link rel="stylesheet" href="camera.css?v=10be40eaa4b9">
 </head>
 <body data-scene="streets">
 <noscript><h1>LumenTrace · Free 3D photography simulator</h1><p>Walk Shibuya, Seattle or Venice with a virtual camera. Move the sun, place your own lights and photograph rainy streets with simulated lenses and sensors. Enable JavaScript to use the camera.</p><a href="explore.html">Explore LumenTrace</a></noscript>
 <header>
   <a class="brand" href="explore.html" title="Explore LumenTrace"><img src="./iris.svg" alt="">Lumen</a>
   <div class="world">
+    <button id="assignment">Daily</button><button id="sheetBtn">Contact sheet</button>
+    <a id="dailyLink" title="Daily photography challenge" aria-label="Daily photography challenge" href="https://lumen-raylab-7pa.sorason.chatgpt.site/?daily=1"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2v6m10-6v6M3 11h18M8 16h2m4 0h2"/></svg><span>Daily</span></a>
     <button id="world" aria-label="Choose a world"><span class="thumb"></span><span id="worldName">Shibuya</span><i data-i="down"></i></button>
     <button id="mapBtn" aria-label="Map and date" title="Map and date"><i data-i="pin"></i><span>Map</span></button>
     <button id="new" aria-label="New scene" title="Generate another scene (N)"><i data-i="shuffle"></i><span>New scene</span></button>
@@ -48,7 +52,28 @@
   <canvas id="motionGL" hidden aria-hidden="true"></canvas>
   <canvas id="streetGL" hidden aria-hidden="true"></canvas>
   <canvas id="liveGPU" hidden aria-hidden="true"></canvas>
-  <div id="load"><img src="iris.svg" alt="">Tracing the first light…</div>
+  <section id="load" style="--plate:url('cards/streets.jpg')" aria-label="Starting camera">
+    <div class="finder"><img src="iris.svg" alt=""><strong>Lumen</strong></div>
+    <div class="bootMeter"><i></i></div>
+    <div id="bootState" role="status">Opening the camera…</div>
+    <div class="bootHelp" hidden><a href="">Retry</a><a href="glass.html">Open glass studio</a></div>
+  </section>
+  <script>
+  (() => {
+    const splash=document.getElementById('load'),help=splash.querySelector('.bootHelp')
+    help.firstChild.href=location.href
+    const timer=setTimeout(()=>help.hidden=false,8500)
+    window.startup=(message,stage)=>{
+      if(message)document.getElementById('bootState').textContent=message
+      if(stage===0){clearTimeout(timer);help.hidden=false;splash.hidden=false;splash.classList.add('failed')}
+      else if(stage===5){clearTimeout(timer);splash.hidden=true}
+      else splash.style.setProperty('--done',stage*20+'%')
+    }
+    window.addEventListener('error',e=>{
+      if(!splash.hidden&&(e.message||e.target?.type==='module'))window.startup('Camera initialization failed. Please reload.',0)
+    },true)
+  })()
+  </script>
   <div id="shade"></div><div id="gridlines" hidden></div>
   <div id="reticle" hidden><i></i><i></i><i></i><i></i><span></span></div>
   <aside class="status" id="status"><i></i><span>Live</span></aside>
@@ -57,6 +82,7 @@
   <div id="sceneTools" hidden>
     <button id="motion" hidden><i data-i="play"></i>Play water</button>
     <button id="walk" hidden aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><circle cx="14" cy="4" r="2"/><path d="m5 13 2-4 5-2 4 5 4 1M12 7l-2 7 5 3 2 5M10 14l-2 4-4 4"/></svg><span>Walk</span></button>
+    <button id="aerial" hidden title="Switch between aerial and ground views (V)" aria-label="Aerial view" aria-pressed="false"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2 13 12 3l10 10-10-4zM5 16l7 4 7-4"/></svg><span>Rise</span></button>
     <div id="flowerTools" hidden role="group" aria-label="Flower motion">
       <button id="breeze" title="Send a gust through the garden (B)"><i data-i="gust"></i>Gust</button>
       <button id="plantReset" aria-label="Reset stems" title="Return stems to their original positions"><i data-i="undo"></i>Reset</button>
@@ -91,6 +117,7 @@
     <button id="clean" aria-label="Full view" title="Full view (H)"><i data-i="expand"></i></button>
     <button id="grid" aria-label="Rule of thirds" title="Rule of thirds (G)"><i data-i="grid"></i></button>
     <button id="hist" aria-label="Histogram" title="Histogram"><i data-i="histogram"></i></button>
+    <button id="dive" aria-label="Explore a surface" aria-pressed="false" title="Explore a surface (Z)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7.3"/><path d="M16 16l5 5M7.5 10.5h6m-3-3v6"/></svg></button>
     <button id="pan" aria-label="Pan camera" title="Drag to pan" aria-pressed="false"><i data-i="pan"></i></button>
     <button id="resetView" aria-label="Reset view" title="Reset camera position (R)"><i data-i="reset"></i></button>
   </div>
@@ -140,6 +167,6 @@
 </footer>
 <div id="printing" hidden><div><strong id="progressName"></strong><progress id="progressBar" max="100"></progress><small id="printRate"></small></div><button id="cancelPhoto" class="secondary">Cancel</button></div>
 <dialog id="dialog"></dialog>
-<script src="icons.js?v=65e3f9ffacb2"></script><script type="module" src="camera.js?v=65e3f9ffacb2"></script>
+<script src="icons.js?v=10be40eaa4b9"></script><script type="module" src="camera.js?v=10be40eaa4b9"></script>
 </body>
 </html>

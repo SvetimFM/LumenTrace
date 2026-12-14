@@ -166,8 +166,8 @@ Hit find(vec3 p,vec3 d,bool shadow,bool primary){
     }else{
       vec3 x=turn(o,z.w,a.x);vec3 y=turn(d,z.w,a.x);
       vec2 tilt=vec2(0,1);
-      if(t==14){
-        tilt=load4(k+3u,true).zw;
+      if(t==14||(t==7&&(a.z==90.||a.z==95.))){
+        tilt=load4(k+3u,dyn).zw;
         x=vec3(x.x,tilt.y*x.y+tilt.x*x.z,tilt.y*x.z-tilt.x*x.y);
         y=vec3(y.x,tilt.y*y.y+tilt.x*y.z,tilt.y*y.z-tilt.x*y.y);
       }
@@ -201,6 +201,7 @@ Hit find(vec3 p,vec3 d,bool shadow,bool primary){
        }
        if(t==19&&dist<=.001){dist=least(max(lo,hi));normal=choose(vec3(0),sign(y),equal(max(lo,hi),vec3(dist)));}
       }
+      if(t==7&&tilt.x!=0.){normal=vec3(normal.x,tilt.y*normal.y-tilt.x*normal.z,tilt.y*normal.z+tilt.x*normal.y);}
       if(dist>.001&&(dist<h.t||(dist==h.t&&k<best))){h=Hit(dist,t,turn(normal,z.w,-a.x),x+y*dist,z,a,vec2(0));best=k;if(shadow){return h;}}
     }
    }
@@ -226,7 +227,43 @@ float night;
 float dusk;
 vec3 mist;
 vec3 sunlight;
+// Ray/sphere and inclined ring intersections in a distant local sky frame.
+vec3 meridian(vec3 d){
+ float key=P(uint(54))-1.;
+ vec3 center=normalize(vec3(-.31+.42*key,.43,1.));
+ vec3 right=normalize(vec3(center.z,0.,-center.x));
+ vec3 up=cross(center,right);
+ float x=dot(d,right);
+ float y=dot(d,up);
+ float z=dot(d,center);
+ float r=.225+.091*key;
+ float rr=r*r-x*x-y*y;
+ vec2 uv=d.xy*vec2(351.,351.)+d.z*vec2(92.,213.);
+ float star=field(floor(uv),4096u);
+ vec3 col=vec3(.002,.004,.014)+vec3(.004,.007,.022)*field(uv*.018,4096u);
+ if(star>.981){col+=mix(vec3(.68,.79,1.),vec3(1.,.72,.34),fract(star*166.))*max(0.,1.-2.6*length(fract(uv)-.5))*(1.+(star-.981)*135.);}
+ float nearT=z-sqrt(max(0.,rr));
+ if(rr>0.&&z>0.){
+   vec3 n=vec3(x*nearT,y*nearT,z*nearT-1.)/r;
+   float lat=n.y-.23*n.x+.045*field(n.xy*6.,4096u)+.015*field(n.xy*17.,4096u);
+   float bands=.59*field(vec2(lat*22.,3.),512u)+.27*field(vec2(lat*112.,4.),512u)+.14*field(vec2(lat*331.,7.),1024u);
+   vec3 tinting=mix(vec3(.137,.035,.046),vec3(1.31,.798,.431),bands);
+   float NL=max(0.,dot(n,vec3(-.81,.53,-.25)));
+   col=mix(tinting,tinting.zyx,key*.74)*(.02+1.25*NL)+vec3(.078,.22,.42)*pow(1.-sqrt(rr)/r,3.)*(NL+.23);
+ }
+ float ring=.288/(.288*z+y-.23*x+.000001);
+ if(ring>0.&&(rr<=0.||ring<nearT)){
+   float rad=length(vec3(x*ring,y*ring,z*ring-1.))/r;
+   if(rad>1.28&&rad<2.49){
+     float grain=field(vec2(rad*282.,4.),2048u)*.37+field(vec2(rad*43.,9.),512u)*.63;
+     float gap=smoothstep(.017,.034,abs(rad-1.95));
+     col=mix(col,vec3(.69,.505,.34)*(.46+.65*grain),gap*smoothstep(1.28,1.47,rad)*(1.-smoothstep(2.21,2.49,rad))*(.28+.67*grain));
+   }
+ }
+ return col+vec3(.116,.032,.018)*exp(-abs(d.y)*24.);
+}
 vec3 sky(vec3 d){
+ if(P(uint(54))>0.){return meridian(d);}
  float mu=min(1.,dot(sun,d));
  vec3 col=mix(mist,mix(vec3(.006,.012,.036),vec3(.072,.263,.63),day),sqrt(clamp(d.y*1.74,0.,1.)));
  col+=vec3(1,.37,.13)*dusk*pow(max(mu,0.),7.)*1.4+sunlight*min(55.,.0024/(1.00001-mu));
@@ -480,12 +517,32 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
    a=choose(vec3(.159,.17,.18),vec3(.07,.085,.104),t==3);
    if(paint){a=vec3(.65);}
    if(t==4){a=choose(vec3(.021,.135,.169),vec3(.011,.043,.048),load4(0u,false).w>0.);}
-   if(t==0&&(fract(q.x)>.974||fract(q.y)>.974)){a*=.51;}
+   if(t==0&&P(uint(54))>0.){a=vec3(.213,.168,.146)*(.54+field(q*.09,4096u));}
+   if(t==0&&P(uint(54))==0.&&(fract(q.x)>.974||fract(q.y)>.974)){a*=.51;}
    a*=.47+.58*field(q*128.,4096u)+.32*field(q*11.,4096u);
  }else if(t==8){e=choose(vec3(9,5.3,2.53),choose(vec3(.03,6,2),vec3(9,.04,.01),fract(tm/28.)<.5),k>.5);}
- else if(t==7){a=vec3(.073);}
+ else if(t==2){
+   a=mix(vec3(.122,.126,.139),vec3(.36,.338,.304),k)*(.81+.31*field(pos.xz*1.9,4096u));
+   if(h.t<210.&&min(fract(pos.x*.28),fract(pos.z*.28))<.014){a*=.61;}
+   gloss=.044*P(uint(48));
+ }else if(t==7){
+   a=vec3(.073);
+   if(c==90){a=vec3(.66,.28,.085);gloss=.09;}
+   if(c==91){a=vec3(.34,.373,.391);gloss=.048;}
+   if(c==92){
+     a=vec3(.021,.072,.135);gloss=.31+.4*angle;
+     if(min(fract(h.uv.x*1.45),fract(h.uv.z*.83))<.054){a=vec3(.4);gloss=.067;}
+   }
+   if(c==93){a=vec3(.36,.23,.136)*(.47+.39*fract(h.uv.z*2.5));}
+   if(c==94){
+     a=vec3(.42,.453,.47);
+     if(length(h.uv.xz/h.sz.xz)<.84){a=vec3(.078+.091*cos(atan(h.uv.x,h.uv.z)*11.));}
+   }
+   if(c==95){a=vec3(.48,.54,.62);gloss=.16;}
+ }
  else if(t==5||t==9){
    a=choose(choose(vec3(.08,.23,.064),vec3(.034,.108,.059),c==81),vec3(.57,.242,.091),k>1.)*(.54+field(vec2(pos.x,pos.z+pos.y*.75)*4.,512u));
+   if(c==82){a=vec3(.21,.172,.15)*(.55+field(pos.xz*3.+pos.y*.56,4096u));}
    if(k>1.){a*=.79+.33*field(pos.xz*.6,1024u);}
  }
  else if(t==13){e=choose(choose(vec3(9,8,6.8),vec3(4,2,.25),c==2),vec3(12,.035,.008),c==1);}
@@ -517,7 +574,8 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
    if(c==4){a=cloth(1.-k);}
    if(c==5){a=vec3(.072,.048,.037);}
    if(c==6){a=choose(vec3(.022,.023,.028),vec3(.73),h.uv.y< -.024);}
-   if(c==7){a=vec3(.006);}
+   if(c==7){a=vec3(.006);gloss=.06;}
+   if(c==8){a=vec3(.32,.061,.047);}
    if(t==15){
      a=cloth(1.-k)*1.32;
      if(h.t<55.){

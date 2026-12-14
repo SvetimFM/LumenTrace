@@ -1,4 +1,4 @@
-import {moveThroughTraffic} from './traffic.js?v=65e3f9ffacb2'
+import {moveThroughTraffic} from './traffic.js?v=10be40eaa4b9'
 // Index the actual oriented boxes used for walls, including simplified distant buildings.
 const cell=12, radius=.34;
 const key=(x,z)=>Math.floor(x/cell)*10000+Math.floor(z/cell);

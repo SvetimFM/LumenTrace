@@ -1,7 +1,7 @@
-import {buildDrape} from './drape.js?v=65e3f9ffacb2'
-import {planting,bend} from './garden.js?v=65e3f9ffacb2'
-import {tree} from './streets.js?v=65e3f9ffacb2'
-import {rng} from './world.js?v=65e3f9ffacb2'
+import {buildDrape} from './drape.js?v=10be40eaa4b9'
+import {planting,bend} from './garden.js?v=10be40eaa4b9'
+import {tree} from './streets.js?v=10be40eaa4b9'
+import {rng} from './world.js?v=10be40eaa4b9'
 const {cos,sin,sqrt,pow,PI,abs,max,min}=Math,tau=2*PI;
 const plus=(a,b,v=1)=>a.map((x,i)=>x+v*b[i]),minus=(a,b)=>plus(a,b,-1);
 const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];

@@ -1,7 +1,7 @@
-import {points} from './sampling.js?v=65e3f9ffacb2';
-import {exposure} from './world.js?v=65e3f9ffacb2';
+import {points} from './sampling.js?v=10be40eaa4b9';
+import {exposure} from './world.js?v=10be40eaa4b9';
 async function shader(file){
-  const r=await fetch('./'+file+'.wgsl?v=65e3f9ffacb2');
+  const r=await fetch('./'+file+'.wgsl?v=10be40eaa4b9');
   if(!r.ok)throw Error(`Failed to load ${file}.wgsl (HTTP ${r.status})`);
   return r.text()
 }

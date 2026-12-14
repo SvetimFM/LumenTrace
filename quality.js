@@ -1,5 +1,5 @@
-import {walkTest} from './walk-test.js?v=65e3f9ffacb2'
-import {capture,resolution,dimensions} from './exposure.js?v=65e3f9ffacb2'
+import {walkTest} from './walk-test.js?v=10be40eaa4b9'
+import {capture,resolution,dimensions} from './exposure.js?v=10be40eaa4b9'
 const $=id=>document.getElementById(id);
 const sizes=[0,1280,1920,2560,3840],samples=[0,4,8,16,32,64,128,256,512,1024,2048,4096],bounces=[0,1,2,3,4,6,8,10,12,16,24,32];
 const duration=v=>v<60?Math.max(.01,v).toFixed(v<2?2:1)+' s':v<3600?(v/60).toFixed(1)+' min':(v/3600).toFixed(1)+' h';
@@ -45,7 +45,7 @@ export function quality(room,dialog,notify){
    if($('detailStats')&&city&&room.city?.stats){
      const {stats,static:tree}=room.city;
      const text=stats.detailed+stats.footprints+stats.distant?
-       stats.detailed+' detailed · '+stats.footprints+' footprints · '+stats.distant+' distant shells':'';
+       stats.detailed+' detailed · '+(stats.roofs||0)+' roof parts · '+stats.footprints+' footprints · '+stats.distant+' distant shells':'';
      $('detailStats').textContent=[text,tree[3]?tree[3].toLocaleString()+' terrain triangles':'',room.refining?'Updating detail…':''].filter(Boolean).join(' · ')
    }
    const canReuse=dev?.canPresent&&!dev.motionError;
