@@ -1,7 +1,7 @@
-import {packStreet} from './stage.js?v=10be40eaa4b9';
-import {directions} from './sampling.js?v=10be40eaa4b9';
-import {helios} from './profiles.js?v=10be40eaa4b9';
-import {subjectSettings,packLights} from './lighting.js?v=10be40eaa4b9';
+import {packStreet} from './stage.js?v=71b3b94dfedf';
+import {directions} from './sampling.js?v=71b3b94dfedf';
+import {helios} from './profiles.js?v=71b3b94dfedf';
+import {subjectSettings,packLights} from './lighting.js?v=71b3b94dfedf';
 export const formats=[
   ['Full frame',36,24,24,2.1],['APS-C',23.5,15.6,26,2.3],['Micro 4/3',17.3,13,20,2.6],['1-inch',13.2,8.8,20,3.2],['Medium format',43.8,32.9,50,2.0],['Monochrome',36,24,40,1.4]
 ];
@@ -213,12 +213,13 @@ export function engine(wasm){
      const addr=api.renderBatch(w,h,y,rows,first,n);
      return new Float32Array(api.memory.buffer,addr,w*rows*3).slice()
    },
+   setPrints(bytes){new Uint8Array(api.memory.buffer,api.letters()+98304,18*320*180*4).set(bytes)},
    upload(blocks,actors,letters,texture){
     if(texture)new Uint8Array(api.memory.buffer,api.portrait(),4194304).set(texture);
     if(blocks)new Float32Array(api.memory.buffer,api.blocks(),1440012).set(blocks);
     if(actors)new Float32Array(api.memory.buffer,api.actors(),179204).set(actors);
     if(letters)new Uint8Array(api.memory.buffer,api.letters(),98304).set(letters)
-  },set(p){data.set(p);api.setup()},pixels,render:api.render,pick(x,y,w,h){api.pick(x,y,w,h);return pixels.slice(0,9)}}
+  },set(p){data.set(p);api.setup()},pixels,render:api.render,pick(x,y,w,h){api.pick(x,y,w,h);return pixels.slice(0,10)}}
 }
 export function exposure(s){
   const bias=Math.log2(s.shutter*250*s.iso/100*16/(s.stop*s.stop));

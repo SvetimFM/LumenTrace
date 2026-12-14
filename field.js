@@ -1,6 +1,6 @@
-import {estuary,terminator,lotSeed} from './architecture.js?v=10be40eaa4b9'
-import {rng} from './world.js?v=10be40eaa4b9'
-import {invented,shifted} from './relief.js?v=10be40eaa4b9'
+import {estuary,terminator,lotSeed} from './architecture.js?v=71b3b94dfedf'
+import {rng} from './world.js?v=71b3b94dfedf'
+import {invented,shifted} from './relief.js?v=71b3b94dfedf'
 // Fictional locations. Coordinates are lighting references only.
 export const fields=[
  {id:'estuary',name:'Tidal City',lat:47.61,lon:-122.34,hour:20.12,seed:9413},

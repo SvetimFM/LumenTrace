@@ -1,8 +1,8 @@
-import {overlooks} from './overlooks.js?v=10be40eaa4b9'
-import {extract} from './mapdata.js?v=10be40eaa4b9'
-import {reliefAt} from './relief.js?v=10be40eaa4b9'
-import {generateField} from './field.js?v=10be40eaa4b9'
-import {buildCity} from './streets.js?v=10be40eaa4b9'
+import {overlooks} from './overlooks.js?v=71b3b94dfedf'
+import {extract} from './mapdata.js?v=71b3b94dfedf'
+import {reliefAt} from './relief.js?v=71b3b94dfedf'
+import {generateField} from './field.js?v=71b3b94dfedf'
+import {buildCity} from './streets.js?v=71b3b94dfedf'
 
 // The vector streets and the height field have independent coverage and caches.
 // A missing source must never silently substitute a fictional city.

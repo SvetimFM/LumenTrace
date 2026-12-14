@@ -11,7 +11,7 @@ async function webgl(){
  const p=gl.createProgram()
  const vert='#version 300 es\nvoid main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);}'
  gl.attachShader(p,shader(gl,gl.VERTEX_SHADER,vert))
- gl.attachShader(p,shader(gl,gl.FRAGMENT_SHADER,await (await fetch('./matter.frag?v=10be40eaa4b9')).text()))
+ gl.attachShader(p,shader(gl,gl.FRAGMENT_SHADER,await (await fetch('./matter.frag?v=71b3b94dfedf')).text()))
  gl.linkProgram(p)
  if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p))
  gl.useProgram(p)

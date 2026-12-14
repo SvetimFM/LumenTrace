@@ -1,15 +1,16 @@
 // City editing is expressed in world metres. Camera motion leaves props in place.
-import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=10be40eaa4b9';
-import {sunlight} from './mapdata.js?v=10be40eaa4b9';
+import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=71b3b94dfedf';
+import {sculpture,textLabel,TEXT_FORM} from './lettering.js?v=71b3b94dfedf';
+import {sunlight} from './mapdata.js?v=71b3b94dfedf';
 const {cos,sin,tan,atan2,hypot,PI}=Math,rad=PI/180;
 export const instants=['Clock','Sunrise','Noon','Golden hour','Blue hour','Night','Manual'];
 export const finishes=['Light','Chrome','Crystal','Gold','Amber','Lagoon','Porcelain','Obsidian'];
-export const shapes=['Sphere','Box','Panel','Column'];
+export const shapes=['Sphere','Box','Panel','Column','Text','Arch','Ring','Portal','Stairs','Pyramid'];
 export const lampColors=[[1,.958,.915],[1,.395,.13],[1,.72,.25],[.39,.65,1],[.018,.76,1],[1,.056,.24],[.48,.075,1]];
 export function stageDefaults(s){
  if(s.type!==6)return;
  s.sunMode??=0;s.fill??=1;s.neon??=1;s.objects??=[];
- for(let o of s.objects){o.gel??=4;o.energy??=2.5}
+ for(let o of s.objects){o.gel??=4;o.energy??=2.5;o.glowPower??=0}
 }
 export function sunAt(s,mode){
  if(mode===6){s.sunMode=6;return}
@@ -55,9 +56,10 @@ export function sunXY(s,w,h){
  const k=filmScale(s,w,h)/Math.max(.001,z);
  return [w/2+x*k,h/2-y*k,z]
 }
-export function geometryKey(s){return s.objects.map(o=>[o.x,o.y,o.z,o.r,o.form,o.angle].join(',')).join('/')}
+export function geometryKey(s){return s.objects.map(o=>[o.x,o.y,o.z,o.r,o.form,o.angle,o.form===TEXT_FORM?textLabel(o.text):''].join(',')).join('/')}
 export function halfSizes(o){
  const r=o.r;
+ if(o.form>=TEXT_FORM&&o.form<shapes.length)return sculpture(o).half.map(h=>h*r);
  return o.form===2?[r*1.5,r,.12*r]:o.form===3?[r*.34,r*1.9,r*.34]:[r,r,r]
 }
 export function setFinish(o,name){
@@ -90,7 +92,7 @@ export function place(s,w,h,x=w/2,y=h/2,hit=null,material='Light'){
  const depth=clamp(Math.min(near-1.24*radius,hit?14:4.8),1.15,24);
  const v=s.target.map((a,j)=>a+depth*ray[j]);
  const o=object(v[0],Math.max(radius+.085,v[1]),v[2],radius,0,'Chrome',s.yaw);
- o.energy=2.5;o.gel=[4,5,1,6,0][s.objects.length%5];setFinish(o,material);
+ o.energy=2.5;o.glowPower=0;o.gel=[4,5,1,6,0][s.objects.length%5];setFinish(o,material);
  s.objects.push(o);return o
 }
 export function packStreet(s,a){
@@ -98,11 +100,20 @@ export function packStreet(s,a){
  let count=0;
  for(const [j,o] of s.objects.entries()){
    const [kind,,,color]=o.material==='Light'?[3,0,0,lampColors[o.gel]]:materials[o.material];
-   a.set([kind,o.ior,o.rough,o.energy??0,...color,o.r],64+j*8);
+   a.set([kind,o.ior,o.rough,kind===3?(o.energy??0):clamp(o.glowPower||0,0,10),...color,o.r],64+j*8);
    if(kind===3&&o.energy>0&&count<8){
      a.set([o.x,o.y,o.z,o.r,...color.map(v=>v*o.energy),j],256+8*count++);
    }
  }
- a[54]=s.field==='orbit'?1+(s.seed%1009)/1009:0;
+ // Preserve dedicated light slots before assigning spare samples to
+ // glowing finishes. Every emissive surface still emits on a direct hit.
+ if(count<8)for(const [j,o] of s.objects.entries()){
+   const glow=clamp(o.glowPower||0,0,10);
+   if(!glow||o.material==='Light')continue;
+   const [kind,,,color]=materials[o.material];
+   a.set([o.x,o.y,o.z,o.r,...color.map(v=>glow*(kind?v:Math.exp(-v))),j],256+8*count++);
+   if(count>=8)break
+ }
+ a[54]=s.field==='pavilion'?1.45:s.field==='orbit'?1+(s.seed%1009)/1009:0;
  a[53]=count
 }

@@ -1,7 +1,7 @@
 // Independent streams for an entire neighbourhood, an individual parcel and
 // its roof. Sampling order and a floating origin must never change a lot.
-import {rng} from './world.js?v=10be40eaa4b9'
-import {inside} from './mapdata.js?v=10be40eaa4b9'
+import {rng} from './world.js?v=71b3b94dfedf'
+import {inside} from './mapdata.js?v=71b3b94dfedf'
 const {sin,cos,min,max,hypot,floor,atan2,abs}=Math
 export function lotSeed(world,i,j,channel=0){
  let x=world^Math.imul(i,0x9e3779b1)^Math.imul(j,0x85ebca77)^Math.imul(channel,0xc2b2ae3d)

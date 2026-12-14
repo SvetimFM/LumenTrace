@@ -1,8 +1,8 @@
-import {buildSubject} from './subjects.js?v=10be40eaa4b9';
-import {buildDrape} from './drape.js?v=10be40eaa4b9';
-import {formats,pack,develop,halation} from './world.js?v=10be40eaa4b9';
-import {moving,cameraTree,detailView,places} from './streets.js?v=10be40eaa4b9';
-import {mesh} from './stream.js?v=10be40eaa4b9';
+import {buildSubject} from './subjects.js?v=71b3b94dfedf';
+import {buildDrape} from './drape.js?v=71b3b94dfedf';
+import {formats,pack,develop,halation} from './world.js?v=71b3b94dfedf';
+import {moving,cameraTree,detailView,places} from './streets.js?v=71b3b94dfedf';
+import {mesh} from './stream.js?v=71b3b94dfedf';
 
 export const dimensions=(ar,side)=>[Math.max(1,Math.round(ar>1?side:side*ar)),Math.max(1,Math.round(ar>1?side/ar:side))];
 export function resolution(room,spec){

@@ -1,5 +1,5 @@
-import {walkTest} from './walk-test.js?v=10be40eaa4b9'
-import {capture,resolution,dimensions} from './exposure.js?v=10be40eaa4b9'
+import {walkTest} from './walk-test.js?v=71b3b94dfedf'
+import {capture,resolution,dimensions} from './exposure.js?v=71b3b94dfedf'
 const $=id=>document.getElementById(id);
 const sizes=[0,1280,1920,2560,3840],samples=[0,4,8,16,32,64,128,256,512,1024,2048,4096],bounces=[0,1,2,3,4,6,8,10,12,16,24,32];
 const duration=v=>v<60?Math.max(.01,v).toFixed(v<2?2:1)+' s':v<3600?(v/60).toFixed(1)+' min':(v/3600).toFixed(1)+' h';
@@ -97,7 +97,7 @@ export function quality(room,dialog,notify){
      button.onclick=()=>{
        const k=button.dataset.option;
        settings[k]=k==='backend'||k==='detail'?button.dataset.v:+button.dataset.v;
-       if(k==='backend'){room.photoFailed=false;testResult=null}
+       if(k==='backend'){room.photoFailed=false;testResult=null;if(settings.backend==='gl'&&(!room.cityGL||room.cityGL.lost))room.glTried=false}
        if(k==='bounces')testResult=null;
        if(['fps','detail','backend','temporal'].includes(k)){room.speed=null;room.gpuSpeed=null;room.motionStamp=0;walkResult=''}
        configure()

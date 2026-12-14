@@ -1,14 +1,15 @@
 // Links contain a bounded numeric recipe. Never serialize Gallery data, user
 // images, file names, imported optical prescriptions or custom map coordinates.
-import {overlooks} from './overlooks.js?v=10be40eaa4b9';
-import {fields} from './field.js?v=10be40eaa4b9';
-import {spots,sunlight} from './mapdata.js?v=10be40eaa4b9';
-import {instants,finishes,stageDefaults,setFinish} from './stage.js?v=10be40eaa4b9';
-import {glass,clamp,object,materials} from './world.js?v=10be40eaa4b9';
+import {overlooks} from './overlooks.js?v=71b3b94dfedf';
+import {fields} from './field.js?v=71b3b94dfedf';
+import {spots,sunlight} from './mapdata.js?v=71b3b94dfedf';
+import {TEXT_FORM,TEXT_LIMIT,textLabel} from './lettering.js?v=71b3b94dfedf';
+import {instants,finishes,shapes,stageDefaults,setFinish} from './stage.js?v=71b3b94dfedf';
+import {glass,clamp,object,materials} from './world.js?v=71b3b94dfedf';
 const names={0:'glass',7:'flowers',8:'portrait',9:'macro',10:'nocturne'};
 const finite=(n,a,b)=>Number.isFinite(n)&&n>=a&&n<=b;
 const knownDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&finite(Date.parse(d),-2208988800000,7258118400000);
-const ranges={lens:[10,250],stop:[1,32],focus:[.06,1000],shutter:[1/8000,4],iso:[50,12800],wb:[2500,9000],ev:[-3,3],polar:[-1,180],blades:[0,16],yaw:[-200,200],pitch:[-1.52,1.52],distance:[0,50],sensor:[0,5],optic:[0,5],film:[0,3],wind:[0,2.5],az:[-6.29,6.29],alt:[-1.58,1.58],power:[0,5],rain:[0,1],weather:[0,1],people:[0,1.5],traffic:[0,1.5],time:[0,2800],sunMode:[0,instants.length-1],neon:[0,4],fill:[0,4],finish:[0,4],skyMode:[0,3],pin:[0,2],echo:[0,2],gravity:[0,2],waves:[0,2],glow:[0,3],speed:[.1,2],backdrop:[0,5],rig:[-1,4],poolDepth:[.04,.62],water:[-.12,.28],liquid:[1.01,2.5],disp:[0,3],stiffness:[.3,2.5],damping:[1,10]};
+const ranges={lens:[10,250],stop:[1,32],focus:[.06,1000],shutter:[1/8000,4],iso:[50,12800],wb:[2500,9000],ev:[-3,3],polar:[-1,180],blades:[0,16],yaw:[-200,200],pitch:[-1.52,1.52],distance:[0,50],sensor:[0,5],optic:[0,5],film:[0,3],wind:[0,2.5],az:[-6.29,6.29],alt:[-1.58,1.58],power:[0,5],rain:[0,1],weather:[0,1],people:[0,1.5],traffic:[0,1.5],time:[0,2800],sunMode:[0,instants.length-1],neon:[0,4],fill:[0,4],finish:[0,4],skyMode:[0,3],pin:[0,2],echo:[0,2],gravity:[0,2],waves:[0,2],glow:[0,3],speed:[.1,2],backdrop:[0,5],rig:[-1,4],poolDepth:[.04,.62],water:[-.12,.28],liquid:[1.01,2.5],disp:[0,3],stiffness:[.3,2.5],damping:[1,10],wildlife:[0,1]};
 const ids=new Set(['sensor','optic','film','blades','sunMode','finish','skyMode','pin','echo','backdrop','rig']);
 const fixed=a=>a.map(x=>typeof x==='number'?+x.toFixed(6):null);
 export function route(search,original){
@@ -20,7 +21,7 @@ export function route(search,original){
  const offset=k=>{const v=+q.get(k);return Number.isInteger(v)&&Math.abs(v)<=1000000&&v%192===0?v:0};
  return {type,overlook:overlooks.find(o=>o.id===q.get('view'))?.id,field:fields.find(f=>f.id===(q.get('field')||slug))?.id,ox:offset('east'),oz:offset('north'),seed:Number.isInteger(seed)&&finite(seed,1,16000000)?seed:null,city:Math.max(i,0),hour:q.has('hour')&&finite(hour,0,23.99999)?hour:undefined,date:knownDate(date)?date:undefined}
 }
-export function linkTo(s,base){
+export function linkTo(s,base,{includeText=false}={}){
  const url=new URL(s.type===6&&fields.some(f=>f.id===s.field)?s.field+'.html':s.type===6&&s.preset==='after-rain'?'after-rain.html':names[s.type]?names[s.type]+'.html':'./',base);
  const q=url.searchParams;
  if(s.type===6){
@@ -38,7 +39,15 @@ export function linkTo(s,base){
  const params=Object.keys(ranges).map(k=>k==='time'&&s.type===10?null:s[k]);
  if(s.optic>=6)params[Object.keys(ranges).indexOf('optic')]=0;
  const list=s.type===6?finishes:Object.keys(materials);
- const entries=s.objects.map(o=>fixed([o.x,o.y,o.z,o.r,o.form,list.indexOf(o.material),o.angle,o.rough,o.ior,o.gel,o.energy]));
+ const entries=s.objects.map(o=>{
+   const e=fixed([o.x,o.y,o.z,o.r,o.form,list.indexOf(o.material),o.angle,o.rough,o.ior,o.gel,o.energy]);
+   if(s.type===6){
+     const label=includeText&&o.form===TEXT_FORM?textLabel(o.text):null;
+     if(o.glowPower||label)e.push(+clamp(o.glowPower||0,0,10).toFixed(6));
+     if(label)e.push(Array.from(label,c=>c.charCodeAt(0)))
+   }
+   return e
+ });
  const lamps=(s.lights||[]).map(l=>fixed([l.direction,l.elevation,l.intensity,l.range,l.size,l.gel]));
  const garden=s.type===7&&s.blooms?Array.from(s.blooms.points,x=>Math.round(x*100000)):null;
  const recipe=JSON.stringify([1,fixed(params),fixed(s.target),entries,lamps,+!!s.auto,garden]);
@@ -66,11 +75,15 @@ export function restoreLink(s,hash){
    }
    if(s.type<=6&&Array.isArray(items)&&items.length<=(city?24:30)&&(city||items.length)){
      const list=city?finishes:Object.keys(materials);
-     copy.objects=items.map(([x,y,z,r,shape,index,a,rough,ior,gel,energy])=>{
-       if(![x,y,z].every(v=>finite(v,-550,550))||!finite(r,.009,city?4:.5)||!Number.isInteger(shape)||!finite(shape,0,3)||!finite(a,-200,200)||!Number.isInteger(index)||!list[index])throw Error();
+     copy.objects=items.map(([x,y,z,r,shape,index,a,rough,ior,gel,energy,glow,label])=>{
+       if(![x,y,z].every(v=>finite(v,-550,550))||!finite(r,.009,city?4:.5)||!Number.isInteger(shape)||!finite(shape,0,city?shapes.length-1:3)||!finite(a,-200,200)||!Number.isInteger(index)||!list[index])throw Error();
        const o=object(x,y,z,r,shape,'Chrome',a);setFinish(o,list[index]);
        if(finite(ior,1,2.5))o.ior=ior;if(finite(rough,0,.45))o.rough=rough;
-       if(city){o.gel=Number.isInteger(gel)&&finite(gel,0,6)?gel:4;o.energy=finite(energy,0,12)?energy:2.5}
+       if(city){
+         o.glowPower=finite(glow,0,10)?glow:0;
+         if(shape===TEXT_FORM&&Array.isArray(label)&&label.length<=TEXT_LIMIT&&label.every(c=>Number.isInteger(c)&&finite(c,32,65535)))
+           o.text=textLabel(String.fromCharCode(...label));
+         o.gel=Number.isInteger(gel)&&finite(gel,0,6)?gel:4;o.energy=finite(energy,0,12)?energy:2.5}
        return o
      })
    }

@@ -1,5 +1,5 @@
-import {formats,glass,pack} from './world.js?v=10be40eaa4b9'
-import {helios,section,profileSpec} from './profiles.js?v=10be40eaa4b9'
+import {formats,glass,pack} from './world.js?v=71b3b94dfedf'
+import {helios,section,profileSpec} from './profiles.js?v=71b3b94dfedf'
 const round=(x,n=1)=>+x.toFixed(n)
 export function opticalReadout(s){
  const [,w,h,mp]=formats[s.sensor||0],crop=Math.hypot(36,24)/Math.hypot(w,h)
@@ -45,7 +45,7 @@ export function previewKit(room,s){
  const canvas=document.getElementById('kitFrame'),note=document.getElementById('kitWait')
  const fail=()=>{note.textContent='Preview unavailable';close()}
  if(!worker){
-   try{worker=new Worker('./kit-worker.js?v=10be40eaa4b9',{type:'module'})}catch{return fail()}
+   try{worker=new Worker('./kit-worker.js?v=71b3b94dfedf',{type:'module'})}catch{return fail()}
    worker.onerror=()=>{close();const el=document.getElementById('kitWait');if(el)el.textContent='Preview unavailable'}
    document.getElementById('dialog').addEventListener('close',close,{once:true})
  }

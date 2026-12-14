@@ -1,7 +1,7 @@
-import {buildDrape} from './drape.js?v=10be40eaa4b9'
-import {planting,bend} from './garden.js?v=10be40eaa4b9'
-import {tree} from './streets.js?v=10be40eaa4b9'
-import {rng} from './world.js?v=10be40eaa4b9'
+import {buildDrape} from './drape.js?v=71b3b94dfedf'
+import {planting,bend,pollinatorPose} from './garden.js?v=71b3b94dfedf'
+import {tree} from './streets.js?v=71b3b94dfedf'
+import {rng} from './world.js?v=71b3b94dfedf'
 const {cos,sin,sqrt,pow,PI,abs,max,min}=Math,tau=2*PI;
 const plus=(a,b,v=1)=>a.map((x,i)=>x+v*b[i]),minus=(a,b)=>plus(a,b,-1);
 const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
@@ -23,11 +23,12 @@ export async function loadPortrait(){
 }
 export function buildSubject(s,quick=false){
  const base=subjectBase(s,quick)
- return s.type===7?bend(base,s.blooms):base
+ return s.type===7?bend(base,s.blooms,s.time):base
 }
 export function subjectBase(s,quick=false){
  if(s.type===10)return buildDrape(s,quick);
  const key=s.type===8?'head':s.type+'-'+s.seed;if(cache?.key===key)return cache;
+ let butterfly
  const flowers=[],verts=[],items=[],rand=rng(s.seed),range=(a,b)=>a+(b-a)*rand();
  function vertex(p,n,u,v){const i=verts.length/8;verts.push(...p,u,...n,v);return i}
  function tri(i,j,k,m,color){
@@ -64,6 +65,7 @@ export function subjectBase(s,quick=false){
      const info={center:p,radius,stem:[p],start:verts.length,balls:[]},first=items.length
      flowers.push(info)
      const z=[sin(yaw)*cos(tilt),sin(tilt),-cos(yaw)*cos(tilt)],x=[cos(yaw),0,sin(yaw)],y=cross(x,z);
+     info.face=z;info.up=y
      function at(a,b,c){return plus(plus(plus(p,x,R*a),y,R*b),z,R*c)}
      const petals=8,phase=range(0,tau);
      for(let j=0;j<petals;j++){
@@ -99,6 +101,67 @@ export function subjectBase(s,quick=false){
       const x=range(-.55,.55),z=range(.15,1.3),h=range(-.19,.4),bend=range(-.15,.15);
       patch(2,4,(u,v)=>[x+bend*v*v+.017*(u-.5)*sin(v*PI),-.42+(.42+h)*v,z-.3*v+.01*abs(u-.5)],33,[.018+rand()*.06,.11+rand()*.19,.02])
    }
+   // A 47 mm pollinator. Keep the wing hinges, feet and feeding tube in a
+   // common local frame. Only the pose and refitted bounds change per step.
+   const first=items.length,start=verts.length
+   const dark=[.014,.009,.012],cream=[1.05,.813,.442]
+   const colors=[[1,.29,.016],[.023,.48,.94],[.96,.628,.032],[.08,.67,.56]]
+   const scale=colors[s.seed%colors.length]
+   butterfly={start,phase:(s.seed%37)*.14}
+   for(const side of [-1,1]){
+     for(const fore of [true,false]){
+       const nu=21,nv=14
+       for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++){
+         const u=i/nu,v=j/nv,t=fore?-.13+1.097*u:-1.54+1.46*u
+         const edge=fore?(.016+.01*sin(2.44*u+.29)):(.009+.010*sin(2.79*u))
+         const r=.00046+v*edge*(1-.017*sin(43*u))
+         const k=vertex([side*r*cos(t),r*sin(t)+(fore?.00052:-.001),.0012*v*v+(fore?.00032:0)],unit([-.103*side*v,0,1]),u,v)
+         if(!i||!j)continue
+         const vein=(i-1)%4===0,tip=fore&&i>15&&j>9
+         const rim=j>11||i===1||i===nu||tip
+         const dot=(j===13&&i%3===2)||(tip&&j===11&&i%2===0)
+         const c=dot?cream:rim||j<3?dark:scale.map(x=>x*(vein?.25:.72+.27*v))
+         const a=k-1-nu
+         tri(a-1,k-1,k,32,c);tri(a-1,k,a,32,c)
+       }
+     }
+     if(side<0)butterfly.split=verts.length-start
+   }
+   butterfly.body=verts.length-start
+   function bead(p,w,h,m,c){
+     patch(8,6,(u,v)=>{
+       const r=.002+(PI-.004)*v
+       return plus(p,[cos(tau*u)*w*sin(r),h*cos(r),sin(tau*u)*w*sin(r)])
+     },m,c)
+   }
+   bead([0,-.0047,0],.00113,.0051,32,dark)
+   bead([0,0,0],.00164,.0031,32,[.093,.053,.015])
+   bead([0,.0038,0],.00127,.00131,32,dark)
+   tube([0,.004,-.0007],[0,.005,-.0059],.00013,32,dark,4)
+   for(const side of [-1,1]){
+     bead([.00095*side,.004,.0004],.00057,.00062,36,dark)
+     const tip=[.0042*side,.011,.0022]
+     tube([side*.00051,.0043,.0002],tip,.000115,32,dark,4)
+     bead(tip,.00026,.00057,32,cream)
+     for(let pair=0;pair<3;pair++){
+       const y=.0016*(1-pair)
+       const knee=[side*.0032,1.64*y,-.0017]
+       tube([0,y,0],knee,.00018,32,dark,4)
+       tube(knee,[side*.0042,2.53*y,-.0056],.000105,32,dark,4)
+     }
+   }
+   butterfly.local=Float32Array.from(verts.slice(start))
+   const bed=planting(flowers)
+   pollinatorPose({...bed,butterfly},bed.rest,0,verts)
+   for(let i=first;i<items.length;i++){
+     const a=items[i]
+     for(let j=0;j<3;j++){
+       const x=verts[a[8]*8+j],y=verts[a[9]*8+j],z=verts[a[10]*8+j]
+       a[j]=min(x,y,z);a[j+4]=max(x,y,z)
+     }
+     a[15]=-1
+   }
+
  }else if(s.type===9){
    // Millimetre-scale geometry. The midrib rises across the frame.
    const leaf=(x,z)=>-.003+.155*x-.013*(z*1000)**2*.001+.00036*Math.exp(-Math.abs(z)*850);
@@ -135,8 +198,8 @@ export function subjectBase(s,quick=false){
  const mesh=tree(items,0,true)
  cache={key,static:mesh,dynamic:new Float32Array(verts)}
  if(flowers.length){
-   for(let i=mesh[1];i<mesh.length;i+=16)if(mesh[i+7]&&mesh[i+15])flowers[mesh[i+15]-1].balls.push(i)
-   Object.assign(cache,planting(flowers))
+   for(let i=mesh[1];i<mesh.length;i+=16)if(mesh[i+7]&&mesh[i+15]>0)flowers[mesh[i+15]-1].balls.push(i)
+   Object.assign(cache,planting(flowers),{butterfly})
  }
  return cache
 }

@@ -1,7 +1,7 @@
 // Ray tracing for streets on browsers with accelerated WebGL 2 but no WebGPU.
 // The camera, materials and traversal come from the shared WGSL sources.
-import {points} from './sampling.js?v=10be40eaa4b9';
-import {exposure} from './world.js?v=10be40eaa4b9';
+import {points} from './sampling.js?v=71b3b94dfedf';
+import {exposure} from './world.js?v=71b3b94dfedf';
 const vert=`#version 300 es
 void main(){gl_Position=vec4(gl_VertexID==2?3.:-1.,gl_VertexID==1?3.:-1.,0.,1.);}`;
 const show=`#version 300 es
@@ -28,11 +28,17 @@ void main(){
  else if(grading.z==3.)c=c*vec3(1.1,.94,.79)+vec3(.004,0.,.023);
  result=vec4(pow(clamp(c*(2.51*c+.03)/(c*(2.43*c+.59)+.14),0.,1.),vec3(.455)),1.);
 }`;
-export async function cityGPU(canvas,atlas,fail){
+export async function cityGPU(canvas,atlas,fail,explicit=false){
  const gl=canvas.getContext('webgl2',{alpha:false,depth:false,antialias:false,powerPreference:'high-performance',failIfMajorPerformanceCaveat:true});
  if(!gl)throw Error('WebGL 2 acceleration unavailable.');
+ // SwiftShader can report a fast context even when shader compilation
+ // blocks input for seconds. Keep the worker pool in Auto on these devices.
+ const info=gl.getExtension('WEBGL_debug_renderer_info');
+ if(!explicit&&info&&/SwiftShader|llvmpipe|softpipe|Microsoft Basic Render/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))){
+   throw Error('Software WebGL detected. Select WebGL 2 to force it.')
+ }
  if(!gl.getExtension('EXT_color_buffer_float'))throw Error('WebGL float render targets unavailable.');
- const res=await fetch('./street.frag?v=10be40eaa4b9');
+ const res=await fetch('./street.frag?v=71b3b94dfedf');
  if(!res.ok)throw Error('Street shader missing');
  function compile(type,src){
    const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
@@ -64,7 +70,14 @@ export async function cityGPU(canvas,atlas,fail){
    return t
  }
  const tex=[make(0,1024,352),make(1,1024,44)];
- make(2,1024,24,gl.R32UI);
+ const letters=make(2,1024,24+1013,gl.R32UI);
+ function setPrints(bytes){
+   if(bytes.byteLength!==18*320*180*4)throw Error('Print atlas has the wrong size')
+   bind(2,letters)
+   const aligned=new Uint32Array(1024*1013)
+   aligned.set(new Uint32Array(bytes.buffer,bytes.byteOffset,bytes.byteLength/4))
+   gl.texSubImage2D(gl.TEXTURE_2D,0,0,24,1024,1013,gl.RED_INTEGER,gl.UNSIGNED_INT,aligned)
+ }
  gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,1024,24,gl.RED_INTEGER,gl.UNSIGNED_INT,new Uint32Array(atlas.buffer,atlas.byteOffset,atlas.byteLength/4));
  const saved=[null,null],pad=new Float32Array(4096);
  function upload(i,src){
@@ -78,7 +91,7 @@ export async function cityGPU(canvas,atlas,fail){
  let w0=0,h0=0,pair=[],front=0,guide;
  let filters,hist=[],index=0;
  async function loadFilters(){
-   const [resolve,motion]=await Promise.all(['./resolve.frag?v=10be40eaa4b9','./motion.frag?v=10be40eaa4b9'].map(async url=>{
+   const [resolve,motion]=await Promise.all(['./resolve.frag?v=71b3b94dfedf','./motion.frag?v=71b3b94dfedf'].map(async url=>{
      const res=await fetch(url);if(!res.ok)throw Error('Missing motion filter');
      const p=link(await res.text());
      gl.uniformBlockBinding(p,gl.getUniformBlockIndex(p,'Settings'),0);
@@ -186,5 +199,5 @@ export async function cityGPU(canvas,atlas,fail){
      return read(w,rows)
    }}
  }
- return {name:'WebGL 2 · street ray tracer',label:'WebGL 2',capacity:3840*2160,canPresent:true,live,photo,get lost(){return lost}}
+ return {setPrints,name:'WebGL 2 · street ray tracer',label:'WebGL 2',capacity:3840*2160,canPresent:true,live,photo,get lost(){return lost}}
 }
