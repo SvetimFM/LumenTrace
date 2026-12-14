@@ -2,6 +2,7 @@ import {engine} from './world.js';
 let e,portrait,revision=-1;
 onmessage=({data:m})=>{
   if(m.module){e=engine(m.module);portrait=m.texture;e.upload(null,null,m.atlas,portrait);return}
+  if(m.prints){e.setPrints(m.prints);return}
   if('art' in m){e.upload(null,null,null,m.art||portrait);return}
   if(m.blocks||m.actors){e.upload(m.blocks,m.actors);return}
   if(m.rev!==revision&&m.pack){e.set(m.pack);revision=m.rev}

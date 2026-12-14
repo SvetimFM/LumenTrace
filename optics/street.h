@@ -1,7 +1,17 @@
 // Static and animated scene buffers. Units in metres, linear output.
 static float streetPixel;
 static float city[1440012],moving[179204];
-static unsigned char signs[98304];
+static unsigned char signs[98304+18*320*180*4];
+static V printInk(int index){
+ unsigned char *b=signs+98304+index*4;
+ V q=v(sq(b[0]/255.f),sq(b[1]/255.f),sq(b[2]/255.f));
+ return prod(q,mad(uni(.56f),q,1.4f));
+}
+static V printColor(float u,float v1,int slot){
+ float x=lo(sat(u),.999999f)*319,y=lo(sat(v1),.999999f)*179;
+ int i=slot*57600+(int)y*320+(int)x;
+ return lerp(lerp(printInk(i),printInk(i+1),fract(x)),lerp(printInk(i+320),printInk(i+321),fract(x)),fract(y));
+}
 float *blocks(){return city;}float *actors(){return moving;}unsigned char *letters(){return signs;}
 typedef struct {float t;int type;float *q;V normal,uv;} SurfaceHit;
 static inline float vmin(V a){return lo(a.x,lo(a.y,a.z));}
@@ -50,7 +60,7 @@ static int traverse(float *B,V p,V d,SurfaceHit *hit,int any){
    }else{
      o.x-=q[12]*delta;o.z-=q[13]*delta;
      float c=q[7],s=q[8];V r=local(o,c,s),dir=local(d,c,s),ext=read3(q+4);
-     int tilt=(type==14||type==7)&&q[14]!=0;
+     int tilt=(type==14||type==7||type==19||type==9)&&q[14]!=0;
      if(tilt){
        r=v(r.x,q[15]*r.y+q[14]*r.z,q[15]*r.z-q[14]*r.y);
        dir=v(dir.x,q[15]*dir.y+q[14]*dir.z,q[15]*dir.z-q[14]*dir.y);
@@ -91,7 +101,7 @@ static int traverse(float *B,V p,V d,SurfaceHit *hit,int any){
        l=mad(r,dir,t);
        if(vmax(prod(v(fabsf(l.x),fabsf(l.y),fabsf(l.z)),inv(ext)))>1.0003f)continue;
      }
-     if(type==7&&tilt)n=v(n.x,q[15]*n.y-q[14]*n.z,q[15]*n.z+q[14]*n.y);
+     if((type==7||type==19)&&tilt)n=v(n.x,q[15]*n.y-q[14]*n.z,q[15]*n.z+q[14]*n.y);
      n=local(n,c,-s);
    }
    *hit=(SurfaceHit){t,type,q,n,l};if(any==1)return 1;
@@ -208,12 +218,7 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
    float x=pos.x+.47f*pos.y,z=pos.z-.74f*pos.y;
    float grain=noise(x*.032f,z*.032f,4096)*.53f+noise(x*.009f,z*.009f,2048)*.3f+noise(x*.37f,z*.37f,2048)*.17f;
    float slope=smooth(.45f,.921f,n.y+.23f*(grain-.5f));
-   float cap=smooth(-138,115,pos.y+q[10]+310*(grain-.5f))*smooth(.57f,.89f,n.y+.12f*(grain-.5f));
-   V rock=lerp(v(.183f,.175f,.18f),v(.043f,.115f,.061f),slope);
-   if(q[11]==2){
-     float layer=.5f+.5f*sinf(pos.y*.145f+5.1f*grain+2.4f*sinf(.002f*pos.x)+3*sinf(.006f*pos.y));
-     rock=lerp(v(.285f,.061f,.026f),v(.73f,.354f,.137f),layer*.23f+.39f*slope+.22f*grain);
-   }else rock=lerp(rock,v(.94f,.963f,1),cap);
+   V rock=uni(.16f);
    float incidence=hi(0,dot(sun,n)),extinction=.000044f+haze*.00029f+rain*.000029f;
    if(q[11]==0){
      float crag=noise(pos.x*.005f+pos.y*.002f,pos.z*.005f+pos.y*.003f,4096);
@@ -229,6 +234,36 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
        if(traverse(city,add(pos,v(0,.56f,0)),sun,&shad,1))incidence=0;
      }
    }
+   float texel=h.t*streetPixel/hi(.26f,fabsf(dot(n,d)));
+   float seams=noise(x*.013f+.0012f*pos.y,z*.0021f+.009f*pos.y,1024);
+   float fracture=1-smooth(.012f,.087f,fabsf(seams-.49f)),faceSlope=1-smooth(.49f,.952f,n.y);
+   float contact=1-.41f*fracture*faceSlope*(1-smooth(13,77,texel));
+   float strataScale=pos.y+.021f*pos.x+7*sinf(.004f*pos.z)+8.2f*(seams-.5f);
+   if(q[11]==2){
+     float shelf=.5f+.5f*sinf(strataScale*.047f+2*seams);
+     float bed=.5f+.5f*sinf(strataScale*.296f+1.68f*shelf+grain*.87f);
+     V oxidized=lerp(v(.351f,.064f,.023f),v(.711f,.286f,.094f),shelf);
+     float mineral=smooth(.62f,.89f,bed)*(1-smooth(4,16,texel));
+     rock=lerp(oxidized,v(.873f,.531f,.284f),.32f*mineral+.27f*slope);
+     incidence*=.82f+.18f*bed;
+   }else if(q[11]==1){
+     float gully=smooth(.48f,.73f,seams+.11f*grain);
+     float talus=smooth(.62f,.88f,grain+.37f*faceSlope);
+     V exposed=lerp(v(.078f,.078f,.095f),v(.34f,.28f,.245f),talus);
+     V meadow=lerp(v(.026f,.067f,.049f),v(.163f,.189f,.062f),gully);
+     float bank=smooth(-134,138,pos.y+q[10]+471*(grain-.5f)+218*(gully-.57f))*smooth(.38f,.76f,n.y+.17f*seams);
+     rock=lerp(lerp(exposed,meadow,slope*(1-smooth(-430,-92,pos.y+q[10]))),v(.883f,.938f,.995f),bank);
+   }
+   if(texel<6&&!bounce){
+     float shale=noise(x*.19f,z*.19f,2048);
+     float lamina=.5f+.5f*sinf(strataScale*1.4f+3.7f*shale);
+     rock=mul(rock,1+(.49f*(shale-.5f)+.32f*faceSlope*(lamina-.5f))*(1-smooth(.45f,5.9f,texel)));
+   }
+   if(q[11]!=0&&sun.y>0&&incidence>.001f&&!bounce&&quality){
+     SurfaceHit shad={54000,-1,0,{0},{0}};
+     if(traverse(city,add(pos,v(0,.56f,0)),sun,&shad,1))incidence=0;
+   }
+   rock=mul(rock,contact);
    V light=mad(mul(v(.046f,.057f,.085f),(.17f+day*2)*in[51]),sunColor,incidence);
    float veil=1-expf(-h.t*extinction);
    return lerp(mul(prod(rock,light),.49f+.94f*grain),mist,veil);
@@ -254,10 +289,12 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
      }
      V from=mad(pos,rd,.002f);
      V rec=more?cityLight(from,rd,cityHit(from,rd,0),bounce+1,throughput*vmax(atten)):backdrop(rd);
-     return lerp(prod(atten,rec),mist,1-expf(-h.t*(.0025f+haze*.013f+rain*.00145f)));
+     V result=prod(atten,rec);
+     if(!exit&&in[j+3]>0)result=mad(result,mat?color:v(expf(-color.x),expf(-color.y),expf(-color.z)),in[j+3]);
+     return lerp(result,mist,1-expf(-h.t*(.0025f+haze*.013f+rain*.00145f)));
    }
    if(mat==3){emission=mul(color,in[j+3]*(1.6f+.8f*(1-angle)));albedo=mul(color,.085f);}
-   else albedo=color;
+   else {albedo=color;emission=mul(color,in[j+3]);}
  }else if(type==1){
    float sx=fabsf(uv.x/q[4])>.9998f?uv.z:uv.x;
    int curtain=k>.59f&&q[11]!=2;
@@ -334,7 +371,7 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
    int paint=type==16;
    if(type==3){
      paint=fabsf(uv.x)>q[4]-.285f&&fabsf(uv.x)<q[4]-.14f;
-     if(q[10]>5&&fabsf(uv.x)<.065f&&fract(uv.z*.147f)<.46f)paint=1;
+     if(q[11]>=0&&q[10]>5&&fabsf(uv.x)<.065f&&fract(uv.z*.147f)<.46f)paint=1;
    }
    albedo=type==4?(city[3]>0?v(.011f,.043f,.048f):v(.021f,.135f,.169f)):paint?uni(.65f):type==3?v(.07f,.085f,.104f):v(.159f,.17f,.18f);
    if(!type&&in[54]>0)albedo=mul(v(.213f,.168f,.146f),.54f+noise(pos.x*.09f,pos.z*.09f,4096));
@@ -352,7 +389,17 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
      float f=(type==4?1:rain*(.74f+.46f*g))*(.075f+.68f*F);
      if(throughput*f>.0015f)emission=mad(emission,cityLight(from,rd,cityHit(from,rd,0),bounce+1,throughput*f),f);
    }
- }else if(type==8)emission=k>.5f?(fract(tm/28)<.50f?v(9,.04f,.01f):v(.03f,6,2)):v(9,5.3f,2.53f);
+ }else if(type==8){
+   emission=k>.5f?(fract(tm/28)<.50f?v(9,.04f,.01f):v(.03f,6,2)):v(9,5.3f,2.53f);
+   if(theme>0){
+     float phase=fract(tm/40)*40,elapsed=phase-(theme==2?28:15);
+     int go=theme==3?phase<14:(elapsed>=0&&elapsed<9);
+     float lampY=go?-.299f:.299f;
+     emission=go?v(.03f,6,2):v(9,.04f,.01f);
+     if(theme!=3&&elapsed>=9&&elapsed<11){emission=v(10,3,.043f);lampY=0;}
+     if(theme!=3&&sq(uv.x)+sq(uv.y-lampY)>sq(.141f)){albedo=uni(.022f);emission=uni(0);}
+   }
+ }
  else if(type==2){
    albedo=mul(lerp(v(.122f,.126f,.139f),v(.36f,.338f,.304f),k),.81f+.31f*noise(pos.x*1.9f,pos.z*1.9f,4096));
    if(h.t<210&&lo(fract(pos.x*.28f),fract(pos.z*.28f))<.014f)albedo=mul(albedo,.61f);
@@ -368,11 +415,47 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
    if(theme==93)albedo=mul(v(.36f,.23f,.136f),.47f+.39f*fract(uv.z*2.5f));
    if(theme==94)albedo=sq(uv.x/q[4])+sq(uv.z/q[6])<sq(.84f)?uni(.078f+.091f*cosf(atan2f(uv.x,uv.z)*11)):v(.42f,.453f,.47f);
    if(theme==95){albedo=v(.48f,.54f,.62f);gloss=.16f;}
+   if(theme>=101&&theme<119){
+     emission=printColor(.5f+.5f*uv.x/q[4],.5f-.5f*uv.y/q[5],theme-101);
+     albedo=uni(.009f);gloss=.02f+.24f*sq(angle);
+   }
+ }
+ else if(type==5&&city[3]>0){
+   float patchN=noise(pos.x*.163f,pos.z*.163f,2048),fleck=noise(pos.x*2.1f,pos.z*2.1f,2048);
+   float coating=mix(.5f,fleck,1-smooth(160,268,h.t));
+   albedo=lerp(v(.018f,.064f,.029f),v(.172f,.223f,.051f),smooth(.2f,.79f,patchN*.74f+.26f*coating));
+   if(k>1){
+     float ripple=sinf(pos.x*17+pos.z*8+11*patchN+.7f*fleck);
+     albedo=lerp(v(.252f,.074f,.024f),v(.78f,.397f,.176f),.47f*patchN+.39f*coating);
+     albedo=mul(albedo,1+.129f*ripple*(1-smooth(35,145,h.t)));
+   }
+   if(h.t<59){
+     float grainN=noise(pos.x*48,pos.z*48,4096);
+     float pebble=smooth(.687f,.789f,noise(pos.x*12,pos.z*12,4096));
+     float lod=1-smooth(17,59,h.t);
+     albedo=lerp(albedo,v(.322f,.258f,.191f),pebble*lod*.67f);
+     albedo=mul(albedo,1+.64f*(grainN-.5f)*lod);
+   }
+   albedo=mul(albedo,.78f+.42f*coating);
  }
  else if(type==5||type==9){
    albedo=mul(k>1?v(.57f,.242f,.091f):theme==81?v(.034f,.108f,.059f):v(.08f,.23f,.064f),.54f+noise(pos.x*4,pos.z*4+pos.y*3,512));
    if(k>1)albedo=mul(albedo,.79f+.33f*noise(pos.x*.6f,pos.z*.6f,1024));
    if(theme==82)albedo=mul(v(.21f,.172f,.15f),.55f+noise(pos.x*3+pos.y*.56f,pos.z*3+pos.y*.56f,4096));
+   if(theme==83){
+     albedo=mul(lerp(v(.024f,.096f,.045f),v(.28f,.439f,.068f),k),.69f+.33f*n.y);
+     if(h.t<8&&q[4]>.009f){
+       float rib=fabsf(uv.x/q[4]);
+       albedo=mul(albedo,.91f+.29f*noise(pos.x*111,pos.z*111,4096)+.45f*(1-smooth(.01f,.073f,rib)));
+       gloss=.038f+.082f*rain;
+     }
+   }
+   if(theme==84)albedo=lerp(v(.94f,.129f,.086f),v(1,.63f,.051f),k);
+   if(theme==85){
+     albedo=lerp(v(.024f,.012f,.006f),v(.95f,.481f,.036f),k);
+     emission=mul(v(4.6f,2.34f,.33f),night*k);
+   }
+   if(theme==86)albedo=lerp(v(.012f,.017f,.024f),v(.784f,.774f,.687f),k);
  }
  else if(type==13)emission=theme==1?v(12,.035f,.008f):theme==2?v(4,2,.25f):v(9,8,6.8f);
  else if(type==10||type==11){

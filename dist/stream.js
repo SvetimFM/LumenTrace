@@ -34,8 +34,8 @@ function run(job){
 }
 export function geometryID(s){return [s.key,s.signs,s.seed,s.region].join('|')}
 export function mesh(s,g,view=detailView(s)){
- const {key,seed,region,signs}=s
- return run({kind:'mesh',scene:{key,seed,region,signs},view,g})
+ const {key,seed,region,signs,zone}=s
+ return run({kind:'mesh',scene:{key,seed,region,signs,zone},view,g})
 }
 export function takeMesh(s){
  const g=places.get(s.key),w=prepared.get(g)

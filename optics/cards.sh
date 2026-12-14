@@ -21,3 +21,6 @@ do
  convert -size 1200x630 -depth 8 "rgba:/tmp/$id.rgba" -strip -quality 92 "dist/cards/$id.jpg"
  convert "dist/cards/$id.jpg" -resize 640x -quality 91 "dist/$id.jpg"
 done
+node optics/pavilion.mjs 1200 12
+convert -size 1200x630 -depth 8 rgba:/tmp/pavilion.rgba -strip -quality 92 dist/cards/pavilion.jpg
+convert dist/cards/pavilion.jpg -resize 640x -quality 90 dist/pavilion.jpg

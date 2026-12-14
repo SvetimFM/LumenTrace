@@ -531,7 +531,7 @@ static V ray(float x,float y,float w,float h){
 static void picked(SurfaceHit h,V origin,V r){
  V q=mad(origin,r,h.t);out[2]=q.x;out[3]=q.y;out[4]=q.z;out[5]=h.type;
  V n=h.type<0?v(0,1,0):h.normal;
- out[6]=n.x;out[7]=n.y;out[8]=n.z;
+ out[6]=n.x;out[7]=n.y;out[8]=n.z;out[9]=h.q&&(h.type==7||h.type==9)?h.q[10]:0;
 }
 void pick(float x,float y,float w,float h){
   tm=in[38];V r=ray(x,y,w,h),origin=cam; if(lensID)lensRay(x,y,w,h,0,&origin,&r);if(env==10){
@@ -541,7 +541,7 @@ void pick(float x,float y,float w,float h){
   }if(env>=7){SurfaceHit h=subjectHit(origin,r,30,0);out[0]=h.type<0?-2:-4;out[1]=h.t*dot(r,forward);picked(h,origin,r);return;}if(env==6){SurfaceHit h=cityHit(origin,r,1);out[0]=(h.type==18||h.type==19)?h.q[9]:h.type<0?-2:-4;out[1]=h.t*dot(r,forward);
   picked(h,origin,r);return;}Hit hit=closest(origin,r,-1,0);
   V p=mad(cam,r,hit.t);
-  out[0]=hit.id;out[1]=dot(r,forward)*hit.t;out[2]=p.x;out[3]=p.y;out[4]=p.z;out[5]=hit.id;out[6]=hit.n.x;out[7]=hit.n.y;out[8]=hit.n.z;
+  out[0]=hit.id;out[1]=dot(r,forward)*hit.t;out[2]=p.x;out[3]=p.y;out[4]=p.z;out[5]=hit.id;out[6]=hit.n.x;out[7]=hit.n.y;out[8]=hit.n.z;out[9]=0;
 }
 void render(int w,int h,int y,int rows,int sample,int q){
   int checker=q<0&&env>=6&&w>2;

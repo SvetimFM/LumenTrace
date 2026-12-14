@@ -44,7 +44,7 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
  const adapter=await chooseAdapter(navigator.gpu);
  const info=adapter.info||{},name=info.description||[info.vendor,info.architecture].filter(Boolean).join(' ')||'WebGPU adapter';
  const d=await adapter.requestDevice(),U=GPUBufferUsage,Q=d.queue;
- const common=await shader('rays'),modules=new Map();
+ const [common,presentation]=await Promise.all([shader('rays'),shader('present')]),modules=new Map();
  function compile(file,compute=false){
    if(!modules.has(file))modules.set(file,shader(file).then(source=>checkedShader(d,file,source,compute?common:'')));
    return modules.get(file)
@@ -57,7 +57,7 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
  let studio,lost=false;
  const ctx=canvas.getContext('webgpu'),format=navigator.gpu.getPreferredCanvasFormat();
  ctx?.configure({device:d,format,alphaMode:'opaque'});
- const mod=await compile('present');
+ const mod=await checkedShader(d,'present',presentation);
  const display=await d.createRenderPipelineAsync({label:'Lumen · present',layout:'auto',vertex:{module:mod,entryPoint:'vertex'},fragment:{module:mod,entryPoint:'fragment',targets:[{format}]}});
  const buffer=size=>d.createBuffer({size,usage:U.STORAGE|U.COPY_DST|U.COPY_SRC});
  const staging=size=>d.createBuffer({size,usage:U.COPY_DST|U.MAP_READ});
@@ -65,7 +65,7 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
  // Use one HDR accumulator for motion, static exposures and tiled photos.
  const capacity=Math.min(3840*2160,Math.floor(Math.min(d.limits.maxBufferSize,d.limits.maxStorageBufferBindingSize)/16),
    Math.max(2097152,Math.ceil(1.12*Math.max(innerWidth*innerHeight,screen.width*screen.height)*devicePixelRatio**2)));
- const boxes=[1440012*4,179204*4,1280*4,capacity*16,98304].map(buffer);
+ const boxes=[1440012*4,179204*4,1280*4,capacity*16,98304+18*320*180*4].map(buffer);
  const present=bind(display,[boxes[3],boxes[2]]);
  const guide=buffer(capacity*8);
  const streets=()=>city??=pipeline('viewfinder').then(pipe=>{
@@ -105,12 +105,12 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
  async function lightPasses(b){
    const module=await compile('studio',true);
    const sums=buffer(384*384*12);
-   async function compile(entryPoint,slots){
+   async function lightKernel(entryPoint,slots){
      const pipeline=await d.createComputePipelineAsync({label:'Lumen · studio / '+entryPoint,layout:'auto',compute:{module,entryPoint}});
      const entries=slots.map(binding=>({binding,resource:{buffer:binding===7?sums:binding===8?b[6]:b[binding]}}));
      return [pipeline,d.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries})]
    }
-   const kernels=await Promise.all([compile('photons',[0,1,2,4,6,7]),compile('filterLight',[7,8])]);
+   const kernels=await Promise.all([lightKernel('photons',[0,1,2,4,6,7]),lightKernel('filterLight',[7,8])]);
    return cmd=>{
      cmd.clearBuffer(sums);
      for(const [pipeline,group] of kernels){
@@ -138,6 +138,12 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
    return [pipe,g]
  }
  Q.writeBuffer(boxes[4],0,atlas);
+ // The front of this storage buffer is the immutable street lettering.
+ function setPrints(bytes){
+   check();
+   if(bytes.byteLength>18*320*180*4||bytes.byteLength%4)throw RangeError('Invalid gallery atlas');
+   if(bytes.byteLength)Q.writeBuffer(boxes[4],98304,bytes)
+ }
  let subject,lastTexture;
  async function study(world){
    subject??=pipeline('subject').then(pipe=>{
@@ -148,14 +154,25 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
    if(tex&&tex!==lastTexture){Q.writeBuffer(map,0,tex);lastTexture=tex}
    return [pipe,group]
  }
- let prev,prevDynamic;
+ let prev,prevDynamic,resident;
  function fail(why){if(!lost){lost=true;onFailure?.(String(why).slice(0,160))}}
  d.lost.then(event=>fail(event.message||'WebGPU device lost'));
  d.addEventListener('uncapturederror',event=>fail(event.error?.message||'WebGPU validation failed'));
  function check(){if(lost)throw Error('GPU device lost')}
  function upload(world,moving){
    check();
-   if(prev!==world){Q.writeBuffer(boxes[0],0,world);prev=world}
+   if(prev!==world){
+     const base=world.source||world,split=!!world.traversal;
+     // Slot 2 is the absolute float offset of the primary traversal. The
+     // underlying tree is shared with workers and must never be mutated.
+     const replaced=base!==resident;
+     if(replaced)Q.writeBuffer(boxes[0],0,base);
+     if(split){
+       if(replaced||!prev?.traversal)Q.writeBuffer(boxes[0],8,new Float32Array([base.length]));
+       Q.writeBuffer(boxes[0],base.byteLength,world.traversal)
+     }else if(!replaced&&prev?.traversal)Q.writeBuffer(boxes[0],8,base.subarray(2,3));
+     resident=base;prev=world
+   }
    if(prevDynamic!==moving){Q.writeBuffer(boxes[1],0,moving);prevDynamic=moving}
  }
  function dispatch(pipe,g,w,h,params,light){
@@ -182,7 +199,13 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
      return rgb
    }finally{read.unmap()}
  }
- let previousFrame;
+ // The scene and reconstruction kernels compile independently. Keep a
+ // rejected filter out of the primary pipeline; report it only on demand.
+ function motionPasses(){
+   return filters??=Promise.all([renderPipeline('resolve',historyFormats),renderPipeline('motion',[format])])
+     .then(passes=>({passes}),error=>({error}))
+ }
+ let previousFrame,lastFence=0;
  async function live(world,moving,params,w,h,scene,first=-1,last=false,tables=null,completed=null){
    if(world)upload(world,moving);
    const temporal=params[1033]===1&&first<0;
@@ -190,13 +213,15 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
    if(canvas.width!==ow||canvas.height!==oh){canvas.width=ow;canvas.height=oh}
 
    params.set([w,h,0,h,Math.max(0,first),1,+(first<0),2**exposure(scene),(scene.wb-5400)/3400,scene.film,+(scene.sensor===5),+(Math.max(w,h)>=800)],1020);
-   const [pipe,g,light]=tables?await optical(tables):params[1]>=7?await study(world):await streets();
+   const kernels=tables?optical(tables):params[1]>=7?study(world):streets();
+   const pending=temporal?motionPasses():null;
+   const [pipe,g,light]=await kernels;
    let fx;
    if(temporal){
-     try{fx=await(filters??=Promise.all([renderPipeline('resolve',historyFormats),renderPipeline('motion',[format])]))}
-     catch(error){throw Object.assign(new Error(error.message),{motionFilter:true})}
+     const {passes,error}=await pending;
+     if(error)throw Object.assign(new Error(error.message),{motionFilter:true});
+     fx=passes;targets(ow,oh,fx)
    }
-   if(temporal)targets(ow,oh,fx);
    const cmd=dispatch(pipe,g,w,h,params,light);
    const screen=[attachment(ctx.getCurrentTexture().createView())];
    if(temporal){
@@ -207,9 +232,15 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
    if(completed){
      // One pending fence plus the just-submitted frame. The next RAF can
      // prepare geometry without blocking on a round trip to the GPU process.
-     const prior=previousFrame;
+     const prior=previousFrame,submitted=performance.now();
      Q.submit([cmd.finish()]);
-     previousFrame=Q.onSubmittedWorkDone().then(()=>{check();completed()}).catch(e=>fail(e.message));
+     previousFrame=Q.onSubmittedWorkDone().then(()=>{
+       check();
+       // Resolve timestamps are a CPU-side proxy for service time. Do not
+       // charge the preceding packet's queue wait to every following frame.
+       const now=performance.now(),service=now-Math.max(submitted,lastFence);
+       lastFence=now;completed(submitted,service)
+     }).catch(e=>fail(e.message));
      if(prior)await prior;
      return
    }
@@ -248,5 +279,5 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
      }}
    }catch(error){dispose();throw error}
  }
- return {name,capacity,label:"WebGPU",live,photo,canPresent:!!ctx,get liveCaustics(){return !lightFailed},get lost(){return lost}}
+ return {name,capacity,label:"WebGPU",live,photo,setPrints,splitBVH:true,canPresent:!!ctx,get liveCaustics(){return !lightFailed},get lost(){return lost}}
 }

@@ -22,6 +22,7 @@ float saturate(float v){return clamp(v,0.,1.);}
 vec2 choose(vec2 a,vec2 b,bool v){return v?b:a;}
 vec3 choose(vec3 a,vec3 b,bool v){return v?b:a;}
 vec3 choose(vec3 a,vec3 b,bvec3 v){return mix(a,b,v);}
+bool choose(bool a,bool b,bool v){return v?b:a;}
 int choose(int a,int b,bool v){return v?b:a;}
 uint choose(uint a,uint b,bool v){return v?b:a;}
 float choose(float a,float b,bool v){return v?b:a;}
@@ -166,8 +167,9 @@ Hit find(vec3 p,vec3 d,bool shadow,bool primary){
     }else{
       vec3 x=turn(o,z.w,a.x);vec3 y=turn(d,z.w,a.x);
       vec2 tilt=vec2(0,1);
-      if(t==14||(t==7&&(a.z==90.||a.z==95.))){
+      if(t==14||t==19||t==9||(t==7&&(a.z==90.||a.z==95.))){
         tilt=load4(k+3u,dyn).zw;
+        if(tilt.x==0.){tilt.y=1.;}
         x=vec3(x.x,tilt.y*x.y+tilt.x*x.z,tilt.y*x.z-tilt.x*x.y);
         y=vec3(y.x,tilt.y*y.y+tilt.x*y.z,tilt.y*y.z-tilt.x*y.y);
       }
@@ -178,7 +180,7 @@ Hit find(vec3 p,vec3 d,bool shadow,bool primary){
        dist=(-g-sqrt(disc))/r2;
        if(t==15&&x.y+dist*y.y<0.){dist=(-g+sqrt(disc))/r2;if(x.y+dist*y.y<0.){continue;}}
        if(t==18&&dist<=.001){dist=(-g+sqrt(disc))/r2;}normal=normalize((x+dist*y)/(z.xyz*z.xyz));
-       if(t==14){normal=vec3(normal.x,tilt.y*normal.y-tilt.x*normal.z,tilt.y*normal.z+tilt.x*normal.y);}
+       if(t==14||(t==9&&tilt.x!=0.)){normal=vec3(normal.x,tilt.y*normal.y-tilt.x*normal.z,tilt.y*normal.z+tilt.x*normal.y);}
        if(t==15&&dot(normal,y)>0.){normal=-normal;}
       }else{
        vec3 inv=1./(y+vec3(1e-12));vec3 lo=(-x-z.xyz)*inv;vec3 hi=(-x+z.xyz)*inv;
@@ -201,7 +203,7 @@ Hit find(vec3 p,vec3 d,bool shadow,bool primary){
        }
        if(t==19&&dist<=.001){dist=least(max(lo,hi));normal=choose(vec3(0),sign(y),equal(max(lo,hi),vec3(dist)));}
       }
-      if(t==7&&tilt.x!=0.){normal=vec3(normal.x,tilt.y*normal.y-tilt.x*normal.z,tilt.y*normal.z+tilt.x*normal.y);}
+      if((t==7||t==19)&&tilt.x!=0.){normal=vec3(normal.x,tilt.y*normal.y-tilt.x*normal.z,tilt.y*normal.z+tilt.x*normal.y);}
       if(dist>.001&&(dist<h.t||(dist==h.t&&k<best))){h=Hit(dist,t,turn(normal,z.w,-a.x),x+y*dist,z,a,vec2(0));best=k;if(shadow){return h;}}
     }
    }
@@ -305,6 +307,16 @@ vec3 enamel(float k){
  }
 }
 float mirror;
+vec3 printInk(uint index){
+ uint rgba=letter(index);
+ vec3 v=vec3(float(rgba&255u),float((rgba>>8u)&255u),float((rgba>>16u)&255u))*(1./255.);
+ return v*v*(.56+1.4*v*v);
+}
+vec3 printColor(vec2 uv,uint slot){
+ vec2 p=clamp(uv,vec2(0.),vec2(.999999))*vec2(319.,179.);
+ uint key=24576u+slot*57600u+uint(p.y)*320u+uint(p.x);
+ return mix(mix(printInk(key),printInk(key+1u),fract(p.x)),mix(printInk(key+320u),printInk(key+321u),fract(p.x)),fract(p.y));
+}
 // Start analytic panes
 // A pane is a portal into a finite room. Coordinates are normalised to a
 // single bay. The sourceWord ray advances by (du,dv) per unit of inward depth.
@@ -394,12 +406,7 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
    vec2 ridge=pos.xz+pos.y*vec2(.47,-.74);
    float grain=field(ridge*.032,4096u)*.53+field(ridge*.009,2048u)*.3+field(ridge*.37,2048u)*.17;
    float slope=smoothstep(.45,.921,n.y+.23*(grain-.5));
-   float cap=smoothstep(-138.,115.,pos.y+h.prop.z+310.*(grain-.5))*smoothstep(.57,.89,n.y+.12*(grain-.5));
-   vec3 rock=mix(vec3(.183,.175,.18),vec3(.043,.115,.061),slope);
-   if(h.prop.w==2.){
-     float layer=.5+.5*sin(pos.y*.145+5.1*grain+2.4*sin(.002*pos.x)+3.*sin(.006*pos.y));
-     rock=mix(vec3(.285,.061,.026),vec3(.73,.354,.137),layer*.23+.39*slope+.22*grain);
-   }else{rock=mix(rock,vec3(.94,.963,1.),cap);}
+   vec3 rock=vec3(.16);
    float incidence=max(0.,dot(sun,n));
    float extinction=.000044+P(uint(49))*.00029+P(uint(48))*.000029;
    if(h.prop.w==0.){
@@ -419,6 +426,42 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
        shadowLimit=270.;
      }
    }
+
+   // The pixel's footprint on a grazing rock face can cover many strata.
+   // Resolve the large folds at all distances and fade fine layers before
+   // they alias, including in the motion and reflected paths.
+   float texel=h.t/(P(uint(33))*max(max(P(uint(1020)),P(uint(1021)))/P(uint(45)),min(P(uint(1020)),P(uint(1021)))/P(uint(46)))*max(.26,abs(dot(n,d))));
+   float seams=field(ridge*vec2(.013,.0021)+vec2(.0012,.009)*pos.y,1024u);
+   float fracture=1.-smoothstep(.012,.087,abs(seams-.49));
+   float faceSlope=1.-smoothstep(.49,.952,n.y);
+   float contact=1.-.41*fracture*faceSlope*(1.-smoothstep(13.,77.,texel));
+   float strataScale=pos.y+.021*pos.x+7.*sin(.004*pos.z)+8.2*(seams-.5);
+   if(h.prop.w==2.){
+     float shelf=.5+.5*sin(strataScale*.047+2.*seams);
+     float bed=.5+.5*sin(strataScale*.296+1.68*shelf+grain*.87);
+     vec3 oxidized=mix(vec3(.351,.064,.023),vec3(.711,.286,.094),shelf);
+     float mineral=smoothstep(.62,.89,bed)*(1.-smoothstep(4.,16.,texel));
+     rock=mix(oxidized,vec3(.873,.531,.284),.32*mineral+.27*slope);
+     incidence*=.82+.18*bed;
+   }else if(h.prop.w==1.){
+     float gully=smoothstep(.48,.73,seams+.11*grain);
+     float talus=smoothstep(.62,.88,grain+.37*faceSlope);
+     vec3 exposed=mix(vec3(.078,.078,.095),vec3(.34,.28,.245),talus);
+     vec3 meadow=mix(vec3(.026,.067,.049),vec3(.163,.189,.062),gully);
+     float bank=smoothstep(-134.,138.,pos.y+h.prop.z+471.*(grain-.5)+218.*(gully-.57))*smoothstep(.38,.76,n.y+.17*seams);
+     rock=mix(mix(exposed,meadow,slope*(1.-smoothstep(-430.,-92.,pos.y+h.prop.z))),vec3(.883,.938,.995),bank);
+   }
+   if(texel<6.&&!bounce){
+     float shale=field(ridge*.19,2048u);
+     float lamina=.5+.5*sin(strataScale*1.4+3.7*shale);
+     rock*=1.+(.49*(shale-.5)+.32*faceSlope*(lamina-.5))*(1.-smoothstep(.45,5.9,texel));
+   }
+   if(h.prop.w!=0.&&sun.y>0.&&incidence>.001&&!bounce&&(!quick||P(uint(1031))>.5)){
+     shadowLimit=54000.;
+     if(find(pos+vec3(0.,.56,0.),sun,true,false).kind>=0){incidence=0.;}
+     shadowLimit=270.;
+   }
+   rock*=contact;
    vec3 lighting=vec3(.046,.057,.085)*(.17+day*2.)*P(uint(51))+sunlight*incidence;
    float veil=1.-exp(-h.t*extinction);
    return mix(rock*lighting*(.49+.94*grain),mist,veil);
@@ -426,6 +469,7 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
  if(t>=18){
    uint j=64u+uint(k)*8u;vec3 color=rgb(j+4u);
    a=color;
+   if(P(uint(j))==2.){e=color*P(uint(j+3u));}
    if(P(uint(j))==3.){e=color*P(uint(j+3u))*(1.6+.8*(1.-angle));a*=.085;}
  }else if(t==1){
    float sx=choose(h.uv.x,h.uv.z,abs(h.uv.x/h.sz.x)>.9998);
@@ -513,14 +557,25 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
  }else if(t==0||t==3||t==16||t==4){
    vec2 q=pos.xz;
    bool paint=t==16;
-   if(t==3){paint=(abs(h.uv.x)>h.sz.x-.285&&abs(h.uv.x)<h.sz.x-.14)||(h.prop.z>5.&&abs(h.uv.x)<.065&&fract(h.uv.z*.147)<.46);}
+   if(t==3){paint=(abs(h.uv.x)>h.sz.x-.285&&abs(h.uv.x)<h.sz.x-.14)||(h.prop.w>=0.&&h.prop.z>5.&&abs(h.uv.x)<.065&&fract(h.uv.z*.147)<.46);}
    a=choose(vec3(.159,.17,.18),vec3(.07,.085,.104),t==3);
    if(paint){a=vec3(.65);}
    if(t==4){a=choose(vec3(.021,.135,.169),vec3(.011,.043,.048),load4(0u,false).w>0.);}
    if(t==0&&P(uint(54))>0.){a=vec3(.213,.168,.146)*(.54+field(q*.09,4096u));}
    if(t==0&&P(uint(54))==0.&&(fract(q.x)>.974||fract(q.y)>.974)){a*=.51;}
    a*=.47+.58*field(q*128.,4096u)+.32*field(q*11.,4096u);
- }else if(t==8){e=choose(vec3(9,5.3,2.53),choose(vec3(.03,6,2),vec3(9,.04,.01),fract(tm/28.)<.5),k>.5);}
+ }else if(t==8){
+   e=choose(vec3(9,5.3,2.53),choose(vec3(.03,6,2),vec3(9,.04,.01),fract(tm/28.)<.5),k>.5);
+   if(c>0){
+     float phase=fract(tm/40.)*40.;
+     float elapsed=phase-choose(15.,28.,c==2);
+     bool go=choose(elapsed>=0.&&elapsed<9.,phase<14.,c==3);
+     e=choose(vec3(9,.04,.01),vec3(.03,6,2),go);
+     float lampY=choose(.299,-.299,go);
+     if(c!=3&&elapsed>=9.&&elapsed<11.){e=vec3(10,3,.043);lampY=0.;}
+     if(c!=3&&length(h.uv.xy-vec2(0.,lampY))>.141){a=vec3(.022);e=vec3(0.);}
+   }
+ }
  else if(t==2){
    a=mix(vec3(.122,.126,.139),vec3(.36,.338,.304),k)*(.81+.31*field(pos.xz*1.9,4096u));
    if(h.t<210.&&min(fract(pos.x*.28),fract(pos.z*.28))<.014){a*=.61;}
@@ -539,10 +594,48 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
      if(length(h.uv.xz/h.sz.xz)<.84){a=vec3(.078+.091*cos(atan(h.uv.x,h.uv.z)*11.));}
    }
    if(c==95){a=vec3(.48,.54,.62);gloss=.16;}
+   if(c>=101&&c<119){
+     vec2 uv=vec2(.5+.5*h.uv.x/h.sz.x,.5-.5*h.uv.y/h.sz.y);
+     e=printColor(uv,uint(c-101));a=vec3(.009);gloss=.02+.24*angle*angle;
+   }
+ }
+ else if(t==5&&load4(0u,false).w>0.){
+   float patchN=field(pos.xz*.163,2048u);
+   float fleck=field(pos.xz*2.1,2048u);
+   float coating=mix(.5,fleck,1.-smoothstep(160.,268.,h.t));
+   bool dry=k>1.;
+   a=mix(vec3(.018,.064,.029),vec3(.172,.223,.051),smoothstep(.2,.79,patchN*.74+.26*coating));
+   if(dry){
+     float ripple=sin(pos.x*17.+pos.z*8.+11.*patchN+.7*fleck);
+     a=mix(vec3(.252,.074,.024),vec3(.78,.397,.176),.47*patchN+.39*coating);
+     a*=1.+.129*ripple*(1.-smoothstep(35.,145.,h.t));
+   }
+   if(h.t<59.){
+     float grainN=field(pos.xz*48.,4096u);
+     float pebble=smoothstep(.687,.789,field(pos.xz*12.,4096u));
+     float lod=1.-smoothstep(17.,59.,h.t);
+     a=mix(a,vec3(.322,.258,.191),pebble*lod*.67);
+     a*=1.+.64*(grainN-.5)*lod;
+   }
+   a*=.78+.42*coating;
  }
  else if(t==5||t==9){
    a=choose(choose(vec3(.08,.23,.064),vec3(.034,.108,.059),c==81),vec3(.57,.242,.091),k>1.)*(.54+field(vec2(pos.x,pos.z+pos.y*.75)*4.,512u));
    if(c==82){a=vec3(.21,.172,.15)*(.55+field(pos.xz*3.+pos.y*.56,4096u));}
+   if(c==83){
+     a=mix(vec3(.024,.096,.045),vec3(.28,.439,.068),k)*(.69+.33*n.y);
+     if(h.t<8.&&h.sz.x>.009){
+       float rib=abs(h.uv.x/h.sz.x);
+       a*=.91+.29*field(pos.xz*111.,4096u)+.45*(1.-smoothstep(.01,.073,rib));
+       gloss=.038+.082*P(uint(48));
+     }
+   }
+   if(c==84){a=mix(vec3(.94,.129,.086),vec3(1.,.63,.051),k);}
+   if(c==85){
+     a=mix(vec3(.024,.012,.006),vec3(.95,.481,.036),k);
+     e=vec3(4.6,2.34,.33)*night*k;
+   }
+   if(c==86){a=mix(vec3(.012,.017,.024),vec3(.784,.774,.687),k);}
    if(k>1.){a*=.79+.33*field(pos.xz*.6,1024u);}
  }
  else if(t==13){e=choose(choose(vec3(9,8,6.8),vec3(4,2,.25),c==2),vec3(12,.035,.008),c==1);}
@@ -656,6 +749,9 @@ vec3 radiance(vec3 origin,vec3 dir){
        atten=choose(vec3(1),exp(-h.t*color),leaving);
      }
      float transmission=exp(-h.t*(.0025+P(uint(49))*.013+P(uint(48))*.00145));
+     if(P(uint(j+3u))>0.&&!leaving){
+       col+=throughput*tintWeight*choose(color,exp(-color),P(uint(j))==0.)*P(uint(j+3u))*transmission;
+     }
      col+=throughput*tintWeight*mist*(1.-transmission);tintWeight*=atten*transmission;
      if(depth==limit){col+=throughput*tintWeight*sky(rd);break;}
      d=rd;p=pos+rd*.002;continue;

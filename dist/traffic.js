@@ -1,5 +1,8 @@
 // Metres, seconds and radians. Paths give free-flow positions. The contact
 // solver owns the positions and velocities consumed by every rendering path.
+import {stopping} from './junctions.js'
+import {inside} from './mapdata.js'
+import {barriers} from './lettering.js'
 import {halfSizes} from './stage.js'
 const {abs,min,max,sqrt,floor,cos,sin,PI}=Math
 export const vehicleModel=seed=>seed<.154?1:2+floor(seed*87)%6
@@ -84,14 +87,19 @@ function lane(a,travel){
 }
 function advance(a,t,dt,others){
  const {path,m,cruise}=a.route
- let space=11
+ let space=min(18,stopping(path,a.travel,m,t,a.speed,a.l))
  if(path.cross!==undefined){
    const stop=(m===1?path.cross:path.d-path.cross)-2.55-a.l
    const dist=mod(stop-a.travel,path.d),phase=t%28
    if(phase<14||phase>26&&dist>a.speed*.36)space=min(space,dist)
  }
  for(const b of others)space=min(space,gap(a,b,space))
- const desired=min(cruise,sqrt(2*4.8*max(0,space-.48)))
+ const next=path.tx.find(e=>e.d+e.l>=(m>0?a.travel:path.d-a.travel))
+ const i=path.tx.indexOf(next),bend=path.tx[i+m]
+ const curve=next&&bend?1-cos(next.a-bend.a):0
+ const distance=next?(m>0?next.d+next.l-a.travel:path.d-a.travel-next.d):99
+ const limit=curve>.045?sqrt(6/curve+6*max(0,distance-2)):cruise
+ const desired=min(limit,cruise,sqrt(2*4.8*max(0,space-.48)))
  const speed=min(a.speed+dt*2.9,max(a.speed-dt*6.4,desired))
  const step=min(max(0,space-.12),dt*(a.speed+speed)*.5)
  const original=a.travel
@@ -108,6 +116,7 @@ export function resolveTraffic(s,city,queue){
  const walls=city.walls??=boundaries(city),bins=new Map(),props=new Map()
  const [cx,cy,cz]=s.target
  for(const o of s.objects){
+   if(barriers(o,(...shape)=>box(props,...shape)))continue
    const [w,h,l]=halfSizes(o)
    if(o.y-h<2.2&&o.y+h>.08)box(props,o.x,o.z,w,l,cos(o.angle),sin(o.angle),o.y+h)
  }
@@ -169,6 +178,13 @@ export function resolveTraffic(s,city,queue){
      }
    }
  }
+ function dry(a){
+   const {x,z}=a
+   if(!city.water?.some(t=>x>t.x&&x<t.X&&z>t.z&&z<t.Z&&inside(x,z,t.p)))return true
+   if(!a.car)return !!a.route?.bridge
+   const {m,path}=a.route,pos=m>0?a.travel:path.d-a.travel
+   return !!path.tx.find(e=>e.d+e.l>=pos)?.bridge
+ }
  function keep(a){
    const j=a.i
    a.vx=a.speed*a.d;a.vz=a.speed*a.c
@@ -186,11 +202,11 @@ export function resolveTraffic(s,city,queue){
    put(bins,cell(a.x),cell(a.z),a);out.push(a)
  }
  for(const a of cars){
-   collect(a,16)
+   collect(a,21)
    if(a.hasPast&&dt>0){
      const x=a.x,z=a.z
      advance(a,s.time,dt,neighbors)
-     if(abs(x-a.x)>4||abs(z-a.z)>4)collect(a,16)
+     if(abs(x-a.x)>4||abs(z-a.z)>4)collect(a,21)
    }
    // Never place a newly arriving vehicle inside a reserved crossing,
    // building or player. Wait upstream if a lane position is occupied.
@@ -202,7 +218,7 @@ export function resolveTraffic(s,city,queue){
      if(a.travel<1.6)break
      lane(a,a.travel-1.6);a.speed=0;collect(a,8)
    }
-   if(valid)keep(a);else a.skip=true
+   if(valid&&dry(a))keep(a);else a.skip=true
  }
  for(const a of people){
    collect(a,4.2)
@@ -220,6 +236,13 @@ export function resolveTraffic(s,city,queue){
          x+=slide*a.c;z-=slide*a.d
        }
      }
+     // Anticipate moving cars near the kerb. Never block an exit from a lane.
+     for(const b of neighbors)if(b.car){
+       const u=(a.x+x-b.x)*b.c-(a.z+z-b.z)*b.d
+       const v=(a.x+x-b.x)*b.d+(a.z+z-b.z)*b.c
+       const old=(a.x-b.x)*b.c-(a.z-b.z)*b.d
+       if(abs(u)<b.w+a.radius+.18&&abs(u)<abs(old)&&v> -b.l-.3&&v<b.l+.55*b.speed+.52){x=0;z=0;break}
+     }
      a.x+=x;a.z+=z
    }
    let valid=false
@@ -229,7 +252,7 @@ export function resolveTraffic(s,city,queue){
      if(!touched){valid=true;break}
      if(iter===1||iter===3)collect(a,4.2)
    }
-   if(valid&&(a.x-a.goalX)**2+(a.z-a.goalZ)**2<10)keep(a);else a.skip=true
+   if(valid&&dry(a)&&(a.x-a.goalX)**2+(a.z-a.goalZ)**2<10)keep(a);else a.skip=true
  }
  city.contactStamp=stamp
  s.transit={key,time:s.time,data,obstacles}

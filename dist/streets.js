@@ -1,3 +1,6 @@
+import {createHabitat} from './ecology.js'
+import {network,junctions,paintJunctions,seedCar,pedestrian} from './junctions.js';
+import {hang} from './pavilion.js';
 import {bridgeKit,roofKit,station} from './architecture.js';
 import {mountains} from './relief.js';
 import {actors} from './actors.js';
@@ -21,7 +24,7 @@ function lines(paths){
      let x=p[j-2],z=p[j-1],dx=p[j]-x,dz=p[j+1]-z,l=hypot(dx,dz);if(l<.1)continue;
      let along=clamp(-(x*dx+z*dz)/l,0,l),near=hypot(x+dx*along/l,z+dz*along/l);
      if(near>480)continue;
-     tx.push({x,z,l,a:atan2(dx,dz),d,near,along});d+=l;best=min(best,near)
+     tx.push({x,z,l,bridge,a:atan2(dx,dz),d,near,along});d+=l;best=min(best,near)
    }
    if(d>0)result.push({tx,d,best,w,one,bridge})
  }
@@ -86,7 +89,7 @@ function bounds(a,shutter){
  if(t===20)return [min(x,w,b)-.04,min(y,h,a[12])-.04,min(z,l,a[13])-.04,max(x,w,b)+.04,max(y,h,a[12])+.04,max(z,l,a[13])+.04];
  if(t>=30)return [x-.000001,y-.000001,z-.000001,w+.000001,h+.000001,l+.000001];
  if(t===2||t===4||t===5)return [min(x,w,l)-.01,y-.012,min(z,h,b)-.01,max(x,w,l)+.01,y+.012,max(z,h,b)+.01];
- if(t===7&&a[14]){
+ if((t===7||t===9||t===19)&&a[14]){
    const Y=h*abs(a[15])+l*abs(a[14])
    l=l*abs(a[15])+h*abs(a[14]);h=Y
  }
@@ -163,7 +166,7 @@ export function tree(items,shutter=0,stationary=false,track=null){
  split(nodes);return a
 }
 function box(A,x,y,z,t,w,h,l,angle=0,k=0,hue=0,code=0,vx=0,vz=0){
- A.push([x,y,z,t,w,h,l,cos(angle),sin(angle),k,hue,code,vx,vz,0,0])
+ A.push([x,y,z,t,w,h,l,cos(angle),sin(angle),k,hue,code,vx,vz,0,1])
 }
 function triangles(A,p,y,type,k){
  let faces=earcut(p);
@@ -184,13 +187,16 @@ export function detailView(s,side=1440){
 export function buildCity(s,view=detailView(s),g=places.get(s.key)){
  const stats={roofs:0,bridges:0,distant:0,footprints:0,detailed:0,ornaments:0};
  const focus=(x,z)=>hypot(x-view.x,z-view.z);
- const hills=mountains(g.relief,g.buildings.length<1150&&view.pixels>512?1:0);
+ const fineRelief=g.buildings.length<1150&&view.pixels>512;
+ const terrainLimit=g.buildings.length>250?fineRelief?15500:5200:view.pixels>1024?21600:view.pixels>512?18600:10300;
+ const hills=mountains(g.relief,fineRelief?1:0,view,terrainLimit);
  const maxCity=30000-hills.length;
 
  const A=[];let random=rng(s.seed);const r=(a,b)=>a+(b-a)*random(),paths=lines(g.roads),region=s.region;
  for(let [k,p]of g.water)triangles(A,p,.004,4,0);
  for(let [k,p]of g.green)triangles(A,p,.002,5,k==='sand'?1.5:random());
  if(g.wild)triangles(A,[-302,-302,302,-302,302,302,-302,302],.001,5,.17);
+ if(g.gates)hang(A,box,g)
  if(g.hoops)for(const [x,z,r] of g.hoops)if(focus(x,z)<380)station(A,box,x,z,r)
  if(g.trees)for(let [x,z,h,v] of g.trees){
    if(A.length>maxCity-20)break;
@@ -204,9 +210,9 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
  }
  const props=(x,z)=>{box(A,x,1.5,z,7,.18,1.5,.18,0,.7);for(let j=0;j<3;j++)box(A,x+r(-1.1,1.1),r(3.3,5.6),z+r(-1.2,1.2),9,r(1.55,2.3),r(1.6,2.7),r(1.7,2.3),0,random())};
  if(!g.field&&g.green.length)for(let i=0;i<320;i++){let x=r(-130,130),z=r(-130,130);if(hypot(x,z)>5&&g.green.some(([,p])=>inside(x,z,p)))props(x,z)}
- for(let {tx,w,bridge} of paths)for(let {x,z,l,a,near}of tx){
+ for(let {tx,w,bridge,one} of paths)for(let {x,z,l,a,near}of tx){
    let dx=sin(a),dz=cos(a),y=.024+(bridge?.04:0);
-   box(A,x+dx*l*.5,y,z+dz*l*.5,3,w*.56,.012,l*.5+.48,a,random(),w,bridge);
+   box(A,x+dx*l*.5,y,z+dz*l*.5,3,w*.56,.012,l*.5+.48,a,random(),w,one? -1:bridge);
    if(bridge&&near<340&&l>=3){
      const before=A.length
      bridgeKit(A,box,x,z,l,a,w,bridge,near,maxCity-3200)
@@ -314,8 +320,13 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
    }
    room-=A.length-budgetStart-1;
  }
- const routes=paths.filter(t=>t.d>14&&t.best<105&&t.w>=3.5),crosses=[];
- for(let t of routes)if(t.w>=5&&t.d>20&&t.best<53&&crosses.length<7){
+ const routes=network(paths)
+ stats.junctions=junctions(routes).length
+ // Driving side is independent of facade style. Use the mapped time
+ // zone when supplied and an explicit fallback for bundled districts.
+ const left=s.key==='tokyo'||s.key==='london'||/^(?:Australia\/|Asia\/(?:Tokyo|Kolkata|Calcutta|Bangkok|Singapore|Hong_Kong|Jakarta|Kuala_Lumpur)$|Europe\/(?:London|Dublin)$|Pacific\/Auckland$|Africa\/Johannesburg$)/.test(s.zone||'')
+ const crosses=paintJunctions(A,box,sample,routes,maxCity-55,left)
+ for(let t of routes)if(!stats.junctions&&!t.ring&&!t.tx.some(t=>t.bridge)&&t.w>=5&&t.d>20&&t.best<53&&crosses.length<4){
      let u=t.tx.reduce((a,b)=>a.near<b.near?a:b),q=u.d+u.along;q=q+10<t.d?q+10:max(2,q-10);
      let [x,z,a]=sample(t,q);if(crosses.some(b=>hypot(x-b.x,z-b.z)<14))continue;
      crosses.push({x,z,a,w:t.w});t.cross=q;
@@ -326,18 +337,25 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
      }
  }
 
+ const water=g.water.map(([,p])=>{
+   let x=Infinity,z=Infinity,X=-Infinity,Z=-Infinity
+   for(let i=0;i<p.length;i+=2){x=min(x,p[i]);X=max(X,p[i]);z=min(z,p[i+1]);Z=max(Z,p[i+1])}
+   return {p,x,X,z,Z}
+ })
+ const habitat=createHabitat(A,box,g,s,view,maxCity,stats)
  const geometry=tree(A.slice(0,30000-hills.length).concat(hills),0,true);
  geometry[3]=hills.length;
- return {key:s.key,region,static:geometry,routes,crosses,view,stats}
+ return {key:s.key,region,left,water,static:geometry,habitat,routes,crosses,view,stats}
 }
 export function moving(s,city,live=false,side=1440){
  const r=rng(s.seed+775),time=s.time;
  const {item,walker,car,build}=actors(s,side,live,city);
  for(const [i,o] of s.objects.entries())item(o,i,halfSizes(o));
- for(let {x,z,a,w} of city.crosses)for(let i=0;i<Math.round(s.people*12);i++){
-    const phase=time%28,j=(i%2===0?1:-1)*(floor(time/28)%2?-1:1),k=r();
-    const lane=(i>>1)%3,b=j*(.37+.66*lane+.11*(r()-.5)),delay=1.25*floor(i/6)+.7*r();
-    const f=clamp((phase-delay)/10,0,1),v=f>0&&f<1?(w+2.4+delay)*.1:0,t=(f-.5)*(w+2.4+delay)*j;
+ for(let {x,z,a,w,group} of city.crosses)for(let i=0;i<Math.round(s.people*(group?6:10));i++){
+    const cycle=group?40:28,phase=time%cycle,j=(i%2===0?1:-1)*(floor(time/cycle)%2?-1:1),k=r();
+    const lane=(i>>1)%3,b=j*(.22+.41*lane+.07*(r()-.5)),delay=1.07*floor(i/6)+.69*r()
+    const span=w*1.12+2.11+delay,duration=min(11.4,span/(1.13+.37*r()))
+    const f=clamp((phase-delay)/duration,0,1),v=f>0&&f<1?span/duration:0,t=(f-.5)*span*j
     walker(x+t*cos(a)+b*sin(a),z-t*sin(a)+b*cos(a),a+j*PI/2,k,v)
  }
  let count=0;
@@ -348,12 +366,15 @@ export function moving(s,city,live=false,side=1440){
      let density=path.best>40?.36:1;
      let n=min(15,Math.round(s.people*min(d,120)/6*density));
      for(let i=0;i<n;i++){
-       let k=r(),v=1.01+.48*r(),dd=((i+r()*.74)/n+v*time/d)%1;
-       let [x,z,a]=sample(path,m>0?dd*d:d-dd*d,(w*.56+.74+1.6*r())*m);
-       walker(x,z,a+(m>0?0:PI),k,v)
+       let k=r(),v=1.33+.35*r(),fraction=(i+r()*.74)/n
+       let [travel,speed]=pedestrian(path,m,time,v,fraction,k*.63)
+       const pos=m>0?travel:d-travel,segment=path.tx.find(t=>t.d+t.l>=pos)||path.tx.at(-1)
+       const offset=segment.bridge?w*.56-.94-.42*r():w*.56+.74+1.41*r()
+       let [x,z,a]=sample(path,pos,offset*m)
+       walker(x,z,a+(m>0?0:PI),k,speed,{bridge:segment.bridge})
      }
-     if(one&&m<0)continue;
-     n=min(12,Math.round(s.traffic*d/19*density));let v=4.7+r()*5.7,offset=r();
+     if((one||w<4.5)&&m<0)continue;
+     n=min(28,Math.round(s.traffic*d/22*density));let v=min(11,w*.94+1.1)*(1-.19*s.rain)*(.84+.29*r()),offset=r();
      for(let i=0;i<n;i++){
        let dd=((i+offset)/n+v*time/d)%1,k=r();
        let at=m===1?dd*d:d-dd*d,vel=v;
@@ -369,7 +390,11 @@ export function moving(s,city,live=false,side=1440){
          }
          if(m<0)at=d-at;
        }
-       const offsetLane=(one?0:w*.25)*m*(city.region===3?-1:1);
+       if(path.junctions.length){
+         let [travel,speed]=seedCar(path,m,time,m===1?at:d-at,v)
+         at=m===1?travel:d-travel;vel=speed
+       }
+       const offsetLane=(one||w<4.5?0:min(w*.23,2.56))*m*(city.left?-1:1);
        let [x,z,a]=sample(path,at,offsetLane);
        car(x,z,a+(m>0?0:PI),k,vel,{path,m,offset:offsetLane,cruise:v,travel:m===1?at:d-at})
      }
@@ -383,7 +408,7 @@ export function moving(s,city,live=false,side=1440){
 // For an ideal lens the lateral ray spread at depth z is bounded above by
 // irisRadius + z * (sensorSlope + irisRadius / focus). Use full sensor extents
 // to cover every crop, landscape or portrait, and all possible pixel jitter.
-export function cameraTree(source,s,format,walking=false){
+export function cameraTree(source,s,format,walking=false,split=false){
  if(!source[0])return source;
  const [x,y,z]=s.target,c=cos(s.yaw),b=sin(s.yaw),t=sin(s.pitch),a=cos(s.pitch);
  const r=s.lens*.0005/s.stop,f=[b*a,-t,c*a],planes=[f];
@@ -429,7 +454,11 @@ export function cameraTree(source,s,format,walking=false){
    nodes[dst+3]=count
  }
  visit(4);nodes[0]=count;
- const result=new Float32Array(source.length+4+8*count);
- result.set(source);result[2]=source.length;result.set(nodes.subarray(0,4+8*count),source.length);
+ const traversal=nodes.subarray(0,4+8*count);
+ // A GPU can keep the immutable district resident and replace only its
+ // camera traversal. Workers and WebGL consume a contiguous packet.
+ if(split)return {source,traversal};
+ const result=new Float32Array(source.length+traversal.length);
+ result.set(source);result[2]=source.length;result.set(traversal,source.length);
  return result
 }

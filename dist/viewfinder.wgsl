@@ -54,8 +54,9 @@ fn find(p:vec3f,d:vec3f,shadow:bool,primary:bool)->Hit{
     }else{
       var x=turn(o,z.w,a.x);var y=turn(d,z.w,a.x);
       var tilt=vec2f(0,1);
-      if(t==14||(t==7&&(a.z==90.||a.z==95.))){
+      if(t==14||t==19||t==9||(t==7&&(a.z==90.||a.z==95.))){
         tilt=load4(k+3u,dyn).zw;
+        if(tilt.x==0.){tilt.y=1.;}
         x=vec3f(x.x,tilt.y*x.y+tilt.x*x.z,tilt.y*x.z-tilt.x*x.y);
         y=vec3f(y.x,tilt.y*y.y+tilt.x*y.z,tilt.y*y.z-tilt.x*y.y);
       }
@@ -66,7 +67,7 @@ fn find(p:vec3f,d:vec3f,shadow:bool,primary:bool)->Hit{
        dist=(-g-sqrt(disc))/r2;
        if(t==15&&x.y+dist*y.y<0.){dist=(-g+sqrt(disc))/r2;if(x.y+dist*y.y<0.){continue;}}
        if(t==18&&dist<=.001){dist=(-g+sqrt(disc))/r2;}normal=normalize((x+dist*y)/(z.xyz*z.xyz));
-       if(t==14){normal=vec3f(normal.x,tilt.y*normal.y-tilt.x*normal.z,tilt.y*normal.z+tilt.x*normal.y);}
+       if(t==14||(t==9&&tilt.x!=0.)){normal=vec3f(normal.x,tilt.y*normal.y-tilt.x*normal.z,tilt.y*normal.z+tilt.x*normal.y);}
        if(t==15&&dot(normal,y)>0.){normal=-normal;}
       }else{
        let inv=1./(y+vec3f(1e-12));let lo=(-x-z.xyz)*inv;let hi=(-x+z.xyz)*inv;
@@ -89,7 +90,7 @@ fn find(p:vec3f,d:vec3f,shadow:bool,primary:bool)->Hit{
        }
        if(t==19&&dist<=.001){dist=least(max(lo,hi));normal=select(vec3f(0),sign(y),max(lo,hi)==vec3f(dist));}
       }
-      if(t==7&&tilt.x!=0.){normal=vec3f(normal.x,tilt.y*normal.y-tilt.x*normal.z,tilt.y*normal.z+tilt.x*normal.y);}
+      if((t==7||t==19)&&tilt.x!=0.){normal=vec3f(normal.x,tilt.y*normal.y-tilt.x*normal.z,tilt.y*normal.z+tilt.x*normal.y);}
       if(dist>.001&&(dist<h.t||(dist==h.t&&k<best))){h=Hit(dist,t,turn(normal,z.w,-a.x),x+y*dist,z,a,vec2f(0));best=k;if(shadow){return h;}}
     }
    }
@@ -193,6 +194,16 @@ fn enamel(k:f32)->vec3f{
  }
 }
 var<private> mirror:f32;
+fn printInk(index:u32)->vec3f{
+ let rgba:u32=glyph[index];
+ let v:vec3f=vec3f(f32(rgba&255u),f32((rgba>>8u)&255u),f32((rgba>>16u)&255u))*(1./255.);
+ return v*v*(.56+1.4*v*v);
+}
+fn printColor(uv:vec2f,slot:u32)->vec3f{
+ let p:vec2f=clamp(uv,vec2f(0.),vec2f(.999999))*vec2f(319.,179.);
+ let key:u32=24576u+slot*57600u+u32(p.y)*320u+u32(p.x);
+ return mix(mix(printInk(key),printInk(key+1u),fract(p.x)),mix(printInk(key+320u),printInk(key+321u),fract(p.x)),fract(p.y));
+}
 // Start analytic panes
 // A pane is a portal into a finite room. Coordinates are normalised to a
 // single bay. The input ray advances by (du,dv) per unit of inward depth.
@@ -282,12 +293,7 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool)->vec3f{
    let ridge:vec2f=pos.xz+pos.y*vec2f(.47,-.74);
    let grain:f32=noise(ridge*.032,4096u)*.53+noise(ridge*.009,2048u)*.3+noise(ridge*.37,2048u)*.17;
    let slope:f32=smoothstep(.45,.921,n.y+.23*(grain-.5));
-   let cap:f32=smoothstep(-138.,115.,pos.y+h.prop.z+310.*(grain-.5))*smoothstep(.57,.89,n.y+.12*(grain-.5));
-   var rock:vec3f=mix(vec3f(.183,.175,.18),vec3f(.043,.115,.061),slope);
-   if(h.prop.w==2.){
-     let layer:f32=.5+.5*sin(pos.y*.145+5.1*grain+2.4*sin(.002*pos.x)+3.*sin(.006*pos.y));
-     rock=mix(vec3f(.285,.061,.026),vec3f(.73,.354,.137),layer*.23+.39*slope+.22*grain);
-   }else{rock=mix(rock,vec3f(.94,.963,1.),cap);}
+   var rock:vec3f=vec3f(.16);
    var incidence:f32=max(0.,dot(sun,n));
    var extinction:f32=.000044+u[49]*.00029+u[48]*.000029;
    if(h.prop.w==0.){
@@ -307,6 +313,42 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool)->vec3f{
        shadowLimit=270.;
      }
    }
+
+   // The pixel's footprint on a grazing rock face can cover many strata.
+   // Resolve the large folds at all distances and fade fine layers before
+   // they alias, including in the motion and reflected paths.
+   let texel:f32=h.t/(u[33]*max(max(u[1020],u[1021])/u[45],min(u[1020],u[1021])/u[46])*max(.26,abs(dot(n,d))));
+   let seams:f32=noise(ridge*vec2f(.013,.0021)+vec2f(.0012,.009)*pos.y,1024u);
+   let fracture:f32=1.-smoothstep(.012,.087,abs(seams-.49));
+   let faceSlope:f32=1.-smoothstep(.49,.952,n.y);
+   let contact:f32=1.-.41*fracture*faceSlope*(1.-smoothstep(13.,77.,texel));
+   var strataScale:f32=pos.y+.021*pos.x+7.*sin(.004*pos.z)+8.2*(seams-.5);
+   if(h.prop.w==2.){
+     let shelf:f32=.5+.5*sin(strataScale*.047+2.*seams);
+     let bed:f32=.5+.5*sin(strataScale*.296+1.68*shelf+grain*.87);
+     let oxidized:vec3f=mix(vec3f(.351,.064,.023),vec3f(.711,.286,.094),shelf);
+     let mineral:f32=smoothstep(.62,.89,bed)*(1.-smoothstep(4.,16.,texel));
+     rock=mix(oxidized,vec3f(.873,.531,.284),.32*mineral+.27*slope);
+     incidence*=.82+.18*bed;
+   }else if(h.prop.w==1.){
+     let gully:f32=smoothstep(.48,.73,seams+.11*grain);
+     let talus:f32=smoothstep(.62,.88,grain+.37*faceSlope);
+     let exposed:vec3f=mix(vec3f(.078,.078,.095),vec3f(.34,.28,.245),talus);
+     let meadow:vec3f=mix(vec3f(.026,.067,.049),vec3f(.163,.189,.062),gully);
+     let bank:f32=smoothstep(-134.,138.,pos.y+h.prop.z+471.*(grain-.5)+218.*(gully-.57))*smoothstep(.38,.76,n.y+.17*seams);
+     rock=mix(mix(exposed,meadow,slope*(1.-smoothstep(-430.,-92.,pos.y+h.prop.z))),vec3f(.883,.938,.995),bank);
+   }
+   if(texel<6.&&!bounce){
+     let shale:f32=noise(ridge*.19,2048u);
+     let lamina:f32=.5+.5*sin(strataScale*1.4+3.7*shale);
+     rock*=1.+(.49*(shale-.5)+.32*faceSlope*(lamina-.5))*(1.-smoothstep(.45,5.9,texel));
+   }
+   if(h.prop.w!=0.&&sun.y>0.&&incidence>.001&&!bounce&&(!quick||u[1031]>.5)){
+     shadowLimit=54000.;
+     if(find(pos+vec3f(0.,.56,0.),sun,true,false).kind>=0){incidence=0.;}
+     shadowLimit=270.;
+   }
+   rock*=contact;
    let lighting:vec3f=vec3f(.046,.057,.085)*(.17+day*2.)*u[51]+sunlight*incidence;
    let veil:f32=1.-exp(-h.t*extinction);
    return mix(rock*lighting*(.49+.94*grain),mist,veil);
@@ -314,6 +356,7 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool)->vec3f{
  if(t>=18){
    let j=64u+u32(k)*8u;let color=rgb(j+4u);
    a=color;
+   if(u[j]==2.){e=color*u[j+3u];}
    if(u[j]==3.){e=color*u[j+3u]*(1.6+.8*(1.-angle));a*=.085;}
  }else if(t==1){
    let sx=select(h.uv.x,h.uv.z,abs(h.uv.x/h.sz.x)>.9998);
@@ -401,14 +444,25 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool)->vec3f{
  }else if(t==0||t==3||t==16||t==4){
    let q=pos.xz;
    var paint=t==16;
-   if(t==3){paint=(abs(h.uv.x)>h.sz.x-.285&&abs(h.uv.x)<h.sz.x-.14)||(h.prop.z>5.&&abs(h.uv.x)<.065&&fract(h.uv.z*.147)<.46);}
+   if(t==3){paint=(abs(h.uv.x)>h.sz.x-.285&&abs(h.uv.x)<h.sz.x-.14)||(h.prop.w>=0.&&h.prop.z>5.&&abs(h.uv.x)<.065&&fract(h.uv.z*.147)<.46);}
    a=select(vec3f(.159,.17,.18),vec3f(.07,.085,.104),t==3);
    if(paint){a=vec3f(.65);}
    if(t==4){a=select(vec3f(.021,.135,.169),vec3f(.011,.043,.048),scene[0].w>0.);}
    if(t==0&&u[54]>0.){a=vec3f(.213,.168,.146)*(.54+noise(q*.09,4096u));}
    if(t==0&&u[54]==0.&&(fract(q.x)>.974||fract(q.y)>.974)){a*=.51;}
    a*=.47+.58*noise(q*128.,4096u)+.32*noise(q*11.,4096u);
- }else if(t==8){e=select(vec3f(9,5.3,2.53),select(vec3f(.03,6,2),vec3f(9,.04,.01),fract(tm/28.)<.5),k>.5);}
+ }else if(t==8){
+   e=select(vec3f(9,5.3,2.53),select(vec3f(.03,6,2),vec3f(9,.04,.01),fract(tm/28.)<.5),k>.5);
+   if(c>0){
+     let phase:f32=fract(tm/40.)*40.;
+     let elapsed:f32=phase-select(15.,28.,c==2);
+     let go:bool=select(elapsed>=0.&&elapsed<9.,phase<14.,c==3);
+     e=select(vec3f(9,.04,.01),vec3f(.03,6,2),go);
+     var lampY:f32=select(.299,-.299,go);
+     if(c!=3&&elapsed>=9.&&elapsed<11.){e=vec3f(10,3,.043);lampY=0.;}
+     if(c!=3&&length(h.uv.xy-vec2f(0.,lampY))>.141){a=vec3f(.022);e=vec3f(0.);}
+   }
+ }
  else if(t==2){
    a=mix(vec3f(.122,.126,.139),vec3f(.36,.338,.304),k)*(.81+.31*noise(pos.xz*1.9,4096u));
    if(h.t<210.&&min(fract(pos.x*.28),fract(pos.z*.28))<.014){a*=.61;}
@@ -427,10 +481,48 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool)->vec3f{
      if(length(h.uv.xz/h.sz.xz)<.84){a=vec3f(.078+.091*cos(atan2(h.uv.x,h.uv.z)*11.));}
    }
    if(c==95){a=vec3f(.48,.54,.62);gloss=.16;}
+   if(c>=101&&c<119){
+     let uv:vec2f=vec2f(.5+.5*h.uv.x/h.sz.x,.5-.5*h.uv.y/h.sz.y);
+     e=printColor(uv,u32(c-101));a=vec3f(.009);gloss=.02+.24*angle*angle;
+   }
+ }
+ else if(t==5&&scene[0].w>0.){
+   let patchN:f32=noise(pos.xz*.163,2048u);
+   let fleck:f32=noise(pos.xz*2.1,2048u);
+   let coating:f32=mix(.5,fleck,1.-smoothstep(160.,268.,h.t));
+   let dry:bool=k>1.;
+   a=mix(vec3f(.018,.064,.029),vec3f(.172,.223,.051),smoothstep(.2,.79,patchN*.74+.26*coating));
+   if(dry){
+     let ripple:f32=sin(pos.x*17.+pos.z*8.+11.*patchN+.7*fleck);
+     a=mix(vec3f(.252,.074,.024),vec3f(.78,.397,.176),.47*patchN+.39*coating);
+     a*=1.+.129*ripple*(1.-smoothstep(35.,145.,h.t));
+   }
+   if(h.t<59.){
+     let grainN:f32=noise(pos.xz*48.,4096u);
+     let pebble:f32=smoothstep(.687,.789,noise(pos.xz*12.,4096u));
+     let lod:f32=1.-smoothstep(17.,59.,h.t);
+     a=mix(a,vec3f(.322,.258,.191),pebble*lod*.67);
+     a*=1.+.64*(grainN-.5)*lod;
+   }
+   a*=.78+.42*coating;
  }
  else if(t==5||t==9){
    a=select(select(vec3f(.08,.23,.064),vec3f(.034,.108,.059),c==81),vec3f(.57,.242,.091),k>1.)*(.54+noise(vec2f(pos.x,pos.z+pos.y*.75)*4.,512u));
    if(c==82){a=vec3f(.21,.172,.15)*(.55+noise(pos.xz*3.+pos.y*.56,4096u));}
+   if(c==83){
+     a=mix(vec3f(.024,.096,.045),vec3f(.28,.439,.068),k)*(.69+.33*n.y);
+     if(h.t<8.&&h.sz.x>.009){
+       let rib:f32=abs(h.uv.x/h.sz.x);
+       a*=.91+.29*noise(pos.xz*111.,4096u)+.45*(1.-smoothstep(.01,.073,rib));
+       gloss=.038+.082*u[48];
+     }
+   }
+   if(c==84){a=mix(vec3f(.94,.129,.086),vec3f(1.,.63,.051),k);}
+   if(c==85){
+     a=mix(vec3f(.024,.012,.006),vec3f(.95,.481,.036),k);
+     e=vec3f(4.6,2.34,.33)*night*k;
+   }
+   if(c==86){a=mix(vec3f(.012,.017,.024),vec3f(.784,.774,.687),k);}
    if(k>1.){a*=.79+.33*noise(pos.xz*.6,1024u);}
  }
  else if(t==13){e=select(select(vec3f(9,8,6.8),vec3f(4,2,.25),c==2),vec3f(12,.035,.008),c==1);}
@@ -544,6 +636,9 @@ fn radiance(origin:vec3f,dir:vec3f)->vec3f{
        atten=select(vec3f(1),exp(-h.t*color),leaving);
      }
      let transmission=exp(-h.t*(.0025+u[49]*.013+u[48]*.00145));
+     if(u[j+3u]>0.&&!leaving){
+       col+=throughput*tintWeight*select(color,exp(-color),u[j]==0.)*u[j+3u]*transmission;
+     }
      col+=throughput*tintWeight*mist*(1.-transmission);tintWeight*=atten*transmission;
      if(depth==limit){col+=throughput*tintWeight*sky(rd);break;}
      d=rd;p=pos+rd*.002;continue;

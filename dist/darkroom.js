@@ -57,7 +57,8 @@ export class Darkroom{
           if(this.cityGL!==gl)return;
           this.glReason=why;this.feedback('device');
           if(this.scene?.type===6&&!this.exporting)this.update(this.scene,this.quick)
-        });
+        },this.backend==='gl');
+        if(this.previewAssets.prints)gl.setPrints(this.previewAssets.prints);
         this.cityGL=gl;this.photoFailed=false;this.gpuSpeed=null;
       }catch(error){this.cityGL=null;this.glReason=String(error.message).slice(0,160)}
       finally{
@@ -74,6 +75,7 @@ export class Darkroom{
           this.reason=why;this.feedback('device');
           if(this.scene&&!this.exporting)this.update(this.scene,this.quick)
         });
+        if(this.previewAssets.prints)g.setPrints(this.previewAssets.prints);
         this.gpu=g;this.photoFailed=false;
         this.optKey=null;this.gpuSpeed=null;
         // A late adapter must also accelerate the composition already on screen.
@@ -92,6 +94,14 @@ export class Darkroom{
       w.onerror=()=>{if(w.request){w.request.reject(Error('Worker stopped'));w.request=null}else this.feedback('error')};
       w.postMessage({module:wasm,atlas});this.team.push(w)
     }
+  }
+  setPrints(bytes){
+    if(bytes.byteLength>18*320*180*4||bytes.byteLength%4)throw RangeError('Invalid gallery atlas');
+    this.previewAssets.prints=bytes;
+    this.history.clear();
+    if(this.gpu&&!this.gpu.lost)this.gpu.setPrints(bytes);
+    if(this.cityGL&&!this.cityGL.lost)this.cityGL.setPrints(bytes);
+    for(const w of this.team)w.postMessage({prints:bytes})
   }
   pick(x,y){
     let w=this.team[0];if(!this.packed||!w)return Promise.resolve(null);
@@ -159,7 +169,7 @@ export class Darkroom{
        const key=this.cityKey;
        // LOD tracks the output, not the adaptive tracing grid. Movement is
        // sampled at every displayed frame, even on high refresh rate screens.
-       const rev=[key,geometryKey(scene),scene.people,scene.traffic,scene.shutter,scene.time,quick,scene.rain,scene.lens,scene.sensor,side,...scene.target.map(v=>quick?Math.round(v*5):v)].join('/');
+       const rev=[key,geometryKey(scene),scene.people,scene.traffic,scene.wildlife??1,scene.shutter,scene.time,quick,scene.rain,scene.lens,scene.sensor,side,...scene.target.map(v=>quick?Math.round(v*5):v)].join('/');
        if(rev!==this.actorsKey){this.actorsKey=rev;this.dynamic=moving(scene,this.city,quick,side)}
     }else if(scene.type>=7){
        const g=buildSubject(scene,quick);
@@ -185,24 +195,27 @@ export class Darkroom{
     if(!this.reconstruct)this.history.clear();
     this.passGeo=this.geometry;this.passDyn=this.dynamic;
     if(this.scene.type===6&&this.geometry){
-      const s=this.scene;
+      const s=this.scene,split=!!(this.device?.canPresent&&this.device.splitBVH);
       if(!quick){
-        const key=[this.cityKey,...s.target,s.yaw,s.pitch,s.lens,s.focus,s.optic,s.stop,s.sensor].join('/');
-        if(this.primaryKey!==key){this.primaryKey=key;this.primary=cameraTree(this.geometry,s,formats[s.sensor||0])}
+        // Curved lenses disable frustum culling. Only the eye position
+        // affects traversal order, so refocusing or turning can reuse it.
+        const optics=s.optic?['full']:[s.yaw,s.pitch,s.lens,s.focus,s.stop,s.sensor];
+        const key=[this.cityKey,split,...s.target,...optics].join('/');
+        if(this.primaryKey!==key){this.primaryKey=key;this.primary=cameraTree(this.geometry,s,formats[s.sensor||0],false,split)}
         this.passGeo=this.primary
       }else if(!s.optic&&this.device?.canPresent){
-        const key=[this.cityKey,s.lens,s.sensor].join('/');
+        const key=[this.cityKey,split,s.lens,s.sensor,s.stop,s.focus].join('/');
         const c=this.cone;
         if(!c||c.key!==key||Math.abs(s.yaw-c.yaw)+Math.abs(s.pitch-c.pitch)>.15||
           Math.hypot(...s.target.map((x,j)=>x-c.origin[j]))>4){
           this.cone={key,origin:s.target.slice(),yaw:s.yaw,pitch:s.pitch,
-            tree:cameraTree(this.geometry,s,formats[s.sensor||0],true)}
+            tree:cameraTree(this.geometry,s,formats[s.sensor||0],true,split)}
         }
         this.passGeo=this.cone.tree
       }else if(Math.hypot(s.target[0],s.target[2])>75||s.target[1]>50){
         // Motion reuses a complete hierarchy ordered for the last 20 m cell.
-        const key=[this.cityKey,...s.target.map(x=>Math.round(x/20))].join('/');
-        if(this.nearKey!==key){this.nearKey=key;this.near=cameraTree(this.geometry,{...s,optic:1},formats[0])}
+        const key=[this.cityKey,split,...s.target.map(x=>Math.round(x/20))].join('/');
+        if(this.nearKey!==key){this.nearKey=key;this.near=cameraTree(this.geometry,{...s,optic:1},formats[0],false,split)}
         this.passGeo=this.near
       }
     }
@@ -262,7 +275,9 @@ export class Darkroom{
       const cost=Math.min(3*budget,ms);
       this.meanCost=this.meanCost ? .76*this.meanCost+.24*cost : cost;
       const rate=this.meanCost/budget;
-      if((rate>.76&&rate<1.08)||++this.stable<(rate>1.30?3:8))return;
+      const direction=rate>=1.08?-1:rate<=.76?1:0;
+      if(this.lastDirection!==direction){this.stable=0;this.lastDirection=direction}
+      if(!direction||++this.stable<(rate>1.30?3:8))return;
       const scale=Math.min(1.125,Math.max(.76,1/Math.sqrt(rate)));
       this.gpuSpeed=Math.max(this.floor,Math.min(this.displaySide,Math.round(size*scale/64)*64));
       this.stable=0;this.meanCost=0;return
@@ -295,11 +310,15 @@ export class Darkroom{
       const [w,h]=dimensions(size),out=this.reconstruct?dimensions(this.displaySide):null;
       if(out){params.set([w,h],1020);this.history.write(params,this.scene,...out,device)}
       const pipelined=this.quick&&device===this.gpu;
-      const complete=()=>{
+      const complete=(submitted,service)=>{
         if(!this.quick||this.exporting||this.device!==device||this.scene.type!==sceneType)return;
         const now=performance.now();
         this.measureFrame?.({now,w,h,size:out||[w,h]});
-        this.adjust(size,now-start+cpu,true);this.fps(h)
+        // CPU preparation and GPU execution overlap while walking. Bound
+        // the estimate by wall time and guard against batched callbacks.
+        const latency=now-start+cpu;
+        const cost=pipelined&&service>0?Math.min(latency,Math.max(submitted-start+cpu,service,latency*.5)):latency;
+        this.adjust(size,cost,true);this.fps(h)
       };
       await device.live(this.passGeo,this.passDyn,params,w,h,this.scene,-1,false,tables,pipelined?complete:null);
       if(this.id!==id)return;

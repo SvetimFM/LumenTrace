@@ -97,7 +97,7 @@ export function quality(room,dialog,notify){
      button.onclick=()=>{
        const k=button.dataset.option;
        settings[k]=k==='backend'||k==='detail'?button.dataset.v:+button.dataset.v;
-       if(k==='backend'){room.photoFailed=false;testResult=null}
+       if(k==='backend'){room.photoFailed=false;testResult=null;if(settings.backend==='gl'&&(!room.cityGL||room.cityGL.lost))room.glTried=false}
        if(k==='bounces')testResult=null;
        if(['fps','detail','backend','temporal'].includes(k)){room.speed=null;room.gpuSpeed=null;room.motionStamp=0;walkResult=''}
        configure()

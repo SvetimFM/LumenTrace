@@ -623,3 +623,68 @@ button:active:not(:disabled){transform:scale(.97)}
 @media(max-width:1020px){#dailyLink span{display:none}#dailyLink{padding:0 8px}}
 @media(max-width:760px){#dailyLink{padding:0 6px;height:30px}.daily #assignment,.daily #sheetBtn{padding:0 7px;height:32px;font-size:12px}.daily #assignment{display:block;overflow:hidden;text-overflow:ellipsis;max-width:34vw}}
 @media(max-width:480px){#dailyLink{padding:0 3px;border:0;background:none}#dailyLink svg{width:16px}header .world{gap:2px}#guide{display:none}#worldName{max-width:23vw;text-overflow:ellipsis;overflow:hidden}}
+
+/* Objects · drafting view and material selector */
+#which #textProp{font:600 19px Georgia,serif}
+#which #textProp.active{color:#ffbe9b;background:#ff905e25}
+#dialog:has(#propSheet){max-height:94dvh;max-width:min(94vw,554px);padding:18px}
+#dialog:has(#propSheet) .dialogTitle{margin-bottom:12px}
+#propSheet{display:grid;gap:12px}
+.propStage{border-radius:12px;border:1px solid var(--line);position:relative;overflow:hidden;background:radial-gradient(#ffffff16 .75px,transparent 1px) center/13px 13px,radial-gradient(ellipse,#21232e,#101116)}
+#propPreview{display:block;width:100%}
+.propForms,.propFinishes,.propGels{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.propForms button,.propFinishes button{background:#ffffff05;border:1px solid var(--line);font-size:12px;padding:6px 0;gap:4px}
+.propForms button{flex-direction:column}
+.propForms canvas{width:42px;height:33px;transition:transform .2s}
+@media(hover:hover){.propForms button:hover canvas{transform:translateY(-2px)}#propSheet button:not(.active,.primary):hover{background:#ffffff12}}
+.propFinishes{grid-template-columns:repeat(4,minmax(0,1fr))}
+.propFinishes button{padding:9px 0}
+.propForms .active,.propFinishes .active{color:#ffbe9b;border-color:#ff905ea6;background:#ff905e14}
+.propGels{grid-template-columns:repeat(7,minmax(0,1fr));gap:0}
+.propGels button{height:32px}
+.propGels button:before,.propFinishes i{content:"";display:block;width:13px;height:13px;border-radius:50%;background:radial-gradient(circle at 35% 23%,#fff,transparent 32%),linear-gradient(145deg,transparent,#0003),var(--tint)}
+.propGels button:before{width:20px;height:20px;background:var(--tint)}
+.propGels .active:before{outline:1px solid #fff;outline-offset:3px;box-shadow:0 0 12px color-mix(in srgb,var(--tint),transparent 55%)}
+.propLevel,.propLabel,#propSheet footer{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px}
+.propLevel input,.propLabel input{flex:1;min-width:0;accent-color:var(--accent);margin:0}
+.propLevel input{cursor:pointer;height:26px}
+.propLevel output,.propLabel output{font:12px var(--readout);color:#ffbe9b}
+.propLabel input{border-radius:7px;background:#101115;color:white;border:1px solid var(--line);padding:9px 10px;font:500 16px Inter,system-ui,sans-serif;text-transform:uppercase;user-select:text;-webkit-user-select:text}
+#propSheet footer{padding-top:12px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+#propSheet .primary{font-size:14px;min-width:132px}
+@media(max-width:480px),(max-height:725px){
+ #dialog:has(#propSheet){padding:12px}
+ #propSheet{gap:9px}
+ .propForms button,.propFinishes button{font-size:11px}
+ .propFinishes button{gap:3px;padding:10px 0}
+ .propFinishes i{width:9px;height:9px}
+ .propForms canvas{width:32px;height:25px}
+ #propSheet footer{font-size:11px}
+}
+@media(max-width:365px){.propFinishes i{display:none}}
+
+/* The Pavilion */
+#passage{border:1px solid #f5daac33;background:#e5bc7d0d;color:#e9d8b9;border-radius:10px;gap:7px}
+#passage.return{color:#ffc89e}
+#passage:hover{background:#efc99122}
+.daily #passage,.inHall #timePlace{display:none}
+#picker #hallCard{margin-bottom:11px;background:#17161a}
+#hallCard:after{background:linear-gradient(90deg,#19151c 6%,#141426cf 34%,transparent 71%)}
+#hallCard img{object-position:50% 36%}
+.galleryDoor{margin:8px 0 18px}
+#matter #beyond{background:#fff1;border:1px solid #fff2;color:#ffeac8;border-radius:20px;padding:6px 13px;text-shadow:0 0 3px #000}
+#matter #beyond:hover{background:#0006}
+.crossing #screen{cursor:progress}
+.crossing header,.crossing main,.crossing footer{pointer-events:none}
+@media(max-width:1150px){#passage span{display:none}#passage{padding:0 8px}}
+@media(max-width:850px){#passage{width:29px;height:31px;border:none;background:none;padding:0}}
+@media(max-width:630px){#matter header small{display:none}#matter header strong{font-size:16px}#matter #beyond{font-size:12px;padding:5px 6px}#matter #exitLayer{padding:6px}}
+@media(max-width:500px){#worldName{max-width:20vw}#matter header{padding:0 12px}#matter header strong{font-size:14px}}
+@media(max-width:375px){#matter header>div{display:none}#worldName{max-width:16vw}#passage{width:24px}}
+
+#passage:not(.return) svg+svg,#passage.return svg:first-child{display:none}
+#screen.onPrint{cursor:pointer}
+#printHint{position:absolute;z-index:3;max-width:75%;border-radius:12px;background:#121014e0;backdrop-filter:blur(12px);border:1px solid #ffe8c339;font-size:13px;font-weight:520;letter-spacing:-.01em;color:#fff2de;padding:9px 14px;pointer-events:none;animation:fadeHint .18s ease-out}
+.clean #printHint{display:none}
+@keyframes fadeHint{from{opacity:0;transform:translateY(3px)}}
+@media(prefers-reduced-motion:reduce){#printHint{animation:none}}

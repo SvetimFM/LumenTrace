@@ -1,9 +1,10 @@
 import {engine,develop} from './world.js'
 let e
-onmessage=({data:{id,w,h,module,atlas,geo,dynamic,art,params,s}})=>{
+onmessage=({data:{id,w,h,module,atlas,prints,geo,dynamic,art,params,s}})=>{
  try{
    e??=engine(module)
    e.upload(geo,dynamic,atlas,art)
+   if(prints)e.setPrints(prints)
    e.set(params)
    e.render(w,h,0,h,0,0)
    const pixels=new Uint8ClampedArray(w*h*4)

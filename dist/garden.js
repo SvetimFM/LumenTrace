@@ -126,13 +126,16 @@ export function stepGarden(s,base,elapsed,hand=null){
  }
  return hits
 }
+function headRotation(p,rest,k){
+ const pitch=max(-.88,min(.88,4*(p[k+2]-rest[k+2])+5*((p[k+2]-p[k+5])-(rest[k+2]-rest[k+5]))))
+ const roll=max(-.92,min(.92,-4*(p[k]-rest[k])-5*((p[k]-p[k+3])-(rest[k]-rest[k+3]))))
+ return [sin(roll),cos(roll),sin(pitch),cos(pitch)]
+}
 // Rotate the entire corolla (including pollen and normals) with the bending
 // stem. The tube rings follow the same constrained points at both sides of a joint.
 function transformHead(f,p,rest,k,v,out,mesh,src){
  const x=p[k],y=p[k+1],z=p[k+2],a=rest[k],b=rest[k+1],c=rest[k+2]
- const pitch=max(-.88,min(.88,4*(z-c)+5*((z-p[k+5])-(c-rest[k+5]))))
- const roll=max(-.92,min(.92,-4*(x-a)-5*((x-p[k+3])-(a-rest[k+3]))))
- const S=sin(roll),C=cos(roll),T=sin(pitch),D=cos(pitch)
+ const [S,C,T,D]=headRotation(p,rest,k)
  function apply(buf,j,X,Y,Z,dx,dy,dz){
    const h=Y*D-Z*T
    buf[j]=dx+C*X-S*h;buf[j+1]=dy+S*X+C*h;buf[j+2]=dz+T*Y+D*Z
@@ -154,13 +157,59 @@ function transformHead(f,p,rest,k,v,out,mesh,src){
    for(let t=0;t<3;t++)out[j+t]=v[j+t]+p[l+t]-rest[l+t]
  }
 }
+// Reuse the constrained head's rigid transform for feet and feeding tube.
+// During transfer, blend the two flower frames and lift the butterfly clear.
+function perch(f,p,rest,k){
+ const [S,C,T,D]=headRotation(p,rest,k)
+ const turn=([x,y,z])=>[C*x-S*(y*D-z*T),S*x+C*(y*D-z*T),T*y+D*z]
+ const normal=turn(f.face),up=turn(f.up)
+ return {normal,up,center:normal.map((n,i)=>p[k+i]+n*(f.radius*.205+.0057)-up[i]*.005)}
+}
+function blend(a,b,t){return a.map((x,i)=>x+(b[i]-x)*t)}
+function normalise(v){
+ const length=Math.hypot(...v)||1
+ return v.map(x=>x/length)
+}
+const cross3=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a]
+export function pollinatorPose(base,p,time,out){
+ const {flowers,rest,butterfly:b}=base
+ const stop=Math.floor(time/3.6),from=(stop%3+3)%3,to=(from+1)%3
+ const phase=min(1,max(0,(time-stop*3.6-2.08)/1.52))
+ const f=phase*phase*(3-2*phase),lift=sin(Math.PI*phase)**2
+ const A=perch(flowers[from],p,rest,from*STRIDE),B=perch(flowers[to],p,rest,to*STRIDE)
+ const center=blend(A.center,B.center,f),z=normalise(blend(A.normal,B.normal,f))
+ center[0]+=lift*.013*sin(time*11)
+ center[1]+=lift*(.067+.007*sin(time*19))
+ center[2]-=lift*.163
+ const x=normalise(cross3(z,blend(A.up,B.up,f))),y=cross3(x,z)
+ const flutter=min(1,8*lift)
+ const fold=(1-flutter)*(.22+.16*sin(4.1*time+b.phase))+flutter*(.25+.96*sin(2*Math.PI*9.2*time+b.phase))
+ const az=.36+.095*sin(time*1.46)+lift*.58*cos(time*5)
+ const ca=cos(az),sa=sin(az),cf=cos(fold),sf=sin(fold)
+ const {local}=b
+ for(let j=0;j<local.length;j+=8){
+   const wing=j<b.body?(j<b.split?-1:1):0
+   for(let i=j;i<j+8;i+=4){
+     const X=local[i],Y=local[i+1],Z=local[i+2]
+     const u=wing?cf*X-wing*sf*Z:X,w=wing?wing*sf*X+cf*Z:Z
+     const U=ca*u-sa*Y,V=sa*u+ca*Y
+     for(let k=0;k<3;k++)out[b.start+i+k]=(i===j?center[k]:0)+x[k]*U+y[k]*V+z[k]*w
+   }
+ }
+ return center
+}
+
 const posed=new WeakMap()
-export function bend(base,b){
- if(!b)return base
+export function bend(base,b,time=0){
+ if(!b){
+   if(!time)return base
+   b={steps:time/STEP,points:base.rest}
+ }
  const cached=posed.get(b)
  if(cached?.base===base&&cached.steps===b.steps)return cached.geometry
  const {static:src,dynamic:v,flowers,rest}=base,mesh=src.slice(),out=v.slice()
  for(const [i,f] of flowers.entries())transformHead(f,b.points,rest,i*STRIDE,v,out,mesh,src)
+ if(base.butterfly)pollinatorPose(base,b.points,b.steps*STEP,out)
  // Bottom-up refit preserves triangle indices and leaf order. No sorting or
  // tessellation during playback. Old buffers remain valid for workers.
  for(let j=mesh[1]-8;j>=4;j-=8){

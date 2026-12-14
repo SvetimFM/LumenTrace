@@ -213,12 +213,13 @@ export function engine(wasm){
      const addr=api.renderBatch(w,h,y,rows,first,n);
      return new Float32Array(api.memory.buffer,addr,w*rows*3).slice()
    },
+   setPrints(bytes){new Uint8Array(api.memory.buffer,api.letters()+98304,18*320*180*4).set(bytes)},
    upload(blocks,actors,letters,texture){
     if(texture)new Uint8Array(api.memory.buffer,api.portrait(),4194304).set(texture);
     if(blocks)new Float32Array(api.memory.buffer,api.blocks(),1440012).set(blocks);
     if(actors)new Float32Array(api.memory.buffer,api.actors(),179204).set(actors);
     if(letters)new Uint8Array(api.memory.buffer,api.letters(),98304).set(letters)
-  },set(p){data.set(p);api.setup()},pixels,render:api.render,pick(x,y,w,h){api.pick(x,y,w,h);return pixels.slice(0,9)}}
+  },set(p){data.set(p);api.setup()},pixels,render:api.render,pick(x,y,w,h){api.pick(x,y,w,h);return pixels.slice(0,10)}}
 }
 export function exposure(s){
   const bias=Math.log2(s.shutter*250*s.iso/100*16/(s.stop*s.stop));

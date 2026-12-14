@@ -6,6 +6,19 @@ An interactive photography simulator for the browser. Walk a mapped city or a ge
 
 [![After Rain, crystal glass over Shibuya](dist/cards/after-rain.jpg)](https://svetimfm.github.io/LumenTrace/after-rain.html)
 
+## A walk through the prints
+
+[![The Pavilion reflected in a shallow pool under a ringed planet](dist/cards/pavilion.jpg)](https://svetimfm.github.io/LumenTrace/pavilion.html)
+
+[The Pavilion](https://svetimfm.github.io/LumenTrace/pavilion.html) is a circular gallery and a camera location. In free shoot press J to visit. Click a print or walk into it with WASD. Take a shot with Space. Use J again to retrace a passage. The six latest shots on this browser and origin hang opposite the entrance. Reloading the page restores the roll from IndexedDB when storage is available. Download anything irreplaceable. The plates are sampled by the ray tracer, so they also appear in reflections. Photos of the hall record what was on display at the time. A new visit uses your current roll.
+
+- Z and a surface open a material study. Magnify the surface, then use the destination in the header to continue into a scene seeded by the hit. Z and the open sky lead to Far Meridian. These are visual connections across scales.
+- Objects → + in a street, landscape or the Pavilion opens the sculpture bench. T adds lettering or edits selected lettering in Objects. The font supports up to 16 uppercase Latin or Cyrillic characters, digits and selected punctuation. Dedicated lamps take priority over glowing finishes for the eight direct lighting samples. Shared setups include the lettering. A link to the Pavilion opens the public exhibition only.
+- Street → Wildlife adjusts flying life on terrestrial sets. Nearby cars and pedestrians share a signal clock. Junctions, timing, plants and flocks are inferred or invented. Routes recirculate locally. Bridge segments and signed one-way directions inform lane choice where available. Aerial views use camera-dependent terrain refinement up to 21,600 triangles. The walkable patch stays level.
+- Performance & quality → Test walk measures presentation in the current scene, including median resolution and p95 frame interval. 60 fps is an adaptive target. Test on your own hardware. The upload regression test compares bytes written to one static geometry buffer, not FPS. GPU first skips recognized software WebGL rasterizers unless you select WebGL 2.
+
+Run `node tests/pavilion.mjs` for print picking, orientation, atlas and gate checks. `node tests/lettering.mjs`, `node tests/junctions.mjs`, `node tests/traffic.mjs`, `node tests/ecology.mjs`, `node tests/pollinator.mjs`, `node tests/terrain.mjs` and `node tests/residency.mjs` cover the supporting simulation and renderer. Supplying DAWN_MODULE also exercises the real GPU pipeline factory in the residency test.
+
 ## Field guide
 
 - [Daily frame](https://lumen-raylab-7pa.sorason.chatgpt.site/?daily=1) gives everyone the same starting scene, time and weather. The UTC day sets the assignment. Shoot privately, then sign in and choose one image to publish. One slot per account per UTC day. Withdrawing during the day clears the image and leaves the slot closed. Shared links remain public until removal. Only the resized frame, thumbnail and four exposure settings are shown. Browser storage is origin-specific. A Pages gallery stays on Pages.

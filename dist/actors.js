@@ -1,3 +1,5 @@
+import {wildlife} from './ecology.js'
+import {sculpture} from './lettering.js'
 import {resolveTraffic,vehicleModel,lengths,widths} from './traffic.js'
 // Rigid groups share a spatial key. Keep all parts of a person or vehicle in
 // the same subtree, with straight-line writes into a reusable staging buffer.
@@ -62,17 +64,27 @@ export function actors(s,side=1440,live=false,city=null){
    vx=velocity*dx;vz=velocity*dz;
    groups.push({key:(cell(x)|(cell(z)<<1))>>>0,first:count,end:0})
  }
- function part(u,y,v,w,h,l,t,c=0,pitch=0){
+ function part(u,y,v,w,h,l,t,c=0,pitch=0,tone=k){
    const j=count++*16;
    parts[j]=x+u*dz+v*dx;parts[j+1]=y;parts[j+2]=z-u*dx+v*dz;parts[j+3]=t;
    parts[j+4]=w;parts[j+5]=h;parts[j+6]=l;parts[j+7]=dz;parts[j+8]=dx;
-   parts[j+9]=k;parts[j+10]=c;parts[j+11]=code;parts[j+12]=vx;parts[j+13]=vz;
+   parts[j+9]=tone;parts[j+10]=c;parts[j+11]=code;parts[j+12]=vx;parts[j+13]=vz;
    parts[j+14]=pitch?sin(pitch):0;parts[j+15]=pitch?cos(pitch):1
  }
  function finish(){groups[groups.length-1].end=count}
  function item(o,i,ext){
    start(o.x,o.z,o.angle,i,0);
-   part(0,o.y,0,...ext,o.form?19:18);
+   if(o.form>=4&&o.form<=9){
+     const r=o.r;
+     for(const [u,y,v,w,h,l,tilt] of sculpture(o).parts){
+       part(u*r,o.y+y*r,v*r,w*r,h*r,l*r,19,0,tilt);
+       if(tilt){
+         // A quarter-turn puts local Z along the baseline. The same pitch
+         // transform as an articulated limb now gives a slanted extrusion.
+         const j=(count-1)*16;parts[j+7]=-dx;parts[j+8]=dz
+       }
+     }
+   }else part(0,o.y,0,...ext,o.form?19:18);
    finish()
  }
  function person(a,px){
@@ -215,7 +227,11 @@ export function actors(s,side=1440,live=false,city=null){
    if(r2>(car?260:168)**2)return;
    queue.push({x,z,angle,seed,speed,car,r2,route,id})
  }
+ function airborne(x,z,a,vX,vZ){
+   start(x,z,a,0,0);vx=vX;vz=vZ
+ }
  function build(){
+   wildlife(s,city?.habitat,scale,min(330,MAX-count-80),airborne,part,finish)
    const ready=city?resolveTraffic(s,city,queue):queue;
    if(city)for(const a of ready)a.r2=(a.x-cx)**2+(a.z-cz)**2+(cy-1)**2;
    ready.sort((a,b)=>a.r2-b.r2);

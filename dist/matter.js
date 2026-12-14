@@ -32,11 +32,11 @@ export function layers(m){
  return u
 }
 export const zoomLabel=z=>z<15?(2**z).toFixed(z<4?2:0)+'×':'2^'+z.toFixed(2)+'×'
-export function microscope(m,module,save){
+export function microscope(m,module,save,journey){
  const box=document.createElement('dialog')
  box.id='matter'
  box.innerHTML=`<canvas aria-label="Procedural material study" tabindex="0"></canvas>
- <header><div><strong>Under the lens</strong><small>Artistic reconstruction · relative zoom</small></div><button class="secondary" id="exitLayer">Return</button></header>
+ <header><div><strong>Under the lens</strong><small>Artistic reconstruction · relative zoom</small></div><button id="beyond" hidden></button><button class="secondary" id="exitLayer">Return</button></header>
  <div class="microDock">
  <div><select aria-label="Microstructure">${samples.map((s,i)=>'<option value="'+i+'">'+s+'</option>').join('')}</select><label>Light <input type="range" min="0" max="360" aria-label="Light direction" value="${m.angle}"></label></div>
  <div><button aria-label="Zoom out">−</button><output></output><button aria-label="Zoom in">+</button><button class="primary" id="exposeLayer">Capture</button></div>
@@ -100,8 +100,15 @@ export function microscope(m,module,save){
  c.ondblclick=e=>refresh(1,...pos(e))
  $('[aria-label="Zoom in"]').onclick=()=>refresh(1)
  $('[aria-label="Zoom out"]').onclick=()=>refresh(-1)
- $('select').onchange=e=>{if(!record){m.mode=+e.target.value;refresh()}}
+ $('select').onchange=e=>{if(!record){m.mode=+e.target.value;destination();refresh()}}
  $('input').oninput=e=>{if(!record){m.angle=+e.target.value;refresh()}}
+ const destination=()=>{
+   if(!journey)return
+   const b=$('#beyond'),dest=journey()
+   b.hidden=false;b.textContent=dest.title+' ↗'
+   b.onclick=()=>{if(!record){box.close();dest.enter()}}
+ }
+ destination()
  $('#exitLayer').onclick=()=>box.close()
  $('#exposeLayer').onclick=()=>{if(record)return;record=true;clearTimeout(settle);$('#exposeLayer').textContent='Exposing…';draw(3)}
  box.onkeydown=e=>{e.stopPropagation();if(e.key==='+'||e.key==='=')refresh(1);if(e.key==='-')refresh(-1)}

@@ -6,7 +6,7 @@ import re
 source=Path('dist/rays.wgsl').read_text().split('@compute')[0]+Path('dist/viewfinder.wgsl').read_text()
 source=re.sub(r'@group.*\n','',source)
 source=re.sub(r'fn load4\(.*?\n}', '',source,flags=re.S)
-source=source.replace('scene[0].z','load4(0u,false).z') .replace('scene[0].w','load4(0u,false).w').replace('glyph[b>>5u]','letter(b>>5u)')
+source=source.replace('scene[0].z','load4(0u,false).z') .replace('scene[0].w','load4(0u,false).w').replace('glyph[b>>5u]','letter(b>>5u)').replace('glyph[index]','letter(index)')
 source=source.replace('e==vec3f(dist)','equal(e,vec3f(dist))').replace('max(lo,hi)==vec3f(dist)','equal(max(lo,hi),vec3f(dist))')
 source=re.sub(r' +guides\[filmIndex\].*?;', '',source)
 types={
@@ -72,6 +72,7 @@ float saturate(float v){return clamp(v,0.,1.);}
 vec2 choose(vec2 a,vec2 b,bool v){return v?b:a;}
 vec3 choose(vec3 a,vec3 b,bool v){return v?b:a;}
 vec3 choose(vec3 a,vec3 b,bvec3 v){return mix(a,b,v);}
+bool choose(bool a,bool b,bool v){return v?b:a;}
 int choose(int a,int b,bool v){return v?b:a;}
 uint choose(uint a,uint b,bool v){return v?b:a;}
 float choose(float a,float b,bool v){return v?b:a;}
