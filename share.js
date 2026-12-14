@@ -1,10 +1,10 @@
 // Links contain a bounded numeric recipe. Never serialize Gallery data, user
 // images, file names, imported optical prescriptions or custom map coordinates.
-import {overlooks} from './overlooks.js?v=beee14528db2';
-import {fields} from './field.js?v=beee14528db2';
-import {spots,sunlight} from './mapdata.js?v=beee14528db2';
-import {instants,finishes,stageDefaults,setFinish} from './stage.js?v=beee14528db2';
-import {glass,clamp,object,materials} from './world.js?v=beee14528db2';
+import {overlooks} from './overlooks.js?v=65e3f9ffacb2';
+import {fields} from './field.js?v=65e3f9ffacb2';
+import {spots,sunlight} from './mapdata.js?v=65e3f9ffacb2';
+import {instants,finishes,stageDefaults,setFinish} from './stage.js?v=65e3f9ffacb2';
+import {glass,clamp,object,materials} from './world.js?v=65e3f9ffacb2';
 const names={0:'glass',7:'flowers',8:'portrait',9:'macro',10:'nocturne'};
 const finite=(n,a,b)=>Number.isFinite(n)&&n>=a&&n<=b;
 const knownDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&finite(Date.parse(d),-2208988800000,7258118400000);

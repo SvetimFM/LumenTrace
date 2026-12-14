@@ -1,6 +1,6 @@
 // Elevation in metres, east and north in a local tangent frame. Data stays
 // in the map worker. Only a stitched, bounded vertex lattice crosses threads.
-import {project,meters,unproject,wrap} from './mapdata.js?v=beee14528db2'
+import {project,meters,unproject,wrap} from './mapdata.js?v=65e3f9ffacb2'
 const {sin,cos,abs,max,min,floor,hypot,PI}=Math
 const clip=(x,a,b)=>min(b,max(a,x)), mix=(a,b,k)=>a+(b-a)*k
 function fade(a,b,x){const t=clip((x-a)/(b-a),0,1);return t*t*(3-2*t)}

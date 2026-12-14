@@ -1,5 +1,5 @@
-import {rng} from './world.js?v=beee14528db2'
-import {invented,shifted} from './relief.js?v=beee14528db2'
+import {rng} from './world.js?v=65e3f9ffacb2'
+import {invented,shifted} from './relief.js?v=65e3f9ffacb2'
 // Fictional locations. Coordinates are lighting references only.
 export const fields=[
  {id:'quay',name:'Glass Quay',lat:47.61,lon:-122.34,hour:21.35,seed:8220},

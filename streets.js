@@ -1,9 +1,9 @@
-import {mountains} from './relief.js?v=beee14528db2';
-import {actors} from './actors.js?v=beee14528db2';
-import {halfSizes,stageDefaults} from './stage.js?v=beee14528db2';
-import {earcut} from './geo.js?v=beee14528db2'
-import {sunlight,inside} from './mapdata.js?v=beee14528db2'
-import {rng,clamp,generate} from './world.js?v=beee14528db2'
+import {mountains} from './relief.js?v=65e3f9ffacb2';
+import {actors} from './actors.js?v=65e3f9ffacb2';
+import {halfSizes,stageDefaults} from './stage.js?v=65e3f9ffacb2';
+import {earcut} from './geo.js?v=65e3f9ffacb2'
+import {sunlight,inside} from './mapdata.js?v=65e3f9ffacb2'
+import {rng,clamp,generate} from './world.js?v=65e3f9ffacb2'
 export const places=new Map();
 export function attach(key,data){
  places.delete(key);places.set(key,data)

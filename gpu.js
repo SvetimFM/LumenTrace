@@ -1,9 +1,32 @@
-import {points} from './sampling.js?v=beee14528db2';
-import {exposure} from './world.js?v=beee14528db2';
+import {points} from './sampling.js?v=65e3f9ffacb2';
+import {exposure} from './world.js?v=65e3f9ffacb2';
 async function shader(file){
-  const r=await fetch('./'+file+'.wgsl?v=beee14528db2');
-  if(!r.ok)throw Error('Shader missing');
+  const r=await fetch('./'+file+'.wgsl?v=65e3f9ffacb2');
+  if(!r.ok)throw Error(`Failed to load ${file}.wgsl (HTTP ${r.status})`);
   return r.text()
+}
+// Pop synchronously, before any await. Shader creation can overlap across
+// a scene switch and both error scopes and the shared source are device-wide.
+export async function checkedShader(device,file,source,common=''){
+ const prefix=common?common+'\n':'';
+ const code=prefix+source,label=`Lumen · ${file}.wgsl`;
+ let module,scope;
+ device.pushErrorScope('validation');
+ try{module=device.createShaderModule({label,code})}
+ finally{scope=device.popErrorScope()}
+ const [validation,info]=await Promise.all([scope,module.getCompilationInfo?.()]);
+ const error=info?.messages.find(m=>m.type==='error');
+ if(error||validation){
+   const offset=common?common.split('\n').length:0;
+   const line=error?.lineNum||0,shared=line>0&&line<=offset;
+   const where=(shared?'rays':file)+`.wgsl`+(line?`:${shared?line:line-offset}:${error.linePos}`:'');
+   const reason=error?.message||validation.message;
+   const failure=new Error(where+' '+reason);
+   failure.shader=file;
+   console.error(failure.message,code.split('\n')[line-1]||'',info?.messages||validation);
+   throw failure
+ }
+ return module
 }
 export async function chooseAdapter(api){
  if(!api)throw Error('This browser does not expose WebGPU here. Open this page in a current browser with graphics acceleration enabled.');
@@ -21,17 +44,21 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
  const adapter=await chooseAdapter(navigator.gpu);
  const info=adapter.info||{},name=info.description||[info.vendor,info.architecture].filter(Boolean).join(' ')||'WebGPU adapter';
  const d=await adapter.requestDevice(),U=GPUBufferUsage,Q=d.queue;
- const common=await shader('rays');
- async function pipeline(file){
-   const module=d.createShaderModule({code:common+'\n'+await shader(file)});
-   return d.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint:'main'}})
+ const common=await shader('rays'),modules=new Map();
+ function compile(file,compute=false){
+   if(!modules.has(file))modules.set(file,shader(file).then(source=>checkedShader(d,file,source,compute?common:'')));
+   return modules.get(file)
+ }
+ async function pipeline(file,entryPoint='main'){
+   const module=await compile(file,true);
+   return d.createComputePipelineAsync({label:'Lumen · '+file+' / '+entryPoint,layout:'auto',compute:{module,entryPoint}})
  }
  let city;
  let studio,lost=false;
  const ctx=canvas.getContext('webgpu'),format=navigator.gpu.getPreferredCanvasFormat();
  ctx?.configure({device:d,format,alphaMode:'opaque'});
- const mod=d.createShaderModule({code:await shader('present')});
- const display=await d.createRenderPipelineAsync({layout:'auto',vertex:{module:mod,entryPoint:'vertex'},fragment:{module:mod,entryPoint:'fragment',targets:[{format}]}});
+ const mod=await compile('present');
+ const display=await d.createRenderPipelineAsync({label:'Lumen · present',layout:'auto',vertex:{module:mod,entryPoint:'vertex'},fragment:{module:mod,entryPoint:'fragment',targets:[{format}]}});
  const buffer=size=>d.createBuffer({size,usage:U.STORAGE|U.COPY_DST|U.COPY_SRC});
  const staging=size=>d.createBuffer({size,usage:U.COPY_DST|U.MAP_READ});
  const bind=(pipeline,buffers)=>d.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:buffers.map((buffer,binding)=>({binding,resource:{buffer}}))});
@@ -49,8 +76,8 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
  let filters,frames=[],index=0;
  const historyFormats=['rgba16float','rg16float'];
  async function renderPipeline(file,formats){
-   const module=d.createShaderModule({code:await shader(file)});
-   return d.createRenderPipelineAsync({layout:'auto',vertex:{module,entryPoint:'vertex'},
+   const module=await compile(file);
+   return d.createRenderPipelineAsync({label:'Lumen · '+file,layout:'auto',vertex:{module,entryPoint:'vertex'},
      fragment:{module,entryPoint:'fragment',targets:formats.map(format=>({format}))}})
  }
  function group(pipe,resources){
@@ -76,10 +103,10 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
  let tableKey,studioPreview;
  let illumination,lightFailed=false;
  async function lightPasses(b){
-   const module=d.createShaderModule({code:common+'\n'+await shader('studio')});
+   const module=await compile('studio',true);
    const sums=buffer(384*384*12);
    async function compile(entryPoint,slots){
-     const pipeline=await d.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint}});
+     const pipeline=await d.createComputePipelineAsync({label:'Lumen · studio / '+entryPoint,layout:'auto',compute:{module,entryPoint}});
      const entries=slots.map(binding=>({binding,resource:{buffer:binding===7?sums:binding===8?b[6]:b[binding]}}));
      return [pipeline,d.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries})]
    }
@@ -161,10 +188,14 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
    const temporal=params[1033]===1&&first<0;
    const ow=temporal?params[1036]:w,oh=temporal?params[1037]:h;
    if(canvas.width!==ow||canvas.height!==oh){canvas.width=ow;canvas.height=oh}
-   if(temporal)filters??=Promise.all([renderPipeline('resolve',historyFormats),renderPipeline('motion',[format])]);
+
    params.set([w,h,0,h,Math.max(0,first),1,+(first<0),2**exposure(scene),(scene.wb-5400)/3400,scene.film,+(scene.sensor===5),+(Math.max(w,h)>=800)],1020);
    const [pipe,g,light]=tables?await optical(tables):params[1]>=7?await study(world):await streets();
-   const fx=temporal?await filters:null;
+   let fx;
+   if(temporal){
+     try{fx=await(filters??=Promise.all([renderPipeline('resolve',historyFormats),renderPipeline('motion',[format])]))}
+     catch(error){throw Object.assign(new Error(error.message),{motionFilter:true})}
+   }
    if(temporal)targets(ow,oh,fx);
    const cmd=dispatch(pipe,g,w,h,params,light);
    const screen=[attachment(ctx.getCurrentTexture().createView())];
