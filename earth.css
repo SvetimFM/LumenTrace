@@ -142,3 +142,10 @@
  #earthFlight .efPlace .efCoords{display:none}
 }
 @media(max-height:700px){#efPicker{padding:12px}#efPicker .efCities button{padding:4px 7px}#efPicker .efCities img{height:33px;width:48px}}
+#earthFlight canvas.efNegative{pointer-events:none}
+#earthFlight .efFilm{position:absolute;bottom:max(2.5vh,env(safe-area-inset-bottom));right:var(--pad);font-size:11px;color:#d1dced;pointer-events:none;text-shadow:0 1px 2px #000}
+#earthFlight .efPhoto.exposing{border-color:var(--ember);color:var(--ember)}
+#earthFlight .efPhoto.exposing svg{display:none}
+#earthFlight .efPhoto.exposing:before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;background:currentColor}
+@media(max-width:490px){#earthFlight .efFilm{bottom:auto;top:78px;font-size:10px}}
+@media(max-width:358px){#earthFlight .efFilm{top:100px}}

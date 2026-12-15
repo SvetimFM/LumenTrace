@@ -1,13 +1,14 @@
-import {pack,develop,engine,formats} from './world.js?v=dbc2a56769fd';
-import {buildCity,moving,cameraTree,places,detailView} from './streets.js?v=dbc2a56769fd';
-import {mesh,takeMesh,geometryID} from './stream.js?v=dbc2a56769fd';
-import {loadPortrait,buildSubject} from './subjects.js?v=dbc2a56769fd';
-import {geometryKey} from './stage.js?v=dbc2a56769fd';
-import {motionDisplay} from './weave.js?v=dbc2a56769fd';
-import {edgeAA} from './antialias.js?v=dbc2a56769fd';
-import {History} from './temporal.js?v=dbc2a56769fd';
-import {gpuPreview} from './gpu.js?v=dbc2a56769fd';
-import {syncWorker} from './residency.js?v=dbc2a56769fd';
+import {frameFor} from './light-field.js?v=46610664ed1b'
+import {pack,develop,engine,formats} from './world.js?v=46610664ed1b';
+import {buildCity,moving,cameraTree,places,detailView} from './streets.js?v=46610664ed1b';
+import {mesh,takeMesh,geometryID} from './stream.js?v=46610664ed1b';
+import {loadPortrait,buildSubject} from './subjects.js?v=46610664ed1b';
+import {geometryKey} from './stage.js?v=46610664ed1b';
+import {motionDisplay} from './weave.js?v=46610664ed1b';
+import {edgeAA} from './antialias.js?v=46610664ed1b';
+import {History} from './temporal.js?v=46610664ed1b';
+import {gpuPreview} from './gpu.js?v=46610664ed1b';
+import {syncWorker} from './residency.js?v=46610664ed1b';
 // Do not enqueue more still samples while a mobile browser is in the
 // background. The active revision is checked again on resuming.
 function foreground(){
@@ -42,7 +43,7 @@ export class Darkroom{
     if(this.backend==='cpu')return null;
     const usable=g=>g&&!g.lost&&!g.failed?.has(s?.type);
     const gpu=usable(this.gpu)?this.gpu:null;
-    const gl=s?.type===6&&usable(this.cityGL)?this.cityGL:null;
+    const gl=s?.type===6&&!this.geometry?.detail&&usable(this.cityGL)?this.cityGL:null;
     return this.backend==='gl'&&s?.type===6?gl:gpu||gl
   }
   resolved(label,w,h,output=null){
@@ -58,8 +59,8 @@ export class Darkroom{
   }
   async init(head=false){
     const [wasm,atlas]=await Promise.all([
-      fetch('./lens.wasm?v=dbc2a56769fd').then(r=>r.arrayBuffer()).then(v=>WebAssembly.compile(v)),
-      fetch('./type.bin?v=dbc2a56769fd').then(r=>r.arrayBuffer()).then(x=>new Uint8Array(x)),
+      fetch('./lens.wasm?v=46610664ed1b').then(r=>r.arrayBuffer()).then(v=>WebAssembly.compile(v)),
+      fetch('./type.bin?v=46610664ed1b').then(r=>r.arrayBuffer()).then(x=>new Uint8Array(x)),
       head?this.portrait():null
     ]);
     this.live=document.getElementById('liveGPU');
@@ -70,7 +71,7 @@ export class Darkroom{
       if(this.glTried||this.glProbing||this.backend==='cpu'||this.exporting)return;
       this.glTried=true;this.glProbing=true;this.glReason='';this.feedback('device');
       try{
-        const {cityGPU}=await import('./city-gl.js?v=dbc2a56769fd');
+        const {cityGPU}=await import('./city-gl.js?v=46610664ed1b');
         const gl=await cityGPU(this.glCanvas,atlas,why=>{
           if(this.cityGL!==gl)return;
           this.glReason=why;this.feedback('device');
@@ -112,7 +113,7 @@ export class Darkroom{
     if(!count||this.team.length>=count)return;
     const {module,atlas,prints}=this.previewAssets;
     while(this.team.length<count){
-      const w=new Worker('./trace-worker.js?v=dbc2a56769fd',{type:'module'});
+      const w=new Worker('./trace-worker.js?v=46610664ed1b',{type:'module'});
       w.onmessage=({data})=>this.complete(w,data);
       w.onerror=()=>{if(w.request){w.request.reject(Error('Worker stopped'));w.request=null}else this.feedback('error')};
       w.postMessage({module,atlas});
@@ -233,7 +234,9 @@ export class Darkroom{
        if(scene.type===8)g.static.art=this.portraitMap;
        this.geometry=g.static;this.dynamic=g.dynamic;this.actorsKey=null
     }else{this.geometry=null;this.dynamic=null;this.actorsKey=null}
-    this.rev++;this.packed=pack(scene);this.packed[1032]=Math.min(10,this.bounces??10);
+    const joined=frameFor(scene,this.city,this.dynamic,quick,this.lodSide||1440,this.canvas.clientWidth/Math.max(1,this.canvas.clientHeight))
+    if(joined){this.geometry=joined.geometry;this.dynamic=joined.dynamic}
+    this.rev++;this.packed=joined?.params||pack(scene);this.packed[1032]=Math.min(10,this.bounces??10);
     this.next={scene,quick,cpu:performance.now()-started};if(!quick||!this.quick)this.feedback(quick?'move':'preview');
     if(!this.busy)this.begin()
   }
@@ -252,7 +255,7 @@ export class Darkroom{
     this.reconstruct=!!(this.device?.canPresent&&!this.device.motionError&&quick&&this.temporal);
     if(!this.reconstruct)this.history.clear();
     this.passGeo=this.geometry;this.passDyn=this.dynamic;
-    if(this.scene.type===6&&this.geometry){
+    if(this.scene.type===6&&this.geometry&&!this.geometry.detail){
       const s=this.scene,split=!this.device?.canPresent||!!this.device.splitBVH;
       if(!quick){
         // Curved lenses disable frustum culling. Only the eye position

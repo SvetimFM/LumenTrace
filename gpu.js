@@ -1,7 +1,7 @@
-import {points} from './sampling.js?v=dbc2a56769fd';
-import {exposure} from './world.js?v=dbc2a56769fd';
+import {points} from './sampling.js?v=46610664ed1b';
+import {exposure} from './world.js?v=46610664ed1b';
 async function shader(file){
-  const r=await fetch('./'+file+'.wgsl?v=dbc2a56769fd');
+  const r=await fetch('./'+file+'.wgsl?v=46610664ed1b');
   if(!r.ok)throw Error(`Failed to load ${file}.wgsl (HTTP ${r.status})`);
   return r.text()
 }
@@ -149,6 +149,19 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
    if(bytes.byteLength>18*320*180*4||bytes.byteLength%4)throw RangeError('Invalid gallery atlas');
    if(bytes.byteLength)Q.writeBuffer(boxes[4],98304,bytes)
  }
+ // Only allocate the local hierarchy when the photographed field of view
+ // resolves a living subject. Main district buffers stay resident.
+ let linked,localNodes,localVertices;
+ async function habitat(world){
+   linked??=pipeline('habitat').then(pipe=>{
+     const nodes=buffer(960004*4),vertices=buffer(179204*4)
+     return [pipe,bind(pipe,[...boxes,guide,nodes,vertices]),nodes,vertices]
+   })
+   const [pipe,g,nodes,vertices]=await linked
+   if(localNodes!==world.detail){Q.writeBuffer(nodes,0,world.detail);localNodes=world.detail}
+   if(localVertices!==world.vertices){Q.writeBuffer(vertices,0,world.vertices);localVertices=world.vertices}
+   return [pipe,g]
+ }
  let subject,lastTexture;
  async function study(world){
    subject??=pipeline('subject').then(pipe=>{
@@ -236,7 +249,7 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
    if(canvas.width!==ow||canvas.height!==oh){canvas.width=ow;canvas.height=oh}
 
    params.set([w,h,0,h,Math.max(0,first),1,+(first<0),2**exposure(scene),(scene.wb-5400)/3400,scene.film,+(scene.sensor===5),+(Math.max(w,h)>=800)],1020);
-   const kernels=tables?optical(tables):params[1]>=7?study(world):streets();
+   const kernels=tables?optical(tables):world?.detail?habitat(world):params[1]>=7?study(world):streets();
    const pending=temporal?motionPasses():null;
    const [pipe,g,light]=await kernels;
    let fx;
@@ -280,7 +293,7 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
    const temp=[];
    const dispose=()=>temp.forEach(b=>b.destroy());
    try{
-     if(world){[pipe,g]=data.params[1]>=7?await study(world):await streets();upload(world,moving)}
+     if(world){[pipe,g]=world.detail?await habitat(world):data.params[1]>=7?await study(world):await streets();upload(world,moving)}
      else{
        if(studioPreview)pipe=(await studioPreview)[0];else{studio??=pipeline('studio');pipe=await studio}
        const put=src=>{let b=buffer(src.byteLength);temp.push(b);Q.writeBuffer(b,0,src);return b};

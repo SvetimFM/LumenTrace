@@ -1,13 +1,13 @@
 // Navigation operates in a local east/up/north frame. Addresses stay in the
 // parent coordinate system as the view crosses tile boundaries.
-import {universe,here,seattle,descend,cell,garden,digest,pier,parentFrame,position} from './continuum.js?v=dbc2a56769fd'
-import {spots,sunlight} from './mapdata.js?v=dbc2a56769fd'
-import {fields} from './field.js?v=dbc2a56769fd'
-import {shifted} from './relief.js?v=dbc2a56769fd'
-import {groveSpot} from './journey.js?v=dbc2a56769fd'
-import {instant,localClock} from './earth-navigation.js?v=dbc2a56769fd'
-import {filmScale} from './world.js?v=dbc2a56769fd'
-import {lotSeed} from './architecture.js?v=dbc2a56769fd'
+import {universe,here,seattle,descend,cell,garden,digest,pier,parentFrame,position} from './continuum.js?v=46610664ed1b'
+import {spots,sunlight} from './mapdata.js?v=46610664ed1b'
+import {fields} from './field.js?v=46610664ed1b'
+import {shifted} from './relief.js?v=46610664ed1b'
+import {groveSpot} from './journey.js?v=46610664ed1b'
+import {instant,localClock} from './earth-navigation.js?v=46610664ed1b'
+import {filmScale} from './world.js?v=46610664ed1b'
+import {lotSeed} from './architecture.js?v=46610664ed1b'
 
 export function locationFrame(w,city,lat,lon){
  const earth=universe(w.root,w)
@@ -61,7 +61,7 @@ export function compass(yaw){
 }
 // A distant or off-screen flower must never pull focus from a photograph.
 // This test only identifies candidates. The final selection is a ray pick.
-export function visiblePatch(s,patch,w,h){
+export function visiblePatch(s,patch,w,h,limit=9){
  if(!patch||!w||!h)return false
  const x=patch.anchor[0]-(s.ox||0)-s.target[0],y=patch.anchor[1]-s.target[1],z=patch.anchor[2]-(s.oz||0)-s.target[2]
  const ahead=x*Math.sin(s.yaw)+z*Math.cos(s.yaw)
@@ -69,5 +69,5 @@ export function visiblePatch(s,patch,w,h){
  const across=x*Math.cos(s.yaw)-z*Math.sin(s.yaw)
  const up=y*Math.cos(s.pitch)+ahead*Math.sin(s.pitch)
  const pixel=depth/filmScale(s,w,h)
- return depth>.01&&depth<=9&&Math.abs(across)<w*pixel*.5+.16&&Math.abs(up)<h*pixel*.5+.18
+ return depth>.01&&depth<=limit&&Math.abs(across)<w*pixel*.5+.16&&Math.abs(up)<h*pixel*.5+.18
 }

@@ -1,9 +1,9 @@
 // Metres, seconds and radians. Paths give free-flow positions. The contact
 // solver owns the positions and velocities consumed by every rendering path.
-import {stopping} from './junctions.js?v=dbc2a56769fd'
-import {inside} from './mapdata.js?v=dbc2a56769fd'
-import {barriers} from './lettering.js?v=dbc2a56769fd'
-import {halfSizes} from './stage.js?v=dbc2a56769fd'
+import {stopping} from './junctions.js?v=46610664ed1b'
+import {inside} from './mapdata.js?v=46610664ed1b'
+import {barriers} from './lettering.js?v=46610664ed1b'
+import {halfSizes} from './stage.js?v=46610664ed1b'
 const {abs,min,max,sqrt,floor,cos,sin,PI}=Math
 export const vehicleModel=seed=>seed<.154?1:2+floor(seed*87)%6
 export const lengths=[0,2.13,1.76,2.15,2.33,2.19,2.12,2.48]

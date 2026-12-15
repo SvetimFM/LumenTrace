@@ -115,6 +115,50 @@ Ray camera(uvec2 coord,uint i,vec2 size){
  vec3 shift=radius*(cos(theta)*r+sin(theta)*up);
  return Ray(p+shift,normalize(chief*P(uint(35))-shift),1.);
 }
+// All geometry pipelines implement the same surfaceStep contract.
+// The transport loop owns radiance, throughput, footprint and termination.
+struct Event{vec3 light;vec3 weight;vec3 origin;vec3 direction;int medium;};
+float pathLength;
+float diffuseCone;
+Event finishPath(vec3 light){
+ return Event(light,vec3(0),vec3(0),vec3(0),-1);
+}
+Event scatterPath(vec3 light,vec3 weight,vec3 origin,vec3 direction,int medium){
+ return Event(light,weight,origin,direction,medium);
+}
+vec3 cosineRay(vec3 n){
+ float angle=tau*random();
+ float z=sqrt(random());
+ vec3 tangent=normalize(cross(n,choose(vec3(0,1,0),vec3(1,0,0),abs(n.y)>.9)));
+ diffuseCone=.15;
+ return n*z+(tangent*cos(angle)+cross(n,tangent)*sin(angle))*sqrt(max(0.,1.-z*z));
+}
+Event surfaceStep(vec3 p,vec3 d,int depth,int medium,int limit);
+vec3 integrate(vec3 origin,vec3 direction,int maxDepth){
+ vec3 p=origin;
+ vec3 d=direction;
+ vec3 L=vec3(0);
+ vec3 beta=vec3(1);
+ int medium=-1;
+ pathLength=0.;diffuseCone=0.;
+ int limit=clamp(maxDepth,0,32);
+ for(int depth=0;depth<=limit;depth++){
+   Event eventValue=surfaceStep(p,d,depth,medium,limit);
+   L+=beta*eventValue.light;
+   if(depth==limit){break;}
+   beta*=eventValue.weight;
+   float peak=max(beta.x,max(beta.y,beta.z));
+   if(peak<=0.){break;}
+   if(!quick&&depth>=3&&peak<.95){
+     float survival=max(.12,peak);
+     if(random()>=survival){break;}
+     beta/=survival;
+   }
+   pathLength+=length(eventValue.origin-p);
+   p=eventValue.origin;d=eventValue.direction;medium=eventValue.medium;
+ }
+ return L;
+}
 uint filmIndex;
 // Ray-traced interactive street preview. Each tree is threaded in front-to-back memory order.
 struct Hit{float t;int kind;vec3 n;vec3 uv;vec4 sz;vec4 prop;vec2 velocity;};
@@ -166,6 +210,10 @@ vec4 woodHit(vec3 x,vec3 d,vec3 sz,float taper){
 struct LeafSample{vec4 tn;vec3 coord;};
 float terrainPixel(){
  return 1./(P(uint(33))*max(max(P(uint(1020)),P(uint(1021)))/P(uint(45)),min(P(uint(1020)),P(uint(1021)))/P(uint(46))));
+}
+// Camera footprint along the optical path plus diffusion after a scatter.
+float streetFootprint(float t){
+ return (pathLength+t)*terrainPixel()+t*diffuseCone;
 }
 // Cross sections through a midrib and a curved set of secondary veins.
 // Output is extra optical depth and the two slopes of the raised network.
@@ -235,7 +283,7 @@ LeafSample leafHit(vec3 x,vec3 d,vec3 sz,float k,int kind,float age,float limit)
          vec3 fold=vec3(lateral.x,.003,lateral.y);
          vec3 axis=vec3(horizontal.x*up,lean*up,horizontal.y*up);
          vec3 blade=N+fold*(.28*U);
-         float px=tLeaf*terrainPixel()/pitch;
+         float px=streetFootprint(tLeaf)/pitch;
          if(px<.089){
            vec3 ridges=leafNetwork(U,W,seedling);
            blade+=(fold*ridges.y+axis*ridges.z)*(1.-smoothstep(.007,.089,px));
@@ -643,15 +691,16 @@ vec3 cloudLight(vec3 background,vec3 p,vec3 d,float farT,bool coarse){
  float fade=day*(1.-smoothstep(6200.,22000.,startT));
  return mix(background,background*through+lightSum,fade);
 }
-vec3 sky(vec3 d){
- if(P(uint(54))<0.){return dropWater(rgb(30u),d,1200.);}
+vec3 sky(vec3 p,vec3 d,bool indirect){
+ if(P(uint(54))<0.){return dropWater(p,d,1200.);}
  if(P(uint(54))>0.){return meridian(d);}
  float mu=min(1.,dot(sun,d));
  vec3 col=mix(mist,mix(vec3(.006,.012,.036),vec3(.072,.263,.63),day),sqrt(clamp(d.y*1.74,0.,1.)));
- col+=vec3(1,.37,.13)*dusk*pow(max(mu,0.),7.)*1.4+sunlight*min(55.,.0024/(1.00001-mu));
+ col+=vec3(1,.37,.13)*dusk*pow(max(mu,0.),7.)*1.4;
+ if(!indirect){col+=sunlight*min(55.,.0024/(1.00001-mu));}
  // Directional Rayleigh and forward aerosol lobes before cloud extinction.
  col+=day*vec3(.015,.031,.063)*(1.+mu*mu)+sunlight*(.006+.008*P(uint(49)))/pow(1.108-mu,1.5);
- return cloudLight(col,rgb(30u),d,22000.,quick||pathDepth>0);
+ return cloudLight(col,p,d,22000.,quick||pathDepth>0)*choose(1.,P(uint(51)),indirect);
 }
 vec3 cloth(float k){
  switch(int(k*379.)%14){
@@ -685,6 +734,28 @@ vec3 enamel(float k){
  }
 }
 float mirror;
+vec3 nextDiffuse;
+vec3 scatterNormal;
+// Match the previous vertex's direct-light range, taper and depth.
+float unsampledLamp(float id,vec3 origin,int depth){
+ if(depth<1||depth>2){return 1.;}
+ for(uint i=0u;i<uint(P(uint(53)));i++){
+   uint k=256u+8u*i;
+   if(P(uint(k+7u))!=id){continue;}
+   vec3 delta=rgb(k)-origin;
+   float l2=dot(delta,delta);
+   return choose(smoothstep(324.,625.,l2),1.,l2<.0001);
+ }
+ return 1.;
+}
+vec3 streetTransmittance(float t){
+ if(P(uint(54))<0.){
+   float water=exp(-t*(.026+.066*P(uint(49)))*(1.+.014*t));
+   float red=exp(-.022*t);
+   return vec3(red,.96+.04*red,1.)*water;
+ }
+ return vec3(exp(-t*choose(.0025+P(uint(49))*.013+P(uint(48))*.00145,.000066+P(uint(49))*.0011+P(uint(48))*.0003,load4(0u,false).w>0.)));
+}
 vec3 printInk(uint index){
  uint rgba=letter(index);
  vec3 v=vec3(float(rgba&255u),float((rgba>>8u)&255u),float((rgba>>16u)&255u))*(1./255.);
@@ -1080,13 +1151,13 @@ float paneFresnel(float c,float polar){
  return choose(.5*(p+s),mix(p,s,sq(cos(polar))),polar>=0.);
 }
 // End analytic panes
-vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
- mirror=0.;int t=h.kind;if(t<0){if(P(uint(54))<0.){return dropWater(p,d,1200.);}return sky(d);}
+vec3 shade(vec3 p,vec3 d,Hit h,bool bounce,bool indirect,bool more,bool wetMirror){
+ mirror=0.;nextDiffuse=vec3(0.);int t=h.kind;if(t<0){return sky(p,d,indirect);}
  vec3 e=vec3(0);vec3 a=vec3(.16);float k=h.prop.y;int c=int(h.prop.z);
  vec3 pos=p+d*h.t;vec3 n=h.n;float angle=1.-clamp(-dot(d,n),0.,1.);float gloss=0.;
  if(P(uint(54))<0.&&t==9&&c>=140){
    vec3 coord=h.uv/h.sz.xyz;
-   float footprint=terrainPixel()*h.t/max(.001,most(h.sz.xyz));
+   float footprint=streetFootprint(h.t)/max(.001,most(h.sz.xyz));
    a=dropPigment(c,coord,k,footprint);
    float rim=sq(angle);
    float luminous=choose(choose(.28,.018,c==150||c==152),1.27,c==146||c==148);
@@ -1094,7 +1165,7 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
    e=a*(luminous+.54*rim)+vec3(.39,.85,1.)*(1.26*glint*day+rim*choose(.082,.48,c<150));
  }else if(P(uint(54))<0.&&t==0){
    vec2 coord=pos.xz+vec2(P(uint(55)),P(uint(56)));
-   float texel=h.t*terrainPixel()/max(.26,abs(d.y));
+   float texel=streetFootprint(h.t)/max(.26,abs(d.y));
    vec3 crag=reliefNoise(4.*coord,texel*4.);
    vec3 speck=reliefNoise(41.*coord,texel*41.);
    n=rockNormal(n,.33*crag+.41*speck);
@@ -1104,7 +1175,7 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
  }else if(t==20){
    vec3 world=pos+vec3(P(uint(55)),0.,P(uint(56)));
    vec2 ridge=world.xz+pos.y*vec2(.47,-.74);
-   float texel=h.t*terrainPixel()/max(.19,abs(dot(n,d)));
+   float texel=streetFootprint(h.t)/max(.19,abs(dot(n,d)));
    vec3 fault=reliefNoise(ridge*.031,texel*.031);
    vec3 chips=reliefNoise(ridge*.158,texel*.158);
    vec3 pebbles=reliefNoise(ridge*.861,texel*.861);
@@ -1178,6 +1249,7 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
    a=color;
    if(P(uint(j))==2.){e=color*P(uint(j+3u));}
    if(P(uint(j))==3.){e=color*P(uint(j+3u))*(1.6+.8*(1.-angle));a*=.085;}
+   if(indirect&&P(uint(j+3u))>0.){e*=unsampledLamp(k,p,pathDepth);}
  }else if(t==1){
    // Address bays along the world-space wall instead of the centre of
    // a temporary polygon or a distant box. Sample the same room in mirrors.
@@ -1210,9 +1282,9 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
    vec3 wall=a;
    // Project a pixel onto the facade for motion. Jittered photo samples
    // integrate the true edges instead.
-   float footprint=h.t/(P(uint(33))*max(max(P(uint(1020)),P(uint(1021)))/P(uint(45)),min(P(uint(1020)),P(uint(1021)))/P(uint(46))));
-   float dx=choose(0.,min(.34,.52*footprint/(pitchX*max(.13,1.-angle))),quick);
-   float dy=choose(0.,min(.21,.52*footprint/pitchY),quick);
+   float footprint=streetFootprint(h.t);
+   float dx=choose(0.,min(.34,.52*footprint/(pitchX*max(.13,1.-angle))),quick||indirect);
+   float dy=choose(0.,min(.21,.52*footprint/pitchY),quick||indirect);
    if(h.prop.w==4.){
     a=vec3(.75,.63,.52)*(.86+.13*field(vec2(pos.y,sx)*.7,512u))*choose(1.,.64,fract(pos.y*.225)<.045);
     if(pos.y>32.&&pos.y<36.){a*=.55+.38*smoothstep(.15,.26,fract(sx*.65));}
@@ -1251,7 +1323,7 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
          e=emission*(1.-F)*coverage;
          a=mix(wall,glassColor*(.028+.025*day),coverage);
          gloss=F*coverage;
-         if(quick&&(bounce||h.t>67.||detail<.08)){e+=gloss*sky(reflect(d,n));gloss=0.;}
+         if(quick&&(bounce||h.t>67.||detail<.08)){e+=gloss*sky(pos,reflect(d,n),false);gloss=0.;}
        }
      }else{
        if(ey> -.052&&ey<=0.&&ex> -.035){a*=choose(.44,1.34,y<sill);}
@@ -1269,7 +1341,7 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
    a=vec3(.065);
  }else if(t==0||t==3||t==16||t==4){
    vec2 q=pos.xz+vec2(P(uint(55)),P(uint(56)));
-   float texel=h.t*terrainPixel()/max(.24,abs(d.y));
+   float texel=streetFootprint(h.t)/max(.24,abs(d.y));
    vec3 grain=reliefNoise(q*11.,texel*11.);
    vec3 fine=reliefNoise(q*128.,texel*128.);
    bool paint=t==16;
@@ -1329,7 +1401,7 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
  }
  else if(t==5){
    vec2 uv=pos.xz+vec2(P(uint(55)),P(uint(56)));
-   float texel=h.t*terrainPixel()/sqrt(max(.17,abs(d.y)));
+   float texel=streetFootprint(h.t)/sqrt(max(.17,abs(d.y)));
    vec3 turf=reliefNoise(uv*.163,texel*.163);
    vec3 fleck=reliefNoise(uv*2.1,texel*2.1);
    vec3 pebble=reliefNoise(uv*12.,texel*12.);
@@ -1375,7 +1447,7 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
    a=choose(choose(vec3(.08,.23,.064),vec3(.034,.108,.059),c==81),vec3(.57,.242,.091),k>1.)*(.54+field(vec2(pos.x,pos.z+pos.y*.75)*4.,512u));
    if(c==82){
      vec2 ridge=pos.xz+vec2(P(uint(55)),P(uint(56)))+pos.y*vec2(.47,-.74);
-     float texel=h.t*terrainPixel()/max(.21,abs(dot(n,d)));
+     float texel=streetFootprint(h.t)/max(.21,abs(dot(n,d)));
      vec3 blocks=reliefNoise(3.*ridge,3.*texel);
      vec3 grit=reliefNoise(47.*ridge,47.*texel);
      vec3 granite=mix(vec3(.097,.094,.108),vec3(.396,.323,.245),k);
@@ -1399,7 +1471,7 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
      if(h.t<8.&&h.sz.x>.009){
        float U=h.uv.x/h.sz.x;
        float W=h.uv.z/h.sz.z;
-       float px=h.t*terrainPixel()/h.sz.x;
+       float px=streetFootprint(h.t)/h.sz.x;
        vec3 veins=leafNetwork(U,W,k);
        vec3 cells=reliefNoise(vec2(U*26.,W*71.),px*26.);
        float fade=1.-smoothstep(.015,.13,px);
@@ -1411,7 +1483,7 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
    }
    if(c==84){
      a=mix(vec3(.94,.129,.086),vec3(1.,.63,.051),k);
-     float pixel=h.t*terrainPixel()/max(.001,h.sz.x);
+     float pixel=streetFootprint(h.t)/max(.001,h.sz.x);
      if(pixel<.26&&h.sz.y<h.sz.x*.7){
        vec2 st=h.uv.xz/h.sz.xz;
        float fold=cos(st.x*31./(1.3+.41*st.y)+.6*sin(st.y*5.));
@@ -1426,7 +1498,7 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
      e=vec3(4.6,2.34,.33)*night*k;
    }
    if(c>=120&&c<=128){
-     float pixel=h.t/(P(uint(33))*max(max(P(uint(1020)),P(uint(1021)))/P(uint(45)),min(P(uint(1020)),P(uint(1021)))/P(uint(46))));
+     float pixel=streetFootprint(h.t);
      if(c<=125){
        float tintAge=fract(h.prop.w);
        float pigment=saturate(tintAge+.129*(k-.5)+.095*(h.uv.z-.5));
@@ -1540,10 +1612,22 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
    float through=exp(-.45*leafDepth/max(.35,abs(cosine)));
    cosine=max(0.,cosine)+through*max(0.,-cosine)+(.34+.41*P(uint(48)))*gleam;
  }
+ // A cosine pointSample replaces a share of the analytic fill. Keep the
+ // explicit solar and practical lights outside this split.
+ if(!quick&&more&&!indirect&&gloss<=0.&&!wetMirror&&t!=4){
+   // Compensate both terms of the correction on accepted rays.
+   float probability=clamp(1.5*most(a),.5,1.);
+   if(random()<probability){
+     float share=.36/probability;
+     nextDiffuse=clamp(a,vec3(0.),vec3(1.))*share;
+     scatterNormal=n;
+     l*=1.-share;
+   }
+ }
  if(day>.045&&cosine>0.&&sun.y>0.){
    if(load4(0u,false).w>0.){shadowLimit=54000.;}
    sunFilter=vec3(1.);
-   if(bounce||(quick&&P(uint(1031))<.5)||find(pos+choose(n*choose(.035,.003,t==9),sun*.002,lamina),sun,true,false).kind<0){l+=sunlight*sunFilter*cosine*cloudShadow(pos);}
+   if((bounce&&!indirect)||(quick&&P(uint(1031))<.5)||find(pos+choose(n*choose(.035,.003,t==9),sun*.002,lamina),sun,true,false).kind<0){l+=sunlight*sunFilter*cosine*cloudShadow(pos);}
    shadowLimit=270.;
  }
  if(P(uint(54))>=0.&&night>.01&&pos.y<12.){
@@ -1558,7 +1642,7 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
      if(l2>625.||l2<.0001){continue;}
      float dist=sqrt(l2);vec3 wi=ray/dist;float nl=dot(n,wi);if(lamina&&nl<0.){nl*=-exp(-.45*leafDepth/max(.35,-nl));}if(nl<=0.){continue;}
      sunFilter=vec3(1.);
-     if((!quick||P(uint(1031))>.5)&&!bounce){
+     if((!quick||P(uint(1031))>.5)&&(!bounce||indirect)){
        shadowLimit=dist-r-.04;
        bool blocked=find(pos+choose(n*.014,wi*.002,lamina),wi,true,false).kind>=0;
        shadowLimit=270.;if(blocked){continue;}
@@ -1566,23 +1650,23 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
      l+=rgb(j+4u)*sunFilter*nl*8.*r*r/(l2+r*r)*(1.-smoothstep(324.,625.,l2));
    }
  }
- if(quick&&gloss>0.&&(P(uint(1031))<.5||h.t>55.||bounce)){e+=gloss*sky(reflect(d,n));}else{mirror=gloss;}
+ if(quick&&gloss>0.&&(P(uint(1031))<.5||h.t>55.||bounce)){e+=gloss*sky(pos,reflect(d,n),false);}else{mirror=gloss;}
  if(P(uint(54))<0.){return dropFog(a*l*vec3(.54,.71,.79)+e,p,d,h.t);}
- return mix(a*l+e,mist,1.-exp(-h.t*choose(.0025+P(uint(49))*.013+P(uint(48))*.00145,.000066+P(uint(49))*.0011+P(uint(48))*.0003,load4(0u,false).w>0.)));
+ return mix(mist,a*l+e,streetTransmittance(h.t).x);
 }
-vec3 radiance(vec3 origin,vec3 dir){
+float streetLighting(){
  day=smoothstep(-.14,.23,P(uint(4)));night=1.-smoothstep(-.14,.06,P(uint(4)));
  dusk=smoothstep(-.21,.015,P(uint(4)))*(1.-smoothstep(.015,.48,P(uint(4))));
  mist=mix(vec3(.035,.074,.149),vec3(.63,.76,.94),day)+vec3(1,.37,.145)*dusk*.225;
  sunlight=mix(vec3(1,.285,.075),vec3(1,.87,.68),smoothstep(.02,.67,P(uint(4))))*smoothstep(-.035,.16,P(uint(4)))*2.55*P(uint(6))*(1.-P(uint(49))*.6);
- vec3 p=origin;vec3 d=dir;vec3 col=vec3(0);float throughput=1.;
- int limit=choose(int(P(uint(1032))),min(int(P(uint(1032))),choose(1,3,P(uint(37))>0.)),quick);
- vec3 tintWeight=vec3(1);
- for(int depth=0;depth<=limit;depth++){
+ return 0.;
+}
+// One segment only. The shared integrator owns throughput and continuation.
+Event streetStepHit(vec3 p,vec3 d,int depth,int medium,int limit,Hit h){
  pathDepth=depth;
- Hit h=find(p,d,false,depth==0);
+ bool more=depth<limit;
+ bool indirect=medium== -2;
  if(depth==0&&quick&&P(uint(1033))>.5){
-   // Integers through 2048 are exact in the packed half-float guide.
    motionGuide=vec4(h.t,64.*float(h.kind+1)+floor(fract(h.prop.y*13.719)*64.),h.velocity);
  }
  if(h.kind==18||h.kind==19){
@@ -1603,29 +1687,28 @@ vec3 radiance(vec3 origin,vec3 dir){
        if(disc>0.&&(quick||random()>F)){rd=normalize(eta*d+face*(eta*cosTheta-sqrt(disc)));}
        atten=choose(vec3(1),exp(-h.t*color),leaving);
      }
-     float transmission=exp(-h.t*(.0025+P(uint(49))*.013+P(uint(48))*.00145));
-     vec3 vapor=mist;
-     if(P(uint(54))<0.){
-       transmission=exp(-h.t*(.026+.066*P(uint(49)))*(1.+.014*h.t));
-       vapor=dropWater(p,d,h.t);
-       float loss=exp(-.022*h.t);
-       atten*=vec3(loss,.96+.04*loss,1.);
-     }
+     vec3 launch=pos+rd*.002;
+     vec3 tr=streetTransmittance(h.t);
+     vec3 emitted=vec3(0.);
      if(P(uint(j+3u))>0.&&!leaving){
-       col+=throughput*tintWeight*choose(color,exp(-color),P(uint(j))==0.)*P(uint(j+3u))*transmission;
+       emitted=choose(color,exp(-color),P(uint(j))==0.)*P(uint(j+3u));
+       if(indirect){emitted*=unsampledLamp(h.prop.y,p,depth);}
      }
-     col+=throughput*tintWeight*vapor*(1.-transmission);tintWeight*=atten*transmission;
-     if(depth==limit){col+=throughput*tintWeight*sky(rd);break;}
-     d=rd;p=pos+rd*.002;continue;
+     if(!more){emitted+=atten*sky(launch,rd,false);}
+     vec3 value=mix(mist,emitted,tr.x);
+     if(P(uint(54))<0.){value=dropFog(emitted,p,d,h.t);}
+     if(!more){return finishPath(value);}
+     return scatterPath(value,tr*atten,launch,rd,-1);
    }
  }
- col+=throughput*tintWeight*shade(p,d,h,depth>0);
- if(depth==limit||h.kind<0){break;}
- throughput*=exp(-h.t*choose(.0025+P(uint(49))*.013+P(uint(48))*.00145,.000066+P(uint(49))*.0011+P(uint(48))*.0003,load4(0u,false).w>0.));
- if((h.kind==0||h.kind==3||h.kind==4||h.kind==16)&&(P(uint(48))>.015||h.kind==4)){
+ bool wet=(h.kind==0||h.kind==3||h.kind==4||h.kind==16)&&(P(uint(48))>.015||h.kind==4);
+ vec3 light=shade(p,d,h,depth>0,indirect,more,wet);
+ if(!more||h.kind<0){return finishPath(light);}
+ vec3 weight=streetTransmittance(h.t);
+ if(wet){
    vec3 q=p+h.t*d;
    vec2 uv=q.xz+vec2(P(uint(55)),P(uint(56)));
-   float texel=h.t*terrainPixel()/max(.24,abs(d.y));
+   float texel=streetFootprint(h.t)/max(.24,abs(d.y));
    float g=reliefNoise(uv*11.,texel*11.).x;float wave=choose(.025,choose(.061,.009,load4(0u,false).w>0.),h.kind==4);
    vec3 m=vec3((g-.5)*wave,1.,(reliefNoise(uv*vec2(5,16)+vec2(0,tm*1.7),texel*16.).x-.5)*wave*1.7);
    if(h.kind==4){
@@ -1640,14 +1723,27 @@ vec3 radiance(vec3 origin,vec3 dir){
    vec3 start=q+h.n*.018;if(h.kind!=4){start.y=max(start.y,.105);}
    float F=.036+.95*pow(1.-clamp(dot(-d,h.n),0.,1.),5.);
    if(P(uint(43))>=0.){F*=.18+1.59*sq(cos(P(uint(43))));}
-   throughput*=(.075+.68*F)*choose(P(uint(48))*(.74+.46*g),1.,h.kind==4);
-   p=start;d=rd;
- }else if(mirror>0.){
-   throughput*=mirror;p+=h.t*d+h.n*.012;d=reflect(d,h.n);
- }else{break;}
- if(throughput<.0015){break;}
+   float gain=(.075+.68*F)*choose(P(uint(48))*(.74+.46*g),1.,h.kind==4);
+   return scatterPath(light,weight*gain,start,rd,-1);
  }
- return col;
+ vec3 point=p+d*h.t;
+ if(mirror>0.){
+   return scatterPath(light,weight*mirror,point+h.n*.012,reflect(d,h.n),-1);
+ }
+ if(most(nextDiffuse)>0.){
+   vec3 face=choose(-h.n,h.n,dot(d,h.n)<0.);
+   vec3 wi=cosineRay(choose(-scatterNormal,scatterNormal,dot(face,scatterNormal)>0.));
+   if(dot(wi,face)>0.){return scatterPath(light,weight*nextDiffuse,point+face*.003,wi,-2);}
+ }
+ return finishPath(light);
+}
+Event surfaceStep(vec3 p,vec3 d,int depth,int medium,int limit){
+ return streetStepHit(p,d,depth,medium,limit,find(p,d,false,depth==0));
+}
+vec3 radiance(vec3 origin,vec3 dir){
+ streetLighting();
+ int limit=choose(int(P(uint(1032))),min(int(P(uint(1032))),choose(1,3,P(uint(37))>0.)),quick);
+ return integrate(origin,dir,limit);
 }
 
 void main(){

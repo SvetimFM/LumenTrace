@@ -1,10 +1,10 @@
 // Camera integration. Draft-only state lives in the object sheet. A placed
 // structure is just an ordinary selectable object plus three bounded integers.
-import {FIRST_STRUCTURE,structural,restoreStructure,structureRecipe} from './structure-geometry.js?v=dbc2a56769fd'
-import {cell,descend,here} from './continuum.js?v=dbc2a56769fd'
-import {sculpture} from './lettering.js?v=dbc2a56769fd'
-import {clamp,filmScale} from './world.js?v=dbc2a56769fd'
-import {halfSizes} from './stage.js?v=dbc2a56769fd'
+import {FIRST_STRUCTURE,structural,restoreStructure,structureRecipe} from './structure-geometry.js?v=46610664ed1b'
+import {cell,descend,here} from './continuum.js?v=46610664ed1b'
+import {sculpture} from './lettering.js?v=46610664ed1b'
+import {clamp,filmScale} from './world.js?v=46610664ed1b'
+import {halfSizes} from './stage.js?v=46610664ed1b'
 
 const seedValues=Array.from({length:4096},(_,i)=>i+1)
 const riseValues=Array.from({length:96},(_,i)=>i+65)
@@ -51,7 +51,7 @@ export function commitStructure(s,o,draft,w,h){
 function addControls(s,draft,refresh){
  if(!document.getElementById('structureStyle')){
    const link=document.createElement('link')
-   link.rel='stylesheet';link.id='structureStyle';link.href=new URL('./structures.css?v=dbc2a56769fd',import.meta.url)
+   link.rel='stylesheet';link.id='structureStyle';link.href=new URL('./structures.css?v=46610664ed1b',import.meta.url)
    document.head.append(link)
  }
  const row=document.createElement('section')

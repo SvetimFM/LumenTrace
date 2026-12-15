@@ -1,8 +1,8 @@
-import {imageScale,zoomSpec} from './zoom.js?v=dbc2a56769fd';
-import {packStreet} from './stage.js?v=dbc2a56769fd';
-import {directions} from './sampling.js?v=dbc2a56769fd';
-import {helios} from './profiles.js?v=dbc2a56769fd';
-import {subjectSettings,packLights} from './lighting.js?v=dbc2a56769fd';
+import {imageScale,zoomSpec} from './zoom.js?v=46610664ed1b';
+import {packStreet} from './stage.js?v=46610664ed1b';
+import {directions} from './sampling.js?v=46610664ed1b';
+import {helios} from './profiles.js?v=46610664ed1b';
+import {subjectSettings,packLights} from './lighting.js?v=46610664ed1b';
 export const formats=[
   ['Full frame',36,24,24,2.1],['APS-C',23.5,15.6,26,2.3],['Micro 4/3',17.3,13,20,2.6],['1-inch',13.2,8.8,20,3.2],['Medium format',43.8,32.9,50,2.0],['Monochrome',36,24,40,1.4]
 ];
@@ -223,12 +223,17 @@ export function engine(wasm){
     if(offset)city.set(nodes,offset);
     city[2]=offset
    },
+   instance(nodes,vertices){
+    if(nodes)new Float32Array(api.memory.buffer,api.detailBlocks(),960004).set(nodes)
+    if(vertices)new Float32Array(api.memory.buffer,api.detailVerts(),179204).set(vertices)
+   },
    upload(blocks,actors,letters,texture){
+    if(blocks?.detail){this.instance(blocks.detail,blocks.vertices);blocks=blocks.source}
     if(texture)new Uint8Array(api.memory.buffer,api.portrait(),4194304).set(texture);
     if(blocks)new Float32Array(api.memory.buffer,api.blocks(),1440012).set(blocks);
     if(actors)new Float32Array(api.memory.buffer,api.actors(),179204).set(actors);
     if(letters)new Uint8Array(api.memory.buffer,api.letters(),98304).set(letters)
-  },set(p){data.set(p);api.setup()},pixels,render:api.render,pick(x,y,w,h){api.pick(x,y,w,h);return pixels.slice(0,10)}}
+  },set(p){data.set(p);api.setup()},pixels,render:api.render,pick(x,y,w,h){api.pick(x,y,w,h);return pixels.slice(0,12)}}
 }
 export function exposure(s){
   const bias=Math.log2(s.shutter*250*s.iso/100*16/(s.stop*s.stop));

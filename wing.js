@@ -57,6 +57,14 @@ export function constrainWing(m){
  bound('y',upper[i]+2-anchorY,lower[i]-2-anchorY)
  return m
 }
+// A hit on the adult macro mesh contains its barycentrically interpolated
+// position in the same wing chart. Older samples and the Wing button have
+// no hit UVs and retain the complete planform as their initial view.
+export function focusWing(m,u,v){
+ if(!(u>=0&&u<=1&&v>=-2&&v< -1.64))return m
+ const bits=52,k=2**bits
+ return constrainWing({...m,bits,z:4,x:BigInt(round((u-anchorX*.001)*k)),y:BigInt(round((v+2-anchorY*.001)*k))})
+}
 function path(points){
  const p=new Path2D()
  p.moveTo(...points[0])
@@ -313,4 +321,72 @@ export function paintWing(c,m,w,h,quality=2){
  c.lineWidth=1.6;c.strokeStyle='#fcc179dc';c.stroke(rim)
  c.lineWidth=.6;c.strokeStyle='#fff1bb';c.stroke(rim)
  c.restore()
+}
+
+// Build a surface description for the optical renderer directly from the
+// specimen contours. No Canvas pixels, highlights or baked shadows enter it.
+// A 16-unit bin lists just the nearby vein capsules for a ray footprint.
+function eachVein(step,append){
+ for(const [width,d] of veins){
+   const tokens=d.match(/[MLCQ]|-?\d+(?:\.\d+)?/g)
+   let point
+   while(tokens.length){
+     const op=tokens.shift()
+     if(op==='M'){point=tokens.splice(0,2).map(Number);continue}
+     const degree={L:1,Q:2,C:3}[op]
+     const points=[point]
+     for(let j=0;j<degree;j++)points.push(tokens.splice(0,2).map(Number))
+     const length=points.slice(1).reduce((s,[x,y],j)=>s+Math.hypot(x-points[j][0],y-points[j][1]),0)
+     const steps=Math.max(1,Math.ceil(length/step))
+     for(let n=1;n<=steps;n++){
+       const t=n/steps
+       let curve=points
+       while(curve.length>1)curve=curve.slice(1).map(([x,y],j)=>[x*t+(1-t)*curve[j][0],y*t+(1-t)*curve[j][1]])
+       const [x,y]=point,[u,v]=point=curve[0],r=width*.5
+       append(x,y,u,v,r)
+     }
+   }
+ }
+}
+let ribs,venation
+export function macroVeins(){
+ if(!ribs){
+   ribs=[]
+   eachVein(25,(...segment)=>ribs.push(segment))
+ }
+ return ribs
+}
+export function wingSection(x,t){
+ const i=min(998,floor(x)),d=x-i
+ const a=upper[i]*(1-d)+upper[i+1]*d,b=lower[i]*(1-d)+lower[i+1]*d
+ return a+(b-a)*t
+}
+export function wingGeometry(){
+ if(venation)return venation
+ const bins=Array.from({length:64*22},()=>[])
+ const segments=[]
+ eachVein(2.5,(x,y,u,v,r)=>{
+   const k=segments.length
+   segments.push(x,y,u-x,v-y,r)
+   for(let i=floor((min(x,u)-r)/16);i<=floor((max(x,u)+r)/16);i++){
+     for(let j=floor((min(y,v)-r)/16);j<=floor((max(y,v)+r)/16);j++){
+       if(i>=0&&i<64&&j>=0&&j<22)bins[j*64+i].push(k)
+     }
+   }
+ })
+ const head=2000+bins.length+1,base=head+bins.reduce((a,b)=>a+b.length,0)
+ const a=new Float32Array(base+segments.length)
+ a.set(upper,0);a.set(lower,1000);a.set(segments,base)
+ let j=head
+ for(let i=0;i<bins.length;i++){
+   a[2000+i]=j
+   for(const k of bins[i])a[j++]=base+k
+ }
+ a[2000+bins.length]=j
+ return venation=a
+}
+export function wingProjection(m,w,h){
+ const {theta,size}=wingFrame(w,h)
+ const pixel=1000/(max(w,h)*size*2**m.z)
+ return [cos(theta),sin(theta),pixel,anchorX+Number(m.x)*1000/2**m.bits,anchorY+Number(m.y)*1000/2**m.bits,wingLayer(m.z)]
 }

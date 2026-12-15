@@ -1,4 +1,4 @@
-import {engine,develop} from './world.js?v=dbc2a56769fd'
+import {engine,develop} from './world.js?v=46610664ed1b'
 let e,cancelUntil=0
 // Let superseding optical settings interrupt a long exposure at a strip
 // boundary. No black or half-finished strips ever reach the viewfinder.

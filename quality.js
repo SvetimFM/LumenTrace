@@ -1,5 +1,5 @@
-import {walkTest} from './walk-test.js?v=dbc2a56769fd'
-import {capture,resolution,dimensions} from './exposure.js?v=dbc2a56769fd'
+import {walkTest} from './walk-test.js?v=46610664ed1b'
+import {capture,resolution,dimensions} from './exposure.js?v=46610664ed1b'
 const $=id=>document.getElementById(id);
 const stillLevels=[0,4,16,32,64,128,512,4096];
 const sizes=[0,1280,1920,2560,3840],samples=[0,4,8,16,32,64,128,256,512,1024,2048,4096],bounces=[0,1,2,3,4,6,8,10,12,16,24,32];
@@ -41,6 +41,9 @@ export function quality(room,dialog,notify){
    $('deviceDesc').textContent=wanted==='cpu'?'WASM selected':probing?'Checking for accelerated rendering…':actual+
      (desc&&(!dev||room.photoFailed||dev===room.cityGL&&wanted!=='gl')?' · '+desc:'')+
      (dev?.motionError?' · Temporal filter off · '+dev.motionError:'');
+   $('pathInfo').textContent=room.geometry?.detail?
+     'Path tracing · District and planting · '+Math.round((room.geometry.detail[0]+1)/2).toLocaleString()+' local primitives':
+     'Path tracing · '+(city?'District':room.scene.type===10?'Cloth and water':room.scene.type>=7?'Subject':'Optical studio')
    $('retryGPU').hidden=!!(dev&&!room.photoFailed&&(dev===room.gpu||wanted==='gl'));
    $('retryGPU').disabled=!!testing||probing;
    $('bench').disabled=walking||!!probing&&!testing;
@@ -90,6 +93,7 @@ export function quality(room,dialog,notify){
    if(testing||active||!room.scene)return;
    testResult=null;walkResult='';
    dialog('Performance & quality','<div id="qualityBody"><div class="adapter"><i id="adapterState"></i><div><strong id="deviceName"></strong><small id="deviceDesc"></small></div><button id="retryGPU" class="secondary">Retry GPU</button></div>'+
+   '<small id="pathInfo" role="status"></small>'+
    group('Renderer','backend',['auto','gpu',...(room.scene.type===6?['gl']:[]),'cpu'],v=>({auto:'GPU first',gpu:'WebGPU',gl:'WebGL 2',cpu:'WASM'})[v])+
    group('Live detail','detail',['fast','detail','native'],v=>({fast:'Speed',detail:'Detail',native:'Native'})[v])+'<small id="detailInfo"></small><small id="detailStats"></small>'+
    group('Motion target','fps',[30,60,90],v=>v+' fps')+

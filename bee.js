@@ -1,3 +1,4 @@
+import {wingSection,macroVeins} from './wing.js?v=46610664ed1b'
 // Both detail levels use the same feeding clock and analytic wing angle.
 // The offset is relative to the interpolated flower heads, in garden axes.
 export function pollinatorFlight(t){
@@ -18,10 +19,11 @@ export function workerBee({b,patch,vertex,tri,tube,verts,random}){
  const dark=[.017,.009,.004],ochre=[.66,.265,.031],honey=[.96,.53,.085],edge=[.108,.051,.022]
  const mix=(a,k)=>a.map(x=>x*k)
  for(const side of [-1,1]){
-   for(const fore of [false,true]){
+   // The shorter hindwing sits below the forewing and folds with it.
+   {
      function vein(u,v){
-       const w=(fore?.0028:.00165)*(.032+(.39+.61*u)*sin(PI*u)**.48)
-       return [side*(.001+u*(fore?.0125:.0089)),(fore?.0019:.0005)-(fore?.0043:.006)*u+v*w,.00135+.00051*u*u+.00017*v*v+(fore?.00014:0)]
+       const w=.00165*(.032+(.39+.61*u)*sin(PI*u)**.48)
+       return [side*(.001+u*.0089),.0005-.006*u+v*w,.00135+.00051*u*u+.00017*v*v]
      }
      const nu=22,nv=10
      for(let i=0;i<=nu;i++)for(let j=0;j<=nv;j++){
@@ -37,6 +39,36 @@ export function workerBee({b,patch,vertex,tri,tube,verts,random}){
        const p=vein(u,v),q=vein(x,y)
        p[2]+=.000046;q[2]+=.000046
        tube(p,q,.000049,38,edge,4)
+     }
+   }
+   // Lift the same contour and branching vein paths used under the
+   // microscope into the 3D wing plane. Widths follow the same local scale.
+   // The forewing's UV strip is disjoint from the hindwing and butterfly.
+   const position=(x,y)=>{
+     const u=x*.001,v=(y-163)*.001
+     return [side*(.001+.0125*u-.0043*v),.0019-.0043*u-.0125*v,.00149+.00051*u*u+.0059*v*v]
+   }
+   const nu=36,nv=9
+   for(let i=0;i<=nu;i++)for(let j=0;j<=nv;j++){
+     const u=.5-.5*cos(PI*i/nu),x=.25+998.5*u,y=wingSection(x,j/nv),v=(y-163)*.001
+     const a=-.073*u+.292*v,d=.025*u+.844*v,t=1/sqrt(1+a*a+d*d)
+     const k=vertex(position(x,y),[side*a*t,d*t,t],x*.001,y*.001-2)
+     if(i*j===0)continue
+     const l=k-nv-1
+     const phase=.023*x+.03*y
+     const foil=[.33+.11*cos(phase+.6),.39+.11*cos(phase-1.51),.45+.13*cos(phase-3.18)]
+     const tint=j===nv||j===1?mix(foil,.52):foil
+     tri(k-1,k,l,38,tint);tri(k-1,l,l-1,38,tint)
+   }
+   for(const [x,y,u,v,r] of macroVeins()){
+     const p=position(x,y),q=position(u,v),rad=r*.00001322
+     p[2]+=.52*rad;q[2]+=.52*rad
+     const start=verts.length
+     tube(p,q,rad,38,edge,4)
+     // Each tube has two rings with repeated endpoints for UV seams.
+     for(let i=start;i<verts.length;i+=8){
+       const first=i<start+5*8
+       verts[i+3]=(first?x:u)*.001;verts[i+7]=(first?y:v)*.001-2
      }
    }
    if(side<0)b.split=verts.length-b.start

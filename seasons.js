@@ -1,11 +1,11 @@
 // A generated field study in the bundled Seattle east/up/north coordinate frame.
 // The tracked blooms share the close-up garden's first three rosette offsets,
 // face directions and 3.6 s feeding cycle. All distances here are metres.
-import {pier,digest} from './continuum.js?v=dbc2a56769fd'
-import {beds,waterfrontBed,landingBed} from './beds.js?v=dbc2a56769fd'
-import {lotSeed} from './architecture.js?v=dbc2a56769fd'
-import {rng} from './world.js?v=dbc2a56769fd'
-import {pollinatorFlight,wingAngle} from './bee.js?v=dbc2a56769fd'
+import {pier,digest} from './continuum.js?v=46610664ed1b'
+import {beds,waterfrontBed,landingBed} from './beds.js?v=46610664ed1b'
+import {lotSeed} from './architecture.js?v=46610664ed1b'
+import {rng} from './world.js?v=46610664ed1b'
+import {pollinatorFlight,wingAngle} from './bee.js?v=46610664ed1b'
 
 const {cos,sin,hypot,atan2,min,max,floor,PI}=Math
 const clamp=x=>min(1,max(0,x))

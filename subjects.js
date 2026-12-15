@@ -1,8 +1,8 @@
-import {workerBee} from './bee.js?v=dbc2a56769fd'
-import {buildDrape} from './drape.js?v=dbc2a56769fd'
-import {planting,bend,pollinatorPose,bladeRows,growGrass} from './garden.js?v=dbc2a56769fd'
-import {tree} from './streets.js?v=dbc2a56769fd'
-import {rng} from './world.js?v=dbc2a56769fd'
+import {workerBee} from './bee.js?v=46610664ed1b'
+import {buildDrape} from './drape.js?v=46610664ed1b'
+import {planting,bend,pollinatorPose,bladeRows,growGrass} from './garden.js?v=46610664ed1b'
+import {tree} from './streets.js?v=46610664ed1b'
+import {rng} from './world.js?v=46610664ed1b'
 const {cos,sin,sqrt,pow,PI,abs,max,min}=Math,tau=2*PI;
 const plus=(a,b,v=1)=>a.map((x,i)=>x+v*b[i]),minus=(a,b)=>plus(a,b,-1);
 const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
@@ -100,7 +100,7 @@ export function subjectBase(s,quick=false){
      info.extent=max(extent,radius)
      info.tube=verts.length;let prev=at(0,0,-.02);
      for(let k=1;k<=5;k++){
-       const pt=plus(p,[.022*sin(k*.84+yaw),-k*.071,.019*k]);
+       const pt=plus(p,[.022*sin(k*.84+yaw),bee?(-1.016-p[1])*k/5:-k*.071,.019*k]);
        info.stem.push(pt);tube(prev,pt,.0019,33,[.05,.17,.013]);prev=pt
      }
      info.end=verts.length
@@ -109,13 +109,13 @@ export function subjectBase(s,quick=false){
    flower([-.026,.008,0],.070,.27,.31,palette[bee?4:s.seed%6],true);
    flower([.112,-.034,.093],.061,.51,-.62,palette[(s.seed+2)%6],true);
    flower([-.153,-.076,.04],.071,.73,.17,palette[2],true);
-   flower([.091,.097,.224],.066,.42,-.35,palette[1],false);
-   for(let i=0;i<13;i++)flower([range(-.46,.46),range(-.26,.17),range(.25,1.05)],range(.05,.092),range(.1,1.6),range(-1,1),palette[i%6],false);
+   if(!bee)flower([.091,.097,.224],.066,.42,-.35,palette[1],false);
+   if(!bee)for(let i=0;i<13;i++)flower([range(-.46,.46),range(-.26,.17),range(.25,1.05)],range(.05,.092),range(.1,1.6),range(-1,1),palette[i%6],false);
    // Hold the foreground open for the three hero blossoms. Preserve
    // the old six random draws per blade so previous seeds stay registered.
    const firstBlade=items.length
    const texture=rng(s.seed^0x147b85)
-   for(let i=0;i<120;i++){
+   if(!bee)for(let i=0;i<120;i++){
      const x=range(-.55,.55),z=range(.2,1.3),h=range(-.19,.4),lean=range(-.15,.15)
      const color=[.018+rand()*.06,.11+rand()*.19,.02]
      const start=verts.length,depth=max(.183-z,-.31+.32*texture())

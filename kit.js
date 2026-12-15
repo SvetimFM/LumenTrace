@@ -1,7 +1,8 @@
-import {formats,glass,pack} from './world.js?v=dbc2a56769fd'
-import {helios,section,profileSpec} from './profiles.js?v=dbc2a56769fd'
+import {previewParams} from './light-field.js?v=46610664ed1b'
+import {formats,glass} from './world.js?v=46610664ed1b'
+import {helios,section,profileSpec} from './profiles.js?v=46610664ed1b'
 const round=(x,n=1)=>+x.toFixed(n)
-import {atFocal,focalAt,focalGroup,imageScale,objective,zoomSpec,limitZoom} from './zoom.js?v=dbc2a56769fd'
+import {atFocal,focalAt,focalGroup,imageScale,objective,zoomSpec,limitZoom} from './zoom.js?v=46610664ed1b'
 const focalStops=[6,16,24,35,50,85,135,300,600,1200,2400]
 const angle=(s,w)=>360/Math.PI*Math.atan(w/(2*s.lens*imageScale(s)))
 export function opticalReadout(s){
@@ -121,14 +122,14 @@ export function previewKit(room,s){
  const canvas=document.getElementById('kitFrame'),note=document.getElementById('kitWait')
  const fail=()=>{note.textContent='Preview unavailable';close()}
  if(!worker){
-   try{worker=new Worker('./kit-worker.js?v=dbc2a56769fd',{type:'module'})}catch{return fail()}
+   try{worker=new Worker('./kit-worker.js?v=46610664ed1b',{type:'module'})}catch{return fail()}
    worker.onerror=()=>{close();const el=document.getElementById('kitWait');if(el)el.textContent='Preview unavailable'}
    document.getElementById('dialog').addEventListener('close',close,{once:true})
  }
  const id=++sequence
  const w=432,h=Math.round(w*formats[s.sensor||0][2]/formats[s.sensor||0][1])
  const {type,seed,iso,wb,film,shutter,auto,stop,polar,ev,sensor}=s
- const frame={id,w,h,params:pack(s),s:{type,seed,iso,wb,film,shutter,auto,stop,polar,ev,sensor}}
+ const frame={id,w,h,params:previewParams(s,room),s:{type,seed,iso,wb,film,shutter,auto,stop,polar,ev,sensor}}
  const assets={...room.previewAssets,geo:room.geometry,dynamic:room.dynamic,art:room.geometry?.art}
  if(active&&!latest)worker.postMessage({cancel:id-1})
  latest=()=>{
@@ -145,7 +146,7 @@ export function previewKit(room,s){
    // Immutable assets stay in the worker. Changing a lens sends parameters
    // plus any updated actors, without cloning the gallery or portrait map.
    for(const [name,value] of Object.entries(assets)){
-     if(value&&value!==worker.resident?.[name])frame[name]=name==='geo'?value.subarray():value
+     if(value&&value!==worker.resident?.[name])frame[name]=name==='geo'&&ArrayBuffer.isView(value)?value.subarray():value
    }
    try{worker.postMessage(frame,[frame.params.buffer]);worker.resident=assets}catch{fail()}
  }

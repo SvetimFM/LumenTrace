@@ -90,6 +90,49 @@ fn camera(coord:vec2u,i:u32,size:vec2f)->Ray{
  let shift=radius*(cos(theta)*r+sin(theta)*up);
  return Ray(p+shift,normalize(chief*u[35]-shift),1.);
 }
+// All geometry pipelines implement the same surfaceStep contract.
+// The transport loop owns radiance, throughput, footprint and termination.
+struct Event{light:vec3f,weight:vec3f,origin:vec3f,direction:vec3f,medium:i32}
+var<private> pathLength:f32;
+var<private> diffuseCone:f32;
+fn finishPath(light:vec3f)->Event{
+ return Event(light,vec3f(0),vec3f(0),vec3f(0),-1);
+}
+fn scatterPath(light:vec3f,weight:vec3f,origin:vec3f,direction:vec3f,medium:i32)->Event{
+ return Event(light,weight,origin,direction,medium);
+}
+fn cosineRay(n:vec3f)->vec3f{
+ let angle:f32=tau*random();
+ let z:f32=sqrt(random());
+ let tangent:vec3f=normalize(cross(n,select(vec3f(0,1,0),vec3f(1,0,0),abs(n.y)>.9)));
+ diffuseCone=.15;
+ return n*z+(tangent*cos(angle)+cross(n,tangent)*sin(angle))*sqrt(max(0.,1.-z*z));
+}
+fn integrate(origin:vec3f,direction:vec3f,maxDepth:i32)->vec3f{
+ var p:vec3f=origin;
+ var d:vec3f=direction;
+ var L:vec3f=vec3f(0);
+ var beta:vec3f=vec3f(1);
+ var medium:i32=-1;
+ pathLength=0.;diffuseCone=0.;
+ let limit:i32=clamp(maxDepth,0,32);
+ for(var depth:i32=0;depth<=limit;depth++){
+   let eventValue:Event=surfaceStep(p,d,depth,medium,limit);
+   L+=beta*eventValue.light;
+   if(depth==limit){break;}
+   beta*=eventValue.weight;
+   let peak:f32=max(beta.x,max(beta.y,beta.z));
+   if(peak<=0.){break;}
+   if(!quick&&depth>=3&&peak<.95){
+     let survival:f32=max(.12,peak);
+     if(random()>=survival){break;}
+     beta/=survival;
+   }
+   pathLength+=length(eventValue.origin-p);
+   p=eventValue.origin;d=eventValue.direction;medium=eventValue.medium;
+ }
+ return L;
+}
 var<private> filmIndex:u32;
 @compute @workgroup_size(8,8)
 fn main(@builtin(global_invocation_id) id:vec3u){

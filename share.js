@@ -1,15 +1,15 @@
-import {encodeWorld,here} from './continuum.js?v=dbc2a56769fd'
-import {gateways,isGate,validSeed,groveSpot} from './journey.js?v=dbc2a56769fd';
+import {encodeWorld,here} from './continuum.js?v=46610664ed1b'
+import {gateways,isGate,validSeed,groveSpot} from './journey.js?v=46610664ed1b';
 // Links contain a bounded numeric recipe. Never serialize Gallery data, user
 // images, file names, imported optical prescriptions or custom map coordinates.
-import {WIDE,LONG,limitZoom,minimumFocus} from './zoom.js?v=dbc2a56769fd';
-import {overlooks} from './overlooks.js?v=dbc2a56769fd';
-import {fields} from './field.js?v=dbc2a56769fd';
-import {spots,sunlight} from './mapdata.js?v=dbc2a56769fd';
-import {TEXT_FORM,TEXT_LIMIT,textLabel} from './lettering.js?v=dbc2a56769fd';
-import {structural,restoreStructure,structureRecipe} from './structure-geometry.js?v=dbc2a56769fd';
-import {instants,finishes,shapes,stageDefaults,setFinish} from './stage.js?v=dbc2a56769fd';
-import {glass,clamp,object,materials} from './world.js?v=dbc2a56769fd';
+import {WIDE,LONG,limitZoom,minimumFocus} from './zoom.js?v=46610664ed1b';
+import {overlooks} from './overlooks.js?v=46610664ed1b';
+import {fields} from './field.js?v=46610664ed1b';
+import {spots,sunlight} from './mapdata.js?v=46610664ed1b';
+import {TEXT_FORM,TEXT_LIMIT,textLabel} from './lettering.js?v=46610664ed1b';
+import {structural,restoreStructure,structureRecipe} from './structure-geometry.js?v=46610664ed1b';
+import {instants,finishes,shapes,stageDefaults,setFinish} from './stage.js?v=46610664ed1b';
+import {glass,clamp,object,materials} from './world.js?v=46610664ed1b';
 const names={0:'glass',7:'flowers',8:'portrait',9:'macro',10:'nocturne'};
 const finite=(n,a,b)=>Number.isFinite(n)&&n>=a&&n<=b;
 const knownDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&finite(Date.parse(d),-2208988800000,7258118400000);
@@ -63,14 +63,20 @@ export function linkTo(s,base,{includeText=false}={}){
  });
  const lamps=(s.lights||[]).map(l=>fixed([l.direction,l.elevation,l.intensity,l.range,l.size,l.gel]));
  const garden=s.type===7&&s.blooms?Array.from(s.blooms.points,x=>Math.round(x*100000)):null;
- const recipe=JSON.stringify([1,fixed(params),fixed(s.target),entries,lamps,+!!s.auto,garden]);
+ // No coordinates for a private pin. An attached public district can be
+ // reconstructed from its parent address and its bounded editor recipe.
+ const ground=s.surround?.ground
+ const district=ground&&!ground.privatePin?linkTo(ground,base,{includeText}):null
+ const snapshot=[1,fixed(params),fixed(s.target),entries,lamps,+!!s.auto,garden]
+ if(district)snapshot.push(new URL(district).hash)
+ const recipe=JSON.stringify(snapshot);
  url.hash='v='+btoa(recipe).replace(/=+$/,'').replaceAll('+','-').replaceAll('/','_');
  return url.href
 }
 export function restoreLink(s,hash){
  if(!hash.startsWith('#v=')||hash.length>16500)return s;
  try{
-   const [version,p,xyz,items,lamps,auto,garden]=JSON.parse(atob(hash.slice(3).replaceAll('-','+').replaceAll('_','/')));
+   const [version,p,xyz,items,lamps,auto,garden,district]=JSON.parse(atob(hash.slice(3).replaceAll('-','+').replaceAll('_','/')));
    if(version!==1||!Array.isArray(p)||!Array.isArray(xyz)||xyz.length!==3||!xyz.every(x=>finite(x,-500,500)))return s;
    const copy={...s,target:xyz,auto:!!auto};
    Object.entries(ranges).forEach(([k,[min,max]],i)=>{
@@ -82,9 +88,15 @@ export function restoreLink(s,hash){
    if(city){copy.distance=0;stageDefaults(copy);if(copy.sunMode!==6)sunlight(copy)}
    else if(copy.distance<=.05)return s;
    if(s.type===10)copy.time=0;
-   if(s.type===7&&Array.isArray(garden)&&garden.length===306&&garden.every(v=>Number.isInteger(v)&&Math.abs(v)<400000)){
-     const points=Float32Array.from(garden,v=>v/100000);
+   // Older links also carried the detached backdrop behind the three rooted flowers.
+   const nodes=s.continuum?.kind==='flower'?54:306
+   if(s.type===7&&Array.isArray(garden)&&(garden.length===306||garden.length===nodes)&&garden.every(v=>Number.isInteger(v)&&Math.abs(v)<400000)){
+     const points=Float32Array.from(garden.slice(0,nodes),v=>v/100000);
      copy.blooms={points,prev:points.slice(),steps:Math.round(copy.time*90),residual:0,gust:0}
+   }
+   if(copy.surround&&typeof district==='string'&&district.startsWith('#v=')){
+     const ground=restoreLink(copy.surround.ground,district)
+     copy.surround={...copy.surround,ground}
    }
    if(s.type<=6&&Array.isArray(items)&&items.length<=(city?24:30)&&(city||items.length)){
      const list=city?finishes:Object.keys(materials);

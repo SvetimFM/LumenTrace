@@ -1,7 +1,8 @@
-import {engine} from './world.js?v=dbc2a56769fd';
+import {engine} from './world.js?v=46610664ed1b';
 let e,portrait,revision=-1;
 onmessage=({data:m})=>{
   if(m.module){e=engine(m.module);portrait=m.texture;e.upload(null,null,m.atlas,portrait);return}
+  if(m.detail){e.instance(m.detail,m.vertices);return}
   if(m.prints){e.setPrints(m.prints);return}
   if('art' in m){e.upload(null,null,null,m.art||portrait);return}
   if(m.blocks||m.actors||m.offset!==undefined){

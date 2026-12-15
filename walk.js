@@ -1,8 +1,9 @@
-import {moveThroughTraffic} from './traffic.js?v=dbc2a56769fd'
+import {moveThroughTraffic} from './traffic.js?v=46610664ed1b'
 // Index the actual oriented boxes used for walls, including simplified distant buildings.
 const cell=12, radius=.34;
 const key=(x,z)=>Math.floor(x/cell)*10000+Math.floor(z/cell);
 export function barriers(tree){
+  tree=tree?.source||tree;
   const grid=new Map();
   if(!tree?.[0])return grid;
   for(let i=tree[1];i<tree.length;i+=16){
@@ -64,7 +65,7 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
   let grid,source,edge=false,up=0,lift=null;
   function glide(dx,dz){
     const s=current()
-    if(source!==room.geometry){source=room.geometry;grid=barriers(source)}
+    if(source!==(room.geometry?.source||room.geometry)){source=room.geometry?.source||room.geometry;grid=barriers(source)}
     return move(grid,s.target,dx,dz,room.city)
   }
   function label(swim=current().field==='drop'){
@@ -97,7 +98,7 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
   function tick(t){
     animation=0;
     if(!enabled()||!room.geometry){settle(false);return}
-    if(source!==room.geometry){source=room.geometry;grid=barriers(source)}
+    if(source!==(room.geometry?.source||room.geometry)){source=room.geometry?.source||room.geometry;grid=barriers(source)}
     const s=current(),dt=Math.min(.08,Math.max(.001,(t-stamp)*.001));stamp=t;
     const swim=s.field==='drop'
     const vertical=s.field==='pavilion'?0:up+Number(keys.has('e'))-Number(keys.has('q'))

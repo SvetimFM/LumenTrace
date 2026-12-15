@@ -30,6 +30,10 @@ float cloud(vec2 p){
   float front=.48*f+.30*detail+.22*noise(q*.47);
   return smoothstep(.47-.09*weather,.69-.05*weather,front+.105*(noise(q*76.)-.5));
 }
+float cloudVolume(vec3 u){
+  vec2 a=u.xy+vec2(59.,127.)*mod(floor(u.z),512.);
+  return mix(noise(a),noise(a+vec2(59.,127.)),smoothstep(0.,1.,fract(u.z)));
+}
 float inset(vec2 uv){
   vec2 b=.5-abs(uv-.5);
   return smoothstep(0.,.08,min(b.x,b.y));
@@ -167,21 +171,30 @@ void main(){
     rgb*=1.+variation*(micro-.54)*.97;
   }
   if(h>1.2){
-    vec3 coord=normal*24.;
+    // Use the same spherical layer, wind field and condensation threshold
+    // as the path integrator so sliding the pin does not move cloud fronts.
+    float layer=5.4;
+    float hit=(h-layer)*(2.*R+h+layer)/(-r*ray.z+sqrt(max(0.,disc+layer*(2.*R+layer))));
+    vec3 cn=basis*normalize(vec3(hit*ray.xy,r+hit*ray.z));
+    vec3 cw=pow(abs(cn),vec3(5.));
+    cw/=dot(cw,vec3(1.));
+    vec3 coord=cn*24.;
     vec3 banks=vec3(cloud(coord.zy*1.01),cloud(coord.xz),cloud(coord.xy*1.09));
-    float cover=smoothstep(.11,.99,dot(banks,weight));
-    float stratus=smoothstep(.41-.17*weather,.75,fbm(p*.14)-.09);
-    float cloudLayer=smoothstep(21.,538.,h);
-    cover=mix(stratus,cover,cloudLayer);
-    // Ease through the cloud deck. Retain clear air at the ground.
-    float air=smoothstep(1.2,13.,h);
+    vec3 fieldPoint=cn*R+vec3(4.,3.,0.)*phase;
+    float footprint=hit/camera.z;
+    float core=mix(cloudVolume(.117*fieldPoint),.5,smoothstep(6.,26.,footprint));
+    float fine=mix(cloudVolume(.96*fieldPoint.yzx+vec3(3.*core,-core,0.)),.5,smoothstep(.7,3.,footprint));
+    float fibre=mix(cloudVolume(4.7*fieldPoint.zxy+vec3(fine,-fine,0.)),.5,smoothstep(.15,.63,footprint));
+    float density=.45*dot(banks,cw)+.25*core+.18*fine+.12*fibre;
+    float cover=smoothstep(.57-.185*weather,.82-.16*weather,density);
+    float air=smoothstep(layer,7.,h);
     float edge=clamp(cover+.31*(noise(p*.63)-.5),0.,1.);
     float shadow=.68*cover+.24*fbm(p*.16);
     rgb*=1.-shadow*.40*air*exposure;
     vec3 white=mix(vec3(.07,.102,.165),vec3(.94,.955,1.),smoothstep(-.16,.37,light));
     white+=vec3(.46,.12,.02)*exp(-sq((light-.06)/.12));
     white*=clamp(.82+.27*cover+.33*(cover-edge),.60,1.1);
-    rgb=mix(rgb,white,min(1.,cover*1.19)*air);
+    rgb=mix(rgb,white,(1.-exp(-3.17*cover/(.44+.56*mu)))*air);
     // Shorter wavelengths dominate the grazing path through clear air.
     float depth=(1.-exp(-h/8.));
     float haze=depth*min(1.,.077+.7*pow(1.-mu,3.));

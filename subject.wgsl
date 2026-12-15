@@ -154,11 +154,10 @@ fn skinThrough(p:vec3f,n:vec3f,l:vec3f,color:vec3f,dist:f32,eps:f32)->vec3f{
  if(intersect(exitPoint,l,dist-back.t-eps,true).kind>0){return vec3f(0);}
  return sqrt(color)*exp(-vec3f(405,995,1650)*back.t)*(.53*saturate(dot(back.n,l)));
 }
-fn radiance(origin:vec3f,dir:vec3f)->vec3f{
- if(u[1]==10.){return stageLight(origin,dir);}
- var result=vec3f(0);var weight=vec3f(1);var diffuse=false;var p=origin;var d=dir;
- for(var depth=0;depth<=32;depth++){
-   let h=intersect(p,d,30.,false);
+// Isolated backdrops are already included in the fill lighting. A
+// diffuse ray is tagged -2 so it cannot accrue that energy a second time.
+fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contact)->Event{
+   var p=origin;var d=dir;
    if(depth==0&&quick&&u[1033]>.5){
      var tag=f32(64*(h.kind-9));
      if(h.kind<0){tag=0.;}
@@ -168,7 +167,7 @@ fn radiance(origin:vec3f,dir:vec3f)->vec3f{
        motionGuide=vec4f(h.t,tag+h.uv.z,u[head],u[head+1u]);
      }
    }
-   if(h.kind<0){if(diffuse){break;}return result+garden(d)*weight;}
+   if(h.kind<0){if(medium== -2){return finishPath(vec3f(0));}return finishPath(garden(d));}
    p+=d*h.t;let inside=dot(h.n,d)>0.;let n=select(h.n,-h.n,inside);
    let color=paintSubject(h,p);var light=color*select(.085,.035,h.kind==30)*min(1.,u[68]+u[76]+u[84]);
    let gloss=select(select(30.,190.,h.kind>=35&&h.kind<=37),54.,h.kind==30);
@@ -237,29 +236,52 @@ fn radiance(origin:vec3f,dir:vec3f)->vec3f{
      }
      light+=tint*(diff+spec*vis)/max(.012,l2);
    }
-   if(depth>=select(i32(u[1032]),min(i32(u[1032]),3),quick)){return result+light*weight;}
+   if(depth>=limit){return finishPath(light);}
    if(h.kind==37){
-     let f=.0204+.9796*pow(max(0.,1.+dot(d,n)),5.);
+     let f=.0204+.9796*pow(saturate(1.+dot(d,n)),5.);
      let transmitted=refract(d,n,select(1./1.333,1.333,inside));
-     result+=light*weight*.045;
      if(dot(transmitted,transmitted)<.5||select(random()<f,f>.54,quick)){d=reflect(d,n);p+=n*eps;}
      else{d=normalize(transmitted);p-=n*eps;}
-     weight*=.987;
-   }else if(h.kind==35||h.kind==36){
-     let f=.056+.85*pow(max(0.,1.+dot(d,n)),5.);
-     result+=light*weight*(1.-f);weight*=f;
-     d=reflect(d,n);p+=n*eps;
-   }else{
-     result+=light*weight;
-     if(quick){break;}
-     diffuse=true;weight*=reflected*.68;
-     let angle=tau*random();let z=sqrt(random());let t=normalize(cross(n,select(vec3f(0,1,0),vec3f(1,0,0),abs(n.y)>.9)));
-     d=n*z+(t*cos(angle)+cross(n,t)*sin(angle))*sqrt(max(0.,1.-z*z));
-     p+=n*eps;
+     return scatterPath(light*.045,vec3f(.987),p,d,medium);
    }
-   if(largest(weight)<.0015){break;}
- }
- return result;
+   if(h.kind==35||h.kind==36){
+     let f=.056+.85*pow(saturate(1.+dot(d,n)),5.);
+     return scatterPath(light*(1.-f),vec3f(f),p+n*eps,reflect(d,n),medium);
+   }
+   if(quick){return finishPath(light);}
+   var side=n;
+   var bounce=reflected;
+   if(sheet&&largest(through)>0.){
+     let transmit=largest(through)/(largest(through)+largest(reflected));
+     if(random()<transmit){side=-n;bounce=through/transmit;}
+     else{bounce=reflected/(1.-transmit);}
+   }
+   return scatterPath(light,bounce*.68,p+side*eps,cosineRay(side),-2);
+}
+
+fn surfaceStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
+  if(u[1]==10.){return silkStep(p,d,depth,medium,limit);}
+  return subjectStepHit(p,d,depth,medium,limit,intersect(p,d,30.,false));
+}
+fn radiance(origin:vec3f,dir:vec3f)->vec3f{
+  let limit=i32(u[1032]);
+  if(u[1]!=10.){return integrate(origin,dir,select(limit,min(limit,2),quick));}
+  var age=shutterPhase;
+  let separate=u[92]==2. && !quick;
+  if(u[92]==1.){age=min(4.,floor(age*5.))*.25;}
+  var result=vec3f(0);
+  // Reuse the same sampling dimensions for all three shutter poses.
+  let initial=state;
+  for(var i=0;i<3;i++){
+    state=initial;
+    if(separate){age=1.-f32(i)*.5;}
+    exposurePose(age);
+    silkClock=u[94]-age*u[36];
+    let light=integrate(origin,dir,select(limit,min(limit,1),quick));
+    if(!separate){return light;}
+    result[i]=light[i];
+  }
+  return result;
 }
 
 // BEGIN GENERATED NOCTURNE • run optics/nocturne.py to update
@@ -267,6 +289,7 @@ fn radiance(origin:vec3f,dir:vec3f)->vec3f{
 var<private> offsetA:u32;
 var<private> offsetB:u32;
 var<private> poseLerp:f32;
+var<private> silkClock:f32;
 var<private> nodeA:u32;
 var<private> nodeStep:u32;
 fn exposurePose(age:f32){
@@ -406,14 +429,11 @@ fn dye(uv:vec3f,n:vec3f,ray:vec3f)->vec3f{
  }
  return col;
 }
-fn silkPath(origin:vec3f,dir:vec3f,clock:f32)->vec3f{
- var p:vec3f=origin;
- var d:vec3f=dir;
- var total:vec3f=uni(0.);
- var weight:vec3f=uni(1.);
- var depthLimit:i32=i32(u[1032]);
- if(quick){depthLimit=1;}
- for(var depth:i32=0;depth<=depthLimit;depth++){
+// The pose and water clock are fixed once for each exposure sample.
+// Path termination and throughput belong to the shared integrator.
+fn silkStep(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32)->Event{
+   var p:vec3f=origin;
+   var d:vec3f=dir;
    var dist:f32=80.;
    if(d.y< -.00002&&p.y>.0001){dist=min(80.,-p.y/d.y);}
    var hit:Contact=intersect(p,d,dist,false);
@@ -425,22 +445,19 @@ fn silkPath(origin:vec3f,dir:vec3f,clock:f32)->vec3f{
      if(dist>=79.999){
        var sky:vec3f=horizonLight(d);
        if(depth>0){sky=mul(sky,.84);}
-       total=add(total,prod(weight,sky));
-       break;
+       return finishPath(sky);
      }
      p=mad(p,d,dist);
-     var m:vec3f=poolNormal(p,clock);
+     var m:vec3f=poolNormal(p,silkClock);
      var mu:f32=saturate(-dot(d,m));
      var fresnel:f32=.0204+.9796*power5(1.-mu);
      if(u[43]>=0.){fresnel*=.23+1.31*sq(cos(u[43]));}
      var base:vec3f=lerp(v(.0018,.008,.018),v(.023,.035,.051),smoothstep(4.,35.,dist));
-     total=add(total,prod(weight,base));
-     if(depth>=depthLimit){break;}
+     if(depth>=limit){return finishPath(base);}
      d=mad(d,m,2.*mu);
      d.y=max(.00002,abs(d.y));
-     weight=mul(weight,min(1.,fresnel)*.94);
      p.y=.0005;
-     continue;
+     return scatterPath(base,uni(min(1.,fresnel)*.94),p,normalize(d),medium);
    }
    p=mad(p,d,hit.t);
    var n:vec3f=hit.n;
@@ -491,38 +508,6 @@ fn silkPath(origin:vec3f,dir:vec3f,clock:f32)->vec3f{
      var material:vec3f=mad(mul(color,co*.86),lerp(uni(.59),color,.48),sheen);
      light=mad(light,prod(tint,material),vis/l2);
    }
-   total=add(total,prod(weight,light));
-   if(quick||depth>=depthLimit){break;}
-   // Cosine-weighted diffuse transport samples the rest of the hemisphere.
-   weight=prod(weight,mul(color,.47));
-   if(largest(weight)<.002){break;}
-   if(depth>=2){
-     var survive:f32=min(.94,max(.12,largest(weight)));
-     if(random()>survive){break;}
-     weight=mul(weight,1./survive);
-   }
-   var tangent:vec3f=cross(n,v(0.,1.,0.));
-   if(abs(n.y)>.96){tangent=cross(n,v(1.,0.,0.));}
-   tangent=normalize(tangent);
-   var azimuth:f32=tau*random();
-   var z:f32=sqrt(random());
-   d=mad(mul(n,z),mad(mul(tangent,cos(azimuth)),cross(n,tangent),sin(azimuth)),sqrt(max(0.,1.-z*z)));
-   p=mad(p,n,.00065);
- }
- return total;
-}
-
-fn stageLight(origin:vec3f,dir:vec3f)->vec3f{
-  var age=shutterPhase;
-  let separate=u[92]==2. && !quick;
-  if(u[92]==1.){age=min(4.,floor(age*5.))*.25;}
-  var result=vec3f(0);
-  for(var i=0;i<3;i++){
-    if(separate){age=1.-f32(i)*.5;}
-    exposurePose(age);
-    let light=silkPath(origin,dir,u[94]-age*u[36]);
-    if(!separate){return light;}
-    result[i]=light[i];
-  }
-  return result;
+   if(quick||depth>=limit){return finishPath(light);}
+   return scatterPath(light,mul(color,.47),mad(p,n,.00065),cosineRay(n),medium);
 }

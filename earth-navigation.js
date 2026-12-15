@@ -1,5 +1,5 @@
-import {rad,spots,sunlight,wrap,zone} from './mapdata.js?v=dbc2a56769fd'
-import {pier} from './continuum.js?v=dbc2a56769fd'
+import {rad,spots,sunlight,wrap,zone} from './mapdata.js?v=46610664ed1b'
+import {pier} from './continuum.js?v=46610664ed1b'
 
 const {sin,cos,asin,atan2,hypot,max,min,sqrt}=Math
 const R=6371
