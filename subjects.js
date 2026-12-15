@@ -1,8 +1,8 @@
-import {workerBee} from './bee.js?v=3f580377ebbd'
-import {buildDrape} from './drape.js?v=3f580377ebbd'
-import {planting,bend,pollinatorPose,bladeRows,growGrass} from './garden.js?v=3f580377ebbd'
-import {tree} from './streets.js?v=3f580377ebbd'
-import {rng} from './world.js?v=3f580377ebbd'
+import {workerBee} from './bee.js?v=0528f819f64b'
+import {buildDrape} from './drape.js?v=0528f819f64b'
+import {planting,bend,pollinatorPose,bladeRows,growGrass} from './garden.js?v=0528f819f64b'
+import {tree} from './streets.js?v=0528f819f64b'
+import {rng} from './world.js?v=0528f819f64b'
 const {cos,sin,sqrt,pow,PI,abs,max,min}=Math,tau=2*PI;
 const plus=(a,b,v=1)=>a.map((x,i)=>x+v*b[i]),minus=(a,b)=>plus(a,b,-1);
 const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];

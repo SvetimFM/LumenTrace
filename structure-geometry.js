@@ -1,7 +1,7 @@
 // Form numbers and parameter order are part of the shared photograph format.
 // Each plan is local to the object. Moving it across a streamed tile, changing
 // the world clock, or replacing the material cannot change its geometry.
-import {lotSeed} from './architecture.js?v=3f580377ebbd'
+import {lotSeed} from './architecture.js?v=0528f819f64b'
 
 export const FIRST_STRUCTURE=10
 export function structureNames(){return ['Arcade','Truss','Tower','Atrium','Canopy']}

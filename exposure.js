@@ -1,9 +1,9 @@
-import {frameFor} from './light-field.js?v=3f580377ebbd'
-import {buildSubject} from './subjects.js?v=3f580377ebbd';
-import {buildDrape} from './drape.js?v=3f580377ebbd';
-import {formats,pack,reconstruct} from './world.js?v=3f580377ebbd';
-import {moving,cameraTree,detailView,places} from './streets.js?v=3f580377ebbd';
-import {mesh} from './stream.js?v=3f580377ebbd';
+import {frameFor} from './light-field.js?v=0528f819f64b'
+import {buildSubject} from './subjects.js?v=0528f819f64b';
+import {buildDrape} from './drape.js?v=0528f819f64b';
+import {formats,pack,reconstruct} from './world.js?v=0528f819f64b';
+import {moving,cameraTree,detailView,places} from './streets.js?v=0528f819f64b';
+import {mesh} from './stream.js?v=0528f819f64b';
 
 export const dimensions=(ar,side)=>[Math.max(1,Math.round(ar>1?side:side*ar)),Math.max(1,Math.round(ar>1?side/ar:side))];
 export function resolution(room,spec){
@@ -57,7 +57,7 @@ export function recordSensor(rgb,w,h,scene,choice,signal,composite=''){
  const options={spectral:!!choice.spectral,coating:choice.coating||0,raw:choice.raw??1}
  return new Promise((resolve,reject)=>{
    signal.throwIfAborted()
-   const worker=new Worker('./sensor-worker.js?v=3f580377ebbd',{type:'module'})
+   const worker=new Worker('./sensor-worker.js?v=0528f819f64b',{type:'module'})
    const abort=()=>finish(signal.reason)
    function finish(error,data){
      signal.removeEventListener('abort',abort)

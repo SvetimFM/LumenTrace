@@ -1,9 +1,9 @@
 // WebGL 2 motion preview for devices without a high-performance WebGPU
 // adapter. Same mesh and direct lighting as the photo, rasterized twice
 // (camera and mirror camera). A photograph always follows the optical path.
-import {skySource,fabricSource} from './weave-shader.js?v=3f580377ebbd';
-import {COUNT,cloth,indices,fillVertices} from './drape.js?v=3f580377ebbd';
-import {exposure,filmScale,pack} from './world.js?v=3f580377ebbd';
+import {skySource,fabricSource} from './weave-shader.js?v=0528f819f64b';
+import {COUNT,cloth,indices,fillVertices} from './drape.js?v=0528f819f64b';
+import {exposure,filmScale,pack} from './world.js?v=0528f819f64b';
 
 const shared=`#version 300 es
 precision highp float;

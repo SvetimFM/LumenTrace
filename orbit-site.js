@@ -1,11 +1,11 @@
 // Rebuild the district on the orbital worker. Pass only map features and
 // the small local recipe from the camera. Sky and ground use the same
 // root, calendar, clock and user edits. Never sample the viewfinder.
-import {attach,buildCity,detailView,moving,street} from './streets.js?v=3f580377ebbd'
-import {bindWorld} from './continuum.js?v=3f580377ebbd'
-import {sunlight} from './mapdata.js?v=3f580377ebbd'
-import {pack} from './world.js?v=3f580377ebbd'
-import {stageDefaults} from './stage.js?v=3f580377ebbd'
+import {attach,buildCity,detailView,moving,street} from './streets.js?v=0528f819f64b'
+import {bindWorld} from './continuum.js?v=0528f819f64b'
+import {sunlight} from './mapdata.js?v=0528f819f64b'
+import {pack} from './world.js?v=0528f819f64b'
+import {stageDefaults} from './stage.js?v=0528f819f64b'
 
 export function siteScene(site,pose,w,h){
  const {key,map,world,edits,home}=site

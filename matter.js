@@ -1,11 +1,11 @@
-import {wingSource} from './wing-field.js?v=3f580377ebbd'
-import {microscopeRenderer} from './micro-pass.js?v=3f580377ebbd'
-import {encodeWorld,decodeWorld,wingHit} from './continuum.js?v=3f580377ebbd'
-import {pollinatorPose} from './garden.js?v=3f580377ebbd'
-import {subjectBase} from './subjects.js?v=3f580377ebbd'
-import {packLights} from './lighting.js?v=3f580377ebbd'
-import {focusWing,wingFrame,wingNotes,wingLayer,constrainWing,wingLimit,paintWing,wingLabel,wingAxes,objective,apertures} from './wing.js?v=3f580377ebbd'
-import {lotSeed} from './architecture.js?v=3f580377ebbd'
+import {wingSource} from './wing-field.js?v=0528f819f64b'
+import {microscopeRenderer} from './micro-pass.js?v=0528f819f64b'
+import {encodeWorld,decodeWorld,wingHit} from './continuum.js?v=0528f819f64b'
+import {pollinatorPose} from './garden.js?v=0528f819f64b'
+import {subjectBase} from './subjects.js?v=0528f819f64b'
+import {packLights} from './lighting.js?v=0528f819f64b'
+import {focusWing,wingFrame,wingNotes,wingLayer,constrainWing,wingLimit,paintWing,wingLabel,wingAxes,objective,apertures} from './wing.js?v=0528f819f64b'
+import {lotSeed} from './architecture.js?v=0528f819f64b'
 export const samples=['Cell walls','Woven threads','Mineral strata','Thin film','Living water','Wing scales','Leaf pores','Pollen','Bee wing']
 // Project the garden key onto the moving, unrolled wing. The angle can
 // subsequently be changed at the microscope without moving the specimen.
@@ -183,7 +183,7 @@ const glyphs={
 }
 const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+glyphs[k]+'"/></svg>'
 
-export function microscope(m,module,save,journey,swim,{underwater=false,detector=null,room=null}={}){
+export function microscope(m,module,save,journey,swim,{underwater=false,detector=null,onExplore=null,room=null}={}){
  if(document.getElementById('matter'))return
  const box=document.createElement('dialog')
  box.id='matter'
@@ -192,7 +192,7 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
  <div class="scopeWait" role="status">Focusing…</div>
  <div class="scopeHead">
    <button id="exitLayer" aria-label="Return" title="Return">${icon('back')}<span>Return</span></button>
-   <strong>Microscope</strong>
+   <button class="scopeExplore" ${onExplore?'':'hidden'}>Explore</button><strong>Microscope</strong>
    <div class="scopeLinks">
      <button id="beyond" hidden></button>
      <button class="scopeShare" aria-label="Share slide" title="Share slide">${icon('share')}<span>Share</span></button>
@@ -306,7 +306,7 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
    if(!wingLocal&&typeof OffscreenCanvas!=='undefined'){
      try{
        if(!wingWorker){
-         wingWorker=new Worker('./wing-worker.js?v=3f580377ebbd',{type:'module'})
+         wingWorker=new Worker('./wing-worker.js?v=0528f819f64b',{type:'module'})
          wingWorker.onmessage=({data})=>{if(alive&&wingWorker)receive(data);else data.bitmap.close()}
          wingWorker.onerror=e=>{e.preventDefault();wingFallback()}
          wingWorker.onmessageerror=wingFallback
@@ -346,7 +346,7 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
    }catch{if(worker)fallback();else fail()}
  }
  try{
-   worker=new Worker('./matter-worker.js?v=3f580377ebbd',{type:'module'})
+   worker=new Worker('./matter-worker.js?v=0528f819f64b',{type:'module'})
    worker.onerror=e=>{e.preventDefault();fallback()}
    worker.onmessageerror=fallback
    worker.onmessage=({data})=>{if(alive&&worker)receive(data)}
@@ -544,12 +544,19 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
    if(!fine.hidden&&!fine.contains(e.target)&&!value.contains(e.target))hideFine()
    if(!copy.hidden&&!copy.contains(e.target))copy.hidden=true
  }
+ $('.scopeExplore').onclick=()=>{
+   if(!record&&onExplore)onExplore(()=>new Promise(resolve=>{
+     box.addEventListener('close',resolve,{once:true})
+     box.close()
+   }))
+ }
  $('#exitLayer').onclick=()=>box.close()
  capture.onclick=()=>{if(record)return;pts.clear();setPlaying(false);clearTimeout(settle);recording(true);draw(3)}
  box.onkeydown=e=>{
    e.stopPropagation()
    if(e.key==='Escape'&&(!fine.hidden||!copy.hidden)){e.preventDefault();hideFine();copy.hidden=true;c.focus();return}
    if(record||['INPUT','SELECT'].includes(e.target.tagName)||e.metaKey||e.ctrlKey||e.altKey)return
+   if(e.key.toLowerCase()==='x'&&!e.repeat)return $('.scopeExplore').click()
    if(e.key.toLowerCase()==='j'){e.preventDefault();box.close();return}
    if(e.key==='+'||e.key==='=')refresh(1)
    if(e.key==='-')refresh(-1)

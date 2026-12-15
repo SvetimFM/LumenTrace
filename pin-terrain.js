@@ -1,8 +1,8 @@
 // Clearly labelled synthetic landscapes keep a selected location walkable
 // without tile providers. Never infer streets, buildings or addresses.
-import {shifted,invented} from './relief.js?v=3f580377ebbd'
-import {rng} from './world.js?v=3f580377ebbd'
-import {coastalLand} from './earth-coast.js?v=3f580377ebbd'
+import {shifted,invented} from './relief.js?v=0528f819f64b'
+import {rng} from './world.js?v=0528f819f64b'
+import {coastalLand} from './earth-coast.js?v=0528f819f64b'
 const {floor,abs,imul,hypot}=Math
 export async function biomeAt(lat,lon){
  if(!await coastalLand(lat,lon))return 'sea'

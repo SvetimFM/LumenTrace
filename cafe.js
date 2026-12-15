@@ -1,10 +1,10 @@
 // A real room in the street BVH, in local metres relative to the pier.
 // No interior scene or camera swap. Do not key furnishings to the LOD.
-import {pier} from './continuum.js?v=3f580377ebbd'
-import {beePoint,bloomPoint} from './seasons.js?v=3f580377ebbd'
-import {sculpture,TEXT_FORM} from './lettering.js?v=3f580377ebbd'
-import {pendants,pierPoint,shop} from './pier-site.js?v=3f580377ebbd'
-import {lotSeed} from './architecture.js?v=3f580377ebbd'
+import {pier} from './continuum.js?v=0528f819f64b'
+import {beePoint,bloomPoint} from './seasons.js?v=0528f819f64b'
+import {sculpture,TEXT_FORM} from './lettering.js?v=0528f819f64b'
+import {pendants,pierPoint,shop} from './pier-site.js?v=0528f819f64b'
+import {lotSeed} from './architecture.js?v=0528f819f64b'
 
 const {hypot,atan2,sin,cos,PI}=Math
 const {front,back,left,right,door}=shop

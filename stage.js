@@ -1,9 +1,9 @@
 // City editing is expressed in world metres. Camera motion leaves props in place.
-import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=3f580377ebbd';
-import {sculpture,textLabel,TEXT_FORM} from './lettering.js?v=3f580377ebbd';
-import {structural,structureNames,structureRecipe} from './structure-geometry.js?v=3f580377ebbd';
-import {shopLights} from './pier-site.js?v=3f580377ebbd'
-import {sunlight} from './mapdata.js?v=3f580377ebbd';
+import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=0528f819f64b';
+import {sculpture,textLabel,TEXT_FORM} from './lettering.js?v=0528f819f64b';
+import {structural,structureNames,structureRecipe} from './structure-geometry.js?v=0528f819f64b';
+import {shopLights} from './pier-site.js?v=0528f819f64b'
+import {sunlight} from './mapdata.js?v=0528f819f64b';
 const {cos,sin,tan,atan2,hypot,PI}=Math,rad=PI/180;
 export const instants=['Clock','Sunrise','Noon','Golden hour','Blue hour','Night','Manual'];
 export const finishes=['Light','Chrome','Crystal','Gold','Amber','Lagoon','Porcelain','Obsidian'];

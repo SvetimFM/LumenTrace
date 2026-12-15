@@ -1,9 +1,9 @@
-import {onWalk,shoreline,plantBeds} from './seasons.js?v=3f580377ebbd'
-import {lotSeed} from './architecture.js?v=3f580377ebbd'
-import {inside} from './mapdata.js?v=3f580377ebbd'
-import {rng} from './world.js?v=3f580377ebbd'
-import {urbanHabitat,pairBlooms} from './habitat.js?v=3f580377ebbd'
-import {phenology} from './canopy.js?v=3f580377ebbd'
+import {onWalk,shoreline,plantBeds} from './seasons.js?v=0528f819f64b'
+import {lotSeed} from './architecture.js?v=0528f819f64b'
+import {inside} from './mapdata.js?v=0528f819f64b'
+import {rng} from './world.js?v=0528f819f64b'
+import {urbanHabitat,pairBlooms} from './habitat.js?v=0528f819f64b'
+import {phenology} from './canopy.js?v=0528f819f64b'
 
 const {PI,cos,sin,max,min,round,hypot,abs,atan2}=Math, TAU=2*PI
 // Vegetation is generated on the district worker. It never takes space

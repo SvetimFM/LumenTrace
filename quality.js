@@ -1,7 +1,7 @@
-import {setBedBudget} from './instances.js?v=3f580377ebbd'
-import {profile3070,walkTest} from './walk-test.js?v=3f580377ebbd'
-import {response} from './negative.js?v=3f580377ebbd'
-import {capture,resolution,dimensions} from './exposure.js?v=3f580377ebbd'
+import {setBedBudget} from './instances.js?v=0528f819f64b'
+import {profile3070,walkTest} from './walk-test.js?v=0528f819f64b'
+import {response} from './negative.js?v=0528f819f64b'
+import {capture,resolution,dimensions} from './exposure.js?v=0528f819f64b'
 const $=id=>document.getElementById(id);
 const stillLevels=[0,4,16,32,64,128,512,4096];
 const sizes=[0,1280,1920,2560,3840],samples=[0,4,8,16,32,64,128,256,512,1024,2048,4096],bounces=[0,1,2,3,4,6,8,10,12,16,24,32];

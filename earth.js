@@ -1,9 +1,9 @@
-import {ceiling,transition} from './earth-flight.js?v=3f580377ebbd'
-import {earthCamera} from './earth-camera.js?v=3f580377ebbd'
-import {earthRenderer,surface} from './earth-render.js?v=3f580377ebbd'
-import {chartAt,chartRadius,instant,landing,localClock,orbitView,panEarth,pickEarth,pinAt,pins,projectPin} from './earth-navigation.js?v=3f580377ebbd'
-import {timeLabel} from './mapdata.js?v=3f580377ebbd'
-import {universe} from './continuum.js?v=3f580377ebbd'
+import {ceiling,transition} from './earth-flight.js?v=0528f819f64b'
+import {earthCamera} from './earth-camera.js?v=0528f819f64b'
+import {earthRenderer,surface} from './earth-render.js?v=0528f819f64b'
+import {chartAt,chartRadius,instant,landing,localClock,orbitView,panEarth,pickEarth,pinAt,pins,projectPin} from './earth-navigation.js?v=0528f819f64b'
+import {timeLabel} from './mapdata.js?v=0528f819f64b'
+import {universe} from './continuum.js?v=0528f819f64b'
 
 const svg=d=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>'
 const arrow=svg('M12 3v17m-7-7 7 7 7-7'),close=svg('M6 6l12 12M6 18 18 6')
@@ -12,14 +12,14 @@ const decimal=new Intl.NumberFormat('en-US',{maximumFractionDigits:1})
 export function heightLabel(h){
  return h<1?Math.round(h*1000)+' m':decimal.format(h>=20?Math.round(h):h)+' km'
 }
-const sheet=new URL('./earth.css?v=3f580377ebbd',import.meta.url).href
+const sheet=new URL('./earth.css?v=0528f819f64b',import.meta.url).href
 const defaults=universe()
 let current
 export async function earthFlight({
  seed=defaults.root,date=defaults.date,hour=defaults.hour,weather=defaults.weather,
  time=defaults.time,wind=defaults.wind,rain=defaults.rain,lat=surface.lat,lon=surface.lon,
  film=0,wb=5400,iso=100,sensor=0,ev=0,raw=1,coating=0,
- yaw=0,departure=null,districts=null,initialState=null,onSave=null,onReview=null,onLand=()=>{},onClose=()=>{}
+ yaw=0,departure=null,districts=null,initialState=null,onSave=null,onReview=null,onExplore=null,onLand=()=>{},onClose=()=>{}
 }={}){
  if(current?.isConnected)return
  if(!document.querySelector('link[data-earth]')){
@@ -60,6 +60,7 @@ export async function earthFlight({
   <div class="efMark" hidden><i></i><span></span></div>
   <div class="efHead">
     <span class="efBrand"><img src="iris.svg" alt="">Lumen <i></i><b>Earth</b></span>
+    <button class="efExplore" type="button" ${onExplore?'':'hidden'}>Explore</button>
     <span class="efMeta"></span>
     <button type="button" class="efReset" title="Return to orbit above the pin" aria-label="Return to orbit">${svg('M4 11a8 8 0 1 1 3 7M4 4v7h7')}</button>
     <button type="button" class="efPhoto" title="Save orbital view" aria-label="Save orbital view" disabled>${svg('M4 7h3l2-3h6l2 3h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2m12 6a4 4 0 1 1-8 0 4 4 0 1 1 8 0')}</button>
@@ -74,7 +75,7 @@ export async function earthFlight({
       <p class="efHint"></p>
       <div class="efActions">
         <button type="button" class="efGo">${arrow}Land here</button>
-        <button type="button" class="efPlaces" aria-expanded="false" aria-controls="efPicker">Places ${svg('M6 15l6-6 6 6')}</button>
+        <button type="button" class="efPlaces" aria-expanded="false" aria-controls="efPicker">Earth map ${svg('M6 15l6-6 6 6')}</button>
       </div>
     </div>
     <div class="efLevel">
@@ -115,6 +116,11 @@ export async function earthFlight({
    if(current===box)current=null
    box.close();box.remove()
    if(!landingNow)onClose()
+ }
+ $('.efExplore').onclick=()=>{
+   if(landingNow||exposure?.saving)return
+   stopLift()
+   onExplore(cleanup)
  }
  box.onclose=cleanup
  box.oncancel=e=>{e.preventDefault();if(!landingNow)picker.hidden?cleanup():places(false)}
@@ -275,6 +281,7 @@ export async function earthFlight({
    e.stopPropagation()
    if(landingNow||!picker.hidden||e.altKey||e.metaKey||e.ctrlKey)return
    const key=e.key.toLowerCase()
+   if(key==='x'&&!e.repeat&&onExplore)return $('.efExplore').click()
    if(key==='q'||key==='e'){
      e.preventDefault()
      held.add(key)
@@ -347,7 +354,7 @@ export async function earthFlight({
    canvas.onwebglcontextlost=()=>{
      if(closed||landingNow)return
      $('.efPhoto').disabled=true
-     msg('Orbit interrupted. Choose a destination in Places.')
+     msg('Orbit interrupted. Choose a destination in Earth map.')
    }
    if(!landingNow)msg('')
    draw()
@@ -355,6 +362,6 @@ export async function earthFlight({
    engage()
    $('.efPhoto').disabled=!!(landingNow||engine.loadingChart)
  }catch(e){
-   if(!closed&&!landingNow){console.warn('Orbit unavailable',e);msg('Globe unavailable. Choose a destination in Places.')}
+   if(!closed&&!landingNow){console.warn('Orbit unavailable',e);msg('Globe unavailable. Choose a destination in Earth map.')}
  }
 }

@@ -1,12 +1,12 @@
-import {flightLots,buildingPass} from './earth-buildings.js?v=3f580377ebbd'
-import {sunlight,rad} from './mapdata.js?v=3f580377ebbd'
-import {instant,localClock,sunlightVector,pins,chartAt,chartRadius,pinAt} from './earth-navigation.js?v=3f580377ebbd'
-export {orbitView,sunlightVector} from './earth-navigation.js?v=3f580377ebbd'
-export {pier as surface} from './continuum.js?v=3f580377ebbd'
-import {coasts,make,path} from './earth-coast.js?v=3f580377ebbd'
-import {universe} from './continuum.js?v=3f580377ebbd'
-import {locationFrame} from './roam.js?v=3f580377ebbd'
-import {fragment} from './earth-shader.js?v=3f580377ebbd'
+import {flightLots,buildingPass} from './earth-buildings.js?v=0528f819f64b'
+import {sunlight,rad} from './mapdata.js?v=0528f819f64b'
+import {instant,localClock,sunlightVector,pins,chartAt,chartRadius,pinAt} from './earth-navigation.js?v=0528f819f64b'
+export {orbitView,sunlightVector} from './earth-navigation.js?v=0528f819f64b'
+export {pier as surface} from './continuum.js?v=0528f819f64b'
+import {coasts,make,path} from './earth-coast.js?v=0528f819f64b'
+import {universe} from './continuum.js?v=0528f819f64b'
+import {locationFrame} from './roam.js?v=0528f819f64b'
+import {fragment} from './earth-shader.js?v=0528f819f64b'
 
 const {abs,sin,cos,asin,atan2,hypot,exp,max,min,sqrt}=Math
 const R=6371
@@ -314,7 +314,7 @@ export async function earthRenderer(canvas,s,signal,redraw=()=>{}){
    loading=city
    try{
      if(point){
-       const {biomeAt,syntheticTile}=await import('./pin-terrain.js?v=3f580377ebbd')
+       const {biomeAt,syntheticTile}=await import('./pin-terrain.js?v=0528f819f64b')
        const {lat,lon}=point
        const biome=await biomeAt(lat,lon)
        if(signal.aborted||loading!==city)return

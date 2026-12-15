@@ -1,5 +1,5 @@
-import {snapshotOrbit,orbitShot} from './earth-record.js?v=3f580377ebbd'
-import {planetCamera} from './earth-film.js?v=3f580377ebbd'
+import {snapshotOrbit,orbitShot} from './earth-record.js?v=0528f819f64b'
+import {planetCamera} from './earth-film.js?v=0528f819f64b'
 
 // A first response from the navigator while the camera moves. At rest a
 // separate, cancellable worker returns linear-light path samples passed
@@ -70,7 +70,7 @@ export function earthCamera(canvas,engine,settings,button,status,report,gallery=
      expose(save)
      if(save)show('Exposing · 0%')
      if(!worker){
-       worker=new Worker('./earth-worker.js?v=3f580377ebbd',{type:'module'})
+       worker=new Worker('./earth-worker.js?v=0528f819f64b',{type:'module'})
        worker.onerror=e=>failed(e.message)
        worker.onmessage=({data})=>{
          if(data.id!==active)return

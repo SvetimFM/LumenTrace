@@ -1,4 +1,4 @@
-import {plankton} from './drop.js?v=3f580377ebbd'
+import {plankton} from './drop.js?v=0528f819f64b'
 // Camera positions in the starter tile. The thumbnail renderer and the live
 // viewfinder use this same table. Distance is in scene units for Living Drop.
 const pose=(name,target,yaw,pitch,lens,focus,stop=8)=>({name,target,yaw,pitch,lens,focus,stop})

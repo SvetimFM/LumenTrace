@@ -1,15 +1,15 @@
-import {loadLens} from './lens-module.js?v=3f580377ebbd'
-import {frameFor} from './light-field.js?v=3f580377ebbd'
-import {pack,develop,engine,formats} from './world.js?v=3f580377ebbd';
-import {buildCity,moving,cameraTree,places,detailView} from './streets.js?v=3f580377ebbd';
-import {mesh,takeMesh,geometryID} from './stream.js?v=3f580377ebbd';
-import {loadPortrait,buildSubject} from './subjects.js?v=3f580377ebbd';
-import {geometryKey} from './stage.js?v=3f580377ebbd';
-import {motionDisplay} from './weave.js?v=3f580377ebbd';
-import {edgeAA} from './antialias.js?v=3f580377ebbd';
-import {History} from './temporal.js?v=3f580377ebbd';
-import {gpuPreview} from './gpu.js?v=3f580377ebbd';
-import {syncWorker} from './residency.js?v=3f580377ebbd';
+import {loadLens} from './lens-module.js?v=0528f819f64b'
+import {frameFor} from './light-field.js?v=0528f819f64b'
+import {pack,develop,engine,formats} from './world.js?v=0528f819f64b';
+import {buildCity,moving,cameraTree,places,detailView} from './streets.js?v=0528f819f64b';
+import {mesh,takeMesh,geometryID} from './stream.js?v=0528f819f64b';
+import {loadPortrait,buildSubject} from './subjects.js?v=0528f819f64b';
+import {geometryKey} from './stage.js?v=0528f819f64b';
+import {motionDisplay} from './weave.js?v=0528f819f64b';
+import {edgeAA} from './antialias.js?v=0528f819f64b';
+import {History} from './temporal.js?v=0528f819f64b';
+import {gpuPreview} from './gpu.js?v=0528f819f64b';
+import {syncWorker} from './residency.js?v=0528f819f64b';
 // Do not enqueue more still samples while a mobile browser is in the
 // background. The active revision is checked again on resuming.
 function foreground(){
@@ -61,7 +61,7 @@ export class Darkroom{
   async init(head=false){
     const [wasm,atlas]=await Promise.all([
       loadLens(),
-      fetch('./type.bin?v=3f580377ebbd').then(r=>r.arrayBuffer()).then(x=>new Uint8Array(x)),
+      fetch('./type.bin?v=0528f819f64b').then(r=>r.arrayBuffer()).then(x=>new Uint8Array(x)),
       head?this.portrait():null
     ]);
     this.live=document.getElementById('liveGPU');
@@ -72,7 +72,7 @@ export class Darkroom{
       if(this.glTried||this.glProbing||this.backend==='cpu'||this.exporting)return;
       this.glTried=true;this.glProbing=true;this.glReason='';this.feedback('device');
       try{
-        const {cityGPU}=await import('./city-gl.js?v=3f580377ebbd');
+        const {cityGPU}=await import('./city-gl.js?v=0528f819f64b');
         const gl=await cityGPU(this.glCanvas,atlas,why=>{
           if(this.cityGL!==gl)return;
           this.glReason=why;this.feedback('device');
@@ -114,7 +114,7 @@ export class Darkroom{
     if(!count||this.team.length>=count)return;
     const {module,atlas,prints}=this.previewAssets;
     while(this.team.length<count){
-      const w=new Worker('./trace-worker.js?v=3f580377ebbd',{type:'module'});
+      const w=new Worker('./trace-worker.js?v=0528f819f64b',{type:'module'});
       w.onmessage=({data})=>this.complete(w,data);
       w.onerror=()=>{if(w.request){w.request.reject(Error('Worker stopped'));w.request=null}else this.feedback('error')};
       w.postMessage({module,atlas});

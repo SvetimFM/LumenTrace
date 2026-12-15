@@ -1,4 +1,4 @@
-import {paintWing} from './wing.js?v=3f580377ebbd'
+import {paintWing} from './wing.js?v=0528f819f64b'
 
 const canvas=new OffscreenCanvas(1,1)
 const ctx=canvas.getContext('2d',{alpha:false,willReadFrequently:true})

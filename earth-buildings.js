@@ -1,10 +1,10 @@
 // The motion pass rasterizes measured footprints in east/north/up metres.
 // Ground heights and material seeds follow the district builder. Building
 // tops, including the tops of elevated parts, are absolute elevations.
-import {earcut} from './geo.js?v=3f580377ebbd'
-import {rng} from './world.js?v=3f580377ebbd'
-import {outward} from './envelope.js?v=3f580377ebbd'
-import {lowAir} from './earth-shader.js?v=3f580377ebbd'
+import {earcut} from './geo.js?v=0528f819f64b'
+import {rng} from './world.js?v=0528f819f64b'
+import {outward} from './envelope.js?v=0528f819f64b'
+import {lowAir} from './earth-shader.js?v=0528f819f64b'
 
 export function flightLots(buildings,seed,city){
  return buildings.map(([height,p,base=0,tone])=>{

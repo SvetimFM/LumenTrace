@@ -1,9 +1,9 @@
 // Fast preview, settled image and capture all consume the same fixed-point
 // field address. Only the latter two allocate a traceable relief patch.
-import {wingProbe} from './wing-field.js?v=3f580377ebbd'
-import {exposeSensor} from './negative.js?v=3f580377ebbd'
-import {dng} from './dng.js?v=3f580377ebbd'
-import {wingGeometry,wingProjection,hindwing,objective} from './wing.js?v=3f580377ebbd'
+import {wingProbe} from './wing-field.js?v=0528f819f64b'
+import {exposeSensor} from './negative.js?v=0528f819f64b'
+import {dng} from './dng.js?v=0528f819f64b'
+import {wingGeometry,wingProjection,hindwing,objective} from './wing.js?v=0528f819f64b'
 
 // Three separable box passes approximate a Gaussian in linear light.
 // Fractional weights on the outer taps match its variance continuously,
