@@ -1,16 +1,18 @@
 import {snapshotOrbit,orbitShot} from './earth-record.js'
 import {planetCamera} from './earth-film.js'
+import {FilmBudget} from './transport.js'
 
-// A first response from the navigator while the camera moves. At rest a
-// separate, cancellable worker returns linear-light path samples passed
-// through the same development curve as the camera on the ground.
-export function earthCamera(canvas,engine,settings,button,status,report,gallery=null){
- const surface=document.createElement('canvas')
- surface.className='efNegative';surface.setAttribute('aria-hidden','true')
- surface.hidden=true;canvas.after(surface)
+// One film and one WASM worker for every pose, including while dragging.
+// Keep at most one motion frame in flight and one newer pose. Cancelling
+// on every pointer event can starve a slow device of visible feedback.
+export function earthCamera(surface,engine,settings,button,status,report,gallery=null,module=null){
  const ctx=surface.getContext('2d',{alpha:false})
  const title=button.title
+ const low=(navigator.deviceMemory||8)<=2||(navigator.hardwareConcurrency||4)<4
+ const globe=new FilmBudget({pixels:39000,min:14000,max:160000,ms:40})
+ const ground=new FilmBudget({pixels:9200,min:4600,max:52000,ms:40})
  let worker,active=0,sent=false,disabled=false,saving=false,recipe,start
+ let sentChart,sentMap,running,pending,presented=false
  function show(text){
    status.textContent=text
    status.hidden=!text
@@ -24,17 +26,23 @@ export function earthCamera(canvas,engine,settings,button,status,report,gallery=
  }
  function clear(){
    if(worker)worker.postMessage({id:++active})
-   surface.hidden=true;show('');expose(false)
+   pending=running=null
+   show('');expose(false)
+ }
+ function invalidate(){
+   if(!running?.motion)clear()
+   else pending=null
+   surface.classList.remove('efNegative')
  }
  function dispose(){
    worker?.terminate();worker=null
-   active++;sent=false;surface.remove()
+   active++;pending=running=null;sent=false
  }
  function failed(error){
    if(disabled)return
-   console.warn('Earth exposure unavailable',error)
+   console.warn('Earth camera unavailable',error)
    clear();dispose();disabled=true;button.disabled=true
-   report('Exposure unavailable. The live map is still active.',true)
+   report('Earth camera unavailable. Choose a destination in Earth map.')
  }
  // Use the exact same JPEG bytes for Gallery and the download. No
  // second canvas encoding, and no dependence on the next camera pose.
@@ -58,11 +66,67 @@ export function earthCamera(canvas,engine,settings,button,status,report,gallery=
      if(data.id===active)report('Gallery unavailable. Keep the downloaded photograph.',true)
    }
  }
- async function trace(save=false){
+ function receive({data}){
+   if(data.id!==active)return
+   if(data.error){failed(data.error);return}
+   if(data.progress){show('Exposing · '+data.progress+'%');return}
+   const {width:w,height:h,samples}=data
+   if(running.motion){
+     running.budget.record(w*h,data.elapsed)
+     // A pending drag may be newer. Never reveal an obsolete city's frame
+     // beneath a newly selected pin.
+     const a=running.view.pin,b=pending?.view.pin
+     if(b&&(a.lat!==b.lat||a.lon!==b.lon))return advance()
+   }else{
+     surface.classList.add('efNegative')
+     show((data.district?'Path traced · District · ':'Path traced · ')+samples+' spp')
+   }
+   if(surface.width!==w||surface.height!==h){surface.width=w;surface.height=h}
+   ctx.putImageData(new ImageData(data.image,w,h),0,0)
+   if(!presented){presented=true;gallery?.onReady?.()}
+   if(data.save){
+     const name='Lumen-Earth-'+settings.seed+'-'+Math.round(data.altitude*1000)+'m.jpg'
+     surface.toBlob(blob=>{
+       if(data.id!==active)return
+       expose(false)
+       if(!blob){report('Unable to encode photograph',true);return}
+       const a=document.createElement('a')
+       a.download=name;a.href=URL.createObjectURL(blob)
+       a.click()
+       if(data.digital){
+         const raw=document.createElement('button')
+         raw.type='button';raw.className='efDNG';raw.textContent='DNG ↓'
+         raw.title='Download this orbital negative'
+         raw.onclick=()=>{
+           const file=document.createElement('a')
+           file.download=name.replace('.jpg','.dng');file.href=URL.createObjectURL(data.digital)
+           file.click();setTimeout(()=>URL.revokeObjectURL(file.href),30000)
+         }
+         status.append(raw)
+       }
+       setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+       if(recipe)archive(recipe,data,blob,(performance.now()-start)/1000)
+     },'image/jpeg',.97)
+   }
+   if(data.finished)advance()
+ }
+ function advance(){
+   running=null
+   if(pending)run(pending)
+ }
+ function trace(save=false,motion=false){
    if(disabled||saving)return
+   const job={...engine.film(),motion,save}
+   job.chart=job.assets.chart
+   if(running?.motion&&!save){pending=job;return}
+   if(running)clear()
+   run(job)
+ }
+ async function run(job){
+   pending=null;running=job
    const id=++active
+   const {view,key,sun,clouds,chartState,assets,district,save,motion}=job
    try{
-     const {view,key,sun,clouds,chartState,assets,district}=engine.film()
      if(save&&gallery?.onSave){
        recipe=snapshotOrbit(gallery.source,gallery.state,settings)
        start=performance.now()
@@ -72,57 +136,37 @@ export function earthCamera(canvas,engine,settings,button,status,report,gallery=
      if(!worker){
        worker=new Worker('./earth-worker.js',{type:'module'})
        worker.onerror=e=>failed(e.message)
-       worker.onmessage=({data})=>{
-         if(data.id!==active)return
-         if(data.error){failed(data.error);return}
-         if(data.progress){show('Exposing · '+data.progress+'%');return}
-         const {width:w,height:h,samples}=data
-         if(surface.width!==w||surface.height!==h){surface.width=w;surface.height=h}
-         ctx.putImageData(new ImageData(data.image,w,h),0,0);surface.hidden=false
-         show((data.district?'Path traced · District · ':'Path traced · ')+samples+' spp')
-         if(data.save){
-           const name='Lumen-Earth-'+settings.seed+'-'+Math.round(data.altitude*1000)+'m.jpg'
-           surface.toBlob(blob=>{
-             if(data.id!==active)return
-             expose(false)
-             if(!blob){report('Unable to encode photograph',true);return}
-             const a=document.createElement('a')
-             a.download=name;a.href=URL.createObjectURL(blob)
-             a.click()
-             if(data.digital){
-               const raw=document.createElement('button')
-               raw.type='button';raw.className='efDNG';raw.textContent='DNG ↓'
-               raw.title='Download this orbital negative'
-               raw.onclick=()=>{
-                 const file=document.createElement('a')
-                 file.download=name.replace('.jpg','.dng');file.href=URL.createObjectURL(data.digital)
-                 file.click();setTimeout(()=>URL.revokeObjectURL(file.href),30000)
-               }
-               status.append(raw)
-             }
-             setTimeout(()=>URL.revokeObjectURL(a.href),30000)
-             if(recipe)archive(recipe,data,blob,(performance.now()-start)/1000)
-           },'image/jpeg',.97)
-         }
+       worker.onmessage=receive
+       // Start a private instance from the already compiled lens while
+       // preparing source masks. Standalone launches can still load it.
+       if(module){
+         try{worker.postMessage({module})}
+         catch(e){if(e.name!=='DataCloneError')throw e}
        }
      }
-     // Send only source maps. The traced image never reads the navigation
-     // canvas. Static inputs are prepared once for each visit to Earth.
+     // Source data and the district tree remain resident across samples,
+     // camera moves and shutter presses. Never read the displayed canvas.
+     const chartSource=chartState>=2&&job.chart!==sentChart?job.chart:null
      const images=sent?undefined:await Promise.all([assets.globe,assets.region,assets.sound,assets.cities,assets.noiseMap].map(v=>createImageBitmap(v)))
-     const chart=chartState>=2?await createImageBitmap(assets.chart):null
+     const chart=chartSource?await createImageBitmap(chartSource):null
      const transfer=[...(images||[]),...(chart?[chart]:[])]
      if(active!==id){for(const img of transfer)img.close();return}
-     const low=(navigator.deviceMemory||8)<=2||(navigator.hardwareConcurrency||4)<4
      const {width:w,height:h}=view
-     const livePixels=district?420000:low?460000:1300000
-     const k=save?(low?1400:1920)/Math.max(w,h):Math.min(1,Math.sqrt(livePixels/(w*h)))
-     const round=district&&!save?Math.floor:Math.round
-     const width=Math.max(1,round(w*k)),height=Math.max(1,round(h*k))
+     const budget=job.budget=district?ground:globe
+     const limit=district?420000:low?460000:1300000
+     const k=save?(low?1400:1920)/Math.max(w,h):Math.min(devicePixelRatio||1,Math.sqrt(limit/(w*h)))
+     const round=save?Math.round:Math.floor
+     const [width,height]=motion?budget.grid(w,h):[Math.max(1,round(w*k)),Math.max(1,round(h*k))]
      const pose=planetCamera(view,sun,clouds,key,settings.seed,chartState,width,height)
-     const passes=save?4:low||district?2:3
-     worker.postMessage({pose,images,chart,district,width,height,passes,settings,id,save},transfer)
+     const samples=motion?1:save?4:low||district?2:3
+     // Only the immutable map is shared by identity. Always pass the
+     // current clock, edits and lighting, even when a tile stays loaded.
+     const site=district&&{...district,map:district.map===sentMap?undefined:district.map}
+     worker.postMessage({pose,images,chart,site,width,height,samples,settings,id,save,motion},transfer)
      sent=true
+     if(chartSource)sentChart=chartSource
+     if(district)sentMap=district.map
    }catch(e){if(id===active)failed(e)}
  }
- return {trace,clear,dispose,get saving(){return saving},get failed(){return disabled}}
+ return {trace,clear,invalidate,dispose,get saving(){return saving},get failed(){return disabled}}
 }

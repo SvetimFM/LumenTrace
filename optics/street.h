@@ -162,14 +162,6 @@ static inline float leafHit(V x,V d,V size,float k,int kind,float state,float li
 static V sunFilter;
 static int focusThroughPane;
 static float primaryPaneSample;
-// Two uncoated air/glass interfaces in an optically thin parallel sheet.
-// Summing the internal reflections yields R = 2F/(1+F). The emerging
-// transmitted direction is parallel to the incident one. Ignore only the
-// lateral displacement of the ray within the thickness of the sheet.
-static inline float paneReflect(float cosine){
- float F=.04258f+.95742f*powf(1-sat(cosine),5);
- return (2*F)/(1+F);
-}
 #include "slabs.h"
 static int traverse(float *B,V p,V d,SurfaceHit *hit,int any){
  V id=inv(d);
@@ -693,7 +685,6 @@ static inline float unsampledLamp(float id,V origin,int depth){
  return 1;
 }
 static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h){
- if(!quality)limit=(int)lo(limit,in[37]>0?3:1);
  int indirect=medium==-2;
  if(h.type<0)return finishPath(backdrop(p,d,bounce,indirect));
  V pos=mad(p,d,h.t),n=h.normal,uv=h.uv,emission=uni(0),albedo=uni(.16f);
@@ -792,25 +783,15 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
  }else if(type>=18){
    int j=64+(int)k*8,mat=(int)in[j];
    V color=IN(j+4);float rough=in[j+2];
-   V m=n;float mask=1;
-   if(quality&&mat==1&&rough>.0001f){
-     V face=dot(d,n)>0?mul(n,-1):n;
-     Facet f=brushed(face,d,rough,atan2f(q[8],q[7]));
-     m=dot(d,n)>0?mul(f.normal,-1):f.normal;
-     mask=f.mask;
-   }else if(quality&&rough>.0001f){
-     V r=v(rnd()-.5f,rnd()-.5f,rnd()-.5f);
-     V b=norm(mad(n,r,rough));
-     if(dot(b,d)*dot(n,d)>0)m=b;
-   }
    if(mat<2){
-     int exit=dot(d,n)>0;V face=exit?mul(m,-1):m;
-     V rd=mad(d,face,-2*dot(d,face)),atten=mat?conductor(color,-dot(d,face),mask):uni(1);
+     int exit=dot(d,n)>0;
+     Facet facet=materialFacet(exit?mul(n,-1):n,d,mat==1,rough,atan2f(q[8],q[7]));
+     V face=facet.normal;
+     V rd=reflect(d,face,-dot(d,face)),atten=mat?conductor(color,-dot(d,face),facet.mask):uni(1);
      if(!mat){
-       float ior=spectralGlass(in[j+1]),eta=exit?ior:1/ior,c=sat(-dot(d,face));
-       float k2=1-eta*eta*(1-c*c),f=sq((ior-1)/(ior+1));
-       f+=(1-f)*powf(1-c,5);
-       if(k2>0&&(!quality||rnd()>f))rd=norm(mad(mul(d,eta),face,eta*c-sqrtf(k2)));
+       float ior=spectralGlass(in[j+1]);
+       Dielectric w=dielectric(exit?ior:1,exit?1:ior,-dot(d,face));
+       if(w.ct>0&&(!quality||rnd()>=unpolarized(w)))rd=transmitRay(w,d,face);
        if(exit)atten=transmission(color,h.t);
      }
      V from=mad(pos,rd,.002f);
@@ -939,9 +920,9 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
      V from=mad(pos,h.normal,.018f);
      if(type!=4)from.y=hi(.105f,from.y);
 
-     float F=.036f+.95f*angle*angle*angle*angle*angle;
+     float F=waterReflectance(-dot(d,m));
      if(in[43]>=0)F*=.18f+1.59f*sq(cosf(in[43]));
-     float f=(type==4?1:rain*(.74f+.46f*g))*(.075f+.68f*F);
+     float f=sat((type==4?1:rain*(.74f+.46f*g))*(.075f+.68f*F));
      nextOrigin=from;nextDirection=rd;wetMirror=f;
    }
  }else if(type==8){
@@ -1259,10 +1240,10 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
  if(wetMirror+gloss>0)return scatterPath(light,mul(trans,wetMirror+gloss),nextOrigin,nextDirection,-1);
  if(share>0){
    V face=dot(d,h.normal)<0?h.normal:mul(h.normal,-1);
-   V wi=cosineRay(dot(face,n)>0?n:mul(n,-1));
-   if(dot(wi,face)<=0)return finishPath(light);
    V rho=min3(uni(1),max3(albedo,uni(0)));
-   return scatterPath(light,mul(prod(trans,rho),share),mad(pos,face,.003f),wi,-2);
+   Event diffuseEvent=diffusePath(light,mul(prod(trans,rho),share),mad(pos,face,.003f),dot(face,n)>0?n:mul(n,-1),-2);
+   if(dot(diffuseEvent.direction,face)<=0)return finishPath(light);
+   return diffuseEvent;
  }
  return finishPath(light);
 }

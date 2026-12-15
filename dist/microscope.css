@@ -126,6 +126,9 @@
 #matter .scopeSpecimen:has(.wingSteps:not([hidden])){width:300px}
 @media(max-height:510px) and (orientation:landscape){
  #matter .scopeSpecimen:has(.wingSteps:not([hidden])){max-width:234px}
+ #matter .scopePicker{padding-inline:10px 5px;gap:6px}
+ #matter .scopePicker label{min-width:0}
+ #matter .scopePicker select{min-width:0;font-size:15px}
  #matter .wingSteps button{font-size:11px}
 }
 #matter .scopeBench,#matter .scopeBench label{display:flex;align-items:center;gap:6px}

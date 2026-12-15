@@ -324,10 +324,9 @@ static inline V bayRoom(float x, float y, float du, float dv, float f, int shop,
 // Uncoated air / glass / air slab, incoherent internal reflections and an
 // optional linear analyser. The emerging ray is parallel to the incident ray.
 static inline float paneFresnel(float c, float polar){
- float t=sqrtf(1.f-(1.f-c*c)/2.3104f);
- float rs=sq((c-1.52f*t)/(c+1.52f*t));
- float rp=sq((1.52f*c-t)/(1.52f*c+t));
- float s=2.f*rs/(1.f+rs);
- float p=2.f*rp/(1.f+rp);
- return panesel(.5f*(p+s),mix(p,s,sq(cosf(polar))),polar>=0.f);
+ if(polar<0.f){return paneReflect(c);}
+ Dielectric w=dielectric(1.f,spectralGlass(1.52f),c);
+ float s=2.f*w.rs/(1.f+w.rs);
+ float p=2.f*w.rp/(1.f+w.rp);
+ return mix(p,s,sq(cosf(polar)));
 }

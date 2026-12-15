@@ -142,7 +142,6 @@
  #earthFlight .efPlace .efCoords{display:none}
 }
 @media(max-height:700px){#efPicker{padding:12px}#efPicker .efCities button{padding:4px 7px}#efPicker .efCities img{height:33px;width:48px}}
-#earthFlight canvas.efNegative{pointer-events:none}
 #earthFlight .efFilm{position:absolute;bottom:max(2.5vh,env(safe-area-inset-bottom));right:var(--pad);font-size:11px;color:#d1dced;pointer-events:none;text-shadow:0 1px 2px #000}
 #earthFlight .efPhoto.exposing{border-color:var(--ember);color:var(--ember)}
 #earthFlight .efPhoto.exposing svg{display:none}

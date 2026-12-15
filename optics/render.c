@@ -231,10 +231,27 @@ static void plane(Object *o,float x,float y,float z,float b){
   o->planes[o->count++]=(Plane){n,b*o->r};
 }
 static float sampleAngle,sampleRadius;
+// Every projection uses the first two camera Sobol dimensions with an
+// independent digital shift for each pixel. The low bits of index select
+// quadrants, so any aligned four samples cover all four quarters. The
+// direction recurrence matches sampling.js without its camera buffer.
+typedef struct {uint32_t x,y;} FilmPoint;
+static inline FilmPoint filmPoint(uint32_t index){
+  uint32_t x=0,y=0;
+  for(uint32_t a=1u<<23,b=a;index;index>>=1,a>>=1,b^=b>>1)
+    if(index&1){x^=a;y^=b;}
+  return (FilmPoint){x,y};
+}
+static inline float filmShift(uint32_t direction,uint32_t key){
+  return (float)((hash(key)>>8)^direction)*(1.f/16777216);
+}
 static inline float shifted(uint32_t v,uint32_t key){
- return (float)((hash(key)>>8)^(v<<8))*(1.f/16777216);
+  return filmShift(v<<8,key);
 }
 #include "spectrum.h"
+#include "transport.h"
+#include "brushed.h"
+#include "material.h"
 #include "lenses.h"
 static uint32_t cache;
 void setup(){
@@ -337,12 +354,6 @@ static inline Hit closest(V p,V d,int inside,int underwater){
   }
   return h;
 }
-static inline V reflect(V d,V n,float c){return mad(d,n,2*c);}
-static inline float fresnel(float a,float b,float c,float k){
-  float rs=(a*c-b*k)/(a*c+b*k+1e-6f);
-  float rp=(b*c-a*k)/(b*c+a*k+1e-6f);
-  return .5f*(rs*rs+rp*rp);
-}
 static float indexAt(int i){
   if(wavelength>0){
     if(i==-2)return 1;
@@ -427,10 +438,10 @@ static void photons(){
       }
       int ni=h.id==inside?-1:h.id,nw=h.id==-1?!wet:ni<0?(p.y<waterlevel+waves(p.x,p.z).x):0;
       float n1=indexAt(inside>=0?inside:wet?-1:-2),n2=indexAt(ni>=0?ni:nw?-1:-2);
-      float eta=n1/n2,c=lo(1,-dot(h.n,d)),k=1-eta*eta*(1-c*c);
-      if(k<=0){d=reflect(d,h.n,c);p=mad(p,h.n,EPS*2);continue;}
-      float cs=sqrtf(k);watt=mul(watt,1-fresnel(n1,n2,c,cs));
-      d=mad(mul(d,eta),h.n,eta*c-cs);p=mad(p,h.n,-EPS*2);
+      Dielectric w=dielectric(n1,n2,-dot(h.n,d));
+      if(w.ct<=0){d=reflect(d,h.n,w.ci);p=mad(p,h.n,EPS*2);continue;}
+      watt=mul(watt,1-unpolarized(w));
+      d=transmitRay(w,d,h.n);p=mad(p,h.n,-EPS*2);
       wet=nw;inside=ni;
     }
   }
@@ -445,8 +456,6 @@ static void photons(){
   }
 }
 
-#include "transport.h"
-#include "brushed.h"
 static V studioBed(V hit){
   if(env==4){
     float x=hit.x*7.2f,z=hit.z*7.2f;
@@ -486,15 +495,9 @@ static Event studioStep(V p,V d,int depth,int medium,int limit){
   if(h.id==-3)return finishPath(prod(weight,studioBed(hit)));
   Object *o=h.id>=0?obj+h.id:0;
   float mask=1;
-  if(o&&o->mat==1&&o->rough>.0001f){
-    if(quality){
-      Facet m=brushed(n,d,o->rough,o->angle);
-      n=m.normal;mask=m.mask;
-    }
-  }else if(o&&o->rough>.0001f){
-    V jitter=v(rnd()-.5f,rnd()-.5f,rnd()-.5f);
-    V j=norm(mad(n,jitter,o->rough));
-    if(dot(j,d)<-.002f)n=j;
+  if(o){
+    Facet m=materialFacet(n,d,o->mat==1,o->rough,o->angle);
+    n=m.normal;mask=m.mask;
   }
   float c=lo(1,hi(.0001f,-dot(n,d)));
   V rd=reflect(d,n,c),startR=mad(hit,h.n,.000056f);
@@ -511,21 +514,20 @@ static Event studioStep(V p,V d,int depth,int medium,int limit){
       V spec=mul(skyRay(rd),.035f+.23f*sq(1-c));
       light=prod(weight,add(bandProduct(o->filter,irradiance),spec));
       if(!indirect)return finishPath(light);
-      return scatterPath(light,mul(prod(weight,o->filter),indirect),startR,cosineRay(h.n),medium);
+      return diffusePath(light,mul(prod(weight,o->filter),indirect),startR,h.n,medium);
     }
   }else{
     int nextInside=h.id==inside?-1:h.id;
     int nextWet=h.id==-1?!wet:nextInside<0?(hit.y<waterlevel+waves(hit.x,hit.z).x):0;
     float a=indexAt(inside>=0?inside:wet?-1:-2),b=indexAt(nextInside>=0?nextInside:nextWet?-1:-2);
-    float eta=a/b,k=1-eta*eta*(1-c*c);
-    // k <= 0 implies total internal reflection, keeping the original medium.
-    if(k>0){
-      float cs=sqrtf(k),F=fresnel(a,b,c,cs);
+    Dielectric w=dielectric(a,b,c);
+    // At total internal reflection keep the original medium.
+    if(w.ct>0){
+      float F=unpolarized(w);
       if(depth==0&&in[43]>=0){
         V side=v(n.y*d.z-n.z*d.y,n.z*d.x-n.x*d.z,n.x*d.y-n.y*d.x);
         float t=sat(sq(dot(analyzer,side))/hi(1e-9f,dot(side,side)*(1-sq(dot(analyzer,d)))));
-        float rs=sq((a*c-b*cs)/(a*c+b*cs+1e-6f));
-        F=mix(2*F-rs,rs,t);
+        F=mix(w.rp,w.rs,t);
       }
       if(h.id==-1&&!wet){
         float contact=1;
@@ -539,7 +541,7 @@ static Event studioStep(V p,V d,int depth,int medium,int limit){
       }
       // Integrate a visible sky or pool floor endpoint analytically, leaving
       // one continuation. If both branches are unresolved use f/pdf=1.
-      V td=norm(mad(mul(d,eta),n,eta*c-cs)),startT=mad(hit,h.n,-.000056f);
+      V td=transmitRay(w,d,n),startT=mad(hit,h.n,-.000056f);
       if(medium==-1&&rd.y>=0&&studioClear(startR,rd,60,dot(rd,h.n)>0?h.id:-1)){
         light=mad(light,bandProduct(weight,skyRay(rd)),F);
         weight=mul(weight,1-F);
@@ -577,20 +579,36 @@ static inline V plantFilter(V p,V d,float limit);
 #include "subjects.h"
 #include "linked.h"
 #include "nocturne.h"
-static inline V silkExposure(V p,V d,float age){
-  exposurePose(age); silkClock=in[94]-age*shutter;
-  return integrate(p,d,quality?(int)in[1032]:(int)lo(1,in[1032]));
+// Match pathBudget in rays.wgsl. Motion cost is controlled at the camera,
+// never by an individual geometry adapter halfway through a linked path.
+static inline int pathBudget(void){
+  int limit=(int)lo(32,hi(0,in[1032]));
+  if(quality||env<6)return limit;
+  if(env==6)return (int)lo(limit,in[37]>0?3:1);
+  return (int)lo(limit,env==10?1:2);
 }
-static inline V stageLight(V origin,V dir,float age){
-  if(in[92]==2&&quality){
-    uint32_t start=rng;
-    float red=silkExposure(origin,dir,1).x;
-    rng=start;float green=silkExposure(origin,dir,.5f).y;
-    rng=start;float blue=silkExposure(origin,dir,0).z;
-    return v(red,green,blue);
+// Use the same correlated channel dispatcher as rays.wgsl. An RGB
+// exposure can split by refractive index or by shutter time. A wavelength
+// packet already resolves dispersion, so it never splits by index again.
+static V radiance(V p,V d,float age){
+  int limit=pathBudget();
+  int split=quality&&((env<6&&wavelength==0&&abbe>.005f)||(env==10&&in[92]==2));
+  uint32_t start=rng;
+  V result=uni(0);
+  for(int lane=0;lane<(split?3:1);lane++){
+    rng=start;
+    channel=split?lane-1:0;
+    if(env==10){
+      float t=split?1-.5f*lane:in[92]==1?lo(4,floorf(age*5))*.25f:age;
+      exposurePose(t);silkClock=in[94]-t*shutter;
+    }
+    V value=integrate(p,d,limit);
+    if(!split)return value;
+    if(lane==0)result.x=value.x;
+    else if(lane==1)result.y=value.y;
+    else result.z=value.z;
   }
-  if(in[92]==1)age=lo(4,floorf(age*5))*.25f;
-  return silkExposure(origin,dir,age);
+  return result;
 }
 static V ray(float x,float y,float w,float h){
   float scale=pxScale(w,h)*focal*1000;
@@ -667,7 +685,7 @@ static V spectralPhoto(float x,float y,int w,int h,V p,V d,float age,int phase){
     basis[lane]=response=bandResponse(wavelength);
     V origin=p,dir=d;
     float g=lensID?lensRay(x,y,w,h,1,&origin,&dir):1;
-    V L=g<=0?uni(0):env==10?stageLight(origin,dir,age):integrate(origin,dir,(int)in[1032]);
+    V L=g<=0?uni(0):radiance(origin,dir,age);
     signal[lane]=dot(response,L)*g;
   }
   wavelength=0;
@@ -682,7 +700,8 @@ void render(int w,int h,int y,int rows,int sample,int q){
   if(env==4&&q&&sample==0)photons();
   uint32_t sobol[5]={0};
   if(q)for(int v=sample&4095,j=1164;v;v>>=1,j+=5)if(v&1)
-    for(int k=0;k<5;k++)sobol[k]^=(uint32_t)in[j+k];
+    for(int k=2;k<5;k++)sobol[k]^=(uint32_t)in[j+k];
+  FilmPoint film=filmPoint(q?sample:0);
   for(int i=0;i<w*rows;i++){
     int px=i%w,py=y+i/w;
     if(checker&&((px+py)&1))continue;
@@ -694,7 +713,7 @@ void render(int w,int h,int y,int rows,int sample,int q){
       // A randomly shifted golden-ratio sequence for the first pane.
       // Use a common sample across wavelengths, independent of lens RNG.
       if(env==6||env==7)primaryPaneSample=((hash(key+51913u)+sample*2654435769u)>>8)*(1.0f/16777216);
-      jx=shifted(sobol[0],key);jy=shifted(sobol[1],key+757u);
+      jx=filmShift(film.x,key);jy=filmShift(film.y,key+757u);
       sampleAngle=TAU*shifted(sobol[2],key+231u);sampleRadius=sqrtf(shifted(sobol[3],key+4919u));
       if(!lensID){
       float angle=sampleAngle,radius=sampleRadius*aperture;
@@ -709,20 +728,9 @@ void render(int w,int h,int y,int rows,int sample,int q){
       if(!gain){out[i*3]=out[i*3+1]=out[i*3+2]=0;continue;}
     }
     else if(q&&!lensID)d=norm(mad(sub(cam,p),d,focus/dot(d,forward)));
-    tm=in[38]+(q?(shifted(sobol[4],key+45238u)-.5f)*shutter:0);
-    channel=0;V rgb;
-    if(spectral)rgb=spectralPhoto(px+jx,py+jy,w,h,p,d,shifted(sobol[4],key+45238u),(sample+hash(key))&3);
-    else if(env==10)rgb=stageLight(p,d,q?shifted(sobol[4],key+45238u):0);
-    else if(env<6&&q&&abbe>.005f){
-      uint32_t start=rng;
-      channel=-1;rgb.x=integrate(p,d,(int)in[1032]).x;
-      rng=start;channel=0;rgb.y=integrate(p,d,(int)in[1032]).y;
-      rng=start;channel=1;rgb.z=integrate(p,d,(int)in[1032]).z;
-    }else{
-      int limit=(int)in[1032];
-      if(!q&&env>=6)limit=(int)lo(limit,env==6?(in[37]>0?3:1):2);
-      rgb=integrate(p,d,limit);
-    }
+    float age=q?shifted(sobol[4],key+45238u):0;
+    tm=in[38]+(q?(age-.5f)*shutter:0);
+    V rgb=spectral?spectralPhoto(px+jx,py+jy,w,h,p,d,age,(sample+hash(key))&3):radiance(p,d,age);
     rgb=mul(rgb,gain);out[i*3]=rgb.x;out[i*3+1]=rgb.y;out[i*3+2]=rgb.z;
   }
 

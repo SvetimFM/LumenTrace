@@ -322,10 +322,9 @@ fn bayRoom(x:f32,y:f32,du:f32,dv:f32,f:f32,shop:bool,detail:f32,lit:f32,tenant:f
 // Uncoated air / glass / air slab, incoherent internal reflections and an
 // optional linear analyser. The emerging ray is parallel to the incident ray.
 fn paneFresnel(c:f32,polar:f32)->f32{
- let t:f32=sqrt(1.-(1.-c*c)/2.3104);
- let rs:f32=sq((c-1.52*t)/(c+1.52*t));
- let rp:f32=sq((1.52*c-t)/(1.52*c+t));
- let s:f32=2.*rs/(1.+rs);
- let p:f32=2.*rp/(1.+rp);
- return select(.5*(p+s),mix(p,s,sq(cos(polar))),polar>=0.);
+ if(polar<0.){return paneReflect(c);}
+ let w:Dielectric=dielectric(1.,spectralGlass(1.52),c);
+ let s:f32=2.*w.rs/(1.+w.rs);
+ let p:f32=2.*w.rp/(1.+w.rp);
+ return mix(p,s,sq(cos(polar)));
 }

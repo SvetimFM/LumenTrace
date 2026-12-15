@@ -1,3 +1,4 @@
+import {passes} from './transport.js'
 import {gpuTiming} from './gpu-timing.js';
 import {points} from './sampling.js';
 import {exposure} from './world.js';
@@ -62,7 +63,7 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
    return d.createComputePipelineAsync({label:'Lumen · '+file+' / '+entryPoint,layout:'auto',compute:{module,entryPoint}})
  }
  let city;
- let studio,lost=false;
+ let lost=false;
  const ctx=canvas.getContext('webgpu'),format=navigator.gpu.getPreferredCanvasFormat();
  ctx?.configure({device:d,format,alphaMode:'opaque'});
  const mod=await checkedShader(d,'present',presentation);
@@ -262,6 +263,11 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
      return {bins:new Uint32Array(read.getMappedRange()).slice()}
    }finally{read.destroy()}
  }
+ // Preview, progressive stills and the shutter share compiled pipelines
+ // and immutable tables. The shutter only changes the film stripe and samples.
+ function kernel(world,data){
+   return !world?optical(data):world.detail?habitat(world):data.params[1]>=7?study(world):streets()
+ }
  let previousFrame,lastFence=0,generation=0;
  async function live(world,moving,params,w,h,scene,first=-1,last=false,tables=null,completed=null){
    const turn=++generation;
@@ -270,7 +276,7 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
    if(canvas.width!==ow||canvas.height!==oh){canvas.width=ow;canvas.height=oh}
 
    params.set([w,h,0,h,Math.max(0,first),1,+(first<0),2**exposure(scene),(scene.wb-5400)/3400,scene.film,+(scene.sensor===5),+(Math.max(w,h)>=800)],1020);
-   const kernels=tables?optical(tables):world?.detail?habitat(world):params[1]>=7?study(world):streets();
+   const kernels=kernel(world,tables||{params});
    const pending=temporal?motionPasses():null;
    const [pipe,g,light]=await kernels;
    let fx;
@@ -313,29 +319,23 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
  async function photo(data,world,moving){
    generation++;
    data.params[1082]=0;
-   let pipe,g;
    const temp=[];
    const dispose=()=>temp.forEach(b=>b.destroy());
    try{
-     if(world){[pipe,g]=world.detail?await habitat(world):data.params[1]>=7?await study(world):await streets();upload(world,moving)}
-     else{
-       if(studioPreview)pipe=(await studioPreview)[0];else{studio??=pipeline('studio');pipe=await studio}
-       const put=src=>{let b=buffer(src.byteLength,false);temp.push(b);Q.writeBuffer(b,0,src);return b};
-       g=bind(pipe,[put(data.planes),put(data.sky),boxes[2],boxes[3],put(data.wave),guide,put(data.flux)])
-     }
+     const [pipe,g]=await kernel(world,data);
+     if(world)upload(world,moving);
      const read=staging(262144*16);temp.push(read);
      let budget=128*1024;
      return {dispose,async band(w,h,y,rows,n,progress,checkCancel){
        const size=w*rows,params=data.params;
        if(size>262144)throw RangeError('Stripe too large');
-       let first=0,rgb;
-       while(first<n){
+       let rgb;
+       const width=()=>Math.min(16,Math.max(1,Math.floor(budget/size)));
+       for(const {sample:first,count:batch,last} of passes(n,width)){
          checkCancel();const begin=performance.now();
-         const batch=Math.min(16,n-first,Math.max(1,Math.floor(budget/size)));
          params.set([w,h,y,rows,first,batch,0],1020);
          const cmd=dispatch(pipe,g,w,rows,params);
-         first+=batch;
-         rgb=await submit(cmd,first===n?read:null,size);
+         rgb=await submit(cmd,last?read:null,size);
          progress(size*batch);
          const ms=performance.now()-begin;
          budget=Math.min(2097152,Math.max(32768,size*batch*Math.min(2,Math.max(.5,32/Math.max(1,ms)))));

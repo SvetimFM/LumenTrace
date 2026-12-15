@@ -2,7 +2,29 @@
 
 An interactive photography simulator for the browser. Walk a mapped city or a generated landscape, build a tabletop scene, light a portrait or pluck a sheet of silk over a lake. Lumen simulates camera optics, exposure, reflections and moving subjects.
 
-[Open LumenTrace](https://svetimfm.github.io/LumenTrace/?continuum=1&v=0528f819f64b) · [Play Nocturne](https://svetimfm.github.io/LumenTrace/nocturne.html) · [Rendering notes](https://svetimfm.github.io/LumenTrace/research.html)
+[Open LumenTrace](https://svetimfm.github.io/LumenTrace/?continuum=1&v=1b325994520c) · [Play Nocturne](https://svetimfm.github.io/LumenTrace/nocturne.html) · [Rendering notes](https://svetimfm.github.io/LumenTrace/research.html)
+
+## LumenTrace v19 · Path tracing across scales
+
+Drag Earth under the lens, fly down to a city or pull the silk in Nocturne. Motion spends fewer rays per frame. Hold the view still and the same instrument accumulates more samples. At the 350 m transition the camera keeps its heading, optical axis and projection scale. Macro approaches a planting from your side, and a wing pick retains the hit coordinates on the selected insect.
+
+- [World coordinates](dist/spatial.js) convert orbital kilometres, rebased district metres and planting coordinates. The [world address](dist/continuum.js) retains seed, ancestry, time and weather. [Scene assembly](dist/scene-frame.js) supplies the district in orbital views and the geometry, lights and camera for the viewfinder, shutter and multi-frame sequences.
+- [Film scheduling](dist/transport.js) allocates an adaptive motion grid and continuous sample indices for progressive and tiled exposures. An open microscope or Earth view pauses the covered camera and releases its extra workers.
+- [WebAssembly](optics/render.c) and [WebGPU](dist/rays.wgsl) each implement the same path integration contract. The camera supplies rays and a sample budget. Geometry supplies the next intersection and scattering event. [Interface optics](optics/material.h) handle transmission, polarization, water, coated wings and rough facets.
+- WebGPU accelerates supported main-camera views. Earth and the nine microscope slides run in WebAssembly, using the same compiled module as the CPU camera. Older WebGL preferences migrate to GPU first. On devices without WebGPU, moving images can be coarse while the CPU adapts to a complex view. Orbit uses an atlas at long range. A selected wing receives a sampled light field from the district. Other slides use a microscope lamp.
+
+### Check the renderer
+
+Run these from the repository root. The browser checks use Playwright with Chromium. Set `CHROMIUM` to a system browser if needed.
+
+| Check | Coverage |
+| --- | --- |
+| `python tests/unified.py` | Worker calls and visible motion and settled images on glass, a street, silk, Earth, cells and a wing. Also checks that covered views stop tracing. |
+| `node tests/spatial.mjs` | 48 orbital and local camera matches, origin shifts, adjacent beds and wing coordinates. |
+| `node tests/film-schedule.mjs` and `node tests/earth-motion.mjs` | Batch boundaries, frame budgets, cancellation, rapid drags and map residency. |
+| `node tests/film-batches.mjs` and `node tests/micro-progression.mjs` | Linear sample sums and microscope preview, shutter and scalar/SIMD agreement. |
+| `cc -std=c11 -O1 tests/material.c -lm -o /tmp/material && /tmp/material` and `python tests/material-gpu.py` | Independent checks on the CPU and GPU scattering laws. The Python check needs NumPy and wgpu-py. |
+| `node tests/dawn.mjs` and `node tests/device-parity.mjs` | Compile all pipelines and compare linear exposures through the actual WebGPU and WASM camera APIs. Install the npm webgpu package and set `DAWN_MODULE` to its index.js. Image comparisons require a working Vulkan adapter or another backend selected through `DAWN_BACKEND`. |
 
 ## Explore
 
@@ -14,18 +36,18 @@ Run `node tests/navigation.mjs` for state checks and `python tests/navigation.py
 
 ## Field Light · v18
 
-[Start in orbit](https://svetimfm.github.io/LumenTrace/?continuum=1&v=0528f819f64b) · [Fly over Seattle](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=seattle&altitude=420&heading=32&v=0528f819f64b) · [Walk into Pier Café](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=entrance&v=0528f819f64b) · [Photograph the bee](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=bee&v=0528f819f64b)
+[Start in orbit](https://svetimfm.github.io/LumenTrace/?continuum=1&v=1b325994520c) · [Fly over Seattle](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=seattle&altitude=420&heading=32&v=1b325994520c) · [Walk into Pier Café](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=entrance&v=1b325994520c) · [Photograph the bee](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=bee&v=1b325994520c)
 
 | Seattle waterfront from 420 m | The wing seen from the café |
 | --- | --- |
 | ![Aerial photograph of the Seattle waterfront in LumenTrace](docs/field-light/seattle.jpg) | ![The surface of a worker bee's left forewing under the simulated microscope](docs/field-light/wing.jpg) |
 
-Hold **Q** to descend and **E** to climb. Try a low pass over [Paris](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=paris&altitude=430&heading=35&v=0528f819f64b) or [Tokyo](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=tokyo&altitude=480&heading=80&v=0528f819f64b). At low altitude, orbital photographs can see the same roofs, traffic and placed objects as the street camera. The Earth shutter downloads a JPEG and saves the frame in the local Gallery. **Reopen** recovers the pin, eye, clock, weather, heading and altitude. Private coordinates stay in the local recipe. Neither downloaded image contains the pin.
+Hold **Q** to descend and **E** to climb. Try a low pass over [Paris](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=paris&altitude=430&heading=35&v=1b325994520c) or [Tokyo](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=tokyo&altitude=480&heading=80&v=1b325994520c). At low altitude, orbital photographs can see the same roofs, traffic and placed objects as the street camera. The Earth shutter downloads a JPEG and saves the frame in the local Gallery. **Reopen** recovers the pin, eye, clock, weather, heading and altitude. Private coordinates stay in the local recipe. Neither downloaded image contains the pin.
 
 ### What changed at each scale
 
 - **Orbit.** [A local geometry query](optics/descent.h) converts a planetary ray into the district’s tangent frame in metres. An intersection can send another ray through the same integration loop. The top cloud deck, low clouds, local haze, lighting and surface reflections contribute to an exposure. The district takes over from the atlas below 4 km, with a blend at the map boundary. At 350 m the controls switch from the overhead globe to free flight.
-- **Streets.** The moving WebGL preview extrudes building footprints and renders depth and sun shadows. At rest, the tracer adds rooftop details, trees, vehicles and the district materials. The six bundled maps use real footprints with inferred architectural detail. Generated terrain can stand in for locations outside the maps. Browser navigation without WebGL retains a flat chart while moving.
+- **Streets.** The six bundled maps use real footprints with inferred architectural detail. Generated terrain can stand in for locations outside the maps. Approaching the district brings the local geometry into the planetary path tracer.
 - **Wings.** The camera and microscope share a vein layout. [The optical model](optics/wing-film.h) computes two-interface interference as the view angle and wavelength change. The thickness field and effective refractive index of 1.55 are illustrative. The [microscope](optics/wing-field.h) samples the installed scene above and below the selected point. A nearby roof can block the key light, and a flower can tint light coming through the membrane.
 - **Performance.** The browser selects a SIMD128 WebAssembly kernel when available and downloads the scalar build otherwise. In one Node run, ten rows of a 1,280 × 582 café exposure at four samples per pixel took 3.72 CPU seconds with the scalar kernel and 1.72 with SIMD. This compares one worker on 51,200 samples. The browser can also dispatch compatible views directly to WebGPU.
 
@@ -49,7 +71,7 @@ These photographs show the same Seattle planting from different camera positions
 | Test | Result |
 | --- | --- |
 | [District intersections](tests/descent.mjs) | Six city maps, synthetic terrain, five rotated views of a rebased light, object removal and strip replay. At 350 m the projected light centre stayed within 0.8 pixel of its analytical position at 112 × 80. |
-| [Orbital Gallery](tests/earth-gallery.py) | [144 pose and clock checks](tests/earth-record.mjs). Reopening the camera in a new document reproduced identical JPEG and DNG bytes at 1,400 × 688 and 1,920 × 944. |
+| [Orbital Gallery](tests/earth-gallery.py) | [144 pose and clock checks](tests/earth-record.mjs). Reopening the camera in a new document reproduced identical JPEG and DNG bytes with 1,400 px and 1,920 px long edges. |
 | [Wing lighting](tests/wing-field.mjs) | Adding a roof above the same wing blocked five of six direct sources in the test scene and changed the displayed microscope image by about 33 levels on a 0–255 scale. |
 | [WASM fallback](tests/lens-kernel.mjs) | Identical linear RGB and 520 matching picks in five scenes. Set `LUMEN_SIMD_BENCH=1` to time the same interleaved strips. |
 | [Orbit and return](tests/flight.py) | Keyboard and wheel round trips passed in Chromium. [60 camera poses](tests/earth-flight.mjs) matched across the 350 m transition. |
@@ -69,7 +91,7 @@ Run `node tests/instances.mjs`, `python tests/ground-shadow.py` and `python test
 
 ![Seattle under the clouds in LumenTrace](docs/convergence/orbit.jpg)
 
-**[Open the globe](https://svetimfm.github.io/LumenTrace/?continuum=1&v=0528f819f64b)** and choose your own starting point. Drag to rotate, scroll or pinch to change altitude, and tap to pin a location. **Earth map** lists Seattle, Tokyo, New York, Paris, London and Venice and accepts coordinates up to 85° north or south. Hold **Q** or scroll to descend from orbit. Use **E** to climb. **Land here** goes straight to the ground camera.
+**[Open the globe](https://svetimfm.github.io/LumenTrace/?continuum=1&v=1b325994520c)** and choose your own starting point. Drag to rotate, scroll or pinch to change altitude, and tap to pin a location. **Earth map** lists Seattle, Tokyo, New York, Paris, London and Venice and accepts coordinates up to 85° north or south. Hold **Q** or scroll to descend from orbit. Use **E** to climb. **Land here** goes straight to the ground camera.
 
 | Action | Camera controls |
 | --- | --- |
@@ -94,7 +116,7 @@ Run `node tests/instances.mjs`, `python tests/ground-shadow.py` and `python test
 
 ### Rendering in the browser
 
-GitHub Pages serves static files. WebGPU, WebGL 2 and WebAssembly workers run on the device. The adaptive renderer spends more samples on areas that still vary. The moving view reprojects useful samples and rejects stale ones when a surface disappears. Choose **Performance & quality → Viewfinder → Fine**, **Smooth** or **Off**. Fine protects fine alternating detail. The edge filter fades out by eight accumulated samples and never runs on saved film.
+GitHub Pages serves static files. WebGPU and WebAssembly workers run on the device. The adaptive renderer spends more samples on areas that still vary. The moving view reprojects useful samples and rejects stale ones when a surface disappears. Choose **Performance & quality → Viewfinder → Fine**, **Smooth** or **Off**. Fine protects fine alternating detail. The edge filter fades out by eight accumulated samples and never runs on saved film.
 
 | Rendering check | What to look for |
 | --- | --- |
@@ -138,7 +160,7 @@ Choose **Micro → Living Drop → Swim**. On a touchscreen, steer with the thum
 - Z and a surface open a material study. Magnify the surface, then use the destination in the header to continue into a scene seeded by the hit. Z and the open sky lead to Far Meridian. These are visual connections across scales.
 - Objects → + in a street, landscape or the Pavilion opens the sculpture bench. T adds lettering or edits selected lettering in Objects. The font supports up to 16 uppercase Latin or Cyrillic characters, digits and selected punctuation. Dedicated lamps take priority over glowing finishes for the eight direct lighting samples. Shared setups include the lettering. A link to the Pavilion opens the public exhibition only.
 - Street → Wildlife adjusts flying life on terrestrial sets. Nearby cars and pedestrians share a signal clock. Junctions, timing, plants and flocks are inferred or invented. Routes recirculate locally. Bridge segments and signed one-way directions inform lane choice where available. Aerial views use camera-dependent terrain refinement up to 21,600 triangles. The walkable patch stays level.
-- Performance & quality → Test walk measures presentation in the current scene, including median resolution and p95 frame interval. 60 fps is an adaptive target. Test on your own hardware. The upload regression test compares bytes written to one static geometry buffer, not FPS. GPU first skips recognized software WebGL rasterizers unless you select WebGL 2.
+- Performance & quality → Test walk measures presentation in the current scene, including median resolution and p95 frame interval. 60 fps is an adaptive target. Test on your own hardware. The upload regression test compares bytes written to one static geometry buffer, not FPS.
 
 Run `node tests/pavilion.mjs` for print picking, orientation, atlas and gate checks. `node tests/lettering.mjs`, `node tests/junctions.mjs`, `node tests/traffic.mjs`, `node tests/ecology.mjs`, `node tests/pollinator.mjs`, `node tests/terrain.mjs` and `node tests/residency.mjs` cover the supporting simulation and renderer. Supplying DAWN_MODULE also exercises the real GPU pipeline factory in the residency test.
 
@@ -178,13 +200,13 @@ Architecture switches among oriented shells, polygonal façades and individually
 
 Serve the prebuilt files with `python -m http.server 8080 --directory dist` and open [localhost](http://localhost:8080/). Use HTTPS when hosting remotely. WebGPU availability depends on the browser, adapter and drivers. Select the renderer badge in the viewfinder to inspect the device, run a test or change the sample and bounce limits.
 
-GPU first requests a high-performance WebGPU adapter. Streets can also use a WebGL 2 fragment shader with floating point targets. The fallback uses WebAssembly in workers. The badge shows the actual live backend and resolution. Detail protects resolution during motion, Speed favors response, and Native uses the display's physical pixels within the frame and device limits. Stopping accumulates up to 128 samples per pixel. Capture has a separate ceiling of 4,096 samples per pixel, 32 bounces and a 3,840-pixel long edge.
+GPU first requests a high-performance WebGPU adapter. The fallback uses WebAssembly in workers. The badge shows the actual live backend and resolution. Detail protects resolution during motion, Speed favors response, and Native uses the display's physical pixels within the frame and device limits. Stopping accumulates up to 4,096 samples per pixel. Capture has a separate ceiling of 4,096 samples per pixel, 32 bounces and a 3,840-pixel long edge.
 
 ## Walking and live quality
 
 [Compare Shibuya mid-stride](https://svetimfm.github.io/LumenTrace/research.html#motion). The slider shows a single frame or a 16-sample reference against the same view in motion. The frames are generated by the shipping shaders and the WASM renderer.
 
-For the 60 fps target, start with **GPU first → Detail → Temporal** and the Ideal zoom. Click the processor badge and **Test walk**. The camera moves through a repeatable route in the current scene. After warmup, the test records five seconds of completed frames, p95 frame time and median tracing dimensions, then restores the original composition. Compare Temporal and Single frame with Native selected for equal resolution. WebGPU supports temporal filtering across all 11 scenes, including physical and imported lenses. Street views also support it on WebGL 2. The WebAssembly fallback uses single frames while moving.
+For the 60 fps target, start with **GPU first → Detail → Temporal** and the Ideal zoom. Click the processor badge and **Test walk**. The camera moves through a repeatable route in the current scene. After warmup, the test records five seconds of completed frames, p95 frame time and median tracing dimensions, then restores the original composition. Compare Temporal and Single frame with Native selected for equal resolution. WebGPU supports temporal filtering across all 11 scenes, including physical and imported lenses. The WebAssembly fallback uses single frames while moving.
 
 The GPU reprojects jittered camera rays using camera pose, surface velocity, depth and a surface tag. It rejects hidden samples, limits history against a spatial neighborhood, filters wet asphalt and approximates live defocus. For multi-element lenses a 16-point chief-ray curve approximates the sensor projection. Pool previews use WebGPU to trace 147,456 light paths per frame. Captures start fresh with the higher-density light map. The frame target is a controller setting. Achieved rates depend on the GPU, driver, browser, resolution and scene.
 
@@ -212,7 +234,7 @@ In Nocturne, switch on Sound and pull a fold. Freeze, rewind and choose Trichrom
 - `optics/` contains the C renderer and shader generation scripts. From the root, install the Python `ziglang` package and run `sh optics/build.sh` after changing the renderer.
 - `tests/` contains scene, optics, movement and rendering checks. Run `node tests/nocturne.mjs` or add `--time` for fixed CPU sample timings. Run `python tests/compare-gpu.py` with NumPy, wgpu-py, Node and ImageMagick to compare compute shaders against WebAssembly.
 
-Run `python tests/compare-gl.py` with EGL, PyOpenGL and NumPy for shader comparisons and `node tests/stage.mjs` for lighting, object editing, scene links and renderer selection. The checked-in sample comparisons use software graphics drivers. Run Test speed in your own browser for local measurements.
+Run `node tests/stage.mjs` for lighting, object editing, scene links and renderer selection. The checked-in sample comparisons use software graphics drivers. Run Test speed in your own browser for local measurements.
 
 ## Publish
 

@@ -1,49 +1,39 @@
-// Validate the navigation mesh against the actual bundled OSM footprints.
+// Compare chart buildings with the actual district BVH, including coarse
+// boxes and triangulated roofs, for every bundled map.
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {flightLots,flightMesh} from '../dist/earth-buildings.js'
+import {flightLots} from '../dist/earth-buildings.js'
 import {pins} from '../dist/earth-navigation.js'
 import {universe} from '../dist/continuum.js'
 import {locationFrame} from '../dist/roam.js'
+import {attach,buildCity,street} from '../dist/streets.js'
 
-const winding=p=>{
- let area=0
- for(let i=0;i<p.length;i+=2){
-   const j=(i+2)%p.length
-   area+=p[i]*p[j+1]-p[j]*p[i+1]
- }
- return area/2
-}
-const windingTest=[12,[-4,-4,4,-4,4,0,0,0,0,4,-4,4],3]
-const roof=flightMesh(flightLots([windingTest],8322,'test'))
-let area=0
-for(let i=0;i<roof.length;i+=24){
- if(roof[i+3]||roof[i+4])continue
- area+=Math.abs(winding([roof[i],roof[i+1],roof[i+8],roof[i+9],roof[i+16],roof[i+17]]))
-}
-assert.equal(area,48)
-assert(roof.every((n,i)=>i%8!==2||n===12||n===3))
-let triangles=0,buildings=0
-for(const pin of pins){
- const {city,lat,lon}=pin
+const p=[-4,-4,4,-4,4,0,0,0,0,4,-4,4]
+assert.deepEqual(flightLots([[12,p,3,.3]],8322,'seattle')[0].slice(0,4),[12,p,3,.3])
+assert.equal(flightLots([[0,p,21]],8322,'paris')[0][0],23)
+let count=0
+for(const {city,lat,lon} of pins){
  const seed=locationFrame(universe(8322),city,lat,lon).seed
- const source=JSON.parse(readFileSync(new URL('../dist/locations/'+city+'.json',import.meta.url)))
- const lots=flightLots(source.buildings,seed,city)
- const mesh=flightMesh(lots)
- assert.equal(mesh.length%24,0)
- assert(mesh.every(Number.isFinite))
- const heights=new Set(lots.flatMap(([h,,base])=>[Math.fround(h),Math.fround(base)]))
- let walls=0,tops=0
- for(let i=0;i<mesh.length;i+=24){
-   const l=Math.hypot(mesh[i+3],mesh[i+4])
-   assert(heights.has(mesh[i+2]))
-   if(!l){tops++;continue}
-   assert(Math.abs(l-1)<1e-5)
-   walls++
+ const map=JSON.parse(readFileSync(new URL('../dist/locations/'+city+'.json',import.meta.url)))
+ const lots=flightLots(map.buildings,seed,city)
+ attach(city,map)
+ const camera=street(city,city)
+ camera.seed=seed;camera.target=[0,420,0]
+ const tree=buildCity(camera).static
+ const roofs=new Map()
+ for(let i=tree[1];i<tree.length;i+=16){
+   const type=tree[i+3],paint=tree[i+9]
+   if(type!==1&&type!==2)continue
+   if(!roofs.has(paint))roofs.set(paint,[])
+   roofs.get(paint).push(tree[i+1]+(type===1?tree[i+5]:0))
  }
- assert(tops>=lots.length&&walls>=6*lots.length)
- assert(mesh.byteLength<4500000)
- buildings+=lots.length
- triangles+=mesh.length/24
+ let matched=0
+ for(const [height,,base,tone] of lots){
+   assert(Number.isFinite(height)&&height>=base+2)
+   if(roofs.get(Math.fround(tone))?.some(y=>Math.abs(y-height)<.0001))matched++
+ }
+ console.log(city,'chart and district matched',matched,'of',lots.length)
+ assert.equal(matched,lots.length,city+' chart and district diverged')
+ count+=matched
 }
-console.log('Navigation mesh checked',buildings,'building parts,',triangles,'triangles, six districts.')
+console.log('Verified',count,'roof heights and material addresses against district geometry.')

@@ -290,9 +290,9 @@ static inline Event planetStep(V p,V d,int depth,int medium,int limit){
  V direct=add(prod(incident,albedo),lamps);
  V continuation,weight;
  if(ocean>.5f){
-   // Fresnel approximation for rough water. The solar disc is sampled
+   // Water Fresnel at the mean surface normal. The solar disc is sampled
    // explicitly as a glint, the reflected sky by a separate continuation.
-   float F=.0204f+.9796f*planetFifth(1-mu);
+   float F=waterReflectance(mu);
    V reflected=mad(d,n,2*mu);
    float glint=powf(sat(dot(reflected,polarStar)),86.f);
    direct=mad(mul(direct,1-F),solar,38.f*glint*F*beam);
@@ -323,6 +323,8 @@ void planetFilm(int w,int h,int y,int rows,int first,int samples,int limit){
    in[54]=0;in[55]=orbit[20]*1000;in[56]=orbit[21]*1000;
    sun=streetVector(polarStar);alt=asinf(lo(1,hi(-1,sun.y)));power=1;lighting();
  }
+ FilmPoint points[64];
+ for(int k=0;k<samples;k++)points[k]=filmPoint((uint32_t)first+k);
  for(int j=0;j<w*rows;j++){
    int x=j%w,row=y+j/w;
    uint32_t key=hash((uint32_t)(x+row*w)+(uint32_t)orbit[22]);
@@ -331,7 +333,7 @@ void planetFilm(int w,int h,int y,int rows,int first,int samples,int limit){
      uint32_t index=(uint32_t)first+k;
      rng=hash(1619u*key+3266489917u*index)|1;
      if(orbitalSite)primaryPaneSample=fract(hsh(key+219)+index*.618033989f);
-     float jx=fract(hsh(key)+index*.754877666f),jy=fract(hsh(key+71)+index*.569840291f);
+     float jx=filmShift(points[k].x,key),jy=filmShift(points[k].y,key+757u);
      float u=x+jx-orbit[12],a=h-row-jy-orbit[13];
      V origin=v(0,0,orbit[15]),dir=norm(v(u*orbit[28]+a*orbit[27],a*orbit[28]-u*orbit[27],-orbit[14]));
      sum=add(sum,integrate(origin,dir,limit));

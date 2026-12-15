@@ -88,8 +88,8 @@ static inline V wingFilm(SurfaceHit h,float mu){
 }
 static inline V wingFilter(SurfaceHit h,V d){
  V c=read3(h.q+12);
- V through=lerp(v(sqrtf(c.x),sqrtf(c.y),sqrtf(c.z)),v(.64f,.68f,.72f),.43f);
- return prod(through,sub(uni(1),wingFilm(h,sat(fabsf(dot(h.normal,d))))));
+ V through=lerp(v(sqrtf(c.x),sqrtf(c.y),sqrtf(c.z)),wingAbsorption(),.43f);
+ return filmTransmission(wingFilm(h,sat(fabsf(dot(h.normal,d)))),through);
 }
 static inline V texel(int i){
  unsigned char *s=faceMap+4*i;
@@ -313,11 +313,10 @@ static Event subjectStepHit(V p,V d,int depth,int medium,int limit,SurfaceHit h)
    }
    if(depth>=limit)return finishPath(light);
    if(h.type==37){
-     float c=sat(-dot(n,d)),f=.0204f+.9796f*powf(1-c,5);
      float ior=cauchyIndex(1.333f,56);
-     float eta=inside?ior:1/ior,k=1-eta*eta*(1-c*c);
-     if(k<0||(quality?rnd()<f:f>.54f)){d=mad(d,n,2*c);p=mad(p,n,eps);}
-     else{d=norm(mad(mul(d,eta),n,eta*c-sqrtf(k)));p=mad(p,n,-eps);}
+     Dielectric w=dielectric(inside?ior:1,inside?1:ior,-dot(n,d));
+     if(w.ct<=0||(quality?rnd():.54f)<unpolarized(w)){d=reflect(d,n,w.ci);p=mad(p,n,eps);}
+     else{d=transmitRay(w,d,n);p=mad(p,n,-eps);}
      return scatterPath(mul(light,.045f),uni(.987f),p,d,medium);
    }
    if(h.type==35||h.type==36){
@@ -329,7 +328,7 @@ static Event subjectStepHit(V p,V d,int depth,int medium,int limit,SurfaceHit h)
    // exit cancels the first bend. Submicron displacement is neglected.
    if(foil){
      if(rnd()<.43f){
-       V pass=prod(sub(uni(1),film),v(.64f,.68f,.72f));
+       V pass=filmTransmission(film,wingAbsorption());
        float prob=vmax(film)/(vmax(film)+vmax(pass));
        if(rnd()<prob){
          V r=mad(d,shade,-2*dot(shade,d));
@@ -348,7 +347,7 @@ static Event subjectStepHit(V p,V d,int depth,int medium,int limit,SurfaceHit h)
      if(rnd()<transmit){n=mul(n,-1);bounce=mul(through,1/transmit);}
      else bounce=mul(reflected,1/(1-transmit));
    }
-   return scatterPath(light,mul(bounce,.68f),mad(p,n,eps),cosineRay(n),-2);
+   return diffusePath(light,mul(bounce,.68f),mad(p,n,eps),n,-2);
 }
 static Event subjectStep(V p,V d,int depth,int medium,int limit){
    return subjectStepHit(p,d,depth,medium,limit,subjectHit(p,d,30,0));

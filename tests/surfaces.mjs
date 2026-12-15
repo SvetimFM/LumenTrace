@@ -1,6 +1,7 @@
 import {readFileSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
-import {move,layers,surface} from '../dist/matter.js'
+import {microscopeRenderer} from '../dist/micro-pass.js'
+import {move,layers,surface,slideParams} from '../dist/matter.js'
 import {fitted,lotSeed} from '../dist/architecture.js'
 import {kitHTML,opticalReadout} from '../dist/kit.js'
 import {generate,pack,engine} from '../dist/world.js'
@@ -8,16 +9,14 @@ import {fieldDestination,takeMesh} from '../dist/stream.js'
 import {detailView,buildCity,moving} from '../dist/streets.js'
 import {generateField} from '../dist/field.js'
 const module=new WebAssembly.Module(readFileSync('dist/lens.wasm'))
-const a=new WebAssembly.Instance(module,{wasi_snapshot_preview1:{proc_exit(){},random_get(){return 1}}}).exports
-const input=new Float32Array(a.memory.buffer,a.input(),19),output=new Float32Array(a.memory.buffer,a.output(),256*160*3)
+const expose=microscopeRenderer(module)
 const m=surface({type:7,seed:892},[-4,1,.3,.65,-.08,3,0,.5,0])
 for(let mode=0;mode<4;mode++){
  m.mode=mode
- input.set(layers(m))
- a.microscopic(256,160,0,160)
- assert(output.every(v=>Number.isFinite(v)&&v>=0&&v<=1.001))
- assert(output.some(v=>v>.68)&&output.some(v=>v<.28))
- if(process.env.PROOF)writeFileSync('/tmp/micro'+mode+'.rgb',Uint8Array.from(output,v=>v*255))
+ const {pixels}=await expose({w:256,h:160,snapshot:m,data:slideParams(m),quality:1})
+ const rgb=pixels.filter((v,i)=>i%4!==3)
+ assert(rgb.some(v=>v>.68*255)&&rgb.some(v=>v<.28*255))
+ if(process.env.PROOF)writeFileSync('/tmp/micro'+mode+'.rgb',rgb)
 }
 for(let i=0;i<4096;i++)move(m,1,.27,-.18)
 assert.equal(m.z,4096);const prev=layers(m)

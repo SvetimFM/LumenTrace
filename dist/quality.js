@@ -13,6 +13,7 @@ export function quality(room,dialog,notify){
   const obj=JSON.parse(localStorage.lumenEngine);
   if(sizes.includes(obj.side)&&samples.includes(obj.n)&&[30,60,90].includes(obj.fps)&&['auto','cpu','gpu','gl'].includes(obj.backend))Object.assign(settings,obj,{n:!obj.side&&obj.bounces==null?0:obj.n})
  }catch{}
+ if(settings.backend==='gl'||settings.backend==='gpu')settings.backend='auto';
  if(!['fast','detail','native'].includes(settings.detail))settings.detail='detail';
  if(![0,1,2].includes(settings.coating))settings.coating=0;
  if(settings.raw!==0)settings.raw=1;
@@ -29,12 +30,11 @@ export function quality(room,dialog,notify){
    room.spectral=settings.spectral;
    if(settings.cacheMB===16)room.viewBudget=16*1024**2;
    room.edge=settings.edge;room.temporal=!!settings.temporal;room.bounces=settings.bounces;room.target=settings.fps;room.backend=settings.backend;room.detail=settings.detail;room.still=settings.still;
-   if(room.scene?.type===6&&!room.probing&&(room.backend==='gl'||!room.renderer()))room.ensureCityGPU?.();
    try{localStorage.lumenEngine=JSON.stringify(settings)}catch{}
    label()
  }
  function label(){
-   const label=room.renderer()?.label||((room.probing||room.glProbing)&&settings.backend!=='cpu'?'GPU…':'WASM');
+   const label=room.renderer()?.label||(room.probing&&settings.backend!=='cpu'?'GPU…':'WASM');
    $('quality').textContent=room.frame||label;
    $('quality').title=room.reconstruct&&room.frameSize?'Temporal · '+room.frameSize.join(' × ')+' output':'Performance and quality';
    if($('qualityBody')&&$('dialog').open)refresh()
@@ -43,18 +43,18 @@ export function quality(room,dialog,notify){
    const spec=resolution(room,settings);
    const dev=room.renderer(),wanted=settings.backend,city=room.scene?.type===6;
    const [w,h]=dimensions(room.aspect||1.5,spec.side);
-   const probing=room.probing||room.glProbing;
-   const desc=[room.reason,city?room.glReason:''].filter(Boolean).join(' ');
+   const probing=room.probing;
+   const desc=room.reason;
    $('adapterState').style.background=dev?'#9cf5b4':'#ffb28d';
    $('deviceName').textContent=dev?.name||'WebAssembly · '+room.team.length+(room.team.length===1?' worker':' workers');
    const actual=(dev?.canPresent?dev.label:'WASM')+' preview · '+(spec.device?.label||'WASM')+' photos';
    $('deviceDesc').textContent=wanted==='cpu'?'WASM selected':probing?'Checking for accelerated rendering…':actual+
-     (desc&&(!dev||room.photoFailed||dev===room.cityGL&&wanted!=='gl')?' · '+desc:'')+
+     (desc&&(!dev||room.photoFailed)?' · '+desc:'')+
      (dev?.motionError?' · Temporal filter off · '+dev.motionError:'');
    $('pathInfo').textContent=room.geometry?.detail?
      'Path tracing · District and planting · '+room.geometry.ids.length+' beds · '+room.geometry.primitives.toLocaleString()+' primitives · '+(room.geometry.bytes/1048576).toFixed(1)+' MiB':
      'Path tracing · '+(city?'District':room.scene.type===10?'Cloth and water':room.scene.type>=7?'Subject':'Optical studio')
-   $('retryGPU').hidden=!!(dev&&!room.photoFailed&&(dev===room.gpu||wanted==='gl'));
+   $('retryGPU').hidden=!!(dev&&!room.photoFailed);
    $('retryGPU').disabled=!!testing||probing;
    $('bench').disabled=walking||!!probing&&!testing;
    if($('detailStats')&&city&&room.city?.stats){
@@ -86,7 +86,7 @@ export function quality(room,dialog,notify){
      }
    }
    if($('motionInfo')){
-     $('motionInfo').textContent=!dev?.canPresent?(city?'Temporal filtering needs WebGPU or WebGL 2.':'Temporal filtering needs WebGPU.')+' Single frames are active.':
+     $('motionInfo').textContent=!dev?.canPresent?'Temporal filtering needs WebGPU. Single frames are active.':
        dev.motionError?'Single frame active. Temporal filter unavailable. '+dev.motionError:
        settings.temporal?'Reproject and denoise moving frames using depth, material and local color variance. ↑ marks the traced size before reconstruction.':'One fresh ray per pixel without history.';
    }
@@ -99,7 +99,7 @@ export function quality(room,dialog,notify){
    for(let b of $('qualityBody').querySelectorAll('[data-option]')){
      const k=b.dataset.option;
      b.setAttribute('aria-pressed',String(b.dataset.v===String(settings[k])));
-     b.disabled=!!testing||k==='temporal'&&!canReuse||k==='backend'&&b.dataset.v==='gpu'&&(!room.gpu||room.gpu.lost||room.gpu.failed?.has(room.scene.type))||k==='fps'&&settings.detail==='native'
+     b.disabled=!!testing||k==='temporal'&&!canReuse||k==='fps'&&settings.detail==='native'
    }
    $('automaticInfo').textContent=!settings.n?'Auto picks samples for this renderer. Set the sample count and maximum bounces independently of image size.':(spec.n>=512?'Long exposure. Test speed before committing. ':'')+'Samples reduce noise. Bounces extend reflections and refraction. Opaque surfaces may stop early.';
    if(!testing){
@@ -116,7 +116,7 @@ export function quality(room,dialog,notify){
    testResult=null;walkResult='';walkReport=null;
    dialog('Performance & quality','<div id="qualityBody"><div class="adapter"><i id="adapterState"></i><div><strong id="deviceName"></strong><small id="deviceDesc"></small></div><button id="retryGPU" class="secondary">Retry GPU</button></div>'+
    '<small id="pathInfo" role="status"></small>'+
-   group('Renderer','backend',['auto','gpu',...(room.scene.type===6?['gl']:[]),'cpu'],v=>({auto:'GPU first',gpu:'WebGPU',gl:'WebGL 2',cpu:'WASM'})[v])+
+   group('Path tracing device','backend',['auto','cpu'],v=>({auto:'GPU first',cpu:'WASM'})[v])+
    '<small id="memoryInfo"></small><div class="testRow"><span>RTX 3070 Ti preset · 8 GB<small>60 fps target · Detail · 2560 px photos at 32 spp</small></span><button class="secondary" id="tune3070">Apply preset</button></div>'+
    group('Live detail','detail',['fast','detail','native'],v=>({fast:'Speed',detail:'Detail',native:'Native'})[v])+'<small id="detailInfo"></small><small id="detailStats"></small>'+
    group('Plant geometry budget','gardenMB',[5,12,24],v=>v+' MiB')+
@@ -139,7 +139,7 @@ export function quality(room,dialog,notify){
    $('tune3070').onclick=()=>{
      if(testing)return;
      Object.assign(settings,profile3070);
-     room.photoFailed=false;room.speed=room.gpuSpeed=null;room.motionStamp=0;
+     room.photoFailed=false;room.gpuSpeed=null;room.motionStamp=0;
      walkReport=testResult=null;walkResult='';
      configure();
      if(!room.gpu||room.gpu.lost)room.connectGPU?.()
@@ -154,22 +154,20 @@ export function quality(room,dialog,notify){
      button.onclick=()=>{
        const k=button.dataset.option;
        settings[k]=k==='backend'||k==='detail'?button.dataset.v:+button.dataset.v;
-       if(k==='backend'){room.photoFailed=false;testResult=null;if(settings.backend==='gl'&&(!room.cityGL||room.cityGL.lost))room.glTried=false}
+       if(k==='backend'){room.photoFailed=false;testResult=null}
        if(k==='backend'&&settings.backend==='auto'&&(!room.gpu||room.gpu.lost)){
          room.backend='auto';room.connectGPU?.()
        }
        if(k==='bounces'||k==='spectral')testResult=null;
-       if(['fps','detail','backend','temporal','edge','bounces','gardenMB'].includes(k)){walkReport=null;room.speed=null;room.gpuSpeed=null;room.motionStamp=0;walkResult=''}
+       if(['fps','detail','backend','temporal','edge','bounces','gardenMB'].includes(k)){walkReport=null;room.gpuSpeed=null;room.motionStamp=0;walkResult=''}
        configure()
      }
    }
    $('retryGPU').onclick=async()=>{
-     if(testing||room.probing||room.glProbing)return;
-     settings.backend=room.backend='auto';room.photoFailed=false;room.reason='';room.glReason='';
-     room.gpu?.failed?.clear();room.cityGL?.failed?.clear();testResult=null;
-     if(!room.cityGL||room.cityGL.lost)room.glTried=false;
+     if(testing||room.probing)return;
+     settings.backend=room.backend='auto';room.photoFailed=false;room.reason='';
+     room.gpu?.failed?.clear();testResult=null;
      if(!room.gpu||room.gpu.lost)await room.connectGPU();
-     if(room.scene.type===6&&!room.renderer())await room.ensureCityGPU();
      configure()
    };
    if($('walkBench'))$('walkBench').onclick=async()=>{

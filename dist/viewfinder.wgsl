@@ -16,11 +16,6 @@ fn topoNormal(code:f32)->vec3f{
 var<private> pathDepth:i32;
 var<private> shadowLimit:f32=270.;
 var<private> sunFilter:vec3f;
-// Combined reflectance of a parallel glass pane. See optics/street.h.
-fn paneReflect(cosine:f32)->f32{
- let F:f32=.04258+.95742*pow(1.-saturate(cosine),5.);
- return 2.*F/(1.+F);
-}
 // Cluster traversal and tapered wood, matched to optics/street.h.
 fn woodHit(x:vec3f,d:vec3f,sz:vec3f,taper:f32)->vec4f{
  let m:f32=max(0.,-dot(x,d));
@@ -1032,12 +1027,11 @@ fn bayRoom(x:f32,y:f32,du:f32,dv:f32,f:f32,shop:bool,detail:f32,lit:f32,tenant:f
 // Uncoated air / glass / air slab, incoherent internal reflections and an
 // optional linear analyser. The emerging ray is parallel to the incident ray.
 fn paneFresnel(c:f32,polar:f32)->f32{
- let t:f32=sqrt(1.-(1.-c*c)/2.3104);
- let rs:f32=sq((c-1.52*t)/(c+1.52*t));
- let rp:f32=sq((1.52*c-t)/(1.52*c+t));
- let s:f32=2.*rs/(1.+rs);
- let p:f32=2.*rp/(1.+rp);
- return select(.5*(p+s),mix(p,s,sq(cos(polar))),polar>=0.);
+ if(polar<0.){return paneReflect(c);}
+ let w:Dielectric=dielectric(1.,spectralGlass(1.52),c);
+ let s:f32=2.*w.rs/(1.+w.rs);
+ let p:f32=2.*w.rp/(1.+w.rp);
+ return mix(p,s,sq(cos(polar)));
 }
 // End analytic panes
 fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,more:bool,wetMirror:bool)->vec3f{
@@ -1598,23 +1592,14 @@ fn streetStepHit(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32,h:Hit)->Event{
    let j=64u+u32(h.prop.y)*8u;
    if(u[j]<2.){
      let pos=p+h.t*d;let color=rgb(j+4u);let rough=u[j+2u];
-     var m=h.n;
-     var mask:f32=1.;
-     if(!quick&&u[j]==1.&&rough>.0001){
-       let flip:bool=dot(d,h.n)>0.;
-       let facet:vec4f=brushed(select(h.n,-h.n,flip),d,rough,atan2(h.prop.x,h.sz.w));
-       m=select(facet.xyz,-facet.xyz,flip);mask=facet.w;
-     }else if(!quick&&rough>.0001){
-       let b=normalize(m+(vec3f(random(),random(),random())-.5)*rough);
-       if(dot(b,d)*dot(h.n,d)>0.){m=b;}
-     }
-     let leaving=dot(d,h.n)>0.;let face=select(m,-m,leaving);
-     var rd=reflect(d,face);var atten=conductor(color,-dot(d,face),mask);
+     let leaving=dot(d,h.n)>0.;
+     let facet=materialFacet(select(h.n,-h.n,leaving),d,u[j]==1.,rough,atan2(h.prop.x,h.sz.w));
+     let face=facet.xyz;
+     var rd=reflect(d,face);var atten=conductor(color,-dot(d,face),facet.w);
      if(u[j]==0.){
-       let ior=spectralGlass(u[j+1u]);let eta=select(1./ior,ior,leaving);
-       let cosTheta=saturate(-dot(d,face));let disc=1.-eta*eta*(1.-cosTheta*cosTheta);
-       let f0=sq((ior-1.)/(ior+1.));let F=f0+(1.-f0)*pow(1.-cosTheta,5.);
-       if(disc>0.&&(quick||random()>F)){rd=normalize(eta*d+face*(eta*cosTheta-sqrt(disc)));}
+       let ior=spectralGlass(u[j+1u]);
+       let wave=dielectric(select(1.,ior,leaving),select(ior,1.,leaving),-dot(d,face));
+       if(wave.ct>0.&&(quick||random()>=unpolarized(wave))){rd=transmitRay(wave,d,face);}
        atten=select(vec3f(1),exp(-h.t*bandValue(color)),leaving);
      }
      let launch:vec3f=pos+rd*.002;
@@ -1651,9 +1636,9 @@ fn streetStepHit(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32,h:Hit)->Event{
    m=normalize(m);
    var rd=reflect(d,m);rd.y=abs(rd.y);
    var start=q+h.n*.018;if(h.kind!=4){start.y=max(start.y,.105);}
-   var F=.036+.95*pow(1.-clamp(dot(-d,h.n),0.,1.),5.);
+   var F=waterReflectance(-dot(d,m));
    if(u[43]>=0.){F*=.18+1.59*sq(cos(u[43]));}
-   let gain:f32=(.075+.68*F)*select(u[48]*(.74+.46*g),1.,h.kind==4);
+   let gain:f32=saturate((.075+.68*F)*select(u[48]*(.74+.46*g),1.,h.kind==4));
    return scatterPath(light,weight*gain,start,rd,-1);
  }
  let point:vec3f=p+d*h.t;
@@ -1662,16 +1647,14 @@ fn streetStepHit(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32,h:Hit)->Event{
  }
  if(most(nextDiffuse)>0.){
    let face:vec3f=select(-h.n,h.n,dot(d,h.n)<0.);
-   let wi:vec3f=cosineRay(select(-scatterNormal,scatterNormal,dot(face,scatterNormal)>0.));
-   if(dot(wi,face)>0.){return scatterPath(light,weight*nextDiffuse,point+face*.003,wi,-2);}
+   let normal=select(-scatterNormal,scatterNormal,dot(face,scatterNormal)>0.);
+   let bounce=diffusePath(light,weight*nextDiffuse,point+face*.003,normal,-2);
+   if(dot(bounce.direction,face)>0.){return bounce;}
  }
  return finishPath(light);
 }
 fn surfaceStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
  return streetStepHit(p,d,depth,medium,limit,find(p,d,false,depth==0));
 }
-fn radiance(origin:vec3f,dir:vec3f)->vec3f{
- streetLighting();
- let limit:i32=select(i32(u[1032]),min(i32(u[1032]),select(1,3,u[37]>0.)),quick);
- return integrate(origin,dir,limit);
-}
+fn splitChannels()->bool{return false;}
+fn preparePath(channel:i32){streetLighting();}

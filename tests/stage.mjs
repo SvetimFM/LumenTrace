@@ -67,15 +67,15 @@ for(const [w,h] of [[4096,4096],[1080,1920],[3840,2161],[8192,800],[390,844],[30
  assert(a*b<=capacity&&side<=3840)
 }
 let requested=[]
-const g={label:'WebGPU',canPresent:true},gl={label:'WebGL 2',canPresent:true}
+const g={label:'WebGPU',canPresent:true}
 const adapter=await chooseAdapter({async requestAdapter(o){requested.push(o);return requested.length===1?{info:{isFallbackAdapter:true}}:g}})
 assert.equal(adapter,g);assert.equal(requested[0].powerPreference,'high-performance')
 await assert.rejects(chooseAdapter({async requestAdapter(){return null}}),/No usable/)
-const room=Object.assign(Object.create(Darkroom.prototype),{scene:s,backend:'auto',gpu:g,cityGL:gl})
+const room=Object.assign(Object.create(Darkroom.prototype),{scene:s,backend:'auto',gpu:g})
 assert.equal(room.renderer(),g);g.lost=true
-assert.equal(room.renderer(),gl);assert.equal(resolution(room,{}).device,gl)
+assert.equal(room.renderer(),null);assert.equal(resolution(room,{}).device,null)
 assert.equal(room.renderer({type:7}),null)
-g.lost=false;room.backend='gl';assert.equal(room.renderer(),gl);assert.equal(room.renderer({type:7}),g)
+g.lost=false;room.backend='gl';assert.equal(room.renderer(),g);assert.equal(room.renderer({type:7}),g)
 room.backend='cpu';assert(!room.renderer())
 room.target=60;room.floor=1440;room.displaySide=2048;room.detail='detail'
 room.adjust(1440,350,true);assert.equal(room.gpuSpeed,1440)

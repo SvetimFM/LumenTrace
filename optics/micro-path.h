@@ -72,8 +72,8 @@ static inline MicroSite wingSite(float u,float v1){
    z+=coarse*(.058f*fold+.016f*ridge)+fine*.03f*grain;
    phase+=coarse*(1.3f*fold+.34f*ridge)+fine*.52f*grain;
  }
- // Cylindrical veins from the same piecewise Bezier curves as the fast
- // preview. Each lookup is local to the 16-unit bin containing this site.
+ // Each cylindrical vein follows a piecewise Bezier curve. Lookups are
+ // local to the 16-unit bin containing this site.
  int cell=2000+(int)(x/16)+64*(int)(y/16);
  float rib=hi(0,.64f-edge*edge),radius=.8f;
  for(int j=(int)city[cell];j<(int)city[cell+1];j++){
@@ -293,10 +293,9 @@ static Event microStep(V p,V d,int depth,int medium,int limit){
      // independent of viewport magnification and display resolution.
      V reflected=mad(d,n,-2*dot(n,d));
      direct=add(direct,prod(film,wingRadiance(reflected)));
-     V attenuation=v(.64f,.68f,.72f);
-     return scatterPath(direct,prod(attenuation,sub(uni(1),film)),p,d,1);
+     return scatterPath(direct,filmTransmission(film,wingAbsorption()),p,d,1);
    }
-   return scatterPath(direct,mul(color,.52f),p,cosineRay(n),-1);
+   return diffusePath(direct,mul(color,.52f),p,n,-1);
  }
  float spec=shine*powf(nh,gloss)*shadow;
  // A rear key transmits through the membrane. The independent diffuse
@@ -307,29 +306,40 @@ static Event microStep(V p,V d,int depth,int medium,int limit){
  if(depth==limit)return finishPath(direct);
  if(transmitted>0){
    // Snell refraction into the specimen (illustrative indices).
-   float eta=kind==cuticle?.64f:.721f,ct=sat(-dot(n,d));
-   V refracted=mad(mul(d,eta),n,eta*ct-sqrtf(1-eta*eta*(1-ct*ct)));
-   return scatterPath(direct,mul(color,transmitted),p,refracted,1);
+   Dielectric w=dielectric(1,kind==cuticle?1.55f:1.387f,-dot(n,d));
+   V refracted=transmitRay(w,d,n);
+   return scatterPath(direct,mul(color,transmitted*(1-unpolarized(w))),p,refracted,1);
  }
- return scatterPath(direct,mul(color,.22f),p,cosineRay(n),-1);
+ return diffusePath(direct,mul(color,.22f),p,n,-1);
 }
-void microTrace(int row,int rows,int spp,int limit){
- if(!scopeGrid||row<0||rows<0||row>scopeH-rows||scopeW*rows>512*512)return;
+// Return untonemapped radiance sums like planetFilm and renderBatch.
+// Changing the strip or batch size never restarts a pixel sequence.
+void microFilm(int row,int rows,int first,int samples,int limit){
+ if(!scopeGrid||row<0||rows<=0||row>scopeH-rows||scopeW*rows>512*512||
+    first<0||samples<=0||samples>64)return;
  const int prevEnv=env,prevQuality=quality;
  env=11;quality=1;
- spp=spp>=4?4:1;
+ FilmPoint points[64];
+ for(int j=0;j<samples;j++)points[j]=filmPoint((uint32_t)first+j);
  for(int i=0;i<scopeW*rows;i++){
    int x=i%scopeW,y=row+i/scopeW;
+   uint32_t key=(uint32_t)(y*scopeW+x)+scopeKey;
    V film=uni(0);
-   for(int j=0;j<spp;j++){
-     rng=hash(scopeKey^(uint32_t)(y*scopeW+x)*1619u^(uint32_t)j*3266489917u)|1u;
-     float u=spp==1?.5f:.25f+.5f*(j&1),w=spp==1?.5f:.25f+.5f*(j>>1);
+   for(int j=0;j<samples;j++){
+     rng=hash(1619u*key+((uint32_t)first+j)*3266489917u)|1u;
+     float u=filmShift(points[j].x,key),w=filmShift(points[j].y,key+757u);
      V origin=v(scopePad+x+u,scopePad+y+w,scopeDim);
      V sample=integrate(origin,v(0,0,-1),limit);
      film=add(film,sample);
    }
-   film=mul(film,1.f/spp);
    out[3*i]=film.x;out[3*i+1]=film.y;out[3*i+2]=film.z;
  }
  env=prevEnv;quality=prevQuality;
+}
+// Compatibility with callers expecting an average from one or four rays.
+void microTrace(int row,int rows,int spp,int limit){
+ if(!scopeGrid||row<0||rows<=0||row>scopeH-rows||scopeW*rows>512*512)return;
+ spp=spp>=4?4:1;
+ microFilm(row,rows,0,spp,limit);
+ if(spp==4)for(int i=0;i<scopeW*rows*3;i++)out[i]*=.25f;
 }

@@ -74,8 +74,5 @@ fn surfaceStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
   }
   return e;
 }
-fn radiance(origin:vec3f,dir:vec3f)->vec3f{
-  streetLighting();
-  let limit=select(i32(u[1032]),min(i32(u[1032]),select(select(1,3,u[37]>0.),2,u[1]==7.)),quick);
-  return integrate(origin,dir,limit);
-}
+fn splitChannels()->bool{return false;}
+fn preparePath(channel:i32){streetLighting();}

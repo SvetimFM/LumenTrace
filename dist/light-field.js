@@ -1,9 +1,9 @@
+import {localPoint,toDistrict,toGarden,districtVector,lensCentre} from './spatial.js'
 // A film exposure sees a hierarchy, independent of the active camera.
 // District vertices stay in the floating map frame. Flower vertices stay
 // within millimetres of their own origin, including at a map tile edge.
 import {assemble,bedBudget,maxBeds} from './instances.js'
 import {pack,generate,filmScale} from './world.js'
-import {frameBasis} from './stage.js'
 import {packLights} from './lighting.js'
 import {buildSubject,subjectBase} from './subjects.js'
 import {buildCity,detailView,moving,places} from './streets.js'
@@ -14,7 +14,7 @@ import {sunlight} from './mapdata.js'
 
 const cache=new WeakMap(),beds=new WeakMap()
 export function anchorOf(s,patch){
- return [patch.anchor[0]-(s.ox||0),patch.anchor[1],patch.anchor[2]-(s.oz||0)]
+ return localPoint(s,patch.anchor)
 }
 export function attachSite(study,parent,patch,city){
  // Persist the small editable recipe. The large BVH is shared by reference,
@@ -55,12 +55,11 @@ export function returnToSite(ground,study){
 // as a street pick. Lift the incident normal and position back to map metres.
 export function districtSample(study,hit){
  const {ground,patch}=study.surround
- const a=patch.heading??pier.heading,c=Math.cos(a),b=Math.sin(a)
- const [x,y,z]=anchorOf(ground,patch),u=hit[2]+.026,v=hit[4]
+ const frame={anchor:anchorOf(ground,patch),heading:patch.heading??pier.heading}
  const point=hit.slice(),out={...ground,time:study.time,hour:study.hour,date:study.date,
    rain:study.rain,wind:study.wind,weather:study.weather}
- point.set([x+c*u+b*v,y+hit[3]-.008,z+c*v-b*u],2)
- point.set([c*hit[6]+b*hit[8],hit[7],c*hit[8]-b*hit[6]],6)
+ point.set(toDistrict([hit[2],hit[3],hit[4]],frame),2)
+ point.set(districtVector([hit[6],hit[7],hit[8]],frame.heading),6)
  return [out,point]
 }
 export function enterBed(study,ground,patch){
@@ -127,16 +126,11 @@ function studyAt(ground,city,patch){
 // A 10 µm rounding error on a district point can move an entire wing vein.
 // Both cameras now generate rays from exactly the same local coordinate basis.
 export function packEye(params,camera,frame){
- const [forward]=frameBasis(camera)
- const eye=camera.target.map((v,i)=>v-camera.distance*forward[i])
+ let eye=lensCentre(camera)
  let yaw=camera.yaw
  if(camera.type===6){
-   const {anchor,heading}=frame,c=Math.cos(heading),b=Math.sin(heading)
-   const x=eye[0]-anchor[0],z=eye[2]-anchor[2]
-   eye[0]=x*c-z*b-.026
-   eye[1]+=.008-anchor[1]
-   eye[2]=x*b+z*c
-   yaw-=heading
+   eye=toGarden(eye,frame)
+   yaw-=frame.heading
  }
  params.set([yaw,camera.pitch,0,...eye],27)
 }
@@ -163,9 +157,7 @@ function* residents(camera,instance,first,frame,params,quick,side,aspect){
  const {city,ground,patch}=instance
  yield {mesh:first,patch,anchor:frame.anchor}
  if(!city.habitat?.patches?.length)return
- const c=Math.cos(frame.heading),b=Math.sin(frame.heading)
- const x=params[30]+.026,z=params[32]
- const target=[frame.anchor[0]+x*c+z*b,frame.anchor[1]+params[31]-.008,frame.anchor[2]+z*c-x*b]
+ const target=toDistrict([params[30],params[31],params[32]],frame)
  const eye={...camera,ox:ground.ox,oz:ground.oz,target,yaw:params[27]+frame.heading}
  const w=side*Math.min(1,aspect),h=side/Math.max(1,aspect)
  const scale=filmScale(eye,w,h),candidates=[]

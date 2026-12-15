@@ -1,5 +1,5 @@
 // A split BVH consists of an immutable district and a short primary-ray
-// traversal. All node and leaf offsets are in floats, even in RGBA textures.
+// traversal. All node and leaf offsets are in floats.
 // Shadow and secondary rays always visit the complete district.
 const packets=new WeakMap();
 function exactSlice(view){
@@ -31,40 +31,5 @@ export function syncWorker(w,geometry,dynamic){
     if(dynamic!==w.dynamic)packet.actors=dynamic;
     w.postMessage(packet);
     w.static=base;w.traversal=view;w.dynamic=dynamic
-  }
-}
-
-// Write an arbitrary aligned range to a 1024-wide RGBA32F texture. The
-// traversal almost always starts partway into a row. Never overwrite the
-// final primitives of the resident district, including on short updates.
-export function textureRange(gl,src,offset=0){
-  if(offset%4||src.length%4)throw RangeError('Unaligned geometry');
-  const x=(offset%4096)/4;
-  let y=offset>>12,k=0;
-  function rows(col,w,h){
-    gl.texSubImage2D(gl.TEXTURE_2D,0,col,y,w,h,gl.RGBA,gl.FLOAT,src,k);
-    y+=h;k+=4*w*h
-  }
-  if(x)rows(x,Math.min(1024-x,src.length/4),1);
-  if(src.length-k>=4096)rows(0,1024,(src.length-k)>>12);
-  if(k<src.length)rows(0,(src.length-k)/4,1)
-}
-export function textureUploader(gl,bind,textures){
-  let resident,previous,dynamic;
-  return (world,items)=>{
-    if(previous!==world){
-      const base=world.source||world,view=world.traversal;
-      bind(0,textures[0]);
-      if(base!==resident)textureRange(gl,base);
-      if(view){
-        if(base!==resident||!previous?.traversal){
-          const header=base.slice(0,4);header[2]=base.length;
-          textureRange(gl,header)
-        }
-        textureRange(gl,view,base.length)
-      }else if(base===resident&&previous?.traversal)textureRange(gl,base.subarray(0,4));
-      resident=base;previous=world
-    }
-    if(items!==dynamic){bind(1,textures[1]);textureRange(gl,items);dynamic=items}
   }
 }

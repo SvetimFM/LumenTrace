@@ -87,5 +87,5 @@ footer{margin-top:42px;border-top:1px solid #ffffff20;padding-top:20px}footer p{
 <h1>Through the lens</h1>
 <main>'''+cards+'''</main>
 <footer><nav><a href="lab.html">Optics lab ↗</a><a href="credits.txt">Data and credits</a><a href="https://github.com/SvetimFM/LumenTrace">GitHub ↗</a></nav>
-<p>Photographs stay in your browser unless you publish a daily exposure. The camera prefers WebGPU. Streets also support WebGL 2, with WebAssembly available across all scenes.</p></footer></body></html>''')
+<p>Photographs stay in your browser unless you publish a daily exposure. Path tracing runs on your device using WebAssembly, with WebGPU acceleration for compatible views.</p></footer></body></html>''')
 (out/'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+''.join('  <url><loc>'+url(k)+'</loc></url>\n' for k,*_ in scenes+[rain]+other)+'</urlset>\n')

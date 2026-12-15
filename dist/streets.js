@@ -1,3 +1,4 @@
+import {buildingRegion,lotStyle} from './earth-buildings.js'
 import {shopPlan,fitShop} from './storefront.js'
 import {pierCafe} from './cafe.js'
 import {seasonalLandscape} from './seasons.js'
@@ -64,7 +65,7 @@ export function street(key,name,date='2026-06-14',hour=19.25,heading=null,snap=t
  if(key==='venice'&&snap){s.target=[12,5,-6];s.lens=25;s.yaw=-2.27;s.pitch=.04}
  if(key==='paris'){s.lens=25;s.pitch=-.27}
  s.start=[...s.target,s.yaw,s.pitch,s.lens,s.focus];
- s.snap=snap;s.stream=true;s.region=key==='nyc'?1:key==='paris'||key==='venice'?2:key==='tokyo'||(lon>120&&lon<143)?3:0;
+ s.snap=snap;s.stream=true;s.region=buildingRegion(key,lon);
  stageDefaults(s);s.sunMode=0;sunlight(s);return s
 }
 // Select a repeatable walk within the loaded blocks. Keep the optical settings.
@@ -254,16 +255,14 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
    if(A.length>maxCity-480)break;
    // Pick materials by lot, independent of visitation order and mesh tier.
    const ax=Math.round((X+(g.ox||0))*2),az=Math.round((Z+(g.oz||0))*2)
-   random=rng((s.seed^Math.imul(ax,2246822519)^Math.imul(az,3266489917))>>>0);
-   random();random();
-   let k=tone??random(),theme=floor(r(0,7));
+   const style=lotStyle(s.seed,region,ax,az,h,base,tone)
+   random=style.random
+   const k=style.paint,theme=style.theme
    const key=lot?.id??lotSeed(s.seed,ax,az,218)
    const aerial=(view.altitude||0)>h+8
    let budgetStart=A.length,ppm=view.pixels/hypot(d,aerial?(view.altitude-h)*.59:0);
    const close=ppm>10&&d<160&&room>120+p.length*10;
-   if(h<=0&&region!==2)h=r(7,region===1?54:region===3?25:15);
-   if(h<=0&&region===2)h=r(9,18);
-   h=max(h,base+2);
+   h=style.height;
    // From above, screen-space footprint error matters more than façade
    // texel density. Spend triangles on skewed polygons and concave lots.
    // A rectangular plan needs just one oriented box even at high altitude.
@@ -418,7 +417,7 @@ export function cameraTree(source,s,format,walking=false,split=false){
  visit(4);nodes[0]=count;
  const traversal=nodes.subarray(0,4+8*count);
  // A GPU can keep the immutable district resident and replace only its
- // camera traversal. Workers and WebGL consume a contiguous packet.
+ // camera traversal. Workers and WebGPU can upload the traversal separately.
  if(split)return {source,traversal};
  const result=new Float32Array(source.length+traversal.length);
  result.set(source);result[2]=source.length;result.set(traversal,source.length);

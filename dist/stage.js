@@ -1,3 +1,5 @@
+import {frameBasis} from './spatial.js'
+export {frameBasis}
 // City editing is expressed in world metres. Camera motion leaves props in place.
 import {clamp,filmScale,object,materials,changeMaterial} from './world.js';
 import {sculpture,textLabel,TEXT_FORM} from './lettering.js';
@@ -39,10 +41,6 @@ export function sunAt(s,mode){
  for(let m=m0-18;m<=m0+18;m++)test(m);
  s.hour=best/60;sunlight(s);s.sunMode=mode;
  return mode!==2&&mode!==5&&Math.abs(s.alt/rad-target)>1
-}
-export function frameBasis(s){
- const a=cos(s.yaw),b=sin(s.yaw),c=cos(s.pitch),d=sin(s.pitch);
- return [[b*c,-d,a*c],[a,0,-b],[b*d,c,a*d]]
 }
 export function pointRay(s,w,h,x,y){
  const [f,r,u]=frameBasis(s),scale=filmScale(s,w,h);

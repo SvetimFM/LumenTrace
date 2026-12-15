@@ -69,7 +69,7 @@ const canvas={clientWidth:w,clientHeight:h,getContext:()=>({putImageData(){}})}
 const room=new Darkroom(canvas,()=>{})
 const u=[]
 const gpu={canPresent:true,label:'test',async live(g,d,p,w,h,s,first){u.push(p[1083])}}
-Object.assign(room,{live:{hidden:true},glCanvas:{hidden:true},motion:{hidden:true},gpu,backend:'auto',still:1,
+Object.assign(room,{live:{hidden:true},gpu,backend:'auto',still:1,
  camera:engine(new WebAssembly.Module(read('dist/lens.wasm'))),target:60})
 const s=generate(0)
 for(const level of [0,1,2]){
@@ -89,8 +89,7 @@ for(const n of [1,8]){
  if(n===1)assert.notDeepEqual(bare,f.image.data)
  else assert.deepEqual(bare,f.image.data)
 }
-const fragment=read('dist/motion.frag','utf8').split('// Contour coverage.')[1].split('out vec4 displayColor;')[0]
-assert(read('dist/city-gl.js','utf8').includes(fragment.trim()))
+assert(read('dist/motion.wgsl','utf8').includes('// Contour coverage.'))
 console.log('Protected fine detail, camera settings, immutable film and eight-sample cutoff passed.')
 
 // Optional real scenes. AA_COMPARE=/tmp/aa node tests/antialias.mjs writes

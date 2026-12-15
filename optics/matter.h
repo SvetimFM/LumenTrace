@@ -1,5 +1,5 @@
-// This scalar subset also runs in the WebGL2 fragment shader. The samples
-// depend on relative coordinates, never a large world-space float.
+// Local relief and pigment queries. Use coordinates near the current
+// origin so that magnification retains subpixel precision.
 static inline float mhash(float x,float y,float k){
  float a=fract(x*.1031f+k),b=fract(y*.103f+k),c=fract(x*.0973f+k);
  float d=a*(b+33.33f)+b*(c+33.33f)+c*(a+33.33f);
@@ -170,57 +170,4 @@ static inline V slide(float x,float y){
    outColor.x+=w*shade.x;outColor.y+=w*shade.y;outColor.z+=w*shade.z;
  }
  return outColor;
-}
-static inline V slideLight(float x,float y,float stepSize){
- V sample0=slide(x,y),east=slide(x+stepSize,y),south=slide(x,y+stepSize);
- float h=sample0.x,pigment=sample0.y,glow=sample0.z;
- float dx=(east.x-h)*.054f/stepSize,dy=(south.x-h)*.054f/stepSize;
- float nz=1.f/sqrtf(1.f+dx*dx+dy*dy),d=-dx*in[16]-dy*in[17];
- float diffuse=sat(nz*(d*.846f+.533f)),nh=sat(nz*(d*.48f+.877f));
- float spec=powf(nh,44.f);
- float lum=.23f+.96f*diffuse;
- float r=.023f,g=.061f,b=.135f;
- if(in[15]<4.5f){
-   float amber=smooth(.53f,.61f,pigment);
-   float lit=h*lum+glow;
-   r+=lit*(.072f+.89f*amber);g+=lit*(.63f-.16f*amber);b+=lit*(.82f-.68f*amber);
- }else if(in[15]<5.5f){
-   float phase=.4f+pigment*4.28f+2.05f*nz+.96f*d*nz;
-   float lit=.82f*h*lum+.47f*glow;
-   r+=lit*(.59f+.48f*cosf(phase-3.2f));g+=lit*(.56f+.49f*cosf(phase-.43f));b+=lit*(.67f+.38f*cosf(phase+1.18f));
- }else if(in[15]<6.5f){
-   float lit=h*lum+.42f*glow;
-   r=.007f+lit*(.09f+.48f*pigment);g=.018f+lit*(.73f+.29f*pigment);b=.043f+lit*(.42f-.35f*pigment);
- }else{
-   float lit=h*lum+.37f*glow;
-   r=.023f+lit*(.72f+.54f*pigment);g=.015f+lit*(.138f+.61f*pigment);b=.048f+lit*(.043f+.13f*pigment);
- }
- float edge=.2f*spec*smooth(.01f,.15f,h);
- return v(sqrtf(sat(r+edge)),sqrtf(sat(g+edge)),sqrtf(sat(b+edge)));
-}
-static inline V microLight(float x,float y,float stepSize){
- if(in[15]>=3.5f)return slideLight(x,y,stepSize);
- float h=mfield(x,y),dx=(mfield(x+stepSize,y)-h)*.037f/stepSize,dy=(mfield(x,y+stepSize)-h)*.037f/stepSize;
- float nz=1.f/sqrtf(1.f+dx*dx+dy*dy);
- float d=-dx*in[16]-dy*in[17];
- float nl=sat(nz*(d*.866f+.5f));
- float nh=sat(nz*(d*.5f+.8660254f));
- float spec=powf(nh,55.f)+.24f*powf(nh,9.f);
- float t=(.69f+1.6f*h)*(.77f+.23f*nz)+in[18];
- float fade=.12f+.84f*nl+.16f*nz;
- float e=spec*(.44f+.42f*h)+.08f*(1.f-nz);
- // Three bands of interference, with a warm fibrous and a metallic mode.
- float r=.5f+.5f*cosf(t*9.76f),g=.5f+.5f*cosf(t*11.42f),b=.5f+.5f*cosf(t*13.96f);
- if(in[15]>.5f&&in[15]<1.5f){r=.91f*h;g=.35f*r+.14f;b=.18f+.22f*h;}
- if(in[15]>1.5f&&in[15]<2.5f){r=.92f*smooth(.34f,.71f,h);g=.52f*h+.09f;b=.61f-.46f*h;}
- float v1=fade*smooth(.04f,.82f,h);
- return v(sqrtf(sat(e+v1*(.018f+.72f*r*r))),sqrtf(sat(e+.009f+v1*(.053f+.61f*g*g))),sqrtf(sat(e+.026f+v1*(.109f+.67f*b*b))));
-}
-// End shared program
-void microscopic(int w,int h,int row,int count){
- for(int i=0;i<w*count;i++){
-   float dx=1.f/(float)(w>h?w:h);
-   V c=microLight(((float)(i%w)+.5f-w*.5f)*dx,((float)(i/w+row)+.5f-h*.5f)*dx,dx);
-   out[i*3]=c.x;out[i*3+1]=c.y;out[i*3+2]=c.z;
- }
 }

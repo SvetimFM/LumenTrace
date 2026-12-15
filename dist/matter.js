@@ -1,10 +1,11 @@
+import {FilmBudget,dimensions} from './transport.js'
 import {wingSource} from './wing-field.js'
 import {microscopeRenderer} from './micro-pass.js'
 import {encodeWorld,decodeWorld,wingHit} from './continuum.js'
 import {pollinatorPose} from './garden.js'
 import {subjectBase} from './subjects.js'
 import {packLights} from './lighting.js'
-import {focusWing,wingFrame,wingNotes,wingLayer,constrainWing,wingLimit,paintWing,wingLabel,wingAxes,objective,apertures} from './wing.js'
+import {focusWing,wingFrame,wingNotes,wingLayer,constrainWing,wingLimit,wingLabel,wingAxes,objective,apertures} from './wing.js'
 import {lotSeed} from './architecture.js'
 export const samples=['Cell walls','Woven threads','Mineral strata','Thin film','Living water','Wing scales','Leaf pores','Pollen','Bee wing']
 // Project the garden key onto the moving, unrolled wing. The angle can
@@ -248,8 +249,9 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
  const reset=$('[aria-label="Reset view"]'),minus=$('[aria-label="Zoom out"]'),plus=$('[aria-label="Zoom in"]')
  const bench=$('.scopeBench'),na=$('.scopeBench select'),offset=$('.scopeBench input'),ruler=$('.scopeRuler')
  const sessions=new Map(),pts=new Map()
- let gpu=false,busy=false,next=0,first=true,record=false,alive=true,job,worker,local
- let wingWorker,wingLocal=false,source,sourceSent=false
+ const budget=new FilmBudget({pixels:18000,min:4200,max:108000,ms:45})
+ let busy=false,next=0,first=true,record=false,alive=true,job,worker,local
+ let source,sourceSent=false,specimen
  let playing=false,lastTick=0,frame=0,timer,settle,watchdog,shown=0,version=0
  function note(text,delay=3000){
    toast.hidden=false;toast.textContent=text
@@ -271,15 +273,15 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
  }
  function tick(now){
    if(!alive||!playing)return
-   if(!busy&&!record&&!document.hidden&&now-lastTick>=1000/(gpu?30:15)){
-     m.time=(m.time||0)+Math.min(.25,(now-lastTick)*.001);lastTick=now;draw(1)
+   if(!busy&&!record&&!document.hidden&&now-lastTick>=1000/30){
+     m.time=(m.time||0)+Math.min(.25,(now-lastTick)*.001);lastTick=now;draw(1,true)
    }
    frame=requestAnimationFrame(tick)
  }
  flow.onclick=()=>{
    if(record||flow.hidden)return
    setPlaying(!playing)
-   if(!playing)draw(2)
+   draw(playing?1:2)
  }
  function recording(on){
    record=on
@@ -289,7 +291,7 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
  }
  function fail(){
    if(!alive)return
-   $('.scopeWait')?.remove()
+   $('.scopeWait').hidden=true
    busy=false;next=0;recording(false);setPlaying(false)
    note('Slide unavailable. Try another specimen or return to the camera.',0)
  }
@@ -299,38 +301,12 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
    worker?.terminate();worker=null
    try{
      local=microscopeRenderer(module)
-     if(job&&busy&&(job.snapshot.mode!==8||job.quality>1))await request(job)
+     if(job&&busy)await request(job)
    }catch{fail()}
- }
- function drawWing(task){
-   if(!wingLocal&&typeof OffscreenCanvas!=='undefined'){
-     try{
-       if(!wingWorker){
-         wingWorker=new Worker('./wing-worker.js',{type:'module'})
-         wingWorker.onmessage=({data})=>{if(alive&&wingWorker)receive(data);else data.bitmap.close()}
-         wingWorker.onerror=e=>{e.preventDefault();wingFallback()}
-         wingWorker.onmessageerror=wingFallback
-       }
-       wingWorker.postMessage(task)
-       watchdog=setTimeout(wingFallback,8000)
-       return
-     }catch{wingFallback();return}
-   }
-   const {w,h,snapshot,quality}=task
-   const paper=document.createElement('canvas')
-   paper.width=w;paper.height=h
-   const ink=paper.getContext('2d',{alpha:false,willReadFrequently:true})
-   paintWing(ink,snapshot,w,h,quality)
-   receive({pixels:ink.getImageData(0,0,w,h).data})
- }
- function wingFallback(){
-   clearTimeout(watchdog)
-   wingLocal=true;wingWorker?.terminate();wingWorker=null
-   if(alive&&busy&&job?.snapshot.mode===8&&job.quality===1)request(job)
  }
  async function request(task){
    try{
-     if(task.snapshot.mode===8&&task.quality===1){drawWing(task);return}
+     task.start=performance.now()
      if(task.quality>1)caption('Tracing…')
      const wing=task.snapshot.mode===8
      if(wing&&source===undefined)source=wingSource(room,task.snapshot)
@@ -340,7 +316,7 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
        first=false
        watchdog=setTimeout(fallback,task.quality===3?90000:20000)
      }else{
-       const response=await local({...task,source},()=>alive&&(task.quality!==2||!next),()=>new Promise(requestAnimationFrame))
+       const response=await local({...task,source},()=>alive&&(task.quality!==2||!next),()=>new Promise(requestAnimationFrame),receive)
        if(response&&alive)await receive(response)
      }
    }catch{if(worker)fallback();else fail()}
@@ -351,7 +327,7 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
    worker.onmessageerror=fallback
    worker.onmessage=({data})=>{if(alive&&worker)receive(data)}
  }catch{fallback()}
- function draw(level=1){
+ function draw(level=1,inFrame=false){
    if(!alive)return
    next=level===3||next===3?3:level
    if(busy){
@@ -359,17 +335,23 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
      return
    }
    busy=true;job=null
-   requestAnimationFrame(()=>{
-     if(!alive)return
-     const quality=next;next=0
-     const long=Math.max(c.clientWidth,c.clientHeight)*devicePixelRatio
-     const settled=Math.min(navigator.deviceMemory<=2?960:1600,Math.max(900,Math.ceil(long)))
-     const side=quality===3?1920:quality===2?settled:m.mode===8?660:playing?(gpu?896:288):(gpu?940:344)
-     const factor=side/Math.max(c.clientWidth,c.clientHeight,1)
-     const w=Math.max(1,Math.round(c.clientWidth*factor)),h=Math.max(1,Math.round(c.clientHeight*factor))
-     job={w,h,quality,data:slideParams(m),snapshot:{...m},version,detector:quality===3?detector:null}
-     request(job)
-   })
+   if(inFrame)submit()
+   else requestAnimationFrame(submit)
+ }
+ function submit(){
+   if(!alive)return
+   const quality=next;next=0
+   const width=Math.max(1,c.clientWidth),height=Math.max(1,c.clientHeight),aspect=width/height
+   const long=Math.max(width,height)*devicePixelRatio
+   const settled=Math.min(navigator.deviceMemory<=2?960:1600,Math.max(900,Math.ceil(long)))
+   const [w,h]=quality===1
+     ?budget.grid(...dimensions(aspect,Math.min(1920,Math.max(width,height))))
+     :dimensions(aspect,quality===3?1920:settled)
+   // A single medium grid bridges the wait for the first full-resolution
+   // sample on large displays. Skip it if motion already resolves this much.
+   const coarse=quality===2&&w*h>320000&&budget.pixels<75000?dimensions(aspect,416):null
+   job={w,h,quality,coarse,data:slideParams(m),snapshot:{...m},version,detector:quality===3?detector:null}
+   request(job)
  }
  function caption(status,field=false){
    $('.scopeCaption small').textContent=m.mode===8
@@ -379,17 +361,24 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
  async function receive(data){
    clearTimeout(watchdog)
    if(data.error){fallback();return}
-   const {w,h,quality,snapshot,version:revision}=job
+   if(data.working){watchdog=setTimeout(fallback,20000);return}
+   const {quality,snapshot,version:revision}=job
+   const [w,h]=data.grid||[job.w,job.h]
    if(data.cancelled){busy=false;job=null;if(next)draw(next);return}
-   if(snapshot.mode!==8&&quality===1)gpu=!!data.bitmap
-   if(revision===version||quality===3||quality===1&&performance.now()-shown>75){
-     caption(quality>1?'Path traced':'Preview',data.field)
+   if(quality===1)budget.record(w*h,data.elapsed??performance.now()-job.start)
+   if(revision===version||quality===3||quality===1&&snapshot.mode===m.mode&&!!snapshot.pupal===!!m.pupal&&performance.now()-shown>75){
+     caption(data.grid?'Tracing':data.progress?'Refining · '+data.spp+'/4':quality===1?'Tracing':'Path traced',data.field)
      if(c.width!==w||c.height!==h){c.width=w;c.height=h}
-     if(data.bitmap){ctx.drawImage(data.bitmap,0,0);data.bitmap.close()}
-     else ctx.putImageData(new ImageData(data.pixels,w,h),0,0)
-     if(!shown)$('.scopeWait')?.remove()
+     ctx.putImageData(new ImageData(data.pixels,w,h),0,0)
+     c.dataset.samples=data.spp
+     c.dataset.phase=data.progress?'refining':quality===1?'motion':quality===2?'settled':'capture'
+     if(!shown)$('.scopeWait').hidden=true
      shown=performance.now()
-   }else data.bitmap?.close()
+   }
+   if(data.progress){
+     if(worker)watchdog=setTimeout(fallback,20000)
+     return
+   }
    if(quality===3){
      try{
        const stored=await save(c.toDataURL('image/jpeg',.955),snapshot,data.digital)
@@ -435,6 +424,14 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
        x=point[0];y=point[1];dx=delta[0];dy=delta[1]
      }
      move(m,Math.min(limit()-m.z,dz),x,y,dx,dy)
+   }
+   const current=m.pupal?'pupa':m.mode
+   if(specimen!==current){
+     // A pending exposure must never appear under another specimen's label.
+     specimen=current;shown=0
+     ctx.clearRect(0,0,c.width,c.height)
+     delete c.dataset.samples;delete c.dataset.phase
+     $('.scopeWait').hidden=false
    }
    version++;indicate()
    draw(1);clearTimeout(settle);settle=setTimeout(()=>{if(!playing&&!record)draw(2)},180)
@@ -573,7 +570,7 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
  const resize=new ResizeObserver(resized);resize.observe(c)
  box.oncancel=e=>{if(record)e.preventDefault()}
  box.onclose=()=>{
-   alive=false;cancelAnimationFrame(frame);resize.disconnect();worker?.terminate();wingWorker?.terminate()
+   alive=false;cancelAnimationFrame(frame);resize.disconnect();worker?.terminate()
    clearTimeout(timer);clearTimeout(settle);clearTimeout(watchdog);box.remove()
  }
  select();c.focus()

@@ -34,7 +34,7 @@ const device={canPresent:true,label:'test',async live(geo,dyn,p,w,h,scene,first,
  if(last){meter.push(first+1);return {bins:new Uint32Array(128)}}
 }}
 const room=new Darkroom(canvas,(...args)=>feedback.push(args))
-Object.assign(room,{live:{hidden:true},glCanvas:{hidden:true},motion:{hidden:true},camera:cam,
+Object.assign(room,{live:{hidden:true},camera:cam,
   gpu:device,backend:'auto',detail:'native',metering:true,still:4096,target:60})
 const flush=()=>new Promise(ok=>setImmediate(ok))
 const wake=()=>{document.hidden=false;document.dispatchEvent(new Event('visibilitychange'))}

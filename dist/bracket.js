@@ -1,14 +1,15 @@
+import {sceneFrame,primaryTree} from './scene-frame.js'
 // All combinations operate on ungraded floating point radiance. Motion and
 // focus changes occur before the ray generators sample each frame.
-import {frameFor,previewParams} from './light-field.js'
+import {previewParams} from './light-field.js'
 import {syncWorker} from './residency.js'
-import {clamp,pack,formats,develop} from './world.js'
+import {clamp,develop} from './world.js'
 import {imageScale} from './zoom.js'
 import {frameBasis} from './stage.js'
 import {stepGarden,plants} from './garden.js'
-import {subjectBase,buildSubject} from './subjects.js'
+import {subjectBase} from './subjects.js'
 import {cloth,saveFrame,HZ} from './drape.js'
-import {moving,places,cameraTree} from './streets.js'
+import {moving,places} from './streets.js'
 import {resolution,dimensions,prepareGPU,cpu,recordSensor} from './exposure.js'
 
 const lerp=(a,b,t)=>a+(b-a)*t
@@ -166,20 +167,9 @@ function setFrame(s,base,frame,city,side){
 async function trace(room,s,spec,w,h,signal,report){
  const check=()=>signal.throwIfAborted()
  const {n,side,bounces}=spec
- let geo=room.geometry,dynamic=room.dynamic
- if(s.type===6){
-   dynamic=moving(s,room.city,false,side)
-   geo=cameraTree(room.city.static,s,formats[s.sensor||0],false,true)
- }else if(s.type===7||s.type===10){
-   const subject=buildSubject(s)
-   geo=subject.static;dynamic=subject.dynamic
- }
- const joined=frameFor(s,room.city,dynamic,false,side,w/h)
- if(joined){
-   geo=joined.geometry;dynamic=joined.dynamic
-   if(spec.device===room.cityGL)spec.device=null
- }
- const params=joined?.params||pack(s);params[1032]=bounces;params[1099]=+!!room.spectral
+ const {geometry,dynamic,params}=sceneFrame(s,{city:room.city,side,aspect:w/h,
+   portrait:room.portraitMap,bounces,spectral:room.spectral})
+ const geo=primaryTree(s,geometry)
  for(;;){
    check()
    let tracer

@@ -1,3 +1,4 @@
+import {nadir} from './spatial.js'
 // Orbit is measured in km and the live district in metres. Both systems
 // cover the last few hundred metres, so a handoff never changes altitude.
 export const ceiling=350
@@ -28,9 +29,9 @@ export function flightHeight(s,height){
  if(Math.abs(s.pitch-flight.pitch)>.00001)flight.level=false
  if(s.lens!==flight.lens||s.focus!==flight.focus||s.optic)flight.auto=false
  const t=fraction(height)
- if(flight.level)s.pitch=flight.pitch=a.pitch+(1.52-a.pitch)*t
+ if(flight.level)s.pitch=flight.pitch=a.pitch+(nadir-a.pitch)*t
  if(flight.auto){
-   s.lens=flight.lens=Math.round(a.lens+(flight.wide-a.lens)*t)
+   s.lens=flight.lens=a.lens+(flight.wide-a.lens)*t
    s.focus=flight.focus=Math.max(height,a.focus*(1-t))
  }
  s.target[1]=Math.max(floor,height)

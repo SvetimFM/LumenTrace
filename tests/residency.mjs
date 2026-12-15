@@ -27,11 +27,11 @@ assert.deepEqual(base.slice(0,4),initial)
 const assets={},sent=[]
 const room=new Darkroom({getContext:()=>({})},()=>{})
 room.previewAssets=assets
-room.gpu=room.cityGL={setPrints:b=>sent.push(b)}
+room.gpu={setPrints:b=>sent.push(b)}
 room.team=[{postMessage:m=>sent.push(m.prints)}]
 const atlas=new Uint8Array(18*320*180*4)
 room.setPrints(atlas)
-assert.deepEqual(sent,[atlas,atlas,atlas]);assert.equal(assets.prints,atlas)
+assert.deepEqual(sent,[atlas,atlas]);assert.equal(assets.prints,atlas)
 assert.throws(()=>room.setPrints(new Uint8Array(atlas.byteLength+4)),RangeError)
 const history=new History()
 assert.equal(history.write(pack(s),s,64,48,room.gpu,0),false)

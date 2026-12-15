@@ -33,7 +33,7 @@ const gpu={canPresent:true,liveCaustics:true,label:'test',async live(geo,dyn,p,w
  submissions.push({w,h,reuse:p[1039],on:p[1033],out:p[1036]})
  done?.()
 }}
-Object.assign(room,{live:{hidden:true},glCanvas:{hidden:true},motion:{hidden:true},gpu,backend:'auto',detail:'detail',temporal:true,still:1,target:60})
+Object.assign(room,{live:{hidden:true},gpu,backend:'auto',detail:'detail',temporal:true,still:1,target:60})
 const frame=async (s,quick=true)=>{
  room.update(s,quick)
  await new Promise(resolve=>setImmediate(resolve))

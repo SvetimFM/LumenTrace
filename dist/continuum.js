@@ -1,3 +1,4 @@
+import {gardenOffset,worldPoint} from './spatial.js'
 // A scene is a projection of one addressed world at a particular instant.
 // Positions are sparse sums of signed dyadic offsets, in east/up/north order.
 // Never add a microscopic offset to an Earth-sized floating-point coordinate.
@@ -99,17 +100,14 @@ export function here(s){
  }
  return {...w,...sampleEnv(w,s)}
 }
-export function waterfrontOffset([x,y,z]){
- // Garden metres are expressed about the first bloom. Its tangent
- // axes are rotated with the waterfront promenade.
- x+=.026;y-=.008
- const a=Math.cos(pier.heading),b=Math.sin(pier.heading)
- return [a*x+b*z,y,a*z-b*x]
+export function waterfrontOffset(point){
+ return gardenOffset(point,pier.heading)
 }
 export function surfaceAddress(s,hit,mode){
  if(s.continuum?.kind==='flower'&&hit[5]===38)return beeWing(here(s),wingHit(hit[10],hit[11])?.id)
- let point=[hit[2]+(s.ox||0),hit[3],hit[4]+(s.oz||0)]
- if(s.continuum?.kind==='flower')point=waterfrontOffset(point)
+ const local=[hit[2],hit[3],hit[4]]
+ const point=s.continuum?.kind==='flower'
+   ?gardenOffset(local,s.surround?.patch?.heading??pier.heading):worldPoint(s,local)
  return descend(here(s),'slide',[mode,hit[5],hit[9]||0],cell(point,s.type===9?18:s.type===7?15:9))
 }
 export function sampleWorld(s,m,kind='drop'){

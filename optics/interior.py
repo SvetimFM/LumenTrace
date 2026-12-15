@@ -13,6 +13,7 @@ def fn(m):
  args=', '.join(('int' if t=='bool' else 'float')+' '+k for k,t in (pair.split(':') for pair in m[2].split(',')))
  return 'static inline '+('V' if m[3]=='vec3f' else 'float')+' '+m[1]+'('+args+'){'
 src=re.sub(r'fn (\w+)\(([^)]*)\)->(\w+)\{',fn,src)
+src=re.sub(r'\blet (\w+):Dielectric=',r'Dielectric \1=',src)
 src=re.sub(r'\b(?:let|var) (\w+):f32=',r'float \1=',src)
 src=re.sub(r'\b(?:let|var) (\w+):vec3f=',r'V \1=',src)
 src=re.sub(r'\b(?:let|var) (\w+):i32=',r'int \1=',src)

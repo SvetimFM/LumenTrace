@@ -132,7 +132,7 @@ static inline Event silkStep(V origin,V dir,int depth,int medium,int limit){
      p=mad(p,d,dist);
      V m=poolNormal(p,silkClock);
      float mu=sat(-dot(d,m));
-     float fresnel=.0204f+.9796f*power5(1.f-mu);
+     float fresnel=waterReflectance(mu);
      if(in[43]>=0.f)fresnel*=.23f+1.31f*sq(cosf(in[43]));
      V base=lerp(v(.0018f,.008f,.018f),v(.023f,.035f,.051f),smooth(4.f,35.f,dist));
      if(depth>=limit)return finishPath(base);
@@ -191,5 +191,5 @@ static inline Event silkStep(V origin,V dir,int depth,int medium,int limit){
      light=mad(light,prod(tint,material),vis/l2);
    }
    if(!quality||depth>=limit)return finishPath(light);
-   return scatterPath(light,mul(color,.47f),mad(p,n,.00065f),cosineRay(n),medium);
+   return diffusePath(light,mul(color,.47f),mad(p,n,.00065f),n,medium);
 }
