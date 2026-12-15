@@ -57,23 +57,38 @@ float *input(){return in;}float *output(){return out;}
 static float wrap(float x){return fract(x+.5f)-.5f;}
 void initWave(){
   // A tile of directional gravity and capillary waves, including analytic slopes.
-  float xx[SZ],zz[SZ],cc[SZ],ss[SZ];
-  for(int i=0;i<SZ*SZ;i++)wave[i]=uni(0);
-  for(int j=0;j<54;j++){
+  // Keep a row of heights and slopes hot while accumulating every mode,
+  // then interleave once for the shared CPU/GPU wave texture.
+  enum { MODES=54 };
+  float xx[MODES][SZ],zz[MODES][SZ],kx[MODES],kz[MODES];
+  int nz[MODES];
+  for(int j=0;j<MODES;j++){
     float dir=TAU*hsh(seed+13*j)+.4f;
-    float freq=4.1f*powf(39.f,j/54.f);
-    int nx=roundf(freq*cosf(dir)*.68f),nz=roundf(freq*sinf(dir)*1.22f);
+    float freq=4.1f*powf(39.f,j/(float)MODES);
+    int nx=roundf(freq*cosf(dir)*.68f);
+    nz[j]=roundf(freq*sinf(dir)*1.22f);
     float phase=hsh(seed+29*j)*TAU;
     float amp=.0021f*powf(freq/4.f,-1.15f);
-    float kx=nx*TAU/3.4f,kz=nz*TAU/3.4f;
-    for(int i=0;i<SZ;i++){
-      float a=i*nx*(TAU/SZ)+phase,b=i*nz*(TAU/SZ);
-      xx[i]=amp*sinf(a);zz[i]=amp*cosf(a);cc[i]=cosf(b);ss[i]=sinf(b);
+    kx[j]=nx*TAU/3.4f;kz[j]=nz[j]*TAU/3.4f;
+    for(int x=0;x<SZ;x++){
+      float a=x*nx*(TAU/SZ)+phase;
+      xx[j][x]=amp*sinf(a);zz[j][x]=amp*cosf(a);
     }
-    for(int y=0;y<SZ;y++)for(int x=0;x<SZ;x++){
-      V *w=wave+y*SZ+x;float slope=zz[x]*cc[y]-xx[x]*ss[y];
-      w->x+=xx[x]*cc[y]+zz[x]*ss[y];w->y+=slope*kx;w->z+=slope*kz;
+  }
+  for(int y=0;y<SZ;y++){
+    float height[SZ]={0},dx[SZ]={0},dz[SZ]={0};
+    for(int j=0;j<MODES;j++){
+      float b=y*nz[j]*(TAU/SZ),c=cosf(b),s=sinf(b);
+#if defined(__wasm_simd128__)
+      #pragma clang loop vectorize(enable) vectorize_width(4)
+#endif
+      for(int x=0;x<SZ;x++){
+        float slope=zz[j][x]*c-xx[j][x]*s;
+        height[x]+=xx[j][x]*c+zz[j][x]*s;
+        dx[x]+=slope*kx[j];dz[x]+=slope*kz[j];
+      }
     }
+    for(int x=0;x<SZ;x++)wave[y*SZ+x]=v(height[x],dx[x],dz[x]);
   }
 }
 static inline V waves(float x,float z){
@@ -93,12 +108,93 @@ static inline V waves(float x,float z){
   }
   return water;
 }
+// A horizontal line of the first cloud field shares its vertical
+// coordinate. Hash each lattice corner once, carrying the right edge
+// into the next cell. Keep fbm's interpolation and octave order.
+static void cloudRow(float h,float *row){
+  #pragma clang fp reassociate(off) reciprocal(off)
+  float y=h*38+12,g=1,w=0;
+  for(int x=0;x<EW;x++)row[x]=0;
+  for(int n=32;n<=1024;n*=2){
+    int j=(int)floorf(y),span=EW/n;
+    uint32_t k=j*83839u+seed;
+    float b=y-j;b=b*b*(3-2*b);
+    float p=hsh(k),q=hsh(k+83839);
+    for(int i=0,x=0;i<n;i++){
+      uint32_t edge=k+((i+1)&(n-1));
+      float r=hsh(edge),s=hsh(edge+83839);
+      for(int t=0;t<span;t++,x++){
+        float a=t*(n*(1.f/EW));a=a*a*(3-2*a);
+        row[x]+=g*mix(mix(p,r,a),mix(q,s,a),b);
+      }
+      p=r;q=s;
+    }
+    w+=g;g*=.56f;y*=2;y+=17.44f;
+  }
+  for(int x=0;x<EW;x++)row[x]/=w;
+}
+// Preserve the original floating point evaluation of the cloud
+// coordinates and night-light falloff when hoisting row constants.
+static inline float skyElevation(int y,float *lights){
+  #pragma clang fp reassociate(off)
+  float q=y*(1.f/EH);
+  *lights=.28f+.72f*sat((.26f+.10f)*6-q*q*(.94f*6));
+  return q*q*.94f-.10f;
+}
+static inline float thinY(float h,float cloud){
+  #pragma clang fp reassociate(off)
+  return (cloud*1.7f+48)+h*177;
+}
 static void environment(){
   if(env==5)return;
+  // Rows at or below the horizon all sample h=0. Build that sky
+  // once, then add the distinct terrain or windows at each elevation.
+  float elevation[EH+1],lights[EH+1],clouds[EW];
+  for(int y=0;y<=EH;y++){
+    float el=elevation[y]=skyElevation(y,lights+y);
+    V *row=sky+y*EW;
+    if(y&&el<=0){
+      __builtin_memcpy(row,sky,EW*sizeof(V));
+      continue;
+    }
+    float h=hi(el,0);
+    cloudRow(h,clouds);
+    V base;
+    float falloff=0;
+    if(env==0){
+      float a=expf(-h*14);
+      base=lerp(skyTop,rose,a*a*.78f);
+      base=lerp(base,horizon,expf(-h*49));
+      falloff=expf(-h*9.f);
+    }else{
+      float k=1/(1+h*9);
+      base=lerp(skyTop,rose,powf(k,1.35f));
+      base=lerp(base,horizon,expf(-h*22));
+    }
+    for(int x=0;x<EW;x++){
+      float cloud=clouds[x];
+      float thin=fbm(x*(64.f/EW),thinY(h,cloud),64,5,.51f);
+      V color;
+      if(env==0){
+        float haze=smooth(.35f,.74f,.63f*thin+.37f*cloud);
+        float strand=smooth(.39f,.78f,thin*.5f+cloud*.5f);
+        color=mul(base,.9f+thin*.21f);
+        color=mad(color,rose,(.12f*strand+.92f*sq(haze))*falloff);
+        color=lerp(color,mul(skyTop,.53f),smooth(.69f,.8f,thin)*.64f);
+      }else{
+        float cover=smooth(.46,.72,cloud*.72f+thin*.28f);
+        color=mul(base,.82f+.34f*thin);
+        color=lerp(color,add(mul(rose,.75f),mul(skyTop,.62f)),cover*.38f);
+        color=mad(color,rose,.5f*cover*smooth(.16f,.67f,thin));
+      }
+      row[x]=color;
+    }
+  }
+  if(env==2||env==4)return;
   for(int x=0;x<EW;x++){
-    float u=x*(1.f/EW),a=(u-.5f)*TAU;
+    float u=x*(1.f/EW);
     float mountains[5];
-    for(int i=0;i<5;i++){
+    if(env!=1)for(int i=0;i<5;i++){
       float h=fbm(u*64,83.01f+i*3.62f,64,6,.55f);
       float shape=fbm(u*8,13.6f+i*4,8,4,.58f);
       mountains[i]=(h*.129f+shape*.17f-.085f)*(1-i*.136f)-.006f*i;
@@ -114,29 +210,8 @@ static void environment(){
       if(!n)tower=.016f;
     }
     for(int y=0;y<=EH;y++){
-      float q=(float)y/EH,el=q*q*.94f-.10f;
-      float h=hi(el,0);
-      float k=1/(1+h*9);
-      V color=lerp(skyTop,rose,powf(k,1.35f));
-      color=lerp(color,horizon,expf(-h*22));
-      float cloud=fbm(u*32,h*38+12,32,6,.56f);
-      float thin=fbm(u*64,h*177+48+cloud*1.7f,64,5,.51f);
-      float cover=smooth(.46,.72,cloud*.72f+thin*.28f);
-      color=mul(color,.82f+.34f*thin);
-      color=lerp(color,add(mul(rose,.75f),mul(skyTop,.62f)),cover*.38f);
-      color=mad(color,rose,.5f*cover*smooth(.16f,.67f,thin));
-      float transmission=1;
-      if(env==0){
-        float a=expf(-h*14);
-        float b=expf(-h*49);
-        color=lerp(skyTop,rose,a*a*.78f);
-        color=lerp(color,horizon,b);
-        float haze=smooth(.35f,.74f,.63f*thin+.37f*cloud);
-        float strand=smooth(.39f,.78f,thin*.5f+cloud*.5f);
-        color=mul(color,.9f+thin*.21f);
-        color=mad(color,rose,(.12f*strand+.92f*sq(haze))*expf(-h*9.f));
-        color=lerp(color,mul(skyTop,.53f),smooth(.69f,.8f,thin)*.64f);
-      }
+      float el=elevation[y];
+      V color=sky[x+y*EW];
       if(env==1){
         // Night lights at a range of elevations. Keep sub-pixel sources in HDR.
         if(n){
@@ -154,9 +229,8 @@ static void environment(){
           float c=hsh(block*127+seed);
           V neon=c<.38f?v(.06f,1.7f,3.8f):c<.62f?v(4,.08f,.7f):v(3,1.23f,.28f);
           color=mul(skyTop,.55f);
-          color=mad(color,neon,(s>.81f?.045f+.38f*sq(s):.002f)*(.28f+.72f*sat((.26f-el)*6)));
+          color=mad(color,neon,(s>.81f?.045f+.38f*sq(s):.002f)*lights[y]);
           if((c>.78f&&tx<.2f)||fabsf(tower-el)<.002f)color=mad(color,neon,.23f);
-          transmission=0;
         }
         if(el<.058f){
           float point=hsh(x/2+seed*31);
@@ -164,16 +238,14 @@ static void environment(){
           if(point>.64f&&fabsf(y0-el)<.0026f)
             color=mul(point>.86f?v(.16f,.9f,1):point>.76f?v(1,.1f,.32f):v(1,.5f,.13f),2+9*point);
         }
-      }else if(env!=2&&env!=4&&env!=5){
+      }else{
         for(int i=0;i<5;i++)if(el<mountains[i]){
           float f=(i+1)*.2f;
           V stone=lerp(mul(rose,.16f),mul(skyTop,.10f),sqrtf(f));
           color=mul(stone,1.04f-.32f*sat(16*(mountains[i]-el)));
-          transmission=1-f*.94f;
         }
       }
-      sky[x+y*EW]=v(color.x,color.y,color.z);
-      (void)transmission;(void)a;
+      sky[x+y*EW]=color;
     }
   }
 }

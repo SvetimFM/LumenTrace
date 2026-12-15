@@ -12,14 +12,18 @@ if(!isMainThread){
  const {Darkroom}=await import('../dist/darkroom.js')
  const {attach,street}=await import('../dist/streets.js')
  const {engine,pack}=await import('../dist/world.js')
- let created=0,retired=0
+ let created=0,retired=0,reused=0
  globalThis.Worker=class{
    constructor(){
      this.thread=new Thread(new URL(import.meta.url));created++
      this.thread.on('message',data=>this.onmessage?.({data}))
      this.thread.on('error',e=>{throw e})
    }
-   postMessage(packet){if(packet.prints)this.prints=packet.prints;this.thread.postMessage(packet)}
+   postMessage(packet,transfer){
+     if(packet.prints)this.prints=packet.prints
+     this.thread.postMessage(packet,transfer)
+     if(packet.buffer){assert.equal(packet.buffer.byteLength,0);reused++}
+   }
    terminate(){retired++;this.thread.terminate()}
  }
  Object.defineProperty(navigator,'hardwareConcurrency',{value:3})
@@ -52,6 +56,30 @@ if(!isMainThread){
      assert.deepEqual(room.output.sum,rgb)
      assert.equal(room.output.pass,null)
    }
+   checkImage()
+   assert(reused>0)
+   // Interrupt a draft, then supersede a moving frame while the worker
+   // threads still own their strips. The last composition must settle.
+   room.detail='detail'
+   room.update(scene)
+   scene.yaw+=.5
+   await frame(scene,true)
+   assert.equal(room.running.quality,-1)
+   const first=room.output
+   await frame(scene,true)
+   assert.notEqual(room.output.sum,first.sum)
+   await frame(scene,true)
+   assert.equal(room.output.sum,first.sum)
+   assert.equal(room.output.image,first.image)
+   room.update(scene,true)
+   for(let i=0;i<12;i++){scene.yaw+=.01;room.update(scene,true)}
+   assert(room.next.deferred)
+   assert.deepEqual(await room.pick(48,32),(()=>{
+     ref.upload(room.geometry,room.dynamic);ref.set(pack(scene));return ref.pick(48,32,96,64)
+   })())
+   scene.yaw-=.35
+   room.detail='native'
+   await frame(scene)
    checkImage()
    room.backend='auto'
    room.gpu={label:'fake',canPresent:true,splitBVH:true,async live(){},setPrints(){}}

@@ -1,3 +1,4 @@
+import {deviceProfile} from './device.js';
 import {passes} from './transport.js'
 import {gpuTiming} from './gpu-timing.js';
 import {points} from './sampling.js';
@@ -62,7 +63,7 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
    const module=await compile(file,true);
    return d.createComputePipelineAsync({label:'Lumen · '+file+' / '+entryPoint,layout:'auto',compute:{module,entryPoint}})
  }
- let city;
+ const pipelines=new Map();
  let lost=false;
  const ctx=canvas.getContext('webgpu'),format=navigator.gpu.getPreferredCanvasFormat();
  ctx?.configure({device:d,format,alphaMode:'opaque'});
@@ -71,22 +72,53 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
  // Track actual application allocations, excluding swapchain, device
  // overhead, readback and temporary photo packets. Sizes are in bytes.
  let allocated=0;
- const buffer=(size,persistent=true)=>{
+ const buffer=size=>{
    const b=d.createBuffer({size,usage:U.STORAGE|U.COPY_DST|U.COPY_SRC});
-   if(persistent)allocated+=b.size;
+   allocated+=b.size;
    return b
  };
  const staging=size=>d.createBuffer({size,usage:U.COPY_DST|U.MAP_READ});
- const bind=(pipeline,buffers)=>d.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:buffers.map((buffer,binding)=>({binding,resource:{buffer}}))});
- // Use one HDR accumulator for motion, static exposures and tiled photos.
- const capacity=Math.min(3840*2160,Math.floor(Math.min(d.limits.maxBufferSize,d.limits.maxStorageBufferBindingSize)/16),
-   Math.max(2097152,Math.ceil(1.12*Math.max(innerWidth*innerHeight,screen.width*screen.height)*devicePixelRatio**2)));
- const boxes=[1440012*4,179204*4,1280*4,capacity*16,98304+18*320*180*4].map(buffer);
- const present=bind(display,[boxes[3],boxes[2]]);
- const guide=buffer(capacity*8);
- const streets=()=>city??=pipeline('viewfinder').then(pipe=>{
-   return [pipe,bind(pipe,[...boxes,guide])]
- });
+ function drop(b){
+   if(b){allocated-=b.size;b.destroy()}
+ }
+ // Keep the compiled pipelines when the film changes. Each pipeline needs
+ // only its current bind group, including the histogram and display passes.
+ const bindings=new Map();
+ function bind(pipe,buffers){
+   const old=bindings.get(pipe);
+   if(old&&buffers.every((b,i)=>old.buffers[i]===b))return old.group;
+   const g=group(pipe,buffers.map(buffer=>({buffer})));
+   bindings.set(pipe,{buffers,group:g});
+   return g
+ }
+ // The hard limit applies to Native. Only automatic preview sizing uses
+ // a smaller budget on devices with shared memory or a small screen.
+ const {tier}=deviceProfile();
+ const capacity=Math.min(3840*2160,Math.floor(Math.min(d.limits.maxBufferSize,d.limits.maxStorageBufferBindingSize)/16));
+ const previewCapacity=Math.min(capacity,tier==='compact'?2**20:tier==='balanced'?2**21:capacity);
+ const boxes=[null,null,buffer(1280*4),null,null];
+ let guide;
+ function dropHistory(){
+   for(const f of frames)for(const t of f.tex)t.destroy();
+   frames=[];index=0
+ }
+ function dropFilm(){
+   dropHistory();bindings.clear();
+   drop(boxes[3]);drop(guide);boxes[3]=guide=null
+ }
+ function releaseFilm(){
+   // Covering the viewfinder can race a pending pipeline compilation.
+   // Leave the canvas and scene intact for an instant return to a still.
+   generation++;dropFilm()
+ }
+ function reserveFilm(pixels,shrink){
+   if(!(pixels>0&&pixels<=capacity))throw RangeError('Film exceeds device capacity');
+   // Bucket small viewport changes. Never shrink an accumulating exposure.
+   const size=Math.min(capacity,Math.ceil(pixels/65536)*65536);
+   const current=(boxes[3]?.size||0)/16;
+   if(current>=size&&!(shrink&&tier!=='desktop'&&current>=size*1.5))return;
+   dropFilm();boxes[3]=buffer(size*16);guide=buffer(size*8)
+ }
  // History stays in GPU memory at the physical output size. A change of
  // tracing scale does not reallocate it, discard it or resize the canvas.
  let filters,frames=[],index=0;
@@ -106,7 +138,7 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
  }
  function targets(w,h,[resolve,motion]){
    if(frames[0]?.w===w&&frames[0].h===h)return;
-   for(const f of frames)for(const t of f.tex)t.destroy();
+   dropHistory();
    frames=[0,1].map(()=>{
      const tex=historyFormats.map(format=>d.createTexture({size:[w,h],format,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING}));
      const views=tex.map(t=>t.createView());
@@ -116,7 +148,7 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
  }
  // Reuse the large immutable panorama and wave buffers while the lens or
  // camera moves. Only the object planes and caustic map can change per pose.
- let tableKey,studioPreview,previousTables;
+ let tableKey,studioBuffers,previousTables;
  let illumination,lightFailed=false;
  async function lightPasses(b){
    const module=await compile('studio',true);
@@ -135,12 +167,9 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
      }
    }
  }
- async function optical(data){
-   studioPreview??=pipeline('studio').then(pipe=>{
-     const buffers=[buffer(32*76*4),buffer(2048*281*12),boxes[2],boxes[3],buffer(512*512*12),guide,buffer(384*384*12)];
-     return [pipe,bind(pipe,buffers),buffers]
-   });
-   const [pipe,g,b]=await studioPreview;
+ function optical(pipe,data){
+   const b=studioBuffers??=[buffer(32*76*4),buffer(2048*281*12),boxes[2],null,buffer(512*512*12),null,buffer(384*384*12)];
+   const g=bind(pipe,[b[0],b[1],boxes[2],boxes[3],b[4],guide,b[6]]);
    // All samples of a static exposure share a prepared packet. In
    // particular the pool's 1.7 MiB caustic field changes only on a new pose.
    const changed=previousTables!==data;
@@ -150,49 +179,50 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
    if(data.params[1]===4){
      if(data.gpuLight){
        previousTables=null;
-       try{return [pipe,g,await (illumination??=lightPasses(b))]}
-       catch(error){lightFailed=true;throw error}
+       return [g,illumination??=lightPasses(b).catch(error=>{lightFailed=true;throw error})]
      }
      if(changed)Q.writeBuffer(b[6],0,data.flux)
    }
    previousTables=data;
-   return [pipe,g]
+   return [g]
  }
- Q.writeBuffer(boxes[4],0,atlas);
+ function lettering(){
+   if(!boxes[4]){
+     boxes[4]=buffer(98304+18*320*180*4);
+     Q.writeBuffer(boxes[4],0,atlas)
+   }
+   return boxes[4]
+ }
  // The front of this storage buffer is the immutable street lettering.
  function setPrints(bytes){
    check();
    if(bytes.byteLength>18*320*180*4||bytes.byteLength%4)throw RangeError('Invalid gallery atlas');
-   if(bytes.byteLength)Q.writeBuffer(boxes[4],98304,bytes)
+   if(bytes.byteLength)Q.writeBuffer(lettering(),98304,bytes)
  }
  // Only allocate the local hierarchy when the photographed field of view
  // resolves a living subject. Main district buffers stay resident.
- let linked,localNodes,localVertices,nodes,vertices,habitatGroup;
- async function habitat(world){
-   const pipe=await(linked??=pipeline('habitat'))
+ let localNodes,localVertices,nodes,vertices;
+ function habitat(pipe,world){
    // Match the actual packet size, including when the photographer lowers
    // the budget, without evicting the district or rebuilding the pipeline.
    if(nodes?.size!==world.detail.byteLength||vertices?.size!==world.vertices.byteLength){
-     allocated-=(nodes?.size||0)+(vertices?.size||0)
-     nodes?.destroy();vertices?.destroy()
+     drop(nodes);drop(vertices)
      nodes=buffer(world.detail.byteLength);vertices=buffer(world.vertices.byteLength)
-     habitatGroup=bind(pipe,[...boxes,guide,nodes,vertices])
      localNodes=localVertices=null
    }
-   const g=habitatGroup
    if(localNodes!==world.detail){Q.writeBuffer(nodes,0,world.detail);localNodes=world.detail}
    if(localVertices!==world.vertices){Q.writeBuffer(vertices,0,world.vertices);localVertices=world.vertices}
-   return [pipe,g]
+   return bind(pipe,[...boxes,guide,nodes,vertices])
  }
- let subject,lastTexture;
- async function study(world){
-   subject??=pipeline('subject').then(pipe=>{
-     const map=buffer(4194304);
-     return [pipe,bind(pipe,[...boxes.slice(0,4),map,guide]),map]
-   });
-   const [pipe,group,map]=await subject,tex=world.art||texture;
+ let map,lastTexture;
+ function study(pipe,world){
+   const tex=world.art||texture;
+   // The subject shader requires this binding even when there is no
+   // portrait in the scene. One texel suffices until its image is loaded.
+   const bytes=tex?1024*1024*4:4;
+   if(!map||map.size<bytes){drop(map);map=buffer(bytes)}
    if(tex&&tex!==lastTexture){Q.writeBuffer(map,0,tex);lastTexture=tex}
-   return [pipe,group]
+   return bind(pipe,[...boxes.slice(0,4),map,guide])
  }
  let prev,prevDynamic,resident;
  function fail(why){if(!lost){lost=true;onFailure?.(String(why).slice(0,160))}}
@@ -201,6 +231,7 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
  function check(){if(lost)throw Error('GPU device lost')}
  function upload(world,moving){
    check();
+   boxes[0]??=buffer(1440012*4);boxes[1]??=buffer(179204*4);
    if(prev!==world){
      const base=world.source||world,split=!!world.traversal;
      // Slot 2 is the absolute float offset of the primary traversal. The
@@ -248,12 +279,11 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
  let meterPipeline;
  function lightMeter(){
    return meterPipeline??=d.createComputePipelineAsync({label:'Lumen · histogram',layout:'auto',compute:{module:mod,entryPoint:'meter'}}).then(pipe=>{
-     const bins=buffer(512);
-     return {pipe,g:bind(pipe,[boxes[3],boxes[2],bins]),bins}
+     return {pipe,bins:buffer(512)}
    })
  }
- async function readMeter(cmd,{pipe,g,bins}){
-   const read=staging(512);
+ async function readMeter(cmd,{pipe,bins}){
+   const g=bind(pipe,[boxes[3],boxes[2],bins]),read=staging(512);
    try{
      cmd.clearBuffer(bins);
      const pass=cmd.beginComputePass();
@@ -266,28 +296,44 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
  // Preview, progressive stills and the shutter share compiled pipelines
  // and immutable tables. The shutter only changes the film stripe and samples.
  function kernel(world,data){
-   return !world?optical(data):world.detail?habitat(world):data.params[1]>=7?study(world):streets()
+   const file=!world?'studio':world.detail?'habitat':data.params[1]>=7?'subject':'viewfinder';
+   if(!pipelines.has(file))pipelines.set(file,pipeline(file));
+   return pipelines.get(file)
+ }
+ function sceneGroup(pipe,world,moving,data){
+   if(!world)return optical(pipe,data);
+   upload(world,moving);
+   if(!world.detail&&data.params[1]>=7)return [study(pipe,world)];
+   lettering();
+   return [world.detail?habitat(pipe,world):bind(pipe,[...boxes,guide])]
  }
  let previousFrame,lastFence=0,generation=0;
  async function live(world,moving,params,w,h,scene,first=-1,last=false,tables=null,completed=null){
    const turn=++generation;
    const temporal=params[1033]===1&&first<0;
    const ow=temporal?params[1036]:w,oh=temporal?params[1037]:h;
-   if(canvas.width!==ow||canvas.height!==oh){canvas.width=ow;canvas.height=oh}
-
    params.set([w,h,0,h,Math.max(0,first),1,+(first<0),2**exposure(scene),(scene.wb-5400)/3400,scene.film,+(scene.sensor===5),+(Math.max(w,h)>=800)],1020);
-   const kernels=kernel(world,tables||{params});
+   const data=tables||{params},kernels=kernel(world,data);
    const pending=temporal?motionPasses():null;
-   const [pipe,g,light]=await kernels;
+   const pipe=await kernels;
    let fx;
    if(temporal){
      const {passes,error}=await pending;
      if(error)throw Object.assign(new Error(error.message),{motionFilter:true});
-     fx=passes;targets(ow,oh,fx)
+     fx=passes
    }
    const meter=last?await lightMeter():null;
    if(turn!==generation)return;
-   if(world)upload(world,moving);
+   // Reserve once for this output size, independent of the motion grid.
+   reserveFilm(Math.max(w*h,ow*oh),temporal||first===0);
+   if(temporal){
+     if(frames[0]?.w!==ow||frames[0].h!==oh)params[1039]=0;
+     targets(ow,oh,fx)
+   }else if(frames.length&&tier!=='desktop')dropHistory();
+   const [g,illuminationPass]=sceneGroup(pipe,world,moving,data);
+   const light=illuminationPass?await illuminationPass:null;
+   if(turn!==generation)return;
+   if(canvas.width!==ow||canvas.height!==oh){canvas.width=ow;canvas.height=oh}
    const stamp=completed?timer?.reserve():null;
    const cmd=dispatch(pipe,g,w,h,params,light,stamp?.trace);
    const screen=[attachment(ctx.getCurrentTexture().createView())];
@@ -295,16 +341,17 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
      const f=frames[index^=1];
      draw(cmd,fx[0],f.resolve,f.outputs);
      draw(cmd,fx[1],f.show,screen,stamp?.display)
-   }else draw(cmd,display,present,screen,stamp?.display);
+   }else draw(cmd,display,bind(display,[boxes[3],boxes[2]]),screen,stamp?.display);
    if(completed){
      // One pending fence plus the just-submitted frame. The next RAF can
      // prepare geometry without blocking on a round trip to the GPU process.
      stamp?.resolve(cmd);
-     const prior=previousFrame,submitted=performance.now();
+     const prior=previousFrame,film=boxes[3],submitted=performance.now();
      Q.submit([cmd.finish()]);
      stamp?.read(submitted);
      previousFrame=Q.onSubmittedWorkDone().then(()=>{
        check();
+       if(film!==boxes[3])return;
        // Resolve timestamps are a CPU-side proxy for service time. Do not
        // charge the preceding packet's queue wait to every following frame.
        const now=performance.now(),service=now-Math.max(submitted,lastFence);
@@ -317,13 +364,15 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
    return submit(cmd,null,w*h)
  }
  async function photo(data,world,moving){
-   generation++;
+   const turn=++generation;
    data.params[1082]=0;
    const temp=[];
    const dispose=()=>temp.forEach(b=>b.destroy());
    try{
-     const [pipe,g]=await kernel(world,data);
-     if(world)upload(world,moving);
+     const pipe=await kernel(world,data);
+     if(turn!==generation)throw Error('Exposure interrupted');
+     dropHistory();reserveFilm(262144,true);
+     const [g]=sceneGroup(pipe,world,moving,data);
      const read=staging(262144*16);temp.push(read);
      let budget=128*1024;
      return {dispose,async band(w,h,y,rows,n,progress,checkCancel){
@@ -332,7 +381,8 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
        let rgb;
        const width=()=>Math.min(16,Math.max(1,Math.floor(budget/size)));
        for(const {sample:first,count:batch,last} of passes(n,width)){
-         checkCancel();const begin=performance.now();
+         checkCancel();if(turn!==generation)throw Error('Exposure interrupted');
+         const begin=performance.now();
          params.set([w,h,y,rows,first,batch,0],1020);
          const cmd=dispatch(pipe,g,w,rows,params);
          rgb=await submit(cmd,last?read:null,size);
@@ -346,7 +396,8 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
  }
  function memory(){
    const historyBytes=frames.reduce((n,f)=>n+f.w*f.h*12,0);
-   return {bufferBytes:allocated,historyBytes,totalBytes:allocated+historyBytes}
+   const filmBytes=(boxes[3]?.size||0)+(guide?.size||0);
+   return {bufferBytes:allocated,filmBytes,historyBytes,totalBytes:allocated+historyBytes}
  }
- return {name,capacity,memory,timeWalk,label:"WebGPU",live,photo,setPrints,adaptiveStill:true,splitBVH:true,canPresent:!!ctx,get liveCaustics(){return !lightFailed},get lost(){return lost}}
+ return {name,capacity,previewCapacity,releaseFilm,memory,timeWalk,label:"WebGPU",live,photo,setPrints,adaptiveStill:true,splitBVH:true,canPresent:!!ctx,get liveCaustics(){return !lightFailed},get lost(){return lost}}
 }

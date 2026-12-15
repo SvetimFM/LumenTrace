@@ -1,3 +1,4 @@
+-Wl,-z,stack-size=1048576
 -Wl,--export=planetFilm
 -Wl,--export=planetSite
 -Wl,--export=planetHits

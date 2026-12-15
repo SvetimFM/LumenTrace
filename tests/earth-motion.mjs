@@ -12,7 +12,6 @@ globalThis.Worker=class{
  postMessage(data){messages.push(structuredClone(data))}
  terminate(){disposed=true}
 }
-globalThis.createImageBitmap=async x=>x
 globalThis.devicePixelRatio=1
 globalThis.ImageData=class{constructor(image){this.image=image}}
 const labels=new Set()
@@ -25,7 +24,7 @@ const film={
 }
 const button={title:'Shutter',setAttribute(){},classList:{toggle(){}}}
 const status={}
-const assets={globe:1,region:2,sound:3,cities:4,noiseMap:5,chart:6}
+const assets={atlas:new Uint8Array([1,2,3,4,5]),chart:6}
 const district={key:'seattle',map:{water:[]},world:{hour:9},edits:{objects:[]}}
 let pin=pins[0],metres=600
 const engine={film:()=>({
@@ -42,7 +41,7 @@ drag()
 await flush()
 assert.equal(messages[0].module,'shared module')
 const first=messages[1]
-assert(first.motion&&first.samples===1&&first.site.map&&first.chart&&first.images.length===5)
+assert(first.motion&&first.samples===1&&first.site.map&&first.chart&&first.atlas.length===5)
 for(let i=0;i<100;i++){
  metres--
  drag()
@@ -57,7 +56,7 @@ const second=messages[2]
 assert.equal(second.pose[15].toFixed(3),'0.500')
 assert.equal(second.site.world.hour,10)
 assert.equal(second.site.edits.objects.length,1)
-assert(!second.images&&!second.chart&&!second.site.map)
+assert(!second.atlas&&!second.chart&&!second.site.map)
 assert(second.width*second.height<first.width*first.height)
 assert.deepEqual(drawn,[first.id])
 pin=pins.find(p=>p.city==='paris')
@@ -69,7 +68,7 @@ assert.deepEqual(drawn,[first.id],'do not display the previous pin')
 const next=messages[3]
 assert.equal(next.chart,8)
 assert.deepEqual(next.site.map,district.map)
-assert(!next.images)
+assert(!next.atlas)
 camera.trace()
 done(next)
 const idle=messages[4]
@@ -94,3 +93,35 @@ assert.equal(drawn.at(-1),settled.id)
 camera.dispose()
 assert(disposed)
 console.log('Earth camera passed motion coalescing, map residency, pin changes, refinement, cancellation and teardown.')
+
+// High-DPI phones and tablets should not multiply preview work by DPR².
+// Shutter resolution still follows the original memory and core policy.
+for(const [w,h,cores,memory,touch,globeLimit,groundLimit,side] of [
+ [390,844,4,2,true,400000,175000,1400],
+ [390,844,8,8,true,400000,175000,1920],
+ [1024,768,6,4,true,760000,280000,1920],
+ [1280,800,4,4,false,760000,280000,1920],
+ [1680,1050,8,8,false,1300000,420000,1920]
+]){
+ Object.defineProperty(globalThis,'navigator',{value:{hardwareConcurrency:cores,deviceMemory:memory,maxTouchPoints:+touch},configurable:true})
+ globalThis.screen={width:w,height:h};globalThis.devicePixelRatio=3
+ for(const local of [true,false]){
+   const live={film:()=>({...engine.film(),view:orbitView({...pin,progress:orbitProgress(local?420:13500000)},w,h),
+     chartState:local?2:0,district:local?district:null})}
+   const exposure=earthCamera(film,live,{seed:8322},button,status,assert.fail)
+   exposure.trace(false,true)
+   const drag=messages.at(-1)
+   assert(drag.motion&&drag.width*drag.height<=(local?9200:39000))
+   done(drag)
+   exposure.trace()
+   const idle=messages.at(-1)
+   assert(!idle.motion&&idle.width*idle.height<=(local?groundLimit:globeLimit))
+   assert(idle.width*idle.height>drag.width*drag.height)
+   done(idle)
+   exposure.trace(true)
+   const capture=messages.at(-1)
+   assert(capture.save&&capture.samples===4&&Math.max(capture.width,capture.height)===side)
+   exposure.dispose()
+ }
+}
+console.log('Earth preview area and full capture grids passed on five device profiles.')

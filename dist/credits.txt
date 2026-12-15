@@ -52,6 +52,6 @@ Bundled height fields are derived from Terrain Tiles at 45.9237° N 6.8694° E (
 
 Earth to wing
 
-Globe, Pacific Northwest and Puget Sound land masks use public domain Natural Earth 1:10m land polygons via world-atlas 2.0.2. Michael Bostock’s ISC notice is included in earth-atlas.js. The orbital rendering uses procedural relief, city lights and cloud cover. The final approach uses the bundled Seattle OpenStreetMap extract. The boardwalk, its plantings and the worker bee are invented.
+Globe, Pacific Northwest and Puget Sound land masks use public domain Natural Earth 1:10m land polygons via world-atlas 2.0.2. The packed Earth atlas (earth-masks.bin) is derived from these masks, local lake corrections and simulated city lights. Michael Bostock’s ISC notice is included in earth-atlas.js. The orbital rendering uses procedural relief, city lights and cloud cover. The final approach uses the bundled Seattle OpenStreetMap extract. The boardwalk, its plantings and the worker bee are invented.
 
 The forewing and developmental comparison are illustrative models. The adult membrane and the earlier pupal epithelium depict different stages. The zoom factor describes the view, not a calibrated physical measurement.

@@ -76,7 +76,7 @@ export function constrainAltitude(grid,pos,next){
 export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onExit,onRise,takeoff,landed}){
   const $=k=>document.getElementById(k),pad=$('stick'),toggle=$('walk'),nub=pad.firstElementChild;
   let keys=new Set(),joyX=0,joyY=0,held=null,walking=false,speedX=0,speedZ=0,animation=0,stamp=0,moving=false;
-  let grid,source,edge=false,up=0,lift=null;
+  let grid,source,edge=false,up=0,lift=null,nextSteer=null;
   function glide(dx,dz){
     const s=current()
     if(source!==(room.geometry?.source||room.geometry)){source=room.geometry?.source||room.geometry;grid=barriers(source)}
@@ -93,7 +93,7 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
     pad.setAttribute('aria-label',swim?'Drag to swim':'Drag to walk')
   }
   function settle(refine=true){
-    cancelAnimationFrame(animation);animation=0;keys.clear();up=0;lift=null;joyX=joyY=speedX=speedZ=0;held=null;nub.style.transform='';
+    cancelAnimationFrame(animation);animation=0;keys.clear();up=0;lift=null;joyX=joyY=speedX=speedZ=0;held=nextSteer=null;nub.style.transform='';
     if(moving){moving=false;if(refine)finish()}
   }
   function set(on,refine=true){
@@ -125,6 +125,7 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
   function tick(t){
     animation=0;
     if(!enabled()||!room.geometry){settle(false);return}
+    if(nextSteer){readStick(nextSteer);nextSteer=null}
     if(source!==(room.geometry?.source||room.geometry)){source=room.geometry?.source||room.geometry;grid=barriers(source)}
     const s=current(),dt=Math.min(.08,Math.max(.001,(t-stamp)*.001));stamp=t;
     const swim=s.field==='drop'
@@ -145,7 +146,7 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
     const turnStep=dt*Math.min(1,50/(s.lens||50));
     s.yaw+=turn*turnStep*1.42;if(pitch)s.pitch=clamp(s.pitch+pitch*turnStep*1.16,Math.PI/2);
     if(Math.hypot(speedX,speedZ)<.012&&!turn&&!pitch&&!forward&&!horizontal&&!vertical){
-      if(held===null)settle();else animation=requestAnimationFrame(tick);
+      if(held===null)settle()
       return
     }
     const bound=glide(speedX*dt,speedZ*dt);
@@ -169,18 +170,27 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
   addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
   addEventListener('blur',()=>settle());
   document.addEventListener('visibilitychange',()=>{if(document.hidden)settle()});
-  function steer(e){
-    if(held!==e.pointerId)return;
+  function readStick(e){
     const r=pad.getBoundingClientRect(),a=e.clientX-r.left-r.width/2,b=e.clientY-r.top-r.height/2,d=Math.hypot(a,b);
     const k=Math.max(0,Math.min(1,(d-3)/(r.width*.33)))/Math.max(d,1);
     joyX=a*k;joyY=-b*k;
     nub.style.transform='translate('+joyX*30+'px,'+(-joyY*30)+'px)';
-    if(k>0)wake()
+    return k>0
+  }
+  function steer(e){
+    if(held!==e.pointerId)return;
+    // The simulation samples stick velocity once per tick. Use the newest
+    // touch position for the layout read and thumb transform on that tick.
+    if(animation)nextSteer=e
+    else if(readStick(e))wake()
   }
   pad.onpointerdown=e=>{if(held===null&&enabled()){held=e.pointerId;pad.setPointerCapture(held);steer(e)}};
   pad.onpointermove=steer;
   pad.onlostpointercapture=pad.onpointerup=pad.onpointercancel=e=>{
-    if(e.pointerId===held){held=null;joyX=joyY=0;nub.style.transform=''}
+    if(e.pointerId===held){
+      held=nextSteer=null;joyX=joyY=0;nub.style.transform=''
+      if(moving&&!animation)settle()
+    }
   };
   for(const [id,sign] of [['ascend',1],['descend',-1]]){
     const button=$(id)

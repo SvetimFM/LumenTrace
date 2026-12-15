@@ -246,7 +246,7 @@ $('hideSubject').onclick=releaseSubject
 let autoPlay=false;
 let lastFootstep=null;
 function afterStep(previous,walking){
- fieldBar()
+ if(walking)fieldBar()
  if(!daily&&!crossing){
    const gate=crossedGate(scene,previous)
    if(gate){drag=null;takeGate(gate);return}
@@ -259,7 +259,7 @@ function afterStep(previous,walking){
  if(advance(scene)){
    room.history.clear();room.update(scene,true);buttons();kitLabel()
  }else if(walking&&!room.busy&&!playing)room.update(scene,true)
- if(urban()){
+ if(urban()&&previous?.[1]!==scene.target[1]){
    const h=$('params').querySelector('[data-key="height"] b')
    if(h)h.textContent=one(scene.target[1])+(underWater()?' u':' m')
    if(current?.key==='height')drawRuler()
@@ -403,14 +403,43 @@ function meter(){
   box.lastChild.style.borderTopColor=Math.abs(ev)>3?'#ff8049':'white';
   box.title='Exposure '+plus(ev)+' EV'
 }
+// Keep every movement sample for collision, pinch and undo, but only update
+// controls and build a preview once per display frame. A release or other
+// immediate paint consumes the pending work, even before the first frame.
+let pendingInput
+function previewInput(values=true,post=false){
+ if(pendingInput?.scene===scene){
+   pendingInput.values||=values
+   pendingInput.post&&=post
+   return
+ }
+ if(pendingInput)cancelAnimationFrame(pendingInput.id)
+ pendingInput={scene,values,post,id:requestAnimationFrame(()=>{
+   if(pendingInput.scene!==scene||saveBusy){pendingInput=null;return}
+   paint(true,pendingInput.post)
+ })}
+}
 function paint(quick=false,post=false){
+ // During city or garden playback the animation already owns the frame.
+ const animated=quick&&pendingInput?.scene===scene&&playing&&(urban()||flowers())
+ if(pendingInput){
+   cancelAnimationFrame(pendingInput.id)
+   if(pendingInput.scene===scene){
+     if(pendingInput.values)refreshValues()
+     if(urban())fieldBar()
+     post&&=pendingInput.post
+   }
+   pendingInput=null
+ }
  if(!opening)return;
  clearHint();
  if(!urban()&&!subject())scene.pitch=Math.max(scene.pitch,Math.asin(clamp((scene.water+.032-scene.target[1])/scene.distance,-.65,.96)));
  if(silk()){scene.pitch=Math.max(scene.pitch,Math.asin(clamp((.05-scene.target[1])/scene.distance,-1,1)));restorePrint()}
  markSun();
  if(!post)reticleOff();
- kitLabel();room.update(scene,quick||playing,post);meter();
+ kitLabel()
+ if(!animated)room.update(scene,quick||playing,post)
+ meter()
  if(post&&slider('hist'))histogram();
  if(mode==='Objects')locateObject()
 }
@@ -436,15 +465,23 @@ function state(){return {scene:saveFrame(scene),geo:urban()?places.get(scene.key
 function log(before=state()){
   history.push(before);if(history.length>80)history.shift();future.length=0;buttons()
 }
-let lastKit='';
+let lastKit='',lastTime='';
 function kitLabel(){
- const signature=[scene.sensor,scene.optic,scene.profile?.name,scene.lens,scene.hour,scene.date,scene.alt,scene.type,scene.sunMode,scene.field].join('/');
- if(signature===lastKit)return;
- lastKit=signature;
- $('bag').innerHTML=icon('camera')+'<span id="kitBody">'+(scene.optic?lensOf(scene)[0]:formats[scene.sensor||0][0])+'</span><span id="kitFocal">'+one(scene.lens,2)+' mm</span>'+icon('down');
- $('bag').title=(scene.optic?lensOf(scene)[0]:'Ideal zoom')+' · Camera & lens (L)';
+ const signature=[scene.sensor,scene.optic,scene.profile?.name,scene.lens].join('/');
+ if(signature!==lastKit){
+   lastKit=signature;
+   const bag=$('bag')
+   if(!$('kitFocal'))bag.innerHTML=icon('camera')+'<span id="kitBody"></span><span id="kitFocal"></span>'+icon('down');
+   const body=scene.optic?lensOf(scene)[0]:formats[scene.sensor||0][0]
+   if($('kitBody').textContent!==body)$('kitBody').textContent=body
+   $('kitFocal').textContent=one(scene.lens,2)+' mm'
+   bag.title=(scene.optic?body:'Ideal zoom')+' · Camera & lens (L)';
+   bag.setAttribute('aria-label','Camera and lens · '+formats[scene.sensor||0][0]+' · '+one(scene.lens,2)+' mm');
+ }
+ const clock=[scene.hour,scene.date,scene.alt,scene.type,scene.sunMode,scene.field].join('/')
+ if(clock===lastTime)return
+ lastTime=clock
  $('timePlace').hidden=!urban()||underWater()||inHall();
- $('bag').setAttribute('aria-label','Camera and lens · '+formats[scene.sensor||0][0]+' · '+one(scene.lens,2)+' mm');
  if(urban())$('timePlace').innerHTML=icon('sun')+(scene.sunMode===6?'Manual':timeLabel(scene.hour))+' · '+calendarLabel(scene.date)+' · '+(scene.alt<-.105?'Night':scene.alt<0?'Twilight':Math.round(deg(scene.alt))+'° sun')
 }
 function buttons(){
@@ -797,7 +834,11 @@ function parameters(){
 }
 function target(p){return p.lamp?scene.lights[scene.lamp]:p.object?selected():scene}
 function value(p){return p.key==='depth'?depthOf(scene,selected()):p.key==='finish'&&scene.photo?5:p.key==='height'?scene.target[1]:target(p)[p.key]}
-function index(p){let v=value(p);return p.values.reduce((best,x,i)=>x===v||Math.abs(x-v)<Math.abs(p.values[best]-v)?i:best,0)}
+function index(p){
+ const v=value(p)
+ if(p.key==='lens')return limitZoom(v)-lenses[0]
+ return p.values.reduce((best,x,i)=>x===v||Math.abs(x-v)<Math.abs(p.values[best]-v)?i:best,0)
+}
 let paramCache=[];
 function sync(){
   buttons();meter();
@@ -842,15 +883,11 @@ function markSun(){
  if(z<=0||x<0||y<0||x>w||y>h)return;
  e.hidden=false;e.style.left=x+'px';e.style.top=y+'px'
 }
-function sunRefresh(){
- refreshValues();kitLabel();markSun();
- if(active==='sunMode')for(const [i,b] of $$('.chips button').entries())setOn(b,i===scene.sunMode)
-}
 for(const b of $$('[data-sun]'))b.onclick=()=>{
  log();scene.az=Math.atan2(Math.sin(scene.yaw+rad(+b.dataset.sun)),Math.cos(scene.yaw+rad(+b.dataset.sun)));
  scene.alt=rad(+b.dataset.sun===0?9:22);scene.sunMode=6;
  if(scene.power===0)scene.power=1;
- sunRefresh();paint()
+ refreshValues();paint()
 };
 // The object picker projects the same extrusions as the renderer. Keep a
 // local draft until Place so cancelling never alters a frame or its history.
@@ -1012,10 +1049,13 @@ function editObject(k){
   active='material';sync();paint()
 }
 function refreshValues(){
-  let ps=paramCache;
-  for(let p of ps){
-    let el=$('params').querySelector('[data-key="'+p.key+'"] b');if(el&&!p.symbol)el.textContent=p.format(value(p))
+  for(const p of paramCache){
+    const el=$('params').querySelector('[data-key="'+p.key+'"] b')
+    if(!el||p.symbol)continue
+    const label=String(p.format(value(p)))
+    if(el.textContent!==label)el.textContent=label
   }
+  if(active==='sunMode'||active==='rig')for(const [i,b] of $$('#dial .chips button').entries())setOn(b,i===scene[active])
   drawRuler()
 }
 function change(i,quick=false){
@@ -1054,14 +1094,17 @@ function change(i,quick=false){
   }
   if(p.lamp||p.key==='backdrop')scene.rig=-1;
   if(p.key==='hour')sunAt(scene,0);
-  if(p.chips)sync();else refreshValues();paint(quick,p.post)
+  if(quick)return previewInput(true,p.post)
+  if(p.chips)sync();else refreshValues();paint(false,p.post)
 }
 function step(i){
  if(!current||current.chips)return;
  let j=clamp(index(current)+i,0,current.values.length-1);if(current.values[j]===value(current))return;
  log();change(j)
 }
+let rulerState
 function dial(){
+ rulerState=null
  const p=current,root=$('dial');root.innerHTML='';
  if(p.key==='lens'&&scene.optic){
    root.innerHTML='<button class="secondary" id="swapLens">'+icon('camera')+lensOf(scene)[0]+'</button><button class="secondary" id="mountZoom">Use zoom</button>';
@@ -1086,25 +1129,43 @@ function dial(){
  let d=root.querySelector('.ruler'),input=d.lastChild;
  root.firstChild.onclick=()=>step(-1);root.lastChild.onclick=()=>step(1);
  input.oninput=()=>{log();change(+input.value)};
- let held=false;
+ let held=null,wheelEnd;
  function slide(e){
    const rect=d.getBoundingClientRect();let f=clamp((e.clientX-rect.left-17)/(rect.width-34),0,1);
    const i=p.key==='lens'?focalAt(f)-lenses[0]:Math.round(f*(p.values.length-1));if(i!==index(p))change(i,true)
  }
- d.onpointerdown=e=>{if(saveBusy)return;e.preventDefault();d.setPointerCapture(e.pointerId);held=true;log();slide(e)};
- d.onpointermove=e=>{if(held)slide(e)};
- d.onpointerup=d.onpointercancel=()=>{if(held){held=false;paint(false,p.post)}};
- d.onwheel=e=>{e.preventDefault();step(Math.sign(-e.deltaY))};
+ d.onpointerdown=e=>{if(saveBusy||held!==null)return;e.preventDefault();held=e.pointerId;d.setPointerCapture(held);log();slide(e)};
+ d.onpointermove=e=>{if(held===e.pointerId)slide(e)};
+ d.onpointerup=d.onpointercancel=d.onlostpointercapture=e=>{
+   if(held===e.pointerId){held=null;paint(false,p.post)}
+ };
+ d.onwheel=e=>{
+   e.preventDefault()
+   if(saveBusy||!e.deltaY)return
+   const j=clamp(index(p)-Math.sign(e.deltaY),0,p.values.length-1)
+   if(p.values[j]===value(p))return
+   if(!wheelEnd)log()
+   change(j,true)
+   clearTimeout(wheelEnd)
+   const original=scene
+   wheelEnd=setTimeout(()=>{wheelEnd=null;if(original===scene&&!saveBusy)paint(false,p.post)},160)
+ }
  drawRuler()
 }
 function drawRuler(){
   let el=$('dial').querySelector('canvas');if(!el||!current)return;
   let W=el.clientWidth,H=el.clientHeight,dpr=Math.min(devicePixelRatio,2);
-  if(!W)return;
-  el.width=W*dpr;el.height=H*dpr;
-  let c=el.getContext('2d');c.scale(dpr,dpr);
+  if(!W||!H)return;
   const p=current,l=p.values.length-1,j=index(p),step=Math.max(1,Math.ceil(l/(W/60)));
-  el.nextElementSibling.value=j;el.nextElementSibling.setAttribute('aria-valuetext',p.format(value(p)));
+  const label=p.format(value(p)),r=rulerState
+  if(r?.el===el&&r.p===p&&r.W===W&&r.H===H&&r.dpr===dpr&&r.j===j&&r.label===label)return
+  rulerState={el,p,W,H,dpr,j,label}
+  const w=Math.floor(W*dpr),h=Math.floor(H*dpr)
+  if(el.width!==w)el.width=w
+  if(el.height!==h)el.height=h
+  const c=el.getContext('2d')
+  c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H)
+  el.nextElementSibling.value=j;el.nextElementSibling.setAttribute('aria-valuetext',label);
   const x=i=>17+(W-34)*(p.key==='lens'?atFocal(lenses[0]+i):i/Math.max(1,l));
   const ticks=l<35?l*(l<=10?8:4):l;
   let minor=Math.ceil(ticks/(W/6));
@@ -1138,7 +1199,7 @@ const stretch=()=>{let [p,q]=pts.values();return Math.hypot(q.x-p.x,q.y-p.y)};
 const pinchZoom=k=>{
   if(scene.optic){notify('Fixed prime · change lenses in Camera kit');return}
   const f=limitZoom(k);if(f===scene.lens)return;
-  scene.lens=f;refreshValues();paint(true)
+  scene.lens=f;previewInput()
 };
 // Each passage keeps the actual camera, set and map, including a cloth snapshot.
 // The six local prints are never added to share links or the daily contact sheet.
@@ -1403,11 +1464,11 @@ pic.onpointermove=e=>{
  const scale=filmScale(old,pic.clientWidth,pic.clientHeight),delta=old.distance/scale;
  if(urban()){
    if(mode==='Light'){
-     aimSun(scene,pic.clientWidth,pic.clientHeight,p.x,p.y);sunRefresh()
+     aimSun(scene,pic.clientWidth,pic.clientHeight,p.x,p.y)
    }else if(mode==='Objects'){
      const o=selected(),base=old.objects[obj];
      if(!o||!base)return;
-     moveOnScreen(scene,o,base,dx,dy,pic.clientWidth,pic.clientHeight);refreshValues();locateObject()
+     moveOnScreen(scene,o,base,dx,dy,pic.clientWidth,pic.clientHeight)
    }else if(!walk.active&&(mode==='Street'||drag.pan)){
      const f=Math.max(.025,old.target[1]*.004),c=Math.cos(old.yaw),b=Math.sin(old.yaw);
      const mx=dx-(drag.mx||0),my=dy-(drag.my||0),before=scene.target.slice()
@@ -1420,7 +1481,6 @@ pic.onpointermove=e=>{
    const l=scene.lights[scene.lamp],base=old.lights[scene.lamp];scene.rig=-1;
    l.direction=Math.round(((base.direction+dx*300/pic.clientWidth+540)%360)-180);
    l.elevation=clamp(Math.round(base.elevation-dy*155/pic.clientHeight),-80,85);
-   if(active==='rig')for(const b of $$('.chips button'))setOn(b,false)
  }else if(mode==='Light'){
    scene.az=clamp(old.az+dx*.0016,-Math.PI,Math.PI);
    scene.alt=clamp(old.alt-dy*.0016,0,1.43)
@@ -1443,19 +1503,18 @@ pic.onpointermove=e=>{
    scene.yaw=old.yaw-dx*.003*sensitivity;
    scene.pitch=clamp(old.pitch+dy*.0021*sensitivity,subject()?-1.39:Math.asin(clamp((scene.water+.04-scene.target[1])/scene.distance,-.65,.9)),1.39)
  }
- if(!urban())refreshValues();
- if(!urban()||!playing&&(!room.busy||!room.quick))paint(true)
+ previewInput(mode==='Light'||mode==='Objects'||mode==='Water')
 };
 async function end(e){
- pts.delete(e.pointerId);
+ if(!pts.delete(e.pointerId))return;
  if(gesture){if(pts.size<2){gesture=null;paint()}return}
  if(!drag||drag.id!==e.pointerId)return;
  let d=drag;drag=null;
- if(d.hand){releaseHand(d,e.type==='pointercancel');return}
+ if(d.hand){releaseHand(d,e.type!=='pointerup');return}
  if(d.moved){paint();return}
- if(e.type==='pointercancel')return;
+ if(e.type!=='pointerup')return;
  const {x,y}=d.p;
- if(urban()&&mode==='Light'){log(d.source);aimSun(scene,pic.clientWidth,pic.clientHeight,x,y);sunRefresh();paint();return}
+ if(urban()&&mode==='Light'){log(d.source);aimSun(scene,pic.clientWidth,pic.clientHeight,x,y);refreshValues();paint();return}
  const original=scene,pickTime=scene.time,hit=await (d.picking||room.pick(x,y));if(!hit||drag||scene!==original)return;
  if(urban()&&mode==='Camera'&&!daily){
    const gate=gateAt(scene,pic.clientWidth,pic.clientHeight,x,y,hit)
@@ -1478,14 +1537,14 @@ async function end(e){
    bracket(x,y,(species?species+' · ':'')+focusLabel(scene.focus),true)
  }
 }
-pic.onpointerup=pic.onpointercancel=end;
+pic.onpointerup=pic.onpointercancel=pic.onlostpointercapture=end;
 let lastDescent=-Infinity
 pic.addEventListener('wheel',e=>{
   e.preventDefault();if(saveBusy||!loaded)return;
   if(!daily&&urban()&&!scene.field&&!crossing&&!inFlight&&(scene.landing?.flight||e.shiftKey)){
     if(!zoomTimer)log()
     if(walk.altitude(scene.target[1]*Math.exp(clamp((e.deltaY||e.deltaX)*(e.deltaMode?16:1)*.003,-.64,.64))))return
-    fieldBar();paint(true)
+    previewInput()
     clearTimeout(zoomTimer);zoomTimer=setTimeout(()=>{zoomTimer=null;paint()},160)
     return
   }
@@ -1881,6 +1940,7 @@ function gallery(){
 $('gallery').onclick=gallery;$('last').onclick=()=>roll.length?showShot(roll[0]):gallery();
 async function take(){
  if(saveBusy||!loaded||qualityPanel.busy||crossing)return;
+ if(pendingInput)paint()
  walk.settle(false);stopMotion(false);saveBusy=true;document.body.classList.add('saving');$('shoot').disabled=true;
  clearTimeout(zoomTimer);zoomTimer=null;
  $('flash').classList.remove('go');void $('flash').offsetWidth;$('flash').classList.add('go');

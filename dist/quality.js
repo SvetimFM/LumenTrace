@@ -1,3 +1,4 @@
+import {cpuFilm} from './device.js'
 import {setBedBudget} from './instances.js'
 import {profile3070,walkTest} from './walk-test.js'
 import {response} from './negative.js'
@@ -23,7 +24,7 @@ export function quality(room,dialog,notify){
  if(settings.spectral!==1)settings.spectral=0;
  if(![0,1,2].includes(settings.edge))settings.edge=1;
  if(settings.temporal!==0)settings.temporal=1;
- if(![5,12,24].includes(settings.gardenMB))settings.gardenMB=12
+ if(![5,12,24].includes(settings.gardenMB))settings.gardenMB=room.profile?.compact?5:12
  function configure(){
    room.coating=settings.coating;room.raw=settings.raw
    setBedBudget(settings.gardenMB)
@@ -69,6 +70,9 @@ export function quality(room,dialog,notify){
      'Auto traces 8–'+(room.scene.preset==='after-rain'?48:24)+' samples per pixel. Quiet regions stop early while edges and reflections refine. Photos use their own settings.':
      settings.still>=512?'Long refinement. Sampling pauses in hidden tabs and restarts on camera changes. Photos use their own settings.':'The viewfinder refines as you hold still. Photos use their own settings.';
    const canReuse=dev?.canPresent&&!dev.motionError;
+   const plan=cpuFilm(room.profile,settings.detail==='fast');
+   if(!settings.still&&!dev?.canPresent&&settings.detail!=='native'&&Number.isFinite(plan.samples))
+     $('stillInfo').textContent='Auto refines up to '+plan.samples+' samples per pixel on this device. Choose a sample count to refine longer. Photos use their own settings.';
    const tuned=Object.entries(profile3070).every(([key,value])=>settings[key]===value)
    $('tune3070').disabled=!!testing||tuned;
    $('tune3070').textContent=tuned?'Applied':'Apply preset';
@@ -91,6 +95,12 @@ export function quality(room,dialog,notify){
        settings.temporal?'Reproject and denoise moving frames using depth, material and local color variance. ↑ marks the traced size before reconstruction.':'One fresh ray per pixel without history.';
    }
    $('detailInfo').textContent=({fast:'Favor frame rate while moving. Stopping starts a finer exposure.',detail:canReuse&&settings.temporal?'Reconstruct at display resolution, up to 4K. If the measured frame time stays over budget, reduce the tracing grid until the view gets cheaper.':'Adaptive preview with a higher resolution floor. Stopping starts a finer exposure.',native:'Lock motion to the screen’s physical pixels, up to 3840 px and 8.3 MP. Frame rate can drop, especially on WASM.'})[settings.detail];
+   const pixels=dev?.canPresent?dev.previewCapacity:plan.area;
+   if(settings.detail!=='native'&&pixels){
+     const limit=(pixels/1e6).toFixed(2)+' MP';
+     $('detailInfo').textContent=(settings.detail==='fast'?'Favor motion speed. ':'Adjust detail to frame time. ')+
+       'Viewfinder up to '+limit+' on this device. Native uses screen resolution. Photos have separate controls.'
+   }
    const sensor=response(room.scene,w,h)
    $('sensorReadout').textContent=sensor.stops.toFixed(1)+' stops at ISO '+room.scene.iso+' · '+sensor.airy.toFixed(1)+' µm diffraction disk at 550 nm · '+(sensor.airy/sensor.pixel).toFixed(2)+' output px'
    $('negativeInfo').textContent=settings.raw?'Keep a 14-bit '+(sensor.mono?'monochrome':'Bayer')+' negative in Gallery with each photo. About '+(w*h*2/1e6).toFixed(1)+' MB extra per shot.':'Keep only the developed image in Gallery.'

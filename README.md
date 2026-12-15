@@ -2,9 +2,34 @@
 
 An interactive photography simulator for the browser. Walk a mapped city or a generated landscape, build a tabletop scene, light a portrait or pluck a sheet of silk over a lake. Lumen simulates camera optics, exposure, reflections and moving subjects.
 
-[Open LumenTrace](https://svetimfm.github.io/LumenTrace/?continuum=1&v=1b325994520c) · [Play Nocturne](https://svetimfm.github.io/LumenTrace/nocturne.html) · [Rendering notes](https://svetimfm.github.io/LumenTrace/research.html)
+[Open LumenTrace](https://svetimfm.github.io/LumenTrace/?continuum=1&v=264916d3846b) · [Play Nocturne](https://svetimfm.github.io/LumenTrace/nocturne.html) · [Rendering notes](https://svetimfm.github.io/LumenTrace/research.html)
 
-## LumenTrace v19 · Path tracing across scales
+## LumenTrace v20 · Mobile and CPU rendering
+
+Drag to look around, pinch to zoom and release to refine. Open the processor badge to see the live resolution and run **Test walk** on your device. **Speed** favors quicker movement. **Native** requests physical screen resolution within the device limits. The main camera’s photo dimensions and samples are controlled separately, so you can keep a fast preview and take a 3840 px photo.
+
+- The [device profile](dist/device.js) uses screen, touch, core and memory hints locally. On a small phone or constrained device it starts at most two or three camera workers. Tablets and machines reporting four cores or 4 GB use up to four. A worker now reserves 56 MiB of WebAssembly memory, down from 71 MiB. The motion grid follows measured frame time.
+- The [camera](dist/darkroom.js) keeps the newest pending pose and reuses buffers. Each worker times its strips to aim for about 12 ms of work between opportunities to switch views. During motion CPU geometry previews can trace alternating pixels and reconstruct the gaps along edges. Refinement and photo capture trace every pixel. Studio scenes use the same precomputed lighting values with less repeated math.
+- Automatic WASM Detail previews have a ceiling of 0.32–0.42 MP on compact devices, 0.64 MP on the balanced profile and 1.2 MP on larger machines. Compact devices refine to 4 or 6 samples per pixel on Auto, balanced devices up to 8. Choose a fixed sample count for longer refinement. WebGPU allocates film as needed and releases it under a slide or orbit. Automatic WebGPU previews use up to 1.05 MP on compact devices and 2.10 MP on the balanced profile.
+- Earth loads packed land and city masks and builds local maps off the UI thread where supported. The microscope can reuse the traced light from a wing while adjusting focus or aperture. A shutter press always starts a new exposure.
+
+### CPU performance check
+
+Run `python tests/mobile-performance.py ../v19/dist dist --rounds 2` with a separate v19 checkout. The test repeats the same 3.5-second Seattle drag in both orders with WebGPU and WebGL off. It counts writes to the visible canvas. First refinement runs from pointer release to the first complete full-grid sample, before the remaining samples accumulate.
+
+Two-run means in Chromium with WebGPU and WebGL disabled. Each cell shows v19 → v20.
+
+| Profile | Canvas fps during drag | First motion | First refinement | Refinement grid |
+| --- | ---: | ---: | ---: | ---: |
+| Phone · 390×844 at 3×, 4 cores, 2 GB | 15.0 → 31.2 | 364 → 79 ms | 4.97 → 1.42 s | 1170×1674 → 472×676 |
+| Tablet · 1024×768 at 2×, 6 cores, 4 GB | 26.2 → 43.9 | 693 → 164 ms | 4.00 → 1.60 s | 1920×951 → 1136×562 |
+| Laptop · 1280×800 at 1×, 4 cores, 4 GB | 22.5 → 54.1 | 221 → 60 ms | 2.31 → 1.72 s | 1280×535 → 1237×517 |
+
+In the drag trials, the tablet’s first image took 1.01 → 1.69 s after navigation. Six additional alternating startup pairs (`--startup-only --profiles tablet --rounds 6`) gave medians of 968 → 895 ms with overlapping ranges. Startup performance was inconclusive.
+
+These are browser profiles on a shared host. They emulate geometry, touch, core count and reported memory. Actual processors, thermals, battery drain, compositor timing and Safari performance require hardware tests. Preview resolution and the rays traced per moving frame differ across versions.
+
+## Path tracing across scales
 
 Drag Earth under the lens, fly down to a city or pull the silk in Nocturne. Motion spends fewer rays per frame. Hold the view still and the same instrument accumulates more samples. At the 350 m transition the camera keeps its heading, optical axis and projection scale. Macro approaches a planting from your side, and a wing pick retains the hit coordinates on the selected insect.
 
@@ -19,6 +44,12 @@ Run these from the repository root. The browser checks use Playwright with Chrom
 
 | Check | Coverage |
 | --- | --- |
+| `node tests/device.mjs` and `node tests/worker-lifecycle.mjs` | High-DPI budgets, motion reconstruction, latest-pose recovery, transferable buffers and pixel equality with the reference. |
+| `python tests/touch-input.py` and `node tests/steering.mjs` | Touch and wheel input bursts, pointer capture, undo and joystick work per display frame. |
+| `node tests/gpu-memory.mjs` | Persistent WebGPU buffers and history during motion, resize, cover, Native and capture. Requires the npm webgpu package. |
+| `python tests/micro-device.py` | Phone capture, tablet refocus, inactive tabs and local rendering if the worker is unavailable. |
+| `node tests/micro-residency.mjs` and `node tests/studio-setup.mjs` | Microscope reuse, invalidation, fresh exposures and studio tables. For byte comparisons set `LUMEN_REFERENCE` to v19’s dist folder. |
+| `python optics/earth-masks.py --check` | Rebuild and compare the packaged Earth masks in Chromium. |
 | `python tests/unified.py` | Worker calls and visible motion and settled images on glass, a street, silk, Earth, cells and a wing. Also checks that covered views stop tracing. |
 | `node tests/spatial.mjs` | 48 orbital and local camera matches, origin shifts, adjacent beds and wing coordinates. |
 | `node tests/film-schedule.mjs` and `node tests/earth-motion.mjs` | Batch boundaries, frame budgets, cancellation, rapid drags and map residency. |
@@ -36,13 +67,13 @@ Run `node tests/navigation.mjs` for state checks and `python tests/navigation.py
 
 ## Field Light · v18
 
-[Start in orbit](https://svetimfm.github.io/LumenTrace/?continuum=1&v=1b325994520c) · [Fly over Seattle](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=seattle&altitude=420&heading=32&v=1b325994520c) · [Walk into Pier Café](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=entrance&v=1b325994520c) · [Photograph the bee](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=bee&v=1b325994520c)
+[Start in orbit](https://svetimfm.github.io/LumenTrace/?continuum=1&v=264916d3846b) · [Fly over Seattle](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=seattle&altitude=420&heading=32&v=264916d3846b) · [Walk into Pier Café](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=entrance&v=264916d3846b) · [Photograph the bee](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=bee&v=264916d3846b)
 
 | Seattle waterfront from 420 m | The wing seen from the café |
 | --- | --- |
 | ![Aerial photograph of the Seattle waterfront in LumenTrace](docs/field-light/seattle.jpg) | ![The surface of a worker bee's left forewing under the simulated microscope](docs/field-light/wing.jpg) |
 
-Hold **Q** to descend and **E** to climb. Try a low pass over [Paris](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=paris&altitude=430&heading=35&v=1b325994520c) or [Tokyo](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=tokyo&altitude=480&heading=80&v=1b325994520c). At low altitude, orbital photographs can see the same roofs, traffic and placed objects as the street camera. The Earth shutter downloads a JPEG and saves the frame in the local Gallery. **Reopen** recovers the pin, eye, clock, weather, heading and altitude. Private coordinates stay in the local recipe. Neither downloaded image contains the pin.
+Hold **Q** to descend and **E** to climb. Try a low pass over [Paris](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=paris&altitude=430&heading=35&v=264916d3846b) or [Tokyo](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=tokyo&altitude=480&heading=80&v=264916d3846b). At low altitude, orbital photographs can see the same roofs, traffic and placed objects as the street camera. The Earth shutter downloads a JPEG and saves the frame in the local Gallery. **Reopen** recovers the pin, eye, clock, weather, heading and altitude. Private coordinates stay in the local recipe. Neither downloaded image contains the pin.
 
 ### What changed at each scale
 
@@ -91,7 +122,7 @@ Run `node tests/instances.mjs`, `python tests/ground-shadow.py` and `python test
 
 ![Seattle under the clouds in LumenTrace](docs/convergence/orbit.jpg)
 
-**[Open the globe](https://svetimfm.github.io/LumenTrace/?continuum=1&v=1b325994520c)** and choose your own starting point. Drag to rotate, scroll or pinch to change altitude, and tap to pin a location. **Earth map** lists Seattle, Tokyo, New York, Paris, London and Venice and accepts coordinates up to 85° north or south. Hold **Q** or scroll to descend from orbit. Use **E** to climb. **Land here** goes straight to the ground camera.
+**[Open the globe](https://svetimfm.github.io/LumenTrace/?continuum=1&v=264916d3846b)** and choose your own starting point. Drag to rotate, scroll or pinch to change altitude, and tap to pin a location. **Earth map** lists Seattle, Tokyo, New York, Paris, London and Venice and accepts coordinates up to 85° north or south. Hold **Q** or scroll to descend from orbit. Use **E** to climb. **Land here** goes straight to the ground camera.
 
 | Action | Camera controls |
 | --- | --- |

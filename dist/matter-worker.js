@@ -2,12 +2,15 @@
 import {microscopeRenderer} from './micro-pass.js'
 
 let expose,cancelled=false,checkpoint
+// A posted task services input between strips without chaining clamped
+// timers. One job runs at a time, so only one continuation can be pending.
+const channel=new MessageChannel()
 function pause(){
  // Only restart on a stalled worker. Slow, high-resolution frames can run
  // for longer than the watchdog timeout while still advancing every strip.
  const now=performance.now()
  if(now-checkpoint>4000){postMessage({working:true});checkpoint=now}
- return new Promise(resolve=>setTimeout(resolve,0))
+ return new Promise(resolve=>{channel.port1.onmessage=resolve;channel.port2.postMessage(0)})
 }
 function send(result){
  postMessage(result,result.pixels?[result.pixels.buffer]:[])
