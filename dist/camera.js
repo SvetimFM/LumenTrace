@@ -1149,6 +1149,17 @@ function syncDestination(view){
    window.history.replaceState(window.history.state,'',u.href)
  }catch{}
 }
+// A setup link to this same destination may differ only after the #.
+// Browsers keep the document alive for that navigation, so openCamera
+// will not run again. Apply the setup as one undoable camera edit.
+window.addEventListener('hashchange',()=>{
+ if(!location.hash.startsWith('#v=')||!loaded||daily||inFlight||crossing||saveBusy||qualityPanel.busy)return
+ if(inHall()||$('matter')||($('dialog').open&&!$('setupURL')))return
+ const next=restoreLink(scene,location.hash)
+ if(next===scene)return
+ stopGlide();stopProbe();$('dialog').close()
+ visit(next,false)
+})
 async function travel(action,back=false){
  if(!loaded||saveBusy||crossing||daily||qualityPanel.busy)return;
  releaseSubject()

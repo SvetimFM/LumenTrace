@@ -35,6 +35,7 @@ Wind bends foliage, cloud layers move, gulls respond to the camera and apartment
 
 - `node tests/continuum.mjs` exercises deep address arithmetic, origin shifts, sharing and return. Run `node tests/seasons.mjs` to check water balance, walkability and the street-to-macro handoff.
 - `python tests/convergence.py` uses Playwright and Chromium to walk the complete route at desktop and phone viewport sizes, reopen a linked wing and save a focus stack. Pass a staged site directory as its argument. Set `PREVIEWS` to a directory to record screenshots.
+- `python tests/creator.py` starts the local launcher, places a generated truss, reopens its setup in the same tab and a fresh document, and verifies the linear image and frame downloads for both long exposures and camera paths.
 - `python tests/fidelity.py` compares the adaptive WebGPU Auto preview with a fixed 16-pass reference. On one 128 × 80 alpine frame, Mesa llvmpipe averaged 11.13 primary samples per pixel, a 30.4% reduction. Mean absolute error in clipped linear RGB was 0.000376. This measures sample count and image error. For frame rate on your hardware, use **Performance & quality → Test walk**. The target is 60 fps.
 
 ## Living Drop · v14
