@@ -1,16 +1,16 @@
-import {district} from './district.js?v=71b3b94dfedf'
-import {places,attach,street,detailView} from './streets.js?v=71b3b94dfedf'
-import {shifted} from './relief.js?v=71b3b94dfedf'
-import {sunlight} from './mapdata.js?v=71b3b94dfedf'
-import {overlooks} from './overlooks.js?v=71b3b94dfedf'
-import {fields,frameField} from './field.js?v=71b3b94dfedf'
+import {district} from './district.js?v=62d7372f1854'
+import {places,attach,street,detailView} from './streets.js?v=62d7372f1854'
+import {shifted} from './relief.js?v=62d7372f1854'
+import {sunlight} from './mapdata.js?v=62d7372f1854'
+import {overlooks} from './overlooks.js?v=62d7372f1854'
+import {fields,frameField} from './field.js?v=62d7372f1854'
 
 const pending=new Map(),prepared=new WeakMap(),queue=new WeakMap()
 let worker,seq=0,local=typeof Worker==='undefined'
 function run(job){
  if(!worker&&!local){
    try{
-     worker=new Worker('./district-worker.js?v=71b3b94dfedf',{type:'module'})
+     worker=new Worker('./district-worker.js?v=62d7372f1854',{type:'module'})
      worker.onmessage=({data:{id,value,error}})=>{
        const entry=pending.get(id)
        if(!entry)return
@@ -32,10 +32,10 @@ function run(job){
    try{worker.postMessage({id,job})}catch(e){pending.delete(id);reject(e)}
  })
 }
-export function geometryID(s){return [s.key,s.signs,s.seed,s.region].join('|')}
+export function geometryID(s){return [s.key,s.signs,s.seed,s.region,s.date].join('|')}
 export function mesh(s,g,view=detailView(s)){
- const {key,seed,region,signs,zone}=s
- return run({kind:'mesh',scene:{key,seed,region,signs,zone},view,g})
+ const {key,seed,region,signs,zone,date}=s
+ return run({kind:'mesh',scene:{key,seed,region,signs,zone,date},view,g})
 }
 export function takeMesh(s){
  const g=places.get(s.key),w=prepared.get(g)
@@ -96,6 +96,7 @@ export function advance(s,tell=()=>{},task=run){
      s.target[0]-=dx;s.target[2]-=dz
      for(const o of s.objects){o.x-=dx;o.z-=dz}
      Object.assign(s,{key,lat:g.lat,lon:g.lon,ox:g.ox,oz:g.oz})
+     if(s.spot){delete s.spot;s.name='Mirror Lake'}
      if(!s.field){s.name='Map walk';delete s.preset;delete s.overlook}
      s.start=[...s.target,s.yaw,s.pitch,s.lens,s.focus]
      delete s.transit

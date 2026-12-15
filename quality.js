@@ -1,6 +1,7 @@
-import {walkTest} from './walk-test.js?v=71b3b94dfedf'
-import {capture,resolution,dimensions} from './exposure.js?v=71b3b94dfedf'
+import {walkTest} from './walk-test.js?v=62d7372f1854'
+import {capture,resolution,dimensions} from './exposure.js?v=62d7372f1854'
 const $=id=>document.getElementById(id);
+const stillLevels=[0,4,16,32,64,128,512,4096];
 const sizes=[0,1280,1920,2560,3840],samples=[0,4,8,16,32,64,128,256,512,1024,2048,4096],bounces=[0,1,2,3,4,6,8,10,12,16,24,32];
 const duration=v=>v<60?Math.max(.01,v).toFixed(v<2?2:1)+' s':v<3600?(v/60).toFixed(1)+' min':(v/3600).toFixed(1)+' h';
 const amount=v=>v>=1e9?(v/1e9).toFixed(2)+' billion':(v/1e6).toFixed(1)+' million';
@@ -11,7 +12,7 @@ export function quality(room,dialog,notify){
   if(sizes.includes(obj.side)&&samples.includes(obj.n)&&[30,60,90].includes(obj.fps)&&['auto','cpu','gpu','gl'].includes(obj.backend))Object.assign(settings,obj,{n:!obj.side&&obj.bounces==null?0:obj.n})
  }catch{}
  if(!['fast','detail','native'].includes(settings.detail))settings.detail='detail';
- if(![0,4,16,32,64,128].includes(settings.still))settings.still=0;
+ if(!stillLevels.includes(settings.still))settings.still=0;
  if(!bounces.includes(settings.bounces))settings.bounces=10;
  let active,testing,testResult,walking=false,walkResult='';
  if(settings.temporal!==0)settings.temporal=1;
@@ -34,7 +35,7 @@ export function quality(room,dialog,notify){
    const probing=room.probing||room.glProbing;
    const desc=[room.reason,city?room.glReason:''].filter(Boolean).join(' ');
    $('adapterState').style.background=dev?'#9cf5b4':'#ffb28d';
-   $('deviceName').textContent=dev?.name||'WebAssembly · '+room.team.length+' workers';
+   $('deviceName').textContent=dev?.name||'WebAssembly · '+room.team.length+(room.team.length===1?' worker':' workers');
    const actual=(dev?.canPresent?dev.label:'WASM')+' preview · '+(spec.device?.label||'WASM')+' photos';
    $('deviceDesc').textContent=wanted==='cpu'?'WASM selected':probing?'Checking for accelerated rendering…':actual+
      (desc&&(!dev||room.photoFailed||dev===room.cityGL&&wanted!=='gl')?' · '+desc:'')+
@@ -46,8 +47,11 @@ export function quality(room,dialog,notify){
      const {stats,static:tree}=room.city;
      const text=stats.detailed+stats.footprints+stats.distant?
        stats.detailed+' detailed · '+(stats.roofs||0)+' roof parts · '+stats.footprints+' footprints · '+stats.distant+' distant shells':'';
-     $('detailStats').textContent=[text,tree[3]?tree[3].toLocaleString()+' terrain triangles':'',room.refining?'Updating detail…':''].filter(Boolean).join(' · ')
+     const amount=(n,label)=>n?n.toLocaleString()+' '+label:'';
+     $('detailStats').textContent=[text,amount(tree[3],'terrain triangles'),amount(stats.instruments,'station parts'),
+       amount(stats.trees,'trees'),amount(stats.clusters,'leaf clusters'),room.refining?'Updating detail…':''].filter(Boolean).join(' · ')
    }
+   $('stillInfo').textContent=settings.still>=512?'Long refinement. Sampling pauses in hidden tabs and restarts on camera changes. Photos use their own settings.':'The viewfinder refines as you hold still. Photos use their own settings.';
    const canReuse=dev?.canPresent&&!dev.motionError;
    if($('walkBench')){
      $('walkBench').disabled=!walking&&!!(probing||testing);
@@ -88,7 +92,7 @@ export function quality(room,dialog,notify){
    group('Motion target','fps',[30,60,90],v=>v+' fps')+
    group('Live filtering','temporal',[1,0],v=>v?'Temporal':'Single frame')+'<small id="motionInfo"></small>'+
    (room.scene.type===6?'<div class="testRow" id="walkRow"><span id="walkResult" role="status"></span><button class="secondary" id="walkBench">Test walk</button></div><a target="_blank" class="learnLink" href="research.html#motion">Compare the same frame ↗</a>':'')+
-   group('Viewfinder · samples when still','still',[0,4,16,32,64,128],v=>v||'Auto')+
+   group('Viewfinder · samples when still','still',stillLevels,v=>v||'Auto')+'<small id="stillInfo"></small>'+
    group('Photo · long edge','side',sizes,v=>v||'Auto')+
    group('Photo · samples per pixel','n',samples,v=>v||'Auto')+group('Maximum bounces per path','bounces',bounces)+
    '<small id="automaticInfo"></small><div class="qStats"><strong id="frameInfo"></strong><small id="rayInfo"></small></div><a class="learnLink" target="_blank" href="research.html">How Lumen traces long rays ↗</a><div class="testRow"><span id="speedResult"></span><button class="secondary" id="bench">Test speed</button></div><button class="primary" id="finishQuality">Back to camera</button></div>');
@@ -98,6 +102,9 @@ export function quality(room,dialog,notify){
        const k=button.dataset.option;
        settings[k]=k==='backend'||k==='detail'?button.dataset.v:+button.dataset.v;
        if(k==='backend'){room.photoFailed=false;testResult=null;if(settings.backend==='gl'&&(!room.cityGL||room.cityGL.lost))room.glTried=false}
+       if(k==='backend'&&settings.backend==='auto'&&(!room.gpu||room.gpu.lost)){
+         room.backend='auto';room.connectGPU?.()
+       }
        if(k==='bounces')testResult=null;
        if(['fps','detail','backend','temporal'].includes(k)){room.speed=null;room.gpuSpeed=null;room.motionStamp=0;walkResult=''}
        configure()

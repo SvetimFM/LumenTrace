@@ -11,7 +11,7 @@ async function webgl(){
  const p=gl.createProgram()
  const vert='#version 300 es\nvoid main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);}'
  gl.attachShader(p,shader(gl,gl.VERTEX_SHADER,vert))
- gl.attachShader(p,shader(gl,gl.FRAGMENT_SHADER,await (await fetch('./matter.frag?v=71b3b94dfedf')).text()))
+ gl.attachShader(p,shader(gl,gl.FRAGMENT_SHADER,await (await fetch('./matter.frag?v=62d7372f1854')).text()))
  gl.linkProgram(p)
  if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p))
  gl.useProgram(p)
@@ -26,7 +26,7 @@ async function webgl(){
 }
 function software(module){
  const a=new WebAssembly.Instance(module,{wasi_snapshot_preview1:{proc_exit(){},random_get(){return 1}}}).exports
- const params=new Float32Array(a.memory.buffer,a.input(),19),pixels=new Float32Array(a.memory.buffer,a.output(),512*512*3)
+ const params=new Float32Array(a.memory.buffer,a.input(),20),pixels=new Float32Array(a.memory.buffer,a.output(),512*512*3)
  return ({w,h,data})=>{
    params.set(data)
    const rgba=new Uint8ClampedArray(w*h*4)

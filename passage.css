@@ -1,0 +1,140 @@
+/* Scale navigation and aquatic controls */
+#micro{border:1px solid #9de4e038;color:#a9e9e6;background:linear-gradient(110deg,#65dab815,#5aa7e718);gap:6px}
+#micro svg{width:18px;height:18px}
+#micro:hover,.dropView #micro{border-color:#a9eee266;background:#5dd3c52c}
+.daily #micro,#buoyancy{display:none}
+#itinerary .dropCover{color:#fff;background:#093343;position:relative}
+#itinerary .dropCover span{padding:15px}
+#itinerary .dropCover em{font-size:12px;color:#a0f7e9;font-style:normal;font-weight:540;display:block;margin-top:5px}
+#itinerary .dropCover:after{background:linear-gradient(180deg,#03131a00 10%,#03131a13 29%,#021720eb 100%)}
+#itinerary[data-group="0"] .placeCard:last-child{grid-column:span 2;align-self:stretch;aspect-ratio:auto}
+#itinerary[data-group="2"] .seedControls{display:none}
+#itinerary[data-group="2"] #worldNote{display:flex;align-items:center;gap:20px}
+#itinerary[data-group="2"] #landings{grid-template-columns:repeat(4,minmax(0,1fr))}
+#itinerary[data-group="2"] .dropCover{grid-column:span 4;aspect-ratio:4.4}
+#itinerary[data-group="2"] .dropCover img{object-position:center 47%}
+#itinerary[data-group="2"] .dropCover strong{font-size:25px}
+#itinerary[data-group="2"] .dropCover span{padding:22px}
+#itinerary[data-group="2"] .dropCover em{font-size:14px;margin-top:8px}
+#itinerary[data-group="2"] .dropCover:after{background:linear-gradient(65deg,#02131bfa,#02131b6e 34%,transparent 66%)}
+#sampleHere{padding:9px 12px;font-size:13px;color:#adeee9}
+#stops{margin-top:13px;border-top:1px solid var(--line)}
+#stops h3{font-size:13px;font-weight:500;margin:15px 0 10px;color:#abb0ba}
+#stops>div{display:flex;gap:7px;overflow-x:auto;scrollbar-width:thin;padding-bottom:5px}
+#stops button{height:33px;padding:0 12px;font-size:13px}
+.dropView.walking #buoyancy{display:flex;flex-direction:column;gap:7px;position:absolute;left:151px;bottom:110px;z-index:2}
+#buoyancy button{width:47px;height:47px;background:#11151b88;border:1px solid #ffffff45;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:50%;touch-action:none}
+#buoyancy svg{stroke:white;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.dropView #walk svg{display:none}
+.dropView #walk:before{content:"";display:block;width:13px;height:6px;border-top:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:skew(-35deg)}
+.dropView #walk[aria-pressed=true]{background:#a3e6de}
+.dropView #dive{color:#b4f4f3}
+.dropView #dive.active{color:#14292a}
+.dropView #reticle span{white-space:nowrap}
+body>header{gap:8px}
+body>header .world{position:static;transform:none;margin:auto}
+body>header .world>button{flex:none}
+body>header #world{flex:0 1 auto;min-width:0}
+@media(max-width:1160px){
+ body>header{padding-inline:15px}
+ body>header nav,.world{gap:5px}
+ body>header #dailyLink span,body>header #new span,body>header #gallery span{display:none}
+ body>header #worldName{max-width:13vw}
+ body>header #dailyLink{padding:0 6px}
+}
+@media(max-width:900px){
+ body>header #mapBtn span,body>header #passage span{display:none}
+ body>header #world .thumb{display:none}
+ body>header .world button:not(#world),body>header nav button{padding-inline:8px}
+ body>header #micro span{font-size:13px}
+ body>header .brand{font-size:0;gap:0}
+ body>header .brand img{width:26px}
+ body>header #worldName{max-width:19vw}
+}
+@media(max-width:720px){
+ .dropView.walking #buoyancy{left:121px;bottom:90px;gap:6px}
+ #buoyancy button{width:42px;height:42px}
+ #dialog:has(#itinerary){padding:14px;width:96vw}
+ #itinerary #switchWorld button{min-width:0;padding:0 5px;font-size:13px}
+ #itinerary[data-group="2"] #landings{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #itinerary[data-group="2"] .dropCover{grid-column:span 2;aspect-ratio:2.4}
+ #itinerary[data-group="2"] .dropCover span{padding:13px}
+ #itinerary[data-group="2"] .dropCover strong{font-size:20px}
+ #itinerary[data-group="2"] #worldNote{display:block;font-size:12px}
+ #sampleHere{display:flex;margin-top:6px;border-radius:8px;padding:6px 10px}
+ #itinerary .placeCard{aspect-ratio:1.63}
+ #itinerary[data-group="0"] .placeCard:last-child{grid-column:span 1;aspect-ratio:1.63}
+ #itinerary[data-group="0"] .dropCover:first-child{grid-column:span 2;aspect-ratio:2.7}
+ #itinerary .dropCover span{padding:10px}
+ #itinerary .dropCover em{font-size:12px}
+ body>header{padding-inline:8px;gap:4px}
+ body>header .world,body>header nav{gap:3px}
+ body>header #new,body>header #passage,body>header #mapBtn,body>header #dailyLink,body>header #guide,body>header #share,body>header #gallery{width:30px;padding:0}
+ body>header #gallery b{display:none}
+ body>header #micro{padding:0 7px;gap:4px}
+ body>header #world{padding-inline:6px;gap:4px}
+ body>header .world{min-width:0}
+}
+@media(max-width:500px){
+ body>header #guide,body>header #dailyLink{display:none}
+ body>header #worldName{max-width:23vw}
+ body>header #micro svg{display:none}
+ body>header #micro span{font-size:12px}
+ body>header .brand img{width:21px}
+ .dropView #tip{max-width:78vw}
+}
+@media(max-width:370px){
+ body>header .brand{display:none}
+ body>header #worldName{max-width:20vw}
+ body>header .world,body>header nav{gap:1px}
+}
+@media(max-height:480px){
+ .dropView.walking #buoyancy{left:109px;bottom:65px;gap:4px}
+ #buoyancy button{width:36px;height:36px}
+}
+
+#vantage{height:36px;font-size:13px;gap:6px;padding:0 12px;border:1px solid #ffffff29;border-radius:11px;box-shadow:var(--rim);background:var(--glass);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+#vantage:hover{border-color:#fff8}
+#viewGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#viewGrid .placeCard{width:100%;aspect-ratio:1.87}
+#viewGrid+p{font-size:13px;color:#b7b7c2;margin-bottom:0}
+@media(min-width:721px){
+ #itinerary[data-group="0"] .placeCard:first-child{grid-column:span 2;grid-row:span 2;aspect-ratio:1.9}
+ #itinerary[data-group="0"] .placeCard:last-child{grid-column:span 1;aspect-ratio:1.9}
+}
+@media(max-width:720px){
+ #vantage{height:30px;padding:0 9px;font-size:12px}
+ #viewGrid{gap:7px}
+ #viewGrid .placeCard{aspect-ratio:1.3}
+ #viewGrid .placeCard span{padding:9px}
+ #viewGrid .placeCard strong{font-size:14px;white-space:normal}
+}
+@media(max-width:420px){
+ #vantage svg{display:none}
+}
+@media(max-height:590px) and (orientation:landscape){
+ #viewGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(min-width:740px){
+ #viewGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #viewGrid .placeCard{aspect-ratio:1.61}
+}
+@media(max-width:420px) {
+ #sceneTools:has(#vantage:not([hidden])){gap:4px;left:8px}
+}
+#specimen{position:absolute;left:24px;top:108px;display:flex;gap:5px;align-items:center;background:#091b23db;box-shadow:var(--rim);border-radius:13px;padding:5px;color:#d8fffc;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);font-size:13px}
+#organism{padding:0 8px;font-weight:530}
+#specimen button{height:34px;min-width:34px;padding:0 11px;background:#99ddf417}
+#specimen #follow{color:#052423;background:#aceaeb;font-weight:550}
+#specimen #follow.active{background:#ffc18b;color:#2b1912}
+#specimen #hideSubject{background:transparent;padding:0}
+#specimen #hideSubject svg{height:15px;width:15px}
+.clean #specimen{display:none}
+@media(max-width:720px){
+ #specimen{left:12px;top:90px;font-size:12px;gap:3px}
+ #specimen button{height:32px;padding-inline:8px}
+ #organism{max-width:32vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+@media(max-height:500px) and (orientation:landscape){
+ #specimen{left:auto;top:10px;right:62px}
+}

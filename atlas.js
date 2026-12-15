@@ -1,8 +1,8 @@
-import {spots,project,unproject,meters,features,roadWidth,zone,vector,timeLabel} from './mapdata.js?v=71b3b94dfedf'
-import {street,places,attach} from './streets.js?v=71b3b94dfedf'
-import {clamp} from './world.js?v=71b3b94dfedf'
-import {pinDestination,warm} from './stream.js?v=71b3b94dfedf'
-import {overlooks} from './overlooks.js?v=71b3b94dfedf'
+import {spots,project,unproject,meters,features,roadWidth,zone,vector,timeLabel} from './mapdata.js?v=62d7372f1854'
+import {street,places,attach} from './streets.js?v=62d7372f1854'
+import {clamp} from './world.js?v=62d7372f1854'
+import {pinDestination,warm} from './stream.js?v=62d7372f1854'
+import {overlooks} from './overlooks.js?v=62d7372f1854'
 export async function destination(i,date,hour){
  const [name,key,,,h]=spots[i];
  if(!places.has(key))attach(key,await fetch('./locations/'+key+'.json').then(r=>r.json()));
@@ -25,7 +25,7 @@ export function atlas(s,modal,visit){
  <div id="coords">
  <label>Latitude<input id="lat" type="number" min="-85" max="85" step="any"></label>
  <label>Longitude<input id="lon" type="number" min="-180" max="180" step="any"></label>
- <label>Date<input id="shootDay" type="date" min="1900-01-01" max="2100-12-31" value="${city?s.date:'2026-06-14'}"></label>
+ <label>Date<input id="shootDay" type="date" min="1900-01-01" max="2199-12-31" value="${(s.field==='pavilion'?s.worldDate:s.date)||s.worldDate||'2026-06-14'}"></label>
  <label>Local time<input id="shootHour" type="time" value="${timeLabel(city?s.hour:20.5)}"></label>
  </div>
  <div id="mapInfo"><span id="zone"></span><label><input type="checkbox" id="relief" checked> Elevation</label><label><input type="checkbox" id="snap"> Nearest street</label></div>

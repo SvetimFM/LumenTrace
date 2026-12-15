@@ -1,7 +1,7 @@
 // City editing is expressed in world metres. Camera motion leaves props in place.
-import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=71b3b94dfedf';
-import {sculpture,textLabel,TEXT_FORM} from './lettering.js?v=71b3b94dfedf';
-import {sunlight} from './mapdata.js?v=71b3b94dfedf';
+import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=62d7372f1854';
+import {sculpture,textLabel,TEXT_FORM} from './lettering.js?v=62d7372f1854';
+import {sunlight} from './mapdata.js?v=62d7372f1854';
 const {cos,sin,tan,atan2,hypot,PI}=Math,rad=PI/180;
 export const instants=['Clock','Sunrise','Noon','Golden hour','Blue hour','Night','Manual'];
 export const finishes=['Light','Chrome','Crystal','Gold','Amber','Lagoon','Porcelain','Obsidian'];
@@ -114,6 +114,7 @@ export function packStreet(s,a){
    a.set([o.x,o.y,o.z,o.r,...color.map(v=>glow*(kind?v:Math.exp(-v))),j],256+8*count++);
    if(count>=8)break
  }
- a[54]=s.field==='pavilion'?1.45:s.field==='orbit'?1+(s.seed%1009)/1009:0;
+ a[54]=s.field==='drop'?-1-(s.seed%1009)/1009:s.field==='pavilion'?1.45:s.field==='orbit'?1+(s.seed%1009)/1009:0;
+ a[55]=s.ox||0;a[56]=s.oz||0;
  a[53]=count
 }

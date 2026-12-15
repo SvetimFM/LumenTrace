@@ -7,7 +7,7 @@
 fn pixel(xy:vec2i,size:vec2i)->vec3f{
  let p=clamp(xy,vec2i(0),size-1);return frame[p.y*size.x+p.x].xyz/(u[1024]+u[1025]);
 }
-@fragment fn fragment(@builtin(position) pos:vec4f)->@location(0) vec4f{
+fn displayColor(pos:vec2f)->vec4f{
  let size=vec2i(i32(u[1020]),i32(u[1021]));
  let p=vec2i(pos.xy);let q=pos.xy/vec2f(size)-.5;
  var color=pixel(p,size);
@@ -21,4 +21,20 @@ fn pixel(xy:vec2i,size:vec2i)->vec3f{
  else if(u[1029]==3.){color=color*vec3f(1.1,.94,.79)+vec3f(.004,0,.023);}
  let y=color*(2.51*color+.03)/(color*(2.43*color+.59)+.14);
  return vec4f(pow(clamp(y,vec3f(0),vec3f(1)),vec3f(.455)),1.);
+}
+
+@fragment fn fragment(@builtin(position) pos:vec4f)->@location(0) vec4f{
+ return displayColor(pos.xy);
+}
+
+// Meter the displayed tone curve at regular sample centers. Keep the 4K
+// floating-point accumulator on the GPU and read back only 128 counters.
+@group(0) @binding(2) var<storage,read_write> histogram:array<atomic<u32>,128>;
+@compute @workgroup_size(8,8)
+fn meter(@builtin(global_invocation_id) id:vec3u){
+ let uv=(vec2f(id.xy)+.5)/vec2f(256.,192.);
+ let pos=floor(uv*vec2f(u[1020],u[1021]))+.5;
+ let rgb=round(displayColor(pos).rgb*255.);
+ let bin=min(127u,u32(dot(rgb,vec3f(.21,.72,.07))*.5));
+ atomicAdd(&histogram[bin],1u);
 }

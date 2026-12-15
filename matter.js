@@ -1,11 +1,20 @@
-import {lotSeed} from './architecture.js?v=71b3b94dfedf'
-export const samples=['Cell walls','Woven threads','Mineral strata','Thin film']
+import {lotSeed} from './architecture.js?v=62d7372f1854'
+export const samples=['Cell walls','Woven threads','Mineral strata','Thin film','Living water','Wing scales','Leaf pores','Pollen']
 export function surface(scene,hit){
- const [id,,x,y,z,t,nx,ny,nz]=hit
+ const [id,,x,y,z,t,nx,ny,nz,theme]=hit
  let mode=scene.type===10||t===14||t===15?1:scene.type===7||scene.type===8||t===9?0:scene.type===6&&![1,4,10,11].includes(t)?2:3
- if(id>=0&&scene.objects[id]?.material==='Gold')mode=2
- const seed=lotSeed(scene.seed,Math.round(x*100),Math.round(z*100),Math.round(y*100))
- return {mode,seed,x:0n,y:0n,bits:48,z:0,angle:Math.round(Math.atan2(nz||0,nx||1)*180/Math.PI+180)%360}
+ if(scene.type===6&&t===9&&theme>=120&&theme<=124)mode=6
+ if(scene.type===6&&t===4&&scene.field!=='orbit')mode=4
+ if(scene.type<4&&id===-1&&Math.abs(scene.liquid-1.333)<.02)mode=4
+ if(scene.type===7&&t===38)mode=5
+ if(scene.type===7&&(t===39||t===33)||scene.type===9&&t===34)mode=6
+ if(scene.type===7&&t===32)mode=7
+ if(scene.type===9&&(t===35||t===36))mode=0
+ if(scene.field==='drop')mode=4
+ if(id>=0&&scene.objects?.[id]?.material==='Gold')mode=2
+ const scale=scene.type===9?10000:scene.type===7?1000:100
+ const seed=lotSeed(scene.seed,Math.round((x+(scene.ox||0))*scale),Math.round((z+(scene.oz||0))*scale),Math.round(y*scale))
+ return {mode,seed,x:0n,y:0n,bits:48,z:0,angle:Math.round(Math.atan2(nz||0,nx??1)*180/Math.PI+180)%360}
 }
 // At a deep zoom, retain the exact high bits and convert only a local
 // neighbourhood to floats. The camera can cross the usual 2^53 wall.
@@ -20,75 +29,294 @@ export function move(m,dz,u=0,v=0,dx=0,dy=0){
 }
 export function layers(m){
  const u=new Float32Array(19),band=Math.floor(m.z/2),t=m.z/2-band,fade=t*t*(3-2*t)
+ const fine=m.mode>=4?.045:.22
  for(let i=0;i<3;i++){
    const n=band+i,e=n*2,local=k=>{
      const b=BigInt(m.bits-e)
      return Number(BigInt.asIntN(Number(b)+6,m[k])>>(b-32n))/2**32
    }
-   u.set([local('x')*7,local('y')*7,7*2**(e-m.z),[.78*(1-fade),.22+.56*fade,.22*fade][i],lotSeed(m.seed,n,0)/4294967296],5*i)
+   u.set([local('x')*7,local('y')*7,7*2**(e-m.z),[(1-fine)*(1-fade),fine+(1-2*fine)*fade,fine*fade][i],lotSeed(m.seed,n,0)/4294967296],5*i)
  }
  const a=m.angle*Math.PI/180
  u.set([m.mode,Math.cos(a),Math.sin(a),m.seed/4294967296],15)
  return u
 }
-export const zoomLabel=z=>z<15?(2**z).toFixed(z<4?2:0)+'×':'2^'+z.toFixed(2)+'×'
-export function microscope(m,module,save,journey){
+export function slideParams(m){
+ const data=new Float32Array(20)
+ data.set(layers(m))
+ data[19]=m.time||0
+ return data
+}
+export const zoomLabel=z=>{
+ if(z>=15)return '2^'+Number(z.toFixed(3))+'×'
+ const v=2**z
+ return (v<16?v.toFixed(2):+v.toPrecision(5))+'×'
+}
+
+// Links retain signed fixed-point centres. Never downcast a pan to a double,
+// even for a slide that has been zoomed out after a deep exploration.
+const maxZoom=16384,defaultSeed=8322
+function origin(mode,seed=defaultSeed){
+ return {mode,seed,x:0n,y:0n,bits:48,z:0,angle:135,time:0}
+}
+export function slideLink(m,base){
+ const url=new URL('drop.html',base)
+ url.searchParams.set('slide',m.mode)
+ url.searchParams.set('seed',m.seed)
+ url.hash='scope='+[1,m.bits,m.z,m.angle,m.time??0,m.x.toString(16),m.y.toString(16)].join(',')
+ return url.href
+}
+export function readSlide(href){
+ try{
+   const url=new URL(href),q=url.searchParams
+   if(q.getAll('slide').length!==1||!(/^[0-7]$/).test(q.get('slide'))||q.getAll('seed').length>1)return null
+   const seed=q.get('seed')??String(defaultSeed)
+   if(!/^\d{1,10}$/.test(seed)||+seed>0xffffffff)return null
+   const m=origin(+q.get('slide'),+seed)
+   if(!url.hash)return m
+   if(!url.hash.startsWith('#scope=1,')||url.hash.length>8500)return null
+   const xs=url.hash.slice(9).split(',')
+   if(xs.length!==6)return null
+   const [bits,z,angle,time]=xs.slice(0,4).map(v=>v.length<=32&&/^\d+(?:\.\d+)?(?:e[+-]?\d+)?$/.test(v)?Number(v):NaN)
+   if(![bits,z,angle,time].every(Number.isFinite)||!Number.isInteger(bits)||bits>maxZoom+48||
+      z<0||z>maxZoom||bits<48+Math.ceil(z)||angle<0||angle>360||time<0||time>1e8)return null
+   const [x,y]=xs.slice(4).map(v=>{
+     if(!/^-?[0-9a-f]+$/i.test(v)||v.length>Math.ceil(bits/4)+12)throw Error('Invalid centre')
+     return v[0]==='-'?-BigInt('0x'+v.slice(1)):BigInt('0x'+v)
+   })
+   return {...m,bits,z,angle,time,x,y}
+ }catch{return null}
+}
+const legends=[
+ 'Trace the ridges between neighboring cells and the raised centers inside them.',
+ 'Follow a thread across the weave. The fine ribs run along each strand.',
+ 'Turn the light across the bands to bring out the folds in the rock.',
+ 'Play the slide to watch color ripple across a shifting film.',
+ 'Play the current to follow drifting diatoms. Zoom in to see the pores in their silica shells.',
+ 'Look for scalloped edges, tiny crossbars and ridges on each overlapping scale.',
+ 'Play the slide to see pairs of guard cells open and close each pore.',
+ 'Side lighting reveals the three furrows and spines on each pollen grain.'
+]
+const glyphs={
+ back:'M15 5l-7 7 7 7',
+ share:'M12 14V3m-4 4 4-4 4 4M7 10H4v11h16V10h-3',
+ next:'M5 12h14m-6-6 6 6-6 6',
+ prev:'M19 12H5m6-6-6 6 6 6',
+ pick:'m7 10 5 5 5-5',
+ home:'M4 12a8 8 0 1 0 2-5M4 4v5h5M12 9v6m-3-3h6',
+ light:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M7 12a5 5 0 1 0 10 0 5 5 0 1 0-10 0',
+ play:'M7 4l12 8-12 8Z',
+ pause:'M8 5v14m8-14v14',
+ shot:'M3 8h4l2-3h6l2 3h4v12H3zM8.5 13.5a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0',
+ cube:'M12 2 3 7v10l9 5 9-5V7ZM3 7l9 5 9-5m-9 5v10',
+ info:'M12 11v5m0-9v.3M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0'
+}
+const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+glyphs[k]+'"/></svg>'
+
+// Fall back to small, yielding WASM strips when workers are unavailable
+// or the browser cannot clone a compiled module across threads.
+function localRenderer(module){
+ const a=new WebAssembly.Instance(module,{wasi_snapshot_preview1:{proc_exit(){},random_get(){return 1}}}).exports
+ const p=new Float32Array(a.memory.buffer,a.input(),20)
+ const out=new Float32Array(a.memory.buffer,a.output(),1920*16*3)
+ return async({data,w,h},valid)=>{
+   p.set(data)
+   const pixels=new Uint8ClampedArray(w*h*4)
+   let last=performance.now()
+   for(let y=0;y<h;y+=16){
+     const rows=Math.min(16,h-y)
+     a.microscopic(w,h,y,rows)
+     for(let i=0,j=y*w*4;i<w*rows*3;j+=4){
+       pixels[j]=255*out[i++];pixels[j+1]=255*out[i++];pixels[j+2]=255*out[i++];pixels[j+3]=255
+     }
+     if(performance.now()-last>13){
+       await new Promise(requestAnimationFrame)
+       if(!valid())return null
+       last=performance.now()
+     }
+   }
+   return {pixels}
+ }
+}
+export function microscope(m,module,save,journey,swim,{underwater=false}={}){
+ if(document.getElementById('matter'))return
  const box=document.createElement('dialog')
  box.id='matter'
+ box.setAttribute('aria-label','Microscope')
  box.innerHTML=`<canvas aria-label="Procedural material study" tabindex="0"></canvas>
- <header><div><strong>Under the lens</strong><small>Artistic reconstruction · relative zoom</small></div><button id="beyond" hidden></button><button class="secondary" id="exitLayer">Return</button></header>
- <div class="microDock">
- <div><select aria-label="Microstructure">${samples.map((s,i)=>'<option value="'+i+'">'+s+'</option>').join('')}</select><label>Light <input type="range" min="0" max="360" aria-label="Light direction" value="${m.angle}"></label></div>
- <div><button aria-label="Zoom out">−</button><output></output><button aria-label="Zoom in">+</button><button class="primary" id="exposeLayer">Capture</button></div>
- </div><div class="microNote">Scroll or pinch to magnify · Drag to explore</div>`
- document.body.append(box);box.showModal()
- const $=s=>box.querySelector(s),c=$('canvas'),worker=new Worker('./matter-worker.js?v=71b3b94dfedf',{type:'module'}),ctx=c.getContext('2d')
- $('select').value=m.mode
- let gpu=false,busy=false,next=0,timer,first=true,record=false,alive=true,job
- const label=$('.microNote')
- const note=text=>{label.hidden=false;label.textContent=text;clearTimeout(timer);timer=setTimeout(()=>label.hidden=true,2800)}
- note(label.textContent)
+ <div class="scopeHead">
+   <button id="exitLayer" aria-label="Return" title="Return">${icon('back')}<span>Return</span></button>
+   <strong>Microscope</strong>
+   <div class="scopeLinks">
+     <button id="beyond" hidden></button>
+     <button class="scopeShare" aria-label="Share slide" title="Share slide">${icon('share')}<span>Share</span></button>
+     <button class="scopeSwim" ${swim?'':'hidden'}>${icon('cube')}${underwater?'Back to 3D':'Swim in 3D'}</button>
+   </div>
+ </div>
+ <div class="scopeSpecimen">
+   <div class="scopePicker">
+     <span class="scopeIndex"></span>
+     <label><select aria-label="Microstructure">${samples.map((s,i)=>'<option value="'+i+'">'+s+'</option>').join('')}</select>${icon('pick')}</label>
+     <button class="scopeInfo" aria-label="Slide information" aria-expanded="true">${icon('info')}</button>
+   </div>
+   <div class="scopeCaption"><p></p><small>Simulated slide · Relative magnification</small></div>
+ </div>
+ <div class="scopeCopy" hidden><input aria-label="Slide link" readonly><button>Done</button></div>
+ <div class="scopeBar">
+   <div class="scopeLight">
+     ${icon('light')}<input type="range" min="0" max="360" aria-label="Light direction">
+     <span></span>
+   </div>
+   <div class="scopeScale">
+     <button aria-label="Zoom out">−</button>
+     <button class="scopeValue" aria-label="Set magnification" aria-expanded="false"><output></output>${icon('pick')}</button>
+     <button aria-label="Zoom in">+</button>
+     <button aria-label="Reset view" title="Reset view">${icon('home')}</button>
+     <form class="scopeFine" hidden>
+       <label>Magnification <input type="text" inputmode="decimal" aria-label="Relative magnification" maxlength="32" required></label>
+       <button type="submit">Set</button>
+       <div>${[1,2,4,16,64,256].map(v=>'<button type="button" data-zoom="'+v+'">'+v+'×</button>').join('')}</div>
+     </form>
+   </div>
+   <div class="scopeActions">
+     <button id="flow" hidden aria-label="Play" aria-pressed="false"></button>
+     <button id="exposeLayer">${icon('shot')}<span>Capture</span></button>
+   </div>
+ </div>
+ <div class="scopeToast" role="status" hidden></div>`
+ document.body.append(box)
+ box.showModal()
+ const $=s=>box.querySelector(s),c=$('canvas'),ctx=c.getContext('2d',{alpha:false})
+ const pick=$('select'),flow=$('#flow'),light=$('.scopeLight input'),capture=$('#exposeLayer'),fine=$('.scopeFine')
+ const field=$('.scopeFine input'),value=$('.scopeValue'),toast=$('.scopeToast'),copy=$('.scopeCopy')
+ const reset=$('[aria-label="Reset view"]'),minus=$('[aria-label="Zoom out"]'),plus=$('[aria-label="Zoom in"]')
+ const sessions=new Map(),pts=new Map()
+ let gpu=false,busy=false,next=0,first=true,record=false,alive=true,job,worker,local
+ let playing=false,lastTick=0,frame=0,timer,settle,watchdog,shown=0,version=0
+ function note(text,delay=3000){
+   toast.hidden=false;toast.textContent=text
+   clearTimeout(timer)
+   if(delay)timer=setTimeout(()=>toast.hidden=true,delay)
+ }
+ function setPlaying(active){
+   playing=active
+   cancelAnimationFrame(frame)
+   if(playing){
+     lastTick=performance.now()
+     frame=requestAnimationFrame(tick)
+   }
+   const label=playing?'Pause':'Play'
+   flow.setAttribute('aria-label',label)
+   flow.setAttribute('aria-pressed',String(playing))
+   flow.title=label
+   flow.innerHTML=icon(playing?'pause':'play')+'<span>'+label+'</span>'
+ }
+ function tick(now){
+   if(!alive||!playing)return
+   if(!busy&&!record&&!document.hidden&&now-lastTick>=1000/(gpu?30:15)){
+     m.time=(m.time||0)+Math.min(.25,(now-lastTick)*.001);lastTick=now;draw(1)
+   }
+   frame=requestAnimationFrame(tick)
+ }
+ flow.onclick=()=>{
+   if(record||flow.hidden)return
+   setPlaying(!playing)
+   if(!playing)draw(2)
+ }
+ function recording(on){
+   record=on
+   for(const el of box.querySelectorAll('button,select,input'))el.disabled=on
+   $('#exposeLayer span').textContent=on?'Exposing…':'Capture'
+   if(!on)indicate()
+ }
+ function fail(){
+   if(!alive)return
+   busy=false;next=0;recording(false);setPlaying(false)
+   note('Slide unavailable. Try another specimen or return to the camera.',0)
+ }
+ async function fallback(){
+   clearTimeout(watchdog)
+   if(!alive||local)return
+   worker?.terminate();worker=null
+   try{local=localRenderer(module);if(job&&busy)await request(job)}catch{fail()}
+ }
+ async function request(task){
+   const {w,h,data}=task
+   try{
+     if(worker){
+       worker.postMessage({w,h,data,module:first?module:null});first=false
+       watchdog=setTimeout(fallback,task.quality===3?45000:12000)
+     }else{
+       const response=await local(task,()=>alive)
+       if(response&&alive)await receive(response)
+     }
+   }catch{if(worker)fallback();else fail()}
+ }
+ try{
+   worker=new Worker('./matter-worker.js?v=62d7372f1854',{type:'module'})
+   worker.onerror=e=>{e.preventDefault();fallback()}
+   worker.onmessageerror=fallback
+   worker.onmessage=({data})=>{if(alive&&worker)receive(data)}
+ }catch{fallback()}
  function draw(level=1){
    if(!alive)return
-   next=Math.max(level,next)
+   next=level===3||next===3?3:level
    if(busy)return
-   busy=true
+   busy=true;job=null
    requestAnimationFrame(()=>{
      if(!alive)return
      const quality=next;next=0
-     const side=quality===3?1920:quality===2?(gpu?1600:880):(gpu?940:344),factor=side/Math.max(c.clientWidth,c.clientHeight,1)
+     const side=quality===3?1920:quality===2?(gpu?1600:880):playing?(gpu?896:288):(gpu?940:344)
+     const factor=side/Math.max(c.clientWidth,c.clientHeight,1)
      const w=Math.max(1,Math.round(c.clientWidth*factor)),h=Math.max(1,Math.round(c.clientHeight*factor))
-     job={w,h,quality}
-     worker.postMessage({w,h,data:layers(m),module:first?module:null});first=false
+     job={w,h,quality,data:slideParams(m),snapshot:{...m},version}
+     request(job)
    })
  }
- worker.onmessage=async({data})=>{
-   if(data.error){note('Could not render this surface');busy=record=false;return}
-   const {w,h,quality}=job
-   gpu=!!data.bitmap;c.width=w;c.height=h
-   if(gpu){ctx.drawImage(data.bitmap,0,0);data.bitmap.close()}
-   else ctx.putImageData(new ImageData(data.pixels,w,h),0,0)
+ async function receive(data){
+   clearTimeout(watchdog)
+   if(data.error){fallback();return}
+   const {w,h,quality,snapshot,version:revision}=job
+   gpu=!!data.bitmap
+   if(revision===version||quality===3||performance.now()-shown>75){
+     if(c.width!==w||c.height!==h){c.width=w;c.height=h}
+     if(gpu){ctx.drawImage(data.bitmap,0,0);data.bitmap.close()}
+     else ctx.putImageData(new ImageData(data.pixels,w,h),0,0)
+     shown=performance.now()
+   }else data.bitmap?.close()
    if(quality===3){
-     const stored=await save(c.toDataURL('image/jpeg',.955),structuredClone(m))
-     note(stored?'Saved to Gallery':'Saved for this session')
-     record=false;$('#exposeLayer').textContent='Capture'
+     try{
+       const stored=await save(c.toDataURL('image/jpeg',.955),snapshot)
+       note(stored?'Saved to Gallery':'Saved for this session')
+     }catch{note('Could not save this exposure')}
+     recording(false)
    }
-   busy=false;if(next)draw(next)
+   busy=false;job=null;if(next)draw(next)
  }
- let settle
+ function indicate(){
+   $('output').textContent=zoomLabel(m.z)
+   minus.disabled=m.z===0;plus.disabled=m.z>=maxZoom
+   light.value=m.angle
+   $('.scopeLight span').textContent=m.angle+'°'
+   light.setAttribute('aria-valuetext',m.angle+' degrees')
+   $('.scopeLight svg').style.transform='rotate('+m.angle+'deg)'
+ }
  function refresh(dz=0,x=0,y=0,dx=0,dy=0){
-   if(record)return
-   move(m,dz,x,y,dx,dy);$('output').textContent=zoomLabel(m.z)
-   draw(1);clearTimeout(settle);settle=setTimeout(()=>draw(2),165)
+   if(record||!alive)return
+   if(dz||dx||dy)move(m,Math.min(maxZoom-m.z,dz),x,y,dx,dy)
+   version++;indicate()
+   draw(1);clearTimeout(settle);settle=setTimeout(()=>{if(!playing&&!record)draw(2)},180)
  }
- const pts=new Map()
  const pos=e=>{
-   const r=c.getBoundingClientRect(),d=Math.max(r.width,r.height)
+   const r=c.getBoundingClientRect(),d=Math.max(r.width,r.height,1)
    return [(e.clientX-r.left-r.width*.5)/d,(e.clientY-r.top-r.height*.5)/d]
  }
  const span=()=>{const [a,b]=pts.values();return Math.max(.001,Math.hypot(b[0]-a[0],b[1]-a[1]))}
  const center=()=>{const [a,b=a]=pts.values();return [(a[0]+b[0])*.5,(a[1]+b[1])*.5]}
- c.onpointerdown=e=>{if(pts.size>1)return;c.setPointerCapture(e.pointerId);pts.set(e.pointerId,pos(e))}
+ c.onpointerdown=e=>{
+   if(pts.size>1||record)return
+   c.setPointerCapture(e.pointerId);pts.set(e.pointerId,pos(e));c.focus({preventScroll:true})
+ }
  c.onpointermove=e=>{
    if(!pts.has(e.pointerId))return
    const a=center(),dist=pts.size===2?span():1
@@ -96,23 +324,95 @@ export function microscope(m,module,save,journey){
    refresh(pts.size===2?Math.log2(span()/dist):0,b[0],b[1],b[0]-a[0],b[1]-a[1])
  }
  c.onlostpointercapture=c.onpointercancel=c.onpointerup=e=>pts.delete(e.pointerId)
- c.onwheel=e=>{e.preventDefault();refresh(Math.max(-1,Math.min(1,-e.deltaY*(e.deltaMode?.06:.003))),...pos(e))}
+ c.onwheel=e=>{e.preventDefault();refresh(Math.max(-1,Math.min(1,-e.deltaY*(e.deltaMode?.06:e.ctrlKey?.012:.003))),...pos(e))}
  c.ondblclick=e=>refresh(1,...pos(e))
- $('[aria-label="Zoom in"]').onclick=()=>refresh(1)
- $('[aria-label="Zoom out"]').onclick=()=>refresh(-1)
- $('select').onchange=e=>{if(!record){m.mode=+e.target.value;destination();refresh()}}
- $('input').oninput=e=>{if(!record){m.angle=+e.target.value;refresh()}}
- const destination=()=>{
-   if(!journey)return
-   const b=$('#beyond'),dest=journey()
-   b.hidden=false;b.textContent=dest.title+' ↗'
-   b.onclick=()=>{if(!record){box.close();dest.enter()}}
+ minus.onclick=e=>refresh(e.shiftKey?-.1:-1)
+ plus.onclick=e=>refresh(e.shiftKey?.1:1)
+ reset.onclick=()=>{Object.assign(m,{x:0n,y:0n,bits:48,z:0});refresh()}
+ light.oninput=()=>{m.angle=+light.value;refresh()}
+ function hideFine(){fine.hidden=true;value.setAttribute('aria-expanded','false')}
+ value.onclick=()=>{
+   if(!fine.hidden){hideFine();return}
+   value.setAttribute('aria-expanded','true')
+   fine.hidden=false
+   field.value=m.z<15?String(+(2**m.z).toFixed(6)):'2^'+m.z
+   field.setCustomValidity('');field.focus();field.select()
  }
- destination()
+ field.oninput=()=>field.setCustomValidity('')
+ fine.onsubmit=e=>{
+   e.preventDefault()
+   const n=field.value.trim().replace(',','.')
+   const z=n.startsWith('2^')&&n.length>2?Number(n.slice(2)):Math.log2(Number(n))
+   if(!Number.isFinite(z)||z<0||z>maxZoom){
+     field.setCustomValidity('Enter 1 or more, up to 2^'+maxZoom+'.');field.reportValidity();return
+   }
+   hideFine();refresh(z-m.z);c.focus()
+ }
+ for(const b of fine.querySelectorAll('button[data-zoom]'))b.onclick=()=>{hideFine();refresh(Math.log2(+b.dataset.zoom)-m.z)}
+ function select(){
+   pick.value=m.mode
+   $('.scopeIndex').textContent=String(m.mode+1).padStart(2,'0')
+   $('.scopeCaption p').textContent=legends[m.mode]
+   flow.hidden=![3,4,6].includes(m.mode)
+   setPlaying(false)
+   if(journey){
+     const b=$('#beyond'),dest=journey()
+     b.hidden=!dest
+     if(dest){b.textContent=dest.title;b.insertAdjacentHTML('beforeend',icon('next'));b.onclick=()=>{box.close();dest.enter()}}
+   }
+   refresh()
+ }
+ pick.onchange=()=>{
+   sessions.set(m.mode,{...m})
+   Object.assign(m,sessions.get(+pick.value)||origin(+pick.value,m.seed))
+   select()
+ }
+ $('.scopeInfo').onclick=e=>{
+   const cap=$('.scopeCaption')
+   cap.hidden=!cap.hidden
+   e.currentTarget.setAttribute('aria-expanded',String(!cap.hidden))
+ }
+ $('.scopeSwim').onclick=()=>{if(swim){box.close();swim({...m})}}
+ $('.scopeShare').onclick=async()=>{
+   const url=slideLink(m,location.href)
+   if(playing){setPlaying(false);draw(2)}
+   try{await navigator.clipboard.writeText(url);note('Slide link copied')}
+   catch{
+     const link=$('.scopeCopy input')
+     copy.hidden=false;link.value=url;link.focus();link.select()
+   }
+ }
+ $('.scopeCopy button').onclick=()=>{copy.hidden=true;c.focus()}
+ box.onpointerdown=e=>{
+   if(e.target===c)toast.hidden=true
+   if(!fine.hidden&&!fine.contains(e.target)&&!value.contains(e.target))hideFine()
+   if(!copy.hidden&&!copy.contains(e.target))copy.hidden=true
+ }
  $('#exitLayer').onclick=()=>box.close()
- $('#exposeLayer').onclick=()=>{if(record)return;record=true;clearTimeout(settle);$('#exposeLayer').textContent='Exposing…';draw(3)}
- box.onkeydown=e=>{e.stopPropagation();if(e.key==='+'||e.key==='=')refresh(1);if(e.key==='-')refresh(-1)}
- const resize=new ResizeObserver(()=>refresh());resize.observe(c)
- box.onclose=()=>{alive=false;resize.disconnect();worker.terminate();clearTimeout(timer);clearTimeout(settle);box.remove()}
- refresh();c.focus()
+ capture.onclick=()=>{if(record)return;pts.clear();setPlaying(false);clearTimeout(settle);recording(true);draw(3)}
+ box.onkeydown=e=>{
+   e.stopPropagation()
+   if(e.key==='Escape'&&(!fine.hidden||!copy.hidden)){e.preventDefault();hideFine();copy.hidden=true;c.focus();return}
+   if(record||['INPUT','SELECT'].includes(e.target.tagName)||e.metaKey||e.ctrlKey||e.altKey)return
+   if(e.key==='+'||e.key==='=')refresh(1)
+   if(e.key==='-')refresh(-1)
+   if(e.target!==c)return
+   if(e.key===' '){e.preventDefault();flow.click()}
+   if(e.key==='Home')reset.click()
+   const step=e.shiftKey?.02:.1
+   if(e.key.startsWith('Arrow')){
+     e.preventDefault()
+     refresh(0,0,0,step*((e.key==='ArrowLeft')-(e.key==='ArrowRight')),step*((e.key==='ArrowUp')-(e.key==='ArrowDown')))
+   }
+ }
+ const resized=()=>{pts.clear();refresh()}
+ const resize=new ResizeObserver(resized);resize.observe(c)
+ box.oncancel=e=>{if(record)e.preventDefault()}
+ box.onclose=()=>{
+   alive=false;cancelAnimationFrame(frame);resize.disconnect();worker?.terminate()
+   clearTimeout(timer);clearTimeout(settle);clearTimeout(watchdog);box.remove()
+ }
+ select();c.focus()
+ if(matchMedia('(max-height: 510px)').matches)$('.scopeInfo').click()
+ note(matchMedia('(pointer: coarse)').matches?'Pinch to magnify · Drag to explore':'Scroll to magnify · Drag to explore',2400)
 }

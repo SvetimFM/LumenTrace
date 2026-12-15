@@ -1,8 +1,8 @@
-import {buildSubject} from './subjects.js?v=71b3b94dfedf';
-import {buildDrape} from './drape.js?v=71b3b94dfedf';
-import {formats,pack,develop,halation} from './world.js?v=71b3b94dfedf';
-import {moving,cameraTree,detailView,places} from './streets.js?v=71b3b94dfedf';
-import {mesh} from './stream.js?v=71b3b94dfedf';
+import {buildSubject} from './subjects.js?v=62d7372f1854';
+import {buildDrape} from './drape.js?v=62d7372f1854';
+import {formats,pack,develop,halation} from './world.js?v=62d7372f1854';
+import {moving,cameraTree,detailView,places} from './streets.js?v=62d7372f1854';
+import {mesh} from './stream.js?v=62d7372f1854';
 
 export const dimensions=(ar,side)=>[Math.max(1,Math.round(ar>1?side:side*ar)),Math.max(1,Math.round(ar>1?side/ar:side))];
 export function resolution(room,spec){
@@ -18,6 +18,7 @@ async function prepareGPU(room,params,geo,dynamic,device){
  return device.photo(prepared,geo,dynamic)
 }
 function cpu(room,params,geo,dynamic){
+ room.ensureWorkers?.();
  const workers=room.team;
  const rev=++room.rev;
  for(let w of workers){
@@ -71,7 +72,10 @@ export async function capture(room,choice,signal,report,benchmark=false){
  const useFull=!benchmark&&key&&room.treeChoice?.key===key&&room.treeChoice.full;
 
   const geometry=s.type===6?city.static:fullMesh?.static||room.geometry;
-  const geo=s.type===6&&!useFull?cameraTree(geometry,s,formats[s.sensor||0]):geometry;
+  // Both workers and the accelerated pipelines can reuse a district from
+  // the viewfinder. A fallback to WASM consumes the same traversal.
+  const split=!gpu||!!spec.device?.splitBVH;
+  const geo=s.type===6&&!useFull?cameraTree(geometry,s,formats[s.sensor||0],false,split):geometry;
   for(;;){
     check();let engine;
     const [w,h]=dimensions(ar,benchmark?gpu?640:304:spec.side);

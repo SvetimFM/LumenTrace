@@ -1,12 +1,13 @@
-import {packStreet} from './stage.js?v=71b3b94dfedf';
-import {directions} from './sampling.js?v=71b3b94dfedf';
-import {helios} from './profiles.js?v=71b3b94dfedf';
-import {subjectSettings,packLights} from './lighting.js?v=71b3b94dfedf';
+import {imageScale,zoomSpec} from './zoom.js?v=62d7372f1854';
+import {packStreet} from './stage.js?v=62d7372f1854';
+import {directions} from './sampling.js?v=62d7372f1854';
+import {helios} from './profiles.js?v=62d7372f1854';
+import {subjectSettings,packLights} from './lighting.js?v=62d7372f1854';
 export const formats=[
   ['Full frame',36,24,24,2.1],['APS-C',23.5,15.6,26,2.3],['Micro 4/3',17.3,13,20,2.6],['1-inch',13.2,8.8,20,3.2],['Medium format',43.8,32.9,50,2.0],['Monochrome',36,24,40,1.4]
 ];
 export const glass=[
- ['Ideal zoom',0,1,.2,'18–150 mm · thin lens'],
+ ['Ideal zoom',0,1,.2,zoomSpec+' · ideal optics'],
  ['Double Gauss',50,2,.45,'Tronnier · 6 elements'],
  ['Wide angle',22,4,.25,'Nakamura · 7 elements'],
  ['Telephoto',250,5.6,1.7,'Sigler · 4 elements'],
@@ -14,7 +15,7 @@ export const glass=[
  ['Helios-44M',58,2,.5,'6 elements · 8 blades']
 ];
 export function filmScale(s,w,h){
- const [,a,b]=formats[s.sensor||0];return Math.max(Math.max(w,h)/a,Math.min(w,h)/b)*s.lens
+ const [,a,b]=formats[s.sensor||0];return Math.max(Math.max(w,h)/a,Math.min(w,h)/b)*s.lens*imageScale(s)
 }
 export const palettes=[
   // zenith, clouds, horizon, key, underwater scatter
@@ -176,6 +177,9 @@ export function pack(s){
   let a=new Float32Array(1280);
   a.set([s.seed,s.type===3?0:s.type,s.style,s.az,s.alt,s.sunR,s.power,s.wind,s.water,s.liquid,s.disp,s.blades,...palettes[s.style].flat(),
   s.yaw,s.pitch,s.distance,...s.target,s.lens,s.stop,s.focus,s.shutter,s.objects.length,s.time]);
+  // The final focus detent represents infinity. At 2,400 mm even
+  // 1 km leaves a visible circle of confusion when aiming at the sky.
+  if(!s.optic&&s.focus>=999)a[35]=1e7;
   a[43]=!(s.polar>=0)?-1:s.polar*Math.PI/180;
   a[44]=s.poolDepth??.27;
   a.set([...formats[s.sensor||0].slice(1,3),s.optic||0],45);
@@ -214,6 +218,11 @@ export function engine(wasm){
      return new Float32Array(api.memory.buffer,addr,w*rows*3).slice()
    },
    setPrints(bytes){new Uint8Array(api.memory.buffer,api.letters()+98304,18*320*180*4).set(bytes)},
+   setTraversal(offset,nodes){
+    const city=new Float32Array(api.memory.buffer,api.blocks(),1440012);
+    if(offset)city.set(nodes,offset);
+    city[2]=offset
+   },
    upload(blocks,actors,letters,texture){
     if(texture)new Uint8Array(api.memory.buffer,api.portrait(),4194304).set(texture);
     if(blocks)new Float32Array(api.memory.buffer,api.blocks(),1440012).set(blocks);
@@ -229,11 +238,11 @@ const lut=Uint8Array.from({length:8192},(_,i)=>{
   const v=i/1024,y=v*(2.51*v+.03)/(v*(2.43*v+.59)+.14);
   return Math.round(255*Math.pow(Math.min(y,1),.455))
 });
-export function develop(image,sums,w,h,n,s,top=0,fullHeight=h,band=false,fast=false){
+export function develop(image,sums,w,h,n,s,top=0,fullHeight=h,band=false,fast=false,scratch=null){
   // A small sensor filter softens high-variance highlights without clipping them first.
   if(n>1&&n<32){
     let amount=(s.type===1?.78:s.disp>0?.43:.34)*Math.min(1,8/n);
-    const filtered=new Float32Array(sums.length),stride=w*3;
+    const filtered=scratch?.length===sums.length&&scratch!==sums?scratch:new Float32Array(sums.length),stride=w*3;
     filtered.set(sums);
     for(let row=1;row<h-1;row++)for(let i=row*stride+3;i<(row+1)*stride-3;i++){
       let sides=sums[i-3]+sums[i+3]+sums[i-stride]+sums[i+stride];

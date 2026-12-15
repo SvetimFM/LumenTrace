@@ -1,7 +1,7 @@
-import {buildDrape} from './drape.js?v=71b3b94dfedf'
-import {planting,bend,pollinatorPose} from './garden.js?v=71b3b94dfedf'
-import {tree} from './streets.js?v=71b3b94dfedf'
-import {rng} from './world.js?v=71b3b94dfedf'
+import {buildDrape} from './drape.js?v=62d7372f1854'
+import {planting,bend,pollinatorPose,bladeRows,growGrass} from './garden.js?v=62d7372f1854'
+import {tree} from './streets.js?v=62d7372f1854'
+import {rng} from './world.js?v=62d7372f1854'
 const {cos,sin,sqrt,pow,PI,abs,max,min}=Math,tau=2*PI;
 const plus=(a,b,v=1)=>a.map((x,i)=>x+v*b[i]),minus=(a,b)=>plus(a,b,-1);
 const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
@@ -23,13 +23,13 @@ export async function loadPortrait(){
 }
 export function buildSubject(s,quick=false){
  const base=subjectBase(s,quick)
- return s.type===7?bend(base,s.blooms,s.time):base
+ return s.type===7?bend(base,s.blooms,s.time,s.wind):base
 }
 export function subjectBase(s,quick=false){
  if(s.type===10)return buildDrape(s,quick);
  const key=s.type===8?'head':s.type+'-'+s.seed;if(cache?.key===key)return cache;
  let butterfly
- const flowers=[],verts=[],items=[],rand=rng(s.seed),range=(a,b)=>a+(b-a)*rand();
+ const flowers=[],grass=[],verts=[],items=[],rand=rng(s.seed),range=(a,b)=>a+(b-a)*rand();
  function vertex(p,n,u,v){const i=verts.length/8;verts.push(...p,u,...n,v);return i}
  function tri(i,j,k,m,color){
    const a=8*i,b=8*j,c=8*k,bounds=fn=>[0,1,2].map(x=>fn(verts[a+x],verts[b+x],verts[c+x]));
@@ -70,7 +70,7 @@ export function subjectBase(s,quick=false){
      const petals=8,phase=range(0,tau);
      for(let j=0;j<petals;j++){
        const a=tau*j/petals+phase+range(-.045,.045),lift=range(.045,.28),twist=range(-.19,.19),scale=range(.88,1.13),angle=range(0,tau);
-       patch(detail?8:4,detail?10:5,(u,v)=>{
+       patch(detail?10:4,detail?11:5,(u,v)=>{
          const w=u*2-1,length=.095+v*scale*(.91-.105*pow(w,4)+.026*cos(w*11+angle)+.016*sin(19*w)),width=w*(.036+.34*pow(sin(v*2.25),.83)),
          high=lift*v*v+.093*w*w*v+.07*sin(4*v)+twist*w*v+.023*sin(13*w+angle)*v*v;
          return at(length*cos(a)-width*sin(a),length*sin(a)+width*cos(a),high)
@@ -84,6 +84,18 @@ export function subjectBase(s,quick=false){
        ball(pt,[r,r*1.18,r*1.48],32,[range(.77,1.22),range(.23,.64),.009]);
        if(detail&&i%3===0)tube(at(t*cos(a),t*sin(a),.045),pt,r*.45,32,[.98,.23,.018],4)
      }
+     // Calyx and pointed sepals share the same rigid pose as the petals.
+     ball(at(0,0,-.036),[.117*R,.098*R,.121*R],33,[.056,.164,.012])
+     for(let j=0;j<5;j++){
+       const a=tau*j/5+phase
+       patch(2,3,(u,v)=>{
+         const length=.046+v*.294,width=(u-.5)*(.02+.12*sin(v*PI))
+         return at(length*cos(a)-width*sin(a),length*sin(a)+width*cos(a),-.127+.14*v-.066*v**3+.018*sin(u*PI))
+       },39,[.062,.194,.023])
+     }
+     let extent=0
+     for(let k=info.start;k<verts.length;k+=8)extent=max(extent,Math.hypot(verts[k]-p[0],verts[k+1]-p[1],verts[k+2]-p[2]))
+     info.extent=max(extent,radius)
      info.tube=verts.length;let prev=at(0,0,-.02);
      for(let k=1;k<=5;k++){
        const pt=plus(p,[.022*sin(k*.84+yaw),-k*.071,.019*k]);
@@ -97,10 +109,22 @@ export function subjectBase(s,quick=false){
    flower([-.153,-.076,.04],.071,.73,.17,palette[2],true);
    flower([.091,.097,.224],.066,.42,-.35,palette[1],false);
    for(let i=0;i<13;i++)flower([range(-.46,.46),range(-.26,.17),range(.25,1.05)],range(.05,.092),range(.1,1.6),range(-1,1),palette[i%6],false);
+   // Hold the foreground open for the three hero blossoms. Preserve
+   // the old six random draws per blade so previous seeds stay registered.
+   const firstBlade=items.length
+   const texture=rng(s.seed^0x147b85)
    for(let i=0;i<120;i++){
-      const x=range(-.55,.55),z=range(.15,1.3),h=range(-.19,.4),bend=range(-.15,.15);
-      patch(2,4,(u,v)=>[x+bend*v*v+.017*(u-.5)*sin(v*PI),-.42+(.42+h)*v,z-.3*v+.01*abs(u-.5)],33,[.018+rand()*.06,.11+rand()*.19,.02])
+     const x=range(-.55,.55),z=range(.2,1.3),h=range(-.19,.4),lean=range(-.15,.15)
+     const color=[.018+rand()*.06,.11+rand()*.19,.02]
+     const start=verts.length,depth=max(.183-z,-.31+.32*texture())
+     grass.push({start,x,z,h,lean,depth,phase:texture()*tau,width:.003+.007*texture(),theta:texture()*PI})
+     for(let j=0;j<=bladeRows;j++)for(let k=0;k<3;k++){
+       const n=vertex([0,0,0],[0,0,1],k*.5,j/bladeRows)
+       if(j&&k){tri(n-4,n-1,n,39,color);tri(n-4,n,n-3,39,color)}
+     }
    }
+   const bed=planting(flowers)
+   growGrass(grass,flowers,bed.rest,0,.5,verts)
    // A 47 mm pollinator. Keep the wing hinges, feet and feeding tube in a
    // common local frame. Only the pose and refitted bounds change per step.
    const first=items.length,start=verts.length
@@ -122,7 +146,7 @@ export function subjectBase(s,quick=false){
          const dot=(j===13&&i%3===2)||(tip&&j===11&&i%2===0)
          const c=dot?cream:rim||j<3?dark:scale.map(x=>x*(vein?.25:.72+.27*v))
          const a=k-1-nu
-         tri(a-1,k-1,k,32,c);tri(a-1,k,a,32,c)
+         tri(a-1,k-1,k,38,c);tri(a-1,k,a,38,c)
        }
      }
      if(side<0)butterfly.split=verts.length-start
@@ -151,15 +175,14 @@ export function subjectBase(s,quick=false){
      }
    }
    butterfly.local=Float32Array.from(verts.slice(start))
-   const bed=planting(flowers)
    pollinatorPose({...bed,butterfly},bed.rest,0,verts)
-   for(let i=first;i<items.length;i++){
+   for(let i=firstBlade;i<items.length;i++){
      const a=items[i]
      for(let j=0;j<3;j++){
        const x=verts[a[8]*8+j],y=verts[a[9]*8+j],z=verts[a[10]*8+j]
        a[j]=min(x,y,z);a[j+4]=max(x,y,z)
      }
-     a[15]=-1
+     a[15]=i<first?-2:-1
    }
 
  }else if(s.type===9){
@@ -199,7 +222,7 @@ export function subjectBase(s,quick=false){
  cache={key,static:mesh,dynamic:new Float32Array(verts)}
  if(flowers.length){
    for(let i=mesh[1];i<mesh.length;i+=16)if(mesh[i+7]&&mesh[i+15]>0)flowers[mesh[i+15]-1].balls.push(i)
-   Object.assign(cache,planting(flowers),{butterfly})
+   Object.assign(cache,planting(flowers),{butterfly,grass})
  }
  return cache
 }

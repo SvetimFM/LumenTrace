@@ -1,15 +1,17 @@
+import {gateways,isGate,validSeed,groveSpot} from './journey.js?v=62d7372f1854';
 // Links contain a bounded numeric recipe. Never serialize Gallery data, user
 // images, file names, imported optical prescriptions or custom map coordinates.
-import {overlooks} from './overlooks.js?v=71b3b94dfedf';
-import {fields} from './field.js?v=71b3b94dfedf';
-import {spots,sunlight} from './mapdata.js?v=71b3b94dfedf';
-import {TEXT_FORM,TEXT_LIMIT,textLabel} from './lettering.js?v=71b3b94dfedf';
-import {instants,finishes,shapes,stageDefaults,setFinish} from './stage.js?v=71b3b94dfedf';
-import {glass,clamp,object,materials} from './world.js?v=71b3b94dfedf';
+import {WIDE,LONG,limitZoom,minimumFocus} from './zoom.js?v=62d7372f1854';
+import {overlooks} from './overlooks.js?v=62d7372f1854';
+import {fields} from './field.js?v=62d7372f1854';
+import {spots,sunlight} from './mapdata.js?v=62d7372f1854';
+import {TEXT_FORM,TEXT_LIMIT,textLabel} from './lettering.js?v=62d7372f1854';
+import {instants,finishes,shapes,stageDefaults,setFinish} from './stage.js?v=62d7372f1854';
+import {glass,clamp,object,materials} from './world.js?v=62d7372f1854';
 const names={0:'glass',7:'flowers',8:'portrait',9:'macro',10:'nocturne'};
 const finite=(n,a,b)=>Number.isFinite(n)&&n>=a&&n<=b;
 const knownDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&finite(Date.parse(d),-2208988800000,7258118400000);
-const ranges={lens:[10,250],stop:[1,32],focus:[.06,1000],shutter:[1/8000,4],iso:[50,12800],wb:[2500,9000],ev:[-3,3],polar:[-1,180],blades:[0,16],yaw:[-200,200],pitch:[-1.52,1.52],distance:[0,50],sensor:[0,5],optic:[0,5],film:[0,3],wind:[0,2.5],az:[-6.29,6.29],alt:[-1.58,1.58],power:[0,5],rain:[0,1],weather:[0,1],people:[0,1.5],traffic:[0,1.5],time:[0,2800],sunMode:[0,instants.length-1],neon:[0,4],fill:[0,4],finish:[0,4],skyMode:[0,3],pin:[0,2],echo:[0,2],gravity:[0,2],waves:[0,2],glow:[0,3],speed:[.1,2],backdrop:[0,5],rig:[-1,4],poolDepth:[.04,.62],water:[-.12,.28],liquid:[1.01,2.5],disp:[0,3],stiffness:[.3,2.5],damping:[1,10],wildlife:[0,1]};
+const ranges={lens:[WIDE,LONG],stop:[1,32],focus:[.06,1000],shutter:[1/8000,4],iso:[50,12800],wb:[2500,9000],ev:[-3,3],polar:[-1,180],blades:[0,16],yaw:[-200,200],pitch:[-1.52,1.52],distance:[0,50],sensor:[0,5],optic:[0,5],film:[0,3],wind:[0,2.5],az:[-6.29,6.29],alt:[-1.58,1.58],power:[0,5],rain:[0,1],weather:[0,1],people:[0,1.5],traffic:[0,1.5],time:[0,2800],sunMode:[0,instants.length-1],neon:[0,4],fill:[0,4],finish:[0,4],skyMode:[0,3],pin:[0,2],echo:[0,2],gravity:[0,2],waves:[0,2],glow:[0,3],speed:[.1,2],backdrop:[0,5],rig:[-1,4],poolDepth:[.04,.62],water:[-.12,.28],liquid:[1.01,2.5],disp:[0,3],stiffness:[.3,2.5],damping:[1,10],wildlife:[0,1],rate:[.125,4]};
 const ids=new Set(['sensor','optic','film','blades','sunMode','finish','skyMode','pin','echo','backdrop','rig']);
 const fixed=a=>a.map(x=>typeof x==='number'?+x.toFixed(6):null);
 export function route(search,original){
@@ -27,6 +29,7 @@ export function linkTo(s,base,{includeText=false}={}){
  if(s.type===6){
    if(fields.some(f=>f.id===s.field)){
      q.set('field',s.field);q.set('seed',s.seed)
+     if(s.field==='alpine'&&groveSpot(s.spot))q.set('spot',s.spot)
      if(s.ox)q.set('east',s.ox);if(s.oz)q.set('north',s.oz)
    }else if(overlooks.some(p=>s.overlook===p.id&&s.lat===p.lat&&s.lon===p.lon))q.set('view',s.overlook);
    else if(spots.some(a=>s.key===a[1]))q.set('city',s.key);
@@ -36,6 +39,7 @@ export function linkTo(s,base,{includeText=false}={}){
    if(!names[s.type])q.set('scene',s.type);
    q.set('seed',s.seed)
  }
+ if(validSeed(s.worldSeed)){q.set('linkSeed',s.worldSeed);if(s.type!==6&&knownDate(s.worldDate))q.set('date',s.worldDate)}
  const params=Object.keys(ranges).map(k=>k==='time'&&s.type===10?null:s[k]);
  if(s.optic>=6)params[Object.keys(ranges).indexOf('optic')]=0;
  const list=s.type===6?finishes:Object.keys(materials);
@@ -45,6 +49,7 @@ export function linkTo(s,base,{includeText=false}={}){
      const label=includeText&&o.form===TEXT_FORM?textLabel(o.text):null;
      if(o.glowPower||label)e.push(+clamp(o.glowPower||0,0,10).toFixed(6));
      if(label)e.push(Array.from(label,c=>c.charCodeAt(0)))
+     if(isGate(o)){e[11]??=0;e[12]=null;e[13]=o.gate}
    }
    return e
  });
@@ -64,7 +69,7 @@ export function restoreLink(s,hash){
      if(finite(p[i],min,max)&&(!ids.has(k)||Number.isInteger(p[i])))copy[k]=p[i]
    });
    if(copy.optic){copy.lens=glass[copy.optic][1];copy.focus=Math.max(copy.focus,glass[copy.optic][3]);copy.stop=Math.max(copy.stop,glass[copy.optic][2])}
-   else copy.lens=clamp(copy.lens,18,150);
+   else {copy.lens=limitZoom(copy.lens);copy.focus=Math.max(copy.focus,minimumFocus(copy))}
    const city=s.type===6;
    if(city){copy.distance=0;stageDefaults(copy);if(copy.sunMode!==6)sunlight(copy)}
    else if(copy.distance<=.05)return s;
@@ -75,12 +80,13 @@ export function restoreLink(s,hash){
    }
    if(s.type<=6&&Array.isArray(items)&&items.length<=(city?24:30)&&(city||items.length)){
      const list=city?finishes:Object.keys(materials);
-     copy.objects=items.map(([x,y,z,r,shape,index,a,rough,ior,gel,energy,glow,label])=>{
-       if(![x,y,z].every(v=>finite(v,-550,550))||!finite(r,.009,city?4:.5)||!Number.isInteger(shape)||!finite(shape,0,city?shapes.length-1:3)||!finite(a,-200,200)||!Number.isInteger(index)||!list[index])throw Error();
+     copy.objects=items.map(([x,y,z,r,shape,index,a,rough,ior,gel,energy,glow,label,gate])=>{
+       if(!finite(y,-550,550)||![x,z].every(v=>city&&s.field?finite(v,-2000550,2000550):finite(v,-550,550))||!finite(r,.009,city?4:.5)||!Number.isInteger(shape)||!finite(shape,0,city?shapes.length-1:3)||!finite(a,-200,200)||!Number.isInteger(index)||!list[index])throw Error();
        const o=object(x,y,z,r,shape,'Chrome',a);setFinish(o,list[index]);
        if(finite(ior,1,2.5))o.ior=ior;if(finite(rough,0,.45))o.rough=rough;
        if(city){
          o.glowPower=finite(glow,0,10)?glow:0;
+         if(shape===7&&Number.isInteger(gate)&&gateways[gate])o.gate=gate;
          if(shape===TEXT_FORM&&Array.isArray(label)&&label.length<=TEXT_LIMIT&&label.every(c=>Number.isInteger(c)&&finite(c,32,65535)))
            o.text=textLabel(String.fromCharCode(...label));
          o.gel=Number.isInteger(gel)&&finite(gel,0,6)?gel:4;o.energy=finite(energy,0,12)?energy:2.5}

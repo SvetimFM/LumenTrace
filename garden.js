@@ -1,7 +1,7 @@
 // Positions in metres. Five inextensible stem segments and one rooted node
 // per bloom. The history is part of the scene so undo and the gallery freeze it.
-import {frameBasis} from './stage.js?v=71b3b94dfedf'
-import {filmScale} from './world.js?v=71b3b94dfedf'
+import {frameBasis} from './stage.js?v=62d7372f1854'
+import {filmScale} from './world.js?v=62d7372f1854'
 const STEP=1/90,STRIDE=18
 const {sqrt,cos,sin,abs,min,max}=Math
 export function planting(flowers){
@@ -199,16 +199,86 @@ export function pollinatorPose(base,p,time,out){
  return center
 }
 
+// Every strip is bounded by a capsule with the half width of its widest
+// cross section. Project each growth increment onto the supporting half
+// space of the nearest flower. Clipping the remaining increment against
+// every previously encountered constraint also works in very tight gaps.
+// The cap radius encloses the actual corolla vertices in every pose.
+export const bladeRows=7
+export function growGrass(grass,flowers,p,t,wind,out){
+ const path=new Float32Array(3*(bladeRows+1))
+ for(const b of grass){
+   const {x,z,h,lean,depth,width,theta,phase,start}=b
+   let X=x,Y=-.56,Z=z,hidden=false
+   const breeze=wind*(.034*sin(t*2.9+x*8-z*3.6)+.011*sin(t*5.1+phase))
+   for(let j=0;j<=bladeRows;j++){
+     if(j){
+       const d=(2*j-1)/bladeRows
+       let dx=(lean*d+breeze*d)/bladeRows,dy=(h+.56)/bladeRows,dz=depth*(.35+.65*d)/bladeRows
+       // Reject distant heads cheaply. The horizontal extent includes
+       // the downward-curving tips and all wind-induced displacement.
+       let nearest=-1,sep=0,reach=sqrt(dx*dx+dy*dy+dz*dz)
+       for(let i=0;i<flowers.length;i++){
+         const k=i*STRIDE,R=flowers[i].extent+width+.003
+         const a=X-p[k],c=Z-p[k+2],e=Y-p[k+1]
+         const dist2=a*a+c*c+e*e
+         if(dist2>(R+reach)*(R+reach))continue
+         const len=sqrt(dist2),q=R*len-dist2-a*dx-e*dy-c*dz
+         if(len<R-.000001){if(j===1)hidden=true;continue}
+         if(q>sep){nearest=i;sep=q}
+       }
+       if(nearest>=0){
+         const k=nearest*STRIDE,a=X-p[k],e=Y-p[k+1],c=Z-p[k+2]
+         const correction=sep/(a*a+e*e+c*c)
+         dx+=a*correction;dy+=e*correction;dz+=c*correction
+         // Other supporting planes can only shorten the corrected step.
+         let fraction=1
+         for(let i=0;i<flowers.length;i++){
+           if(i===nearest)continue
+           const k=i*STRIDE,a=X-p[k],e=Y-p[k+1],c=Z-p[k+2],s=-(a*dx+e*dy+c*dz)
+           if(s<=0)continue
+           const R=flowers[i].extent+width+.003,l2=a*a+c*c+e*e
+           if(l2-s>R*sqrt(l2))continue
+           fraction=min(fraction,max(0,(l2-R*sqrt(l2))/s))
+         }
+         dx*=fraction;dy*=fraction;dz*=fraction
+       }
+       X+=dx;Y+=dy;Z+=dz
+     }
+     path[3*j]=X;path[3*j+1]=Y;path[3*j+2]=Z
+   }
+   // Form a mildly twisted V-section around the new spine. Recompute
+   // shading normals, so surface relief and silhouette move together.
+   for(let j=0;j<=bladeRows;j++){
+     const v=j/bladeRows,a=max(0,j-1)*3,b=min(j+1,bladeRows)*3
+     const dx=path[b]-path[a],dy=path[b+1]-path[a+1],dz=path[b+2]-path[a+2]
+     const ca=cos(theta+v*.64),sa=sin(theta+v*.64)
+     const r=width*(.66+.34*sin(Math.PI*v))*(1-v**3)
+     for(let i=-1;i<=1;i++){
+       const l=start+j*24+(i+1)*8,s=i===0?.22:0
+       const tx=ca+.22*i*sa,tz=sa-.22*i*ca
+       const nx=-tz*dy,ny=tz*dx-tx*dz,nz=tx*dy
+       const n=1/(sqrt(nx*nx+ny*ny+nz*nz)||1)
+       out[l]=hidden?x:path[3*j]+r*(i*ca-s*sa)
+       out[l+1]=hidden?-.56:path[3*j+1]
+       out[l+2]=hidden?z:path[3*j+2]+r*(i*sa+s*ca)
+       out[l+4]=nx*n;out[l+5]=ny*n;out[l+6]=nz*n
+     }
+   }
+ }
+}
+
 const posed=new WeakMap()
-export function bend(base,b,time=0){
+export function bend(base,b,time=0,wind=.5){
  if(!b){
    if(!time)return base
    b={steps:time/STEP,points:base.rest}
  }
  const cached=posed.get(b)
- if(cached?.base===base&&cached.steps===b.steps)return cached.geometry
+ if(cached?.base===base&&cached.steps===b.steps&&cached.wind===wind)return cached.geometry
  const {static:src,dynamic:v,flowers,rest}=base,mesh=src.slice(),out=v.slice()
  for(const [i,f] of flowers.entries())transformHead(f,b.points,rest,i*STRIDE,v,out,mesh,src)
+ if(base.grass)growGrass(base.grass,flowers,b.points,b.steps*STEP,wind,out)
  if(base.butterfly)pollinatorPose(base,b.points,b.steps*STEP,out)
  // Bottom-up refit preserves triangle indices and leaf order. No sorting or
  // tessellation during playback. Old buffers remain valid for workers.
@@ -233,6 +303,6 @@ export function bend(base,b,time=0){
    }
  }
  const geometry={static:mesh,dynamic:out}
- posed.set(b,{base,steps:b.steps,geometry})
+ posed.set(b,{base,steps:b.steps,wind,geometry})
  return geometry
 }

@@ -1,7 +1,7 @@
-import {points} from './sampling.js?v=71b3b94dfedf';
-import {exposure} from './world.js?v=71b3b94dfedf';
+import {points} from './sampling.js?v=62d7372f1854';
+import {exposure} from './world.js?v=62d7372f1854';
 async function shader(file){
-  const r=await fetch('./'+file+'.wgsl?v=71b3b94dfedf');
+  const r=await fetch('./'+file+'.wgsl?v=62d7372f1854');
   if(!r.ok)throw Error(`Failed to load ${file}.wgsl (HTTP ${r.status})`);
   return r.text()
 }
@@ -100,7 +100,7 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
  }
  // Reuse the large immutable panorama and wave buffers while the lens or
  // camera moves. Only the object planes and caustic map can change per pose.
- let tableKey,studioPreview;
+ let tableKey,studioPreview,previousTables;
  let illumination,lightFailed=false;
  async function lightPasses(b){
    const module=await compile('studio',true);
@@ -125,16 +125,21 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
      return [pipe,bind(pipe,buffers),buffers]
    });
    const [pipe,g,b]=await studioPreview;
-   Q.writeBuffer(b[0],0,data.planes);
+   // All samples of a static exposure share a prepared packet. In
+   // particular the pool's 1.7 MiB caustic field changes only on a new pose.
+   const changed=previousTables!==data;
+   if(changed)Q.writeBuffer(b[0],0,data.planes);
    const key=data.params.slice(0,3).join('/');
    if(tableKey!==key){Q.writeBuffer(b[1],0,data.sky);Q.writeBuffer(b[4],0,data.wave);tableKey=key}
    if(data.params[1]===4){
      if(data.gpuLight){
+       previousTables=null;
        try{return [pipe,g,await (illumination??=lightPasses(b))]}
        catch(error){lightFailed=true;throw error}
      }
-     Q.writeBuffer(b[6],0,data.flux)
+     if(changed)Q.writeBuffer(b[6],0,data.flux)
    }
+   previousTables=data;
    return [pipe,g]
  }
  Q.writeBuffer(boxes[4],0,atlas);
@@ -205,9 +210,27 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
    return filters??=Promise.all([renderPipeline('resolve',historyFormats),renderPipeline('motion',[format])])
      .then(passes=>({passes}),error=>({error}))
  }
- let previousFrame,lastFence=0;
+ let meterPipeline;
+ function lightMeter(){
+   return meterPipeline??=d.createComputePipelineAsync({label:'Lumen · histogram',layout:'auto',compute:{module:mod,entryPoint:'meter'}}).then(pipe=>{
+     const bins=buffer(512);
+     return {pipe,g:bind(pipe,[boxes[3],boxes[2],bins]),bins}
+   })
+ }
+ async function readMeter(cmd,{pipe,g,bins}){
+   const read=staging(512);
+   try{
+     cmd.clearBuffer(bins);
+     const pass=cmd.beginComputePass();
+     pass.setPipeline(pipe);pass.setBindGroup(0,g);pass.dispatchWorkgroups(32,24);pass.end();
+     cmd.copyBufferToBuffer(bins,0,read,0,512);Q.submit([cmd.finish()]);
+     await read.mapAsync(GPUMapMode.READ);check();
+     return {bins:new Uint32Array(read.getMappedRange()).slice()}
+   }finally{read.destroy()}
+ }
+ let previousFrame,lastFence=0,generation=0;
  async function live(world,moving,params,w,h,scene,first=-1,last=false,tables=null,completed=null){
-   if(world)upload(world,moving);
+   const turn=++generation;
    const temporal=params[1033]===1&&first<0;
    const ow=temporal?params[1036]:w,oh=temporal?params[1037]:h;
    if(canvas.width!==ow||canvas.height!==oh){canvas.width=ow;canvas.height=oh}
@@ -222,6 +245,9 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
      if(error)throw Object.assign(new Error(error.message),{motionFilter:true});
      fx=passes;targets(ow,oh,fx)
    }
+   const meter=last?await lightMeter():null;
+   if(turn!==generation)return;
+   if(world)upload(world,moving);
    const cmd=dispatch(pipe,g,w,h,params,light);
    const screen=[attachment(ctx.getCurrentTexture().createView())];
    if(temporal){
@@ -244,10 +270,11 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
      if(prior)await prior;
      return
    }
-   const read=last?staging(w*h*16):null;
-   try{return await submit(cmd,read,w*h)}finally{read?.destroy()}
+   if(meter)return readMeter(cmd,meter);
+   return submit(cmd,null,w*h)
  }
  async function photo(data,world,moving){
+   generation++;
    let pipe,g;
    const temp=[];
    const dispose=()=>temp.forEach(b=>b.destroy());

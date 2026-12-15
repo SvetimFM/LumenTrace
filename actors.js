@@ -1,6 +1,6 @@
-import {wildlife} from './ecology.js?v=71b3b94dfedf'
-import {sculpture} from './lettering.js?v=71b3b94dfedf'
-import {resolveTraffic,vehicleModel,lengths,widths} from './traffic.js?v=71b3b94dfedf'
+import {wildlife} from './ecology.js?v=62d7372f1854'
+import {sculpture} from './lettering.js?v=62d7372f1854'
+import {resolveTraffic,vehicleModel,lengths,widths} from './traffic.js?v=62d7372f1854'
 // Rigid groups share a spatial key. Keep all parts of a person or vehicle in
 // the same subtree, with straight-line writes into a reusable staging buffer.
 // The final packed tree is immutable so a previous frame can still be in flight.
@@ -58,7 +58,7 @@ function hierarchy(groups,n,exposure){
 export function actors(s,side=1440,live=false,city=null){
  const groups=[],queue=[];
  const [cx,cy,cz]=s.target,scale=side*s.lens/[36,23.5,17.3,13.2,43.8,36][s.sensor||0];
- let count=0,x,z,dx,dz,k,vx,vz,code;
+ let count=0,x,z,dx,dz,k,vx,vz,code,ground=0;
  function start(X,Z,angle,seed,velocity,id=0){
    x=X;z=Z;dx=sin(angle);dz=cos(angle);k=seed;code=id;
    vx=velocity*dx;vz=velocity*dz;
@@ -66,12 +66,12 @@ export function actors(s,side=1440,live=false,city=null){
  }
  function part(u,y,v,w,h,l,t,c=0,pitch=0,tone=k){
    const j=count++*16;
-   parts[j]=x+u*dz+v*dx;parts[j+1]=y;parts[j+2]=z-u*dx+v*dz;parts[j+3]=t;
+   parts[j]=x+u*dz+v*dx;parts[j+1]=y+ground;parts[j+2]=z-u*dx+v*dz;parts[j+3]=t;
    parts[j+4]=w;parts[j+5]=h;parts[j+6]=l;parts[j+7]=dz;parts[j+8]=dx;
    parts[j+9]=tone;parts[j+10]=c;parts[j+11]=code;parts[j+12]=vx;parts[j+13]=vz;
    parts[j+14]=pitch?sin(pitch):0;parts[j+15]=pitch?cos(pitch):1
  }
- function finish(){groups[groups.length-1].end=count}
+ function finish(){groups[groups.length-1].end=count;ground=0}
  function item(o,i,ext){
    start(o.x,o.z,o.angle,i,0);
    if(o.form>=4&&o.form<=9){
@@ -90,8 +90,10 @@ export function actors(s,side=1440,live=false,city=null){
  function person(a,px){
    const {x,z,angle,seed,speed}=a;
    const H=.9+.19*seed,style=floor(seed*531)%8,coat=style===0||style===3||style===6;
-   const phase=s.time*(a.cruise??speed)*5.4+seed*71,step=speed?sin(phase):.05;
-   const bob=abs(step)*.028,rain=(seed*13%1)<s.rain*.69;
+   const pace=a.route?.pace||a.cruise||1.45;
+   const phase=s.time*pace*5.4+seed*71,step=sin(phase)*min(1,speed/1.24);
+   ground=a.route?.bridge?.071:a.route?.crossing?.045:.003;
+   const bob=abs(step)*.019,rain=(seed*13%1)<s.rain*.69;
    start(x,z,angle,seed,speed,style);vx=a.vx??vx;vz=a.vz??vz;
    function p(u,y,v,w,h,l,c,pitch=0,t=14){part(u*H,(y+bob)*H,v*H,w*H,h*H,l*H,t,c,pitch)}
    // A recognizable silhouette even below 18 projected pixels.
@@ -170,6 +172,10 @@ export function actors(s,side=1440,live=false,city=null){
    const back=model===4||suv||van||model===2;
    const roof=back?l*.736:l*.624;
    start(x,z,angle,seed,speed,model);vx=a.vx??vx;vz=a.vz??vz;
+   ground=a.bridge?.04:0;
+   const turn=a.route?.drive?.corner,brake=speed<.7*(a.route?.cruise||0);
+   const indicating=turn&&a.travel>turn.enter-16&&a.travel<turn.exit&&((s.time*1.45+seed)%1)<.5;
+   const lamps=s.alt<.25||s.rain>.43||s.weather>.67;
    part(0,(hood+.254)/2,0,w,(hood-.254)/2,l,10);
    part(0,(hood+h)*.5-.02,-.23,w*.934,(h-hood)*.5+.039,roof,11);
    part(0,h,-.27,w*.86,.042,roof-.338,10);
@@ -181,12 +187,12 @@ export function actors(s,side=1440,live=false,city=null){
        part(j*w*.936,hood+.02,-.238,.012,.015,roof*.92,7,91)
        part(j*(w+.065),hood+.11,.667,.078,.038,.009,7,92)
        part(j*(w+.012),hood-.02,-.17,.022,.019,l*.72,7,91)
-       part(j*w*.56,hood-.216,l+.034,.087,.017,.012,13,0)
-       part(j*w*.64,hood-.19,-l-.043,.129,.017,.012,13,1)
+       if(lamps)part(j*w*.56,hood-.216,l+.034,.087,.017,.012,13,0)
+       if(brake)part(j*w*.64,hood-.19,-l-.043,.129,.017,.012,13,1)
      }
      if(px>214){
        for(let i=0;i<4;i++)part(0,.56+i*.036,l+.042,.318,.007,.011,7,91)
-       part(0,hood-.112,-l-.039,.43,.014,.012,13,1)
+       if(brake)part(0,hood-.112,-l-.039,.43,.014,.012,13,1)
        if(van)part(0,1.496,-2.421,.021,.583,.013,7)
      }
    }
@@ -210,8 +216,12 @@ export function actors(s,side=1440,live=false,city=null){
      }
    }
    for(let j=-1;j<=1;j+=2){
-     part(j*w*.7,hood-.16,l+.001,.211,fast?.037:.061,.029,13,0);
-     part(j*w*.7,hood-.111,-l-.015,.203,van?.141:.065,.031,13,1);
+     part(j*w*.7,hood-.16,l+.001,.211,lamps?(fast?.037:.061):.019,.029,13,0);
+     part(j*w*.7,hood-.111,-l-.015,.203,brake?(van?.141:.082):.026,.031,13,1);
+     if(indicating&&turn.dir===j){
+       part(j*w*.91,hood-.154,l+.026,.064,.047,.038,13,2);
+       part(j*w*.91,hood-.102,-l-.044,.064,.046,.036,13,2);
+     }
      const radius=suv||van?.353:.309;
      if(px>16)for(let d=-1;d<=1;d+=2){
        part(j*(w-.055),radius+.033,d*l*.624,.144,radius,radius,12);
@@ -224,7 +234,12 @@ export function actors(s,side=1440,live=false,city=null){
  function add(car,x,z,angle,seed,speed,route=null){
    const id=serial++;
    const r2=(x-cx)**2+(z-cz)**2+(cy-1)**2;
-   if(r2>(car?260:168)**2)return;
+   if(r2>(car?260:168)**2){
+     // A queued vehicle may still be close to the camera even if the
+     // unconstrained route has already carried its nominal pose away.
+     const old=s.transit?.data,j=id*8;
+     if(!car||!old||old[j]!==seed||!old[j+7]||(old[j+1]-cx)**2+(old[j+2]-cz)**2>265**2)return
+   }
    queue.push({x,z,angle,seed,speed,car,r2,route,id})
  }
  function airborne(x,z,a,vX,vZ){

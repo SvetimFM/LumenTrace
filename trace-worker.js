@@ -1,10 +1,14 @@
-import {engine} from './world.js?v=71b3b94dfedf';
+import {engine} from './world.js?v=62d7372f1854';
 let e,portrait,revision=-1;
 onmessage=({data:m})=>{
   if(m.module){e=engine(m.module);portrait=m.texture;e.upload(null,null,m.atlas,portrait);return}
   if(m.prints){e.setPrints(m.prints);return}
   if('art' in m){e.upload(null,null,null,m.art||portrait);return}
-  if(m.blocks||m.actors){e.upload(m.blocks,m.actors);return}
+  if(m.blocks||m.actors||m.offset!==undefined){
+    e.upload(m.blocks,m.actors);
+    if(m.offset!==undefined)e.setTraversal(m.offset,m.traversal);
+    return
+  }
   if(m.rev!==revision&&m.pack){e.set(m.pack);revision=m.rev}
   if(m.setup)return;
   if(m.special){
