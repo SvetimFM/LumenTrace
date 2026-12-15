@@ -2,17 +2,25 @@
 
 An interactive photography simulator for the browser. Walk a mapped city or a generated landscape, build a tabletop scene, light a portrait or pluck a sheet of silk over a lake. Lumen simulates camera optics, exposure, reflections and moving subjects.
 
-[Open LumenTrace](https://svetimfm.github.io/LumenTrace/) · [Play Nocturne](https://svetimfm.github.io/LumenTrace/nocturne.html) · [Rendering notes](https://svetimfm.github.io/LumenTrace/research.html)
+[Open LumenTrace](https://svetimfm.github.io/LumenTrace/?continuum=1&v=0528f819f64b) · [Play Nocturne](https://svetimfm.github.io/LumenTrace/nocturne.html) · [Rendering notes](https://svetimfm.github.io/LumenTrace/research.html)
+
+## Explore
+
+Press **X** or choose **Explore** in Earth orbit, the camera or the microscope. Search all destinations by name, subject or location. **Earth map** positions a geographic pin. **Explore** also reaches generated worlds, slides, studio subjects and the Pavilion. **Resume** closes the browser without moving your viewpoint.
+
+The **•••** menu groups camera actions, sharing, the field guide and the daily challenge. **Escape** backs out of a nested panel or dismisses the active tool. **J** returns from a slide or retraces a camera move when Return is available. Discover remembers up to eight camera stops in this session. Selecting an older stop discards the later steps. A slide and the orbital view each sit over a camera stop and do not create their own history entries.
+
+Run `node tests/navigation.mjs` for state checks and `python tests/navigation.py` for the desktop and touch journeys. Set `CHROMIUM` to your Chromium executable if needed.
 
 ## Field Light · v18
 
-[Start in orbit](https://svetimfm.github.io/LumenTrace/?continuum=1&v=3f580377ebbd) · [Fly over Seattle](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=seattle&altitude=420&heading=32&v=3f580377ebbd) · [Walk into Pier Café](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=entrance&v=3f580377ebbd) · [Photograph the bee](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=bee&v=3f580377ebbd)
+[Start in orbit](https://svetimfm.github.io/LumenTrace/?continuum=1&v=0528f819f64b) · [Fly over Seattle](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=seattle&altitude=420&heading=32&v=0528f819f64b) · [Walk into Pier Café](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=entrance&v=0528f819f64b) · [Photograph the bee](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=bee&v=0528f819f64b)
 
 | Seattle waterfront from 420 m | The wing seen from the café |
 | --- | --- |
 | ![Aerial photograph of the Seattle waterfront in LumenTrace](docs/field-light/seattle.jpg) | ![The surface of a worker bee's left forewing under the simulated microscope](docs/field-light/wing.jpg) |
 
-Hold **Q** to descend and **E** to climb. Try a low pass over [Paris](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=paris&altitude=430&heading=35&v=3f580377ebbd) or [Tokyo](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=tokyo&altitude=480&heading=80&v=3f580377ebbd). At low altitude, orbital photographs can see the same roofs, traffic and placed objects as the street camera. The Earth shutter downloads a JPEG and saves the frame in the local Gallery. **Reopen** recovers the pin, eye, clock, weather, heading and altitude. Private coordinates stay in the local recipe. Neither downloaded image contains the pin.
+Hold **Q** to descend and **E** to climb. Try a low pass over [Paris](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=paris&altitude=430&heading=35&v=0528f819f64b) or [Tokyo](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=tokyo&altitude=480&heading=80&v=0528f819f64b). At low altitude, orbital photographs can see the same roofs, traffic and placed objects as the street camera. The Earth shutter downloads a JPEG and saves the frame in the local Gallery. **Reopen** recovers the pin, eye, clock, weather, heading and altitude. Private coordinates stay in the local recipe. Neither downloaded image contains the pin.
 
 ### What changed at each scale
 
@@ -61,7 +69,7 @@ Run `node tests/instances.mjs`, `python tests/ground-shadow.py` and `python test
 
 ![Seattle under the clouds in LumenTrace](docs/convergence/orbit.jpg)
 
-**[Open the globe](https://svetimfm.github.io/LumenTrace/?continuum=1&v=3f580377ebbd)** and choose your own starting point. Drag to rotate, scroll or pinch to change altitude, and tap to pin a location. **Places** lists Seattle, Tokyo, New York, Paris, London and Venice and accepts coordinates up to 85° north or south. Hold **Q** or scroll to descend from orbit. Use **E** to climb. **Land here** goes straight to the ground camera.
+**[Open the globe](https://svetimfm.github.io/LumenTrace/?continuum=1&v=0528f819f64b)** and choose your own starting point. Drag to rotate, scroll or pinch to change altitude, and tap to pin a location. **Earth map** lists Seattle, Tokyo, New York, Paris, London and Venice and accepts coordinates up to 85° north or south. Hold **Q** or scroll to descend from orbit. Use **E** to climb. **Land here** goes straight to the ground camera.
 
 | Action | Camera controls |
 | --- | --- |
@@ -118,14 +126,14 @@ Choose **Micro → Living Drop → Swim**. On a touchscreen, steer with the thum
 
 - **Views** frames the [diatom disc](https://svetimfm.github.io/LumenTrace/drop.html?viewpoint=1), [silica shell](https://svetimfm.github.io/LumenTrace/drop.html?viewpoint=2), [Far Meridian transfer tube](https://svetimfm.github.io/LumenTrace/orbit.html?viewpoint=1) and nine other compositions. Undo restores the previous camera.
 - **Micro** also opens eight procedural slides, including [living water](https://svetimfm.github.io/LumenTrace/drop.html?slide=4) and [pollen](https://svetimfm.github.io/LumenTrace/drop.html?slide=7). Share carries the slide position, angle, magnification, seed and motion phase. These studies are artistic interpretations. Living Drop distances use relative units.
-- The world picker groups Worlds, Earth, Micro and Studio. **Link seed** keeps a common seed as you travel. **Return** retraces your path. The ideal lens spans 6–2,400 mm.
+- Explore groups Discover, Earth, Worlds, Micro and Studio. **Link seed** keeps a common seed as you travel. **Return** retraces your path. The ideal lens spans 6–2,400 mm.
 - Run `node tests/drop.mjs`, `node tests/follow.mjs`, `node tests/slide-links.mjs`, `node tests/viewpoints.mjs` and `node tests/meridian.mjs` to check the habitat, focus tracking, links, cameras and station geometry.
 
 ## A walk through the prints
 
 [![The Pavilion reflected in a shallow pool under a ringed planet](dist/cards/pavilion.jpg)](https://svetimfm.github.io/LumenTrace/pavilion.html)
 
-[The Pavilion](https://svetimfm.github.io/LumenTrace/pavilion.html) is a circular gallery and a camera location. In free shoot press J to visit. Click a print or walk into it with WASD. Take a shot with Space. Use J again to retrace a passage. The six latest shots on this browser and origin hang opposite the entrance. Reloading the page restores the roll from IndexedDB when storage is available. Download anything irreplaceable. The plates are sampled by the ray tracer, so they also appear in reflections. Photos of the hall record what was on display at the time. A new visit uses your current roll.
+[The Pavilion](https://svetimfm.github.io/LumenTrace/pavilion.html) is a circular gallery and a camera location. Press X and choose The Pavilion under Discover. Click a print or walk into it with WASD. Take a shot with Space. Use J to retrace a passage. The six latest shots on this browser and origin hang opposite the entrance. Reloading the page restores the roll from IndexedDB when storage is available. Download anything irreplaceable. The plates are sampled by the ray tracer, so they also appear in reflections. Photos of the hall record what was on display at the time. A new visit uses your current roll.
 
 - Z and a surface open a material study. Magnify the surface, then use the destination in the header to continue into a scene seeded by the hit. Z and the open sky lead to Far Meridian. These are visual connections across scales.
 - Objects → + in a street, landscape or the Pavilion opens the sculpture bench. T adds lettering or edits selected lettering in Objects. The font supports up to 16 uppercase Latin or Cyrillic characters, digits and selected punctuation. Dedicated lamps take priority over glowing finishes for the eight direct lighting samples. Shared setups include the lettering. A link to the Pavilion opens the public exhibition only.

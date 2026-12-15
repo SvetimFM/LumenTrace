@@ -895,3 +895,75 @@ body>header :is(#dailyLink,#passage:not(.return),#new,#mapBtn):hover{color:var(-
 #season .yearActions button{flex:1;min-width:0;margin:0;padding:13px 6px;font-size:14px}
 #annualStop{position:absolute;z-index:6;left:50%;bottom:16%;transform:translateX(-50%);white-space:pre;letter-spacing:.01em;background:#13151de6;color:#fff;box-shadow:var(--rim),0 6px 15px #1113;border-radius:11px;padding:12px 16px;font-size:13px;overflow:hidden;font-variant-numeric:tabular-nums}
 #annualStop:after{content:"";position:absolute;bottom:0;left:0;height:3px;background:var(--accent);width:var(--progress);transition:width .2s ease}
+
+/* The camera and both optical instruments share the same destination browser. */
+body:not(.daily)>header :is(#dailyLink,#new,#micro,#guide){display:none}
+body:not(.daily)>header #world strong,#earthFlight .efHead button.efExplore,#matter .scopeHead button.scopeExplore{color:#ffb389;font-weight:600;font-size:14px}
+body:not(.daily)>header #world{padding-inline:14px;border-radius:20px;gap:9px}
+body:not(.daily)>header #world .thumb{display:none}
+body:not(.daily)>header #worldName{border-left:1px solid #fff2;padding-left:10px;overflow:hidden;text-overflow:ellipsis}
+body:not(.daily)>header #gallery span{display:inline}
+body:not(.daily)>header #gallery{width:auto;padding-inline:11px}
+#tools{letter-spacing:2px;font-size:16px}
+#toolList{display:grid}
+#toolList :is(button,a){display:flex;align-items:center;justify-content:space-between;border-top:1px solid #ffffff13;border-radius:0;padding:15px 10px}
+#toolList :is(button,a):hover{background:#fff1}
+#toolList :is(kbd,span){color:#fdb187}
+#earthFlight .efHead button.efExplore{width:auto;padding:0 16px;margin-right:auto;background:#211d1bcc;border-color:#ffb38955}
+#earthFlight .efHead .efBrand{margin-right:8px}
+#dialog:has(#itinerary){background:linear-gradient(140deg,#23252b,#131518 70%);padding:24px 27px 20px;max-height:92dvh;overscroll-behavior:contain}
+#dialog:has(#itinerary) .dialogTitle{margin-bottom:16px}
+#dialog:has(#itinerary) h2{font-size:30px;letter-spacing:-.055em}
+#itinerary .finder{display:flex;align-items:center;gap:16px;margin-bottom:16px}
+#findPlace,#continueHere{font:inherit;height:40px;border-radius:12px;padding-inline:14px}
+#findPlace{flex:1;min-width:0;background:#0003;border:1px solid #fff2;color:white}
+#continueHere{display:block;text-overflow:ellipsis;overflow:hidden;max-width:46%;background:#ffae7514;color:#ffbe96}
+#itinerary #switchWorld{gap:4px;padding:0;border-radius:0;background:none;border-bottom:1px solid #fff2}
+#itinerary #switchWorld button{height:42px;border-radius:0;border-bottom:2px solid transparent;color:#bbbfc8}
+#itinerary #switchWorld button[aria-pressed=true]{border-color:#ffa36f;color:#ffbb93;background:none;box-shadow:none}
+#itinerary #worldNote{margin:17px 0 12px;font-weight:500;color:#d1d3db}
+#itinerary #landings{gap:12px;grid-template-columns:repeat(3,minmax(0,1fr))}
+#itinerary #landings .placeCard{grid-area:auto;aspect-ratio:1.68;height:auto;text-align:left;align-items:flex-end;border-radius:14px}
+#itinerary #landings .placeCard:after{background:linear-gradient(0deg,#06080bf7,#08090d77 38%,transparent 83%);box-shadow:inset 0 0 0 1px #fff2;border-radius:inherit}
+#itinerary #landings .placeCard span{padding:15px;min-width:0}
+#itinerary #landings .placeCard strong{font-size:19px;line-height:1.18;white-space:normal}
+#itinerary #landings .placeCard small{color:#f0e6df}
+#itinerary .journeyFoot{margin:16px 0}
+#itinerary #variations{border-top:1px solid #fff2;padding-top:12px}
+#variations summary{cursor:pointer;font-size:13px}
+#itinerary #variations .seedControls{display:flex;flex-wrap:wrap}
+#itinerary #stops>div{display:flex;overflow-x:auto;flex-wrap:nowrap;gap:7px;padding:4px}
+#itinerary #stops button{flex-shrink:0}
+@media(max-width:760px){
+ #earthFlight .efHead .efMeta,#earthFlight .efHead .efBrand :is(i,b),body:not(.daily)>header #mapBtn{display:none}
+ #earthFlight .efHead button.efExplore{padding-inline:12px}
+ body:not(.daily)>header #worldName{max-width:25vw}
+ body:not(.daily)>header #world{padding-inline:10px;gap:6px}
+ body:not(.daily)>header #gallery span{display:none}
+ body:not(.daily)>header #gallery,#tools{padding-inline:7px}
+ #dialog:has(#itinerary){padding:16px;max-width:96vw;max-height:95dvh}
+ #itinerary #landings{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #itinerary #landings .placeCard{aspect-ratio:1.3}
+ #itinerary #landings .placeCard span{padding:10px}
+ #itinerary #landings .placeCard strong{font-size:16px}
+ #itinerary #landings .placeCard small{font-size:11px}
+ #itinerary #switchWorld{gap:0}
+ #itinerary #switchWorld button{font-size:12px;min-width:0;padding:0}
+ #itinerary .finder{gap:7px;margin-bottom:6px}
+ #findPlace,#continueHere{padding-inline:8px;font-size:12px}
+ #itinerary .journeyFoot{gap:6px;flex-wrap:wrap}
+ #itinerary .journeyFoot button{font-size:12px;padding-inline:8px}
+ #matter .scopeHead:has(.scopeExplore) strong{display:none}
+}
+@media(max-width:480px){
+ #earthFlight .efHead .efBrand{font-size:0;gap:0;margin-right:0}
+ body:not(.daily)>header .brand{display:none}
+ #matter .scopeHead:has(.scopeExplore){gap:4px}
+ #matter .scopeHead .scopeLinks{gap:4px}
+ #matter .scopeHead:has(.scopeExplore) button{font-size:12px;padding-inline:7px}
+}
+@media(max-width:370px){
+ body:not(.daily)>header #worldName{display:none}
+ #itinerary #switchWorld button{font-size:11px}
+}
+#dialog .dialogTitle h2{margin-right:auto}
