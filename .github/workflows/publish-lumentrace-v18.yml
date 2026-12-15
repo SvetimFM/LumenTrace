@@ -1,0 +1,30 @@
+name: Publish LumenTrace v18
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-lumentrace-v18.yml']
+permissions: {}
+jobs:
+  publish:
+    if: github.repository == 'SvetimFM/LumenTrace' && github.event.before == '406270bc3319849c038e0ca8fb410829838a14942a0c776c4c6a3c4b6df21c73'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Release the verified v18 source and prebuilt camera
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh release create v18 --repo 'SvetimFM/LumenTrace' --target '406270bc3319849c038e0ca8fb410829838a14942a0c776c4c6a3c4b6df21c73' --title 'LumenTrace v18 · Field Light' --notes-file - <<'RELEASE_NOTES'
+          [Fly over Seattle](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=seattle&altitude=420&heading=32&v=3f580377ebbd) · [Through the window](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=bee&v=3f580377ebbd) · [Rendering checks](https://github.com/SvetimFM/LumenTrace/tree/v18#repeatable-checks)
+
+          - Hold Q to descend or E to climb. From low orbit, the camera traces the same district geometry, traffic and placed objects you see on foot. Choose from six mapped cities and share a flyover with its altitude and heading.
+          - Take a photograph from Earth and reopen it from Gallery. The local recipe restores your camera, date, weather and position. Private map pins stay out of exported photographs.
+          - At Pier Café, press Space to photograph the bee through the glass. Press Z and select a wing to see angle-dependent color under light sampled from the surrounding scene. Press J to return.
+          - The microscope uses a cached lighting estimate from 2,312 rays at the selected point. The wing film, atmospheric model, and building details are approximations.
+          - SIMD128 accelerates the WebAssembly camera on supported browsers. The two kernels agreed on linear RGB and all 520 selections in five test scenes. All rendering runs on your device.
+
+          To run locally, extract the complete source archive and run `python launch.py` or `py launch.py` on Windows. The application is prebuilt.
+          RELEASE_NOTES
