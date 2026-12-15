@@ -1,8 +1,8 @@
-import {imageScale,zoomSpec} from './zoom.js?v=62d7372f1854';
-import {packStreet} from './stage.js?v=62d7372f1854';
-import {directions} from './sampling.js?v=62d7372f1854';
-import {helios} from './profiles.js?v=62d7372f1854';
-import {subjectSettings,packLights} from './lighting.js?v=62d7372f1854';
+import {imageScale,zoomSpec} from './zoom.js?v=dbc2a56769fd';
+import {packStreet} from './stage.js?v=dbc2a56769fd';
+import {directions} from './sampling.js?v=dbc2a56769fd';
+import {helios} from './profiles.js?v=dbc2a56769fd';
+import {subjectSettings,packLights} from './lighting.js?v=dbc2a56769fd';
 export const formats=[
   ['Full frame',36,24,24,2.1],['APS-C',23.5,15.6,26,2.3],['Micro 4/3',17.3,13,20,2.6],['1-inch',13.2,8.8,20,3.2],['Medium format',43.8,32.9,50,2.0],['Monochrome',36,24,40,1.4]
 ];

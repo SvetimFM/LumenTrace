@@ -1,8 +1,8 @@
-import {buildSubject} from './subjects.js?v=62d7372f1854';
-import {buildDrape} from './drape.js?v=62d7372f1854';
-import {formats,pack,develop,halation} from './world.js?v=62d7372f1854';
-import {moving,cameraTree,detailView,places} from './streets.js?v=62d7372f1854';
-import {mesh} from './stream.js?v=62d7372f1854';
+import {buildSubject} from './subjects.js?v=dbc2a56769fd';
+import {buildDrape} from './drape.js?v=dbc2a56769fd';
+import {formats,pack,develop,halation} from './world.js?v=dbc2a56769fd';
+import {moving,cameraTree,detailView,places} from './streets.js?v=dbc2a56769fd';
+import {mesh} from './stream.js?v=dbc2a56769fd';
 
 export const dimensions=(ar,side)=>[Math.max(1,Math.round(ar>1?side:side*ar)),Math.max(1,Math.round(ar>1?side/ar:side))];
 export function resolution(room,spec){
@@ -141,3 +141,6 @@ export async function capture(room,choice,signal,report,benchmark=false){
   }
  }finally{room.unlock()}
 }
+
+// Linear film sequences share the still tracer and its GPU fallback.
+export {prepareGPU,cpu}

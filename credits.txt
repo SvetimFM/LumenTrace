@@ -49,3 +49,9 @@ United Kingdom © Environment Agency copyright and/or database right 2015. All r
 US 3DEP, GMTED2010 and SRTM courtesy of the US Geological Survey.
 
 Bundled height fields are derived from Terrain Tiles at 45.9237° N 6.8694° E (Chamonix), 35.5131° N 138.7519° E (Lake Kawaguchi) and 62.1012° N 7.2029° E (Geiranger). The files in locations/ contain height differences in metres rounded to the nearest 25 cm. Rounding describes the storage precision only.
+
+Earth to wing
+
+Globe, Pacific Northwest and Puget Sound land masks use public domain Natural Earth 1:10m land polygons via world-atlas 2.0.2. Michael Bostock’s ISC notice is included in earth-atlas.js. The orbital rendering uses procedural relief, city lights and cloud cover. The final approach uses the bundled Seattle OpenStreetMap extract. The boardwalk, its plantings and the worker bee are invented.
+
+The forewing and developmental comparison are illustrative models. The adult membrane and the earlier pupal epithelium depict different stages. The zoom factor describes the view, not a calibrated physical measurement.

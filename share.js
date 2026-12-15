@@ -1,13 +1,15 @@
-import {gateways,isGate,validSeed,groveSpot} from './journey.js?v=62d7372f1854';
+import {encodeWorld,here} from './continuum.js?v=dbc2a56769fd'
+import {gateways,isGate,validSeed,groveSpot} from './journey.js?v=dbc2a56769fd';
 // Links contain a bounded numeric recipe. Never serialize Gallery data, user
 // images, file names, imported optical prescriptions or custom map coordinates.
-import {WIDE,LONG,limitZoom,minimumFocus} from './zoom.js?v=62d7372f1854';
-import {overlooks} from './overlooks.js?v=62d7372f1854';
-import {fields} from './field.js?v=62d7372f1854';
-import {spots,sunlight} from './mapdata.js?v=62d7372f1854';
-import {TEXT_FORM,TEXT_LIMIT,textLabel} from './lettering.js?v=62d7372f1854';
-import {instants,finishes,shapes,stageDefaults,setFinish} from './stage.js?v=62d7372f1854';
-import {glass,clamp,object,materials} from './world.js?v=62d7372f1854';
+import {WIDE,LONG,limitZoom,minimumFocus} from './zoom.js?v=dbc2a56769fd';
+import {overlooks} from './overlooks.js?v=dbc2a56769fd';
+import {fields} from './field.js?v=dbc2a56769fd';
+import {spots,sunlight} from './mapdata.js?v=dbc2a56769fd';
+import {TEXT_FORM,TEXT_LIMIT,textLabel} from './lettering.js?v=dbc2a56769fd';
+import {structural,restoreStructure,structureRecipe} from './structure-geometry.js?v=dbc2a56769fd';
+import {instants,finishes,shapes,stageDefaults,setFinish} from './stage.js?v=dbc2a56769fd';
+import {glass,clamp,object,materials} from './world.js?v=dbc2a56769fd';
 const names={0:'glass',7:'flowers',8:'portrait',9:'macro',10:'nocturne'};
 const finite=(n,a,b)=>Number.isFinite(n)&&n>=a&&n<=b;
 const knownDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&finite(Date.parse(d),-2208988800000,7258118400000);
@@ -24,6 +26,7 @@ export function route(search,original){
  return {type,overlook:overlooks.find(o=>o.id===q.get('view'))?.id,field:fields.find(f=>f.id===(q.get('field')||slug))?.id,ox:offset('east'),oz:offset('north'),seed:Number.isInteger(seed)&&finite(seed,1,16000000)?seed:null,city:Math.max(i,0),hour:q.has('hour')&&finite(hour,0,23.99999)?hour:undefined,date:knownDate(date)?date:undefined}
 }
 export function linkTo(s,base,{includeText=false}={}){
+ if(s.privatePin)return null;
  const url=new URL(s.type===6&&fields.some(f=>f.id===s.field)?s.field+'.html':s.type===6&&s.preset==='after-rain'?'after-rain.html':names[s.type]?names[s.type]+'.html':'./',base);
  const q=url.searchParams;
  if(s.type===6){
@@ -40,6 +43,10 @@ export function linkTo(s,base,{includeText=false}={}){
    q.set('seed',s.seed)
  }
  if(validSeed(s.worldSeed)){q.set('linkSeed',s.worldSeed);if(s.type!==6&&knownDate(s.worldDate))q.set('date',s.worldDate)}
+ if(s.continuum){
+   const address=encodeWorld(here(s))
+   if(address)q.set('at',address)
+ }
  const params=Object.keys(ranges).map(k=>k==='time'&&s.type===10?null:s[k]);
  if(s.optic>=6)params[Object.keys(ranges).indexOf('optic')]=0;
  const list=s.type===6?finishes:Object.keys(materials);
@@ -50,6 +57,7 @@ export function linkTo(s,base,{includeText=false}={}){
      if(o.glowPower||label)e.push(+clamp(o.glowPower||0,0,10).toFixed(6));
      if(label)e.push(Array.from(label,c=>c.charCodeAt(0)))
      if(isGate(o)){e[11]??=0;e[12]=null;e[13]=o.gate}
+     if(structural(o.form)){e[11]??=0;e[12]=structureRecipe(o)}
    }
    return e
  });
@@ -60,7 +68,7 @@ export function linkTo(s,base,{includeText=false}={}){
  return url.href
 }
 export function restoreLink(s,hash){
- if(!hash.startsWith('#v=')||hash.length>6500)return s;
+ if(!hash.startsWith('#v=')||hash.length>16500)return s;
  try{
    const [version,p,xyz,items,lamps,auto,garden]=JSON.parse(atob(hash.slice(3).replaceAll('-','+').replaceAll('_','/')));
    if(version!==1||!Array.isArray(p)||!Array.isArray(xyz)||xyz.length!==3||!xyz.every(x=>finite(x,-500,500)))return s;
@@ -86,6 +94,7 @@ export function restoreLink(s,hash){
        if(finite(ior,1,2.5))o.ior=ior;if(finite(rough,0,.45))o.rough=rough;
        if(city){
          o.glowPower=finite(glow,0,10)?glow:0;
+         if(structural(shape))restoreStructure(o,label);
          if(shape===7&&Number.isInteger(gate)&&gateways[gate])o.gate=gate;
          if(shape===TEXT_FORM&&Array.isArray(label)&&label.length<=TEXT_LIMIT&&label.every(c=>Number.isInteger(c)&&finite(c,32,65535)))
            o.text=textLabel(String.fromCharCode(...label));

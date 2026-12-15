@@ -22,7 +22,7 @@
 #stops h3{font-size:13px;font-weight:500;margin:15px 0 10px;color:#abb0ba}
 #stops>div{display:flex;gap:7px;overflow-x:auto;scrollbar-width:thin;padding-bottom:5px}
 #stops button{height:33px;padding:0 12px;font-size:13px}
-.dropView.walking #buoyancy{display:flex;flex-direction:column;gap:7px;position:absolute;left:151px;bottom:110px;z-index:2}
+:is(.dropView,.freeView).walking #buoyancy{display:flex;flex-direction:column;gap:7px;position:absolute;left:151px;bottom:110px;z-index:2}
 #buoyancy button{width:47px;height:47px;background:#11151b88;border:1px solid #ffffff45;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:50%;touch-action:none}
 #buoyancy svg{stroke:white;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .dropView #walk svg{display:none}
@@ -52,7 +52,7 @@ body>header #world{flex:0 1 auto;min-width:0}
  body>header #worldName{max-width:19vw}
 }
 @media(max-width:720px){
- .dropView.walking #buoyancy{left:121px;bottom:90px;gap:6px}
+ :is(.dropView,.freeView).walking #buoyancy{left:121px;bottom:90px;gap:6px}
  #buoyancy button{width:42px;height:42px}
  #dialog:has(#itinerary){padding:14px;width:96vw}
  #itinerary #switchWorld button{min-width:0;padding:0 5px;font-size:13px}
@@ -89,7 +89,7 @@ body>header #world{flex:0 1 auto;min-width:0}
  body>header .world,body>header nav{gap:1px}
 }
 @media(max-height:480px){
- .dropView.walking #buoyancy{left:109px;bottom:65px;gap:4px}
+ :is(.dropView,.freeView).walking #buoyancy{left:109px;bottom:65px;gap:4px}
  #buoyancy button{width:36px;height:36px}
 }
 

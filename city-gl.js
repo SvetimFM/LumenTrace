@@ -1,8 +1,8 @@
 // Ray tracing for streets on browsers with accelerated WebGL 2 but no WebGPU.
 // The camera, materials and traversal come from the shared WGSL sources.
-import {points} from './sampling.js?v=62d7372f1854';
-import {textureUploader} from './residency.js?v=62d7372f1854';
-import {exposure} from './world.js?v=62d7372f1854';
+import {points} from './sampling.js?v=dbc2a56769fd';
+import {textureUploader} from './residency.js?v=dbc2a56769fd';
+import {exposure} from './world.js?v=dbc2a56769fd';
 const vert=`#version 300 es
 void main(){gl_Position=vec4(gl_VertexID==2?3.:-1.,gl_VertexID==1?3.:-1.,0.,1.);}`;
 const show=`#version 300 es
@@ -13,12 +13,57 @@ uniform sampler2D imageMap;
 uniform vec4 grading;
 uniform float samples;
 uniform float night;
+uniform float antiAlias;
 out vec4 result;
 vec3 pixel(ivec2 pos){return texelFetch(imageMap,clamp(pos,ivec2(0),textureSize(imageMap,0)-1),0).rgb/samples;}
+vec3 edgePixel(ivec2 xy,ivec2 size){return pixel(xy);}
+// Contour coverage. Classify in bounded display light, then mix in
+// compressed HDR so that a small glint cannot flood a dark foreground.
+float edgeLuma(vec3 rgb,float gain){
+ float y=dot(rgb,vec3(.25,.5,.25))*gain;
+ return y/(y+.24);
+}
+vec4 contour(vec3 c,vec3 l,vec3 r,vec3 a,vec3 b,ivec2 p,ivec2 size,float gain,float strength){
+ float cc=edgeLuma(c,gain);
+ float dl=edgeLuma(l,gain)-cc;
+ float dr=edgeLuma(r,gain)-cc;
+ float da=edgeLuma(a,gain)-cc;
+ float db=edgeLuma(b,gain)-cc;
+ float contrast=min(abs(abs(dl)-abs(dr)),abs(abs(da)-abs(db)));
+ if(contrast<=.0784){return vec4(0.);}
+ ivec2 x=ivec2(1,0);
+ ivec2 y=ivec2(0,1);
+ float dx=dr;
+ float dy=db;
+ vec3 acrossX=r;
+ vec3 acrossY=b;
+ if(abs(dl)>abs(dr)){x=-x;dx=dl;acrossX=l;}
+ if(abs(da)>abs(db)){y=-y;dy=da;acrossY=a;}
+ if(dx*dy<=0.){return vec4(0.);}
+ float change=.5*(dx+dy);
+ // The far quadrant and both shoulders distinguish a step in a diagonal
+ // contour from an isolated stroke, checker pattern or square corner.
+ float farSide=(edgeLuma(edgePixel(p+x+y,size),gain)-cc)/change;
+ float s=(edgeLuma(edgePixel(p-x+y,size),gain)-cc)/change;
+ float t=(edgeLuma(edgePixel(p+x-y,size),gain)-cc)/change;
+ float line=clamp((farSide-.35)*2.,0.,1.)*clamp((.65-min(s,t))*2.,0.,1.);
+ float conf=clamp((contrast-.0784)*7.08,0.,1.)*clamp((1.-abs(dx-dy)/abs(change))*1.5,0.,1.);
+ float coverage=strength*line*conf*(.17+.135*clamp(max(s,t),0.,1.));
+ float wx=sqrt(max(.001,1.-cc-dx));
+ float wy=sqrt(max(.001,1.-cc-dy));
+ float k=.5*(wx+wy)*coverage;
+ float weight=k/(k+sqrt(max(.001,1.-cc))*(1.-coverage));
+ return vec4((acrossX*wx+acrossY*wy)/(wx+wy),weight);
+}
 void main(){
  ivec2 size=textureSize(imageMap,0);
  ivec2 p=ivec2(gl_FragCoord.x,float(size.y)-gl_FragCoord.y);vec2 q=(vec2(p)+.5)/vec2(size)-.5;
  vec3 c=pixel(p);
+ if(antiAlias>0.){
+   ivec2 x=ivec2(1,0),y=ivec2(0,1);
+   vec4 edge=contour(c,pixel(p-x),pixel(p+x),pixel(p-y),pixel(p+y),p,size,grading.x,antiAlias);
+   c=mix(c,edge.rgb,edge.a);
+ }
  if(night>.5){
    vec3 bloom=pixel(p+ivec2(2,0))+pixel(p-ivec2(2,0))+pixel(p+ivec2(0,2))+pixel(p-ivec2(0,2));
    c+=.019*max(bloom-1.7,vec3(0));
@@ -39,7 +84,7 @@ export async function cityGPU(canvas,atlas,fail,explicit=false){
    throw Error('Software WebGL detected. Select WebGL 2 to force it.')
  }
  if(!gl.getExtension('EXT_color_buffer_float'))throw Error('WebGL float render targets unavailable.');
- const res=await fetch('./street.frag?v=62d7372f1854');
+ const res=await fetch('./street.frag?v=dbc2a56769fd');
  if(!res.ok)throw Error('Street shader missing');
  const parallel=gl.getExtension('KHR_parallel_shader_compile');
  function compile(type,src){
@@ -71,7 +116,7 @@ export async function cityGPU(canvas,atlas,fail,explicit=false){
  gl.uniformBlockBinding(trace,gl.getUniformBlockIndex(trace,'Settings'),0);
  gl.bindBufferBase(gl.UNIFORM_BUFFER,0,uniforms);
  gl.useProgram(screen);gl.uniform1i(loc(screen,'imageMap'),3);
- const grade=loc(screen,'grading'),samples=loc(screen,'samples'),night=loc(screen,'night');
+ const grade=loc(screen,'grading'),samples=loc(screen,'samples'),night=loc(screen,'night'),aa=loc(screen,'antiAlias');
  function bind(i,tex){gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,tex)}
  function make(unit,w,h,format=gl.RGBA32F){
    const t=gl.createTexture();bind(unit,t);
@@ -93,7 +138,7 @@ export async function cityGPU(canvas,atlas,fail,explicit=false){
  let w0=0,h0=0,pair=[],front=0,guide;
  let filters,hist=[],index=0;
  async function loadFilters(){
-   const [resolve,motion]=await Promise.all(['./resolve.frag?v=62d7372f1854','./motion.frag?v=62d7372f1854'].map(async url=>{
+   const [resolve,motion]=await Promise.all(['./resolve.frag?v=dbc2a56769fd','./motion.frag?v=dbc2a56769fd'].map(async url=>{
      const res=await fetch(url);if(!res.ok)throw Error('Missing motion filter');
      const p=await link(await res.text());
      gl.uniformBlockBinding(p,gl.getUniformBlockIndex(p,'Settings'),0);
@@ -209,6 +254,7 @@ export async function cityGPU(canvas,atlas,fail,explicit=false){
    if(temporal){resolveFrame(ow,oh,fx);await complete();return}
    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.useProgram(screen);bind(3,pair[front].tex);
    gl.uniform4f(grade,2**exposure(s),(s.wb-5400)/3400,s.film,s.sensor||0);
+   gl.uniform1f(aa,params[1083]*Math.max(0,(7-Math.max(0,first))/7));
    gl.uniform1f(samples,Math.max(0,first)+1);gl.uniform1f(night,+(s.alt<.16));
    gl.drawArrays(gl.TRIANGLES,0,3);
    if(last)sampleDisplay(w,h);

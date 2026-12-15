@@ -9,6 +9,46 @@
 @group(0) @binding(2) var depthMap:texture_2d<f32>;
 fn pixel(p:vec2i)->vec3f{return textureLoad(imageMap,p,0).rgb;}
 fn depthAt(p:vec2i)->f32{return textureLoad(depthMap,p,0).x;}
+fn edgePixel(xy:vec2i,size:vec2i)->vec3f{return pixel(clamp(xy,vec2i(0),size-vec2i(1)));}
+// Contour coverage. Classify in bounded display light, then mix in
+// compressed HDR so that a small glint cannot flood a dark foreground.
+fn edgeLuma(rgb:vec3f,gain:f32)->f32{
+ let y:f32=dot(rgb,vec3f(.25,.5,.25))*gain;
+ return y/(y+.24);
+}
+fn contour(c:vec3f,l:vec3f,r:vec3f,a:vec3f,b:vec3f,p:vec2i,size:vec2i,gain:f32,strength:f32)->vec4f{
+ let cc:f32=edgeLuma(c,gain);
+ let dl:f32=edgeLuma(l,gain)-cc;
+ let dr:f32=edgeLuma(r,gain)-cc;
+ let da:f32=edgeLuma(a,gain)-cc;
+ let db:f32=edgeLuma(b,gain)-cc;
+ let contrast:f32=min(abs(abs(dl)-abs(dr)),abs(abs(da)-abs(db)));
+ if(contrast<=.0784){return vec4f(0.);}
+ var x:vec2i=vec2i(1,0);
+ var y:vec2i=vec2i(0,1);
+ var dx:f32=dr;
+ var dy:f32=db;
+ var acrossX:vec3f=r;
+ var acrossY:vec3f=b;
+ if(abs(dl)>abs(dr)){x=-x;dx=dl;acrossX=l;}
+ if(abs(da)>abs(db)){y=-y;dy=da;acrossY=a;}
+ if(dx*dy<=0.){return vec4f(0.);}
+ let change:f32=.5*(dx+dy);
+ // The far quadrant and both shoulders distinguish a step in a diagonal
+ // contour from an isolated stroke, checker pattern or square corner.
+ let farSide:f32=(edgeLuma(edgePixel(p+x+y,size),gain)-cc)/change;
+ let s:f32=(edgeLuma(edgePixel(p-x+y,size),gain)-cc)/change;
+ let t:f32=(edgeLuma(edgePixel(p+x-y,size),gain)-cc)/change;
+ let line:f32=clamp((farSide-.35)*2.,0.,1.)*clamp((.65-min(s,t))*2.,0.,1.);
+ let conf:f32=clamp((contrast-.0784)*7.08,0.,1.)*clamp((1.-abs(dx-dy)/abs(change))*1.5,0.,1.);
+ let coverage:f32=strength*line*conf*(.17+.135*clamp(max(s,t),0.,1.));
+ let wx:f32=sqrt(max(.001,1.-cc-dx));
+ let wy:f32=sqrt(max(.001,1.-cc-dy));
+ let k:f32=.5*(wx+wy)*coverage;
+ let weight:f32=k/(k+sqrt(max(.001,1.-cc))*(1.-coverage));
+ return vec4f((acrossX*wx+acrossY*wy)/(wx+wy),weight);
+}
+
 @fragment fn fragment(@builtin(position) pos:vec4f)->@location(0) vec4f{
 
  let size:vec2f=vec2f(u[1036],u[1037]);
@@ -34,8 +74,20 @@ fn depthAt(p:vec2i)->f32{return textureLoad(depthMap,p,0).x;}
  if(u[4]<.16||radius<.72){
    let x:vec2i=vec2i(1,0);
    let y:vec2i=vec2i(0,1);
-   let sum:vec3f=pixel(min(p+x,last))+pixel(max(p-x,vec2i(0)))+pixel(min(p+y,last))+pixel(max(p-y,vec2i(0)));
-   if(radius<.72){color+=clamp(.23*(center-.25*sum),-.12*center,.12*center);}
+   let l:vec3f=pixel(max(p-x,vec2i(0)));
+   let r:vec3f=pixel(min(p+x,last));
+   let a:vec3f=pixel(max(p-y,vec2i(0)));
+   let b:vec3f=pixel(min(p+y,last));
+   let sum:vec3f=l+r+a+b;
+   if(radius<.72){
+     var detail:f32=1.;
+     if(u[1083]>0.){
+       let edge:vec4f=contour(center,l,r,a,b,p,vec2i(size),u[1027],u[1083]);
+       color=mix(color,edge.rgb,edge.a);
+       detail=1.-smoothstep(0.,.06,edge.a);
+     }
+     color+=detail*clamp(.23*(center-.25*sum),-.12*center,.12*center);
+   }
    if(u[4]<.16){color+=.019*max(sum-vec3f(1.7),vec3f(0.));}
  }
  color*=.7793*u[1027]*(1.-1.06*dot(q,q))*vec3f(1.+.34*u[1028],1.,1.-.47*u[1028]);

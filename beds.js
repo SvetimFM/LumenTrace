@@ -1,0 +1,79 @@
+// Candidate roots live on the global metre grid. Generate on the district
+// worker, rejecting dry-land candidates under buildings or on carriageways.
+// The first planter of each bundled location is surveyed against its offline
+// footprint. It is fictional, like the other generated street furniture.
+import {inside} from './mapdata.js?v=dbc2a56769fd'
+import {lotSeed} from './architecture.js?v=dbc2a56769fd'
+import {pier} from './continuum.js?v=dbc2a56769fd'
+
+const starts={
+ tokyo:[1.0625,-6.125],seattle:[-5.25,-.75],nyc:[-4.5,4.3125],
+ paris:[-54.5625,20.5625],london:[3.125,3.25],venice:[-1.5,3.4375],
+ alpine:[-1.875,-4.8125],canyon:[.5,1.375],estuary:[-33.25,-32.75],quay:[6.875,6.5]
+}
+const {abs,min,max,round,hypot,floor}=Math
+export const landingBed=[-129.3125,-229.25]
+export const waterfrontBed={id:'waterfront',anchor:pier.anchor,heading:pier.heading,waterfront:true}
+function bounds(polygons,x,z){
+ const result=[]
+ for(const [,p,base] of polygons){
+   if(base>1.6)continue
+   let l=Infinity,r=-Infinity,t=Infinity,b=-Infinity
+   for(let i=0;i<p.length;i+=2){
+     l=min(l,p[i]);r=max(r,p[i]);t=min(t,p[i+1]);b=max(b,p[i+1])
+   }
+   if(x+90>l&&x-90<r&&z+90>t&&z-90<b)result.push({l,r,t,b,p})
+ }
+ return result
+}
+export function beds(A,g,s,view,avoid){
+ const {ox=0,oz=0,field}=g,cx=view.x+ox,cz=view.z+oz
+ const wild=g.wild||g.synthetic||field==='alpine'||field==='canyon'
+ if(view.altitude>80)return []
+ const out=[]
+ function add(x,z,priority=false){
+   const d=hypot(x-cx,z-cz)
+   if(d>72)return
+   const id=lotSeed(s.seed,round(x*16),round(z*16),927)
+   out.push({id,anchor:[x,1,z],heading:pier.heading,waterfront:false,priority,d,planter:!wild})
+ }
+ const start=g.synthetic?[-.6875,3.1875]:starts[field||s.key]
+ if(start)add(...start,true)
+ if(s.key==='seattle'&&s.continuum)add(...landingBed,true)
+ const obstacles=bounds(g.buildings.concat(g.water),view.x,view.z)
+ const roads=[]
+ for(const a of A){
+   const [,y,,kind,w,h,l]=a
+   if(kind!==3&&kind!==7&&kind!==16||y-h>1.8||y+h<.02)continue
+   if(abs(a[0]-view.x)<w+l+80&&abs(a[2]-view.z)<w+l+80)roads.push(a)
+ }
+ const safe=(x,z)=>{
+   for(const {l,r,t,b,p} of obstacles){
+     if(x<l-.9||x>r+.9||z<t-.9||z>b+.9)continue
+     if(inside(x,z,p)||inside(x+.75,z-.4,p)||inside(x-.42,z,p)||
+        inside(x,z+.42,p)||inside(x+.42,z,p)||inside(x,z-.42,p))return false
+   }
+   for(const a of roads){
+     const u=x-a[0],v=z-a[2]
+     if(abs(u*a[7]-v*a[8])<a[4]+.47&&abs(u*a[8]+v*a[7])<a[6]+.47)return false
+   }
+   return true
+ }
+ // The choice within each cell is independent of traversal and LOD order.
+ // The margins leave at least 4 m between two neighbouring clusters.
+ const pitch=24
+ for(let i=floor((cx-72)/pitch);i<=floor((cx+72)/pitch);i++){
+   for(let j=floor((cz-72)/pitch);j<=floor((cz+72)/pitch);j++){
+     for(let k=0;k<(wild?3:13);k++){
+       const key=lotSeed(s.seed,i,j,293+k)
+       const x=i*pitch+2+(key%321)/16,z=j*pitch+2+((key>>>16)%321)/16
+       if(start&&hypot(x-start[0],z-start[1])<5||avoid(x,z))continue
+       if(!safe(x-ox,z-oz))continue
+       add(x,z)
+       break
+     }
+   }
+ }
+ out.sort((a,b)=>Number(b.priority)-Number(a.priority)||a.d-b.d||a.id-b.id)
+ return out
+}

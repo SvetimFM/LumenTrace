@@ -1,12 +1,12 @@
-import {walkTest} from './walk-test.js?v=62d7372f1854'
-import {capture,resolution,dimensions} from './exposure.js?v=62d7372f1854'
+import {walkTest} from './walk-test.js?v=dbc2a56769fd'
+import {capture,resolution,dimensions} from './exposure.js?v=dbc2a56769fd'
 const $=id=>document.getElementById(id);
 const stillLevels=[0,4,16,32,64,128,512,4096];
 const sizes=[0,1280,1920,2560,3840],samples=[0,4,8,16,32,64,128,256,512,1024,2048,4096],bounces=[0,1,2,3,4,6,8,10,12,16,24,32];
 const duration=v=>v<60?Math.max(.01,v).toFixed(v<2?2:1)+' s':v<3600?(v/60).toFixed(1)+' min':(v/3600).toFixed(1)+' h';
 const amount=v=>v>=1e9?(v/1e9).toFixed(2)+' billion':(v/1e6).toFixed(1)+' million';
 export function quality(room,dialog,notify){
- const settings={backend:'auto',detail:'detail',temporal:1,still:0,fps:60,side:0,n:0,bounces:10};
+ const settings={backend:'auto',detail:'detail',temporal:1,edge:1,still:0,fps:60,side:0,n:0,bounces:10};
  try{
   const obj=JSON.parse(localStorage.lumenEngine);
   if(sizes.includes(obj.side)&&samples.includes(obj.n)&&[30,60,90].includes(obj.fps)&&['auto','cpu','gpu','gl'].includes(obj.backend))Object.assign(settings,obj,{n:!obj.side&&obj.bounces==null?0:obj.n})
@@ -15,9 +15,10 @@ export function quality(room,dialog,notify){
  if(!stillLevels.includes(settings.still))settings.still=0;
  if(!bounces.includes(settings.bounces))settings.bounces=10;
  let active,testing,testResult,walking=false,walkResult='';
+ if(![0,1,2].includes(settings.edge))settings.edge=1;
  if(settings.temporal!==0)settings.temporal=1;
  function configure(){
-   room.temporal=!!settings.temporal;room.bounces=settings.bounces;room.target=settings.fps;room.backend=settings.backend;room.detail=settings.detail;room.still=settings.still;
+   room.edge=settings.edge;room.temporal=!!settings.temporal;room.bounces=settings.bounces;room.target=settings.fps;room.backend=settings.backend;room.detail=settings.detail;room.still=settings.still;
    if(room.scene?.type===6&&!room.probing&&(room.backend==='gl'||!room.renderer()))room.ensureCityGPU?.();
    try{localStorage.lumenEngine=JSON.stringify(settings)}catch{}
    label()
@@ -51,7 +52,9 @@ export function quality(room,dialog,notify){
      $('detailStats').textContent=[text,amount(tree[3],'terrain triangles'),amount(stats.instruments,'station parts'),
        amount(stats.trees,'trees'),amount(stats.clusters,'leaf clusters'),room.refining?'Updating detail…':''].filter(Boolean).join(' · ')
    }
-   $('stillInfo').textContent=settings.still>=512?'Long refinement. Sampling pauses in hidden tabs and restarts on camera changes. Photos use their own settings.':'The viewfinder refines as you hold still. Photos use their own settings.';
+   $('stillInfo').textContent=!settings.still&&dev?.adaptiveStill?
+     'Auto traces 8–'+(room.scene.preset==='after-rain'?48:24)+' samples per pixel. Quiet regions stop early while edges and reflections refine. Photos use their own settings.':
+     settings.still>=512?'Long refinement. Sampling pauses in hidden tabs and restarts on camera changes. Photos use their own settings.':'The viewfinder refines as you hold still. Photos use their own settings.';
    const canReuse=dev?.canPresent&&!dev.motionError;
    if($('walkBench')){
      $('walkBench').disabled=!walking&&!!(probing||testing);
@@ -63,9 +66,9 @@ export function quality(room,dialog,notify){
    if($('motionInfo')){
      $('motionInfo').textContent=!dev?.canPresent?(city?'Temporal filtering needs WebGPU or WebGL 2.':'Temporal filtering needs WebGPU.')+' Single frames are active.':
        dev.motionError?'Single frame active. Temporal filter unavailable. '+dev.motionError:
-       settings.temporal?'Reuse samples as you move. The ↑ badge shows the traced size before reconstruction.':'One fresh ray per pixel. No history or motion filtering.';
+       settings.temporal?'Reuse samples as you move. The ↑ badge shows the traced size before reconstruction.':'One fresh ray per pixel without history.';
    }
-   $('detailInfo').textContent=({fast:'Favor frame rate while moving. Stopping starts a finer exposure.',detail:canReuse&&settings.temporal?'Adapt the tracing grid to frame time and reconstruct at display resolution, up to 4K.':'Adaptive preview with a higher resolution floor. Stopping starts a finer exposure.',native:'Lock motion to the screen’s physical pixels, up to 3840 px and 8.3 MP. Frame rate can drop, especially on WASM.'})[settings.detail];
+   $('detailInfo').textContent=({fast:'Favor frame rate while moving. Stopping starts a finer exposure.',detail:canReuse&&settings.temporal?'Reconstruct at display resolution, up to 4K. If the measured frame time stays over budget, reduce the tracing grid until the view gets cheaper.':'Adaptive preview with a higher resolution floor. Stopping starts a finer exposure.',native:'Lock motion to the screen’s physical pixels, up to 3840 px and 8.3 MP. Frame rate can drop, especially on WASM.'})[settings.detail];
    $('frameInfo').textContent=w+' × '+h+'  ·  '+spec.n+' samples/pixel';
    $('rayInfo').textContent=amount(w*h*spec.n)+' camera samples · '+settings.bounces+' secondary bounces max';
    for(let b of $('qualityBody').querySelectorAll('[data-option]')){
@@ -92,6 +95,8 @@ export function quality(room,dialog,notify){
    group('Motion target','fps',[30,60,90],v=>v+' fps')+
    group('Live filtering','temporal',[1,0],v=>v?'Temporal':'Single frame')+'<small id="motionInfo"></small>'+
    (room.scene.type===6?'<div class="testRow" id="walkRow"><span id="walkResult" role="status"></span><button class="secondary" id="walkBench">Test walk</button></div><a target="_blank" class="learnLink" href="research.html#motion">Compare the same frame ↗</a>':'')+
+   group('Viewfinder · edge antialiasing','edge',[0,1,2],v=>['Off','Fine','Smooth'][v])+
+   '<small>Soften stair steps on diagonal edges. Fine protects texture. The filter fades as optical samples accumulate and leaves saved photos untouched.</small>'+
    group('Viewfinder · samples when still','still',stillLevels,v=>v||'Auto')+'<small id="stillInfo"></small>'+
    group('Photo · long edge','side',sizes,v=>v||'Auto')+
    group('Photo · samples per pixel','n',samples,v=>v||'Auto')+group('Maximum bounces per path','bounces',bounces)+
@@ -106,7 +111,7 @@ export function quality(room,dialog,notify){
          room.backend='auto';room.connectGPU?.()
        }
        if(k==='bounces')testResult=null;
-       if(['fps','detail','backend','temporal'].includes(k)){room.speed=null;room.gpuSpeed=null;room.motionStamp=0;walkResult=''}
+       if(['fps','detail','backend','temporal','edge'].includes(k)){room.speed=null;room.gpuSpeed=null;room.motionStamp=0;walkResult=''}
        configure()
      }
    }

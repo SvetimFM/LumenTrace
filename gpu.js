@@ -1,7 +1,7 @@
-import {points} from './sampling.js?v=62d7372f1854';
-import {exposure} from './world.js?v=62d7372f1854';
+import {points} from './sampling.js?v=dbc2a56769fd';
+import {exposure} from './world.js?v=dbc2a56769fd';
 async function shader(file){
-  const r=await fetch('./'+file+'.wgsl?v=62d7372f1854');
+  const r=await fetch('./'+file+'.wgsl?v=dbc2a56769fd');
   if(!r.ok)throw Error(`Failed to load ${file}.wgsl (HTTP ${r.status})`);
   return r.text()
 }
@@ -275,6 +275,7 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
  }
  async function photo(data,world,moving){
    generation++;
+   data.params[1082]=0;
    let pipe,g;
    const temp=[];
    const dispose=()=>temp.forEach(b=>b.destroy());
@@ -306,5 +307,5 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
      }}
    }catch(error){dispose();throw error}
  }
- return {name,capacity,label:"WebGPU",live,photo,setPrints,splitBVH:true,canPresent:!!ctx,get liveCaustics(){return !lightFailed},get lost(){return lost}}
+ return {name,capacity,label:"WebGPU",live,photo,setPrints,adaptiveStill:true,splitBVH:true,canPresent:!!ctx,get liveCaustics(){return !lightFailed},get lost(){return lost}}
 }

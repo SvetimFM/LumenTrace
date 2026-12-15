@@ -1,22 +1,25 @@
-import {lotSeed} from './architecture.js?v=62d7372f1854'
-import {inside} from './mapdata.js?v=62d7372f1854'
-import {rng} from './world.js?v=62d7372f1854'
-import {urbanHabitat,pairBlooms} from './habitat.js?v=62d7372f1854'
-import {phenology} from './canopy.js?v=62d7372f1854'
+import {onWalk,shoreline,plantBeds} from './seasons.js?v=dbc2a56769fd'
+import {lotSeed} from './architecture.js?v=dbc2a56769fd'
+import {inside} from './mapdata.js?v=dbc2a56769fd'
+import {rng} from './world.js?v=dbc2a56769fd'
+import {urbanHabitat,pairBlooms} from './habitat.js?v=dbc2a56769fd'
+import {phenology} from './canopy.js?v=dbc2a56769fd'
 
 const {PI,cos,sin,max,min,round,hypot,abs,atan2}=Math, TAU=2*PI
 // Vegetation is generated on the district worker. It never takes space
 // reserved for roads, buildings, terrain or the dynamic object editor.
 export function createHabitat(A,box,g,s,view,limit,stats){
- if(g.field==='orbit'||g.gates)return null
+ if(g.field==='orbit'||g.gates||g.biome==='sea')return null
  const {ox=0,oz=0,field}=g,desert=field==='canyon',lake=field==='alpine'
- const wild=lake||desert||!!g.wild,shore=!!g.water.length
+ const wild=lake||desert||!!g.wild||!!g.synthetic,shore=!!g.water.length
  const start=A.length,end=min(start+2400,limit)
  const patches=[],nectar=[],flocks=[]
  const {leaf:leafAmount,bloom,fall}=phenology(s.date,g.lat)
+ shoreline(A,box,s,end,leafAmount,flocks)
  const dormant=!(desert||leafAmount>.05||bloom>.15)
  const warm=desert?1:max(bloom,leafAmount*(1-fall))
  const barren=wild&&!field&&(abs(g.lat)>68||g.relief?.base>g.relief?.snow)
+ const gardens=plantBeds(A,box,g,s,view,end-370,!barren&&!dormant&&warm>.04)
  const px=view.pixels,camX=view.x+ox,camZ=view.z+oz
  const footprint=(x,z,r=0)=>g.buildings.some(([,p,base])=>!base&&
    (inside(x,z,p)||r>0&&(inside(x-r,z,p)||inside(x+r,z,p)||inside(x,z+r,p)||inside(x,z-r,p))))
@@ -24,6 +27,8 @@ export function createHabitat(A,box,g,s,view,limit,stats){
  function patch(x,z,planter=false,scale=1,angle=0){
    const d=hypot(x-camX,z-camZ,view.altitude||0)
    if(barren||d>126||px/d*scale<5)return
+   if(s.key==='seattle'&&s.continuum&&onWalk(x,z,2.1))return
+   if(gardens.some(({anchor:p})=>(x-p[0])**2+(z-p[2])**2<1.8))return
    const key=lotSeed(s.seed,round(10*x),round(10*z),45)
    patches.push({x:x-ox,z:z-oz,d,key,planter,scale,angle})
  }
@@ -71,14 +76,19 @@ export function createHabitat(A,box,g,s,view,limit,stats){
      box(A,x+scale*u,base+scale*y,z+scale*v,9,scale*w,scale*h,scale*l,a,tone,type)
      const q=A.at(-1);q[14]=sin(tilt);q[15]=cos(tilt)
    }
-   const high=(planter?.71+.39*r():.28+.35*r())*(.61+.39*max(leafAmount,warm))
+   // Root-zone moisture controls herbaceous growth. Riparian patches
+   // retain height and pigment longer than exposed slopes in a dry spell.
+   const vigor=g.hydro?.moisture??1
+   const water=g.hydro&&vigor<.7&&(wet(x+3,z)||wet(x-3,z)||wet(x,z+3)||wet(x,z-3))?1:vigor
+   const growth=.65+.35*min(1,water*1.6)
+   const high=growth*(planter?.71+.39*r():.28+.35*r())*(.61+.39*max(leafAmount,warm))
    // Offset leaf rosettes with an upright core and elongated outer blades.
    leaf(0,high*.47,0,.042,high*.49,.041,0,.11)
    for(let n=0;n<count;n++){
      const a=2.399963*n+key*.01,up=.29+.89*(1-n/count)+r()*.23
-     const l=(planter?.28:.19)+.11*r(),out=l*cos(up)
+     const l=((planter?.28:.19)+.11*r())*growth,out=l*cos(up*growth)
      const rise=desert?.014:high*(.22+.68*(1-n/count))
-     leaf(out*sin(a),rise+l*sin(up),out*cos(a),l*(desert?.15:.31),.014,l*1.09,a,.08+.78*r(),-up)
+     leaf(out*sin(a),rise+l*sin(up*growth),out*cos(a),l*(desert?.15:.31),.014,l*1.09,a,.08+.78*r()*growth,-up*growth)
    }
    if(dormant||warm<.04||desert&&r()<.59||warm<.95&&r()>warm)continue
    const hue=r()
@@ -114,7 +124,7 @@ export function createHabitat(A,box,g,s,view,limit,stats){
    lane(u-42,v-46,22,26,29,false)
  }else lane(ox,oz+43,32,27,wild?30:26,shore)
  stats.plants=A.length-start
- return {nectar,links:pairBlooms(nectar),flocks,wild,desert,warm}
+ return {nectar,links:pairBlooms(nectar),flocks,wild,desert,warm,patches:gardens}
 }
 
 // Local +Z is along the span and local -X points down the flight path.
@@ -130,19 +140,22 @@ export function wildlife(s,habitat,scale,budget,begin,part,finish){
  function oval(u,y,v,w,h,l,tone,tilt=0,kind=86){
    part(u,y,v,w,h,l,9,kind,tilt,tone);budget--
  }
- if(day&&s.rain<.92)for(const {x,z,rx,rz,y,seed,marine,corridor,c=1,d=0} of habitat.flocks){
+ if(day&&s.rain<.92)for(const {x,z,rx,rz,y,seed,marine,corridor,gulls,c=1,d=0} of habitat.flocks){
    const r=rng(seed),omega=(corridor?4.5+1.6*r():6.9+2.8*r())/max(rx,rz)
    const a0=TAU*r()+t*omega
    const n=round((corridor?3+3*r():3+5*r())*amount)
    for(let i=0;i<n;i++){
      if(budget<21)return
-     const side=i%2?1:-1,j=(i+1)>>1,k=r(),span=(corridor?.318:marine?.61:.414)*(.93+.14*r())
+     const side=i%2?1:-1,j=(i+1)>>1,k=r(),span=(marine?.61:corridor?.318:.414)*(.93+.14*r())
      const a=a0-(corridor?i*.475:j*.116)+.015*sin(t*.84+k*7)
      const R=rx+(corridor?0:side*j*1.58),Q=rz+(corridor?0:side*j*1.58)
      const u=R*sin(a),v=Q*cos(a)
      const wind=min(2.5,s.wind||0)
-     const X=x+c*u+d*v,Z=z+c*v-d*u,Y=y+1.6*sin(.64*t+k*.32)+side*j*.32+.17*wind*sin(a*2)
-     const px=density(X,Y,Z,2*span)
+     const X=x+c*u+d*v,Z=z+c*v-d*u,baseY=y+1.6*sin(.64*t+k*.32)+side*j*.32+.17*wind*sin(a*2)
+     // Flush along the waterfront on a close approach. The avoidance
+     // field is reversible even if the shutter is scrubbed backwards.
+     const climb=gulls?4.8*max(0,1-((X-cx)**2+(Z-cz)**2)/81)**2:0
+     const Y=baseY+climb,px=density(X,Y,Z,2*span)
      if(px<1.6)continue
      const rate=omega+.0126*cos(t*.84+k*7),du=R*rate*cos(a),dv=-Q*rate*sin(a)
      const vx=c*du+d*dv,vz=c*dv-d*du

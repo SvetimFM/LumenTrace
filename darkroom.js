@@ -1,12 +1,13 @@
-import {pack,develop,engine,formats} from './world.js?v=62d7372f1854';
-import {buildCity,moving,cameraTree,places,detailView} from './streets.js?v=62d7372f1854';
-import {mesh,takeMesh,geometryID} from './stream.js?v=62d7372f1854';
-import {loadPortrait,buildSubject} from './subjects.js?v=62d7372f1854';
-import {geometryKey} from './stage.js?v=62d7372f1854';
-import {motionDisplay} from './weave.js?v=62d7372f1854';
-import {History} from './temporal.js?v=62d7372f1854';
-import {gpuPreview} from './gpu.js?v=62d7372f1854';
-import {syncWorker} from './residency.js?v=62d7372f1854';
+import {pack,develop,engine,formats} from './world.js?v=dbc2a56769fd';
+import {buildCity,moving,cameraTree,places,detailView} from './streets.js?v=dbc2a56769fd';
+import {mesh,takeMesh,geometryID} from './stream.js?v=dbc2a56769fd';
+import {loadPortrait,buildSubject} from './subjects.js?v=dbc2a56769fd';
+import {geometryKey} from './stage.js?v=dbc2a56769fd';
+import {motionDisplay} from './weave.js?v=dbc2a56769fd';
+import {edgeAA} from './antialias.js?v=dbc2a56769fd';
+import {History} from './temporal.js?v=dbc2a56769fd';
+import {gpuPreview} from './gpu.js?v=dbc2a56769fd';
+import {syncWorker} from './residency.js?v=dbc2a56769fd';
 // Do not enqueue more still samples while a mobile browser is in the
 // background. The active revision is checked again on resuming.
 function foreground(){
@@ -30,7 +31,7 @@ export class Darkroom{
     this.canvas=canvas;this.ctx=canvas.getContext('2d',{alpha:false});
     this.feedback=feedback;this.rev=0;this.id=0;this.pendingPick=0;this.team=[];this.tasks=[];
     this.output=null;this.busy=false;this.pending=false;this.frame=null;
-    this.history=new History();
+    this.history=new History();this.edge=1;
     // One map's neighbouring detail tiers, including the active mesh. Limit
     // resident district BVHs to 8 MiB on small devices, 16 MiB otherwise.
     this.views=new Map();
@@ -57,8 +58,8 @@ export class Darkroom{
   }
   async init(head=false){
     const [wasm,atlas]=await Promise.all([
-      fetch('./lens.wasm?v=62d7372f1854').then(r=>r.arrayBuffer()).then(v=>WebAssembly.compile(v)),
-      fetch('./type.bin?v=62d7372f1854').then(r=>r.arrayBuffer()).then(x=>new Uint8Array(x)),
+      fetch('./lens.wasm?v=dbc2a56769fd').then(r=>r.arrayBuffer()).then(v=>WebAssembly.compile(v)),
+      fetch('./type.bin?v=dbc2a56769fd').then(r=>r.arrayBuffer()).then(x=>new Uint8Array(x)),
       head?this.portrait():null
     ]);
     this.live=document.getElementById('liveGPU');
@@ -69,7 +70,7 @@ export class Darkroom{
       if(this.glTried||this.glProbing||this.backend==='cpu'||this.exporting)return;
       this.glTried=true;this.glProbing=true;this.glReason='';this.feedback('device');
       try{
-        const {cityGPU}=await import('./city-gl.js?v=62d7372f1854');
+        const {cityGPU}=await import('./city-gl.js?v=dbc2a56769fd');
         const gl=await cityGPU(this.glCanvas,atlas,why=>{
           if(this.cityGL!==gl)return;
           this.glReason=why;this.feedback('device');
@@ -111,7 +112,7 @@ export class Darkroom{
     if(!count||this.team.length>=count)return;
     const {module,atlas,prints}=this.previewAssets;
     while(this.team.length<count){
-      const w=new Worker('./trace-worker.js?v=62d7372f1854',{type:'module'});
+      const w=new Worker('./trace-worker.js?v=dbc2a56769fd',{type:'module'});
       w.onmessage=({data})=>this.complete(w,data);
       w.onerror=()=>{if(w.request){w.request.reject(Error('Worker stopped'));w.request=null}else this.feedback('error')};
       w.postMessage({module,atlas});
@@ -247,6 +248,7 @@ export class Darkroom{
     this.displaySide=nativeSide(W,H,devicePixelRatio||1,this.device?.capacity);
     this.full=Math.min(1500,Math.max(910,this.displaySide));
     this.quick=quick;
+    this.adaptiveStill=false;
     this.reconstruct=!!(this.device?.canPresent&&!this.device.motionError&&quick&&this.temporal);
     if(!this.reconstruct)this.history.clear();
     this.passGeo=this.geometry;this.passDyn=this.dynamic;
@@ -278,7 +280,16 @@ export class Darkroom{
     const native=this.detail==='native',fast=this.detail==='fast',side=this.displaySide;
     if(this.device?.canPresent){
       this.full=side;
-      const floor=this.reconstruct?Math.max(832,Math.ceil(.48*side)):Math.max(1440,Math.ceil(.7*side));
+      // An expensive view can exceed the budget even at the normal floor.
+      // Open a lower gear only after measuring sustained overload. Output
+      // size and temporal histories are kept intact as tracing density varies.
+      const stage=[this.scene.type,this.target,this.detail,this.reconstruct,side].join('/');
+      if(this.budgetStage!==stage||this.budgetDevice!==this.device){
+        this.budgetStage=stage;this.budgetDevice=this.device;
+        this.relief=false;this.motionStamp=0;this.meanCost=0;this.stable=0
+      }
+      this.detailFloor=Math.min(side,Math.max(832,Math.ceil(.48*side)));
+      const floor=this.reconstruct?(this.relief?Math.max(480,Math.ceil(.29*side)):this.detailFloor):Math.max(1440,Math.ceil(.7*side));
       this.floor=native?side:Math.min(side,fast?480:floor);
       const initial=fast?960:this.reconstruct?1440:side;
       const speed=Math.max(this.floor,Math.min(side,this.gpuSpeed||initial));
@@ -331,8 +342,16 @@ export class Darkroom{
       const direction=rate>=1.08?-1:rate<=.76?1:0;
       if(this.lastDirection!==direction){this.stable=0;this.lastDirection=direction}
       if(!direction||++this.stable<(rate>1.30?3:8))return;
+      if(this.detail==='detail'){
+        if(rate>1.17&&size<=this.detailFloor)this.relief=true;
+        else if(rate<.76&&size>=this.detailFloor)this.relief=false
+      }
       const scale=Math.min(1.125,Math.max(.76,1/Math.sqrt(rate)));
-      this.gpuSpeed=Math.max(this.floor,Math.min(this.displaySide,Math.round(size*scale/64)*64));
+      const lower=this.relief?Math.min(this.floor,Math.max(480,Math.ceil(.29*this.displaySide))):this.floor;
+      // For small viewports quantization to 64 pixels can hold the same
+      // value indefinitely, even when every measured frame is over budget.
+      const next=Math.round(size*scale/16)*16;
+      this.gpuSpeed=Math.max(lower,Math.min(this.displaySide,next));
       this.stable=0;this.meanCost=0;return
     }
     const ratio=Math.sqrt((820/this.target)/Math.max(1,ms));
@@ -361,6 +380,7 @@ export class Darkroom{
         if(key!==this.optKey){this.camera.set(params);const data=this.camera.prepare().params;this.optics=data.subarray(560,1016);this.chief=data.subarray(1064,1080);this.optKey=key}
         params.set(this.optics,560);params.set(this.chief,1064)
       }
+      params[1083]=this.edge===2?1.35:this.edge;
       const [w,h]=dimensions(size),out=this.reconstruct?dimensions(this.displaySide):null;
       if(out){params.set([w,h],1020);this.history.write(params,this.scene,...out,device)}
       const pipelined=this.quick&&device===this.gpu;
@@ -383,7 +403,9 @@ export class Darkroom{
       if(this.next)return this.begin();
       this.releaseWorkers();
       if(this.quick){this.busy=false;return}
-      const [width,height]=dimensions(this.displaySide),n=this.still||(this.scene.preset==='after-rain'?48:16);
+      this.adaptiveStill=!!(device.adaptiveStill&&!this.still);
+      params[1082]=+this.adaptiveStill;
+      const [width,height]=dimensions(this.displaySide),n=this.still||(this.scene.preset==='after-rain'?48:this.adaptiveStill?24:16);
       for(let i=0;i<n;i++){
         if(globalThis.document?.hidden){
           await foreground();
@@ -512,6 +534,8 @@ export class Darkroom{
     this.histogramBins=null;
     if(this.canvas.width!==f.w||this.canvas.height!==f.h){this.canvas.width=f.w;this.canvas.height=f.h}
     develop(f.image.data,f.sum,f.w,f.h,f.n,this.scene,0,f.h,false,this.quick&&!!this.passGeo,scratch);
+    const strength=(this.edge===2?1.35:this.edge)*Math.max(0,(8-f.n)/7);
+    if(strength)this.aaRows=edgeAA(f.image.data,f.w,f.h,strength,this.aaRows);
     this.ctx.putImageData(f.image,0,0);this.live.hidden=this.glCanvas.hidden=true;
     this.resolved('WASM',f.w,f.h);this.feedback('present');
   }

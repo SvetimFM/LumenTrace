@@ -1,6 +1,7 @@
 // A centreline, single-weight drafting alphabet. Every pair is an (x,y)
 // point on a 6 x 8 em grid. Spaces lift the pen between separate strokes.
 // Apertures, reflections, shadows and picking see the same extruded solid.
+import {structural,structureGeometry,structureRecipe} from './structure-geometry.js?v=dbc2a56769fd'
 export const TEXT_FORM=4,TEXT_LIMIT=16
 const outlines={
  A:'003860 1353', B:'00084857655404 5463615000', C:'6758180701105061',
@@ -91,10 +92,11 @@ function build(form,label){
 // Keep immutable normalized geometry across camera moves. Radius, position,
 // angle and material remain per-object so resize and recoat do not tessellate.
 export function sculpture(o){
- const label=o.form===TEXT_FORM?textLabel(o.text):'',key=o.form+' '+label
+ const plan=structural(o.form)?structureRecipe(o):null
+ const label=o.form===TEXT_FORM?textLabel(o.text):'',key=o.form+' '+(plan||label)
  if(!cache.has(key)){
    if(cache.size>=96)cache.delete(cache.keys().next().value)
-   cache.set(key,build(o.form,label))
+   cache.set(key,plan?structureGeometry(o.form,plan):build(o.form,label))
  }
  return cache.get(key)
 }
@@ -102,7 +104,7 @@ export function sculpture(o){
 // Project each stroke separately onto the ground plane. Agents can travel
 // through an archway while still respecting either post at the kerb.
 export function barriers(o,emit){
- if(!(o.form>=TEXT_FORM&&o.form<=9))return false
+ if(!(o.form>=TEXT_FORM&&o.form<=9||structural(o.form)))return false
  const c=cos(o.angle),d=sin(o.angle),r=o.r
  for(const [u,y,v,w,h,l,t] of sculpture(o).parts){
    const a=abs(sin(t)),b=abs(cos(t))

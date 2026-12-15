@@ -1,0 +1,33 @@
+#structureControls{display:grid;gap:8px;background:#ffffff04;border:1px solid var(--line);border-radius:11px;padding:10px 12px;color:#dedfe5;font-size:12px}
+#structureControls label,.structureLine,.structureMode{display:flex;align-items:center;gap:8px}
+.structureLine{justify-content:flex-start}
+.structureLine button{min-height:31px;padding:0 10px;font-weight:510;border-radius:7px}
+.structureLine input{font:500 14px var(--readout);width:72px;background:#101115;border:1px solid var(--line);border-radius:7px;color:white;padding:6px}
+#structureNext{color:#ffb287;background:#ff905e14}
+.structureMode{background:#101115;margin-left:auto;border-radius:8px;gap:2px;padding:2px}
+.structureMode button{color:var(--muted)}
+.structureMode button[aria-pressed=true]{background:#36373c;color:white;box-shadow:0 1px 3px #0005}
+.structureSliders{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.structureSliders input{accent-color:var(--accent);width:100%;min-width:28px;margin:0;height:26px;cursor:pointer}
+.structureSliders output{font:12px var(--readout);color:#ffbe9b}
+@media(max-width:440px){
+ #structureControls{padding:7px 9px}
+ #structureControls label,.structureLine{gap:6px}
+ .structureLine input{width:57px;appearance:textfield;-moz-appearance:textfield;font-size:16px}
+ .structureLine input::-webkit-inner-spin-button{appearance:none}
+ .structureLine button{padding:0 7px}
+ .structureSliders{gap:8px;grid-template-columns:1fr}
+}
+@media(max-width:370px){
+ #structureControls .structureLine,#structureControls .structureLine label{gap:4px}
+ .structureLine button{padding:0 5px;font-size:11px}
+ .structureMode{gap:0}
+ .structureLine{flex-wrap:wrap}
+}
+
+#structureSeed:invalid{border-color:#ff8c62}
+@media(max-height:780px){
+ #propSheet:has(#structureControls:not([hidden])){gap:7px}
+ #propSheet:has(#structureControls:not([hidden])) footer{position:sticky;bottom:-2px;padding:8px 0;background:var(--panel);box-shadow:0 10px 0 6px var(--panel)}
+ #propSheet:has(#structureControls:not([hidden])) .propForms button{padding:4px 0}
+}

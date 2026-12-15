@@ -1,4 +1,4 @@
-import {moveThroughTraffic} from './traffic.js?v=62d7372f1854'
+import {moveThroughTraffic} from './traffic.js?v=dbc2a56769fd'
 // Index the actual oriented boxes used for walls, including simplified distant buildings.
 const cell=12, radius=.34;
 const key=(x,z)=>Math.floor(x/cell)*10000+Math.floor(z/cell);
@@ -68,6 +68,11 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
     return move(grid,s.target,dx,dz,room.city)
   }
   function label(swim=current().field==='drop'){
+    for(const id of ['ascend','descend']){
+      const title=swim?id==='ascend'?'Swim up':'Swim down':id==='ascend'?'Rise':'Descend'
+      $(id).setAttribute('aria-label',title);$(id).title=title+(id==='ascend'?' (E)':' (Q)')
+    }
+    $('buoyancy').setAttribute('aria-label',swim?'Swim vertically':'Camera altitude')
     toggle.querySelector('span').textContent=swim?(walking?'Stop swim':'Swim'):(walking?'Exit walk':'Walk')
     toggle.setAttribute('aria-label',toggle.querySelector('span').textContent)
     pad.setAttribute('aria-label',swim?'Drag to swim':'Drag to walk')
@@ -87,21 +92,34 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
   toggle.onclick=()=>{
     if(!walking&&!enabled())return;
     set(!walking);
-    if(walking)tell(current().field==='drop'?(matchMedia('(pointer:coarse)').matches?'Steer with your left thumb · Hold ▲ or ▼ to change depth':'WASD to swim · E up · Q down · Drag to look'):matchMedia('(pointer:coarse), (max-width:680px)').matches?'Left thumb to move · drag the view to look':'WASD to walk · Shift to run · drag to look',2300)
+    if(walking)tell(current().field==='drop'?(matchMedia('(pointer:coarse)').matches?'Steer with your left thumb · Hold ▲ or ▼ to change depth':'WASD to swim · E up · Q down · Drag to look'):matchMedia('(pointer:coarse), (max-width:680px)').matches?'Left thumb to move · drag the view to look':'WASD to move · E / Q altitude · Shift for speed',2300)
   };
   function tick(t){
     animation=0;
     if(!enabled()||!room.geometry){settle(false);return}
     if(source!==room.geometry){source=room.geometry;grid=barriers(source)}
     const s=current(),dt=Math.min(.08,Math.max(.001,(t-stamp)*.001));stamp=t;
-    const vertical=s.field==='drop'?up+Number(keys.has('e'))-Number(keys.has('q')):0
+    const swim=s.field==='drop'
+    const vertical=s.field==='pavilion'?0:up+Number(keys.has('e'))-Number(keys.has('q'))
     const horizontal=joyX+Number(keys.has('d'))-Number(keys.has('a'));
     const forward=joyY+Number(keys.has('w'))-Number(keys.has('s'));
-    const speed=(keys.has('shift')?5.6:held!==null?3.15:2.25)/Math.max(1,Math.hypot(horizontal,forward,vertical));
+    const air=swim?1:Math.min(9,1+Math.max(0,s.target[1]-3)*.088)
+    const speed=air*(keys.has('shift')?5.6:held!==null?3.15:2.25)/Math.max(1,Math.hypot(horizontal,forward,vertical));
     const a=Math.sin(s.yaw),b=Math.cos(s.yaw),blend=1-Math.exp(-18*dt);
     speedX+=(speed*(a*forward+b*horizontal)-speedX)*blend;
     speedZ+=(speed*(b*forward-a*horizontal)-speedZ)*blend;
-    if(vertical)s.target[1]=Math.min(24,Math.max(.3,s.target[1]+clamp(vertical,1)*speed*dt))
+    if(vertical){
+      let y=Math.min(swim?24:350,Math.max(.3,s.target[1]+clamp(vertical,1)*speed*dt))
+      if(!swim&&y<s.target[1]){
+        for(const w of grid.get(key(s.target[0],s.target[2]))||[]){
+          const x=s.target[0]-w.x,z=s.target[2]-w.z
+          if(w.prop||w.trunk||Math.abs(x*w.c-z*w.s)>w.w||Math.abs(x*w.s+z*w.c)>w.l)continue
+          const roof=w.y+w.h+.32
+          if(roof<=s.target[1]&&y<roof)y=roof
+        }
+      }
+      s.target[1]=y
+    }
     const turn=Number(keys.has('arrowright'))-Number(keys.has('arrowleft'));
     const pitch=Number(keys.has('arrowdown'))-Number(keys.has('arrowup'));
     const turnStep=dt*Math.min(1,50/(s.lens||50));
@@ -123,7 +141,7 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
     const k=e.key.toLowerCase();
     if(k==='escape'&&walking){set(false);return true}
     if(!enabled()||e.metaKey||e.ctrlKey||e.altKey)return false;
-    if(!['a','s','d','w','shift'].includes(k)&&!(current().field==='drop'&&(k==='q'||k==='e'))&&!(walking&&k.startsWith('arrow')))return false;
+    if(!['a','s','d','w','shift'].includes(k)&&!(current().field!=='pavilion'&&(k==='q'||k==='e'))&&!(walking&&k.startsWith('arrow')))return false;
     if(k==='shift'){keys.add(k);return false}
     if(!walking)set(true);
     e.preventDefault();keys.add(k);if(e.shiftKey)keys.add('shift');wake();return true
@@ -155,7 +173,7 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
     }
     button.onclick=e=>{
       if(e.detail||!enabled())return
-      const s=current();start();s.target[1]=Math.min(24,Math.max(.3,s.target[1]+sign*.5));frame();finish()
+      const s=current();start();s.target[1]=Math.min(s.field==='drop'?24:350,Math.max(.3,s.target[1]+sign*.5));frame();finish()
     }
   }
   return {handle,set,settle,glide,label,get active(){return walking}}

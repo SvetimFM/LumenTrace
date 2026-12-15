@@ -1,0 +1,192 @@
+// Coordinates on the globe are Earth-centred in km, viewed from an east,
+// north, up tangent frame. Keep the last few metres in the tangent frame.
+export const fragment=`#version 300 es
+precision highp float;
+uniform sampler2D globe,region,sound,chart,noiseMap,cities;
+uniform vec4 camera; // centre and focal in framebuffer pixels, height in km
+uniform mat3 basis;
+uniform vec3 sun;
+uniform vec2 centre;
+uniform float weather,phase,phaseKey,chartState;
+out vec4 pixel;
+const float R=6371.;
+const mat2 turn=mat2(.8,.6,-.6,.8);
+float sat(float x){return clamp(x,0.,1.);}
+float sq(float x){return x*x;}
+vec2 field(vec2 v){return texture(noiseMap,v/512.).rg;}
+float noise(vec2 v){return field(v).r;}
+float fbm(vec2 v){
+  return texture(noiseMap,v/16.).b*.74+texture(noiseMap,turn*v*.117).b*.26;
+}
+// Integer frequencies keep the fine noise continuous on 16 km boundaries.
+float detailMap(vec2 v){return texture(noiseMap,v/16.).b;}
+ // Approximate storm systems stretched by latitude-dependent shear.
+float cloud(vec2 p){
+  vec2 flow=field(p*.27+phase)-.5;
+  vec2 a=p+.82*flow;
+  float f=fbm(a*.68+phase);
+  vec2 q=p*1.6+vec2(-2.,2.6)*f+.48*field(a*5.);
+  float detail=fbm(q*4.);
+  float front=.48*f+.30*detail+.22*noise(q*.47);
+  return smoothstep(.47-.09*weather,.69-.05*weather,front+.105*(noise(q*76.)-.5));
+}
+float inset(vec2 uv){
+  vec2 b=.5-abs(uv-.5);
+  return smoothstep(0.,.08,min(b.x,b.y));
+}
+vec3 terrain(vec2 loc,vec2 p,float h,float light,vec2 scale,float sparkle){
+  // loc is lon/lat. The small-scale chart is aligned to the same origin as
+  // the walkable OSM extract. All other relief and city lights are artistic.
+  float near=smoothstep(0.,1.,1.-h/600.);
+  vec2 delta=(loc-vec2(-122.34,47.6))*vec2(75.,111.);
+  float d=length(delta);
+  vec2 st=vec2(loc.x+180.,90.-loc.y)/vec2(360.,180.);
+  vec2 v=vec2(loc.x+132.,54.-loc.y)/vec2(16.,12.);
+  vec2 w=vec2(loc.x+123.,48.-loc.y);
+  float land=texture(globe,st).r;
+  land=mix(land,texture(region,v).r,inset(v));
+  vec2 coast=(field(p*.92)-.5)*.004+(field(p*4.)-.5)*.0015;
+  land=mix(land,smoothstep(.19,.81,texture(sound,w+coast*smoothstep(5.,25.,h)).r),inset(w));
+  land=mix(smoothstep(.47,.53,land),land,smoothstep(7.,160.,h));
+  vec2 warp=(field(p*.005)-.5)*11.+(field(p*.071)-.5)*3.;
+  vec2 b=p+warp;
+  float ridges=1.-abs(fbm(b*.038)*2.-1.);
+  float peak=fbm(b*.006+33.)*.5+ridges*.5;
+  float lat=abs(loc.y);
+  float nw=1.-smoothstep(400.,1250.,d);
+  float cascades=exp(-sq((delta.x-72.+(peak-.6)*130.)/49.));
+  float olympic=exp(-dot(delta+vec2(95.,-14.),delta+vec2(95.,-14.))/1750.);
+  float rockies=exp(-sq((loc.x+103.+loc.y*.22+(peak-.6)*11.)/5.));
+  float relief=mix(peak,peak*.64+.27*rockies+.32*max(cascades,olympic),nw);
+  float snow=smoothstep(.80,.92,relief+(lat-44.)*.006);
+  snow=max(snow,smoothstep(61.,77.,lat+5.*(peak-.5)));
+  float desert=(1.-smoothstep(3.,15.,abs(lat-28.)))*.83+.36*fbm(b*.001);
+  desert+=nw*.55*smoothstep(-8.,218.,delta.x+310.*(peak-.64)+53.*sin(delta.y*.010));
+  // Match the same broad climate rules used by the offline walk.
+  bool arid=lat>17.&&lat<35.&&((loc.x> -17.&&loc.x<62.)||(loc.x>117.&&loc.x<144.&&loc.y<0.));
+  float approach=1.-smoothstep(4.,86.,h);
+  desert=mix(desert,arid?.76:.26,approach);
+  snow=mix(snow,lat>65.?.87:0.,approach);
+  vec3 rock=mix(vec3(.105,.235,.157),vec3(.62,.43,.27),smoothstep(.29,.94,desert));
+  rock=mix(rock,vec3(.69,.79,.85),snow);
+  float detail=fbm(b*.52);
+  rock*=.58+detail*.60+ridges*.21+.40*(noise(p*.17)-.5);
+  vec3 sea=mix(vec3(.019,.087,.188),vec3(.038,.185,.247),fbm(b*.004));
+  sea+=vec3(.1,.21,.17)*land*(1.-land);
+  sea+=vec3(.88,.73,.56)*sparkle*(.50+.50*detail);
+  float urban=texture(cities,st).r;
+  bool isCity=chartState>0.&&chartState<2.5;
+  float districtCore=isCity?exp(-length(scale*vec2(.12,.047))):0.;
+  urban=mix(max(urban*.53,districtCore),urban,smoothstep(29.,400.,h));
+  float regional=isCity?1.-smoothstep(13.,41.,length(scale)):0.;
+  vec2 gridPoint=isCity?scale:p;
+  vec2 grid=turn*gridPoint*vec2(7.1,10.);
+  grid+=.28*(field(gridPoint*.8)-.5);
+  vec2 edge=abs(fract(grid)-.5)/max(fwidth(grid),vec2(.01));
+  float street=(1.-smoothstep(.2,1.,min(edge.x,edge.y)))*(1.-smoothstep(17.,93.,h));
+  vec2 q=field(floor(grid)+.5);
+  float patio=noise(floor(grid*vec2(5.,3.))+.5);
+  vec2 env=abs(fract(grid*vec2(5.,3.))-.5);
+  float room=smoothstep(.11,.41,max(env.x,env.y));
+  room=mix(room,.62,smoothstep(12.,36.,h));
+  float roof=q.r*.22+detail*.29+.28*patio+.21*(1.-room);
+  vec3 city=mix(vec3(.19,.22,.24),vec3(.48,.45,.42),roof)*(.42+.39*patio+.22*q.g+.42*(1.-room));
+  float built=regional*smoothstep(.05,.44,urban)*smoothstep(.22,.58,roof+urban*.35);
+  rock=mix(rock,city*(1.-.29*street),built);
+  float lamps=smoothstep(.31,.83,detail+q.g*.25)*urban*(.42+q.r*1.25+street)*(.52+.48*regional);
+  float lights=urban*(.47+1.74*smoothstep(.43,.75,noise(p*.075)));
+  lamps=mix(lamps,lights,smoothstep(36.,380.,h));
+  vec3 result=mix(sea,rock,land);
+  vec2 map=vec2(.5)+vec2(1.,-1.)*scale/.96;
+  float show=step(1.5,chartState)*inset(map)*(1.-smoothstep(1.8,3.5,h));
+  vec3 district=texture(chart,map).rgb;
+  float closeNoise=fbm(scale*410.);
+  float leaf=smoothstep(.023,.084,district.g-district.r);
+  float grass=fbm(scale*1700.);
+  district*=mix(1.,.72+.56*grass,leaf);
+  if(chartState>2.5&&district.r>.60&&district.g<.61){
+    float drift=fbm(scale*6.)+fbm(scale*2.);
+    float dune=sin(dot(scale,vec2(58.,-93.))+drift*5.);
+    district*=.95+.11*dune-.21*smoothstep(.85,1.,dune);
+  }
+  result=mix(result,district*(.73+.51*closeNoise),show);
+  float roadway=district.b-district.r;
+  float streetGlow=smoothstep(.022,.045,roadway)*(1.-smoothstep(.054,.086,roadway));
+  float windows=smoothstep(.47,.72,closeNoise)*district.r;
+  lamps=mix(lamps*land,isCity?.29*windows+.54*streetGlow+.08*district.r:0.,show);
+  vec3 direct=mix(vec3(1.24,.56,.34),vec3(1.19,1.19,1.18),smoothstep(.0,.30,light));
+  vec3 ambient=vec3(.16,.23,.34)+vec3(.07,.10,.15)*near;
+  vec3 day=result*(ambient+direct*sqrt(sat(light)));
+  vec3 night=result*vec3(.17,.22,.33)+vec3(.89,.51,.18)*lamps*1.55;
+  return mix(night,day,smoothstep(-.14,.16,light));
+}
+void main(){
+  vec3 ray=normalize(vec3((gl_FragCoord.xy-camera.xy)/camera.z,-1.));
+  float h=camera.w;
+  float r=R+h;
+  float tangent=r*length(ray.xy);
+  float disc=(R-tangent)*(R+tangent);
+  float t=h*(2.*R+h)/(-r*ray.z+sqrt(max(0.,disc)));
+  vec3 normal=basis*normalize(vec3(t*ray.xy,max(0.,r+t*ray.z)));
+  vec3 view=basis*(-ray);
+  float light=dot(normal,sun);
+  float exposure=smoothstep(-.22,.25,light);
+  float sunset=exp(-sq(light/.13));
+  float limb=max(0.,tangent-R);
+  vec3 scattering=mix(vec3(.013,.040,.102),vec3(.13,.43,.94),exposure);
+  scattering+=vec3(.81,.31,.085)*sunset;
+  if(disc<0.){
+    vec2 stars=field(floor(gl_FragCoord.xy)+.5);
+    vec3 c=vec3(.009,.016,.033)+.007*noise(gl_FragCoord.xy*.009);
+    c+=vec3(.85,.93,1.)*step(.996,stars.x)*pow(stars.y,4.)*.89;
+    c+=scattering*(.25*exp(-limb/260.)+.92*exp(-limb/43.));
+    pixel=vec4(c,1.);return;
+  }
+  float mu=sat(dot(normal,view));
+  vec2 loc=degrees(vec2(atan(normal.z,normal.x),asin(clamp(normal.y,-1.,1.))));
+  // The Earth-centred vector loses millimetres to metres at city scales.
+  // Recover local positions before adding the planetary radius.
+  vec2 local=centre+t*ray.xy;
+  // Blend Earth-fixed projections, so clouds and ground detail retain
+  // their shape when crossing the equator, date line or a pole.
+  vec3 weight=pow(abs(normal),vec3(5.));
+  weight/=dot(weight,vec3(1.));
+  vec2 p=vec2(loc.x*77.,loc.y*111.)+phaseKey;
+  float spec=pow(sat(dot(reflect(-sun,normal),view)),55.);
+  vec3 rgb=terrain(loc,p,h,light,local,spec);
+  // Fine structure follows the same world coordinates when panning.
+  if(h<190.){
+    vec3 tile=mod(basis[2]*R+phaseKey,16.);
+    vec3 offset=basis*vec3(t*ray.xy,-.5*dot(t*ray.xy,t*ray.xy)/R);
+    vec3 f=tile+offset;
+    vec3 ridges=vec3(detailMap(f.zy*2.),detailMap(f.xz*2.),detailMap(f.xy*2.));
+    vec3 meso=vec3(detailMap(f.zy*17.),detailMap(f.xz*17.),detailMap(f.xy*17.));
+    vec3 detail=vec3(detailMap(f.zy*124.),detailMap(f.xz*124.),detailMap(f.xy*124.));
+    float micro=dot(weight,.48*ridges+.34*meso+.18*detail);
+    float variation=1.-smoothstep(16.,190.,h);
+    rgb*=1.+variation*(micro-.54)*.97;
+  }
+  if(h>1.2){
+    vec3 coord=normal*24.;
+    vec3 banks=vec3(cloud(coord.zy*1.01),cloud(coord.xz),cloud(coord.xy*1.09));
+    float cover=smoothstep(.11,.99,dot(banks,weight));
+    float stratus=smoothstep(.41-.17*weather,.75,fbm(p*.14)-.09);
+    float cloudLayer=smoothstep(21.,538.,h);
+    cover=mix(stratus,cover,cloudLayer);
+    // Ease through the cloud deck. Retain clear air at the ground.
+    float air=smoothstep(1.2,13.,h);
+    float edge=clamp(cover+.31*(noise(p*.63)-.5),0.,1.);
+    float shadow=.68*cover+.24*fbm(p*.16);
+    rgb*=1.-shadow*.40*air*exposure;
+    vec3 white=mix(vec3(.07,.102,.165),vec3(.94,.955,1.),smoothstep(-.16,.37,light));
+    white+=vec3(.46,.12,.02)*exp(-sq((light-.06)/.12));
+    white*=clamp(.82+.27*cover+.33*(cover-edge),.60,1.1);
+    rgb=mix(rgb,white,min(1.,cover*1.19)*air);
+    // Shorter wavelengths dominate the grazing path through clear air.
+    float depth=(1.-exp(-h/8.));
+    float haze=depth*min(1.,.077+.7*pow(1.-mu,3.));
+    rgb=mix(rgb,scattering,haze);
+    rgb+=depth*(scattering+.67*vec3(.64,.77,1.)*exposure)*exp(-mu*11.);
+  }
+  pixel=vec4(rgb,1.);
+}`

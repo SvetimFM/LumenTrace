@@ -11,7 +11,7 @@
 #matter:after{bottom:0;background:linear-gradient(transparent,#04070c9c)}
 #matter canvas{display:block;position:absolute;inset:0}
 #matter svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
-#matter :is(.scopeHead,.scopeLinks,.scopePicker,.scopeBar,.scopeBar>div,.scopePicker label,.scopeCopy){display:flex;align-items:center}
+#matter :where(.scopeHead,.scopeLinks,.scopePicker,.scopeBar,.scopeBar>div,.scopePicker label,.scopeCopy){display:flex;align-items:center}
 #matter :is(.scopeHead,.scopeSpecimen,.scopeBar,.scopeToast,.scopeCopy){position:absolute;z-index:2}
 #matter :is(.scopeBar,.scopeFine,.scopeToast,.scopeCopy,.scopeSpecimen,.scopeHead button){
  background:var(--surface);border:1px solid var(--line);box-shadow:0 4px 18px #01040b24,inset 0 1px #ffffff0d;
@@ -116,4 +116,13 @@
  #matter .scopeBar button,#matter .scopeActions #exposeLayer{padding:0;min-width:38px}
  #matter .scopeBar .scopeValue{min-width:70px}
  #matter .scopeSpecimen{top:calc(var(--t) + 46px)}
+}
+#matter .wingSteps{display:flex;gap:3px;padding:3px;background:#03081659;border-radius:11px;margin:0 10px 10px}
+#matter .wingSteps button{border-radius:8px;flex:1;min-height:34px;min-width:0;letter-spacing:-.015em;padding:0 8px;font-size:12px;color:#e4e6ec}
+#matter .wingSteps button[aria-pressed=true]{background:#f6ebdb23;color:#ffc6a1;box-shadow:inset 0 1px #ffffff17}
+#matter .wingSteps button:first-child{flex:.58}
+#matter .scopeSpecimen:has(.wingSteps:not([hidden])){width:300px}
+@media(max-height:510px) and (orientation:landscape){
+ #matter .scopeSpecimen:has(.wingSteps:not([hidden])){max-width:234px}
+ #matter .wingSteps button{font-size:11px}
 }

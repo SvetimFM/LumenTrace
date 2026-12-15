@@ -1,7 +1,8 @@
-import {buildDrape} from './drape.js?v=62d7372f1854'
-import {planting,bend,pollinatorPose,bladeRows,growGrass} from './garden.js?v=62d7372f1854'
-import {tree} from './streets.js?v=62d7372f1854'
-import {rng} from './world.js?v=62d7372f1854'
+import {workerBee} from './bee.js?v=dbc2a56769fd'
+import {buildDrape} from './drape.js?v=dbc2a56769fd'
+import {planting,bend,pollinatorPose,bladeRows,growGrass} from './garden.js?v=dbc2a56769fd'
+import {tree} from './streets.js?v=dbc2a56769fd'
+import {rng} from './world.js?v=dbc2a56769fd'
 const {cos,sin,sqrt,pow,PI,abs,max,min}=Math,tau=2*PI;
 const plus=(a,b,v=1)=>a.map((x,i)=>x+v*b[i]),minus=(a,b)=>plus(a,b,-1);
 const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
@@ -27,7 +28,8 @@ export function buildSubject(s,quick=false){
 }
 export function subjectBase(s,quick=false){
  if(s.type===10)return buildDrape(s,quick);
- const key=s.type===8?'head':s.type+'-'+s.seed;if(cache?.key===key)return cache;
+ const bee=s.type===7&&s.continuum?.kind==='flower'
+ const key=s.type===8?'head':s.type+'-'+s.seed+(bee?s.wildlife===0?'-quiet':'-bee':'');if(cache?.key===key)return cache;
  let butterfly
  const flowers=[],grass=[],verts=[],items=[],rand=rng(s.seed),range=(a,b)=>a+(b-a)*rand();
  function vertex(p,n,u,v){const i=verts.length/8;verts.push(...p,u,...n,v);return i}
@@ -104,7 +106,7 @@ export function subjectBase(s,quick=false){
      info.end=verts.length
      for(let i=first;i<items.length;i++)items[i][15]=flowers.length
    }
-   flower([-.026,.008,0],.070,.27,.31,palette[s.seed%6],true);
+   flower([-.026,.008,0],.070,.27,.31,palette[bee?4:s.seed%6],true);
    flower([.112,-.034,.093],.061,.51,-.62,palette[(s.seed+2)%6],true);
    flower([-.153,-.076,.04],.071,.73,.17,palette[2],true);
    flower([.091,.097,.224],.066,.42,-.35,palette[1],false);
@@ -131,7 +133,10 @@ export function subjectBase(s,quick=false){
    const dark=[.014,.009,.012],cream=[1.05,.813,.442]
    const colors=[[1,.29,.016],[.023,.48,.94],[.96,.628,.032],[.08,.67,.56]]
    const scale=colors[s.seed%colors.length]
+   if(!bee||s.wildlife!==0){
    butterfly={start,phase:(s.seed%37)*.14}
+   if(bee)workerBee({b:butterfly,patch,vertex,tri,tube,verts,random:rand})
+   else{
    for(const side of [-1,1]){
      for(const fore of [true,false]){
        const nu=21,nv=14
@@ -174,8 +179,10 @@ export function subjectBase(s,quick=false){
        tube(knee,[side*.0042,2.53*y,-.0056],.000105,32,dark,4)
      }
    }
+   }
    butterfly.local=Float32Array.from(verts.slice(start))
    pollinatorPose({...bed,butterfly},bed.rest,0,verts)
+   }
    for(let i=firstBlade;i<items.length;i++){
      const a=items[i]
      for(let j=0;j<3;j++){

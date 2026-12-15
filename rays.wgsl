@@ -99,16 +99,44 @@ fn main(@builtin(global_invocation_id) id:vec3u){
  let j=id.y*u32(size.x)+id.x;filmIndex=j;
  let first=u32(u[1024]);let n=u32(u[1025]);
  quick=u[1026]>.5;
+ // During Auto still previews the temporal guide buffer is idle. Reuse it
+ // for the sum of squared RGB deviations and a convergence streak. Explicit
+ // sample counts, animation and photo exports always run their full budget.
+ let adaptive=!quick&&u[1082]>.5&&n==1u;
+ var m2=0.;
+ var streak=0u;
+ if(adaptive&&first>0u){
+   let stats=guides[j];
+   if(stats.y>=2u){return;}
+   m2=bitcast<f32>(stats.x);
+   streak=stats.y;
+ }
  sun=vec3f(sin(u[3])*cos(u[4]),sin(u[4]),cos(u[3])*cos(u[4]));
  motionGuide=vec4f(0.,-1.,0.,0.);
  var sum=vec3f(0);
  if(first>0u){sum=pixels[j].rgb;}
  for(var i=first;i<first+n;i++){
   let ray=camera(xy,i,size);
-  if(ray.gain>0.){sum+=max(vec3f(0),radiance(ray.p,ray.d)*ray.gain);}
+  var sampleRGB=vec3f(0);
+  if(ray.gain>0.){sampleRGB=max(vec3f(0),radiance(ray.p,ray.d)*ray.gain);}
+  if(adaptive){
+    let count=f32(i+1u);
+    let delta=sampleRGB-sum/max(1.,f32(i));
+    m2+=dot(delta,delta)*(f32(i)/count);
+    // Check every 4 samples. Limit false convergence on very dark details
+    // and use RGB rather than luminance to retain chromatic caustics.
+    if((i&3u)==3u){
+      let mean=(sum+sampleRGB)/count;
+      let tolerance=.0018/max(.03,u[1027])+.018*length(mean);
+      let quiet=m2<=sq(tolerance)*count*f32(i);
+      streak=select(0u,streak+1u,quiet);
+    }
+    guides[j]=vec2u(bitcast<u32>(m2),streak);
+  }
+  sum+=sampleRGB;
  }
  if(quick&&u[1033]>.5){
    guides[filmIndex]=vec2u(pack2x16float(motionGuide.xy),pack2x16float(motionGuide.zw));
  }
- pixels[j]=vec4f(sum,1);
+ pixels[j]=vec4f(sum,select(1.,f32(first+n),adaptive));
 }

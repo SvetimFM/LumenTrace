@@ -1,9 +1,10 @@
 // Tree local axes: +Y along each branch, X/Z along its cross section.
 // The existing oriented-ellipsoid BVH bounds also bound tapered wood and leaf
 // volumes. The ray kernel resolves individual leaves *inside* each volume.
-import {lotSeed} from './architecture.js?v=62d7372f1854'
-import {inside} from './mapdata.js?v=62d7372f1854'
-import {rng} from './world.js?v=62d7372f1854'
+import {onWalk} from './seasons.js?v=dbc2a56769fd'
+import {lotSeed} from './architecture.js?v=dbc2a56769fd'
+import {inside} from './mapdata.js?v=dbc2a56769fd'
+import {rng} from './world.js?v=dbc2a56769fd'
 const {PI,sin,cos,atan2,abs,min,max,hypot,round,floor}=Math
 const smooth=(a,b,v)=>{const t=max(0,min(1,(v-a)/(b-a)));return t*t*(3-2*t)}
 // A climatological approximation, not an observed weather record. Opposite
@@ -168,6 +169,7 @@ export function plantCanopy(A,g,s,view,paths,limit,stats){
  const seen=new Set()
  function add(x,z,h,species){
    if(h<.1||hypot(x,z)>288||covered(water,x,z))return
+   if(s.key==='seattle'&&s.continuum&&onWalk(x,z,3.4))return
    const key=lotSeed(s.seed,round((x+ox)*10),round((z+oz)*10),347)
    if(seen.has(key))return
    seen.add(key)
@@ -255,7 +257,16 @@ export function plantCanopy(A,g,s,view,paths,limit,stats){
    const parts=growTree(tree,s.date,lat,tier)
    budget-=cost(tree.species,tier)
    if(tier>=3)fine++
-   for(const part of parts){A.push(part);if(part[10]>=126)wood++;else clusters++}
+   for(const part of parts){
+     // Keep branch architecture invariant. Drought reduces the projected
+     // density of broad leaves and advances their colour transition.
+     if(g.hydro&&part[10]>=120&&part[10]<=124&&part[10]!==122){
+       const stress=max(0,1-2.5*g.hydro.moisture)
+       const density=floor(part[11]),tint=part[11]-density
+       part[11]=max(1,round(density*(1-.26*stress)))+min(.99,tint+.12*stress)
+     }
+     A.push(part);if(part[10]>=126)wood++;else clusters++
+   }
    count++
  }
  Object.assign(stats,{trees:count,wood,clusters,fineTrees:fine})

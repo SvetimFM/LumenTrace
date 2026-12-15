@@ -1,19 +1,20 @@
-import {sediment,plankton} from './drop.js?v=62d7372f1854'
-import {outcrops} from './scree.js?v=62d7372f1854'
-import {plantCanopy} from './canopy.js?v=62d7372f1854'
-import {createHabitat} from './ecology.js?v=62d7372f1854'
-import {network,junctions,paintJunctions} from './junctions.js?v=62d7372f1854';
-import {circulate} from './circulation.js?v=62d7372f1854';
-import {hang} from './pavilion.js?v=62d7372f1854';
-import {bridgeKit,roofKit,lotSeed} from './architecture.js?v=62d7372f1854';
-import {facade,outward} from './envelope.js?v=62d7372f1854'
-import {observatory,clearPlatform} from './observatory.js?v=62d7372f1854';
-import {mountains,seasonalRelief} from './relief.js?v=62d7372f1854';
-import {actors} from './actors.js?v=62d7372f1854';
-import {halfSizes,stageDefaults} from './stage.js?v=62d7372f1854';
-import {earcut} from './geo.js?v=62d7372f1854'
-import {sunlight,inside} from './mapdata.js?v=62d7372f1854'
-import {rng,clamp,generate} from './world.js?v=62d7372f1854'
+import {seasonalLandscape} from './seasons.js?v=dbc2a56769fd'
+import {sediment,plankton} from './drop.js?v=dbc2a56769fd'
+import {outcrops} from './scree.js?v=dbc2a56769fd'
+import {plantCanopy} from './canopy.js?v=dbc2a56769fd'
+import {createHabitat} from './ecology.js?v=dbc2a56769fd'
+import {network,junctions,paintJunctions} from './junctions.js?v=dbc2a56769fd';
+import {circulate} from './circulation.js?v=dbc2a56769fd';
+import {hang} from './pavilion.js?v=dbc2a56769fd';
+import {bridgeKit,roofKit,lotSeed} from './architecture.js?v=dbc2a56769fd';
+import {facade,outward} from './envelope.js?v=dbc2a56769fd'
+import {observatory,clearPlatform} from './observatory.js?v=dbc2a56769fd';
+import {mountains,seasonalRelief} from './relief.js?v=dbc2a56769fd';
+import {actors} from './actors.js?v=dbc2a56769fd';
+import {halfSizes,stageDefaults} from './stage.js?v=dbc2a56769fd';
+import {earcut} from './geo.js?v=dbc2a56769fd'
+import {sunlight,inside} from './mapdata.js?v=dbc2a56769fd'
+import {rng,clamp,generate} from './world.js?v=dbc2a56769fd'
 export const places=new Map();
 export function attach(key,data){
  places.delete(key);places.set(key,data)
@@ -198,6 +199,8 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
    const staticTree=tree(sediment(g,view,stats),0,true)
    return {key:s.key,region:0,drop:true,static:staticTree,water:[],routes:[],crosses:[],view,stats}
  }
+ g=seasonalLandscape(g,s)
+ if(g.hydro)stats.hydrology=g.hydro
  const focus=(x,z)=>hypot(x-view.x,z-view.z);
  const fineRelief=g.buildings.length<1150&&view.pixels>512;
  const terrainLimit=g.hoops?(fineRelief?18000:9900):g.buildings.length>250?fineRelief?15500:5200:view.pixels>1024?21600:view.pixels>512?18600:10300;

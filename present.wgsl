@@ -5,12 +5,60 @@
  return vec4f(v[i],0.,1.);
 }
 fn pixel(xy:vec2i,size:vec2i)->vec3f{
- let p=clamp(xy,vec2i(0),size-1);return frame[p.y*size.x+p.x].xyz/(u[1024]+u[1025]);
+ let p=clamp(xy,vec2i(0),size-1);
+ let sampleSum=frame[p.y*size.x+p.x];
+ let count=select(u[1024]+u[1025],sampleSum.a,u[1082]>.5&&u[1026]<.5);
+ return sampleSum.xyz/max(1.,count);
+}
+fn edgePixel(xy:vec2i,size:vec2i)->vec3f{return pixel(xy,size);}
+// Contour coverage. Classify in bounded display light, then mix in
+// compressed HDR so that a small glint cannot flood a dark foreground.
+fn edgeLuma(rgb:vec3f,gain:f32)->f32{
+ let y:f32=dot(rgb,vec3f(.25,.5,.25))*gain;
+ return y/(y+.24);
+}
+fn contour(c:vec3f,l:vec3f,r:vec3f,a:vec3f,b:vec3f,p:vec2i,size:vec2i,gain:f32,strength:f32)->vec4f{
+ let cc:f32=edgeLuma(c,gain);
+ let dl:f32=edgeLuma(l,gain)-cc;
+ let dr:f32=edgeLuma(r,gain)-cc;
+ let da:f32=edgeLuma(a,gain)-cc;
+ let db:f32=edgeLuma(b,gain)-cc;
+ let contrast:f32=min(abs(abs(dl)-abs(dr)),abs(abs(da)-abs(db)));
+ if(contrast<=.0784){return vec4f(0.);}
+ var x:vec2i=vec2i(1,0);
+ var y:vec2i=vec2i(0,1);
+ var dx:f32=dr;
+ var dy:f32=db;
+ var acrossX:vec3f=r;
+ var acrossY:vec3f=b;
+ if(abs(dl)>abs(dr)){x=-x;dx=dl;acrossX=l;}
+ if(abs(da)>abs(db)){y=-y;dy=da;acrossY=a;}
+ if(dx*dy<=0.){return vec4f(0.);}
+ let change:f32=.5*(dx+dy);
+ // The far quadrant and both shoulders distinguish a step in a diagonal
+ // contour from an isolated stroke, checker pattern or square corner.
+ let farSide:f32=(edgeLuma(edgePixel(p+x+y,size),gain)-cc)/change;
+ let s:f32=(edgeLuma(edgePixel(p-x+y,size),gain)-cc)/change;
+ let t:f32=(edgeLuma(edgePixel(p+x-y,size),gain)-cc)/change;
+ let line:f32=clamp((farSide-.35)*2.,0.,1.)*clamp((.65-min(s,t))*2.,0.,1.);
+ let conf:f32=clamp((contrast-.0784)*7.08,0.,1.)*clamp((1.-abs(dx-dy)/abs(change))*1.5,0.,1.);
+ let coverage:f32=strength*line*conf*(.17+.135*clamp(max(s,t),0.,1.));
+ let wx:f32=sqrt(max(.001,1.-cc-dx));
+ let wy:f32=sqrt(max(.001,1.-cc-dy));
+ let k:f32=.5*(wx+wy)*coverage;
+ let weight:f32=k/(k+sqrt(max(.001,1.-cc))*(1.-coverage));
+ return vec4f((acrossX*wx+acrossY*wy)/(wx+wy),weight);
 }
 fn displayColor(pos:vec2f)->vec4f{
  let size=vec2i(i32(u[1020]),i32(u[1021]));
  let p=vec2i(pos.xy);let q=pos.xy/vec2f(size)-.5;
  var color=pixel(p,size);
+ let aa=u[1083]*max(0.,(7.-u[1024])/7.);
+ if(aa>0.){
+   let x=vec2i(1,0);let y=vec2i(0,1);
+   let edge=contour(color,pixel(p-x,size),pixel(p+x,size),pixel(p-y,size),pixel(p+y,size),p,size,u[1027],aa);
+   color=mix(color,edge.rgb,edge.a);
+ }
  if(u[4]<.16){
   let bloom=pixel(p+vec2i(2,0),size)+pixel(p-vec2i(2,0),size)+pixel(p+vec2i(0,2),size)+pixel(p-vec2i(0,2),size);
   color+=.019*max(bloom-1.7,vec3f(0));

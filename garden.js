@@ -1,7 +1,8 @@
 // Positions in metres. Five inextensible stem segments and one rooted node
 // per bloom. The history is part of the scene so undo and the gallery freeze it.
-import {frameBasis} from './stage.js?v=62d7372f1854'
-import {filmScale} from './world.js?v=62d7372f1854'
+import {frameBasis} from './stage.js?v=dbc2a56769fd'
+import {filmScale} from './world.js?v=dbc2a56769fd'
+import {pollinatorFlight,wingAngle} from './bee.js?v=dbc2a56769fd'
 const STEP=1/90,STRIDE=18
 const {sqrt,cos,sin,abs,min,max}=Math
 export function planting(flowers){
@@ -19,7 +20,7 @@ export function planting(flowers){
 export function plants(s,base){
  const {rest}=base
  if(!s.blooms||s.blooms.points.length!==rest.length){
-   s.blooms={points:rest.slice(),prev:rest.slice(),residual:0,gust:0,steps:0}
+   s.blooms={points:rest.slice(),prev:rest.slice(),residual:0,gust:0,steps:Math.round((s.time||0)/STEP)}
  }
  return s.blooms
 }
@@ -173,17 +174,17 @@ function normalise(v){
 const cross3=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a]
 export function pollinatorPose(base,p,time,out){
  const {flowers,rest,butterfly:b}=base
- const stop=Math.floor(time/3.6),from=(stop%3+3)%3,to=(from+1)%3
- const phase=min(1,max(0,(time-stop*3.6-2.08)/1.52))
- const f=phase*phase*(3-2*phase),lift=sin(Math.PI*phase)**2
+ const flight=pollinatorFlight(time)
+ const {from,to,f,lift}=flight
  const A=perch(flowers[from],p,rest,from*STRIDE),B=perch(flowers[to],p,rest,to*STRIDE)
  const center=blend(A.center,B.center,f),z=normalise(blend(A.normal,B.normal,f))
- center[0]+=lift*.013*sin(time*11)
- center[1]+=lift*(.067+.007*sin(time*19))
- center[2]-=lift*.163
+ center[0]+=flight.x
+ center[1]+=flight.y
+ center[2]+=flight.z
  const x=normalise(cross3(z,blend(A.up,B.up,f))),y=cross3(x,z)
+ if(!out)return center
  const flutter=min(1,8*lift)
- const fold=(1-flutter)*(.22+.16*sin(4.1*time+b.phase))+flutter*(.25+.96*sin(2*Math.PI*9.2*time+b.phase))
+ const fold=b.bee?wingAngle(time,lift):(1-flutter)*(.22+.16*sin(4.1*time+b.phase))+flutter*(.25+.96*sin(2*Math.PI*9.2*time+b.phase))
  const az=.36+.095*sin(time*1.46)+lift*.58*cos(time*5)
  const ca=cos(az),sa=sin(az),cf=cos(fold),sf=sin(fold)
  const {local}=b

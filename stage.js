@@ -1,11 +1,12 @@
 // City editing is expressed in world metres. Camera motion leaves props in place.
-import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=62d7372f1854';
-import {sculpture,textLabel,TEXT_FORM} from './lettering.js?v=62d7372f1854';
-import {sunlight} from './mapdata.js?v=62d7372f1854';
+import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=dbc2a56769fd';
+import {sculpture,textLabel,TEXT_FORM} from './lettering.js?v=dbc2a56769fd';
+import {structural,structureNames,structureRecipe} from './structure-geometry.js?v=dbc2a56769fd';
+import {sunlight} from './mapdata.js?v=dbc2a56769fd';
 const {cos,sin,tan,atan2,hypot,PI}=Math,rad=PI/180;
 export const instants=['Clock','Sunrise','Noon','Golden hour','Blue hour','Night','Manual'];
 export const finishes=['Light','Chrome','Crystal','Gold','Amber','Lagoon','Porcelain','Obsidian'];
-export const shapes=['Sphere','Box','Panel','Column','Text','Arch','Ring','Portal','Stairs','Pyramid'];
+export const shapes=['Sphere','Box','Panel','Column','Text','Arch','Ring','Portal','Stairs','Pyramid',...structureNames()];
 export const lampColors=[[1,.958,.915],[1,.395,.13],[1,.72,.25],[.39,.65,1],[.018,.76,1],[1,.056,.24],[.48,.075,1]];
 export function stageDefaults(s){
  if(s.type!==6)return;
@@ -56,7 +57,7 @@ export function sunXY(s,w,h){
  const k=filmScale(s,w,h)/Math.max(.001,z);
  return [w/2+x*k,h/2-y*k,z]
 }
-export function geometryKey(s){return s.objects.map(o=>[o.x,o.y,o.z,o.r,o.form,o.angle,o.form===TEXT_FORM?textLabel(o.text):''].join(',')).join('/')}
+export function geometryKey(s){return s.objects.map(o=>[o.x,o.y,o.z,o.r,o.form,o.angle,o.form===TEXT_FORM?textLabel(o.text):structural(o.form)?structureRecipe(o):''].join(',')).join('/')}
 export function halfSizes(o){
  const r=o.r;
  if(o.form>=TEXT_FORM&&o.form<shapes.length)return sculpture(o).half.map(h=>h*r);
@@ -116,5 +117,12 @@ export function packStreet(s,a){
  }
  a[54]=s.field==='drop'?-1-(s.seed%1009)/1009:s.field==='pavilion'?1.45:s.field==='orbit'?1+(s.seed%1009)/1009:0;
  a[55]=s.ox||0;a[56]=s.oz||0;
+ // Hours after midnight in the local district, including simulated
+ // seconds. Keep an after-midnight evening on the previous trading day.
+ const hour=(s.hour??12)+(s.time||0)/3600
+ const shift=Math.floor((hour-3)/24)
+ const day=Math.floor((Date.parse(s.date)||0)/86400000)+shift
+ const weekday=((day+4)%7+7)%7
+ a.set([hour-24*shift,day,+(weekday===0||weekday===6)],57)
  a[53]=count
 }
