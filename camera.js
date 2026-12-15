@@ -1,44 +1,45 @@
-import {surfaceOf,escapeAction,recordStep} from './navigation.js?v=0528f819f64b'
-import {attachSite,siteLights,leaveBed,enterBed,returnToSite,districtSample} from './light-field.js?v=0528f819f64b'
-import {structureParams,previewStructure,commitStructure} from './structures.js?v=0528f819f64b'
-import {universe,here,descend,sampleWorld,surfaceAddress,decodeWorld,bindWorld,seattle,garden,beeWing,pier,revisit,sameLocation} from './continuum.js?v=0528f819f64b'
-import {waterfront,findHabitat,nearbyHabitat,hasWorker,habitatView,seedBlooms} from './seasons.js?v=0528f819f64b'
-import {orbitTitle,orbitData} from './earth-record.js?v=0528f819f64b'
-import {flightPose} from './earth-flight.js?v=0528f819f64b'
-import {chartAt,chartRadius,flyoverView} from './earth-navigation.js?v=0528f819f64b'
-import {locationFrame,habitatFrame,macroSite,carrySky,groundPoint,compass,visiblePatch} from './roam.js?v=0528f819f64b'
-import {pollinatorPose} from './garden.js?v=0528f819f64b'
-import {calendarLabel,seasonPanel,playYear} from './calendar.js?v=0528f819f64b';
-import {gateways,isGate,gateAt,crossedGate,portalPose,validSeed,grove,groveSpot,seasonStop,worldDate,worldID} from './journey.js?v=0528f819f64b';
-import {identify,followCell,families} from './drop.js?v=0528f819f64b';
-import {viewpoints,frameAt} from './viewpoints.js?v=0528f819f64b';
-import {chooseWorld} from './itinerary.js?v=0528f819f64b';
-import {overlooks} from './overlooks.js?v=0528f819f64b';
-import {minimumFocus,atFocal,focalAt,focalMarks,focalSteps,limitZoom} from './zoom.js?v=0528f819f64b';
-import {TEXT_FORM,TEXT_LIMIT,textLabel,sculpture} from './lettering.js?v=0528f819f64b';
-import {instants,finishes,shapes,sunAt,aimSun,sunXY,stageDefaults,halfSizes,setFinish,depthOf,moveDepth,moveOnScreen,place} from './stage.js?v=0528f819f64b';
-import {subjectBase} from './subjects.js?v=0528f819f64b';
-import {stepGarden,grabBloom,plants} from './garden.js?v=0528f819f64b';
-import {afterRain} from './after-rain.js?v=0528f819f64b';
-import {route,linkTo,restoreLink} from './share.js?v=0528f819f64b';
-import {silks,skies,styles,cloth,saveFrame,HZ} from './drape.js?v=0528f819f64b';
-import {frameSilk,touchSilk,instrument,makePrint,loadPrint} from './nocturne.js?v=0528f819f64b';
-import {rig,rigs,gels,papers} from './lighting.js?v=0528f819f64b';
-import {cafeView,cafeRange} from './cafe.js?v=0528f819f64b'
-import {wingLighting,surface,microscope,samples,zoomLabel,readSlide} from './matter.js?v=0528f819f64b';
-import {dailyCamera} from './daily.js?v=0528f819f64b';
-import {kitHTML,wireKit} from './kit.js?v=0528f819f64b';
-import {helios,profileSpec,parseProfile} from './profiles.js?v=0528f819f64b';
-import {walker} from './walk.js?v=0528f819f64b';
-import {quality} from './quality.js?v=0528f819f64b';
-import {pavilionMap,pavilion,exposePrints,nearGate,PHOTO,catalog} from './pavilion.js?v=0528f819f64b';
-import {fields} from './field.js?v=0528f819f64b';
-import {warm,pinDestination,terrainDestination,fieldDestination,overlookDestination,advance,scheduled} from './stream.js?v=0528f819f64b';
-import {atlas,destination} from './atlas.js?v=0528f819f64b';
-import {street,places,attach,wander} from './streets.js?v=0528f819f64b';
-import {spots,timeLabel,sunlight,inside} from './mapdata.js?v=0528f819f64b';
-import {formats,glass,filmScale,worlds,forms,materials,changeMaterial,generate,startSeed,clamp,object,exposure} from './world.js?v=0528f819f64b';
-import {Darkroom} from './darkroom.js?v=0528f819f64b';
+import {bloomCentre,districtEye,changeBed,nadir,macroPose} from './spatial.js?v=1b325994520c'
+import {surfaceOf,escapeAction,recordStep} from './navigation.js?v=1b325994520c'
+import {attachSite,siteLights,leaveBed,enterBed,returnToSite,districtSample} from './light-field.js?v=1b325994520c'
+import {structureParams,previewStructure,commitStructure} from './structures.js?v=1b325994520c'
+import {universe,here,descend,sampleWorld,surfaceAddress,decodeWorld,bindWorld,seattle,garden,beeWing,pier,revisit,sameLocation} from './continuum.js?v=1b325994520c'
+import {waterfront,findHabitat,nearbyHabitat,hasWorker,habitatView,seedBlooms} from './seasons.js?v=1b325994520c'
+import {orbitTitle,orbitData} from './earth-record.js?v=1b325994520c'
+import {flightPose} from './earth-flight.js?v=1b325994520c'
+import {chartAt,chartRadius,flyoverView} from './earth-navigation.js?v=1b325994520c'
+import {locationFrame,habitatFrame,macroSite,carrySky,groundPoint,compass,visiblePatch} from './roam.js?v=1b325994520c'
+import {pollinatorPose} from './garden.js?v=1b325994520c'
+import {calendarLabel,seasonPanel,playYear} from './calendar.js?v=1b325994520c';
+import {gateways,isGate,gateAt,crossedGate,portalPose,validSeed,grove,groveSpot,seasonStop,worldDate,worldID} from './journey.js?v=1b325994520c';
+import {identify,followCell,families} from './drop.js?v=1b325994520c';
+import {viewpoints,frameAt} from './viewpoints.js?v=1b325994520c';
+import {chooseWorld} from './itinerary.js?v=1b325994520c';
+import {overlooks} from './overlooks.js?v=1b325994520c';
+import {minimumFocus,atFocal,focalAt,focalMarks,focalSteps,limitZoom} from './zoom.js?v=1b325994520c';
+import {TEXT_FORM,TEXT_LIMIT,textLabel,sculpture} from './lettering.js?v=1b325994520c';
+import {instants,finishes,shapes,sunAt,aimSun,sunXY,stageDefaults,halfSizes,setFinish,depthOf,moveDepth,moveOnScreen,place} from './stage.js?v=1b325994520c';
+import {subjectBase} from './subjects.js?v=1b325994520c';
+import {stepGarden,grabBloom,plants} from './garden.js?v=1b325994520c';
+import {afterRain} from './after-rain.js?v=1b325994520c';
+import {route,linkTo,restoreLink} from './share.js?v=1b325994520c';
+import {silks,skies,styles,cloth,saveFrame,HZ} from './drape.js?v=1b325994520c';
+import {frameSilk,touchSilk,instrument,makePrint,loadPrint} from './nocturne.js?v=1b325994520c';
+import {rig,rigs,gels,papers} from './lighting.js?v=1b325994520c';
+import {cafeView,cafeRange} from './cafe.js?v=1b325994520c'
+import {wingLighting,surface,microscope,samples,zoomLabel,readSlide} from './matter.js?v=1b325994520c';
+import {dailyCamera} from './daily.js?v=1b325994520c';
+import {kitHTML,wireKit} from './kit.js?v=1b325994520c';
+import {helios,profileSpec,parseProfile} from './profiles.js?v=1b325994520c';
+import {walker} from './walk.js?v=1b325994520c';
+import {quality} from './quality.js?v=1b325994520c';
+import {pavilionMap,pavilion,exposePrints,nearGate,PHOTO,catalog} from './pavilion.js?v=1b325994520c';
+import {fields} from './field.js?v=1b325994520c';
+import {warm,pinDestination,terrainDestination,fieldDestination,overlookDestination,advance,scheduled} from './stream.js?v=1b325994520c';
+import {atlas,destination} from './atlas.js?v=1b325994520c';
+import {street,places,attach,wander} from './streets.js?v=1b325994520c';
+import {spots,timeLabel,sunlight,inside} from './mapdata.js?v=1b325994520c';
+import {formats,glass,filmScale,worlds,forms,materials,changeMaterial,generate,startSeed,clamp,object,exposure} from './world.js?v=1b325994520c';
+import {Darkroom} from './darkroom.js?v=1b325994520c';
 const $=q=>document.getElementById(q),$$=q=>Array.from(document.querySelectorAll(q)),pic=$('screen'),ctx=pic.getContext('2d');
 const room=new Darkroom(pic,feedback);
 const qualityPanel=quality(room,(title,body)=>dialog(title,body,false,true),notify);
@@ -367,7 +368,7 @@ function feedback(status,n,max){
   if(status==='error'){startup('Renderer interrupted. Please retry.',0);return}
   if(!loaded&&status==='present'){
     loaded=true;$('passage').disabled=false;startup('',5);performance.mark('lumen-first-frame');
-    requestAnimationFrame(()=>setTimeout(()=>{readRoll();daily?.ready();if(landing&&!cafeStart)flyEarth(undefined,null,null,flyoverView(query))},0))
+    requestAnimationFrame(()=>setTimeout(()=>{coverWithSlide();readRoll();daily?.ready();if(landing&&!cafeStart)flyEarth(undefined,null,null,flyoverView(query))},0))
   }
   const text=saveBusy?'Exposing':status==='ready'?'Ready':silk()&&!playing&&status==='render'&&max?'Tracing '+n+'/'+max:'Live';
   $('status').querySelector('span').textContent=text;$('status').classList.toggle('busy',saveBusy);
@@ -440,10 +441,10 @@ function kitLabel(){
  const signature=[scene.sensor,scene.optic,scene.profile?.name,scene.lens,scene.hour,scene.date,scene.alt,scene.type,scene.sunMode,scene.field].join('/');
  if(signature===lastKit)return;
  lastKit=signature;
- $('bag').innerHTML=icon('camera')+'<span id="kitBody">'+(scene.optic?lensOf(scene)[0]:formats[scene.sensor||0][0])+'</span><span id="kitFocal">'+scene.lens+' mm</span>'+icon('down');
+ $('bag').innerHTML=icon('camera')+'<span id="kitBody">'+(scene.optic?lensOf(scene)[0]:formats[scene.sensor||0][0])+'</span><span id="kitFocal">'+one(scene.lens,2)+' mm</span>'+icon('down');
  $('bag').title=(scene.optic?lensOf(scene)[0]:'Ideal zoom')+' · Camera & lens (L)';
  $('timePlace').hidden=!urban()||underWater()||inHall();
- $('bag').setAttribute('aria-label','Camera and lens · '+formats[scene.sensor||0][0]+' · '+scene.lens+' mm');
+ $('bag').setAttribute('aria-label','Camera and lens · '+formats[scene.sensor||0][0]+' · '+one(scene.lens,2)+' mm');
  if(urban())$('timePlace').innerHTML=icon('sun')+(scene.sunMode===6?'Manual':timeLabel(scene.hour))+' · '+calendarLabel(scene.date)+' · '+(scene.alt<-.105?'Night':scene.alt<0?'Twilight':Math.round(deg(scene.alt))+'° sun')
 }
 function buttons(){
@@ -461,7 +462,7 @@ function buttons(){
   $('passage').classList.toggle('return',!!back||inFlower());
   document.body.classList.toggle('inHall',inHall());
   $('timePlace').title=scene.field==='orbit'?'Station lighting':'Season & sunlight';
-  $('bag').setAttribute('aria-label','Camera and lens · '+formats[scene.sensor||0][0]+' · '+scene.lens+' mm');
+  $('bag').setAttribute('aria-label','Camera and lens · '+formats[scene.sensor||0][0]+' · '+one(scene.lens,2)+' mm');
   const edit=urban()&&(mode==='Light'||mode==='Objects');
   $('walk').hidden=!urban()||edit;
   $('aerial').hidden=!urban()||edit||underWater();
@@ -740,7 +741,7 @@ function parameters(){
     param('time','Moment',seq(0,80,.05),x=>one(x)+' s',hasRoads()?'Scrub two signal cycles.':'Scrub time to preview motion.'),
   ];
   if(mode==='Camera')return [
-    param('lens','Lens',lenses,x=>x+' mm','Focal length changes the angle of view.',{labels:focalMarks}),
+    param('lens','Lens',lenses,x=>one(x,2)+' mm','Focal length changes the angle of view.',{labels:focalMarks}),
     param('stop','Aperture',[lensOf(scene)[2],...stops.filter(f=>f>lensOf(scene)[2]&&(scene.optic!==5||f<=16))],x=>'ƒ/'+x,'A smaller f-number opens the iris and narrows depth of field.',{labels:[1,1.4,2,2.8,4,5.6,8,11,16,22]}),
     param('shutter','Shutter',times,time,'Slow the shutter to blur traffic or smooth moving water.'),
     param('iso','ISO',[50,100,200,400,800,1600,3200,6400,12800],x=>x,'Higher sensitivity raises simulated sensor noise.'),
@@ -1296,14 +1297,17 @@ function specimenTrip(id,source,m){
 }
 function sampleAt(s,hit){
  if(s.type===7&&s.surround&&hit.district)[s,hit]=districtSample(s,hit)
- // A macro lens can see into the next bed. Build the wing address from
- // the selected bee's plant, keeping the original lens as the return view.
- if(s.type===7&&s.surround&&hit[5]===38&&hit.patch&&hit.patch.id!==s.surround.patch.id){
+ // A macro ray can reach a neighbour. The position and normal were
+ // reported in the active lens frame, while the wing UVs already belong
+ // to the winning mesh. Move the origin without changing those UVs.
+ if(s.type===7&&s.surround&&hit.patch&&hit.patch.id!==s.surround.patch.id){
    const ground={...s.surround.ground,time:s.time,hour:s.hour,date:s.date,rain:s.rain,wind:s.wind,weather:s.weather}
    if(ground.sunMode!==6)sunlight(ground)
-   const w=habitatFrame(ground,hit.patch)
-   s=flowerCamera(bindWorld(generate(7,w.seed),w),ground,hit.patch)
-   enterBed(s,ground,hit.patch)
+   const patch=hit.patch,w=habitatFrame(ground,patch)
+   hit=changeBed(hit,s.surround.patch,patch)
+   s=flowerCamera(bindWorld(generate(7,w.seed),w),ground,patch)
+   attachSite(s,ground,patch)
+   enterBed(s,ground,patch)
  }
  const m=surface(s,hit)
  const address=surfaceAddress(s,hit,m.mode)
@@ -1318,6 +1322,13 @@ function connect(m,source){
  const title=id===10?'Weave in Nocturne':id==='canyon'?'Walk the strata':id==='alpine'?'Visit Mirror Lake':id==='orbit'?'Enter orbit':id===9?'Follow the insect':'Enter the garden';
  return {title,enter:()=>specimenTrip(id,source,m)}
 }
+function coverWithSlide(){
+ const slide=$('matter')
+ if(slide?.open&&!slide.dataset.covered){
+   slide.dataset.covered='1'
+   slide.addEventListener('close',room.cover(),{once:true})
+ }
+}
 function exploreSurface(m,s){
  stopProbe()
  const source=saveFrame(s);
@@ -1328,6 +1339,7 @@ function exploreSurface(m,s){
  },daily?null:()=>connect(m,source),daily?null:sample=>{
     if(!underWater())specimenTrip('drop',source,sample)
  },{onExplore:daily?null:leave=>explore(2,leave),room:s===scene?room:null,underwater:underWater(),detector:{sensor:s.sensor,iso:s.iso,wb:s.wb,raw:room.raw}})
+ if(loaded)coverWithSlide()
 }
 $('dive').onclick=()=>{
  if(!loaded||saveBusy||daily)return;
@@ -1403,7 +1415,7 @@ pic.onpointermove=e=>{
      walk.glide(-f*(mx*c-my*b),f*(mx*b+my*c))
      afterStep(before,false)
      if(!drag||crossing)return
-   }else{scene.yaw=old.yaw-dx/scale;scene.pitch=clamp(old.pitch-dy/scale,-1.52,1.52)}
+   }else{scene.yaw=old.yaw-dx/scale;scene.pitch=clamp(old.pitch-dy/scale,-nadir,nadir)}
  }else if(mode==='Light'&&subject()){
    const l=scene.lights[scene.lamp],base=old.lights[scene.lamp];scene.rig=-1;
    l.direction=Math.round(((base.direction+dx*300/pic.clientWidth+540)%360)-180);
@@ -1777,7 +1789,7 @@ $('guide').onclick=()=>{
  <details><summary>Sunlight and street objects</summary><p>Tap the time badge to set the date or play a year from the same tripod. Stop on a month to take a photograph. Light uses the map date and location for sunrise, solar noon, warm evening light and twilight. Front, Side and Backlight aim a manual sun relative to the camera. Tap the image to reposition it or choose Clock to restore the calculated direction. Sky fill lifts shadows. City lights changes the signs and windows.</p><p>Choose Lamp or Objects to add local lights, glass and metal. Tap the frame to place or select, drag to move across it and set Distance to push a prop farther away. The crosshair focuses on a prop. Use the stack icon to duplicate. Objects remain in place when you walk. You can place up to 24 objects, including eight lamps. Use + to add a sculpture. Press T to create a sign or edit selected text. Choose Light to tint the lettering, or adjust Glow to make glass, metal or porcelain emit light. Nearby road users respond to solid props.</p></details>
  <details><summary>Flowers, portraits and macro</summary><p>In Garden, pull a blossom, then release it. The stems bend, collide and settle. Breeze or P toggles playback. Gust or B sends a pulse through the bed. Freeze to hold an arrangement for the shutter. Reset restores the stems. Use Camera to orbit or Light to move a softbox.</p><p>Try Flowers at ƒ/2 with the Helios-44M, then stop down to ƒ/8. Tap a flower centre to refocus. In Macro, tap the beetle or a water bead and adjust Focus by 0.1 mm. The Ideal zoom models lens extension in Macro.</p><p>Open Studio lights. Choose a rig, select Key, Fill or Rim, then drag across the photograph to move that lamp. Try zero fill power and a large key. New scene varies the seed. Portrait uses Infinite, a 3D head scan by Lee Perry-Smith, under <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank">CC BY 3.0</a>.</p></details>
  <details><summary>Light across scales</summary><p>Move close to a flower or frame it with a telephoto lens. Once the view resolves its petals, the detailed planting and its surroundings share the same light paths. Choose Macro to orbit the bloom. Lamps and reflective objects placed nearby remain in the scene. Field light adjusts the solar key, fill and rim for your close-up. Tap any of the four wings to inspect the point you picked. The microscope starts with the field light projected onto the wing. Choose Pupal cells separately to compare development.</p></details>
- <details><summary>Sensor and renderer</summary><p>Tap the camera badge in the frame. The sensor changes framing, pixel pitch and noise. Try ISO 3200 on a one-inch sensor and on full frame. Final photos model diffraction, clipped 14-bit sensor values, photon noise and electronic read noise. Performance &amp; quality lets you compare lens coatings and save a DNG negative alongside your JPEG. Open the shot in Gallery to download either file. The displayed range estimates saturation relative to the read and quantization floor. Pixel counts describe modeled formats. The processor badge shows the current live rendering size. GPU first tries WebGPU, then WebGL 2 on streets. Use Native to lock resolution, Detail for a sharper adaptive view, or Speed to prioritize motion. The photo has its own size and samples. Fixed lenses use published prescriptions and a paraxial focus calculation. Aberrations and clipping can shift focus at the edges.</p><p>The motion target adjusts viewfinder resolution as you move. WebGPU accelerates previews and photos across the scenes on compatible hardware. WebAssembly prepares optical tables and caustics and provides a CPU fallback. Test speed times a small exposure of your composition. In a city, Test walk measures five seconds of completed frames, then restores your position. Temporal runs on WebGPU across the scenes and on WebGL 2 in streets. Fixed lenses use a sampled projection curve. The ↑ after the traced size means the preview is reconstructed at display size.</p><p><a target="_blank" href="research.html">Research, implementation and measurements</a></p><p><a target="_blank" href="credits.txt">Lens prescriptions and map credits</a></p></details>
+ <details><summary>Sensor and renderer</summary><p>Tap the camera badge in the frame. The sensor changes framing, pixel pitch and noise. Try ISO 3200 on a one-inch sensor and on full frame. Final photos model diffraction, clipped 14-bit sensor values, photon noise and electronic read noise. Performance &amp; quality lets you compare lens coatings and save a DNG negative alongside your JPEG. Open the shot in Gallery to download either file. The displayed range estimates saturation relative to the read and quantization floor. Pixel counts describe modeled formats. The processor badge shows the current live rendering size. GPU first requests WebGPU and falls back to WebAssembly. Use Native to lock resolution, Detail for a sharper adaptive view, or Speed to prioritize motion. The photo has its own size and samples. Fixed lenses use published prescriptions and a paraxial focus calculation. Aberrations and clipping can shift focus at the edges.</p><p>The motion target adjusts viewfinder resolution as you move. WebGPU accelerates the main camera on compatible hardware. Earth and microscope views trace paths in WebAssembly. WebAssembly prepares optical tables and caustics and provides a CPU fallback. Test speed times a small exposure of your composition. In a city, Test walk measures five seconds of completed frames, then restores your position. Temporal filtering runs on WebGPU. Fixed lenses use a sampled projection curve. The ↑ after the traced size means the preview is reconstructed at display size.</p><p><a target="_blank" href="research.html">Research, implementation and measurements</a></p><p><a target="_blank" href="credits.txt">Lens prescriptions and map credits</a></p></details>
  <p>Shuffle finds a new vantage point and time nearby or generates a new studio composition. Tap the world name to switch locations. Each shot in your gallery keeps a copy of the scene so you can shoot it again.</p>
  <details><summary>Studio experiments</summary><p>Tap a glass sphere. Open the aperture to ƒ/1.4 and zoom to 85 mm. Tap the distant sky and watch focus shift. In Water, set the shutter to 1 second, then compare it with 1/1000. Leave Auto exposure on to compare motion and focus at the same brightness.</p></details>
  <details><summary>Controls and gestures</summary><p>Drag to orbit. Pinch or scroll for focal length. Tap the four arrows to pan, or hold Shift as you drag. On a phone, swipe across the settings to see more. Select a setting and tap or slide along its scale. In Light, drag to reposition the source. In Objects, tap a subject to select it, then drag to move it. Depth moves it along the world’s z-axis. The arrows under Live cycle through subjects, including any outside your frame.</p><p>Space takes a photo. N shuffles. G toggles thirds. H hides the controls. R resets the view. Ctrl/⌘ Z undoes an edit. The gallery is stored in this browser. Download a shot for a permanent copy.</p></details>
@@ -1811,7 +1823,7 @@ function rollUI(){
  $('gallery').querySelector('b').hidden=!roll.length;$('gallery').querySelector('b').textContent=roll.length;
  $('last').style.backgroundImage=roll[0]?'url('+roll[0].url+')':'none';$('last').innerHTML=roll[0]?'':icon('gallery')
 }
-const exif=s=>[s.lens+' mm','ƒ/'+s.stop,s.shutter>.125?time(s.shutter):time(s.shutter)+' s','ISO '+s.iso,s.wb+' K',plus(s.ev)+' EV',formats[s.sensor||0][0],lensOf(s)[0]];
+const exif=s=>[one(s.lens,2)+' mm','ƒ/'+s.stop,s.shutter>.125?time(s.shutter):time(s.shutter)+' s','ISO '+s.iso,s.wb+' K',plus(s.ev)+' EV',formats[s.sensor||0][0],lensOf(s)[0]];
 function showShot(item){
  let s=item.scene;
  dialog(shotName(item),'<img class="photo" alt="Ray-traced photograph" src="'+item.url+'"><p class="exif">'+shotData(item).concat(item.stats?[item.stats.w+' × '+item.stats.h,item.stats.backend+' · '+item.stats.n+' spp · '+(item.stats.bounces??10)+' bounces · '+item.stats.seconds.toFixed(1)+' s']:[]).map(x=>'<span>'+x+'</span>').join('')+'</p><div class="galleryActions"><button class="secondary" id="allShots">'+icon('gallery')+' Gallery</button><button class="secondary" id="drapeShot">'+icon('silk')+' Print on silk</button><button class="secondary" id="reopen">'+icon('reset')+' Reopen</button><a class="primary" href="'+item.url+'" download="Lumen-'+item.id+'.jpg">'+icon('download')+' Save</a><button aria-label="Delete shot" id="removeShot">'+icon('trash')+'</button></div>',true);
@@ -2016,7 +2028,7 @@ sequenceButton.onclick=async()=>{
  if(daily||!loaded||saveBusy||crossing||qualityPanel.busy)return
  const original=scene
  try{
-   const {openBracket}=await import('./bracket.js?v=0528f819f64b')
+   const {openBracket}=await import('./bracket.js?v=1b325994520c')
    if(original!==scene||saveBusy||crossing)return
    openBracket({room,scene,dialog,near:nearLimit(),save:async item=>{
      roll.unshift(item);rollUI();const ok=await idbPut(item);if(inHall())refreshHall();return ok
@@ -2087,7 +2099,7 @@ async function landed(pin){
        s=await pinDestination(lat,lon,date,hour,false,true)
        if(s.target[1]===42&&places.get(s.key).wild)s.target[1]=1.62
      }catch{
-       const {biomeAt}=await import('./pin-terrain.js?v=0528f819f64b')
+       const {biomeAt}=await import('./pin-terrain.js?v=1b325994520c')
        const home={lat,lon,biome:await biomeAt(lat,lon)}
        s=await terrainDestination(home,w.seed,date,hour)
      }
@@ -2102,13 +2114,13 @@ async function landed(pin){
 function approach(s,pin,bridge,reuse=false){
  const {width,height,top}=pic.getBoundingClientRect()
  const unit=filmScale({sensor:s.sensor,lens:1},width,height)
- const wide=clamp(Math.round(bridge.scale/unit),6,2400)
- bridge.offset=top+height/2-innerHeight/2+bridge.scale*Math.tan(Math.PI/2-1.52)
+ const wide=clamp(bridge.scale/unit,6,2400)
+ bridge.offset=top+height/2-innerHeight/2
  const {yaw,pitch,lens,focus,optic,profile,stop,blades}=s
  const saved=s.landing||{yaw,pitch,lens,focus,optic,profile,stop,blades}
  const prior=saved.pitch>1.1?{...saved,pitch:.025}:saved
  const local=chartAt(pin.lat,pin.lon)
- const [x,z]=!reuse&&local.chart===s.key?local.centre.map(n=>n*1000):[s.target[0],s.target[2]]
+ const [x,,z]=!reuse&&local.chart===s.key?districtEye(local.centre,bridge.height*.001):s.target
  const floor=places.get(s.key).buildings.reduce((y,[roof,poly])=>inside(x,z,poly)?Math.max(roof+1.8,y):y,1.62)
  flightPose(s,bridge.height,bridge.yaw,wide,{...prior,target:[x,floor,z]})
 }
@@ -2134,16 +2146,17 @@ async function flyEarth(seed,departure=null,restore=null,initialState=null){
    addEventListener('keyup',release,{once:true,capture:true})
  }
  const w=restore?universe(restore.source.seed,restore.source):validSeed(seed)&&seed!==scene.continuum?.root?universe(seed,here(scene)):scene.continuum?here(scene):universe(scene.worldSeed||scene.seed,scene)
- const close=()=>{inFlight=false}
+ let resumeFilm=room.cover()
+ const close=()=>{inFlight=false;resumeFilm()}
  try{
-   const {earthFlight}=await import('./earth.js?v=0528f819f64b')
+   const {earthFlight}=await import('./earth.js?v=1b325994520c')
    let origin=pier
    if(urban()&&!offEarth()&&!scene.field){
      origin=scene.originCity==='seattle'&&!scene.ox&&!scene.oz&&Math.hypot(scene.target[0]-scene.start[0],scene.target[2]-scene.start[2])<.01&&!scene.privatePin?pier:groundPoint(scene)
      if(scene.originCity&&scene.originCity!=='seattle'&&!scene.privatePin&&!scene.ox&&!scene.oz&&Math.hypot(scene.target[0]-scene.start[0],scene.target[2]-scene.start[2])<.01)origin=scene
    }else if(inFlower())origin=scene.site||macroSite(w)
    if(departure)origin=groundPoint(scene)
-   await earthFlight({initialState,districts:orbitalEdits(w.root),raw:room.raw,coating:room.coating,departure,yaw:urban()?scene.yaw:0,film:scene.film,wb:scene.wb,iso:scene.iso,sensor:scene.sensor,ev:scene.ev,seed:w.root,date:w.date,hour:w.hour,weather:w.weather,time:w.time,wind:w.wind,rain:w.rain,lat:origin.lat,lon:origin.lon,onClose:close,
+   await earthFlight({module:room.previewAssets.module,initialState,districts:orbitalEdits(w.root),raw:room.raw,coating:room.coating,departure,yaw:urban()?scene.yaw:0,film:scene.film,wb:scene.wb,iso:scene.iso,sensor:scene.sensor,ev:scene.ev,seed:w.root,date:w.date,hour:w.hour,weather:w.weather,time:w.time,wind:w.wind,rain:w.rain,lat:origin.lat,lon:origin.lon,onClose:close,
      ...(restore?{...restore.source,...restore.settings,districts:restore.districts,initialState:restore.state}:{}),
      onExplore:leave=>explore(0,leave),onReview:showShot,
      onSave:async item=>{
@@ -2157,6 +2170,9 @@ async function flyEarth(seed,departure=null,restore=null,initialState=null){
        const sameOrigin=Math.abs(pin.lat-origin.lat)<1e-7&&Math.abs(pin.lon-origin.lon)<1e-7
        const same=!restore&&urban()&&!scene.field&&w.root===(scene.worldSeed||scene.seed)&&
          (pin.city&&scene.key===pin.city&&!scene.privatePin||sameOrigin)
+       // A new landing renders its own first frame. Never let an old
+       // covered exposure satisfy the landing presentation fence.
+       resumeFilm(same&&!bridge)
        let success=false
        if(same){
          if(bridge){
@@ -2182,7 +2198,7 @@ async function flyEarth(seed,departure=null,restore=null,initialState=null){
            visit(entry,false);success=true
          })
        }
-       if(!success)return false
+       if(!success){resumeFilm=room.cover();return false}
        if(!same||bridge){
          const start=performance.now()
          while(frame===presented&&performance.now()-start<2300)await new Promise(requestAnimationFrame)
@@ -2198,11 +2214,12 @@ async function flyEarth(seed,departure=null,restore=null,initialState=null){
  }catch(error){close();console.error(error);notify('Earth view unavailable · The camera is ready')}
 }
 function flowerCamera(s,source,patch){
- const site=source?{lat:source.lat,lon:source.lon}:macroSite(here(s))
+ const site=source?groundPoint(source,patch):macroSite(here(s))
  s.site={lat:site.lat,lon:site.lon}
  const light={...s,...s.site}
  sunlight(light)
- Object.assign(s,{optic:0,lens:75,distance:.57,target:[-.026,.008,0],focus:.548,stop:8,auto:true})
+ const approach=source&&patch?macroPose(source,patch):{distance:.57,target:[...bloomCentre],focus:.548}
+ Object.assign(s,{optic:0,lens:75,stop:8,auto:true},approach)
  siteLights(s,source||light,patch?.heading)
  return s
 }

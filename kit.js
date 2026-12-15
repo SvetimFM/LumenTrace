@@ -1,8 +1,8 @@
-import {previewParams} from './light-field.js?v=0528f819f64b'
-import {formats,glass} from './world.js?v=0528f819f64b'
-import {helios,section,profileSpec} from './profiles.js?v=0528f819f64b'
+import {previewParams} from './light-field.js?v=1b325994520c'
+import {formats,glass} from './world.js?v=1b325994520c'
+import {helios,section,profileSpec} from './profiles.js?v=1b325994520c'
 const round=(x,n=1)=>+x.toFixed(n)
-import {atFocal,focalAt,focalGroup,imageScale,objective,zoomSpec,limitZoom} from './zoom.js?v=0528f819f64b'
+import {atFocal,focalAt,focalGroup,imageScale,objective,zoomSpec,limitZoom} from './zoom.js?v=1b325994520c'
 const focalStops=[6,16,24,35,50,85,135,300,600,1200,2400]
 const angle=(s,w)=>360/Math.PI*Math.atan(w/(2*s.lens*imageScale(s)))
 export function opticalReadout(s){
@@ -34,7 +34,7 @@ function front(mm,index,n,f){
 export function kitReadout(s){
  const F=formats[s.sensor||0],R=opticalReadout(s),lens=s.optic===6?profileSpec(s.profile):glass[s.optic||0]
  return `<small>${F[0]} &nbsp; / &nbsp; ${lens[0]}</small>
-   <div><b>${s.lens}</b> mm &nbsp; ƒ/${s.stop}</div>
+   <div><b>${round(s.lens,2)}</b> mm &nbsp; ƒ/${s.stop}</div>
    <dl><dt>35 mm equivalent</dt><dd>${R.equivalent} mm</dd>
    <dt>${s.optic?'Min. focus':'Horizontal field'}</dt><dd>${s.optic?lens[3]+' m':R.angle+'°'}</dd>
    <dt>Sensor pitch</dt><dd>${R.pitch} μm</dd>
@@ -54,8 +54,8 @@ export function kitHTML(scene,custom){
    <div class="kitMeta">${kitReadout(scene)}</div></div>
    <div id="zoomRail" ${scene.optic?'hidden':''}>
     <div><label for="focalRange" id="focalBand">${focalGroup(scene.lens)}</label>
-    <input id="focalRange" type="range" min="0" max="2000" step="1" value="${Math.round(atFocal(scene.lens)*2000)}" aria-valuetext="${scene.lens} mm">
-    <label><input aria-label="Exact focal length in millimeters" id="mm" inputmode="numeric" type="number" min="6" max="2400" value="${scene.lens}"> mm</label></div>
+    <input id="focalRange" type="range" min="0" max="2000" step="1" value="${Math.round(atFocal(scene.lens)*2000)}" aria-valuetext="${round(scene.lens,2)} mm">
+    <label><input aria-label="Exact focal length in millimeters" id="mm" inputmode="numeric" type="number" min="6" max="2400" step="any" value="${round(scene.lens,2)}"> mm</label></div>
     <div class="focalStops">${focalStops.map(x=>`<button data-mm="${x}" aria-pressed="${x===scene.lens}">${x}</button>`).join('')}</div>
    </div>
    <div class="kitControls"><section><h3>Optics</h3><div class="gear">${lenses}</div></section>
@@ -83,7 +83,7 @@ export function wireKit(s,room,start,edit){
    if(reference)reference=null
    else if(canvas.classList.contains('exposed')){
      const {width:w,height:h}=canvas
-     reference={w,h,cut:50,caption:formats[s.sensor||0][0]+' · '+s.lens+' mm',pixels:canvas.getContext('2d').getImageData(0,0,w,h)}
+     reference={w,h,cut:50,caption:formats[s.sensor||0][0]+' · '+round(s.lens,2)+' mm',pixels:canvas.getContext('2d').getImageData(0,0,w,h)}
    }else return
    display()
  }
@@ -122,7 +122,7 @@ export function previewKit(room,s){
  const canvas=document.getElementById('kitFrame'),note=document.getElementById('kitWait')
  const fail=()=>{note.textContent='Preview unavailable';close()}
  if(!worker){
-   try{worker=new Worker('./kit-worker.js?v=0528f819f64b',{type:'module'})}catch{return fail()}
+   try{worker=new Worker('./kit-worker.js?v=1b325994520c',{type:'module'})}catch{return fail()}
    worker.onerror=()=>{close();const el=document.getElementById('kitWait');if(el)el.textContent='Preview unavailable'}
    document.getElementById('dialog').addEventListener('close',close,{once:true})
  }

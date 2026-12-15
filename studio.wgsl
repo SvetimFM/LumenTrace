@@ -173,14 +173,9 @@ fn surfaceStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
  if(h.id== -3){return finishPath(weight*bed(pos));}
  let k=48u+16u*u32(max(0,h.id));
  var mask=1.;
- if(h.id>=0&&u[k+5u]==1.&&u[k+7u]>.0001){
-   if(!quick){
-     let facet=brushed(n,d,u[k+7u],u[k+11u]);
-     n=facet.xyz;mask=facet.w;
-   }
- }else if(h.id>=0&&u[k+7u]>.0001){
-   let j=normalize(n+(vec3f(random(),random(),random())-.5)*u[k+7u]);
-   if(dot(j,d)< -.002){n=j;}
+ if(h.id>=0){
+   let facet=materialFacet(n,d,u[k+5u]==1.,u[k+7u],u[k+11u]);
+   n=facet.xyz;mask=facet.w;
  }
  let c=clamp(-dot(n,d),.0001,1.);
  var rd=d+2.*c*n;var startR=pos+h.n*.000056;var nextMedium=medium;
@@ -193,7 +188,7 @@ fn surfaceStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
      let irradiance=ambient+rgb(21u)*max(0.,dot(n,sun))*shade(pos,h.id)*u[6]*1.7;
      light=weight*(bandProduct(rgb(k+8u),irradiance)+sky(rd)*(.035+.23*sq(1.-c)));
      if(indirect==0.){return finishPath(light);}
-     return scatterPath(light,weight*rgb(k+8u)*indirect,startR,cosineRay(h.n),medium);
+     return diffusePath(light,weight*rgb(k+8u)*indirect,startR,h.n,medium);
    }
  }else{
    let next=select(h.id,-1,h.id==inside);
@@ -201,13 +196,12 @@ fn surfaceStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
    if(h.id== -1){nextWet=!wet;}
    else if(next<0){nextWet=pos.y<u[8]+swell(pos.xz).x;}
    let a=indexOf(inside,wet,studioBand);let b=indexOf(next,nextWet,studioBand);
-   let eta=a/b;let disc=1.-eta*eta*(1.-c*c);
-   if(disc>0.){
-     let cs=sqrt(disc);let rs=sq((a*c-b*cs)/(a*c+b*cs+1e-6));let rp=sq((b*c-a*cs)/(b*c+a*cs+1e-6));
-     var F=.5*(rs+rp);
+   let wave=dielectric(a,b,c);
+   if(wave.ct>0.){
+     var F=unpolarized(wave);
      if(depth==0&&u[43]>=0.){
        let side=cross(n,d);let t=sq(dot(axis,side))/max(1e-9,dot(side,side)*(1.-sq(dot(axis,d))));
-       F=mix(rp,rs,clamp(t,0.,1.));
+       F=mix(wave.rp,wave.rs,clamp(t,0.,1.));
      }
      if(h.id== -1&&!wet){
        var contact=1.;
@@ -221,7 +215,7 @@ fn surfaceStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
      }
      // Integrate a visible sky or pool floor endpoint analytically, leaving
      // one continuation. If both branches are unresolved use f/pdf=1.
-     let td=normalize(eta*d+n*(eta*c-cs));let startT=pos-h.n*.000056;
+     let td=transmitRay(wave,d,n);let startT=pos-h.n*.000056;
      if(medium== -1&&rd.y>=0.&&studioClear(startR,rd,60.,select(-1,h.id,dot(rd,h.n)>0.))){
        light+=bandProduct(weight,sky(rd))*F;
        weight*=1.-F;
@@ -253,20 +247,8 @@ fn surfaceStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
  if(depth==limit){return finishPath(light+.33*bandProduct(weight,sky(rd)));}
  return scatterPath(light,weight,startR,rd,nextMedium);
 }
-fn radiance(p:vec3f,d:vec3f)->vec3f{
- let limit=i32(u[1032]);
- let bands=select(1,3,u[10]>.005&&wavelength==0.);
- let initial=state;
- var result=vec3f(0);
- for(var band=0;band<bands;band++){
-   state=initial;
-   studioBand=select(0.,f32(band-1),bands==3);
-   let value=integrate(p,d,limit);
-   if(bands==1){return value;}
-   result[band]=value[band];
- }
- return result;
-}
+fn splitChannels()->bool{return u[10]>.005&&wavelength==0.;}
+fn preparePath(channel:i32){studioBand=select(0.,f32(channel-1),channel>=0);}
 
 // The live pool traces one stratified sunlight path per texel into fixed-point
 // RGB counters. Separate passes provide a device-wide barrier before filtering
@@ -321,12 +303,10 @@ fn photons(@builtin(global_invocation_id) id:vec3u){
    if(h.id== -1){nextWet=!wet;}
    else if(next<0){nextWet=p.y<u[8]+swell(p.xz).x;}
    let a=indexOf(inside,wet,0.);let b=indexOf(next,nextWet,0.);
-   let c=clamp(-dot(h.n,d),.0001,1.);let eta=a/b;
-   let k2=1.-eta*eta*(1.-c*c);
-   if(k2<=0.){d=reflect(d,h.n);p+=h.n*.000062;continue;}
-   let cs=sqrt(k2);
-   power*=1.-.5*(sq((a*c-b*cs)/(a*c+b*cs+1e-6))+sq((b*c-a*cs)/(b*c+a*cs+1e-6)));
-   d=d*eta+h.n*(eta*c-cs);p-=h.n*.000062;
+   let wave=dielectric(a,b,-dot(h.n,d));
+   if(wave.ct<=0.){d=reflect(d,h.n);p+=h.n*.000062;continue;}
+   power*=1.-unpolarized(wave);
+   d=transmitRay(wave,d,h.n);p-=h.n*.000062;
    inside=next;wet=nextWet;
  }
 }

@@ -1,5 +1,5 @@
 // One set of land masks for the view from orbit and the walkable fallback.
-import {planet,region,sound} from './earth-atlas.js?v=0528f819f64b'
+import {planet,region,sound} from './earth-atlas.js?v=1b325994520c'
 export function make(w,h=w){
  const canvas=document.createElement('canvas')
  canvas.width=w;canvas.height=h
@@ -40,8 +40,8 @@ export const arcticRows=[
  [3,12,256,272,279,289,701,861,950,991,1033,1043,1054,1082,1084,1227,1228,1236,1238,1245,1455,1457,1460,1465,1468,1725,1731,1734,1735,1747,1749,1757,1773,1798,1799,1801,1949,1951,1952,1953,2321,2322,2328,2329,2338,2343,2359,2361,2362,2373,2651,2652,2659,2694,2805,2806,2808,2875,2889,2935,2941,2946,2947,2984,2997,3529,3546,3774,3804,3851,4081,4095]
 ]
 function globeMask(source){
- // Prepare the same binary coverage for the atlas sampler, WebGL texture
- // and WASM film worker. Rows outside the seven bad scanlines are untouched.
+ // Prepare the same binary coverage for the atlas sampler and the
+ // WASM film worker. Rows outside the seven bad scanlines are untouched.
  const c=make(source.width,source.height)
  c.drawImage(source,0,0)
  c.fillStyle='#000';c.fillRect(0,210,4096,arcticRows.length)

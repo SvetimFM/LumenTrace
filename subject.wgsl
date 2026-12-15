@@ -60,8 +60,8 @@ fn wingFilm(h:Contact,mu:f32)->vec3f{
  return .5*(s/(sq(1.-rs)+1e-12+s)+p/(sq(1.-rp)+1e-12+p));
 }
 fn wingFilter(h:Contact,d:vec3f)->vec3f{
- let through=mix(sqrt(h.tint),vec3f(.64,.68,.72),.43);
- return through*(1.-wingFilm(h,saturate(abs(dot(h.n,d)))));
+ let through=mix(sqrt(h.tint),wingAbsorption(),.43);
+ return filmTransmission(wingFilm(h,saturate(abs(dot(h.n,d)))),through);
 }
 fn texel(i:u32)->vec3f{return unpack4x8unorm(albedo[i]).xyz;}
 fn paintSubject(h:Contact,p:vec3f)->vec3f{
@@ -203,7 +203,7 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
    if(foil){
      film=wingFilm(h,saturate(-dot(shade,d)));
      let pigment=sqrt(albedo);
-     through=.57*(1.-film)*pigment;
+     through=.57*filmTransmission(film,pigment);
      reflected=.57*(film+(1.-film)*albedo*(1.-pigment));
    }else if(sheet){
      through=sqrt(albedo)*sheetSplit(h,albedo);
@@ -268,11 +268,11 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
    }
    if(depth>=limit){return finishPath(light);}
    if(h.kind==37){
-     let f=.0204+.9796*pow(saturate(1.+dot(d,n)),5.);
      let ior=cauchyIndex(1.333,56.);
-     let transmitted=refract(d,n,select(1./ior,ior,inside));
-     if(dot(transmitted,transmitted)<.5||select(random()<f,f>.54,quick)){d=reflect(d,n);p+=n*eps;}
-     else{d=normalize(transmitted);p-=n*eps;}
+     let wave=dielectric(select(1.,ior,inside),select(ior,1.,inside),-dot(d,n));
+     let f=unpolarized(wave);
+     if(wave.ct<=0.||select(random()<f,f>.54,quick)){d=reflect(d,n);p+=n*eps;}
+     else{d=transmitRay(wave,d,n);p-=n*eps;}
      return scatterPath(light*.045,vec3f(.987),p,d,medium);
    }
    if(h.kind==35||h.kind==36){
@@ -282,7 +282,7 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
    if(quick){return finishPath(light);}
    if(foil){
      if(random()<.43){
-       let transmitFilm=(1.-film)*vec3f(.64,.68,.72);
+       let transmitFilm=filmTransmission(film,wingAbsorption());
        let prob=largest(film)/(largest(film)+largest(transmitFilm));
        if(random()<prob){
          var r=reflect(d,shade);
@@ -300,35 +300,21 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
      if(random()<transmit){side=-n;bounce=through/transmit;}
      else{bounce=reflected/(1.-transmit);}
    }
-   return scatterPath(light,bounce*.68,p+side*eps,cosineRay(side),-2);
+   return diffusePath(light,bounce*.68,p+side*eps,side,-2);
 }
 
 fn surfaceStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
   if(u[1]==10.){return silkStep(p,d,depth,medium,limit);}
   return subjectStepHit(p,d,depth,medium,limit,intersect(p,d,30.,false));
 }
-fn radiance(origin:vec3f,dir:vec3f)->vec3f{
-  let limit=i32(u[1032]);
-  let silk=u[1]==10.;
-  var age=shutterPhase;
-  let separate=silk && u[92]==2. && !quick;
-  if(silk && u[92]==1.){age=min(4.,floor(age*5.))*.25;}
-  var result=vec3f(0);
-  // Reuse the same sampling dimensions for all three shutter poses.
-  let initial=state;
-  let steps=select(1,3,separate);
-  for(var i=0;i<steps;i++){
-    state=initial;
-    if(silk){
-      if(separate){age=1.-f32(i)*.5;}
-      exposurePose(age);
-      silkClock=u[94]-age*u[36];
-    }
-    let light=integrate(origin,dir,select(limit,min(limit,select(2,1,silk)),quick));
-    if(!separate){return light;}
-    result[i]=light[i];
-  }
-  return result;
+fn splitChannels()->bool{return u[1]==10.&&u[92]==2.;}
+fn preparePath(channel:i32){
+ if(u[1]!=10.){return;}
+ var age=shutterPhase;
+ if(u[92]==1.){age=min(4.,floor(age*5.))*.25;}
+ if(channel>=0){age=1.-f32(channel)*.5;}
+ exposurePose(age);
+ silkClock=u[94]-age*u[36];
 }
 
 // BEGIN GENERATED NOCTURNE • run optics/nocturne.py to update
@@ -497,7 +483,7 @@ fn silkStep(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32)->Event{
      p=mad(p,d,dist);
      var m:vec3f=poolNormal(p,silkClock);
      var mu:f32=saturate(-dot(d,m));
-     var fresnel:f32=.0204+.9796*power5(1.-mu);
+     var fresnel:f32=waterReflectance(mu);
      if(u[43]>=0.){fresnel*=.23+1.31*sq(cos(u[43]));}
      var base:vec3f=lerp(v(.0018,.008,.018),v(.023,.035,.051),smoothstep(4.,35.,dist));
      if(depth>=limit){return finishPath(base);}
@@ -556,5 +542,5 @@ fn silkStep(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32)->Event{
      light=mad(light,prod(tint,material),vis/l2);
    }
    if(quick||depth>=limit){return finishPath(light);}
-   return scatterPath(light,mul(color,.47),mad(p,n,.00065),cosineRay(n),medium);
+   return diffusePath(light,mul(color,.47),mad(p,n,.00065),n,medium);
 }

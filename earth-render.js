@@ -1,21 +1,16 @@
-import {flightLots,buildingPass} from './earth-buildings.js?v=0528f819f64b'
-import {sunlight,rad} from './mapdata.js?v=0528f819f64b'
-import {instant,localClock,sunlightVector,pins,chartAt,chartRadius,pinAt} from './earth-navigation.js?v=0528f819f64b'
-export {orbitView,sunlightVector} from './earth-navigation.js?v=0528f819f64b'
-export {pier as surface} from './continuum.js?v=0528f819f64b'
-import {coasts,make,path} from './earth-coast.js?v=0528f819f64b'
-import {universe} from './continuum.js?v=0528f819f64b'
-import {locationFrame} from './roam.js?v=0528f819f64b'
-import {fragment} from './earth-shader.js?v=0528f819f64b'
+import {flightLots} from './earth-buildings.js?v=1b325994520c'
+import {sunlight} from './mapdata.js?v=1b325994520c'
+import {instant,localClock,sunlightVector,pins,chartAt,chartRadius,pinAt,chartOffset} from './earth-navigation.js?v=1b325994520c'
+export {orbitView,sunlightVector} from './earth-navigation.js?v=1b325994520c'
+export {pier as surface} from './continuum.js?v=1b325994520c'
+import {coasts,make,path} from './earth-coast.js?v=1b325994520c'
+import {universe} from './continuum.js?v=1b325994520c'
+import {locationFrame} from './roam.js?v=1b325994520c'
 
-const {abs,sin,cos,asin,atan2,hypot,exp,max,min,sqrt}=Math
-const R=6371
+const {sin,cos,atan2,hypot,max,min}=Math
 const clamp=(x,a=0,b=1)=>min(b,max(a,x))
 const mix=(a,b,t)=>a+(b-a)*t
 const smooth=x=>clamp(x)**2*(3-2*clamp(x))
-const axis=(m,x,y,z)=>[0,1,2].map(i=>m[i]*x+m[3+i]*y+m[6+i]*z)
-const dot=(m,v,i)=>m[i]*v[0]+m[i+1]*v[1]+m[i+2]*v[2]
-
 function rng(s){
  return ()=>((s=Math.imul(s,1664525)+1013904223>>>0)/4294967296)
 }
@@ -42,7 +37,6 @@ function lights(){
  }
  return c.canvas
 }
-const flightCharts=new WeakMap()
 function district(g,s){
  const c=make(2048),next=rng(s.seed)
  c.setTransform(2048/960,0,0,-2048/960,1024,1024)
@@ -72,7 +66,6 @@ function district(g,s){
  const seed=locationFrame(universe(s.seed,s),city,s.lat,s.lon).seed
  const buildings=flightLots(g.buildings,seed,city)
  const shift=[-shadow*sin(t.az),-shadow*cos(t.az)]
- flightCharts.set(c.canvas,{lots:buildings,shift})
  // Union projected silhouettes before attenuating the streets. A dozen
  // overlapping roofs block the same sun once, including elevated sections.
  if(shadow>0){
@@ -90,8 +83,8 @@ function district(g,s){
    c.drawImage(mask.canvas,0,0,2048,2048);c.restore()
    mask.canvas.width=mask.canvas.height=1
  }
- for(const [,p] of buildings){
-   const n=85+Math.floor(next()*91)
+ for(const [,p,,tone] of buildings){
+   const n=85+Math.floor(tone*91)
    path(c,p,'rgb('+n+','+(n-5)+','+(n-10)+')')
    path(c,p.concat(p.slice(0,2)),'#272935',.64)
    c.save();c.clip()
@@ -110,7 +103,7 @@ function noise(){
  const c=make(512),r=rng(3543),i=c.createImageData(512,512)
  for(let j=0;j<i.data.length;j+=4){i.data[j]=r()*256;i.data[j+1]=r()*256;i.data[j+3]=255}
  // Pre-filter the octave stack once in a spare channel. This keeps the
- // orbit pass small enough for integrated GPUs and browser software GL.
+ // same noise table resident for all exposures and motion frames.
  const raw=(x,y)=>i.data[4*((x&511)+512*(y&511))]
  for(let y=0,j=2;y<512;y++)for(let x=0;x<512;x++,j+=4){
    let f=0,a=.5
@@ -124,138 +117,9 @@ function noise(){
  c.putImageData(i,0,0)
  return c.canvas
 }
-function shader(gl,type,src){
- const s=gl.createShader(type)
- gl.shaderSource(s,src);gl.compileShader(s)
- if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s))
- return s
-}
 export function clouds(s){
  const drift=((s.time||0)*(.05+(s.wind||0))*.0008)%512
  return {time:s.time,wind:s.wind,weather:s.weather,phase:rng(s.seed)()*300+(instant(s)/864e5%32)*.7+drift,amount:clamp(s.weather+.12*(s.rain||0))}
-}
-function hardware(gl,assets,s){
- const program=gl.createProgram()
- const vs=shader(gl,gl.VERTEX_SHADER,`#version 300 es
- void main(){gl_Position=vec4(vec2(gl_VertexID<<1&2,gl_VertexID&2)*2.-1.,0.,1.);}`)
- const fs=shader(gl,gl.FRAGMENT_SHADER,fragment)
- gl.attachShader(program,vs);gl.attachShader(program,fs)
- gl.linkProgram(program);gl.deleteShader(vs);gl.deleteShader(fs)
- if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program))
- gl.useProgram(program)
- const loc=name=>gl.getUniformLocation(program,name)
- const maps=Object.entries(assets).map(([name,img],i)=>{
-   const tex=gl.createTexture()
-   gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,tex)
-   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img)
-   const mode=name==='noiseMap'?gl.REPEAT:gl.CLAMP_TO_EDGE
-   for(const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,axis,mode)
-   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
-   gl.generateMipmap(gl.TEXTURE_2D)
-   gl.uniform1i(loc(name),i)
-   return tex
- })
- if(gl.getError()!==gl.NO_ERROR)throw Error('Orbital texture allocation failed')
- gl.uniform3fv(loc('sun'),sunlightVector(s))
- const {phase,amount}=clouds(s)
- gl.uniform1f(loc('weather'),amount)
- gl.uniform1f(loc('phase'),phase)
- const ext=gl.getExtension('WEBGL_debug_renderer_info')
- const slow=ext&&/swiftshader|llvmpipe|software/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL))
- const cam=loc('camera'),basis=loc('basis'),centre=loc('centre'),heading=loc('heading')
- const chartState=loc('chartState'),phaseKey=loc('phaseKey'),groundSeed=loc('groundSeed')
- gl.uniform2f(loc('deck'),(s.time||0)*(1.8+4.2*(s.wind||0)),s.weather||0)
- gl.uniform1f(phaseKey,rng(s.seed)()*119.)
- const chartIndex=Object.keys(assets).indexOf('chart')
- const walls=buildingPass(gl,shader,chartIndex,sunlightVector(s),[(s.time||0)*(1.8+4.2*(s.wind||0)),s.weather||0])
- let active=null
- return {
-   limit:slow?1080000:3100000,live:slow?89000:900000,
-   loadChart(city,canvas){
-     gl.activeTexture(gl.TEXTURE0+chartIndex)
-     gl.bindTexture(gl.TEXTURE_2D,maps[chartIndex])
-     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,canvas)
-     gl.generateMipmap(gl.TEXTURE_2D);active=city
-     walls.load(flightCharts.get(canvas))
-   },
-   paint(view){
-     gl.useProgram(program)
-     gl.uniform1f(chartState,view.chart===null?0:view.synthetic?(active===view.chart?3:0):active===view.chart?2:1)
-     gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight)
-     gl.uniform1ui(groundSeed,view.groundSeed||0)
-     gl.uniform2f(heading,sin(view.yaw),cos(view.yaw))
-     gl.uniform4fv(cam,view.camera);gl.uniform2fv(centre,view.centre);gl.uniformMatrix3fv(basis,false,view.basis)
-     gl.drawArrays(gl.TRIANGLES,0,3)
-     if(active&&active===view.chart)walls.paint(view)
-   },
-   dispose(){
-     gl.useProgram(null);walls.dispose()
-     for(const tex of maps)gl.deleteTexture(tex)
-     gl.deleteProgram(program)
-     gl.getExtension('WEBGL_lose_context')?.loseContext()
-   }
- }
-}
-function pixels(img){
- const c=make(img.width,img.height)
- c.drawImage(img,0,0)
- return c.getImageData(0,0,img.width,img.height)
-}
-// The CPU view uses the same perspective, daylight and three land masks.
-function software(canvas,assets,s){
- const c=canvas.getContext('2d'),sun=sunlightVector(s)
- const [world,nw,sound]=['globe','region','sound'].map(key=>pixels(assets[key]))
- let active=null,chart
- const phaseKey=rng(s.seed)()*119
- const noiseField=pixels(assets.noiseMap).data
- const {phase,amount}=clouds(s)
- const fbm=(x,y)=>noiseField[2+4*((Math.floor(x)&511)+512*(Math.floor(y)&511))]/255
- const sample=(tex,u,v)=>tex.data[4*(Math.floor(v*tex.height)*tex.width+Math.floor(u*tex.width))]
- return {limit:410000,live:60000,dispose(){},
-   loadChart(city,canvas){chart=pixels(canvas);active=city},
-   paint({chart:key,basis,camera:[cx,cy,f,h],centre,yaw=0}){
-   const D=cos(yaw),S=sin(yaw)
-   const {width:w,height:b}=canvas,frame=c.createImageData(w,b),data=frame.data
-   for(let i=0,j=0;j<b;j++)for(let k=0;k<w;k++,i+=4){
-     const dx=(k-cx)/f,dy=(b-j-cy)/f,u=dx*D+dy*S,v=dy*D-dx*S,q=1/sqrt(1+u*u+v*v),r=R+h
-     const d=R*R-r*r*(1-q*q)
-     data[i+3]=255
-     if(d<0){
-       const e=exp(d/820000),star=fbm(k*37,j*41)>.92?149:0
-       data[i]=3+30*e+star;data[i+1]=4+77*e+star;data[i+2]=8+141*e+star
-       continue
-     }
-     const z=h*(2*R+h)*q/(r*q+sqrt(d)),localX=centre[0]+u*z,localY=centre[1]+v*z
-     const n=axis(basis,u*z/R,v*z/R,(r-z)/R)
-     const x=atan2(n[2],n[0])/rad,y=asin(n[1])/rad
-     const angle=dot(n,sun,0),l=clamp(angle*1.85+.32,.12,1.17)
-     if(key&&key===active&&h<1.2&&max(abs(localX),abs(localY))<.48){
-       const a=4*((chart.height*(.5-localY/.96)|0)*chart.width+(chart.width*(.5+localX/.96)|0))
-       for(let k=0;k<3;k++)data[i+k]=chart.data[a+k]*l
-       continue
-     }
-     const land=x>-123&&x<-122&&y>47&&y<48?sample(sound,x+123,48-y):x>-132&&x<-116&&y>42&&y<54?sample(nw,(x+132)/16,(54-y)/12):sample(world,(180+x)/360,(90-y)/180)
-     const u0=x*8+phase*40,v0=y*8
-     const system=fbm(u0*.41,v0*.41),fx=u0+47*system,fy=v0-23*system
-     const cover=fbm(fx,fy)*.28+system*.35+.24*fbm(fx*4,fy*4)+.13*fbm(fx*15,fy*15)
-     const cloud=smooth((cover-.53+amount*.10)*5.9)*smooth(h/11)
-     const rim=(1-sqrt(d)/R)**3*smooth(h/10)
-     const rock=fbm(x*14,y*14)*.52+fbm(x*4.2,y*3.2)*.48
-     const dry=clamp((17-abs(abs(y)-28))*.051+rock-.49)
-     const snow=smooth((abs(y)+rock*9-68)/5)
-     const fine=smooth((220-h)/200)
-     const detail=fbm(x*510+phaseKey,y*560)+.46*fbm(x*3120,y*3980)+.26*fbm(x*54200,y*51200)
-     const tint=exp(-((angle/.11)**2)),gain=l*(.51+rock*.84)*(1+fine*(detail-.92)*.63)
-     const glint=land?0:170*clamp(angle)**26+fine*(detail-.65)*22
-     const red=land?mix(34+125*dry,214,snow)*gain:6*l+glint
-     const green=land?mix(73+39*dry,222,snow)*gain:40*l+glint
-     const blue=land?mix(49+29*dry,236,snow)*gain:81*l+glint
-     data[i]=mix(red,242*l+138*tint,cloud)+rim*41
-     data[i+1]=mix(green,245*l+40*tint,cloud)+rim*110
-     data[i+2]=mix(blue,252*l,cloud)+rim*220
-   }
-   c.putImageData(frame,0,0)
- }}
 }
 function wilderness(g,s){
  const c=make(1024),next=rng(s.seed)
@@ -292,21 +156,10 @@ function wilderness(g,s){
 }
 // Only request a local OSM patch when it is in view. Obsolete loads can
 // finish in any order but only the latest active district may update the map.
-export async function earthRenderer(canvas,s,signal,redraw=()=>{}){
+export async function earthScene(s,signal,redraw=()=>{}){
  const atlas=await coasts()
  signal.throwIfAborted()
  const assets={...atlas,chart:make(1).canvas,noiseMap:noise(),cities:lights()}
- const gl=canvas.getContext('webgl2',{alpha:false,depth:true,antialias:false,preserveDrawingBuffer:true})
- let renderer
- if(gl)try{renderer=hardware(gl,assets,s)}
- catch(e){
-   console.warn('Orbital view switching to software',e)
-   gl.getExtension('WEBGL_lose_context')?.loseContext()
-   const substitute=canvas.cloneNode()
-   canvas.replaceWith(substitute)
-   canvas=substitute
- }
- renderer??=software(canvas,assets,s)
  const cache=new Map()
  const utc=instant(s)
  let loading=null,active=null,failed=null,lastView,sourceMap,home
@@ -314,7 +167,7 @@ export async function earthRenderer(canvas,s,signal,redraw=()=>{}){
    loading=city
    try{
      if(point){
-       const {biomeAt,syntheticTile}=await import('./pin-terrain.js?v=0528f819f64b')
+       const {biomeAt,syntheticTile}=await import('./pin-terrain.js?v=1b325994520c')
        const {lat,lon}=point
        const biome=await biomeAt(lat,lon)
        if(signal.aborted||loading!==city)return
@@ -333,7 +186,6 @@ export async function earthRenderer(canvas,s,signal,redraw=()=>{}){
        sourceMap=g;home=null
        assets.chart=district(g,{...s,lat:pin.lat,lon:pin.lon,...localClock(utc,pin)})
      }
-     renderer.loadChart(city,assets.chart)
      active=city
    }catch(e){
      if(signal.aborted||loading!==city)return
@@ -341,7 +193,7 @@ export async function earthRenderer(canvas,s,signal,redraw=()=>{}){
    }
    loading=null;redraw()
  }
- return {...renderer,
+ return {
  get loadingChart(){return !!loading},
  film(){
    const {chart,synthetic}=lastView
@@ -357,10 +209,10 @@ export async function earthRenderer(canvas,s,signal,redraw=()=>{}){
    }
    return {view:lastView,chartState,district,assets,sun:sunlightVector(s),clouds:clouds(s),key:rng(s.seed)()*119}
  },
- paint(view){
+ prepare(view){
    const {camera:[,,f,h],width,height,pin,eye}=view
    if(h<2&&!pinAt(pin.lat,pin.lon)?.city&&chartAt(pin.lat,pin.lon).distance>=chartRadius){
-     const dx=((eye.lon-pin.lon+540)%360-180)*111.31949*cos(rad*pin.lat),dy=(eye.lat-pin.lat)*111.31949
+     const [dx,dy]=chartOffset(pin.lat,pin.lon,eye.lat,eye.lon)
      const distance=hypot(dx,dy)
      if(distance<.62+h*Math.max(width,height)/f){
        view={...view,synthetic:true,chart:'terrain-'+pin.lat+','+pin.lon,centre:[dx,dy],distance}
@@ -374,7 +226,6 @@ export async function earthRenderer(canvas,s,signal,redraw=()=>{}){
    if(chart&&near&&active!==chart&&failed!==chart){if(loading!==chart)load(chart,synthetic?pin:null)}
    else loading=null
    lastView=view
-   renderer.paint(view)
    return !synthetic&&active&&chart===active&&near?active:null
  }}
 }

@@ -1,4 +1,4 @@
-import {engine} from './world.js?v=0528f819f64b';
+import {engine} from './world.js?v=1b325994520c';
 let e,portrait,revision=-1;
 onmessage=({data:m})=>{
   if(m.module){e=engine(m.module);portrait=m.texture;e.upload(null,null,m.atlas,portrait);return}

@@ -76,6 +76,40 @@ fn conductor(f0:vec3f,cosine:f32,mask:f32)->vec3f{
  let a:f32=1.-clamp(cosine,0.,1.);
  return mix(f0,vec3f(1.),sq(sq(a))*a)*mask;
 }
+// Matched to optics/material.h. Normals point into the incident medium.
+// Keep the polarization components separate until the final measurement.
+struct Dielectric{eta:f32,ci:f32,ct:f32,rs:f32,rp:f32}
+fn dielectric(a:f32,b:f32,cosine:f32)->Dielectric{
+ let c=saturate(cosine);
+ if(a==b){return Dielectric(1.,c,c,0.,0.);}
+ let eta=a/b;
+ let k=1.-eta*eta*(1.-c*c);
+ if(k<=0.){return Dielectric(eta,c,0.,1.,1.);}
+ let t=sqrt(k);
+ return Dielectric(eta,c,t,sq((a*c-b*t)/(a*c+b*t)),sq((b*c-a*t)/(b*c+a*t)));
+}
+fn unpolarized(w:Dielectric)->f32{return .5*(w.rs+w.rp);}
+fn transmitRay(w:Dielectric,d:vec3f,n:vec3f)->vec3f{
+ return normalize(d*w.eta+n*(w.eta*w.ci-w.ct));
+}
+fn waterReflectance(mu:f32)->f32{
+ return unpolarized(dielectric(1.,cauchyIndex(1.333,56.),mu));
+}
+fn paneReflect(mu:f32)->f32{
+ let w=dielectric(1.,spectralGlass(1.52),mu);
+ return w.rs/(1.+w.rs)+w.rp/(1.+w.rp);
+}
+fn materialFacet(n:vec3f,d:vec3f,metal:bool,rough:f32,angle:f32)->vec4f{
+ if(quick||rough<=.0001){return vec4f(n,1.);}
+ if(metal){return brushed(n,d,rough,angle);}
+ let jitter=vec3f(random(),random(),random())-.5;
+ let m=normalize(n+rough*jitter);
+ return vec4f(select(n,m,dot(m,d)< -.002),1.);
+}
+fn wingAbsorption()->vec3f{return vec3f(.64,.68,.72);}
+fn filmTransmission(film:vec3f,attenuation:vec3f)->vec3f{
+ return attenuation*(1.-film);
+}
 fn blade(angle:f32)->f32{
  let b=u[11];if(b<3.){return 1.;}
  return cos(.5*tau/b)/cos((fract(angle*b/tau)-.5)*tau/b);
@@ -168,6 +202,17 @@ fn cosineRay(n:vec3f)->vec3f{
  diffuseCone=.15;
  return n*z+(tangent*cos(angle)+cross(n,tangent)*sin(angle))*sqrt(max(0.,1.-z*z));
 }
+fn diffusePath(light:vec3f,weight:vec3f,origin:vec3f,normal:vec3f,medium:i32)->Event{
+ return scatterPath(light,weight,origin,cosineRay(normal),medium);
+}
+// Same motion limits as the scalar and SIMD kernels. Preserve longer
+// refraction chains through glass even when only one film sample is drawn.
+fn pathBudget()->i32{
+ let limit=clamp(i32(u[1032]),0,32);
+ if(!quick||u[1]<6.){return limit;}
+ if(u[1]==6.){return min(limit,select(1,3,u[37]>0.));}
+ return min(limit,select(2,1,u[1]==10.));
+}
 fn integrate(origin:vec3f,direction:vec3f,maxDepth:i32)->vec3f{
  var p:vec3f=origin;
  var d:vec3f=direction;
@@ -240,6 +285,25 @@ fn main(@builtin(global_invocation_id) id:vec3u){
    guides[filmIndex]=vec2u(pack2x16float(motionGuide.xy),pack2x16float(motionGuide.zw));
  }
  pixels[j]=vec4f(sum,select(1.,f32(first+n),adaptive));
+}
+
+// The film owns the path count and depth budget. Geometry can request three
+// correlated channel samples (dispersive glass or a split shutter) and set
+// the initial pose for each one. It cannot substitute a different integrator.
+fn radiance(origin:vec3f,dir:vec3f)->vec3f{
+ let limit=pathBudget();
+ let split=!quick&&splitChannels();
+ let count=select(1,3,split);
+ let initial=state;
+ var result=vec3f(0.);
+ for(var channel=0;channel<count;channel++){
+   state=initial;
+   preparePath(select(-1,channel,split));
+   let value=integrate(origin,dir,limit);
+   if(!split){return value;}
+   result[channel]=value[channel];
+ }
+ return result;
 }
 
 // Lock pixel, pupil and time samples across all three paths. Changing

@@ -1,9 +1,10 @@
-// Fast preview, settled image and capture all consume the same fixed-point
-// field address. Only the latter two allocate a traceable relief patch.
-import {wingProbe} from './wing-field.js?v=0528f819f64b'
-import {exposeSensor} from './negative.js?v=0528f819f64b'
-import {dng} from './dng.js?v=0528f819f64b'
-import {wingGeometry,wingProjection,hindwing,objective} from './wing.js?v=0528f819f64b'
+// Rebase the same field address for every exposure. The relief is built
+// once per grid and all refinements accumulate on scene-linear film.
+import {passes} from './transport.js?v=1b325994520c'
+import {wingProbe} from './wing-field.js?v=1b325994520c'
+import {exposeSensor} from './negative.js?v=1b325994520c'
+import {dng} from './dng.js?v=1b325994520c'
+import {wingGeometry,wingProjection,hindwing,objective} from './wing.js?v=1b325994520c'
 
 // Three separable box passes approximate a Gaussian in linear light.
 // Fractional weights on the outer taps match its variance continuously,
@@ -39,75 +40,79 @@ export function microscopeRenderer(module){
  const a=new WebAssembly.Instance(module,{wasi_snapshot_preview1:{proc_exit(){},random_get(){return 1}}}).exports
  const probe=wingProbe(a)
  let venation=null
- return async function expose({w,h,data,snapshot,quality,detector,source},valid=()=>true,pause=null){
-   const path=quality>1,spp=quality===3||path&&snapshot.mode===8&&snapshot.z<2?4:1
+ return async function expose({w,h,data,snapshot,quality,detector,source,coarse},valid=()=>true,pause=null,progress=null){
    if(w<1||h<1||w>1920||h>1920||data.length!==20)throw RangeError('Invalid slide size')
+   if(!valid())return {cancelled:true}
+   if(quality===2&&coarse&&progress){
+     const [width,height]=coarse
+     const step=await expose({w:width,h:height,data,snapshot,quality:1,source},valid,pause)
+     if(step.cancelled||!valid())return {cancelled:true}
+     progress({...step,progress:true,grid:coarse})
+   }
    let last=performance.now()
-   const params=new Float32Array(a.memory.buffer,a.input(),26)
-   const projection=path&&snapshot.mode===8?wingProjection(snapshot,w,h):null
+   const projection=snapshot.mode===8?wingProjection(snapshot,w,h):null
    const field=projection?probe(source,snapshot,projection):null
    if(field?.uploaded)venation=null
+   const params=new Float32Array(a.memory.buffer,a.input(),26)
    params.set(data)
-   if(path){
-     if(snapshot.mode===8){
-       const geometry=wingGeometry(hindwing(snapshot))
-       if(venation!==geometry){
-         new Float32Array(a.memory.buffer,a.blocks(),geometry.length).set(geometry)
-         venation=geometry
-       }
-       params.set(projection,20)
-       params[5]=+!!field?.active
+   if(projection){
+     const geometry=wingGeometry(hindwing(snapshot))
+     if(venation!==geometry){
+       new Float32Array(a.memory.buffer,a.blocks(),geometry.length).set(geometry)
+       venation=geometry
      }
-     const n=a.microPrepare(w,h,snapshot.seed)
-     if(!n)throw Error('Not enough memory for the microscope')
-     for(let y=0;y<n;y+=12){
-       a.microBuild(y,Math.min(n-y,12))
-       if(pause&&performance.now()-last>21){
-         await pause();last=performance.now()
-         if(!valid())return {cancelled:true}
-       }
-     }
+     params.set(projection,20)
+     params[5]=+!!field?.active
    }
-   // microPrepare can grow the WASM heap. Read fresh views after it runs.
-   const sigma=path&&snapshot.mode===8?objective(snapshot,w,h).sigma:null
-   const film=detector||sigma&&sigma[0]>=.1?new Float32Array(w*h*3):null
-   const pixels=new Uint8ClampedArray(w*h*4)
-   const out=new Float32Array(a.memory.buffer,a.output(),1920*12*3)
-   for(let y=0;y<h;y+=12){
-     const rows=Math.min(h-y,12)
-     if(path)a.microTrace(y,rows,spp,4)
-     else a.microscopic(w,h,y,rows)
-     if(film)film.set(out.subarray(0,w*rows*3),y*w*3)
-     else for(let j=y*w*4,i=0;i<w*rows*3;j+=4){
-       // Keep the interactive slide's transfer curve. Average radiance before
-       // display conversion, never gamma-encoded samples.
-       pixels[j]=255*(path?Math.sqrt(out[i++]):out[i++])
-       pixels[j+1]=255*(path?Math.sqrt(out[i++]):out[i++])
-       pixels[j+2]=255*(path?Math.sqrt(out[i++]):out[i++])
-       pixels[j+3]=255
-     }
-     if(pause&&performance.now()-last>21){
+   const n=a.microPrepare(w,h,snapshot.seed)
+   if(!n)throw Error('Not enough memory for the microscope')
+   for(let y=0;y<n;y+=12){
+     a.microBuild(y,Math.min(n-y,12))
+     if(pause&&performance.now()-last>16){
        await pause();last=performance.now()
        if(!valid())return {cancelled:true}
      }
    }
-   let digital=null
-   if(film){
-     if(sigma)filterObjective(film,w,h,sigma)
-     if(detector){
-       // The objective has already filtered this irradiance. Record charge
-       // directly and keep the slide's transfer curve for the developed JPEG.
+   // microPrepare may grow the WASM heap and invalidate older views.
+   const out=new Float32Array(a.memory.buffer,a.output(),1920*12*3)
+   const film=new Float32Array(w*h*3)
+   const sigma=projection?objective(snapshot,w,h).sigma:null
+   const spp=quality===1?1:4
+   for(const {sample,count:batch,last:final} of passes(spp,progress&&quality===2?1:spp)){
+     if(!valid())return {cancelled:true}
+     for(let y=0;y<h;y+=12){
+       const rows=Math.min(h-y,12),offset=y*w*3
+       a.microFilm(y,rows,sample,batch,4)
+       if(!sample)film.set(out.subarray(0,w*rows*3),offset)
+       else for(let j=0;j<w*rows*3;j++)film[offset+j]+=out[j]
+       if(pause&&performance.now()-last>16){
+         await pause();last=performance.now()
+         if(!valid())return {cancelled:true}
+       }
+     }
+     // Publish at 1, 2 and 4 samples. The detector runs only on the final
+     // capture. Never accumulate blurred or gamma-encoded intensities.
+     if(!final&&(!progress||quality!==2||sample===2))continue
+     const count=sample+batch,blur=sigma&&sigma[0]>=.1
+     const image=blur&&!final?film.slice():film
+     if(blur)filterObjective(image,w,h,sigma)
+     let digital=null
+     if(detector&&final){
+       if(count>1)for(let j=0;j<image.length;j++)image[j]/=count
        const s={...detector,type:13,seed:snapshot.seed,auto:true,ev:0,stop:1,shutter:1}
-       const shot=exposeSensor(film,w,h,s,detector.raw!==0)
+       const shot=exposeSensor(image,w,h,s,detector.raw!==0)
        if(shot.codes)digital=dng(shot,s,'Simulated microscope exposure')
      }
-     for(let i=0,j=0;i<film.length;j+=4){
-       pixels[j]=255*Math.sqrt(film[i++])
-       pixels[j+1]=255*Math.sqrt(film[i++])
-       pixels[j+2]=255*Math.sqrt(film[i++])
+     const pixels=new Uint8ClampedArray(w*h*4),scale=detector&&final?1:1/count
+     for(let i=0,j=0;i<image.length;j+=4){
+       pixels[j]=255*Math.sqrt(image[i++]*scale)
+       pixels[j+1]=255*Math.sqrt(image[i++]*scale)
+       pixels[j+2]=255*Math.sqrt(image[i++]*scale)
        pixels[j+3]=255
      }
+     const frame={pixels,digital,field:!!field?.active,backend:'Path tracing',spp:count}
+     if(final)return frame
+     progress({...frame,progress:true})
    }
-   return {pixels,digital,field:!!field?.active,backend:path?'Path tracing':'WASM',spp}
  }
 }

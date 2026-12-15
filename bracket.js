@@ -1,15 +1,16 @@
+import {sceneFrame,primaryTree} from './scene-frame.js?v=1b325994520c'
 // All combinations operate on ungraded floating point radiance. Motion and
 // focus changes occur before the ray generators sample each frame.
-import {frameFor,previewParams} from './light-field.js?v=0528f819f64b'
-import {syncWorker} from './residency.js?v=0528f819f64b'
-import {clamp,pack,formats,develop} from './world.js?v=0528f819f64b'
-import {imageScale} from './zoom.js?v=0528f819f64b'
-import {frameBasis} from './stage.js?v=0528f819f64b'
-import {stepGarden,plants} from './garden.js?v=0528f819f64b'
-import {subjectBase,buildSubject} from './subjects.js?v=0528f819f64b'
-import {cloth,saveFrame,HZ} from './drape.js?v=0528f819f64b'
-import {moving,places,cameraTree} from './streets.js?v=0528f819f64b'
-import {resolution,dimensions,prepareGPU,cpu,recordSensor} from './exposure.js?v=0528f819f64b'
+import {previewParams} from './light-field.js?v=1b325994520c'
+import {syncWorker} from './residency.js?v=1b325994520c'
+import {clamp,develop} from './world.js?v=1b325994520c'
+import {imageScale} from './zoom.js?v=1b325994520c'
+import {frameBasis} from './stage.js?v=1b325994520c'
+import {stepGarden,plants} from './garden.js?v=1b325994520c'
+import {subjectBase} from './subjects.js?v=1b325994520c'
+import {cloth,saveFrame,HZ} from './drape.js?v=1b325994520c'
+import {moving,places} from './streets.js?v=1b325994520c'
+import {resolution,dimensions,prepareGPU,cpu,recordSensor} from './exposure.js?v=1b325994520c'
 
 const lerp=(a,b,t)=>a+(b-a)*t
 const power=x=>x>=999?0:1/x
@@ -166,20 +167,9 @@ function setFrame(s,base,frame,city,side){
 async function trace(room,s,spec,w,h,signal,report){
  const check=()=>signal.throwIfAborted()
  const {n,side,bounces}=spec
- let geo=room.geometry,dynamic=room.dynamic
- if(s.type===6){
-   dynamic=moving(s,room.city,false,side)
-   geo=cameraTree(room.city.static,s,formats[s.sensor||0],false,true)
- }else if(s.type===7||s.type===10){
-   const subject=buildSubject(s)
-   geo=subject.static;dynamic=subject.dynamic
- }
- const joined=frameFor(s,room.city,dynamic,false,side,w/h)
- if(joined){
-   geo=joined.geometry;dynamic=joined.dynamic
-   if(spec.device===room.cityGL)spec.device=null
- }
- const params=joined?.params||pack(s);params[1032]=bounces;params[1099]=+!!room.spectral
+ const {geometry,dynamic,params}=sceneFrame(s,{city:room.city,side,aspect:w/h,
+   portrait:room.portraitMap,bounces,spectral:room.spectral})
+ const geo=primaryTree(s,geometry)
  for(;;){
    check()
    let tracer
@@ -311,7 +301,7 @@ const getURL=b=>new Promise((ok,no)=>{
 })
 // Independent optical previews leave the main viewfinder undisturbed.
 function finder(room,canvas,base){
- const worker=new Worker('./trace-worker.js?v=0528f819f64b',{type:'module'})
+ const worker=new Worker('./trace-worker.js?v=1b325994520c',{type:'module'})
  const {module,atlas,prints}=room.previewAssets
  worker.postMessage({module,atlas,texture:room.geometry?.art})
  if(prints)worker.postMessage({prints})

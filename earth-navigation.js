@@ -1,6 +1,6 @@
-import {rad,spots,sunlight,wrap,zone} from './mapdata.js?v=0528f819f64b'
-import {orbitHeight,viewHeading,orbitProgress,ceiling} from './earth-flight.js?v=0528f819f64b'
-import {pier} from './continuum.js?v=0528f819f64b'
+import {rad,spots,sunlight,wrap,zone,project,meters} from './mapdata.js?v=1b325994520c'
+import {orbitHeight,viewHeading,orbitProgress,ceiling} from './earth-flight.js?v=1b325994520c'
+import {pier} from './continuum.js?v=1b325994520c'
 
 const {sin,cos,asin,atan2,hypot,max,min,sqrt}=Math
 const R=6371
@@ -52,12 +52,18 @@ export function sunlightVector(state){
  sunlight(s)
  return axis(frame(s.lat,s.lon),sin(s.az)*cos(s.alt),cos(s.az)*cos(s.alt),sin(s.alt))
 }
-// Offset from the nearest bundled extract in east/north km. At a street's
-// scale this matches the tangent approximation used in the vector importer.
+// Inverse of shifted() at the extract's scale. The latitude derivative
+// alone drifts millimetres across a bed and metres across a district.
+// Wrap the longitude delta before projecting so the date line is continuous.
+export function chartOffset(lat0,lon0,lat,lon){
+ const [x0,y0]=project(lat0,lon0),[x,y]=project(lat,lon0+wrap(lon-lon0))
+ const m=meters(lat0)*.001
+ return [(x-x0)*m,(y0-y)*m]
+}
 export function chartAt(lat,lon){
  let chart=null,centre=[0,0],distance=200
  for(const {origin:[y,x],city} of pins){
-   const delta=[wrap(lon-x)*111.31949*cos(rad*y),(lat-y)*111.31949]
+   const delta=chartOffset(y,x,lat,lon)
    const d=hypot(...delta)
    if(d<distance){distance=d;chart=city;centre=delta}
  }

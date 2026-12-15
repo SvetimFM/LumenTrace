@@ -1,5 +1,5 @@
-import {ceiling,flightHeight} from './earth-flight.js?v=0528f819f64b'
-import {moveThroughTraffic} from './traffic.js?v=0528f819f64b'
+import {ceiling,flightHeight} from './earth-flight.js?v=1b325994520c'
+import {moveThroughTraffic} from './traffic.js?v=1b325994520c'
 // Index the actual oriented boxes used for walls, including simplified distant buildings.
 const cell=12, radius=.34;
 const key=(x,z)=>Math.floor(x/cell)*10000+Math.floor(z/cell);
@@ -143,7 +143,7 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
     const turn=Number(keys.has('arrowright'))-Number(keys.has('arrowleft'));
     const pitch=Number(keys.has('arrowdown'))-Number(keys.has('arrowup'));
     const turnStep=dt*Math.min(1,50/(s.lens||50));
-    s.yaw+=turn*turnStep*1.42;if(pitch)s.pitch=clamp(s.pitch+pitch*turnStep*1.16,1.52);
+    s.yaw+=turn*turnStep*1.42;if(pitch)s.pitch=clamp(s.pitch+pitch*turnStep*1.16,Math.PI/2);
     if(Math.hypot(speedX,speedZ)<.012&&!turn&&!pitch&&!forward&&!horizontal&&!vertical){
       if(held===null)settle();else animation=requestAnimationFrame(tick);
       return

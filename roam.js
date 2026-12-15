@@ -1,13 +1,14 @@
+import {worldPoint,localPoint} from './spatial.js?v=1b325994520c'
 // Navigation operates in a local east/up/north frame. Addresses stay in the
 // parent coordinate system as the view crosses tile boundaries.
-import {universe,here,seattle,descend,cell,garden,digest,pier,parentFrame,position} from './continuum.js?v=0528f819f64b'
-import {spots,sunlight} from './mapdata.js?v=0528f819f64b'
-import {fields} from './field.js?v=0528f819f64b'
-import {shifted} from './relief.js?v=0528f819f64b'
-import {groveSpot} from './journey.js?v=0528f819f64b'
-import {instant,localClock} from './earth-navigation.js?v=0528f819f64b'
-import {filmScale} from './world.js?v=0528f819f64b'
-import {lotSeed} from './architecture.js?v=0528f819f64b'
+import {universe,here,seattle,descend,cell,garden,digest,pier,parentFrame,position} from './continuum.js?v=1b325994520c'
+import {spots,sunlight} from './mapdata.js?v=1b325994520c'
+import {fields} from './field.js?v=1b325994520c'
+import {shifted} from './relief.js?v=1b325994520c'
+import {groveSpot} from './journey.js?v=1b325994520c'
+import {instant,localClock} from './earth-navigation.js?v=1b325994520c'
+import {filmScale} from './world.js?v=1b325994520c'
+import {lotSeed} from './architecture.js?v=1b325994520c'
 
 export function locationFrame(w,city,lat,lon){
  const earth=universe(w.root,w)
@@ -37,11 +38,17 @@ export function macroSite(w){
  const matches=seed=>digest(lotSeed(seed,Math.round(east*16),Math.round(north*16),927))===bed.path.at(-1)[1]
  const groundSeed=base.kind==='street'||matches(base.seed)?base.seed:matches(base.root)?base.root:null
  if(Math.max(Math.abs(east),Math.abs(north))>1e6)return {lat:pier.lat,lon:pier.lon,id:null}
- const [lat,lon]=city?shifted(city[2],city[3],east,north):field?[field.lat,field.lon]:[pier.lat,pier.lon]
+ const [lat,lon]=city?shifted(city[2],city[3],east,north):field?shifted(field.lat,field.lon,east,north):[pier.lat,pier.lon]
  return {lat,lon,id,east,north,base,groundSeed,city:city?.[1],field:field?.id}
 }
-export function groundPoint(s){
- const [lat,lon]=shifted(s.lat,s.lon,s.target[0],s.target[2])
+export function groundPoint(s,patch=null){
+ // Reproject from the original chart after a tile rebase. Applying
+ // successive Web Mercator displacements at different latitudes drifts.
+ const city=spots.find(place=>place[1]===(s.originCity||s.key))
+ const origin=city?{lat:city[2],lon:city[3]}:s.home||fields.find(f=>f.id===s.field)
+ const point=origin?patch?.anchor||worldPoint(s,s.target):patch?localPoint(s,patch.anchor):s.target
+ const {lat:y,lon:x}=origin||s
+ const [lat,lon]=shifted(y,x,point[0],point[2])
  return {lat,lon}
 }
 export function worldClock(s,site){

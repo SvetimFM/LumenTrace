@@ -1,11 +1,13 @@
+import {districtEye,nadir} from './spatial.js?v=1b325994520c'
 // Rebuild the district on the orbital worker. Pass only map features and
 // the small local recipe from the camera. Sky and ground use the same
 // root, calendar, clock and user edits. Never sample the viewfinder.
-import {attach,buildCity,detailView,moving,street} from './streets.js?v=0528f819f64b'
-import {bindWorld} from './continuum.js?v=0528f819f64b'
-import {sunlight} from './mapdata.js?v=0528f819f64b'
-import {pack} from './world.js?v=0528f819f64b'
-import {stageDefaults} from './stage.js?v=0528f819f64b'
+import {attach,buildCity,detailView,street} from './streets.js?v=1b325994520c'
+import {bindWorld} from './continuum.js?v=1b325994520c'
+import {sunlight} from './mapdata.js?v=1b325994520c'
+import {filmScale} from './world.js?v=1b325994520c'
+import {sceneFrame} from './scene-frame.js?v=1b325994520c'
+import {stageDefaults} from './stage.js?v=1b325994520c'
 
 export function siteScene(site,pose,w,h){
  const {key,map,world,edits,home}=site
@@ -21,26 +23,34 @@ export function siteScene(site,pose,w,h){
      if(Number.isFinite(v))s[k]=v
  }
  stageDefaults(s)
- const altitude=pose[15]*1000
- s.target=[pose[20]*1000,altitude,pose[21]*1000]
- s.pitch=Math.PI/2
- s.lens=36*pose[14]/Math.max(Math.max(w,h),1.5*Math.min(w,h))
- s.distance=0;s.focus=altitude;s.stop=8;s.shutter=1/250;s.optic=0
+ s.target=districtEye([pose[20],pose[21]],pose[15])
+ // City presets may overwrite the default street heading.
+ s.yaw=Math.atan2(pose[27],pose[28]);s.pitch=nadir
+ s.lens=pose[14]/filmScale({sensor:s.sensor,lens:1},w,h)
+ s.distance=0;s.focus=s.target[1];s.stop=8;s.shutter=1/250;s.optic=0
  sunlight(s)
  return s
 }
-export function loadDistrict(api,site,pose,w,h,last){
+export function loadDistrict(api,site,pose,w,h,last,motion=false){
  if(!site)return null
  const s=siteScene(site,pose,w,h)
  // Bias towards reproducing the detail on the final approach. A single
  // worker owns one installed tree, even when the pin changes rapidly.
- const side=Math.max(1440,w,h),view=detailView(s,side)
- const key=JSON.stringify([site.key,s.seed,s.date,s.weather,view.key,site.home])
- const city=last?.key===key?last.city:buildCity(s,view,site.map)
- const dynamic=moving(s,city,false,side)
- if(city!==last?.city)new Float32Array(api.memory.buffer,api.blocks(),1440012).set(city.static)
+ const side=Math.max(1440,w,h)
+ // An installed map covers the whole district. Keep that LOD during a
+ // drag instead of rebuilding for each 32 m altitude cell. At rest and
+ // on capture select the detail cell at the actual final camera pose.
+ const sameMap=last?.site.map===site.map
+ const view=motion&&sameMap?last.city.view:detailView(s,side)
+ const key=JSON.stringify([site.key,s.seed,s.date,s.weather,s.signs,view.key,site.home])
+ const city=sameMap&&last.key===key?last.city:buildCity(s,view,site.map)
+ const {geometry,dynamic,params}=sceneFrame(s,{city,side,aspect:w/h,bounces:3})
+ // Orbital views stop at 350 m. The close-up planting buffers share
+ // storage with the atlas and can only be installed after handoff.
+ if(geometry.detail)throw RangeError('Plant detail requires the ground camera')
+ if(city!==last?.city)new Float32Array(api.memory.buffer,api.blocks(),1440012).set(geometry)
  new Float32Array(api.memory.buffer,api.actors(),179204).set(dynamic)
- new Float32Array(api.memory.buffer,api.input(),1280).set(pack(s))
+ new Float32Array(api.memory.buffer,api.input(),1280).set(params)
  api.setup()
- return {city,key}
+ return {city,key,site}
 }

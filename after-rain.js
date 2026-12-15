@@ -1,5 +1,5 @@
 // A still life in a moving city. All elements are editable street props.
-import {frameBasis,place} from './stage.js?v=0528f819f64b';
+import {frameBasis,place} from './stage.js?v=1b325994520c';
 export function afterRain(s){
  if(s.key!=='tokyo')return s;
  Object.assign(s,{preset:'after-rain',lens:52,stop:2.4,blades:8,focus:1.24,pitch:.024,shutter:1/160,

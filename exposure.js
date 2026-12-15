@@ -1,11 +1,10 @@
-import {frameFor} from './light-field.js?v=0528f819f64b'
-import {buildSubject} from './subjects.js?v=0528f819f64b';
-import {buildDrape} from './drape.js?v=0528f819f64b';
-import {formats,pack,reconstruct} from './world.js?v=0528f819f64b';
-import {moving,cameraTree,detailView,places} from './streets.js?v=0528f819f64b';
-import {mesh} from './stream.js?v=0528f819f64b';
+import {sceneFrame,primaryTree} from './scene-frame.js?v=1b325994520c'
+import {dimensions,passes} from './transport.js?v=1b325994520c'
+import {reconstruct} from './world.js?v=1b325994520c'
+import {detailView,places} from './streets.js?v=1b325994520c'
+import {mesh} from './stream.js?v=1b325994520c';
 
-export const dimensions=(ar,side)=>[Math.max(1,Math.round(ar>1?side:side*ar)),Math.max(1,Math.round(ar>1?side/ar:side))];
+export {dimensions}
 export function resolution(room,spec){
  const device=room.renderer?room.renderer():room.gpu;
  const gpu=!!(room.backend!=='cpu'&&!room.photoFailed&&device&&!device.lost);
@@ -35,9 +34,8 @@ function cpu(room,params,geo,dynamic){
       while(next<height){
         const offset=next,rows=Math.min(height-next,per);next+=rows;
         const batch=Math.max(1,Math.min(8,Math.floor(18000/(w*rows))));
-        for(let first=0;first<n;first+=batch){
+        for(const {sample:first,count} of passes(n,batch)){
           check();
-          const count=Math.min(n-first,batch);
           const {pixels}=await room.request(worker,{w,h,y:top+offset,rows,sample:first,batch:count,rev});
           let i=w*offset*3;
           for(let j=0;j<pixels.length;j++)sum[i++]+=pixels[j];
@@ -57,7 +55,7 @@ export function recordSensor(rgb,w,h,scene,choice,signal,composite=''){
  const options={spectral:!!choice.spectral,coating:choice.coating||0,raw:choice.raw??1}
  return new Promise((resolve,reject)=>{
    signal.throwIfAborted()
-   const worker=new Worker('./sensor-worker.js?v=0528f819f64b',{type:'module'})
+   const worker=new Worker('./sensor-worker.js?v=1b325994520c',{type:'module'})
    const abort=()=>finish(signal.reason)
    function finish(error,data){
      signal.removeEventListener('abort',abort)
@@ -74,10 +72,7 @@ export function recordSensor(rgb,w,h,scene,choice,signal,composite=''){
 }
 
 export async function capture(room,choice,signal,report,benchmark=false){
- const s=room.scene,fullMesh=s.type===10?buildDrape(s):s.type===7?buildSubject(s):null;
- const spec=resolution(room,choice);
- const params=pack(s);
- params[1032]=choice.bounces??10;
+ const s=room.scene,spec=resolution(room,choice);
  let gpu=spec.gpu,attempt=0;
  const check=()=>{if(signal.aborted)throw new DOMException('Stopped','AbortError')};
  const ar=room.aspect;
@@ -89,23 +84,13 @@ export async function capture(room,choice,signal,report,benchmark=false){
     const view=detailView(s,side)
     if(view.key!==city.view.key)city=await mesh(s,places.get(s.key),view)
   }
-  let dynamic=s.type===6?moving(s,city,false,side):fullMesh?.dynamic||room.dynamic;
+  const {geometry,dynamic,params}=sceneFrame(s,{city,side,aspect:ar,portrait:room.portraitMap,
+    bounces:choice.bounces??10,spectral:choice.spectral})
  // A measured result is only valid for the tested frame, transport limit and device.
  const key=s.type===6?JSON.stringify([s,city.view?.key,room.aspect,spec.device?.label,params[1032]]):null;
  const useFull=!benchmark&&key&&room.treeChoice?.key===key&&room.treeChoice.full;
 
-  const geometry=s.type===6?city.static:fullMesh?.static||room.geometry;
-  // Both workers and the accelerated pipelines can reuse a district from
-  // the viewfinder. A fallback to WASM consumes the same traversal.
-  const split=!gpu||!!spec.device?.splitBVH;
-  const joined=frameFor(s,city,dynamic,false,side,ar)
-  if(joined){
-    params.set(joined.params);params[1032]=choice.bounces??10
-    dynamic=joined.dynamic
-    if(spec.device===room.cityGL)gpu=false
-  }
-  params[1099]=+!!choice.spectral
-  const geo=joined?joined.geometry:s.type===6&&!useFull?cameraTree(geometry,s,formats[s.sensor||0],false,split):geometry;
+  const geo=useFull?geometry:primaryTree(s,geometry,!gpu||!!spec.device?.splitBVH);
   for(;;){
     check();let engine;
     const [w,h]=dimensions(ar,benchmark?gpu?640:304:spec.side);
@@ -121,7 +106,7 @@ export async function capture(room,choice,signal,report,benchmark=false){
       const stride=Math.max(1,Math.floor((gpu?196608:131072)/w)-2);
       // Test on one frozen frame. The baseline uses the complete centre-ordered tree.
       if(benchmark&&s.type===6){
-        const full=gpu?await prepareGPU(room,params,joined?.geometry||geometry,dynamic,spec.device):cpu(room,params,joined?.geometry||geometry,dynamic);
+        const full=gpu?await prepareGPU(room,params,geometry,dynamic,spec.device):cpu(room,params,geometry,dynamic);
         try{
           await full.band(w,h,0,Math.min(10,h),1,()=>{},check);
           check();start=performance.now();send('Full tree',true);
