@@ -1,6 +1,6 @@
 // Motion uses its low-latency scalar model. Settled frames trace paths in
 // the common WASM core, using the same specimen functions as the preview.
-import {microscopeRenderer} from './micro-pass.js?v=dc7a996938b5'
+import {microscopeRenderer} from './micro-pass.js?v=3f580377ebbd'
 function shader(gl,type,code){
  const s=gl.createShader(type)
  gl.shaderSource(s,code);gl.compileShader(s)
@@ -13,7 +13,7 @@ async function webgl(){
  const p=gl.createProgram()
  const vert='#version 300 es\nvoid main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);}'
  gl.attachShader(p,shader(gl,gl.VERTEX_SHADER,vert))
- gl.attachShader(p,shader(gl,gl.FRAGMENT_SHADER,await (await fetch('./matter.frag?v=dc7a996938b5')).text()))
+ gl.attachShader(p,shader(gl,gl.FRAGMENT_SHADER,await (await fetch('./matter.frag?v=3f580377ebbd')).text()))
  gl.linkProgram(p)
  if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p))
  gl.useProgram(p)

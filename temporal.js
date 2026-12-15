@@ -1,5 +1,5 @@
-import {frameBasis,geometryKey} from './stage.js?v=dc7a996938b5'
-import {filmScale} from './world.js?v=dc7a996938b5'
+import {frameBasis,geometryKey} from './stage.js?v=3f580377ebbd'
+import {filmScale} from './world.js?v=3f580377ebbd'
 
 // One sample per frame. Both axes have zero mean over a full cycle.
 const sequence=[[-3,1],[5,-5],[1,7],[-7,-3],[7,3],[-1,-7],[-5,5],[3,-1]];

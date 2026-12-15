@@ -1,6 +1,6 @@
-import {rad,spots,sunlight,wrap,zone} from './mapdata.js?v=dc7a996938b5'
-import {orbitHeight,viewHeading} from './earth-flight.js?v=dc7a996938b5'
-import {pier} from './continuum.js?v=dc7a996938b5'
+import {rad,spots,sunlight,wrap,zone} from './mapdata.js?v=3f580377ebbd'
+import {orbitHeight,viewHeading,orbitProgress,ceiling} from './earth-flight.js?v=3f580377ebbd'
+import {pier} from './continuum.js?v=3f580377ebbd'
 
 const {sin,cos,asin,atan2,hypot,max,min,sqrt}=Math
 const R=6371
@@ -101,4 +101,18 @@ export function panEarth({camera:[,,f,h],eye,yaw=0},dx,dy){
  const x=dx*cos(yaw)-dy*sin(yaw),y=dy*cos(yaw)+dx*sin(yaw)
  const degrees=h/(R*f*rad)
  return {lat:clamp(eye.lat+y*degrees,-89.999,89.999),lon:wrap(eye.lon-x*degrees/max(.045,cos(eye.lat*rad)))}
+}
+
+// Public flyover links deliberately name bundled city starts. Geographic
+// coordinates and the off-axis eye are confined to local Gallery recipes.
+export function flyoverView(query){
+ const pin=pins.find(p=>p.city===query.get('flyover'))
+ if(!pin)return null
+ const number=(key,fallback)=>{
+   const value=query.get(key)?.trim()
+   return value&&Number.isFinite(Number(value))?Number(value):fallback
+ }
+ const metres=clamp(number('altitude',420),ceiling,13500000)
+ return {lat:pin.lat,lon:pin.lon,progress:orbitProgress(metres),
+   yaw:(number('heading',0)%360)*rad,eye:null}
 }

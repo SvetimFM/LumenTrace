@@ -838,13 +838,29 @@ float unsampledLamp(float id,vec3 origin,int depth){
  }
  return 1.;
 }
-vec3 streetTransmittance(float t){
+vec3 streetTransmittance(float t,float y0,float y1){
  if(P(uint(54))<0.){
    float water=exp(-t*(.026+.066*P(uint(49)))*(1.+.014*t));
    float red=exp(-.022*t);
    return vec3(red,.96+.04*red,1.)*water;
  }
- return vec3(exp(-t*choose(.0025+P(uint(49))*.013+P(uint(48))*.00145,.000066+P(uint(49))*.0011+P(uint(48))*.0003,load4(0u,false).w>0.)));
+ // Match the analytic surface layer integral in street.h.
+ if(load4(0u,false).w>0.){return vec3(exp(-t*(.000066+P(uint(49))*.0011+P(uint(48))*.0003)));}
+ float density=.0025+P(uint(49))*.013+P(uint(48))*.00145;
+ float ceilingY=max(y0,y1)-3.;
+ if(ceilingY>0.&&P(uint(54))==0.){
+   float floorY=min(y0,y1)-3.;
+   float scaleY=29.+86.*P(uint(49))*P(uint(49));
+   float z=max(0.,floorY);
+   float q=(ceilingY-z)/scaleY;
+   float mean=1.-q*(.5-q*.16666667);
+   if(q>=.01){mean=(1.-exp(-q))/q;}
+   mean*=exp(-z/scaleY);
+   float portion=ceilingY/(ceilingY-min(0.,floorY));
+   float background=.000066+.0011*P(uint(49))*P(uint(49))+.0003*P(uint(48));
+   density=mix(density,background,portion*(1.-mean));
+ }
+ return vec3(exp(-t*density));
 }
 vec3 printInk(uint index){
  uint rgba=letter(index);
@@ -1753,7 +1769,7 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce,bool indirect,bool more,bool wetMirro
  }
  if(quick&&gloss>0.&&(P(uint(1031))<.5||h.t>55.||bounce)){e+=gloss*sky(pos,reflect(d,n),false);}else{mirror=gloss;}
  if(P(uint(54))<0.){return dropFog(bandProduct(a,l*vec3(.54,.71,.79))+e,p,d,h.t);}
- return mix(mist,bandProduct(a,l)+e,streetTransmittance(h.t).x);
+ return mix(mist,bandProduct(a,l)+e,streetTransmittance(h.t,p.y,p.y+d.y*h.t).x);
 }
 float streetLighting(){
  day=smoothstep(-.14,.23,P(uint(4)));night=1.-smoothstep(-.14,.06,P(uint(4)));
@@ -1773,7 +1789,7 @@ Event streetStepHit(vec3 p,vec3 d,int depth,int medium,int limit,Hit h){
  if(h.kind==7&&h.prop.z==96.){
    float R=paneReflect(-dot(d,h.n));
    vec3 reflected=reflect(d,h.n);
-   vec3 fog=streetTransmittance(h.t);
+   vec3 fog=streetTransmittance(h.t,p.y,p.y+d.y*h.t);
    vec3 startPoint=p+d*h.t;
    vec3 emission=vec3(0.);
    vec3 direction=d;
@@ -1819,7 +1835,7 @@ Event streetStepHit(vec3 p,vec3 d,int depth,int medium,int limit,Hit h){
        atten=choose(vec3(1),exp(-h.t*bandValue(color)),leaving);
      }
      vec3 launch=pos+rd*.002;
-     vec3 tr=streetTransmittance(h.t);
+     vec3 tr=streetTransmittance(h.t,p.y,p.y+d.y*h.t);
      vec3 emitted=vec3(0.);
      if(P(uint(j+3u))>0.&&!leaving){
        emitted=choose(color,exp(-color),P(uint(j))==0.)*P(uint(j+3u));
@@ -1835,7 +1851,7 @@ Event streetStepHit(vec3 p,vec3 d,int depth,int medium,int limit,Hit h){
  bool wet=(h.kind==0||h.kind==3||h.kind==4||h.kind==16)&&(P(uint(48))>.015||h.kind==4);
  vec3 light=shade(p,d,h,depth>0,indirect,more,wet);
  if(!more||h.kind<0){return finishPath(light);}
- vec3 weight=streetTransmittance(h.t);
+ vec3 weight=streetTransmittance(h.t,p.y,p.y+d.y*h.t);
  if(wet){
    vec3 q=p+h.t*d;
    vec2 uv=q.xz+vec2(P(uint(55)),P(uint(56)));

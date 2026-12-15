@@ -627,13 +627,29 @@ fn unsampledLamp(id:f32,origin:vec3f,depth:i32)->f32{
  }
  return 1.;
 }
-fn streetTransmittance(t:f32)->vec3f{
+fn streetTransmittance(t:f32,y0:f32,y1:f32)->vec3f{
  if(u[54]<0.){
    let water:f32=exp(-t*(.026+.066*u[49])*(1.+.014*t));
    let red:f32=exp(-.022*t);
    return vec3f(red,.96+.04*red,1.)*water;
  }
- return vec3f(exp(-t*select(.0025+u[49]*.013+u[48]*.00145,.000066+u[49]*.0011+u[48]*.0003,scene[0].w>0.)));
+ // Match the analytic surface layer integral in street.h.
+ if(scene[0].w>0.){return vec3f(exp(-t*(.000066+u[49]*.0011+u[48]*.0003)));}
+ var density:f32=.0025+u[49]*.013+u[48]*.00145;
+ let ceilingY:f32=max(y0,y1)-3.;
+ if(ceilingY>0.&&u[54]==0.){
+   let floorY:f32=min(y0,y1)-3.;
+   let scaleY:f32=29.+86.*u[49]*u[49];
+   let z:f32=max(0.,floorY);
+   let q:f32=(ceilingY-z)/scaleY;
+   var mean:f32=1.-q*(.5-q*.16666667);
+   if(q>=.01){mean=(1.-exp(-q))/q;}
+   mean*=exp(-z/scaleY);
+   let portion:f32=ceilingY/(ceilingY-min(0.,floorY));
+   let background:f32=.000066+.0011*u[49]*u[49]+.0003*u[48];
+   density=mix(density,background,portion*(1.-mean));
+ }
+ return vec3f(exp(-t*density));
 }
 fn printInk(index:u32)->vec3f{
  let rgba:u32=glyph[index];
@@ -1543,7 +1559,7 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,more:bool,wetMirror:boo
  }
  if(quick&&gloss>0.&&(u[1031]<.5||h.t>55.||bounce)){e+=gloss*sky(pos,reflect(d,n),false);}else{mirror=gloss;}
  if(u[54]<0.){return dropFog(bandProduct(a,l*vec3f(.54,.71,.79))+e,p,d,h.t);}
- return mix(mist,bandProduct(a,l)+e,streetTransmittance(h.t).x);
+ return mix(mist,bandProduct(a,l)+e,streetTransmittance(h.t,p.y,p.y+d.y*h.t).x);
 }
 fn streetLighting()->f32{
  day=smoothstep(-.14,.23,u[4]);night=1.-smoothstep(-.14,.06,u[4]);
@@ -1563,7 +1579,7 @@ fn streetStepHit(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32,h:Hit)->Event{
  if(h.kind==7&&h.prop.z==96.){
    let R:f32=paneReflect(-dot(d,h.n));
    let reflected:vec3f=reflect(d,h.n);
-   let fog:vec3f=streetTransmittance(h.t);
+   let fog:vec3f=streetTransmittance(h.t,p.y,p.y+d.y*h.t);
    let startPoint:vec3f=p+d*h.t;
    var emission:vec3f=vec3f(0.);
    var direction:vec3f=d;
@@ -1609,7 +1625,7 @@ fn streetStepHit(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32,h:Hit)->Event{
        atten=select(vec3f(1),exp(-h.t*bandValue(color)),leaving);
      }
      let launch:vec3f=pos+rd*.002;
-     let tr:vec3f=streetTransmittance(h.t);
+     let tr:vec3f=streetTransmittance(h.t,p.y,p.y+d.y*h.t);
      var emitted:vec3f=vec3f(0.);
      if(u[j+3u]>0.&&!leaving){
        emitted=select(color,exp(-color),u[j]==0.)*u[j+3u];
@@ -1625,7 +1641,7 @@ fn streetStepHit(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32,h:Hit)->Event{
  let wet:bool=(h.kind==0||h.kind==3||h.kind==4||h.kind==16)&&(u[48]>.015||h.kind==4);
  let light:vec3f=shade(p,d,h,depth>0,indirect,more,wet);
  if(!more||h.kind<0){return finishPath(light);}
- let weight:vec3f=streetTransmittance(h.t);
+ let weight:vec3f=streetTransmittance(h.t,p.y,p.y+d.y*h.t);
  if(wet){
    let q=p+h.t*d;
    let uv:vec2f=q.xz+vec2f(u[55],u[56]);
@@ -1706,6 +1722,26 @@ fn meshHit(base:u32,p:vec3f,d:vec3f,limit:f32,shadow:bool)->Contact{
    h=Contact(t,i32(low.w),n,uv,mesh[k+3u].xyz,k);if(shadow){return h;}
  }
  return h;
+}
+// Matched to optics/wing-film.h. The chart and its f32-exact integer seed
+// stay with the selected wing on both sides of a microscope transition.
+fn wingFilm(h:Contact,mu:f32)->vec3f{
+ let phase=tau*unit(u32(mesh[h.primitive+2u].w));
+ let x=h.uv.x;let y=h.uv.y-round(h.uv.y);
+ let radial=y+.12*x+.014*sin(9.*x+phase);
+ let nm=715.+109.*cos(phase+7.3*x+16.*radial)+52.*sin(23.*x+30.*radial)
+              +15.*cos(81.*radial-9.*x)+32.*(1.-x);
+ let n2=1.55*1.55;
+ let k=sqrt(n2-1.+mu*mu);
+ let rs=sq((mu-k)/(mu+k));let rp=sq((n2*mu-k)/(n2*mu+k));
+ let lambda=select(vec3f(630.,550.,460.),vec3f(wavelength),wavelength>0.);
+ let fringe=2.-2.*cos(vec3f(2.*tau*k*nm)/lambda);
+ let s=fringe*rs;let p=fringe*rp;
+ return .5*(s/(sq(1.-rs)+1e-12+s)+p/(sq(1.-rp)+1e-12+p));
+}
+fn wingFilter(h:Contact,d:vec3f)->vec3f{
+ let through=mix(sqrt(h.tint),vec3f(.64,.68,.72),.43);
+ return through*(1.-wingFilm(h,saturate(abs(dot(h.n,d)))));
 }
 fn texel(i:u32)->vec3f{return vec3f(0.);}
 fn paintSubject(h:Contact,p:vec3f)->vec3f{
@@ -1842,9 +1878,17 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
    var shade=n;
    if(tissue&&depth==0){shade=tissueNormal(h,h.n);if(inside){shade=-shade;}}
    let albedo=select(color,saturate(color),tissue);
-   var through=vec3f(0);
-   if(sheet){through=sqrt(albedo)*sheetSplit(h,albedo);}
-   let reflected=albedo*(1.-through);
+   let foil=h.kind==38&&mesh[h.primitive+2u].w>0.;
+   var film=vec3f(0);var through=vec3f(0);var reflected=albedo;
+   if(foil){
+     film=wingFilm(h,saturate(-dot(shade,d)));
+     let pigment=sqrt(albedo);
+     through=.57*(1.-film)*pigment;
+     reflected=.57*(film+(1.-film)*albedo*(1.-pigment));
+   }else if(sheet){
+     through=sqrt(albedo)*sheetSplit(h,albedo);
+     reflected=albedo*(1.-through);
+   }
    // Project one Gaussian sample onto the same sheet and gather its
    // irradiance for a randomly selected lamp at the first photo bounce.
    var probe=3u;var site=p;var baseNormal=n;var scatter=vec3f(0);
@@ -1884,10 +1928,11 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
        continue;
      }
      if(nd<0.&&!sheet){continue;}
-     var vis=1.;
+     var vis=1.;var directTint=tint;
      if(!quick||j!=1u||(u[1033]>.5&&u[1031]>.5)){
        let blocker=intersect(p+n*select(eps,-eps,nd<0.),l,dist,true);
-       if(blocker.kind>0){vis=select(select(.022,.22,h.kind==31),.68,blocker.kind==37);}
+       if(blocker.kind==38&&mesh[blocker.primitive+2u].w>0.){directTint*=wingFilter(blocker,l);}
+       else if(blocker.kind>0){vis=select(select(.022,.22,h.kind==31),.68,blocker.kind==37);}
      }
      var spec=0.;
      if(nd>0.){spec=shine*pow(saturate(dot(shade,normalize(l-d))),gloss);}
@@ -1901,7 +1946,8 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
        let distant=select(reflected,through,c<0.)*(abs(c)*gain);
        diff=mix(diff,distant,scatter);
      }
-     light+=bandProduct(tint,diff+spec*vis)/max(.012,l2);
+     let highlight=select(vec3f(1.),4.*film,foil)*(spec*vis);
+     light+=bandProduct(directTint,diff+highlight)/max(.012,l2);
    }
    if(depth<2){
      for(var i=0u;i<u32(u[53]);i++){
@@ -1930,6 +1976,19 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
      return scatterPath(light*(1.-f),vec3f(f),p+n*eps,reflect(d,n),medium);
    }
    if(quick){return finishPath(light);}
+   if(foil){
+     if(random()<.43){
+       let transmitFilm=(1.-film)*vec3f(.64,.68,.72);
+       let prob=largest(film)/(largest(film)+largest(transmitFilm));
+       if(random()<prob){
+         var r=reflect(d,shade);
+         if(dot(r,n)<=0.){r=reflect(d,n);}
+         return scatterPath(light,film/prob,p+n*eps,r,medium);
+       }
+       return scatterPath(light,transmitFilm/(1.-prob),p-n*eps,d,medium);
+     }
+     through/=.57;reflected/=.57;
+   }
    var side=n;
    var bounce=reflected;
    if(sheet&&largest(through)>0.){
@@ -1991,6 +2050,7 @@ fn plantFilter(p:vec3f,d:vec3f,dist:f32)->vec3f{
   let h=intersect(gardenPoint(p),toGarden(d),dist,true);
   if(h.kind<0){return vec3f(1);}
   if(h.kind==37){return vec3f(.68);}
+  if(h.kind==38&&mesh[h.primitive+2u].w>0.){return wingFilter(h,toGarden(d));}
   if(h.kind==31||h.kind==38||h.kind==39){
     let color=saturate(h.tint);
     return sqrt(color)*sheetSplit(h,color);

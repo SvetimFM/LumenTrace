@@ -1,8 +1,8 @@
-import {workerBee} from './bee.js?v=dc7a996938b5'
-import {buildDrape} from './drape.js?v=dc7a996938b5'
-import {planting,bend,pollinatorPose,bladeRows,growGrass} from './garden.js?v=dc7a996938b5'
-import {tree} from './streets.js?v=dc7a996938b5'
-import {rng} from './world.js?v=dc7a996938b5'
+import {workerBee} from './bee.js?v=3f580377ebbd'
+import {buildDrape} from './drape.js?v=3f580377ebbd'
+import {planting,bend,pollinatorPose,bladeRows,growGrass} from './garden.js?v=3f580377ebbd'
+import {tree} from './streets.js?v=3f580377ebbd'
+import {rng} from './world.js?v=3f580377ebbd'
 const {cos,sin,sqrt,pow,PI,abs,max,min}=Math,tau=2*PI;
 const plus=(a,b,v=1)=>a.map((x,i)=>x+v*b[i]),minus=(a,b)=>plus(a,b,-1);
 const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
@@ -35,9 +35,9 @@ export function subjectBase(s,quick=false){
  let butterfly
  const flowers=[],grass=[],verts=[],items=[],rand=rng(s.seed),range=(a,b)=>a+(b-a)*rand();
  function vertex(p,n,u,v){const i=verts.length/8;verts.push(...p,u,...n,v);return i}
- function tri(i,j,k,m,color){
+ function tri(i,j,k,m,color,film=0){
    const a=8*i,b=8*j,c=8*k,bounds=fn=>[0,1,2].map(x=>fn(verts[a+x],verts[b+x],verts[c+x]));
-   items.push([...bounds(min),m,...bounds(max),0,i,j,k,0,...color,0])
+   items.push([...bounds(min),m,...bounds(max),0,i,j,k,film,...color,0])
  }
  function ball(p,r,m,color){
    if(typeof r==='number')r=[r,r,r];
@@ -137,7 +137,7 @@ export function subjectBase(s,quick=false){
    const scale=colors[s.seed%colors.length]
    if(!bee||s.wildlife!==0){
    butterfly={start,phase:(s.seed%37)*.14}
-   if(bee)workerBee({b:butterfly,patch,vertex,tri,tube,verts,random:rand})
+   if(bee)workerBee({b:butterfly,patch,vertex,tri,tube,verts,random:rand,world:s.continuum})
    else{
    for(const side of [-1,1]){
      for(const fore of [true,false]){

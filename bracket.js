@@ -1,15 +1,15 @@
 // All combinations operate on ungraded floating point radiance. Motion and
 // focus changes occur before the ray generators sample each frame.
-import {frameFor,previewParams} from './light-field.js?v=dc7a996938b5'
-import {syncWorker} from './residency.js?v=dc7a996938b5'
-import {clamp,pack,formats,develop} from './world.js?v=dc7a996938b5'
-import {imageScale} from './zoom.js?v=dc7a996938b5'
-import {frameBasis} from './stage.js?v=dc7a996938b5'
-import {stepGarden,plants} from './garden.js?v=dc7a996938b5'
-import {subjectBase,buildSubject} from './subjects.js?v=dc7a996938b5'
-import {cloth,saveFrame,HZ} from './drape.js?v=dc7a996938b5'
-import {moving,places,cameraTree} from './streets.js?v=dc7a996938b5'
-import {resolution,dimensions,prepareGPU,cpu,recordSensor} from './exposure.js?v=dc7a996938b5'
+import {frameFor,previewParams} from './light-field.js?v=3f580377ebbd'
+import {syncWorker} from './residency.js?v=3f580377ebbd'
+import {clamp,pack,formats,develop} from './world.js?v=3f580377ebbd'
+import {imageScale} from './zoom.js?v=3f580377ebbd'
+import {frameBasis} from './stage.js?v=3f580377ebbd'
+import {stepGarden,plants} from './garden.js?v=3f580377ebbd'
+import {subjectBase,buildSubject} from './subjects.js?v=3f580377ebbd'
+import {cloth,saveFrame,HZ} from './drape.js?v=3f580377ebbd'
+import {moving,places,cameraTree} from './streets.js?v=3f580377ebbd'
+import {resolution,dimensions,prepareGPU,cpu,recordSensor} from './exposure.js?v=3f580377ebbd'
 
 const lerp=(a,b,t)=>a+(b-a)*t
 const power=x=>x>=999?0:1/x
@@ -311,7 +311,7 @@ const getURL=b=>new Promise((ok,no)=>{
 })
 // Independent optical previews leave the main viewfinder undisturbed.
 function finder(room,canvas,base){
- const worker=new Worker('./trace-worker.js?v=dc7a996938b5',{type:'module'})
+ const worker=new Worker('./trace-worker.js?v=3f580377ebbd',{type:'module'})
  const {module,atlas,prints}=room.previewAssets
  worker.postMessage({module,atlas,texture:room.geometry?.art})
  if(prints)worker.postMessage({prints})

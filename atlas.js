@@ -1,8 +1,8 @@
-import {spots,project,unproject,meters,features,roadWidth,zone,vector,timeLabel} from './mapdata.js?v=dc7a996938b5'
-import {street,places,attach} from './streets.js?v=dc7a996938b5'
-import {clamp} from './world.js?v=dc7a996938b5'
-import {pinDestination,warm} from './stream.js?v=dc7a996938b5'
-import {overlooks} from './overlooks.js?v=dc7a996938b5'
+import {spots,project,unproject,meters,features,roadWidth,zone,vector,timeLabel} from './mapdata.js?v=3f580377ebbd'
+import {street,places,attach} from './streets.js?v=3f580377ebbd'
+import {clamp} from './world.js?v=3f580377ebbd'
+import {pinDestination,warm} from './stream.js?v=3f580377ebbd'
+import {overlooks} from './overlooks.js?v=3f580377ebbd'
 export async function destination(i,date,hour){
  const [name,key,,,h]=spots[i];
  if(!places.has(key))attach(key,await fetch('./locations/'+key+'.json').then(r=>r.json()));

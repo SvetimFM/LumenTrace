@@ -1,5 +1,5 @@
 // One set of land masks for the view from orbit and the walkable fallback.
-import {planet,region,sound} from './earth-atlas.js?v=dc7a996938b5'
+import {planet,region,sound} from './earth-atlas.js?v=3f580377ebbd'
 export function make(w,h=w){
  const canvas=document.createElement('canvas')
  canvas.width=w;canvas.height=h

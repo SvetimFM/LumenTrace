@@ -1,10 +1,10 @@
 // Tree local axes: +Y along each branch, X/Z along its cross section.
 // The existing oriented-ellipsoid BVH bounds also bound tapered wood and leaf
 // volumes. The ray kernel resolves individual leaves *inside* each volume.
-import {onWalk} from './seasons.js?v=dc7a996938b5'
-import {lotSeed} from './architecture.js?v=dc7a996938b5'
-import {inside} from './mapdata.js?v=dc7a996938b5'
-import {rng} from './world.js?v=dc7a996938b5'
+import {onWalk} from './seasons.js?v=3f580377ebbd'
+import {lotSeed} from './architecture.js?v=3f580377ebbd'
+import {inside} from './mapdata.js?v=3f580377ebbd'
+import {rng} from './world.js?v=3f580377ebbd'
 const {PI,sin,cos,atan2,abs,min,max,hypot,round,floor}=Math
 const smooth=(a,b,v)=>{const t=max(0,min(1,(v-a)/(b-a)));return t*t*(3-2*t)}
 // A climatological approximation, not an observed weather record. Opposite
@@ -164,6 +164,7 @@ function covered(polygons,x,z){
 }
 export function plantCanopy(A,g,s,view,paths,limit,stats){
  if(g.field==='orbit'||g.gates)return
+ const aerial=view.altitude>=32&&!g.field
  const candidates=[],lake=g.field==='alpine',arid=g.field==='canyon',ox=g.ox||0,oz=g.oz||0
  const lat=g.lat??45,water=outlines(g.water),buildings=outlines(g.buildings)
  const seen=new Set()
@@ -218,7 +219,7 @@ export function plantCanopy(A,g,s,view,paths,limit,stats){
      }
    }
    for(const {tx,w} of paths)for(const {x,z,l,a,near,bridge} of tx){
-     if(bridge||near>129||l<18||w<5||w>11.5)continue
+     if(bridge||near>(aerial?276:129)||l<18||w<5||w>11.5)continue
      // Long grid roads are clipped by district boundaries. Anchor tree
      // positions to the global street axis, independent of the clip point.
      const phase=g.field&&l>470?round((x+ox)*sin(a)+(z+oz)*cos(a)):0
@@ -226,7 +227,7 @@ export function plantCanopy(A,g,s,view,paths,limit,stats){
        const dir=round((j+phase-9)/22)%2?1:-1,side=dir*(w*.56+.56)
        const X=x+sin(a)*j+cos(a)*side,Z=z+cos(a)*j-sin(a)*side
        const r=rng(lotSeed(s.seed,round(X+ox),round(Z+oz),917))
-       if(r()>(s.region===2?.62:g.field?.46:.21)||hypot(X-view.x,Z-view.z)>164||!eligible(X,Z,1.26))continue
+       if(r()>(s.region===2?.62:g.field?.46:.21)||hypot(X-view.x,Z-view.z)>(aerial?410:164)||!eligible(X,Z,1.26))continue
        add(X,Z,5.65+r()*2.95,r()<.5?1:r()<.55?0:3)
      }
    }
@@ -252,7 +253,7 @@ export function plantCanopy(A,g,s,view,paths,limit,stats){
    const px=view.pixels*tree.h/max(1,tree.d)
    // Quantized 48 m cells imply the nearest tree can be up to 34 m from
    // the cell centre. Refine every sufficiently tall candidate in this zone.
-   let tier=tree.d<15&&px>295?4:tree.d<37&&px>120?3:tree.d<74&&px>63?2:tree.d<112&&px>32?1:0
+   let tier=tree.d<15&&px>295?4:tree.d<37&&px>120?3:tree.d<74&&px>63?2:(tree.d<112&&px>32||aerial&&px>18)?1:0
    while(tier>0&&cost(tree.species,tier)>budget-reserve)tier--
    const parts=growTree(tree,s.date,lat,tier)
    budget-=cost(tree.species,tier)

@@ -1,8 +1,8 @@
-import {gpuTiming} from './gpu-timing.js?v=dc7a996938b5';
-import {points} from './sampling.js?v=dc7a996938b5';
-import {exposure} from './world.js?v=dc7a996938b5';
+import {gpuTiming} from './gpu-timing.js?v=3f580377ebbd';
+import {points} from './sampling.js?v=3f580377ebbd';
+import {exposure} from './world.js?v=3f580377ebbd';
 async function shader(file){
-  const r=await fetch('./'+file+'.wgsl?v=dc7a996938b5');
+  const r=await fetch('./'+file+'.wgsl?v=3f580377ebbd');
   if(!r.ok)throw Error(`Failed to load ${file}.wgsl (HTTP ${r.status})`);
   return r.text()
 }

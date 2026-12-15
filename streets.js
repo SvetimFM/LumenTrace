@@ -1,22 +1,22 @@
-import {shopPlan,fitShop} from './storefront.js?v=dc7a996938b5'
-import {pierCafe} from './cafe.js?v=dc7a996938b5'
-import {seasonalLandscape} from './seasons.js?v=dc7a996938b5'
-import {sediment,plankton} from './drop.js?v=dc7a996938b5'
-import {outcrops} from './scree.js?v=dc7a996938b5'
-import {plantCanopy} from './canopy.js?v=dc7a996938b5'
-import {createHabitat} from './ecology.js?v=dc7a996938b5'
-import {network,junctions,paintJunctions} from './junctions.js?v=dc7a996938b5';
-import {circulate} from './circulation.js?v=dc7a996938b5';
-import {hang} from './pavilion.js?v=dc7a996938b5';
-import {bridgeKit,roofKit,lotSeed} from './architecture.js?v=dc7a996938b5';
-import {facade,outward} from './envelope.js?v=dc7a996938b5'
-import {observatory,clearPlatform} from './observatory.js?v=dc7a996938b5';
-import {mountains,seasonalRelief} from './relief.js?v=dc7a996938b5';
-import {actors} from './actors.js?v=dc7a996938b5';
-import {halfSizes,stageDefaults} from './stage.js?v=dc7a996938b5';
-import {earcut} from './geo.js?v=dc7a996938b5'
-import {sunlight,inside} from './mapdata.js?v=dc7a996938b5'
-import {rng,clamp,generate} from './world.js?v=dc7a996938b5'
+import {shopPlan,fitShop} from './storefront.js?v=3f580377ebbd'
+import {pierCafe} from './cafe.js?v=3f580377ebbd'
+import {seasonalLandscape} from './seasons.js?v=3f580377ebbd'
+import {sediment,plankton} from './drop.js?v=3f580377ebbd'
+import {outcrops} from './scree.js?v=3f580377ebbd'
+import {plantCanopy} from './canopy.js?v=3f580377ebbd'
+import {createHabitat} from './ecology.js?v=3f580377ebbd'
+import {network,junctions,paintJunctions} from './junctions.js?v=3f580377ebbd';
+import {circulate} from './circulation.js?v=3f580377ebbd';
+import {hang} from './pavilion.js?v=3f580377ebbd';
+import {bridgeKit,roofKit,roofPlan,lotSeed} from './architecture.js?v=3f580377ebbd';
+import {facade,outward} from './envelope.js?v=3f580377ebbd'
+import {observatory,clearPlatform} from './observatory.js?v=3f580377ebbd';
+import {mountains,seasonalRelief} from './relief.js?v=3f580377ebbd';
+import {actors} from './actors.js?v=3f580377ebbd';
+import {halfSizes,stageDefaults} from './stage.js?v=3f580377ebbd';
+import {earcut} from './geo.js?v=3f580377ebbd'
+import {sunlight,inside} from './mapdata.js?v=3f580377ebbd'
+import {rng,clamp,generate} from './world.js?v=3f580377ebbd'
 export const places=new Map();
 export function attach(key,data){
  places.delete(key);places.set(key,data)
@@ -264,31 +264,36 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
    if(h<=0&&region!==2)h=r(7,region===1?54:region===3?25:15);
    if(h<=0&&region===2)h=r(9,18);
    h=max(h,base+2);
-   if((ppm<(aerial?3.5:5.3)&&d>105)||room<p.length+16){
-     // Preserve street alignment by fitting the coarse shell to the longest edge.
-     let longest=0,angle=0;
-     for(let i=0;i<p.length;i+=2){
-       const j=(i+2)%p.length,dx=p[j]-p[i],dz=p[j+1]-p[i+1],len=dx*dx+dz*dz;
-       if(len>longest){angle=atan2(-dz,dx);longest=len}
-     }
-     let x1=1e6,z1=1e6,x2=-1e6,z2=-1e6;
-     const c=cos(angle),b=sin(angle);
-     for(let j=0;j<p.length;j+=2){
-       const u=p[j]*c-p[j+1]*b,v=p[j]*b+p[j+1]*c;
-       x1=min(x1,u);x2=max(x2,u);z1=min(z1,v);z2=max(z2,v)
-     }
-     const x=(x1+x2)*.5,z=(z1+z2)*.5;
-     box(A,x*c+z*b,(h+base)/2,z*c-x*b,1,(x2-x1)*.477,(h-base)/2,(z2-z1)*.477,angle,k,theme,region);
+   // From above, screen-space footprint error matters more than façade
+   // texel density. Spend triangles on skewed polygons and concave lots.
+   // A rectangular plan needs just one oriented box even at high altitude.
+   const city=g.field?null:s.key,overhead=aerial&&!!city
+   const scale=overhead?view.pixels/hypot(d,view.altitude-h):0
+   const plan=overhead?roofPlan(p):null
+   const size=overhead?scale*Math.sqrt(plan.area):0
+   const precise=overhead&&size>=7&&plan.error*scale*scale>12&&plan.error>.015*plan.area
+   const coarse=room<p.length+16||(overhead?d>85&&!precise:ppm<(aerial?3.5:5.3)&&d>105)
+   function roof(){
+     if(lot?.roof===false||h<=6||room<p.length*2+60)return
+     if(overhead?size<14:ppm<=(aerial?3.5:7))return
+     // Near-rectangular shells are inset slightly. The equipment stays
+     // farther inside the footprint than the shell edge.
+     const budget=overhead?(size<20?2:size<33?4:size<56?8:18):aerial?18:11
+     const before=A.length
+     roofKit(A,box,{X,Z,h,p,city,plan},k,region,theme,min(room-p.length*2-20,budget),aerial,overhead?scale:ppm)
+     stats.roofs+=A.length-before
+   }
+   if(coarse){
+     const {x,z,w,l,a}=plan||roofPlan(p),shrink=overhead?.99:.954
+     box(A,x,(h+base)/2,z,1,w*shrink,(h-base)/2,l*shrink,a,k,theme,region)
+     if(overhead&&plan.error<=.095*plan.area)roof()
+     room-=A.length-budgetStart-1
      stats.distant++;continue
    }
    if(close)stats.detailed++;else stats.footprints++;
    triangles(A,p,h,2,k);
    if(base>0&&lot)triangles(A,p,base,2,k);
-   if(lot?.roof!==false&&h>6&&ppm>(aerial?3.5:7)&&room>p.length*2+60){
-     const before=A.length
-     roofKit(A,box,{X,Z,h,p},k,region,theme,min(room-p.length*2-20,aerial?18:11),aerial,ppm)
-     stats.roofs+=A.length-before
-   }
+   roof()
    const candidate=lot&&!base&&h>=4&&d<75&&room>460&&
      (g.field==='quay'||g.field==='estuary')?shopPlan(g,p,key):null
    const shop=candidate&&focus(candidate.x,candidate.z)<73?candidate:null

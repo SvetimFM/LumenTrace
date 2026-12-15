@@ -1,11 +1,12 @@
-import {sunlight,rad} from './mapdata.js?v=dc7a996938b5'
-import {instant,localClock,sunlightVector,pins,chartAt,chartRadius,pinAt} from './earth-navigation.js?v=dc7a996938b5'
-export {orbitView,sunlightVector} from './earth-navigation.js?v=dc7a996938b5'
-export {pier as surface} from './continuum.js?v=dc7a996938b5'
-import {coasts,make,path} from './earth-coast.js?v=dc7a996938b5'
-import {universe} from './continuum.js?v=dc7a996938b5'
-import {locationFrame} from './roam.js?v=dc7a996938b5'
-import {fragment} from './earth-shader.js?v=dc7a996938b5'
+import {flightLots,buildingPass} from './earth-buildings.js?v=3f580377ebbd'
+import {sunlight,rad} from './mapdata.js?v=3f580377ebbd'
+import {instant,localClock,sunlightVector,pins,chartAt,chartRadius,pinAt} from './earth-navigation.js?v=3f580377ebbd'
+export {orbitView,sunlightVector} from './earth-navigation.js?v=3f580377ebbd'
+export {pier as surface} from './continuum.js?v=3f580377ebbd'
+import {coasts,make,path} from './earth-coast.js?v=3f580377ebbd'
+import {universe} from './continuum.js?v=3f580377ebbd'
+import {locationFrame} from './roam.js?v=3f580377ebbd'
+import {fragment} from './earth-shader.js?v=3f580377ebbd'
 
 const {abs,sin,cos,asin,atan2,hypot,exp,max,min,sqrt}=Math
 const R=6371
@@ -41,6 +42,7 @@ function lights(){
  }
  return c.canvas
 }
+const flightCharts=new WeakMap()
 function district(g,s){
  const c=make(2048),next=rng(s.seed)
  c.setTransform(2048/960,0,0,-2048/960,1024,1024)
@@ -65,15 +67,28 @@ function district(g,s){
  }
  const t={...s}
  sunlight(t)
- const shadow=t.alt>0?min(4,1/Math.tan(t.alt)):.22
- const buildings=g.buildings.map(([h,p])=>[h||6+next()*16,p]).sort((a,b)=>a[0]-b[0])
- for(const [h,p] of buildings){
-   const x=-shadow*h*sin(t.az),y=-shadow*h*cos(t.az)
-   c.save();c.translate(x,y);path(c,p,'#02092077');c.restore()
-   for(let i=0;i<p.length;i+=2){
-     const j=(i+2)%p.length
-     path(c,[p[i],p[i+1],p[j],p[j+1],p[j]+x,p[j+1]+y,p[i]+x,p[i+1]+y],'#040b1952')
+ const shadow=t.alt>0?min(4,1/Math.tan(t.alt)):0
+ const city=chartAt(s.lat,s.lon).chart
+ const seed=locationFrame(universe(s.seed,s),city,s.lat,s.lon).seed
+ const buildings=flightLots(g.buildings,seed,city)
+ const shift=[-shadow*sin(t.az),-shadow*cos(t.az)]
+ flightCharts.set(c.canvas,{lots:buildings,shift})
+ // Union projected silhouettes before attenuating the streets. A dozen
+ // overlapping roofs block the same sun once, including elevated sections.
+ if(shadow>0){
+   const mask=make(1024)
+   mask.setTransform(1024/960,0,0,-1024/960,512,512)
+   for(const [h,p,base] of buildings){
+     const [x,y]=shift.map(n=>h*n),[u,v]=shift.map(n=>base*n)
+     mask.save();mask.translate(x,y);path(mask,p,'#0b1224');mask.restore()
+     for(let i=0;i<p.length;i+=2){
+       const j=(i+2)%p.length
+       path(mask,[p[i]+u,p[i+1]+v,p[j]+u,p[j+1]+v,p[j]+x,p[j+1]+y,p[i]+x,p[i+1]+y],'#0b1224')
+     }
    }
+   c.save();c.resetTransform();c.globalAlpha=.56
+   c.drawImage(mask.canvas,0,0,2048,2048);c.restore()
+   mask.canvas.width=mask.canvas.height=1
  }
  for(const [,p] of buildings){
    const n=85+Math.floor(next()*91)
@@ -152,6 +167,7 @@ function hardware(gl,assets,s){
  gl.uniform2f(loc('deck'),(s.time||0)*(1.8+4.2*(s.wind||0)),s.weather||0)
  gl.uniform1f(phaseKey,rng(s.seed)()*119.)
  const chartIndex=Object.keys(assets).indexOf('chart')
+ const walls=buildingPass(gl,shader,chartIndex,sunlightVector(s),[(s.time||0)*(1.8+4.2*(s.wind||0)),s.weather||0])
  let active=null
  return {
    limit:slow?1080000:3100000,live:slow?89000:900000,
@@ -160,17 +176,20 @@ function hardware(gl,assets,s){
      gl.bindTexture(gl.TEXTURE_2D,maps[chartIndex])
      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,canvas)
      gl.generateMipmap(gl.TEXTURE_2D);active=city
+     walls.load(flightCharts.get(canvas))
    },
    paint(view){
+     gl.useProgram(program)
      gl.uniform1f(chartState,view.chart===null?0:view.synthetic?(active===view.chart?3:0):active===view.chart?2:1)
      gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight)
      gl.uniform1ui(groundSeed,view.groundSeed||0)
      gl.uniform2f(heading,sin(view.yaw),cos(view.yaw))
      gl.uniform4fv(cam,view.camera);gl.uniform2fv(centre,view.centre);gl.uniformMatrix3fv(basis,false,view.basis)
      gl.drawArrays(gl.TRIANGLES,0,3)
+     if(active&&active===view.chart)walls.paint(view)
    },
    dispose(){
-     gl.useProgram(null)
+     gl.useProgram(null);walls.dispose()
      for(const tex of maps)gl.deleteTexture(tex)
      gl.deleteProgram(program)
      gl.getExtension('WEBGL_lose_context')?.loseContext()
@@ -277,7 +296,7 @@ export async function earthRenderer(canvas,s,signal,redraw=()=>{}){
  const atlas=await coasts()
  signal.throwIfAborted()
  const assets={...atlas,chart:make(1).canvas,noiseMap:noise(),cities:lights()}
- const gl=canvas.getContext('webgl2',{alpha:false,depth:false,antialias:false,preserveDrawingBuffer:true})
+ const gl=canvas.getContext('webgl2',{alpha:false,depth:true,antialias:false,preserveDrawingBuffer:true})
  let renderer
  if(gl)try{renderer=hardware(gl,assets,s)}
  catch(e){
@@ -290,17 +309,18 @@ export async function earthRenderer(canvas,s,signal,redraw=()=>{}){
  renderer??=software(canvas,assets,s)
  const cache=new Map()
  const utc=instant(s)
- let loading=null,active=null,failed=null,lastView
+ let loading=null,active=null,failed=null,lastView,sourceMap,home
  async function load(city,point){
    loading=city
    try{
      if(point){
-       const {biomeAt,syntheticTile}=await import('./pin-terrain.js?v=dc7a996938b5')
+       const {biomeAt,syntheticTile}=await import('./pin-terrain.js?v=3f580377ebbd')
        const {lat,lon}=point
        const biome=await biomeAt(lat,lon)
        if(signal.aborted||loading!==city)return
        const seed=locationFrame(universe(s.seed,s),null,lat,lon).seed
        const g=syntheticTile({home:{...point,biome},seed})
+       sourceMap=g;home={...point,biome}
        assets.chart=wilderness(g,{...point,...localClock(utc,point),seed})
      }else{
        if(!cache.has(city)){
@@ -310,6 +330,7 @@ export async function earthRenderer(canvas,s,signal,redraw=()=>{}){
        const g=await cache.get(city)
        if(signal.aborted||loading!==city)return
        const pin=pins.find(p=>p.city===city)
+       sourceMap=g;home=null
        assets.chart=district(g,{...s,lat:pin.lat,lon:pin.lon,...localClock(utc,pin)})
      }
      renderer.loadChart(city,assets.chart)
@@ -325,7 +346,16 @@ export async function earthRenderer(canvas,s,signal,redraw=()=>{}){
  film(){
    const {chart,synthetic}=lastView
    const chartState=!chart?0:chart===active?(synthetic?3:2):synthetic?0:1
-   return {view:lastView,chartState,assets,sun:sunlightVector(s),clouds:clouds(s),key:rng(s.seed)()*119}
+   let district=null
+   const [, ,f,h]=lastView.camera
+   if(chartState>=2&&h<4&&lastView.distance<.68+h*Math.hypot(lastView.width,lastView.height)/(2*f)){
+     const point=home||pins.find(p=>p.city===chart)
+     const props={...s,...localClock(utc,point)}
+     const world=locationFrame(universe(s.seed,props),home?null:chart,point.lat,point.lon)
+     const key=home?'terrain':chart
+     district={key,map:sourceMap,home,world,edits:home?null:s.districts?.[key]}
+   }
+   return {view:lastView,chartState,district,assets,sun:sunlightVector(s),clouds:clouds(s),key:rng(s.seed)()*119}
  },
  paint(view){
    const {camera:[,,f,h],width,height,pin,eye}=view

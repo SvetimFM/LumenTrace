@@ -1,9 +1,9 @@
-import {fields} from './field.js?v=dc7a996938b5'
-import {spots} from './mapdata.js?v=dc7a996938b5'
-import {worlds} from './world.js?v=dc7a996938b5'
-import {freshSeed,validSeed,worldID} from './journey.js?v=dc7a996938b5'
-import {overlooks} from './overlooks.js?v=dc7a996938b5'
-import {samples} from './matter.js?v=dc7a996938b5'
+import {fields} from './field.js?v=3f580377ebbd'
+import {spots} from './mapdata.js?v=3f580377ebbd'
+import {worlds} from './world.js?v=3f580377ebbd'
+import {freshSeed,validSeed,worldID} from './journey.js?v=3f580377ebbd'
+import {overlooks} from './overlooks.js?v=3f580377ebbd'
+import {samples} from './matter.js?v=3f580377ebbd'
 const $=id=>document.getElementById(id)
 const studies=['Flowers','Portrait','Macro','Nocturne']
 const regions=['Tokyo','Seattle','New York','Paris','London','Venice']

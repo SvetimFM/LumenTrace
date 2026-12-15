@@ -1,16 +1,16 @@
 // A film exposure sees a hierarchy, independent of the active camera.
 // District vertices stay in the floating map frame. Flower vertices stay
 // within millimetres of their own origin, including at a map tile edge.
-import {assemble,bedBudget,maxBeds} from './instances.js?v=dc7a996938b5'
-import {pack,generate,filmScale} from './world.js?v=dc7a996938b5'
-import {frameBasis} from './stage.js?v=dc7a996938b5'
-import {packLights} from './lighting.js?v=dc7a996938b5'
-import {buildSubject,subjectBase} from './subjects.js?v=dc7a996938b5'
-import {buildCity,detailView,moving,places} from './streets.js?v=dc7a996938b5'
-import {habitatFrame,visiblePatch} from './roam.js?v=dc7a996938b5'
-import {seedBlooms,hasWorker,nearbyHabitat} from './seasons.js?v=dc7a996938b5'
-import {bindWorld,pier,here,sameLocation} from './continuum.js?v=dc7a996938b5'
-import {sunlight} from './mapdata.js?v=dc7a996938b5'
+import {assemble,bedBudget,maxBeds} from './instances.js?v=3f580377ebbd'
+import {pack,generate,filmScale} from './world.js?v=3f580377ebbd'
+import {frameBasis} from './stage.js?v=3f580377ebbd'
+import {packLights} from './lighting.js?v=3f580377ebbd'
+import {buildSubject,subjectBase} from './subjects.js?v=3f580377ebbd'
+import {buildCity,detailView,moving,places} from './streets.js?v=3f580377ebbd'
+import {habitatFrame,visiblePatch} from './roam.js?v=3f580377ebbd'
+import {seedBlooms,hasWorker,nearbyHabitat} from './seasons.js?v=3f580377ebbd'
+import {bindWorld,pier,here,sameLocation} from './continuum.js?v=3f580377ebbd'
+import {sunlight} from './mapdata.js?v=3f580377ebbd'
 
 const cache=new WeakMap(),beds=new WeakMap()
 export function anchorOf(s,patch){

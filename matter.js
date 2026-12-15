@@ -1,10 +1,11 @@
-import {microscopeRenderer} from './micro-pass.js?v=dc7a996938b5'
-import {encodeWorld,decodeWorld,wingHit} from './continuum.js?v=dc7a996938b5'
-import {pollinatorPose} from './garden.js?v=dc7a996938b5'
-import {subjectBase} from './subjects.js?v=dc7a996938b5'
-import {packLights} from './lighting.js?v=dc7a996938b5'
-import {focusWing,wingFrame,wingNotes,wingLayer,constrainWing,wingLimit,paintWing,wingLabel,wingAxes,objective,apertures} from './wing.js?v=dc7a996938b5'
-import {lotSeed} from './architecture.js?v=dc7a996938b5'
+import {wingSource} from './wing-field.js?v=3f580377ebbd'
+import {microscopeRenderer} from './micro-pass.js?v=3f580377ebbd'
+import {encodeWorld,decodeWorld,wingHit} from './continuum.js?v=3f580377ebbd'
+import {pollinatorPose} from './garden.js?v=3f580377ebbd'
+import {subjectBase} from './subjects.js?v=3f580377ebbd'
+import {packLights} from './lighting.js?v=3f580377ebbd'
+import {focusWing,wingFrame,wingNotes,wingLayer,constrainWing,wingLimit,paintWing,wingLabel,wingAxes,objective,apertures} from './wing.js?v=3f580377ebbd'
+import {lotSeed} from './architecture.js?v=3f580377ebbd'
 export const samples=['Cell walls','Woven threads','Mineral strata','Thin film','Living water','Wing scales','Leaf pores','Pollen','Bee wing']
 // Project the garden key onto the moving, unrolled wing. The angle can
 // subsequently be changed at the microscope without moving the specimen.
@@ -182,7 +183,7 @@ const glyphs={
 }
 const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+glyphs[k]+'"/></svg>'
 
-export function microscope(m,module,save,journey,swim,{underwater=false,detector=null}={}){
+export function microscope(m,module,save,journey,swim,{underwater=false,detector=null,room=null}={}){
  if(document.getElementById('matter'))return
  const box=document.createElement('dialog')
  box.id='matter'
@@ -248,7 +249,7 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
  const bench=$('.scopeBench'),na=$('.scopeBench select'),offset=$('.scopeBench input'),ruler=$('.scopeRuler')
  const sessions=new Map(),pts=new Map()
  let gpu=false,busy=false,next=0,first=true,record=false,alive=true,job,worker,local
- let wingWorker,wingLocal=false
+ let wingWorker,wingLocal=false,source,sourceSent=false
  let playing=false,lastTick=0,frame=0,timer,settle,watchdog,shown=0,version=0
  function note(text,delay=3000){
    toast.hidden=false;toast.textContent=text
@@ -305,7 +306,7 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
    if(!wingLocal&&typeof OffscreenCanvas!=='undefined'){
      try{
        if(!wingWorker){
-         wingWorker=new Worker('./wing-worker.js?v=dc7a996938b5',{type:'module'})
+         wingWorker=new Worker('./wing-worker.js?v=3f580377ebbd',{type:'module'})
          wingWorker.onmessage=({data})=>{if(alive&&wingWorker)receive(data);else data.bitmap.close()}
          wingWorker.onerror=e=>{e.preventDefault();wingFallback()}
          wingWorker.onmessageerror=wingFallback
@@ -331,17 +332,21 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
    try{
      if(task.snapshot.mode===8&&task.quality===1){drawWing(task);return}
      if(task.quality>1)caption('Tracing…')
+     const wing=task.snapshot.mode===8
+     if(wing&&source===undefined)source=wingSource(room,task.snapshot)
      if(worker){
-       worker.postMessage({...task,module:first?module:null});first=false
+       worker.postMessage({...task,module:first?module:null,source:wing&&!sourceSent?source:undefined})
+       if(wing)sourceSent=true
+       first=false
        watchdog=setTimeout(fallback,task.quality===3?90000:20000)
      }else{
-       const response=await local(task,()=>alive&&(task.quality!==2||!next),()=>new Promise(requestAnimationFrame))
+       const response=await local({...task,source},()=>alive&&(task.quality!==2||!next),()=>new Promise(requestAnimationFrame))
        if(response&&alive)await receive(response)
      }
    }catch{if(worker)fallback();else fail()}
  }
  try{
-   worker=new Worker('./matter-worker.js?v=dc7a996938b5',{type:'module'})
+   worker=new Worker('./matter-worker.js?v=3f580377ebbd',{type:'module'})
    worker.onerror=e=>{e.preventDefault();fallback()}
    worker.onmessageerror=fallback
    worker.onmessage=({data})=>{if(alive&&worker)receive(data)}
@@ -366,9 +371,9 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
      request(job)
    })
  }
- function caption(status){
+ function caption(status,field=false){
    $('.scopeCaption small').textContent=m.mode===8
-     ?'Model · '+(m.incident?'Field key':'Bench lamp')+' · '+status
+     ?'Model · '+(field?'Scene radiance':m.incident?'Field key':'Bench lamp')+' · '+status
      :'Simulation · Relative scale · '+status
  }
  async function receive(data){
@@ -378,7 +383,7 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
    if(data.cancelled){busy=false;job=null;if(next)draw(next);return}
    if(snapshot.mode!==8&&quality===1)gpu=!!data.bitmap
    if(revision===version||quality===3||quality===1&&performance.now()-shown>75){
-     caption(quality>1?'Path traced':'Preview')
+     caption(quality>1?'Path traced':'Preview',data.field)
      if(c.width!==w||c.height!==h){c.width=w;c.height=h}
      if(data.bitmap){ctx.drawImage(data.bitmap,0,0);data.bitmap.close()}
      else ctx.putImageData(new ImageData(data.pixels,w,h),0,0)

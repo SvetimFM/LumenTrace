@@ -1,5 +1,5 @@
-import {wingSection,macroVeins,wingAxes,wingPitch} from './wing.js?v=dc7a996938b5'
-import {wingStrip} from './continuum.js?v=dc7a996938b5'
+import {wingSection,macroVeins,wingAxes,wingPitch} from './wing.js?v=3f580377ebbd'
+import {wingStrip,beeWing} from './continuum.js?v=3f580377ebbd'
 // Both detail levels use the same feeding clock and analytic wing angle.
 // The offset is relative to the interpolated flower heads, in garden axes.
 export function pollinatorFlight(t){
@@ -15,7 +15,7 @@ export function wingAngle(t,lift){
 
 // All geometry is in the pollinator's body frame. +Y points to the head,
 // +Z away from the flower. Save the hinge ranges before appending the body.
-export function workerBee({b,patch,vertex,tri,tube,verts,random}){
+export function workerBee({b,patch,vertex,tri,tube,verts,random,world}){
  const {sin,cos,sqrt,PI}=Math,tau=2*PI
  const dark=[.017,.009,.004],ochre=[.66,.265,.031],honey=[.96,.53,.085],edge=[.108,.051,.022]
  const mix=(a,k)=>a.map(x=>x*k)
@@ -23,7 +23,10 @@ export function workerBee({b,patch,vertex,tri,tube,verts,random}){
    // Each membrane has an orthogonal, metric chart. Encode identity
    // directly on the moving triangles, including the raised vein tubes.
    for(const hind of [true,false]){
-     const strip=wingStrip(side*(hind?2:1)),[dx,dy]=wingAxes(hind),pitch=wingPitch(hind)
+     const id=side*(hind?2:1),strip=wingStrip(id),[dx,dy]=wingAxes(hind),pitch=wingPitch(hind)
+     // The seed fits exactly in one f32 leaf attribute. Both cameras
+     // read it from the wing's own address, including in a second bed.
+     const film=beeWing(world,id).seed
      const y0=hind?173:163,root=hind?.0005:.0019
      const position=(x,y)=>{
        const u=x*.001,v=(y-y0)*.001
@@ -37,23 +40,41 @@ export function workerBee({b,patch,vertex,tri,tube,verts,random}){
        const t=1/sqrt(1+a*a+d*d)
        const k=vertex(position(x,y),[side*a*t,d*t,t],x*.001,y*.001-strip)
        if(i*j===0)continue
-       const l=k-nv-1,phase=.023*x+.03*y
-       const foil=[.33+.11*cos(phase+.6),.39+.11*cos(phase-1.51),.45+.13*cos(phase-3.18)]
-       const tint=j===nv||j===1?mix(foil,.52):foil
-       tri(k-1,k,l,38,tint);tri(k-1,l,l-1,38,tint)
+       const l=k-nv-1
+       const tint=j===nv||j===1?[.19,.21,.23]:[.34,.38,.42]
+       tri(k-1,k,l,38,tint,film);tri(k-1,l,l-1,38,tint,film)
      }
-     for(const [x,y,u,v,r] of macroVeins(hind)){
-       const p=position(x,y),q=position(u,v),rad=r*pitch*1e-6
-       p[2]+=.52*rad;q[2]+=.52*rad
-       const start=verts.length
-       tube(p,q,rad,38,edge,4)
-       // Invert the chart at each tube vertex so an off-centre pick
-       // lands on the correct side of the rib even at deep zoom.
-       for(let i=start;i<verts.length;i+=8){
-         const a=(side*verts[i]-.001)*1000,d=(root-verts[i+1])*1000
-         verts[i+3]=Math.max(0,Math.min(.999,(dx*a+dy*d)/(pitch*pitch)))
-         verts[i+7]=(dx*d-dy*a)/(pitch*pitch)+y0*.001-strip
+     // Connect neighbouring rings. The former per-segment tubes left
+     // wedges at bends and their flat chords floated above the hindwing.
+     // Sample the rib apex at the same 0.76 r height as the microscope.
+     const ribs=macroVeins(hind),ribColor=[.197,.062,.014]
+     function ring(x,y,r,tx,ty){
+       const a=verts.length/8,length=Math.hypot(tx,ty),wx=-ty/length,wy=tx/length
+       // Transverse direction in the wing plane and the local surface
+       // normal, transformed from the same chart as the membrane mesh.
+       const m=[side*(dx*wx-dy*wy)/pitch,-(dy*wx+dx*wy)/pitch,0]
+       const u=x*.001,v=(y-y0)*.001
+       const X=side*(-dx*1.02*u+dy*11.8*v)/(pitch*pitch),Y=(dy*1.02*u+dx*11.8*v)/(pitch*pitch)
+       const inv=1/sqrt(1+X*X+Y*Y),n=[X*inv,Y*inv,inv]
+       for(const [lateral,height] of [[1,0],[0,1],[-1,0],[0,-1]]){
+         const U=Math.max(0,Math.min(999,x+lateral*r*wx)),V=y+lateral*r*wy
+         const p=position(U,V)
+         p[2]+=height*.76*r*pitch*1e-6
+         vertex(p,height?mix(n,height):mix(m,lateral),U*.001,V*.001-strip)
        }
+       return a
+     }
+     let prev
+     for(let i=0;i<ribs.length;i++){
+       const [x,y,u,v,r]=ribs[i],next=ribs[i+1]
+       const join=next&&next[0]===u&&next[1]===v&&next[4]===r
+       const a=prev??ring(x,y,r,u-x,v-y)
+       const end=join?ring(u,v,r,next[2]-x,next[3]-y):ring(u,v,r,u-x,v-y)
+       for(let j=0;j<4;j++){
+         const k=(j+1)%4
+         tri(a+j,a+k,end+j,38,ribColor);tri(end+j,a+k,end+k,38,ribColor)
+       }
+       prev=join?end:undefined
      }
    }
    if(side<0)b.split=verts.length-b.start

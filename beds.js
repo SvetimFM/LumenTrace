@@ -2,9 +2,9 @@
 // worker, rejecting dry-land candidates under buildings or on carriageways.
 // The first planter of each bundled location is surveyed against its offline
 // footprint. It is fictional, like the other generated street furniture.
-import {inside} from './mapdata.js?v=dc7a996938b5'
-import {lotSeed} from './architecture.js?v=dc7a996938b5'
-import {pier} from './continuum.js?v=dc7a996938b5'
+import {inside} from './mapdata.js?v=3f580377ebbd'
+import {lotSeed} from './architecture.js?v=3f580377ebbd'
+import {pier} from './continuum.js?v=3f580377ebbd'
 
 const starts={
  tokyo:[1.0625,-6.125],seattle:[-5.25,-.75],nyc:[-4.5,4.3125],
