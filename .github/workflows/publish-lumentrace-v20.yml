@@ -1,0 +1,32 @@
+name: Publish LumenTrace v20
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-lumentrace-v20.yml']
+permissions: {}
+jobs:
+  release:
+    if: github.repository == 'SvetimFM/LumenTrace' && github.event.before == '4aabdf29d7b453bf05807d688a48c04800e61a7883a1ddfe6e5854408fe2847e'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Publish the tested source and prebuilt camera
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh release create v20 --repo 'SvetimFM/LumenTrace' --target '4aabdf29d7b453bf05807d688a48c04800e61a7883a1ddfe6e5854408fe2847e' --title 'LumenTrace v20 · Mobile and CPU rendering' --notes-file - <<'NOTES'
+          [Open LumenTrace](https://svetimfm.github.io/LumenTrace/?continuum=1&v=264916d3846b) · [Fly over Seattle](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=seattle&altitude=420&heading=32&v=264916d3846b) · [Try Nocturne](https://svetimfm.github.io/LumenTrace/nocturne.html?v=264916d3846b) · [Rendering checks](https://github.com/SvetimFM/LumenTrace/tree/v20#check-the-renderer)
+
+          Drag, pinch and walk through the same path-traced world on a phone, tablet or computer without WebGPU. Use the processor badge to check live resolution and run Test walk on your own device.
+
+          - Touch controls process the latest position once per display frame. CPU workers respond to new camera poses between short strips, reuse their buffers and reserve 56 MiB each, down from 71 MiB.
+          - The automatic preview adjusts its pixel count and worker count to the device. While moving, geometry previews can reconstruct alternating pixels along edges. Native requests physical display resolution. Photo dimensions and sampling remain separate.
+          - Earth uses packed coastlines and city lights. The microscope reuses traced light for focus and aperture adjustments. WebGPU allocates film as needed and releases it under other instruments.
+
+          In two Seattle drags per profile on a shared host, Chromium with WebGPU and WebGL disabled averaged 31 fps on the phone profile, 44 on tablet and 54 on laptop, up from 15, 26 and 22. These are canvas updates under emulation. Physical-device performance will vary. See the [settings, grid sizes and benchmark method](https://github.com/SvetimFM/LumenTrace/tree/v20#cpu-performance-check).
+
+          Everything renders on your device. For local use, extract the full source archive and run `python launch.py` or `py launch.py` on Windows.
+          NOTES
