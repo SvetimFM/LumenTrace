@@ -6,7 +6,8 @@
 // three 1-bit land masks, a city intensity map, periodic noise and a chart.
 // No additional heap is reserved by the street and portrait workers.
 #define PLANET_R 6371.f
-#define PLANET_LAYER 5.4f
+#define CLOUD_BASE 3.3f
+#define CLOUD_TOP 7.5f
 #define PLANET_NW 1048576
 #define PLANET_SOUND (PLANET_NW+393216)
 #define PLANET_CITIES (PLANET_SOUND+196608)
@@ -71,7 +72,7 @@ static inline float cloudVolume(float x,float y,float z){
  float u=x+59*plane,v1=y+127*plane;
  return mix(planetField(u,v1,0),planetField(u+59,v1+127,0),smooth(0,1,z-base));
 }
-static float planetCover(V n,float footprint){
+static float planetCover(V n,float radius,float footprint){
  V q=planetBasis(n);
  float a=planetFifth(q.x),b=planetFifth(q.y),c=planetFifth(q.z);
  float cover=0;
@@ -80,7 +81,7 @@ static float planetCover(V n,float footprint){
  if(c>.002f)cover+=c*planetCloud(q.x*26.16f,q.y*26.16f);
  // World-locked kilometre and sub-kilometre breakup. Broad shear sets
  // the cell boundary and humidity controls the fraction that condenses.
- float x=q.x*PLANET_R+4*in[16],y=q.y*PLANET_R+3*in[16],z=q.z*PLANET_R;
+ float x=q.x*radius+4*in[16],y=q.y*radius+3*in[16],z=q.z*radius;
  // Integrate sub-pixel structure towards the mean as the ray footprint
  // grows. Skip unresolved octaves on wide lenses and diffuse return paths.
  float core=.5f,fine=.5f,fibre=.5f;
@@ -154,24 +155,49 @@ static inline V planetScatter(float l){
 static inline V planetTrans(float mass){
  return v(expf(-.043f*mass),expf(-.082f*mass),expf(-.155f*mass));
 }
-// Positive distance to the cloud layer from a point below it. Stable
-// near the ground, including near-tangent paths.
-static inline float cloudExit(V n,V d){
- float b=PLANET_R*dot(n,d),c=PLANET_LAYER*(2*PLANET_R+PLANET_LAYER);
- return c/(b+sqrtf(b*b+c));
+// Integrate an Earth-fixed volume along a chord of the spherical layer.
+// The 3D noise field is evaluated at the actual sample radius, while
+// broad weather systems use direction alone. A subpixel layer collapses
+// to one quadrature point, with the same integrated optical depth.
+static float cloudOpacity(V p,V d,float start,float end,float footprint,int direct){
+ float length=end-start;
+ if(length<=0)return 0;
+ int count=footprint>=4?1:footprint>=.7f?2:direct?4:7;
+ float step=length/count,depth=0;
+ for(int i=0;i<count;i++){
+   V pos=mad(p,d,start+step*(i+.5f));
+   pos.z+=PLANET_R;
+   float radius=sqrtf(dot(pos,pos));
+   float u=(radius-PLANET_R-CLOUD_BASE)/(CLOUD_TOP-CLOUD_BASE);
+   float envelope=smooth(0,.17f,u)*(1-smooth(.65f,1,u));
+   depth+=planetCover(mul(pos,1/radius),radius,footprint)*envelope;
+   if(depth*step>11)return 1;
+ }
+ return 1-expf(-depth*step*(count==1?.755f:.979f));
 }
+static float risingOpacity(V p,V n,V d,float path,float cone){
+ float b=PLANET_R*dot(n,d);
+ float lo2=CLOUD_BASE*(2*PLANET_R+CLOUD_BASE),hi2=CLOUD_TOP*(2*PLANET_R+CLOUD_TOP);
+ float start=lo2/(b+sqrtf(b*b+lo2)),end=hi2/(b+sqrtf(b*b+hi2));
+ float mid=(start+end)*.5f;
+ return cloudOpacity(p,d,start,end,(path+mid)/in[14]+mid*cone,1);
+}
+static inline V streetVector(V p){return v(p.x,p.z,p.y);}
 static inline Event planetStep(V p,V d,int depth,int medium,int limit){
  if(medium==2){
    // Indirect skylight or reflected radiance from the underside of a
    // cloud. The secondary ray is independent of the camera's line of sight.
    V n=planetNormal(p);
-   float t=cloudExit(n,d);
-   V normal=planetNormal(mad(p,d,t));
-   float a=planetCover(normal,(pathLength+t)/in[14]+t*diffuseCone),l=dot(normal,polarStar);
+   float a=risingOpacity(p,n,d,pathLength,diffuseCone),l=dot(n,polarStar);
    float day=smooth(-.17f,.31f,l);
    V skyLight=mul(planetScatter(l),.47f+.48f*sq(1-sat(dot(n,d))));
    V underside=mul(planetCloudLight(l),.077f+.37f*day);
-   return finishPath(lerp(skyLight,underside,a));
+   V sky=lerp(skyLight,underside,a);
+   if(in[29]>0){
+     V local=cloudLight(sky,mul(streetVector(p),1000),streetVector(d),22000,1);
+     sky=lerp(sky,local,1-smooth(5,16,in[15]));
+   }
+   return finishPath(sky);
  }
  float b=dot(p,d)+PLANET_R*d.z;
  float c=dot(p,p)+2*PLANET_R*p.z;
@@ -199,20 +225,22 @@ static inline Event planetStep(V p,V d,int depth,int medium,int limit){
  float mu=lo(1,sqrtf(disc)/PLANET_R),l=dot(n,polarStar);
  float air=1-expf(-hi(0,p.z)/8.f);
  float mass=air/sqrtf(.0016f+mu*mu);
- if(medium==-1&&p.z>PLANET_LAYER){
-   float tCloud=(c-PLANET_LAYER*(2*PLANET_R+PLANET_LAYER))/(-b+sqrtf(disc+PLANET_LAYER*(2*PLANET_R+PLANET_LAYER)));
-   V contact=mad(p,d,tCloud),cn=planetNormal(contact);
-   float cl=dot(cn,polarStar),cover=planetCover(cn,tCloud/in[14]);
-   float opacity=(1-expf(-3.17f*cover/(.44f+.56f*mu)))*smooth(PLANET_LAYER,7,p.z);
-   float upper=(expf(-PLANET_LAYER/8)-expf(-p.z/8))/sqrtf(.003f+mu*mu);
+ if(medium==-1&&p.z>CLOUD_BASE){
+   float lo2=CLOUD_BASE*(2*PLANET_R+CLOUD_BASE),hi2=CLOUD_TOP*(2*PLANET_R+CLOUD_TOP);
+   float start=hi(0,(c-hi2)/(-b+sqrtf(disc+hi2)));
+   float end=(c-lo2)/(-b+sqrtf(disc+lo2));
+   V contact=mad(p,d,end),cn=planetNormal(contact);
+   float cl=dot(cn,polarStar);
+   float opacity=cloudOpacity(p,d,start,end,(start+end)*.5f/in[14],0);
+   float upper=(expf(-CLOUD_BASE/8)-expf(-p.z/8))/sqrtf(.003f+mu*mu);
    V tr=planetTrans(upper);
    V source=prod(sub(uni(1),tr),planetScatter(cl));
-   V cloud=mul(planetCloudLight(cl),opacity*(.67f+.52f*cover));
+   V cloud=mul(planetCloudLight(cl),opacity*(.65f+.38f*opacity)*(.58f+.42f*smooth(CLOUD_BASE,CLOUD_TOP,p.z)));
    source=add(source,prod(tr,cloud));
    source=mad(source,planetScatter(cl),1.10f*expf(-mu*14));
    return scatterPath(source,mul(tr,1-opacity),contact,d,1);
  }
- if(medium==1)mass=(1-expf(-PLANET_LAYER/8))/sqrtf(.0016f+mu*mu);
+ if(medium==1)mass=(1-expf(-CLOUD_BASE/8))/sqrtf(.0016f+mu*mu);
  V tr=planetTrans(mass);
  V scatter=prod(sub(uni(1),tr),planetScatter(l));
  float ocean,urban;
@@ -222,9 +250,9 @@ static inline Event planetStep(V p,V d,int depth,int medium,int limit){
  V solar=lerp(v(1.17f,.38f,.16f),v(1.58f,1.55f,1.52f),smooth(.018f,.33f,l));
  float beam=hi(0,l);
  if(beam>0){
-   V blocker=planetNormal(mad(ground,polarStar,cloudExit(n,polarStar)));
-   float shade=planetCover(blocker,(pathLength+distance)/in[14]);
-   beam*=expf(-2.62f*shade/(.46f+.54f*beam));
+   float shade=risingOpacity(ground,n,polarStar,pathLength+distance,0);
+   beam*=1-shade;
+   if(in[29]>0)beam*=mix(cloudShadow(mul(streetVector(ground),1000)),1,smooth(5,16,in[15]));
  }
  V incident=mad(mad(v(.017f,.022f,.036f),v(.073f,.090f,.110f),day),solar,beam);
  V direct=add(prod(incident,albedo),lamps);
@@ -242,6 +270,12 @@ static inline Event planetStep(V p,V d,int depth,int medium,int limit){
    continuation=cosineRay(n);
    weight=mul(albedo,.66f+.24f*day);
  }
+ // Final descent through the district's low, drifting cumulus deck.
+ // The same metre-scale density and shadow functions run at street level.
+ if(in[29]>0&&in[15]>.70f){
+   V local=cloudLight(direct,mul(streetVector(p),1000),streetVector(d),distance*1000,0);
+   direct=lerp(direct,local,1-smooth(5,16,in[15]));
+ }
  return scatterPath(add(scatter,prod(tr,direct)),prod(tr,weight),ground,continuation,2);
 }
 // One independent optical sample sequence per pixel. Strips can be cancelled,
@@ -250,6 +284,11 @@ void planetFilm(int w,int h,int y,int rows,int first,int samples,int limit){
  if(w<=0||h<=0||y<0||rows<=0||rows>262144/w||rows>h-y||samples<=0||samples>64||first<0)return;
  env=12;quality=1;
  polarStar=norm(v(in[0],in[1],in[2]));
+ if(in[29]>0){
+   seed=(uint32_t)in[29];tm=in[30];wind=in[31];in[49]=in[32];
+   in[54]=0;in[55]=in[20]*1000;in[56]=in[21]*1000;
+   sun=streetVector(polarStar);alt=asinf(lo(1,hi(-1,sun.y)));power=1;lighting();
+ }
  for(int j=0;j<w*rows;j++){
    int x=j%w,row=y+j/w;
    uint32_t key=hash((uint32_t)(x+row*w)+(uint32_t)in[22]);
@@ -258,14 +297,16 @@ void planetFilm(int w,int h,int y,int rows,int first,int samples,int limit){
      uint32_t index=(uint32_t)first+k;
      rng=hash(1619u*key+3266489917u*index)|1;
      float jx=fract(hsh(key)+index*.754877666f),jy=fract(hsh(key+71)+index*.569840291f);
-     V origin=v(0,0,in[15]),dir=norm(v(x+jx-in[12],h-row-jy-in[13],-in[14]));
+     float u=x+jx-in[12],a=h-row-jy-in[13];
+     V origin=v(0,0,in[15]),dir=norm(v(u*in[28]+a*in[27],a*in[28]-u*in[27],-in[14]));
      sum=add(sum,integrate(origin,dir,limit));
    }
    out[3*j]=sum.x;out[3*j+1]=sum.y;out[3*j+2]=sum.z;
  }
 }
 #undef PLANET_R
-#undef PLANET_LAYER
+#undef CLOUD_BASE
+#undef CLOUD_TOP
 #undef PLANET_NW
 #undef PLANET_SOUND
 #undef PLANET_CITIES

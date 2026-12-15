@@ -131,6 +131,12 @@ fn bed(p:vec3f)->vec3f{
  return tile*value*(vec3f(.074,.15,.23)+rgb(21u)*flux*u[6]*sun.y*1.27);
 }
 fn indexOf(i:i32,wet:bool,channel:f32)->f32{
+ if(wavelength>0.){
+   let scale=select(1.,u[10],u[10]>.005);
+   if(i<0){return select(1.,cauchyIndex(u[9],56./scale),wet);}
+   let j=48u+16u*u32(i);
+   return cauchyIndex(u[j+6u],64./(scale*clamp(u[j+12u]/.013,.5,2.5)));
+ }
  if(i<0){return select(1.,u[9]+.003*channel*u[10],wet);}
  let k=48u+16u*u32(i);return u[k+6u]+u[k+12u]*u[10]*channel;
 }
@@ -162,11 +168,17 @@ fn surfaceStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
  if(h.id== -2){return finishPath(select(sky(d),rgb(24u)*.3,wet));}
  let pos=p+d*h.t;var n=h.n;
  var weight=vec3f(1);var light=vec3f(0);
- if(inside>=0){weight=exp(-h.t*rgb(56u+16u*u32(inside)));}
- if(wet){weight=exp(-h.t*vec3f(3.2,1.5,.85));}
+ if(inside>=0){weight=exp(-h.t*bandValue(rgb(56u+16u*u32(inside))));}
+ if(wet){weight=exp(-h.t*bandValue(vec3f(3.2,1.5,.85)));}
  if(h.id== -3){return finishPath(weight*bed(pos));}
  let k=48u+16u*u32(max(0,h.id));
- if(h.id>=0&&u[k+7u]>.0001){
+ var mask=1.;
+ if(h.id>=0&&u[k+5u]==1.&&u[k+7u]>.0001){
+   if(!quick){
+     let facet=brushed(n,d,u[k+7u],u[k+11u]);
+     n=facet.xyz;mask=facet.w;
+   }
+ }else if(h.id>=0&&u[k+7u]>.0001){
    let j=normalize(n+(vec3f(random(),random(),random())-.5)*u[k+7u]);
    if(dot(j,d)< -.002){n=j;}
  }
@@ -174,12 +186,12 @@ fn surfaceStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
  var rd=d+2.*c*n;var startR=pos+h.n*.000056;var nextMedium=medium;
  if(h.id>=0&&u[k+5u]>0.){
    if(u[k+5u]==1.){
-     weight*=mix(rgb(k+8u),vec3f(1),sq(1.-c));
+     weight*=conductor(rgb(k+8u),c,mask);
    }else{
      let indirect=select(0.,.18,!quick&&depth<limit);
      let ambient=mix(rgb(24u),rgb(18u),.5+.5*n.y)*.51*(1.-indirect);
      let irradiance=ambient+rgb(21u)*max(0.,dot(n,sun))*shade(pos,h.id)*u[6]*1.7;
-     light=weight*(rgb(k+8u)*irradiance+sky(rd)*(.035+.23*sq(1.-c)));
+     light=weight*(bandProduct(rgb(k+8u),irradiance)+sky(rd)*(.035+.23*sq(1.-c)));
      if(indirect==0.){return finishPath(light);}
      return scatterPath(light,weight*rgb(k+8u)*indirect,startR,cosineRay(h.n),medium);
    }
@@ -211,7 +223,7 @@ fn surfaceStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
      // one continuation. If both branches are unresolved use f/pdf=1.
      let td=normalize(eta*d+n*(eta*c-cs));let startT=pos-h.n*.000056;
      if(medium== -1&&rd.y>=0.&&studioClear(startR,rd,60.,select(-1,h.id,dot(rd,h.n)>0.))){
-       light+=weight*sky(rd)*F;
+       light+=bandProduct(weight,sky(rd))*F;
        weight*=1.-F;
        rd=td;startR=startT;nextMedium=select(next,-2,nextWet);
      }else{
@@ -225,12 +237,12 @@ fn surfaceStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
            let t=(u[8]-select(.32,u[44],u[1]==4.)-startT.y)/td.y;
            if(t>.000031&&t<60.&&studioClear(startT,td,t,ignore)){
              terminal=true;
-             endpoint=exp(-t*vec3f(3.2,1.5,.85))*bed(startT+td*t);
+             endpoint=exp(-t*bandValue(vec3f(3.2,1.5,.85)))*bed(startT+td*t);
            }
          }
        }
        if(terminal){
-         light+=weight*endpoint*(1.-F);
+         light+=bandProduct(weight,endpoint)*(1.-F);
          weight*=F;
        }else if(random()>=F){
          rd=td;startR=startT;nextMedium=select(next,-2,nextWet);
@@ -238,12 +250,12 @@ fn surfaceStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
      }
    }
  }
- if(depth==limit){return finishPath(light+.33*weight*sky(rd));}
+ if(depth==limit){return finishPath(light+.33*bandProduct(weight,sky(rd)));}
  return scatterPath(light,weight,startR,rd,nextMedium);
 }
 fn radiance(p:vec3f,d:vec3f)->vec3f{
  let limit=i32(u[1032]);
- let bands=select(1,3,u[10]>.005);
+ let bands=select(1,3,u[10]>.005&&wavelength==0.);
  let initial=state;
  var result=vec3f(0);
  for(var band=0;band<bands;band++){
@@ -298,7 +310,7 @@ fn photons(@builtin(global_invocation_id) id:vec3u){
      }
      return;
    }
-   if(inside>=0){power*=exp(-h.t*rgb(56u+16u*u32(inside)));}
+   if(inside>=0){power*=exp(-h.t*bandValue(rgb(56u+16u*u32(inside))));}
    let k=48u+16u*u32(max(h.id,0));
    if(h.id>=0&&u[k+5u]>0.){
      if(u[k+5u]==2.){break;}

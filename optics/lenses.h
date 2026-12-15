@@ -85,7 +85,7 @@ static inline int glass(V *p,V *d,int test){
       *p=mad(*p,*d,h+(t.r>0?1:-1)*sqrtf(disc));
       if(!test&&sq(p->x)+sq(p->y)>sq(.5f*t.diam))return 0;
       V n=mul(sub(center,*p),1/t.r);
-      float eta=t.index/(i?hi(lenses[lensID][i-1].index,1):1);
+      float eta=spectralGlass(t.index)/spectralGlass(i?hi(lenses[lensID][i-1].index,1):1);
       float c=-dot(n,*d),k=1-eta*eta*(1-c*c);
       if(k<=0||c<=0)return 0;
       *d=norm(mad(mul(*d,eta),n,eta*c-sqrtf(k)));

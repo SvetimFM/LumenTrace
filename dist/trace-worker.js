@@ -24,7 +24,7 @@ onmessage=({data:m})=>{
     }catch(error){postMessage({special:true,error:error.message})}
     return
   }
-  if(m.pick){postMessage({pick:m.pick,result:e.pick(...m.at)});return}
+  if(m.pick){postMessage({pick:m.pick,result:e.pick(...m.at),bed:e.pixels[12]});return}
   e.render(m.w,m.h,m.y,m.rows,m.sample,m.quality);
   const pixels=e.pixels.slice(0,m.w*m.rows*3);
   postMessage({id:m.id,y:m.y,pixels},[pixels.buffer])

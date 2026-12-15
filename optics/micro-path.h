@@ -9,7 +9,7 @@ static int scopeW,scopeH,scopePitch,scopeRows;
 static uint32_t scopeKey;
 static float scopeDim;
 static MicroSite *scopeGrid;
-static V scopeLamp;
+static V scopeLamp,scopeKeyRGB;
 static inline float wingRand(int i,int j,uint32_t salt){
  return (float)hash((scopeKey+salt)^((uint32_t)i*0x23aa5213u)^((uint32_t)j*0x72aaef23u))*(1.f/4294967296.f);
 }
@@ -60,6 +60,16 @@ static inline MicroSite wingSite(float u,float v1){
  float phase=TAU*k+3*mn(x*.006f,curl*.011f,k)+.023f*x+.03f*curl+folds*.34f;
  float fade=1-smooth(0,37,edge);
  float z=.21f+.91f*folds+.066f*ripple+.042f*cosf(phase);
+ // Fine, corrugated relief stays fixed on the membrane as the objective
+ // moves. Filter each octave before the relief grid undersamples it.
+ if(pitch<.18f){
+   float fold=mn(x*1.7f,y*1.6f,k)-.5f;
+   float ridge=cosf(13.f*curl+5.f*fold+4.f*mn(.6f*x,3.4f*y,k));
+   float grain=mn(4.6f*x,5.1f*y,k)-.5f;
+   float coarse=1-smooth(.07f,.18f,pitch),fine=1-smooth(.025f,.08f,pitch);
+   z+=coarse*(.058f*fold+.016f*ridge)+fine*.03f*grain;
+   phase+=coarse*(1.3f*fold+.34f*ridge)+fine*.52f*grain;
+ }
  // Cylindrical veins from the same piecewise Bezier curves as the fast
  // preview. Each lookup is local to the 16-unit bin containing this site.
  int cell=2000+(int)(x/16)+64*(int)(y/16);
@@ -115,7 +125,16 @@ int microPrepare(int w,int h,uint32_t key){
 #endif
  float lx=in[16],ly=in[17];
  if(in[15]==8){lx=in[20]*in[16]-in[21]*in[17];ly=in[20]*in[17]+in[21]*in[16];}
- scopeLamp=norm(v(.846f*lx,.846f*ly,.533f));
+ // The garden supplies the signed incidence on the moving wing,
+ // plus its linear key spectrum. Other slides retain the bench lamp.
+ if(in[15]==8&&in[0]==1){
+   float lateral=sqrtf(hi(0,1-sq(in[1])));
+   scopeLamp=norm(v(lateral*lx,lateral*ly,in[1]));
+   scopeKeyRGB=read3(in+2);
+ }else{
+   scopeLamp=norm(v(.846f*lx,.846f*ly,.533f));
+   scopeKeyRGB=uni(1);
+ }
  return scopeRows;
 }
 void microBuild(int row,int rows){
@@ -240,7 +259,11 @@ static Event microStep(V p,V d,int depth,int medium,int limit){
    color=mul(dye,.54f*glow);shine=.087f;transmitted=.29f;
  }
  float spec=shine*powf(nh,gloss)*shadow;
- V direct=add(emission,add(mul(color,.134f+1.06f*nl*shadow),uni(spec)));
+ // A rear key transmits through the membrane. The independent diffuse
+ // condenser remains in place when the subject is in shade.
+ float back=kind>=cuticle?transmitted*sat(-dot(n,lamp)):0;
+ V key=add(mul(color,1.06f*(nl*shadow+back)),uni(spec));
+ V direct=add(emission,add(mul(color,.134f),prod(scopeKeyRGB,key)));
  if(depth==limit)return finishPath(direct);
  if(transmitted>0){
    // Snell refraction into the specimen (illustrative indices).

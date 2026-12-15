@@ -8,6 +8,7 @@ const plus=(a,b,v=1)=>a.map((x,i)=>x+v*b[i]),minus=(a,b)=>plus(a,b,-1);
 const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
 const unit=a=>a.map(v=>v/(Math.hypot(...a)||1));
 let portrait,cache;
+const botanical=new Map()
 export function readPortrait(buf){
  const size=new DataView(buf).getUint32(12,true),doc=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,20,size)));
  portrait=doc.accessors.map(({bufferView},i)=>{
@@ -30,6 +31,7 @@ export function subjectBase(s,quick=false){
  if(s.type===10)return buildDrape(s,quick);
  const bee=s.type===7&&s.continuum?.kind==='flower'
  const key=s.type===8?'head':s.type+'-'+s.seed+(bee?s.wildlife===0?'-quiet':'-bee':'');if(cache?.key===key)return cache;
+ if(bee&&botanical.has(key))return botanical.get(key)
  let butterfly
  const flowers=[],grass=[],verts=[],items=[],rand=rng(s.seed),range=(a,b)=>a+(b-a)*rand();
  function vertex(p,n,u,v){const i=verts.length/8;verts.push(...p,u,...n,v);return i}
@@ -230,6 +232,10 @@ export function subjectBase(s,quick=false){
  if(flowers.length){
    for(let i=mesh[1];i<mesh.length;i+=16)if(mesh[i+7]&&mesh[i+15]>0)flowers[mesh[i+15]-1].balls.push(i)
    Object.assign(cache,planting(flowers),{butterfly,grass})
+ }
+ if(bee){
+   botanical.set(key,cache)
+   if(botanical.size>8)botanical.delete(botanical.keys().next().value)
  }
  return cache
 }

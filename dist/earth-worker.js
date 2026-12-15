@@ -1,5 +1,7 @@
 import {packPlanet} from './earth-film.js'
-import {develop} from './world.js'
+import {develop,reconstruct} from './world.js'
+import {negative,response} from './negative.js'
+import {dng} from './dng.js'
 
 // This worker owns a private instance of the camera module. In particular,
 // weather changes and chart reads cannot change the street under the dialog.
@@ -45,8 +47,16 @@ async function expose({id,images,chart,pose,settings,width:w,height:h,passes,sav
    if(!finished&&(save||pass!==0))continue
    const image=new Uint8ClampedArray(w*h*4)
    // Keep the accumulator linear and untouched between optical samples.
-   develop(image,sums,w,h,pass+1,settings,0,h,true,!save)
-   postMessage({id,image,altitude:pose[15],width:w,height:h,samples:pass+1,finished,save},[image.buffer])
+   let digital=null
+   if(save){
+     const scene={...settings,lens:pose[14]*response(settings,w,h).pixel*.001}
+     const rgb=reconstruct(sums,w,h,pass+1,scene)
+     for(let i=0;i<rgb.length;i++)rgb[i]/=pass+1
+     const shot=negative(rgb,w,h,scene,settings)
+     if(shot.codes)digital=dng(shot,scene,'Simulated orbital exposure')
+     develop(image,rgb,w,h,1,scene,0,h,true,false,null,true)
+   }else develop(image,sums,w,h,pass+1,settings,0,h,true,true)
+   postMessage({id,image,digital,altitude:pose[15],width:w,height:h,samples:pass+1,finished,save},[image.buffer])
  }
 }
 onmessage=({data})=>{

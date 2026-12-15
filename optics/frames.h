@@ -1,7 +1,7 @@
 // A second threaded hierarchy lives in garden metres, with its own small
 // ray offset. Keep the path itself local; only district queries are lifted.
 // The offset between the two frames is the centre of the first rosette.
-static float fineNodes[960004],fineVertices[179204];
+static float fineNodes[5242880],fineVertices[1048576];
 float *detailBlocks(void){return fineNodes;}
 float *detailVerts(void){return fineVertices;}
 static inline V toDistrict(V d){

@@ -43,7 +43,9 @@ if(city){
 }else s=generate(type,[48713,2919,4200,7878,1558,7107][type])
 s.optic=+prime;if(s.optic){s.lens=[0,50,22,250,10,58][s.optic];s.stop=5.6}
 if(city){geo.static=cameraTree(geo.static,s,formats[0]);e.upload(geo.static)}
-e.set(pack(s));let data=e.prepare()
+const film=pack(s)
+if(process.env.SPECTRAL_CAPTURE==='1')film[1099]=1
+e.set(film);let data=e.prepare()
 let {params:p}=data
 p.set([128,80,0,80,0,+spp],1020)
 points(p,0,+spp);

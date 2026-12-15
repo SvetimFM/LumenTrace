@@ -17,8 +17,8 @@ static inline V animated(float *vtx){
   if(!nodeStep)return read3(vtx+offsetA);
   return lerp(read3(vtx+offsetA),read3(vtx+offsetB),poseLerp);
 }
-static inline SurfaceHit subjectHit(V p,V d,float limit,int shadow){
- float *nodes=in[1084]>0?fineNodes:city,*vertices=in[1084]>0?fineVertices:moving;
+static inline SurfaceHit meshHit(V p,V d,float limit,int shadow,float *nodes){
+ float *vertices=in[1084]>0?fineVertices:moving;
  SurfaceHit h={limit,-1,0};V id=inv(d);
  float eps=env==9?0.00000025f:0.000003f;
  for(int j=0,end=nodes[0];j<end;){
@@ -50,6 +50,23 @@ static inline SurfaceHit subjectHit(V p,V d,float limit,int shadow){
     uv=v(a[3]*z+b1[3]*x+c[3]*y,a[7]*z+b1[7]*x+c[7]*y,0);
   }
   h=(SurfaceHit){t,(int)q[3],q,n,uv};if(shadow)return h;
+ }
+ return h;
+}
+// Parameters 368..431 hold the per-instance origin and mesh address.
+// 432..551 hold up to 15 bounds with escape indices. Intersect in the
+// leaf frame on every bounce, including occlusion and surface picks.
+static inline SurfaceHit subjectHit(V p,V d,float limit,int shadow){
+ if(in[1084]==0||in[1090]==0)return meshHit(p,d,limit,shadow,in[1084]>0?fineNodes:city);
+ SurfaceHit h={limit,-1,0};V id=inv(d);
+ for(int j=0;j<(int)in[1090];){
+   float *a=in+432+8*j;
+   V l=prod(sub(read3(a),p),id),r=prod(sub(read3(a+4),p),id);
+   if(hi(0,vmax(min3(l,r)))>lo(h.t,vmin(max3(l,r)))){j=(int)a[3];continue;}
+   j++;if(a[7]==0)continue;
+   float *frame=in+368+8*((int)a[7]-1);
+   SurfaceHit g=meshHit(sub(p,read3(frame)),d,h.t,shadow,fineNodes+(int)frame[3]);
+   if(g.type>=0){h=g;if(shadow)break;}
  }
  return h;
 }
@@ -244,7 +261,7 @@ static Event subjectStepHit(V p,V d,int depth,int medium,int limit,SurfaceHit h)
        V distant=mul(c<0?through:reflected,fabsf(c)*gain);
        diff=add(diff,prod(scatter,sub(distant,diff)));
      }
-     light=mad(light,prod(rgb,add(diff,uni(spec*vis))),1/hi(.012f,l2));
+     light=mad(light,bandProduct(rgb,add(diff,uni(spec*vis))),1/hi(.012f,l2));
    }
    // Editor lamps use the same finite radius and inverse-square falloff
    // here and in a street photograph. Test both hierarchies for blockers.
@@ -257,12 +274,13 @@ static Event subjectStepHit(V p,V d,int depth,int medium,int limit,SurfaceHit h)
      if(nd<0&&!sheet)continue;
      if(subjectHit(mad(p,n,nd<0?-eps:eps),l,dist-r,1).type>0)continue;
      V intensity=prod(IN(k+4),districtVisibility(pos,wi,dist-r-.001f));
-     light=mad(light,prod(intensity,nd<0?through:reflected),fabsf(nd)*8*sq(r)/(l2+sq(r))*(1-smooth(324,625,l2)));
+     light=mad(light,bandProduct(intensity,nd<0?through:reflected),fabsf(nd)*8*sq(r)/(l2+sq(r))*(1-smooth(324,625,l2)));
    }
    if(depth>=limit)return finishPath(light);
    if(h.type==37){
      float c=sat(-dot(n,d)),f=.0204f+.9796f*powf(1-c,5);
-     float eta=inside?1.333f:1/1.333f,k=1-eta*eta*(1-c*c);
+     float ior=cauchyIndex(1.333f,56);
+     float eta=inside?ior:1/ior,k=1-eta*eta*(1-c*c);
      if(k<0||(quality?rnd()<f:f>.54f)){d=mad(d,n,2*c);p=mad(p,n,eps);}
      else{d=norm(mad(mul(d,eta),n,eta*c-sqrtf(k)));p=mad(p,n,-eps);}
      return scatterPath(mul(light,.045f),uni(.987f),p,d,medium);

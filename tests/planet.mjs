@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {planetCamera,packPlanet} from '../dist/earth-film.js'
 import {orbitView,clouds,sunlightVector} from '../dist/earth-render.js'
+import {orbitProgress} from '../dist/earth-flight.js'
 import {universe,pier} from '../dist/continuum.js'
 
 const mod=new WebAssembly.Module(readFileSync('dist/lens.wasm'))
@@ -65,4 +66,24 @@ setup({...s,progress:1},2)
 const zoom=film(),j=3*(w*h/2+w/2)
 assert(zoom[j]>zoom[j+1]+.01)
 assert(zoom[j]>zoom[j-48]+.01)
+// Inside the upper deck, changing either end of a short chord must
+// vary extinction continuously. For low cloud, preserve the district's
+// coordinate seed, with the wind phase independent of the outer weather.
+function layer(metres){
+ setup({...s,weather:.62,progress:orbitProgress(metres)})
+ return film()
+}
+for(const metres of [3300,5400,7500]){
+ const diff=delta(layer(metres-.5),layer(metres+.5))
+ assert(diff<.012,'1 m step across '+metres+' discontinuity '+diff)
+}
+layer(2400)
+input[29]=12992
+const deck=film()
+input[30]=130
+assert(delta(deck,film())>.001,'Wind should move the low cloud volume')
+input[30]=0
+assert.deepEqual(deck,film())
+input[29]=17348
+assert(delta(deck,film())>.001,'Changing district seed should affect cloud formation')
 console.log('Planetary film passed orbit and chart registration, cloud transmission, surface return, weather, seed, clock, sample batches and strip replay.')

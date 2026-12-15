@@ -9,7 +9,7 @@ import {stepGarden,plants} from './garden.js'
 import {subjectBase,buildSubject} from './subjects.js'
 import {cloth,saveFrame,HZ} from './drape.js'
 import {moving,places,cameraTree} from './streets.js'
-import {resolution,dimensions,prepareGPU,cpu} from './exposure.js'
+import {resolution,dimensions,prepareGPU,cpu,recordSensor} from './exposure.js'
 
 const lerp=(a,b,t)=>a+(b-a)*t
 const power=x=>x>=999?0:1/x
@@ -179,7 +179,7 @@ async function trace(room,s,spec,w,h,signal,report){
    geo=joined.geometry;dynamic=joined.dynamic
    if(spec.device===room.cityGL)spec.device=null
  }
- const params=joined?.params||pack(s);params[1032]=bounces
+ const params=joined?.params||pack(s);params[1032]=bounces;params[1099]=+!!room.spectral
  for(;;){
    check()
    let tracer
@@ -273,7 +273,7 @@ export function archive(files){
 // Grade from the immutable digital negative for every edit. Hue-preserving
 // highlight compression and a smooth shadow lift precede the stock curve.
 export function grade(frame,settings,image){
- const {rgb,w,h}=frame,{shadows=0,highlights=0,saturation=100}=settings
+ const {w,h}=frame,rgb=frame.sensor?.rgb||frame.rgb,{shadows=0,highlights=0,saturation=100}=settings
  const work=new Float32Array(rgb.length)
  const scale=2**settings.ev
  for(let i=0;i<rgb.length;i+=3){
@@ -281,7 +281,7 @@ export function grade(frame,settings,image){
    const gain=2**(shadows*.01/(1+5*x)+highlights*.01*x/(x+.8))
    for(let j=0;j<3;j++)work[i+j]=Math.max(0,lerp(y,rgb[i+j],saturation*.01)*gain)
  }
- develop(image,work,w,h,1,settings)
+ develop(image,work,w,h,1,settings,0,h,false,false,null,!!frame.sensor)
  return image
 }
 
@@ -379,7 +379,7 @@ export function openBracket({room,scene,dialog,near,save}){
        </div>
        <div id="sqFrames" hidden></div>
        <div id="sqReview" hidden><button id="sqPlay">Play</button><button id="sqMix">Composite</button>
-         <button id="sqFramesZip">Frames ↓</button><button id="sqLinear">Linear ↓</button>
+         <button id="sqFramesZip">Frames ↓</button><button id="sqLinear">PFM ↓</button><button id="sqRaw">DNG ↓</button>
        </div>
      </div>
      <div class="sqRight">
@@ -532,12 +532,14 @@ export function openBracket({room,scene,dialog,near,save}){
    showMix()
    download(await jpeg(canvas),stamp+'.jpg')
  }
+ $('sqRaw').title='Download the simulated sensor exposure of the ungraded composite'
+ $('sqRaw').onclick=()=>download(result.sensor.raw,stamp+'.dng')
  $('sqLinear').title='Download 32-bit scene-linear RGB before development as Portable Float Map'
  $('sqLinear').onclick=()=>download(new Blob([pfm(result)],{type:'application/octet-stream'}),stamp+'.pfm')
  $('sqFramesZip').title='Download the original JPEG exposures and camera program'
  $('sqFramesZip').onclick=async()=>{
    const copy=photos,name=stamp
-   const meta={...plan,lens:base.lens,stop:base.stop,iso:base.iso,initialFocus:base.focus,unit,shutter:base.shutter,wb:base.wb,ev:base.ev,film:stocks[base.film],auto:base.auto}
+   const meta={...plan,coating:room.coating,spectral:!!room.spectral,lens:base.lens,stop:base.stop,iso:base.iso,initialFocus:base.focus,unit,shutter:base.shutter,wb:base.wb,ev:base.ev,film:stocks[base.film],auto:base.auto}
    const files=await Promise.all(copy.map(async(blob,i)=>['frame-'+String(i+1).padStart(3,'0')+'.jpg',new Uint8Array(await blob.arrayBuffer())]))
    files.push(['sequence.json',new TextEncoder().encode(JSON.stringify(meta,null,2))])
    download(archive(files),name+'-frames.zip')
@@ -548,7 +550,7 @@ export function openBracket({room,scene,dialog,near,save}){
    const storedScene={...base,wb:gradeScene.wb,film:gradeScene.film,ev:gradeScene.ev}
    const stats={...result.stats,backend:modes[mode]+' · '+result.stats.backend}
    const recipe={...plan,...Object.fromEntries(tone.map(([k])=>[k,gradeScene[k]]))}
-   const item={id:Date.now(),scene:storedScene,geo:base.type===6?places.get(base.key):null,stats,sequence:recipe}
+   const item={id:Date.now(),raw:room.raw===0?null:result.sensor.raw,scene:storedScene,geo:base.type===6?places.get(base.key):null,stats,sequence:recipe}
    try{
      item.url=await getURL(await jpeg(canvas))
      const ok=await save(item)
@@ -602,9 +604,12 @@ export function openBracket({room,scene,dialog,near,save}){
    const ready=async(rgb,w,h,i,frame)=>{
      if(!live())return
      canvas.width=w;canvas.height=h
-     const image=new ImageData(w,h)
-     develop(image.data,rgb,w,h,1,mode==='long'?{...base,shutter:plan.duration}:base)
-     ctx.putImageData(image,0,0)
+     // The accumulator already owns each sample. Original frames use the
+     // same optical pipeline as single shots, at their own focus and duration.
+     const {pixels}=await recordSensor(rgb,w,h,{...base,...frame},
+       {raw:0,coating:room.coating,spectral:room.spectral},job.signal)
+     if(!live()||job.signal.aborted)return
+     ctx.putImageData(new ImageData(pixels,w,h),0,0)
      badge('Frame '+(i+1)+' · '+frameLabel(frame))
      const blob=await jpeg(canvas)
      if(!live()||job.signal.aborted)return
@@ -619,6 +624,12 @@ export function openBracket({room,scene,dialog,near,save}){
    let error
    try{
      result=await shootSequence(room,base,plan,job.signal,report,ready)
+     status('Exposing composite on the sensor…')
+     const scene=mode==='long'?{...base,shutter:plan.duration}:base
+     // Preserve the immutable linear composite for floating-point export.
+     result.sensor=await recordSensor(result.rgb.slice(),result.w,result.h,scene,
+       {raw:1,coating:room.coating,spectral:room.spectral},job.signal,'Simulated '+modes[mode].toLowerCase()+' composite')
+     Object.assign(result.stats,{clip:result.sensor.clip,stops:result.sensor.profile.stops})
    }catch(e){error=e}
    job=null
    if(!live())return
@@ -634,7 +645,7 @@ export function openBracket({room,scene,dialog,near,save}){
    strip.scrollLeft=0
    $('sqDevelop').hidden=$('sqReview').hidden=false
    reset()
-   status(result.w+' × '+result.h+' · Frames contain original JPEGs. Linear saves the ungraded RGB composite as a 32-bit PFM.')
+   status(result.w+' × '+result.h+' · PFM retains scene radiance. DNG retains sensor values.')
  }
  choose(scene.type===6||scene.type===10?'long':'stack')
 }

@@ -141,7 +141,12 @@ export class Darkroom{
     let w=this.team[0];if(!this.packed||!w)return Promise.resolve(null);
     if(this.pickResolve)this.pickResolve(null);
     return new Promise(resolve=>{
-      this.pickResolve=resolve;
+      const patches=this.geometry?.patches
+      this.pickResolve=(hit,bed)=>{
+        if(hit&&patches?.[bed])hit.patch=patches[bed]
+        else if(hit&&patches&&bed===-1)hit.district=true
+        resolve(hit)
+      };
       this.syncWorld(w,this.geometry,this.dynamic);w.postMessage({pick:++this.pendingPick,rev:this.rev,pack:this.packed,at:[x,y,this.canvas.clientWidth,this.canvas.clientHeight]});
       w.rev=this.rev
     })
@@ -485,7 +490,7 @@ export class Darkroom{
       if(m.error)r.reject(Error(m.error));else r.resolve(m);return
     }
     if(m.pick){
-      if(m.pick===this.pendingPick&&this.pickResolve){this.pickResolve(m.result);this.pickResolve=null}
+      if(m.pick===this.pendingPick&&this.pickResolve){this.pickResolve(m.result,m.bed);this.pickResolve=null}
       return
     }
     w.occupied=false;

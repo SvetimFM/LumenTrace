@@ -25,7 +25,7 @@ wgsl=header+settings+vertex+'''
 @group(0) @binding(2) var<storage,read> geom:array<vec2u>;
 @group(0) @binding(3) var oldFilm:texture_2d<f32>;
 @group(0) @binding(4) var oldGeom:texture_2d<f32>;
-fn plantZ(i:i32)->f32{return u[127+i*3];}
+fn plantZ(i:i32)->f32{if(u[1084]>.5){return u[351+i*3];}return u[127+i*3];}
 fn lensAngle(i:i32)->f32{if(i<=0){return 0.;}return u[1063+min(i,16)];}
 fn raw(p:vec2i)->vec3f{return film[p.y*i32(u[1020])+p.x].rgb;}
 fn guide(p:vec2i)->vec4f{
@@ -39,7 +39,7 @@ struct Result{@location(0) color:vec4f,@location(1) depthTag:vec2f}
 '''
 glsl=gl_start+'''
 uniform sampler2D film,geom,oldFilm,oldGeom;
-float plantZ(int i){return P(127+i*3);}
+float plantZ(int i){return P((P(1084)>.5?351:127)+i*3);}
 float lensAngle(int i){return i<=0?0.:P(1063+min(i,16));}
 vec3 raw(ivec2 p){return texelFetch(film,p,0).rgb;}
 vec4 guide(ivec2 p){return texelFetch(geom,p,0);}
@@ -58,7 +58,10 @@ body='''
  let base:vec2i=clamp(vec2i(floor(sourcePos)),vec2i(0),endPixel);
  let anchor:vec4f=guide(base);
  let center:vec3f=raw(base);
- let kind:i32=i32(anchor.y/64.)-1;
+ // Under a macro lens the district's motion is a velocity in local axes.
+ // Signed material IDs keep it distinct from a flower's per-frame displacement.
+ let district:bool=u[1]==7.&&u[1084]>.5&&anchor.y<0.;
+ let kind:i32=i32(abs(anchor.y)/64.)-1;
  var distanceBias:f32=.025;
  if(u[1]>=7.){distanceBias=.0012;}
  if(u[1]==9.){distanceBias=.000025;}
@@ -69,6 +72,11 @@ body='''
  var total:f32=1.;
  var low:vec3f=center;
  var high:vec3f=center;
+ // Local RGB moments in the same accepted depth/material neighborhood.
+ // Center-relative moments avoid subtracting two nearly equal HDR squares.
+ var neighbors:f32=1.;
+ var offsetSum:vec3f=vec3f(0.);
+ var squares:vec3f=vec3f(0.);
  // Reconstruct in linear light with a depth and material guided cross.
  // A small footprint at a sample center preserves thin lettering and window bars.
  for(var i:i32=0;i<4;i++){
@@ -77,6 +85,10 @@ body='''
    let g:vec2f=guide(at).xy;
    if(g.y!=anchor.y||abs(g.x-anchor.x)>.021*anchor.x+distanceBias){continue;}
    let c:vec3f=raw(at);
+   let deltaRGB:vec3f=c-center;
+   offsetSum+=deltaRGB;
+   squares+=deltaRGB*deltaRGB;
+   neighbors+=1.;
    let a:f32=max(0.,dot(diff,vec2f(o)));
    var wt:f32=.0025+3.5*a*a;
    // Wet asphalt reflects a rapidly changing high-frequency wave field.
@@ -119,9 +131,9 @@ body='''
      dir=f*cos(theta)+(r*sensor.x-t*sensor.y)*(sin(theta)/max(.00001,radial));
    }
    var relative:vec3f=dir*anchor.x;
-   if(anchor.y>=64.){
+   if(abs(anchor.y)>=64.){
      relative+=vec3f(u[1058],u[1059],u[1060]);
-     if(u[1]==6.){relative-=u[1038]*vec3f(anchor.z,0.,anchor.w);}
+     if(u[1]==6.||district){relative-=u[1038]*vec3f(anchor.z,0.,anchor.w);}
      if(u[1]==7.&&anchor.y>=64.){
        let plant:i32=i32(anchor.y)%64;
        if(plant>0&&plant<=17){relative-=vec3f(anchor.z,anchor.w,plantZ(plant));}
@@ -161,8 +173,25 @@ body='''
        history/=valid;
        let span:vec3f=high-low;
        let slack:vec3f=.045*span+.045*value+vec3f(.002);
-       let past:vec3f=clamp(history.rgb,low-slack,high+slack);
        let luma:vec3f=vec3f(.24,.68,.08);
+       let offsetMean:vec3f=offsetSum/neighbors;
+       let mean:vec3f=center+offsetMean;
+       let sigma:vec3f=sqrt(max(vec3f(0.),squares/neighbors-offsetMean*offsetMean));
+       // Clip inconsistent reprojected highlights without narrowing the
+       // current sample's valid range at fine edges and thin silhouettes.
+       let spread:vec3f=1.8*sigma+slack;
+       let lo:vec3f=min(value,max(low-slack,mean-spread));
+       let hi:vec3f=max(value,min(high+slack,mean+spread));
+       let past:vec3f=clamp(history.rgb,lo,hi);
+       // A spatial pattern that repeats at the same pixel is evidence for
+       // texture. Smooth only where it varies in time, on quiet surfaces.
+       let luminance:f32=.015+dot(mean,luma);
+       let variation:f32=dot(abs(history.rgb-center),luma);
+       let transient:f32=smoothstep(.01,.095,variation/luminance);
+       let homogeneous:f32=1.-smoothstep(.06,.19,length(sigma)/luminance);
+       let consistent:f32=1.-smoothstep(.015,.085,dot(abs(history.rgb-mean),luma)/luminance);
+       let denoise:f32=.7*homogeneous*transient*consistent*valid*smoothstep(2.,5.,neighbors);
+       value=mix(value,mean,denoise);
        let change:f32=dot(abs(history.rgb-value),luma)/(.04+dot(history.rgb+value+span,luma));
        // Repeated non-integer reprojection is itself a low-pass filter.
        // Reduce persistence under camera motion, especially on a native grid.
@@ -178,8 +207,8 @@ body='''
        if(wet){age=mix(3.,mix(4.,.46,motion),fullGrid);}
        if(kind==18||kind==19||kind==27){age=min(age,2.);}
        if(kind==29){age=min(age,1.25);}
-       if(u[1]==7.&&length(anchor.zw)>.00025){age=min(age,2.5);}
-       if((u[1]==6.&&dot(anchor.zw,anchor.zw)>.01)||kind==14){age=min(age,2.5);}
+       if(u[1]==7.&&!district&&length(anchor.zw)>.00025){age=min(age,2.5);}
+       if(((u[1]==6.||district)&&dot(anchor.zw,anchor.zw)>.01)||kind==14){age=min(age,2.5);}
        let trust:f32=valid*(1.-.93*smoothstep(.12,.56,change));
        weight+=trust*min(age,history.a);
        value=mix(past,value,1./weight);

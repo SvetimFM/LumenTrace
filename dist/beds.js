@@ -39,7 +39,12 @@ export function beds(A,g,s,view,avoid){
  }
  const start=g.synthetic?[-.6875,3.1875]:starts[field||s.key]
  if(start)add(...start,true)
- if(s.key==='seattle'&&s.continuum)add(...landingBed,true)
+ if(s.key==='seattle'&&s.continuum){
+   add(...landingBed,true)
+   // The window planter is on the same global 1/16 m grid as the wild beds.
+   const c=Math.cos(pier.heading),b=Math.sin(pier.heading)
+   add(round(16*(pier.anchor[0]+1.06*c+.82*b))/16,round(16*(pier.anchor[2]-1.06*b+.82*c))/16,true)
+ }
  const obstacles=bounds(g.buildings.concat(g.water),view.x,view.z)
  const roads=[]
  for(const a of A){

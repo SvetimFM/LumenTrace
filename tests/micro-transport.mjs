@@ -4,10 +4,10 @@ import {engine,generate,pack} from '../dist/world.js'
 import {buildSubject,subjectBase} from '../dist/subjects.js'
 import {pollinatorPose} from '../dist/garden.js'
 import {seedBlooms} from '../dist/seasons.js'
-import {garden,bindWorld,universe,surfaceAddress} from '../dist/continuum.js'
+import {garden,bindWorld,universe,surfaceAddress,wingHit,wingId,beeWing} from '../dist/continuum.js'
 import {move,readSlide,slideParams,slideLink,samples,surface} from '../dist/matter.js'
-import {wingProjection,wingGeometry} from '../dist/wing.js'
-import {microscopeRenderer} from '../dist/micro-pass.js'
+import {wingProjection,wingGeometry,objective,wingPitch} from '../dist/wing.js'
+import {microscopeRenderer,filterObjective} from '../dist/micro-pass.js'
 
 const module=new WebAssembly.Module(read(process.env.LUMEN_MICRO_WASM||'dist/lens.wasm'))
 const a=new WebAssembly.Instance(module,{wasi_snapshot_preview1:{proc_exit(){},random_get(){return 1}}}).exports
@@ -66,6 +66,17 @@ const large={...job,w:400,h:600,quality:2}
 const next=await renderer(large)
 assert.equal(next.pixels.length,400*600*4)
 assert.deepEqual(await renderer(job),photo)
+for(const mode of [8,2]){
+ const sample=slide(mode)
+ const scope={...job,snapshot:sample,data:slideParams(sample),detector:{sensor:0,iso:100,wb:5400,raw:1}}
+ const raw=await renderer(scope)
+ assert.equal(raw.digital.type,'image/x-adobe-dng')
+ const v=new DataView(await raw.digital.arrayBuffer())
+ assert.equal(v.getUint32(0,true),0x002a4949)
+ assert(v.byteLength>job.w*job.h*2)
+ scope.detector.raw=0
+ assert.deepEqual((await renderer(scope)).pixels,raw.pixels)
+}
 
 // Pick real mesh triangles at a known worker pose. The microscope should
 // start at the same point on the membrane after sharing its address.
@@ -77,20 +88,55 @@ Object.assign(bee,{distance:.33,optic:0,lens:205,pitch:.31,yaw:-.17,stop:16,focu
 const mesh=buildSubject(bee)
 assert(mesh.static.length<=960004&&mesh.dynamic.length<=179204)
 e.upload(mesh.static,mesh.dynamic);e.set(pack(bee))
-let picks=0
-for(let x=60;x<200;x+=6)for(let y=30;y<120;y+=6){
+const picked=new Map(),counts=new Map()
+for(let x=25;x<225;x+=2)for(let y=15;y<130;y+=2){
  const hit=e.pick(x,y,256,144)
- if(hit[5]!==38||hit[11]>=-1.64)continue
- const m=surface(bee,hit)
+ if(hit[5]!==38)continue
+ const m=surface(bee,hit),uv=wingHit(hit[10],hit[11])
  assert.equal(m.mode,8)
  assert.equal(m.z,4)
- // constrainWing keeps near-edge points at least two chart units inside.
- assert(Math.abs(Number(m.x)/2**m.bits+.508-hit[10])<.005)
- assert(Math.abs(Number(m.y)/2**m.bits+.173-(hit[11]+2))<.005)
+ assert(uv)
+ assert(Math.abs(Number(m.x)/2**m.bits+.508-uv.x)<1e-6)
+ assert(Math.abs(Number(m.y)/2**m.bits+.173-uv.y)<1e-6)
  m.continuum=surfaceAddress(bee,hit,m.mode)
  m.seed=m.continuum.seed;m.time=bee.time
+ assert.equal(wingId(m.continuum),uv.id)
+ assert.deepEqual(beeWing(m.continuum),m.continuum)
  assert.deepEqual(readSlide(slideLink(m,base)),m)
- picks++
+ assert(m.incident.every(Number.isFinite))
+ counts.set(uv.id,(counts.get(uv.id)||0)+1)
+ picked.set(uv.id,m)
 }
-assert(picks>=20)
-console.log('Nine slides, deep zoom, worker film and replay passed with',picks,'shared forewing UV picks.')
+assert.equal(new Set([...picked.values()].map(m=>m.seed)).size,4)
+assert.equal(new Set([...picked.values()].map(m=>m.angle)).size,4)
+for(const c of counts.values())assert(c>20)
+async function expose(s){
+ return (await renderer({...job,data:slideParams(s),snapshot:s})).pixels
+}
+for(const id of [1,2,-1,-2]){
+ const s=picked.get(id),film=await expose(s)
+ assert.deepEqual(film,await expose(readSlide(slideLink(s,base))))
+ assert(mae(film,await expose({...s,incident:[1,0,0,0]}))>.2)
+ const whole={...s,x:0n,y:0n,bits:48,z:0}
+ assert(mae(await expose(whole),await expose({...whole,continuum:beeWing(w,Math.abs(id)===2?1:2)}))>3)
+}
+const high={...slide(8),z:9,bits:57,na:.25}
+const adult=await expose(high)
+assert(mae(adult,await expose({...high,pupal:true}))>8)
+assert(mae(adult,await expose({...high,na:.1}))>1)
+assert(mae(adult,await expose({...high,offset:20}))>1)
+// The optical transfer approximation must conserve a point's energy and
+// reproduce the wavelength-dependent second moment of the target kernel.
+const lens=objective(high,1200,800)
+assert(Math.abs(lens.pitch-wingPitch(false)*1000/(1200*.86*512))<1e-12)
+assert(Math.abs(lens.rayleigh-1.342)<1e-10)
+const delta=new Float32Array(257*3)
+delta.fill(1,128*3,129*3)
+filterObjective(delta,257,1,lens.sigma)
+for(let c=0;c<3;c++){
+ let sum=0,varX=0
+ for(let i=0;i<257;i++){sum+=delta[3*i+c];varX+=delta[3*i+c]*(i-128)**2}
+ assert(Math.abs(sum-1)<1e-6)
+ assert(Math.abs(Math.sqrt(varX)-lens.sigma[c])<1e-5)
+}
+console.log('Four wing charts, field key, adult and pupal exposures, focus and diffraction passed.',Object.fromEntries(counts))

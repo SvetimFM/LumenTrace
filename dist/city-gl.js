@@ -273,5 +273,5 @@ export async function cityGPU(canvas,atlas,fail,explicit=false){
      return read(w,rows)
    }}
  }
- return {setPrints,name:'WebGL 2 · street ray tracer',label:'WebGL 2',capacity:3840*2160,splitBVH:true,canPresent:true,live,photo,get lost(){return lost}}
+ return {setPrints,rendererInfo:info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):null,name:'WebGL 2 · street ray tracer',label:'WebGL 2',capacity:3840*2160,splitBVH:true,canPresent:true,live,photo,get lost(){return lost}}
 }

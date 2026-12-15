@@ -1,8 +1,11 @@
 import {rad,spots,sunlight,wrap,zone} from './mapdata.js'
+import {orbitHeight,viewHeading} from './earth-flight.js'
 import {pier} from './continuum.js'
 
 const {sin,cos,asin,atan2,hypot,max,min,sqrt}=Math
 const R=6371
+// Include both sides of the Seattle pier, 267 m from the district origin.
+export const chartRadius=.29
 const names={seattle:'Seattle',tokyo:'Tokyo',nyc:'New York',paris:'Paris',london:'London',venice:'Venice'}
 const clamp=(x,a=0,b=1)=>min(b,max(a,x))
 const smooth=x=>clamp(x)**2*(3-2*clamp(x))
@@ -66,33 +69,36 @@ export function projectPin(view,{lat,lon}){
  const k=R*dot(basis,target,6)
  const factor=f*R/(h+R-k)
  if(k*(R+h)<=R*R)return null
- return [cx+factor*dot(basis,target,0),height-cy-factor*dot(basis,target,3)]
+ const x=dot(basis,target,0),y=dot(basis,target,3)
+ const c=cos(view.yaw||0),s=sin(view.yaw||0)
+ return [cx+factor*(c*x-s*y),height-cy-factor*(s*x+c*y)]
 }
 export function orbitView(state,width,height){
  const {lat,lon,progress=0,dx=0,dy=0}=state
- const h=13500*(.04/13500)**progress
+ const h=orbitHeight(progress),yaw=viewHeading(state.yaw||0,h)
  const m=smooth((h-550)/12950)
  const cameraLat=clamp(state.eye?.lat??lat-13*m+dy,-89.999,89.999)
  const cameraLon=wrap(state.eye?.lon??lon+12*m+dx)
  const basis=frame(cameraLat,cameraLon)
  const wide=width>height*1.08
  const f=min(width,height)*(.88+.405*m),cx=width*(.5+.087*m*wide),cy=height*(.5+.064*m*(!wide))
- const view={...chartAt(cameraLat,cameraLon),pin:{lat,lon},basis,camera:[cx,cy,f,h],height,width,eye:{lat:cameraLat,lon:cameraLon}}
+ const view={...chartAt(cameraLat,cameraLon),yaw,pin:{lat,lon},basis,camera:[cx,cy,f,h],height,width,eye:{lat:cameraLat,lon:cameraLon}}
  view.marker=projectPin(view,state)
  return view
 }
 // Inverse perspective projection from CSS or framebuffer pixels, whichever
 // dimensions were used in orbitView. Twice the near-root numerator avoids
 // cancellation as the eye approaches the surface.
-export function pickEarth({basis,camera:[cx,cy,f,h],height},x,y){
+export function pickEarth({basis,yaw=0,camera:[cx,cy,f,h],height},x,y){
  const u=(x-cx)/f,v=(height-y-cy)/f,r=R+h,q=1/sqrt(1+u*u+v*v)
  const disc=R*R-r*r*(1-q*q)
  if(disc<0)return null
  const t=h*(2*R+h)*q/(r*q+sqrt(disc))
- const n=axis(basis,u*t/R,v*t/R,(r-t)/R)
+ const n=axis(basis,(cos(yaw)*u+sin(yaw)*v)*t/R,(cos(yaw)*v-sin(yaw)*u)*t/R,(r-t)/R)
  return {lat:asin(clamp(n[1],-1,1))/rad,lon:wrap(atan2(n[2],n[0])/rad)}
 }
-export function panEarth({camera:[,,f,h],eye},x,y){
+export function panEarth({camera:[,,f,h],eye,yaw=0},dx,dy){
+ const x=dx*cos(yaw)-dy*sin(yaw),y=dy*cos(yaw)+dx*sin(yaw)
  const degrees=h/(R*f*rad)
  return {lat:clamp(eye.lat+y*degrees,-89.999,89.999),lon:wrap(eye.lon-x*degrees/max(.045,cos(eye.lat*rad)))}
 }

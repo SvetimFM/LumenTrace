@@ -1,6 +1,7 @@
+import {ceiling,transition} from './earth-flight.js'
 import {earthCamera} from './earth-camera.js'
 import {earthRenderer,surface} from './earth-render.js'
-import {chartAt,instant,landing,localClock,orbitView,panEarth,pickEarth,pinAt,pins,projectPin} from './earth-navigation.js'
+import {chartAt,chartRadius,instant,landing,localClock,orbitView,panEarth,pickEarth,pinAt,pins,projectPin} from './earth-navigation.js'
 import {timeLabel} from './mapdata.js'
 import {universe} from './continuum.js'
 
@@ -17,8 +18,8 @@ let current
 export async function earthFlight({
  seed=defaults.root,date=defaults.date,hour=defaults.hour,weather=defaults.weather,
  time=defaults.time,wind=defaults.wind,rain=defaults.rain,lat=surface.lat,lon=surface.lon,
- film=0,wb=5400,iso=100,sensor=0,ev=0,
- onLand=()=>{},onClose=()=>{}
+ film=0,wb=5400,iso=100,sensor=0,ev=0,raw=1,coating=0,
+ yaw=0,departure=null,onLand=()=>{},onClose=()=>{}
 }={}){
  if(current?.isConnected)return
  if(!document.querySelector('link[data-earth]')){
@@ -33,7 +34,22 @@ export async function earthFlight({
  const source={seed,date,hour,weather,time,wind,rain,lat,lon}
  const utc=instant(source)
  let pin=pinAt(clamp(lat,-85,85),lon)||pins[0]
- const state={lat:pin.lat,lon:pin.lon,progress:0}
+ const state={lat:pin.lat,lon:pin.lon,yaw,progress:departure?transition:0,eye:departure?{lat,lon}:null}
+ const held=new Set(departure?.held?['e']:[])
+ let lift=0,last=0
+ const stopLift=()=>{held.clear();cancelAnimationFrame(lift);lift=0}
+ const moving=()=>Number(held.has('q'))-Number(held.has('e'))
+ function fly(t){
+   lift=0
+   if(!moving()||closed||landingNow||!picker.hidden)return
+   const dt=clamp((t-last)/1000,.002,.09)
+   last=t
+   manual(state.progress+moving()*dt*(held.has('shift')?.45:.19),false,true)
+   if(!landingNow&&moving()&&state.progress>0)lift=requestAnimationFrame(fly)
+ }
+ function engage(){
+   if(engine&&!lift&&moving()&&!landingNow){last=performance.now();lift=requestAnimationFrame(fly)}
+ }
  const abort=new AbortController()
  let engine,canvas,exposure,raf,idle,timer,landingNow=false,closed=false
  box.innerHTML=`
@@ -91,7 +107,7 @@ export async function earthFlight({
  box.showModal()
  function cleanup(){
    if(closed)return
-   closed=true;abort.abort();cancelAnimationFrame(raf);clearTimeout(idle);clearTimeout(timer)
+   closed=true;stopLift();abort.abort();cancelAnimationFrame(raf);clearTimeout(idle);clearTimeout(timer)
    exposure?.dispose()
    engine?.dispose()
    engine=null
@@ -102,17 +118,26 @@ export async function earthFlight({
  box.onclose=cleanup
  box.oncancel=e=>{e.preventDefault();if(!landingNow)picker.hidden?cleanup():places(false)}
  $('.efClose').onclick=()=>{if(!landingNow)cleanup()}
- go.onclick=async()=>{
+ go.onclick=()=>land(pin)
+ async function land(point,bridge){
    if(landingNow||closed)return
    exposure?.clear()
    landingNow=true;cancelAnimationFrame(raf);clearTimeout(idle)
    box.querySelectorAll('button,input').forEach(b=>b.disabled=true)
-   msg(pin.city?'Landing in '+pin.name+'…':'Loading the selected map…')
+   if(bridge){
+     clearTimeout(timer);status.hidden=true
+     timer=setTimeout(()=>msg(point.city?'Resolving the district…':'Loading the local map…'),600)
+   }else msg(point.city?'Landing in '+point.name+'…':'Loading the selected map…')
    try{
-     const result=await onLand(landing(source,pin))
+     const result=await onLand(landing(source,point),bridge)
      if(result===false)throw Error('Landing unavailable')
-     if(!matchMedia('(prefers-reduced-motion: reduce)').matches)await box.animate([{opacity:1},{opacity:0}],{duration:290,fill:'forwards'}).finished
+     if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+       const shift=bridge?.offset||0
+       await box.animate([{opacity:1},{opacity:0,transform:'translateY('+shift+'px)'}],{duration:bridge?360:240,fill:'forwards'}).finished
+     }
+     const resume=bridge&&held.has('q'),fast=held.has('shift')
      cleanup()
+     if(typeof result==='function')result(resume,fast)
    }catch(e){
      console.warn('Ground entry failed',e)
      landingNow=false
@@ -123,6 +148,7 @@ export async function earthFlight({
  }
  function places(open){
    if(landingNow)return
+   if(open)stopLift()
    picker.hidden=!open
    $('.efPlaces').setAttribute('aria-expanded',open)
    for(const el of box.children)if(el!==picker)el.inert=open
@@ -147,8 +173,8 @@ export async function earthFlight({
    $('h1').classList.toggle('efLong',name.length>6)
    $('.efMark span').textContent=name
    $('.efCoords').textContent=Math.abs(lat).toFixed(5)+'° '+(lat<0?'S':'N')+'   '+Math.abs(lon).toFixed(5)+'° '+(lon<0?'W':'E')
-   const mapped=chartAt(lat,lon).distance<.265
-   $('.efHint').textContent=pin.city?pin.place+' · Drag to orbit, tap to set a pin':mapped?'Bundled map · Drag to orbit, tap to move the pin':'Simulated terrain · Landing requests local map tiles'
+   const mapped=chartAt(lat,lon).distance<chartRadius
+   $('.efHint').textContent=pin.city||mapped?(pin.place||'Bundled map')+' · '+(matchMedia('(pointer:coarse)').matches?'Drag to orbit, pinch to descend':'Drag to orbit · Scroll or hold Q to descend'):'Simulated terrain · Descent requests local map tiles'
    const {date,hour}=localClock(utc,pin)
    $('.efMeta').textContent=new Date(date+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})+'  ·  '+timeLabel(hour)+' local'
  }
@@ -204,14 +230,28 @@ export async function earthFlight({
    cancelAnimationFrame(raf)
    raf=requestAnimationFrame(()=>{raf=null;draw()})
  }
- function manual(progress,center=false){
+ function manual(progress,center=false,continuous=false){
    if(landingNow)return
    if(exposure?.saving)exposure.clear()
+   if(continuous&&progress>=transition&&progress>state.progress){
+     // Once a pilot has panned, descend at the optical axis, not at a
+     // possibly distant mark. The explicit Land button still uses the pin.
+     const eye=state.eye||pin,point=pinAt(eye.lat,eye.lon)
+     if(!point){stopLift();msg('Choose a location between 85° S and 85° N.',true);return}
+     state.progress=transition
+     cancelAnimationFrame(raf);raf=null;clearTimeout(idle)
+     draw()
+     const view=frame()
+     land(point,{height:ceiling,yaw:view.yaw,scale:view.camera[2]})
+     return
+   }
    state.progress=clamp(progress)
    if(center)state.eye=null
    request()
  }
- slider.oninput=()=>manual(+slider.value/1000)
+ slider.oninput=()=>manual(Math.min(transition,+slider.value/1000))
+ slider.onchange=()=>{if(state.progress>=transition)manual(1,false,true)}
+ slider.max=Math.ceil(transition*1000)
  $('.efReset').onclick=()=>manual(0,true)
  $('.efCoords').onclick=()=>manual(state.progress,true)
  for(const button of box.querySelectorAll('[data-zoom]'))button.onclick=()=>manual(+button.dataset.zoom,true)
@@ -232,17 +272,28 @@ export async function earthFlight({
  }
  box.onkeydown=e=>{
    e.stopPropagation()
-   if(landingNow||!picker.hidden||e.altKey||e.metaKey||e.ctrlKey||e.target===slider)return
+   if(landingNow||!picker.hidden||e.altKey||e.metaKey||e.ctrlKey)return
+   const key=e.key.toLowerCase()
+   if(key==='q'||key==='e'){
+     e.preventDefault()
+     held.add(key)
+     if(e.shiftKey)held.add('shift')
+     engage()
+     return
+   }
+   if(e.target===slider)return
    if(e.key==='ArrowLeft')orbit(45,0)
    else if(e.key==='ArrowRight')orbit(-45,0)
    else if(e.key==='ArrowUp')orbit(0,45)
    else if(e.key==='ArrowDown')orbit(0,-45)
-   else if(e.key==='+'||e.key==='=')manual(state.progress+.045)
+   else if(e.key==='+'||e.key==='=')manual(state.progress+.045,false,true)
    else if(e.key==='-')manual(state.progress-.045)
    else return
    e.preventDefault()
  }
  box.onkeyup=e=>e.stopPropagation()
+ window.addEventListener('keyup',e=>held.delete(e.key.toLowerCase()),{capture:true,signal:abort.signal})
+ window.addEventListener('blur',stopLift,{signal:abort.signal})
  window.addEventListener('resize',()=>{
    if(exposure?.saving)exposure.clear()
    request()
@@ -251,11 +302,11 @@ export async function earthFlight({
    engine=await earthRenderer($('canvas'),source,abort.signal,request)
    if(closed){engine.dispose();engine=null;return}
    canvas=$('canvas')
-   const settings={seed,type:12,film,wb,iso,sensor,ev,auto:true,stop:8,shutter:1/250}
+   const settings={seed,type:12,film,wb,iso,sensor,ev,raw,coating,auto:true,stop:8,shutter:1/250}
    exposure=earthCamera(canvas,engine,settings,$('.efPhoto'),$('.efFilm'),msg)
    canvas.onwheel=e=>{
      e.preventDefault()
-     manual(state.progress-clamp(e.deltaY*(e.deltaMode?16:1)*.00025,-.08,.08))
+     manual(state.progress-clamp(e.deltaY*(e.deltaMode?16:1)*.00025,-.08,.08),false,true)
    }
    let tap=null
    canvas.onpointerdown=e=>{
@@ -275,7 +326,7 @@ export async function earthFlight({
      tap=null
      const prev=points.size===2?span():0
      points.set(e.pointerId,e)
-     if(prev)manual(state.progress+Math.log(span()/prev)/12.73)
+     if(prev)manual(state.progress+Math.log(span()/prev)/12.73,false,true)
      else orbit(e.clientX-p.clientX,e.clientY-p.clientY)
    }
    canvas.onpointerup=e=>{
@@ -297,6 +348,8 @@ export async function earthFlight({
    }
    if(!landingNow)msg('')
    draw()
+   if(departure&&!matchMedia('(prefers-reduced-motion: reduce)').matches)box.animate([{opacity:0},{opacity:1}],{duration:240})
+   engage()
    $('.efPhoto').disabled=!!(landingNow||engine.loadingChart)
  }catch(e){
    if(!closed&&!landingNow){console.warn('Orbit unavailable',e);msg('Globe unavailable. Choose a destination in Places.')}

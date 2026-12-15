@@ -224,8 +224,8 @@ export function engine(wasm){
     city[2]=offset
    },
    instance(nodes,vertices){
-    if(nodes)new Float32Array(api.memory.buffer,api.detailBlocks(),960004).set(nodes)
-    if(vertices)new Float32Array(api.memory.buffer,api.detailVerts(),179204).set(vertices)
+    if(nodes)new Float32Array(api.memory.buffer,api.detailBlocks(),5242880).set(nodes)
+    if(vertices)new Float32Array(api.memory.buffer,api.detailVerts(),1048576).set(vertices)
    },
    upload(blocks,actors,letters,texture){
     if(blocks?.detail){this.instance(blocks.detail,blocks.vertices);blocks=blocks.source}
@@ -243,7 +243,7 @@ const lut=Uint8Array.from({length:8192},(_,i)=>{
   const v=i/1024,y=v*(2.51*v+.03)/(v*(2.43*v+.59)+.14);
   return Math.round(255*Math.pow(Math.min(y,1),.455))
 });
-export function develop(image,sums,w,h,n,s,top=0,fullHeight=h,band=false,fast=false,scratch=null){
+export function reconstruct(sums,w,h,n,s,scratch=null){
   // A small sensor filter softens high-variance highlights without clipping them first.
   if(n>1&&n<32){
     let amount=(s.type===1?.78:s.disp>0?.43:.34)*Math.min(1,8/n);
@@ -256,24 +256,28 @@ export function develop(image,sums,w,h,n,s,top=0,fullHeight=h,band=false,fast=fa
     }
     sums=filtered
   }
+  return sums
+}
+export function develop(image,sums,w,h,n,s,top=0,fullHeight=h,band=false,fast=false,scratch=null,sampled=false){
+  sums=reconstruct(sums,w,h,n,s,scratch)
   const [,width,height,mp,read]=formats[s.sensor||0];
   const pitch=Math.sqrt(width*height/mp),mono=s.sensor===5;
   // Model a representative photosite in linear light. One unit at ISO 100
   // corresponds to 880 electrons per square micron in the illustrative profiles.
   const electrons=880*pitch*pitch*(mono?1.55:1)*100/s.iso;
-  const adu=798/electrons,variance=read*read*adu*adu;
+  const adu=sampled?0:798/electrons,variance=read*read*adu*adu;
   const grain=s.film===1?7:0;
-  let ev=2**exposure(s)/n,wb=(s.wb-5400)/3400;
-  const gains=[ev*(1+.34*wb),ev,ev*(1-.47*wb)];
+  let ev=2**(sampled?s.ev:exposure(s))/n,wb=(s.wb-5400)/3400;
+  const gains=sampled&&mono?[ev,ev,ev]:[ev*(1+.34*wb),ev,ev*(1-.47*wb)];
   for(let y=0,p=0,o=0;y<h;y++){
     let dy=(y+top-fullHeight*.5)/fullHeight;
     for(let x=0;x<w;x++,p+=3,o+=4){
-      let dx=(x-w*.5)/w,f=798*(1-1.06*(dx*dx+dy*dy));
+      let dx=(x-w*.5)/w,f=sampled?798:798*(1-1.06*(dx*dx+dy*dy));
       let r=sums[p]*gains[0]*f,g=sums[p+1]*gains[1]*f,b=sums[p+2]*gains[2]*f;
       if(s.film===1){r*=1.1;g*=.98;b=b*.9+6}
       if(s.film===2||mono){let v=r*.24+g*.68+b*.08;r=g=b=v}
       if(s.film===3&&!mono){r=r*1.1+4;g*=.94;b=b*.79+23}
-      if(fast){
+      if(fast||sampled&&!grain){
         image[o]=lut[Math.min(8191,r|0)];image[o+1]=lut[Math.min(8191,g|0)];
         image[o+2]=lut[Math.min(8191,b|0)];image[o+3]=255;continue
       }

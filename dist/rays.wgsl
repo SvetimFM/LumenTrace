@@ -9,6 +9,7 @@ var<private> sun:vec3f;
 var<private> axis:vec3f;
 var<private> tm:f32;
 var<private> shutterPhase:f32;
+var<private> primaryPaneSample:f32;
 var<private> quick:bool;
 fn hash32(input:u32)->u32{
  var a=input;a^=a>>16u;a*=0x7feb352du;a^=a>>15u;a*=0x846ca68bu;return a^(a>>16u);
@@ -23,6 +24,57 @@ fn noise(v:vec2f,m:u32)->f32{
  let i=vec2i(floor(v));let q=smoothstep(vec2f(0),vec2f(1),fract(v));
  let k=u32(i.y)*83839u+u32(u[0]);let a=k+(u32(i.x)&(m-1u));let b=k+((u32(i.x)+1u)&(m-1u));
  return mix(mix(unit(a),unit(b),q.x),mix(unit(a+83839u),unit(b+83839u),q.x),q.y);
+}
+// Matched to optics/spectrum.h. All spectra are inferred from RGB.
+var<private> wavelength:f32;
+var<private> response:vec3f;
+fn bandResponse(nm:f32)->vec3f{
+ let r:f32=smoothstep(560.,640.,nm);
+ let b:f32=1.-smoothstep(450.,540.,nm);
+ return vec3f(r,1.-r-b,b);
+}
+fn bandValue(color:vec3f)->vec3f{
+ if(wavelength>0.){return vec3f(dot(response,color));}
+ return color;
+}
+fn bandProduct(a:vec3f,b:vec3f)->vec3f{
+ return bandValue(a)*bandValue(b);
+}
+fn cauchyIndex(nd:f32,Vd:f32)->f32{
+ if(wavelength<=0.||nd<=1.){return nd;}
+ let ratio:f32=(sq(1000./wavelength)-sq(1000./587.56))/(sq(1000./486.13)-sq(1000./656.27));
+ return nd+(nd-1.)*ratio/Vd;
+}
+fn spectralGlass(nd:f32)->f32{
+ return cauchyIndex(nd,clamp(64.-115.*(nd-1.52),26.,68.));
+}
+// Anisotropic GGX visible normals. xyz contains the facet normal, w the
+// Smith masking factor of the reflected direction. See optics/brushed.h.
+fn brushed(n:vec3f,d:vec3f,rough:f32,rotation:f32)->vec4f{
+ let refAxis:vec3f=select(vec3f(0,1,0),vec3f(1,0,0),abs(n.y)>.95);
+ var x:vec3f=normalize(cross(n,refAxis));
+ x=x*cos(rotation)+cross(n,x)*sin(rotation);
+ let y:vec3f=cross(n,x);
+ let ax:f32=rough*.135;
+ let ay:f32=rough*.51;
+ let view:vec3f=normalize(vec3f(-dot(d,x)*ax,-dot(d,y)*ay,max(1e-7,-dot(d,n))));
+ let m:f32=dot(view.xy,view.xy);
+ var u0:vec3f=vec3f(1,0,0);
+ if(m>1e-12){u0=vec3f(-view.y,view.x,0)/sqrt(m);}
+ let rad:f32=sqrt(random());
+ let angle:f32=tau*random();
+ let a:f32=rad*cos(angle);
+ let b:f32=mix(sqrt(max(0.,1.-a*a)),rad*sin(angle),.5+.5*view.z);
+ let h:vec3f=u0*a+cross(view,u0)*b+view*sqrt(max(0.,1.-a*a-b*b));
+ let normal:vec3f=normalize(x*(h.x*ax)+y*(h.y*ay)+n*max(1e-7,h.z));
+ let wi:vec3f=reflect(d,normal);
+ let z:f32=max(0.,dot(wi,n));
+ let mask:f32=2.*z/max(1e-9,z+sqrt(z*z+sq(ax*dot(wi,x))+sq(ay*dot(wi,y))));
+ return vec4f(normal,mask);
+}
+fn conductor(f0:vec3f,cosine:f32,mask:f32)->vec3f{
+ let a:f32=1.-clamp(cosine,0.,1.);
+ return mix(f0,vec3f(1.),sq(sq(a))*a)*mask;
 }
 fn blade(angle:f32)->f32{
  let b=u[11];if(b<3.){return 1.;}
@@ -41,6 +93,7 @@ fn lens(sampleDisk:vec2f,xy:vec2f,cam:vec3f,f:vec3f,r:vec3f,up:vec3f)->Ray{
   var p=vec3f(xy,-z);
   var d=normalize(vec3f((q.x*xy+q.y*vec2f(-xy.y,xy.x))/rad-xy,z));
   var ok=true;
+  var indexD:f32=1.;
   for(var i=i32(u[560])-1;i>=0;i--){
     let offset=564u+4u*u32(i);
     let t=rgb(offset);let R=t.x;
@@ -55,7 +108,13 @@ fn lens(sampleDisk:vec2f,xy:vec2f,cam:vec3f,f:vec3f,r:vec3f,up:vec3f)->Ray{
       if(dot(p.xy,p.xy)>sq(u[offset+3u])){ok=false;break;}
       let n=(center-p)/R;
       if(dot(n,d)>=0.){ok=false;break;}
-      d=refract(d,n,t.z);
+      var eta:f32=t.z;
+      if(wavelength>0.){
+        let nextIndex:f32=indexD/t.z;
+        eta=spectralGlass(indexD)/spectralGlass(nextIndex);
+        indexD=nextIndex;
+      }
+      d=refract(d,n,eta);
       if(dot(d,d)<.5){ok=false;break;}
       d=normalize(d);
     }
@@ -77,6 +136,7 @@ fn camera(coord:vec2u,i:u32,size:vec2f)->Ray{
  axis=r*cos(u[43])+up*sin(u[43]);
  let p=rgb(30u)-u[29]*f;let seed=coord.x+coord.y*u32(size.x)+u32(u[0]);
  state=hash32(seed*1619u+i*3266489917u)|1u;
+ primaryPaneSample=f32((hash32(seed+51913u)+i*2654435769u)>>8u)/16777216.;
  let j=1200u+(i%16u)*5u;
  let jitter=select(vec2f(shifted(j,seed),shifted(j+1u,seed+757u)),vec2f(.5)+vec2f(u[1034],u[1035])*u[1033],quick);
  let xy=(vec2f(coord)+jitter-.5*size)*vec2f(1,-1)/max(max(size.x,size.y)/u[45],min(size.x,size.y)/u[46]);
@@ -118,9 +178,9 @@ fn integrate(origin:vec3f,direction:vec3f,maxDepth:i32)->vec3f{
  let limit:i32=clamp(maxDepth,0,32);
  for(var depth:i32=0;depth<=limit;depth++){
    let eventValue:Event=surfaceStep(p,d,depth,medium,limit);
-   L+=beta*eventValue.light;
+   L+=beta*bandValue(eventValue.light);
    if(depth==limit){break;}
-   beta*=eventValue.weight;
+   beta*=bandValue(eventValue.weight);
    let peak:f32=max(beta.x,max(beta.y,beta.z));
    if(peak<=0.){break;}
    if(!quick&&depth>=3&&peak<.95){
@@ -159,9 +219,7 @@ fn main(@builtin(global_invocation_id) id:vec3u){
  var sum=vec3f(0);
  if(first>0u){sum=pixels[j].rgb;}
  for(var i=first;i<first+n;i++){
-  let ray=camera(xy,i,size);
-  var sampleRGB=vec3f(0);
-  if(ray.gain>0.){sampleRGB=max(vec3f(0),radiance(ray.p,ray.d)*ray.gain);}
+  let sampleRGB=sampleFilm(xy,i,size);
   if(adaptive){
     let count=f32(i+1u);
     let delta=sampleRGB-sum/max(1.,f32(i));
@@ -182,4 +240,32 @@ fn main(@builtin(global_invocation_id) id:vec3u){
    guides[filmIndex]=vec2u(pack2x16float(motionGuide.xy),pack2x16float(motionGuide.zw));
  }
  pixels[j]=vec4f(sum,select(1.,f32(first+n),adaptive));
+}
+
+// Lock pixel, pupil and time samples across all three paths. Changing
+// phase once per sample covers all 12 wavelengths before a repeat.
+fn sampleFilm(xy:vec2u,i:u32,size:vec2f)->vec3f{
+ let spectral:bool=!quick&&u[1099]>.5;
+ let key:u32=xy.x+xy.y*u32(size.x)+u32(u[0]);
+ let red:f32=610.+25.*f32((i+hash32(key))&3u);
+ var signal:vec3f=vec3f(0.);
+ // Dynamic upper bound keeps shader compilers from triplicating the
+ // complete scene traversal, including linked district and plant meshes.
+ let laneCount:i32=select(1,3,spectral);
+ for(var lane:i32=0;lane<laneCount;lane++){
+   wavelength=select(0.,red-100.*f32(lane),spectral);
+   response=bandResponse(wavelength);
+   let ray:Ray=camera(xy,i,size);
+   var value:vec3f=vec3f(0.);
+   if(ray.gain>0.){value=radiance(ray.p,ray.d)*ray.gain;}
+   if(!spectral){return max(vec3f(0.),value);}
+   signal[lane]=dot(value,response);
+ }
+ wavelength=0.;
+ let R:vec3f=bandResponse(red);
+ let G:vec3f=bandResponse(red-100.);
+ let B:vec3f=bandResponse(red-200.);
+ let a:vec3f=cross(G,B);
+ let linearRGB:vec3f=(a*signal.x+cross(B,R)*signal.y+cross(R,G)*signal.z)/dot(R,a);
+ return max(vec3f(0.),linearRGB);
 }

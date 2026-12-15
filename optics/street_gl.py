@@ -3,7 +3,8 @@ The declaration table is checked in order for every shader function.
 """
 from pathlib import Path
 import re
-source=Path('dist/rays.wgsl').read_text().split('@compute')[0]+Path('dist/viewfinder.wgsl').read_text()
+rays=Path('dist/rays.wgsl').read_text()
+source=rays.split('@compute')[0]+Path('dist/viewfinder.wgsl').read_text()+'\nfn sampleFilm('+rays.split('fn sampleFilm(')[1]
 source=re.sub(r'@group.*\n','',source)
 source=re.sub(r'fn load4\(.*?\n}', '',source,flags=re.S)
 source=source.replace('scene[0].z','load4(0u,false).z') .replace('scene[0].w','load4(0u,false).w').replace('glyph[b>>5u]','letter(b>>5u)').replace('glyph[index]','letter(index)')
@@ -93,8 +94,7 @@ void main(){
  vec3 accum=vec3(0.);
  if(first>0u)accum=texelFetch(previous,pixel,0).xyz;
  for(uint i=first;i<first+n;i++){
-    Ray ray=camera(xy,i,size);
-    if(ray.gain>0.)accum+=max(vec3(0),radiance(ray.p,ray.d)*ray.gain);
+    accum+=sampleFilm(xy,i,size);
  }
  outPixel=vec4(accum,1.);outGuide=motionGuide;
 }

@@ -19,12 +19,16 @@ fn closestBounded(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32)->Hit{''')
 city=replace(city,'if(shadow){h.t=shadowLimit;h.kind=-1;}','''if(shadow){h.t=shadowLimit;h.kind=-1;}
  else if(h.t>cutoff){h.t=cutoff;h.kind=-1;}''')
 city=replace(city,'let t=i32(v.w);var o=p-v.xyz;','''let t=i32(v.w);var o=p-v.xyz;
-    let offset=v.xz-vec2f(u[1085],u[1087]);
-    if(t==9&&a.z>=83.&&a.z<=86.&&dot(offset,offset)<.1225){continue;}''')
+    if(t==9&&a.z>=83.&&a.z<=86.&&refinedAt(v.xz)){continue;}''')
 city=replace(city,'sunlight*sunFilter*cosine*cloudShadow(pos)','sunlight*sunFilter*plantFilter(pos+sun*.001,sun,270.)*cosine*cloudShadow(pos)')
 city=replace(city,'shadowLimit=270.;if(blocked){continue;}','''shadowLimit=270.;if(blocked){continue;}
        sunFilter*=plantFilter(pos+wi*.001,wi,dist-r);''')
 local=shader('subject')
+local=replace(local,'fn intersect(p:', 'fn meshHit(base:u32,p:')
+local=replace(local,'u32(mesh[0].x)', 'u32(mesh[base].x)')
+local=replace(local,'let offs=1u+j*2u+', 'let offs=base+1u+j*2u+')
+local=replace(local,'let k=u32(b.w)/4u;', 'let k=base+u32(b.w)/4u;')
+local=replace(local,'if(quick&&u[1]==7.&&!shadow)', 'if(quick&&base==0u&&u[1]==7.&&!shadow)')
 local=replace(local,'@binding(0)','@binding(6)')
 local=replace(local,'@binding(1)','@binding(7)')
 local=replace(local,'@group(0) @binding(4) var<storage,read> albedo:array<u32>;','''var<private> nodeA:u32;
@@ -51,7 +55,7 @@ local=replace(local,'   if(depth>=limit){return finishPath(light);}', '''   if(d
        if(nd<0.&&!sheet){continue;}
        if(intersect(p+n*select(eps,-eps,nd<0.),l,dist-r,true).kind>0){continue;}
        let flux=rgb(k+4u)*districtVisibility(world,wi,dist-r-.001);
-       light+=flux*select(reflected,through,nd<0.)*(abs(nd)*8.*sq(r)/(l2+sq(r))*(1.-smoothstep(324.,625.,l2)));
+       light+=bandProduct(flux,select(reflected,through,nd<0.))*(abs(nd)*8.*sq(r)/(l2+sq(r))*(1.-smoothstep(324.,625.,l2)));
      }
    }
    if(depth>=limit){return finishPath(light);}''')

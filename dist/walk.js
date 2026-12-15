@@ -1,3 +1,4 @@
+import {ceiling,flightHeight} from './earth-flight.js'
 import {moveThroughTraffic} from './traffic.js'
 // Index the actual oriented boxes used for walls, including simplified distant buildings.
 const cell=12, radius=.34;
@@ -12,10 +13,11 @@ export function barriers(tree){
     // Include low posts, railings and planters. Gallery photographs remain
     // traversable as gateways. Do not turn a flat deck into a wall.
     const prop=type===7&&theme<101&&tree[i+1]+tree[i+5]>.36&&tree[i+1]-tree[i+5]<2.25&&Math.abs(tree[i+14])<.1
-    if(type!==1&&!prop&&!trunk)continue;
+    const slab=type===7&&tree[i+11]===967
+    if(type!==1&&!prop&&!trunk&&!slab)continue;
     const [x,y,z,,w,h,l,c,s]=tree.subarray(i,i+9);
     if(trunk&&y-h>2.4)continue
-    const wall={x,y,z,w,h,l,c,s,trunk,prop};
+    const wall={x,y,z,w,h,l,c,s,trunk,prop,slab};
     const dx=Math.abs(w*c)+Math.abs(l*s)+radius,dz=Math.abs(w*s)+Math.abs(l*c)+radius;
     for(let a=Math.max(-320,x-dx);a<Math.min(320,x+dx)+cell;a+=cell){
       for(let b=Math.max(-320,z-dz);b<Math.min(320,z+dz)+cell;b+=cell){
@@ -59,7 +61,19 @@ export function move(grid,pos,vx,vz,city){
   pos[0]=clamp(x,310);pos[2]=clamp(z,310);
   return x!==pos[0]||z!==pos[2]
 }
-export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onExit}){
+// A roof can separate two walkable spaces. Keep the traveller on the
+// starting side during a vertical step, including a large wheel delta.
+export function constrainAltitude(grid,pos,next){
+  for(const w of grid.get(key(pos[0],pos[2]))||[]){
+    const x=pos[0]-w.x,z=pos[2]-w.z
+    if(w.prop||w.trunk||Math.abs(x*w.c-z*w.s)>w.w||Math.abs(x*w.s+z*w.c)>w.l)continue
+    const roof=w.y+w.h+.32
+    if(roof<=pos[1])next=Math.max(roof,next)
+    if(w.slab&&pos[1]<w.y-w.h)next=Math.min(w.y-w.h-.32,next)
+  }
+  return next
+}
+export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onExit,onRise,takeoff,landed}){
   const $=k=>document.getElementById(k),pad=$('stick'),toggle=$('walk'),nub=pad.firstElementChild;
   let keys=new Set(),joyX=0,joyY=0,held=null,walking=false,speedX=0,speedZ=0,animation=0,stamp=0,moving=false;
   let grid,source,edge=false,up=0,lift=null;
@@ -95,6 +109,19 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
     set(!walking);
     if(walking)tell(current().field==='drop'?(matchMedia('(pointer:coarse)').matches?'Steer with your left thumb · Hold ▲ or ▼ to change depth':'WASD to swim · E up · Q down · Drag to look'):matchMedia('(pointer:coarse), (max-width:680px)').matches?'Left thumb to move · drag the view to look':'WASD to move · E / Q altitude · Shift for speed',2300)
   };
+  // The wheel, the touch rocker and E/Q all use the same collision test.
+  function altitude(next,climb=false){
+      const s=current(),swim=s.field==='drop'
+      if(source!==(room.geometry?.source||room.geometry)){source=room.geometry?.source||room.geometry;grid=barriers(source)}
+      let y=Math.min(swim?24:ceiling,Math.max(.3,next))
+      if(!swim)y=constrainAltitude(grid,s.target,y)
+      if(!s.field&&y>s.target[1]&&y>8&&!s.landing?.flight)takeoff?.(s)
+      if(flightHeight(s,y)){
+        keys.delete('q');up=0;landed?.()
+      }
+      if(!s.field&&y===ceiling&&next>ceiling&&onRise?.(climb))return true
+      return false
+  }
   function tick(t){
     animation=0;
     if(!enabled()||!room.geometry){settle(false);return}
@@ -110,21 +137,13 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
     speedX+=(speed*(a*forward+b*horizontal)-speedX)*blend;
     speedZ+=(speed*(b*forward-a*horizontal)-speedZ)*blend;
     if(vertical){
-      let y=Math.min(swim?24:350,Math.max(.3,s.target[1]+clamp(vertical,1)*speed*dt))
-      if(!swim&&y<s.target[1]){
-        for(const w of grid.get(key(s.target[0],s.target[2]))||[]){
-          const x=s.target[0]-w.x,z=s.target[2]-w.z
-          if(w.prop||w.trunk||Math.abs(x*w.c-z*w.s)>w.w||Math.abs(x*w.s+z*w.c)>w.l)continue
-          const roof=w.y+w.h+.32
-          if(roof<=s.target[1]&&y<roof)y=roof
-        }
-      }
-      s.target[1]=y
+      const rate=!s.field?Math.max(speed,s.target[1]*(keys.has('shift')?2.7:1.14)):speed
+      if(altitude(s.target[1]+clamp(vertical,1)*rate*dt,keys.has('e')))return
     }
     const turn=Number(keys.has('arrowright'))-Number(keys.has('arrowleft'));
     const pitch=Number(keys.has('arrowdown'))-Number(keys.has('arrowup'));
     const turnStep=dt*Math.min(1,50/(s.lens||50));
-    s.yaw+=turn*turnStep*1.42;s.pitch=clamp(s.pitch+pitch*turnStep*1.16,1.48);
+    s.yaw+=turn*turnStep*1.42;if(pitch)s.pitch=clamp(s.pitch+pitch*turnStep*1.16,1.52);
     if(Math.hypot(speedX,speedZ)<.012&&!turn&&!pitch&&!forward&&!horizontal&&!vertical){
       if(held===null)settle();else animation=requestAnimationFrame(tick);
       return
@@ -174,8 +193,8 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
     }
     button.onclick=e=>{
       if(e.detail||!enabled())return
-      const s=current();start();s.target[1]=Math.min(s.field==='drop'?24:350,Math.max(.3,s.target[1]+sign*.5));frame();finish()
+      const s=current();start();if(!altitude(s.target[1]+sign*.5)){frame();finish()}
     }
   }
-  return {handle,set,settle,glide,label,get active(){return walking}}
+  return {handle,set,settle,glide,label,altitude,get active(){return walking}}
 }

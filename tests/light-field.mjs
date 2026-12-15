@@ -4,11 +4,11 @@ import {readFileSync as read,writeFileSync as write} from 'node:fs'
 import {join} from 'node:path'
 import {attach,street,buildCity,moving} from '../dist/streets.js'
 import {waterfront,nearbyHabitat} from '../dist/seasons.js'
-import {universe,seattle,bindWorld,pier} from '../dist/continuum.js'
+import {universe,seattle,bindWorld,pier,surfaceAddress} from '../dist/continuum.js'
 import {engine,develop,object} from '../dist/world.js'
 import {points} from '../dist/sampling.js'
 import {barriers} from '../dist/walk.js'
-import {frameFor,attachSite,resolveBed,previewParams,leaveBed} from '../dist/light-field.js'
+import {frameFor,attachSite,resolveBed,previewParams,returnToSite,districtSample} from '../dist/light-field.js'
 import {sunlight} from '../dist/mapdata.js'
 import {linkTo,restoreLink} from '../dist/share.js'
 
@@ -67,6 +67,17 @@ const one=render(district,'street'),two=render(local,'garden')
 const error=one.reduce((sum,v,i)=>sum+Math.abs(Math.min(v,4)-Math.min(two[i],4)),0)/(4*one.length)
 console.log('Same-pose clipped linear MAE',error)
 assert.deepEqual(one,two,'A camera origin change must preserve every linear RGB sample')
+// Pick a building through the macro lens and again from the street.
+let background
+for(let j=1;j<48&&!background;j+=4)for(let i=1;i<72&&!background;i+=4){
+ const hit=e.pick(i,j,72,48)
+ if(hit[5]===1)background={i,j,hit}
+}
+assert(background)
+const [parent,lifted]=districtSample(s,background.hit)
+e.set(district.params)
+const native=e.pick(background.i,background.j,72,48)
+assert.deepEqual(surfaceAddress(parent,lifted,2),surfaceAddress(g,native,2))
 const edited=structuredClone(s)
 edited.surround.ground.objects=[object(x,1,z,.15,0,'Chrome')]
 const url=linkTo(edited,'https://example.test/',{includeText:true})
@@ -77,7 +88,9 @@ assert.equal(copy.blooms.points.length,54)
 const disturbed=structuredClone(s)
 disturbed.blooms.points[0]+=.007
 disturbed.lights[2].intensity=2.9
-const back=leaveBed({...g},disturbed)
+const back=returnToSite({...g},disturbed)
+const other=bindWorld({...g},seattle(universe(551)))
+assert.equal(returnToSite(other,disturbed).planting,undefined)
 const restored=resolveBed(back,city,1440).study
 assert.deepEqual(restored.blooms,disturbed.blooms)
 assert.deepEqual(restored.lights,disturbed.lights)

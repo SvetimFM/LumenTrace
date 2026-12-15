@@ -17,7 +17,7 @@ for(const mode of samples.keys()){
    if(mode!==8)move(m,0,0,0,.12,-.23)
    m.angle=317;m.time=11.357
    const url=slideLink(m,base)
-   assert(url.startsWith(slide+mode+'&seed=4294967295#scope=1,'))
+   assert(url.startsWith(slide+mode+'&seed=4294967295#scope='+(mode===8?2:1)+','))
    const subfolder=slideLink(m,'https://svetimfm.github.io/LumenTrace/alpine.html?city=seattle')
    assert.equal(new URL(subfolder).pathname,'/LumenTrace/drop.html')
    assert.deepEqual(readSlide(subfolder),m)

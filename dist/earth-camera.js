@@ -62,6 +62,17 @@ export function earthCamera(canvas,engine,settings,button,status,report){
              const a=document.createElement('a')
              a.download=name;a.href=URL.createObjectURL(blob)
              a.click()
+             if(data.digital){
+               const raw=document.createElement('button')
+               raw.type='button';raw.className='efDNG';raw.textContent='DNG ↓'
+               raw.title='Download this orbital negative'
+               raw.onclick=()=>{
+                 const file=document.createElement('a')
+                 file.download=name.replace('.jpg','.dng');file.href=URL.createObjectURL(data.digital)
+                 file.click();setTimeout(()=>URL.revokeObjectURL(file.href),30000)
+               }
+               status.append(raw)
+             }
              setTimeout(()=>URL.revokeObjectURL(a.href),30000)
            },'image/jpeg',.97)
          }

@@ -60,3 +60,7 @@ with TemporaryDirectory() as folder:
     street = expose(folder, "street")
     garden = expose(folder, "garden")
     assert np.array_equal(street, garden), "The camera frame changed the WebGPU exposure"
+
+    # Test the full hierarchy with eight independently addressed flower beds.
+    run(["node", "tests/instances.mjs"], env=dict(os.environ, SHADOW_OUTPUT=folder), check=True)
+    expose(folder, "eight")

@@ -172,7 +172,7 @@ function normalise(v){
  return v.map(x=>x/length)
 }
 const cross3=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a]
-export function pollinatorPose(base,p,time,out){
+export function pollinatorPose(base,p,time,out,frame){
  const {flowers,rest,butterfly:b}=base
  const flight=pollinatorFlight(time)
  const {from,to,f,lift}=flight
@@ -182,11 +182,14 @@ export function pollinatorPose(base,p,time,out){
  center[1]+=flight.y
  center[2]+=flight.z
  const x=normalise(cross3(z,blend(A.up,B.up,f))),y=cross3(x,z)
- if(!out)return center
+ if(!out&&!frame)return center
  const flutter=min(1,8*lift)
  const fold=b.bee?wingAngle(time,lift):(1-flutter)*(.22+.16*sin(4.1*time+b.phase))+flutter*(.25+.96*sin(2*Math.PI*9.2*time+b.phase))
  const az=.36+.095*sin(time*1.46)+lift*.58*cos(time*5)
  const ca=cos(az),sa=sin(az),cf=cos(fold),sf=sin(fold)
+ // The microscope projects the incident key into this exact moving frame.
+ if(frame)Object.assign(frame,{x,y,z,ca,sa,cf,sf})
+ if(!out)return center
  const {local}=b
  for(let j=0;j<local.length;j+=8){
    const wing=j<b.body?(j<b.split?-1:1):0

@@ -76,8 +76,21 @@ static inline V leafNetwork(float U,float W,float grain){
 static inline float laminaDepth(float U,float W,float grain){
  return .86f+.22f*grain-.21f*lo(1.f,U*U+W*W)+leafNetwork(U,W,grain).x;
 }
-// A crown cluster bounds a sparse lattice of individual, oblique leaf
-// planes. Walk only cells crossed by this ray. The same seeded laminae
+// Intersect the displaced blade itself, including silhouettes and shadows.
+// In leaf coordinates the surface is h + .14 * scale * x^2 = 0. Solve
+// from the ray's cell entry to retain precision and consider BOTH roots.
+static inline V bladeRoots(float side,float height,float across,float rise,float scale){
+  float a=scale*across*across,b=rise+2*scale*side*across,c=height+scale*side*side;
+  if(a<1e-9f)return v(fabsf(b)>1e-9f?-c/b:1e8f,1e8f,0);
+  float disc=b*b-4*a*c;
+  if(disc<0)return v(1e8f,1e8f,0);
+  float q=-.5f*(b+(b<0?-1:1)*sqrtf(disc));
+  if(fabsf(q)<1e-12f)return v(-.5f*b/a,1e8f,0);
+  float i=q/a,j=c/q;
+  return v(lo(i,j),hi(i,j),0);
+}
+// A crown cluster bounds a sparse lattice of individual, curved leaf
+// blades. Walk only cells crossed by this ray. The same seeded laminae
 // intercept view, reflection, local-light and solar shadow rays.
 static inline float leafHit(V x,V d,V size,float k,int kind,float state,float limit,V *n,V *uv){
  V invSize=inv(size),dir=prod(d,invSize),orig=prod(x,invSize);
@@ -111,17 +124,21 @@ static inline float leafHit(V x,V d,V size,float k,int kind,float state,float li
      V N=v(-sx*lean*up,up,-sz*lean*up);
      float jitter=kind==125?0:(fract(seedling*29.73f)-.5f)*.61f;
      V center=add(cell,v(.32f*(fract(seedling*51.67f)-.5f),0,.32f*(fract(seedling*13.89f)-.5f)));
-     float tLeaf=((dot(center,N)+jitter)*pitch-dot(x,N))/(dot(d,N)+.00000001f);
-     if(tLeaf>=t&&tLeaf<end&&tLeaf<=vmin(edge)){
+     V fold=v(sz,0,-sx),entry=mad(mad(x,d,t),center,-pitch);
+     float freq=kind==121?3.79f:2.95f;
+     V roots=bladeRoots(dot(entry,fold),dot(entry,N)-jitter*pitch,dot(d,fold),dot(d,N),.14f*freq/pitch);
+     for(int root=0;root<2;root++){
+       float tLeaf=t+(root?roots.y:roots.x);
+       if(tLeaf<t)continue;
+       if(tLeaf>=end||tLeaf>vmin(edge))break;
        V point=sub(mul(mad(x,d,tLeaf),1/pitch),center);
-       float u=(point.x*sz-point.z*sx)*(kind==121?3.79f:2.95f);
+       float u=dot(point,fold)*freq;
        float w=((point.x*sx+point.z*sz)*up+point.y*lean*up)*2.107f;
        float a=fabsf(u),shape=w*w+u*u*(1+.47f*w);
        float rim=.74f+.37f*fract(seedling*12.223f);
        if(kind==120)rim+=.28f*cosf(5*atan2f(u,w))+.029f*cosf(31*w);
        if(kind==122)rim*=.83f+.32f*cosf(w*35-14*a);
        if(shape<rim){
-         V fold=v(sz,.003f,-sx);
          V axis=v(sx*up,lean*up,sz*up);
          V blade=mad(N,fold,.28f*u);
          float px=streetFootprint(tLeaf)/pitch;
@@ -143,6 +160,16 @@ static inline float leafHit(V x,V d,V size,float k,int kind,float state,float li
 // Once the ray intersects a real leaf, treat the remaining cluster as a
 // thin, tinted scatterer. Stop after two layers or an opaque blocker.
 static V sunFilter;
+static int focusThroughPane;
+static float primaryPaneSample;
+// Two uncoated air/glass interfaces in an optically thin parallel sheet.
+// Summing the internal reflections yields R = 2F/(1+F). The emerging
+// transmitted direction is parallel to the incident one. Ignore only the
+// lateral displacement of the ray within the thickness of the sheet.
+static inline float paneReflect(float cosine){
+ float F=.04258f+.95742f*powf(1-sat(cosine),5);
+ return (2*F)/(1+F);
+}
 static int traverse(float *B,V p,V d,SurfaceHit *hit,int any){
  V id=inv(d);
  float delta=tm-in[38];
@@ -156,8 +183,12 @@ static int traverse(float *B,V p,V d,SurfaceHit *hit,int any){
    if(hi(near,hi(.001f,(f[ny]-p.y)*id.y))>lo(hit->t,lo(far,(f[fy]-p.y)*id.y)*1.000001f)){j=f[3];continue;}
    j++;if(!f[7])continue;
    float *q=base+(int)f[7];int type=q[3];
-   // The high-detail instance replaces exactly one bed's proxies.
-   if(in[1084]>0&&type==9&&q[10]>=83&&q[10]<=86&&sq(q[0]-in[1085])+sq(q[2]-in[1087])<.1225f)continue;
+   if(in[1084]>0&&type==9&&q[10]>=83&&q[10]<=86){
+     int replaced=sq(q[0]-in[1085])+sq(q[2]-in[1087])<.1225f;
+     for(int k=1;!replaced&&2*k<=(int)in[1090];k++)
+       replaced=sq(q[0]-in[372+8*k])+sq(q[2]-in[374+8*k])<.1225f;
+     if(replaced)continue;
+   }
    V o=sub(p,read3(q)),n,l;
    float t;
    if(type==20){
@@ -235,6 +266,13 @@ static int traverse(float *B,V p,V d,SurfaceHit *hit,int any){
      }
      if((type==7||type==19)&&tilt)n=v(n.x,q[15]*n.y-q[14]*n.z,q[15]*n.z+q[14]*n.y);
      n=local(n,c,-s);
+   }
+   if(type==7&&q[10]==96){
+     if(focusThroughPane)continue;
+     if(any==1){
+       sunFilter=prod(sunFilter,mul(v(.976f,.997f,.986f),1-paneReflect(-dot(d,n))));
+       continue;
+     }
    }
    *hit=(SurfaceHit){t,type,q,n,l};if(any==1)return 1;
  }
@@ -730,21 +768,26 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
  }else if(type>=18){
    int j=64+(int)k*8,mat=(int)in[j];
    V color=IN(j+4);float rough=in[j+2];
-   V m=n;
-   if(quality&&rough>.0001f){
+   V m=n;float mask=1;
+   if(quality&&mat==1&&rough>.0001f){
+     V face=dot(d,n)>0?mul(n,-1):n;
+     Facet f=brushed(face,d,rough,atan2f(q[8],q[7]));
+     m=dot(d,n)>0?mul(f.normal,-1):f.normal;
+     mask=f.mask;
+   }else if(quality&&rough>.0001f){
      V r=v(rnd()-.5f,rnd()-.5f,rnd()-.5f);
      V b=norm(mad(n,r,rough));
      if(dot(b,d)*dot(n,d)>0)m=b;
    }
    if(mat<2){
      int exit=dot(d,n)>0;V face=exit?mul(m,-1):m;
-     V rd=mad(d,face,-2*dot(d,face)),atten=mat?color:uni(1);
+     V rd=mad(d,face,-2*dot(d,face)),atten=mat?conductor(color,-dot(d,face),mask):uni(1);
      if(!mat){
-       float ior=in[j+1],eta=exit?ior:1/ior,c=sat(-dot(d,face));
+       float ior=spectralGlass(in[j+1]),eta=exit?ior:1/ior,c=sat(-dot(d,face));
        float k2=1-eta*eta*(1-c*c),f=sq((ior-1)/(ior+1));
        f+=(1-f)*powf(1-c,5);
        if(k2>0&&(!quality||rnd()>f))rd=norm(mad(mul(d,eta),face,eta*c-sqrtf(k2)));
-       if(exit)atten=v(expf(-h.t*color.x),expf(-h.t*color.y),expf(-h.t*color.z));
+       if(exit)atten=transmission(color,h.t);
      }
      V from=mad(pos,rd,.002f);
      V trans=streetTransmittance(h.t);
@@ -903,6 +946,32 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
    if(theme==93)albedo=mul(v(.36f,.23f,.136f),.47f+.39f*fract(uv.z*2.5f));
    if(theme==94)albedo=sq(uv.x/q[4])+sq(uv.z/q[6])<sq(.84f)?uni(.078f+.091f*cosf(atan2f(uv.x,uv.z)*11)):v(.42f,.453f,.47f);
    if(theme==95){albedo=v(.48f,.54f,.62f);gloss=.16f;}
+   if(theme==96){
+     float R=paneReflect(-dot(d,n));
+     V reflected=mad(d,n,-2*dot(d,n));
+     V attenuation=v(.976f,.997f,.986f),fog=streetTransmittance(h.t);
+     if(quality){
+       if((bounce?rnd():primaryPaneSample)<R){d=reflected;attenuation=uni(1);}
+     }else{
+       emission=mul(backdrop(pos,reflected,bounce,0),R);
+       attenuation=mul(attenuation,1-R);
+     }
+     V start=mad(pos,d,.002f);
+     if(!more)emission=add(emission,prod(attenuation,backdrop(start,d,bounce,0)));
+     V radiance=lerp(mist,emission,fog.x);
+     if(!more)return finishPath(radiance);
+     return scatterPath(radiance,prod(fog,attenuation),start,d,medium);
+   }
+   if(theme==97){
+     float along=q[4]>q[6]?uv.x:uv.z,across=(q[4]>q[6]?uv.z:uv.x)+uv.y;
+     float grain=noise(3*along+31*k,across*41+1.2f*sinf(2*along),512);
+     float pores=noise(31*along,across*258+grain*7,512);
+     albedo=mul(lerp(v(.163f,.056f,.022f),v(.62f,.326f,.116f),k),.72f+.41f*grain+.19f*(pores-.5f)*(1-smooth(.002f,.028f,streetFootprint(h.t))));
+     gloss=.034f;
+   }
+   if(theme==98)albedo=lerp(v(.012f,.048f,.04f),v(.087f,.245f,.148f),k);
+   if(theme==99)albedo=mul(v(.88f,.792f,.637f),.65f+.33f*k+.055f*noise(pos.x*47+pos.z*42,pos.y*36,512));
+   if(theme==100){albedo=lerp(v(.198f,.025f,.012f),v(.86f,.203f,.051f),k);gloss=.057f;}
    if(theme>=101&&theme<119){
      emission=printColor(.5f+.5f*uv.x/q[4],.5f-.5f*uv.y/q[5],theme-101);
      albedo=uni(.009f);gloss=.02f+.24f*sq(angle);
@@ -1153,7 +1222,7 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
    diffuse=mad(diffuse,prod(IN(j+4),sunFilter),flux*(1-smooth(324,625,l2)));
  }
  if(in[54]<0)diffuse=prod(diffuse,v(.54f,.71f,.79f));
- V col=add(prod(albedo,diffuse),emission);
+ V col=add(bandProduct(albedo,diffuse),emission);
  if(gloss>0){
    V rd=mad(d,n,-2*dot(n,d));
    if(!quality&&!(type==1&&!bounce&&h.t<29&&streetPixel<.0021f)){

@@ -2,6 +2,7 @@
 import {clamp,filmScale,object,materials,changeMaterial} from './world.js';
 import {sculpture,textLabel,TEXT_FORM} from './lettering.js';
 import {structural,structureNames,structureRecipe} from './structure-geometry.js';
+import {shopLights} from './pier-site.js'
 import {sunlight} from './mapdata.js';
 const {cos,sin,tan,atan2,hypot,PI}=Math,rad=PI/180;
 export const instants=['Clock','Sunrise','Noon','Golden hour','Blue hour','Night','Manual'];
@@ -124,5 +125,5 @@ export function packStreet(s,a){
  const day=Math.floor((Date.parse(s.date)||0)/86400000)+shift
  const weekday=((day+4)%7+7)%7
  a.set([hour-24*shift,day,+(weekday===0||weekday===6)],57)
- a[53]=count
+ a[53]=shopLights(s,a,count)
 }

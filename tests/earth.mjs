@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import {arcticRows} from '../dist/earth-coast.js'
 import {universe,pier} from '../dist/continuum.js'
 import {heightLabel} from '../dist/earth.js'
 import {planet,region,sound} from '../dist/earth-atlas.js'
@@ -43,6 +44,15 @@ for(const [url,w,h] of [[planet,4096,2048],[region,2048,1536],[sound,1024,1536]]
  const data=Buffer.from(url.split(',')[1],'base64')
  assert.equal(data.readUInt32BE(16),w)
  assert.equal(data.readUInt32BE(20),h)
+}
+// The dateline island cannot mark the Canadian Arctic and Greenland Sea
+// as one continuous landmass. Verify the corrected cell counts and oceans.
+assert.equal(arcticRows.length,7)
+for(const [i,runs] of arcticRows.entries()){
+ assert.equal(runs.length%2,0)
+ assert(runs.every((v,j)=>v>=0&&v<=4096&&(!j||v>runs[j-1])))
+ assert.equal(runs.reduce((n,x,j)=>n+(j%2?x:-x),0),[1661,1691,1691,1694,1731,1762,1782][i])
+ for(const x of [320,2080])assert.equal(runs.filter(b=>b<=x).length%2,0)
 }
 const district=JSON.parse(readFileSync(new URL('../dist/locations/seattle.json',import.meta.url)))
 assert(district.water.some(([kind])=>kind==='ocean')&&district.buildings.length>400)

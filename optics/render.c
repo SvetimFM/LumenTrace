@@ -234,9 +234,11 @@ static float sampleAngle,sampleRadius;
 static inline float shifted(uint32_t v,uint32_t key){
  return (float)((hash(key)>>8)^(v<<8))*(1.f/16777216);
 }
+#include "spectrum.h"
 #include "lenses.h"
 static uint32_t cache;
 void setup(){
+  wavelength=0;
   seed=(uint32_t)in[0];env=in[1];style=in[2];az=in[3];alt=in[4];sunR=in[5];power=in[6];
   wind=in[7];waterlevel=in[8];liquid=in[9];abbe=in[10];blades=in[11];
   #define IN(i) v(in[i],in[(i)+1],in[(i)+2])
@@ -342,6 +344,11 @@ static inline float fresnel(float a,float b,float c,float k){
   return .5f*(rs*rs+rp*rp);
 }
 static float indexAt(int i){
+  if(wavelength>0){
+    if(i==-2)return 1;
+    if(i==-1)return cauchyIndex(liquid,56/(abbe>.005f?abbe:1));
+    return studioIndex(obj[i].ior,obj[i].spread,abbe);
+  }
   if(i==-1)return liquid+.003f*channel*abbe;
   if(i==-2)return 1;
   return obj[i].ior+obj[i].spread*abbe*channel;
@@ -356,6 +363,7 @@ static inline float shade(V p,V dir,int ignore){
   return a;
 }
 static V transmission(V col,float d){
+  col=bandValue(col);
   return v(expf(-d*col.x),expf(-d*col.y),expf(-d*col.z));
 }
 // Forward pass through the water surface and the glass. Photons splat onto
@@ -438,6 +446,7 @@ static void photons(){
 }
 
 #include "transport.h"
+#include "brushed.h"
 static V studioBed(V hit){
   if(env==4){
     float x=hit.x*7.2f,z=hit.z*7.2f;
@@ -476,7 +485,13 @@ static Event studioStep(V p,V d,int depth,int medium,int limit){
   if(wet)weight=transmission(v(3.2f,1.5f,.85f),h.t);
   if(h.id==-3)return finishPath(prod(weight,studioBed(hit)));
   Object *o=h.id>=0?obj+h.id:0;
-  if(o&&o->rough>.0001f){
+  float mask=1;
+  if(o&&o->mat==1&&o->rough>.0001f){
+    if(quality){
+      Facet m=brushed(n,d,o->rough,o->angle);
+      n=m.normal;mask=m.mask;
+    }
+  }else if(o&&o->rough>.0001f){
     V jitter=v(rnd()-.5f,rnd()-.5f,rnd()-.5f);
     V j=norm(mad(n,jitter,o->rough));
     if(dot(j,d)<-.002f)n=j;
@@ -485,7 +500,7 @@ static Event studioStep(V p,V d,int depth,int medium,int limit){
   V rd=reflect(d,n,c),startR=mad(hit,h.n,.000056f);
   if(o&&o->mat){
     if(o->mat==1){
-      weight=prod(weight,lerp(o->filter,uni(1),sq(1-c)));
+      weight=prod(weight,conductor(o->filter,c,mask));
     }else{
       // Retain a fraction of the ambient estimate at interactive budgets.
       // A cosine sample at rest picks up nearby glass, water and coloured props.
@@ -494,7 +509,7 @@ static Event studioStep(V p,V d,int depth,int medium,int limit){
       V ambient=mul(lerp(sea,horizon,.5f+.5f*n.y),.51f*(1-indirect));
       V irradiance=mad(ambient,lightTint,cosine*power*1.7f);
       V spec=mul(skyRay(rd),.035f+.23f*sq(1-c));
-      light=prod(weight,add(prod(o->filter,irradiance),spec));
+      light=prod(weight,add(bandProduct(o->filter,irradiance),spec));
       if(!indirect)return finishPath(light);
       return scatterPath(light,mul(prod(weight,o->filter),indirect),startR,cosineRay(h.n),medium);
     }
@@ -526,7 +541,7 @@ static Event studioStep(V p,V d,int depth,int medium,int limit){
       // one continuation. If both branches are unresolved use f/pdf=1.
       V td=norm(mad(mul(d,eta),n,eta*c-cs)),startT=mad(hit,h.n,-.000056f);
       if(medium==-1&&rd.y>=0&&studioClear(startR,rd,60,dot(rd,h.n)>0?h.id:-1)){
-        light=mad(light,prod(weight,skyRay(rd)),F);
+        light=mad(light,bandProduct(weight,skyRay(rd)),F);
         weight=mul(weight,1-F);
         rd=td;startR=startT;medium=nextWet?-2:nextInside;
       }else{
@@ -545,7 +560,7 @@ static Event studioStep(V p,V d,int depth,int medium,int limit){
           }
         }
         if(terminal){
-          light=mad(light,prod(weight,endpoint),1-F);
+          light=mad(light,bandProduct(weight,endpoint),1-F);
           weight=mul(weight,F);
         }else if(rnd()>=F){
           rd=td;startR=startT;medium=nextWet?-2:nextInside;
@@ -553,7 +568,7 @@ static Event studioStep(V p,V d,int depth,int medium,int limit){
       }
     }
   }
-  if(depth==limit)return finishPath(mad(light,prod(weight,skyRay(rd)),.33f));
+  if(depth==limit)return finishPath(mad(light,bandProduct(weight,skyRay(rd)),.33f));
   return scatterPath(light,weight,startR,rd,medium);
 }
 static inline V plantFilter(V p,V d,float limit);
@@ -600,8 +615,8 @@ static void picked(SurfaceHit h,V origin,V r){
  V n=h.type<0?v(0,1,0):h.normal;
  out[6]=n.x;out[7]=n.y;out[8]=n.z;out[9]=h.q&&(h.type==7||h.type==9)?h.q[10]:0;
 }
-void pick(float x,float y,float w,float h){
-  out[10]=out[11]=0;pathLength=diffuseCone=0;streetPixel=1/(pxScale(w,h)*in[33]);
+static void pickRay(float x,float y,float w,float h){
+  out[12]=-1;out[10]=out[11]=0;pathLength=diffuseCone=0;streetPixel=1/(pxScale(w,h)*in[33]);
   tm=in[38];V r=ray(x,y,w,h),origin=cam; if(lensID)lensRay(x,y,w,h,0,&origin,&r);if((env==6||env==7)&&in[1084]>0){
    V start=origin,dir=r;
    SurfaceHit local=subjectHit(start,dir,30,0);
@@ -616,6 +631,13 @@ void pick(float x,float y,float w,float h){
      V worldPoint=districtPoint(mad(origin,r,hit.t));
      out[2]=worldPoint.x;out[3]=worldPoint.y;out[4]=worldPoint.z;
    }
+   // Return the mesh that actually won the ray test. A nearest-centre
+   // guess can select a different plant when neighbouring beds overlap.
+   if(small&&hit.q){
+     int k=0;
+     while(k<(int)in[1090]/2 && hit.q>=fineNodes+(int)in[368+8*(k+1)+3])++k;
+     out[12]=k;
+   }
    if(small&&env==6){out[5]=9;out[9]=hit.type==38?86:84;}
    return;
   }if(env==10){
@@ -626,6 +648,32 @@ void pick(float x,float y,float w,float h){
   picked(h,origin,r);return;}Hit hit=closest(origin,r,-1,0);
   V p=mad(cam,r,hit.t);
   out[0]=hit.id;out[1]=dot(r,forward)*hit.t;out[2]=p.x;out[3]=p.y;out[4]=p.z;out[5]=hit.id;out[6]=hit.n.x;out[7]=hit.n.y;out[8]=hit.n.z;out[9]=0;
+}
+void pick(float x,float y,float w,float h){
+  // Autofocus and the microscope target the subject through clear panes.
+  focusThroughPane=1;
+  pickRay(x,y,w,h);
+  focusThroughPane=0;
+}
+// Common random numbers for each wavelength keep the aperture, camera
+// shake and shutter instant coincident. Refract every physical lens surface
+// anew; using an RGB shift on one chief ray would lose longitudinal color.
+static V spectralPhoto(float x,float y,int w,int h,V p,V d,float age,int phase){
+  V basis[3];float signal[3];
+  uint32_t initial=rng;
+  for(int lane=0;lane<3;lane++){
+    rng=initial;
+    wavelength=610+25*phase-100*lane;
+    basis[lane]=response=bandResponse(wavelength);
+    V origin=p,dir=d;
+    float g=lensID?lensRay(x,y,w,h,1,&origin,&dir):1;
+    V L=g<=0?uni(0):env==10?stageLight(origin,dir,age):integrate(origin,dir,(int)in[1032]);
+    signal[lane]=dot(response,L)*g;
+  }
+  wavelength=0;
+  V a=crossPath(basis[1],basis[2]),b=crossPath(basis[2],basis[0]),c=crossPath(basis[0],basis[1]);
+  V sum=mad(mad(mul(a,signal[0]),b,signal[1]),c,signal[2]);
+  return max3(uni(0),mul(sum,1/dot(a,basis[0])));
 }
 void render(int w,int h,int y,int rows,int sample,int q){
   int checker=q<0&&env>=6&&w>2;
@@ -643,6 +691,9 @@ void render(int w,int h,int y,int rows,int sample,int q){
     float jx=.5f,jy=.5f;
     V p=cam;
     if(q){
+      // A randomly shifted golden-ratio sequence for the first pane.
+      // Use a common sample across wavelengths, independent of lens RNG.
+      if(env==6||env==7)primaryPaneSample=((hash(key+51913u)+sample*2654435769u)>>8)*(1.0f/16777216);
       jx=shifted(sobol[0],key);jy=shifted(sobol[1],key+757u);
       sampleAngle=TAU*shifted(sobol[2],key+231u);sampleRadius=sqrtf(shifted(sobol[3],key+4919u));
       if(!lensID){
@@ -652,14 +703,16 @@ void render(int w,int h,int y,int rows,int sample,int q){
     }
     V d=ray(px+jx,py+jy,w,h);
     float gain=1;
-    if(lensID){
+    int spectral=q&&in[1099]>.5f;
+    if(lensID&&!spectral){
       gain=lensRay(px+jx,py+jy,w,h,q,&p,&d);
       if(!gain){out[i*3]=out[i*3+1]=out[i*3+2]=0;continue;}
     }
-    else if(q)d=norm(mad(sub(cam,p),d,focus/dot(d,forward)));
+    else if(q&&!lensID)d=norm(mad(sub(cam,p),d,focus/dot(d,forward)));
     tm=in[38]+(q?(shifted(sobol[4],key+45238u)-.5f)*shutter:0);
     channel=0;V rgb;
-    if(env==10)rgb=stageLight(p,d,q?shifted(sobol[4],key+45238u):0);
+    if(spectral)rgb=spectralPhoto(px+jx,py+jy,w,h,p,d,shifted(sobol[4],key+45238u),(sample+hash(key))&3);
+    else if(env==10)rgb=stageLight(p,d,q?shifted(sobol[4],key+45238u):0);
     else if(env<6&&q&&abbe>.005f){
       uint32_t start=rng;
       channel=-1;rgb.x=integrate(p,d,(int)in[1032]).x;

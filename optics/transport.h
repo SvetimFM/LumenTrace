@@ -26,6 +26,11 @@ static V integrate(V p,V d,int limit){
   limit=limit<0?0:limit>32?32:limit;
   for(int depth=0;depth<=limit;depth++){
     Event e=surfaceStep(p,d,depth,medium,limit);
+#ifdef LUMEN_SPECTRUM
+    // Reduce the segment independently at every bounce before applying
+    // throughput. A product of spectra cannot be recovered from final RGB.
+    e.light=bandValue(e.light);e.weight=bandValue(e.weight);
+#endif
     L=add(L,prod(beta,e.light));
     if(depth==limit)break;
     beta=prod(beta,e.weight);

@@ -24,7 +24,15 @@ for(let j=0;j<512;j++){
 }
 move(m,4096)
 assert.equal(m.z,wingLimit)
-assert.equal(wingLayer(m.z),2)
+assert.equal(wingLayer(m.z),1,'zoom cannot change specimen age')
+assert.equal(wingLayer(m.z,true),2)
+assert.equal(readSlide(base+'#scope=1,57,9,135,0,0,0').pupal,true,'legacy comparison')
+assert.equal(readSlide(base+'#scope=1,52,4,135,0,0,0').pupal,undefined)
+const compare={...m,pupal:true,na:.45,offset:-7,incident:[-.37,.73,.55,1]}
+assert.deepEqual(readSlide(slideLink(compare,base)),compare)
+assert.equal(readSlide(slideLink({...compare,na:1},base)),null)
+assert.equal(readSlide(slideLink({...compare,offset:21},base)),null)
+assert.equal(readSlide(slideLink({...compare,incident:[-2,1,1,1]},base)),null)
 move(m,-4)
 assert.equal(wingLayer(m.z),1)
 move(m,-100)

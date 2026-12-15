@@ -38,6 +38,11 @@ def check(page, origin):
     assert raw[:2] == b'\xff\xd8' and raw[-2:] == b'\xff\xd9'
     assert len(raw) > 30000
     expect(ui('.efFilm')).to_contain_text('4 spp')
+    with page.expect_download() as pending_raw:
+        ui('.efDNG').click()
+    dng = pending_raw.value
+    assert dng.suggested_filename.endswith('13500000m.dng')
+    assert dng.path().read_bytes()[:4] == b'II*\x00'
     assert int(ui('.efNegative').get_attribute('width')) in (1400,1920)
     if out := os.getenv('PREVIEWS'):
         download.save_as(Path(out) / 'earth.jpg')
@@ -46,7 +51,7 @@ def check(page, origin):
     ui('#earthFlight').wait_for(state='detached')
     expect(ui('#walk')).to_be_visible(timeout=30000)
     assert not failures, failures
-    print('Planetary exposure cancellation, chart, 4 spp JPEG and landing passed.')
+    print('Planetary exposure cancellation, chart, 4 spp JPEG, DNG and landing passed.')
 
 
 if __name__ == '__main__':

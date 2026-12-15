@@ -1,3 +1,5 @@
+import {shopPlan,fitShop} from './storefront.js'
+import {pierCafe} from './cafe.js'
 import {seasonalLandscape} from './seasons.js'
 import {sediment,plankton} from './drop.js'
 import {outcrops} from './scree.js'
@@ -233,6 +235,9 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
      box(A,mx,3.2,mz,7,.065,3.2,.065,a);box(A,mx,6.4,mz,8,.36,.12,.24,a,.2);
    }
  }
+ const shops=[]
+ const cafe=pierCafe(A,box,s,view)
+ if(cafe)stats.cafe=cafe
  const buildings=g.buildings.map(([h,p,base=0,tone,lot])=>{
   let X=0,Z=0;for(let j=0;j<p.length;j+=2){X+=p[j];Z+=p[j+1]}
   X*=2/p.length;Z*=2/p.length;
@@ -284,11 +289,18 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
      roofKit(A,box,{X,Z,h,p},k,region,theme,min(room-p.length*2-20,aerial?18:11),aerial,ppm)
      stats.roofs+=A.length-before
    }
+   const candidate=lot&&!base&&h>=4&&d<75&&room>460&&
+     (g.field==='quay'||g.field==='estuary')?shopPlan(g,p,key):null
+   const shop=candidate&&focus(candidate.x,candidate.z)<73?candidate:null
    const dir=close?outward(p):1
    const lotLimit=budgetStart+room-2*p.length-16
    for(let j=0;j<p.length;j+=2){
      const b=(j+2)%p.length,x=p[j],z=p[j+1],dx=p[b]-x,dz=p[b+1]-z,l=hypot(dx,dz);if(l<.2)continue;
      const a=atan2(-dz,dx),mx=x+dx*.5,mz=z+dz*.5;
+     if(shop?.j===j){
+       shops.push(fitShop(A,box,shop,h,k,theme,region))
+       continue
+     }
      box(A,mx,(h+base)/2,mz,1,l*.5+.035,(h-base)/2,.105,a,k,theme,s.key==='paris'&&d<31?4:region);
      if(!g.hoops&&close&&!aerial&&l>3&&h>5&&A.length<lotLimit){
        const before=A.length
@@ -305,6 +317,7 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
    }
    room-=A.length-budgetStart-1;
  }
+ if(shops.length)stats.shops=shops.length
  const routes=network(paths,view)
  stats.junctions=junctions(routes,view,Math.min(10,Math.max(0,Math.floor((maxCity-A.length-56)/122)))).length
  // Driving side is independent of facade style. Use the mapped time
@@ -332,7 +345,7 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
  plantCanopy(A,g,s,view,paths,maxCity,stats)
  const geometry=tree(A.slice(0,30000-hills.length).concat(hills),0,true);
  geometry[3]=hills.length;
- return {key:s.key,region,left,water,static:geometry,habitat,routes,crosses,view,stats}
+ return {key:s.key,region,left,water,static:geometry,habitat,routes,crosses,view,stats,shops}
 }
 export function moving(s,city,live=false,side=1440){
  const {item,walker,car,build}=actors(s,side,live,city);

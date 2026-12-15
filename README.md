@@ -4,36 +4,45 @@ An interactive photography simulator for the browser. Walk a mapped city or a ge
 
 [Open LumenTrace](https://svetimfm.github.io/LumenTrace/) · [Play Nocturne](https://svetimfm.github.io/LumenTrace/nocturne.html) · [Rendering notes](https://svetimfm.github.io/LumenTrace/research.html)
 
-## Light Transport · v16
+## Continuity · v17
 
-[Open the camera](https://svetimfm.github.io/LumenTrace/?continuum=1&v=46610664ed1b) and land anywhere. Seattle has a flower bed in view from the waterfront. Get close or use a long lens. When the plant projects enough detail onto the sensor, the camera resolves the individual petals. Open **Performance & quality** to see when the district and planting are both in the frame.
+[Start in orbit](https://svetimfm.github.io/LumenTrace/?continuum=1&v=dc7a996938b5) · [Walk into Pier Café](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=entrance&v=dc7a996938b5) · [Look through the window](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=bee&v=dc7a996938b5)
 
-![A worker bee on the central orange flower, with the Seattle buildings and trees visible behind the petals](docs/transport/waterfront.jpg)
+| Front door · 11 mm | Window seat · 18 mm | Through the glass · 1,050 mm |
+| --- | --- | --- |
+| ![The open entrance of Pier Café](dist/cards/cafe-entrance.jpg) | ![Flowers beyond the writing shelf](dist/cards/cafe-window.jpg) | ![A worker on the orange bloom](dist/cards/cafe-bee.jpg) |
 
-*Seattle, seed 8322. A 50 mm lens at ƒ/16, 0.65 m focus and 64 samples per pixel. This is the [reproducible camera test](tests/light-field.mjs), developed with the application's film pipeline.*
+These photographs show the same Seattle planting from different camera positions. Use **Views** on the waterfront to try the compositions or walk in through the door. Press **Space** to take a picture. Press **Z**, then click a wing through the window. On a phone, tap the microscope icon and then the wing. Change the numerical aperture or focus, compare the adult membrane with the illustrative pupal cells and press **J** or **Return** to recover your camera.
 
 ### What a ray can see
 
-- A street camera and a flower camera share the [same local geometry](dist/light-field.js). The lens centre is converted to local metres before packing single-precision values. The renderer tests the plant and the district at each bounce. A petal can block a street lamp, and reflected light from the district can reach a petal. The closest visible bed gets the fine mesh. Other beds retain their coarser geometry.
-- The [WebAssembly](optics/transport.h) and [WebGPU](dist/rays.wgsl) path loops use a common scattering model. Each hit contributes light and can launch one weighted continuation. Sampling the reflected or transmitted side of a thin sheet lets indirect light cross it. After four scattering events, low-weight paths can terminate early with compensation for the surviving paths.
-- Earth and nine microscopic specimens use the WebAssembly integrator for refined views and photographs. Select a point on a worker's forewing to carry its surface coordinates into the microscope. Fast motion previews use cheaper approximations. Earth uses mapped coastlines and one cloud shell. The microscope traces procedural relief, and the developing wing is an illustration.
-- Geometry still changes representation at a landing and on entering the microscope. A single ray can cross the street and the plant. It cannot continue through a planet, a building and a cell in one traversal. Lighting includes approximate fill, cloud transmission and tissue scattering. No server traces the image.
+- The [planting hierarchy](dist/instances.js) groups up to eight fine meshes. The street, glass, plants, insects and furnishings share shadows, reflections and secondary light paths. The renderer selects beds by projected size and proximity. Distant beds keep coarse geometry. **Performance & quality** offers 5, 12 or 24 MiB for active plant buffers. These limits exclude the district, caches and worker memory.
+- The [WebAssembly](optics/transport.h) and [WebGPU](dist/rays.wgsl) integrators sample scattering events and follow reflected or transmitted light. Curved leaves change silhouettes. Anisotropic highlights follow the grain of brushed metal. Enter Pier Café and selected shops in Glass Quay and Tidal City. The parallel-pane glass model omits lateral displacement.
+- **Photo · light transport → 12 bands** samples wavelengths from 410 to 685 nm over four samples. Spectra and glass dispersion are estimated from RGB materials and lens data. The caustic map uses a reference wavelength. A simulated detector applies diffraction, coating flare, shot and read noise, saturation and quantization. **JPEG + DNG** keeps a 14-bit Bayer or monochrome negative in a 16-bit container. The profiles are uncalibrated. PFM preserves scene radiance before the detector and film processing.
+- The orbital camera integrates cloud absorption and scattering between 3.3 and 7.5 km above the model Earth. Near 350 m it blends into the local district while matching camera pose. The microscope traces local relief at the selected point. The four wing surfaces retain separate coordinates across shared links. Orbit, the district and the slide use distinct geometry. One ray cannot traverse the entire range. Motion previews use cheaper approximations. All image rendering runs on the device.
 
 ### Repeatable checks
 
 | Test | Result |
 | --- | --- |
-| [Seattle, two camera origins](tests/light-field.mjs) | Identical linear RGB buffers at 72 × 48, 4 samples per pixel on each of WebAssembly and software WebGPU. Mean absolute error between backends was 0.000040. |
-| [Off-camera shadow](tests/ground-shadow.py) | The flower reduced green light on the central strip of a bare floor by 41.6% under the sun and 34.7% under a placed lamp. Moving the lamp in front of the flower removed that shadow. |
-| [Convergence](tests/transport-reference.mjs) | At 72 × 48, increasing from 1 to 8 samples per pixel reduced RMS log-radiance error by 67.0% on the Seattle test, 55.1% on the macro test and 52.6% on the glass test, relative to separate 32-sample frames. |
+| [Orbit and return](tests/flight.py) | Keyboard and wheel round trips passed in Chromium. [60 camera poses](tests/earth-flight.mjs) matched across the 350 m transition. |
+| [Pier Café and shops](tests/cafe.mjs) | 40 selectable wing points through glass. Entry and collision tests passed at nine generated storefronts. [Desktop and touch tests](tests/cafe.py) selected both forewings and restored the original camera. |
+| [Wing coordinates](tests/micro-transport.mjs) | 542 mesh picks across all four wings. [512 slide links](tests/wing.mjs) survived encoding and decoding. |
+| [Seattle, two camera origins](tests/light-field.mjs) | Identical linear RGB samples at 72 × 48 and four samples per pixel within each backend. Mean absolute difference between software WebGPU and WebAssembly was 0.0000294. |
+| [Eight beds](tests/instances.mjs) | The test scene fit 2, 4 and 8 beds in 5, 12 and 24 MiB. The largest used 20,503,936 bytes for 131,024 primitives. Mean absolute RGB difference was 0.0000025 between backends and below 0.0000001 after a 192 m origin shift in WebAssembly. |
+| [Off-camera shadows](tests/ground-shadow.py) | The plant reduced green light on a central strip by 41.6% under the sun and 34.7% under a placed lamp. Putting the lamp in front of the plant removed the shadow. |
+| [Convergence](tests/transport-reference.mjs) | Increasing from one to eight samples per pixel reduced RMS log-radiance error by 68.4% on the Seattle test, 55.1% on the macro test and 52.6% on the glass test, relative to independent 32-sample frames. |
+| [Negatives](tests/dng.py) | LibRaw and tifffile decoded files from all six simulated sensors. |
 
-Run `node tests/light-field.mjs` and `python tests/ground-shadow.py` from the checkout. The latter uses NumPy and wgpu-py. To reproduce the image above, point `PROOFS` to an existing directory and set `SAMPLES=64` before running the Node test. The tests used software adapters. Physical GPU frame rates remain unmeasured.
+Run `node tests/instances.mjs`, `python tests/ground-shadow.py` and `python tests/spectrum.py` from the checkout. The Python comparisons use NumPy and wgpu-py. Browser checks use Playwright with Chromium. The DNG test also uses rawpy and tifffile.
+
+**On an RTX 3070 Ti**, open the processor badge, apply the 8 GB preset, run **Test walk** and choose **Save report · JSON**. The report includes presentation times and resolution, plus GPU timings when supported. The 60 fps setting is a target. These checks used software adapters, so physical GPU performance remains unmeasured.
 
 ## Open-world controls
 
 ![Seattle under the clouds in LumenTrace](docs/convergence/orbit.jpg)
 
-**[Open the globe](https://svetimfm.github.io/LumenTrace/?continuum=1&v=46610664ed1b)** and choose your own starting point. Drag to rotate, scroll or pinch to change altitude, and tap to pin a location. **Places** lists Seattle, Tokyo, New York, Paris, London and Venice and accepts coordinates up to 85° north or south. **Land here** opens the ground camera.
+**[Open the globe](https://svetimfm.github.io/LumenTrace/?continuum=1&v=dc7a996938b5)** and choose your own starting point. Drag to rotate, scroll or pinch to change altitude, and tap to pin a location. **Places** lists Seattle, Tokyo, New York, Paris, London and Venice and accepts coordinates up to 85° north or south. Hold **Q** or scroll to descend from orbit. Use **E** to climb. **Land here** goes straight to the ground camera.
 
 | Action | Camera controls |
 | --- | --- |
@@ -52,7 +61,7 @@ Run `node tests/light-field.mjs` and `python tests/ground-shadow.py` from the ch
 
 - **Location.** [World addresses](dist/continuum.js) combine a root seed with a path of local frames. A signed integer offset and a power of two describe each step. This preserves tiny displacements when the street renderer moves its origin. Generators derive local seeds from the address. A change to the weather leaves the address intact.
 - **Time and motion.** The views carry the date, hour, animation time, rain, wind and cloud setting. [Street flowers](dist/seasons.js) pass their positions and velocities to the 90 Hz [garden solver](dist/garden.js). The two views sample [one bee flight](dist/bee.js). The camera and detailed geometry follow the same moving subject. Returning keeps the current environment and restores the earlier camera.
-- **Scale.** Natural Earth coastlines and bundled city maps supply geographic context. Orbit, streets and specimens use scale-specific geometry. A selected bed shares its district with the close-up camera. The [forewing](dist/wing.js) shows adult membrane and microtrichia. At 64× it switches to a pupal illustration of the cells that form the cuticle.
+- **Scale.** Natural Earth coastlines and bundled city maps supply geographic context. Orbit, streets and specimens use scale-specific geometry. A selected bed shares its district with the close-up camera. The [wing model](dist/wing.js) shows adult membrane and microtrichia. Select **Pupal cells** for a separate illustration of the developing tissue.
 - **Coverage.** Six city starts include local map extracts. Custom pins outside those areas and extended walks can request map and elevation tiles from OpenFreeMap and AWS, which receive the requested area. If neither source is available for a new Earth landing, the camera labels the replacement landscape as generated. Plants, buildings and interior details are simulated. The walkable foreground is level.
 - **Persistence.** Shared setups reconstruct bounded addresses, camera parameters and supported edits. Gallery photos stay in the browser. The share panel omits setup links for private pins. Custom map coordinates, live traffic state and detailed contact histories are outside the shared model.
 
@@ -64,11 +73,11 @@ GitHub Pages serves static files. WebGPU, WebGL 2 and WebAssembly workers run on
 | --- | --- |
 | [Natural materials, previous build on the left](docs/convergence/nature.png) | Procedural normal maps resolve turf, bark fissures, broken stone and leaf veins. The shader filters detail below the pixel footprint. |
 | [Light through tissue, previous build on the left](docs/convergence/transmission.jpg) | Thin petals and leaves transmit light. Portrait stills approximate subsurface scattering with thickness-dependent RGB attenuation and sampled spatial diffusion. The interactive preview uses a cheaper approximation. |
-| [Window studies](docs/convergence/rooms.jpg) | Eight seeded room layouts include kitchens, lounges, bedrooms, workspaces, galleries, bookshops, cafés and diners. Adjacent panes share furniture, lighting and parallax. The rooms are visible through the glass and cannot be entered. |
+| [Window studies](docs/convergence/rooms.jpg) | Eight seeded room layouts include kitchens, lounges, bedrooms, workspaces, galleries, bookshops, cafés and diners. Adjacent panes share furniture, lighting and parallax. Background rooms are window studies. Pier Café and selected shops have walkable geometry. |
 
 ### Photograph and build
 
-**Sequences** combines 3–25 frames in scene-linear radiance. Choose a **Focus stack** to hold the subject still, **Long exposure** for a sampled 0.1–30 s interval, or **Camera path** to set midpoint and final pan, tilt, push and focus. Develop with white balance, exposure, tone and film controls. Export JPEG, a floating-point PFM of the simulated light, or a ZIP of JPEG frames with the camera program. PFM stores simulated RGB radiance before tone mapping.
+**Sequences** combines 3–25 frames in scene-linear radiance. Choose a **Focus stack** to hold the subject still, **Long exposure** for a sampled 0.1–30 s interval, or **Camera path** to set midpoint and final pan, tilt, push and focus. Develop with white balance, exposure, tone and film controls. Export JPEG, DNG, a floating-point PFM of the simulated light, or a ZIP of JPEG frames with the camera program. PFM stores simulated RGB radiance before tone mapping.
 
 In a street or landscape, choose **Objects → +**. Add an arcade, truss, tower, atrium or canopy. Change the seed, module count, rise and finish. **Model** fits the structure in the frame. **Ground** builds at architectural scale. Add lettering or lamps, then share the setup to reproduce the scene.
 
@@ -130,7 +139,7 @@ Open [After Rain](https://svetimfm.github.io/LumenTrace/after-rain.html), try th
 
 ![A glass shopping street at blue hour](dist/cards/quay.jpg)
 
-Walk past a shop at an angle in Glass Quay. Adjust the polarizer and watch the balance between indoor light and the reflected city. The pane uses two Fresnel responses for a parallel air–glass–air slab. A ray intersects the walls, ceiling and floor of a virtual room behind each pane. Furnishings and lighting are procedural. Rooms are visible from outside only.
+Walk past a shop at an angle in Glass Quay. Adjust the polarizer and watch the balance between indoor light and the reflected city. The pane uses two Fresnel responses for a parallel air–glass–air slab. Background façades use a virtual room behind the pane. Open storefronts have modeled walls, a ceiling, a floor and furniture. Furnishings and lighting are procedural. Rooms are visible from outside only.
 
 Choose **Map** and try [Chamonix](https://svetimfm.github.io/LumenTrace/?view=chamonix), [Lake Kawaguchi](https://svetimfm.github.io/LumenTrace/?view=fuji) or [Geiranger](https://svetimfm.github.io/LumenTrace/?view=geiranger). These pins have bundled height fields. Custom pins can load OpenFreeMap geometry and AWS Terrarium elevation between 85° S and 85° N. Requests for map tiles disclose the viewed area to their providers. The six bundled city starts require no map service until you walk beyond the initial area.
 
