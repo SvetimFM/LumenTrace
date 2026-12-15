@@ -49,6 +49,7 @@ fn plantFilter(p:vec3f,d:vec3f,dist:f32)->vec3f{
   let h=intersect(gardenPoint(p),toGarden(d),dist,true);
   if(h.kind<0){return vec3f(1);}
   if(h.kind==37){return vec3f(.68);}
+  if(h.kind==38&&mesh[h.primitive+2u].w>0.){return wingFilter(h,toGarden(d));}
   if(h.kind==31||h.kind==38||h.kind==39){
     let color=saturate(h.tint);
     return sqrt(color)*sheetSplit(h,color);

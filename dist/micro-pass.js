@@ -1,5 +1,6 @@
 // Fast preview, settled image and capture all consume the same fixed-point
 // field address. Only the latter two allocate a traceable relief patch.
+import {wingProbe} from './wing-field.js'
 import {exposeSensor} from './negative.js'
 import {dng} from './dng.js'
 import {wingGeometry,wingProjection,hindwing,objective} from './wing.js'
@@ -36,12 +37,16 @@ export function filterObjective(film,w,h,sigma){
 
 export function microscopeRenderer(module){
  const a=new WebAssembly.Instance(module,{wasi_snapshot_preview1:{proc_exit(){},random_get(){return 1}}}).exports
+ const probe=wingProbe(a)
  let venation=null
- return async function expose({w,h,data,snapshot,quality,detector},valid=()=>true,pause=null){
+ return async function expose({w,h,data,snapshot,quality,detector,source},valid=()=>true,pause=null){
    const path=quality>1,spp=quality===3||path&&snapshot.mode===8&&snapshot.z<2?4:1
    if(w<1||h<1||w>1920||h>1920||data.length!==20)throw RangeError('Invalid slide size')
    let last=performance.now()
    const params=new Float32Array(a.memory.buffer,a.input(),26)
+   const projection=path&&snapshot.mode===8?wingProjection(snapshot,w,h):null
+   const field=projection?probe(source,snapshot,projection):null
+   if(field?.uploaded)venation=null
    params.set(data)
    if(path){
      if(snapshot.mode===8){
@@ -50,7 +55,8 @@ export function microscopeRenderer(module){
          new Float32Array(a.memory.buffer,a.blocks(),geometry.length).set(geometry)
          venation=geometry
        }
-       params.set(wingProjection(snapshot,w,h),20)
+       params.set(projection,20)
+       params[5]=+!!field?.active
      }
      const n=a.microPrepare(w,h,snapshot.seed)
      if(!n)throw Error('Not enough memory for the microscope')
@@ -102,6 +108,6 @@ export function microscopeRenderer(module){
        pixels[j+3]=255
      }
    }
-   return {pixels,digital,backend:path?'Path tracing':'WASM',spp}
+   return {pixels,digital,field:!!field?.active,backend:path?'Path tracing':'WASM',spp}
  }
 }

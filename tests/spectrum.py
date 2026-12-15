@@ -11,7 +11,7 @@ print(gpu.adapter.info)
 usage = wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC | wgpu.BufferUsage.COPY_DST
 w, h = 128, 80
 for name, cases in [('studio', [(0, 0, ''), (0, 1, ''), (4, 0, '')]),
-                    ('subject', [(7, 5, ''), (9, 0, '')]),
+                    ('subject', [(7, 5, ''), (7, 0, 'wing'), (9, 0, '')]),
                     ('viewfinder', [(6, 0, 'edit'), (6, 5, 'edit')])]:
     source = '\n'.join(Path(f'dist/{k}.wgsl').read_text() for k in ('rays', name))
     module = gpu.create_shader_module(code=source)
@@ -42,6 +42,6 @@ for name, cases in [('studio', [(0, 0, ''), (0, 1, ''), (4, 0, '')]),
             print(name, scene, lens, 'clipped linear MAE', error, flush=True)
             for pixels in (image, reference):
                 assert np.isfinite(pixels).all() and pixels.min() >= 0 and pixels.max() > .01
-            assert error < .03
+            assert error < (.001 if variant == "wing" else .03)
             for b in buffers:
                 b.destroy()

@@ -1,4 +1,5 @@
 #include <stddef.h>
+#include "wing-field.h"
 // The microscope is an orthographic camera over a bounded patch of a
 // procedurally generated specimen. Coordinates are local pixel pitches. At
 // higher magnification the host rebases the specimen with fixed-point math.
@@ -10,6 +11,7 @@ static uint32_t scopeKey;
 static float scopeDim;
 static MicroSite *scopeGrid;
 static V scopeLamp,scopeKeyRGB;
+static int scopeField;
 static inline float wingRand(int i,int j,uint32_t salt){
  return (float)hash((scopeKey+salt)^((uint32_t)i*0x23aa5213u)^((uint32_t)j*0x72aaef23u))*(1.f/4294967296.f);
 }
@@ -123,6 +125,9 @@ int microPrepare(int w,int h,uint32_t key){
  static MicroSite nativeGrid[(1921+2*scopePad)*(1921+2*scopePad)];
  scopeGrid=nativeGrid;
 #endif
+ // The pupal illustration has its own bench illuminator. A standalone
+ // slide must never inherit a previous specimen's cached radiance.
+ scopeField=in[15]==8&&in[25]!=2&&in[5]==1&&wingReady;
  float lx=in[16],ly=in[17];
  if(in[15]==8){lx=in[20]*in[16]-in[21]*in[17];ly=in[20]*in[17]+in[21]*in[16];}
  // The garden supplies the signed incidence on the moving wing,
@@ -185,6 +190,7 @@ static inline V scopeBackdrop(V p){
 }
 static Event microStep(V p,V d,int depth,int medium,int limit){
  if(medium==1){
+   if(scopeField)return finishPath(wingRadiance(d));
    // A transmitted ray meets the diffuse condenser behind the slide.
    // Approximate the cuticle with a parallel back interface.
    float distance=(p.z+1)/hi(.1f,-d.z);
@@ -194,6 +200,7 @@ static Event microStep(V p,V d,int depth,int medium,int limit){
    return finishPath(prod(transmission,add(scopeBackdrop(exit),v(.14f,.22f,.26f))));
  }
  if(depth>0&&!scopeOccluder(p,d,&p)){
+   if(scopeField)return finishPath(wingRadiance(d));
    float f=sat(.5f+.5f*d.z);
    return finishPath(lerp(v(.13f,.15f,.2f),v(.64f,.71f,.83f),f));
  }
@@ -205,12 +212,12 @@ static Event microStep(V p,V d,int depth,int medium,int limit){
  V n=norm(v(-dx,-dy,1));
  MicroSite s=(fy<.5f?a:b)[fx<.5f?0:1];
  int kind=s.kind;
- if(kind==blank)return finishPath(scopeBackdrop(p));
+ if(kind==blank)return finishPath(scopeField?wingRadiance(d):scopeBackdrop(p));
  float pigment=s.dye/255.f,glow=s.glow/255.f,extra=s.detail/255.f;
  V lamp=norm(add(scopeLamp,mul(v(rnd()-.5f,rnd()-.5f,rnd()-.5f),.108f)));
  float nl=sat(dot(n,lamp)),nh=sat(dot(n,norm(sub(lamp,d))));
- float shadow=nl>0&&scopeOccluder(p,lamp,0)?.15f:1.f;
- V color=uni(0),emission=uni(0);
+ float shadow=!scopeField&&nl>0&&scopeOccluder(p,lamp,0)?.15f:1.f;
+ V color=uni(0),emission=uni(0),film=uni(.09f);
  float transmitted=0,shine=.17f,gloss=44;
  if(kind<4){
    float h=p.z/(scopeDim*.037f);
@@ -246,6 +253,15 @@ static Event microStep(V p,V d,int depth,int medium,int limit){
    float phase=TAU*pigment+2.9f*in[16]+3.2f*(1-n.z);
    V tint=v(.38f+.18f*cosf(phase+.6f)+.19f*extra,.5f+.18f*cosf(phase-1.51f),.54f+.19f*cosf(phase-3.18f)-.1f*extra);
    color=mul(prod(tint,tint),.62f+.84f*glow);
+#ifdef LUMEN_WING_FILM
+   // Evaluate the same thin layer at the same unrolled UV as the macro
+   // material. Use the view-dependent angle on the corrugated relief.
+   float u0=p.x-scopePad-.5f*scopeW,v0=p.y-scopePad-.5f*scopeH;
+   float x0=(in[23]+in[22]*(u0*in[20]+v0*in[21]))*.001f;
+   float y0=(in[24]+in[22]*(v0*in[20]-u0*in[21]))*.001f;
+   film=wingReflectance(wingThickness(x0,y0,scopeKey),fabsf(dot(n,d)));
+   color=prod(color,mad(uni(.7f),film,3.5f));
+#endif
    shine=.14f;gloss=39;transmitted=.59f;
  }else if(kind==vein){
    color=mul(v(.94f,.34f,.086f),(.5f+.55f*pigment)*(.81f+.31f*extra));
@@ -257,6 +273,30 @@ static Event microStep(V p,V d,int depth,int medium,int limit){
    V dye=lerp(tissue,v(.71f,.42f,.99f),pigment);
    emission=mad(v(.002f,.007f,.027f),dye,glow*.67f);
    color=mul(dye,.54f*glow);shine=.087f;transmitted=.29f;
+ }
+ if(scopeField){
+   V direct=uni(0);
+   for(int k=0;k<wingSourceCount;k++){
+     V l=wingToScreen(wingSources[k].d);
+     float incidence=dot(n,l);
+     if(incidence<=0&&transmitted<=0)continue;
+     float visibility=incidence>0&&scopeOccluder(p,l,0)?.15f:1.f;
+     float spec=incidence>0?shine*powf(sat(dot(n,norm(sub(l,d)))),gloss):0;
+     float scatter=incidence>0?incidence:-transmitted*incidence;
+     V term=mad(uni(spec),color,scatter);
+     direct=mad(direct,prod(wingSources[k].rgb,term),visibility);
+   }
+   if(depth==limit)return finishPath(direct);
+   if(kind==cuticle){
+     // Resolve both sides at a thin air/film/air interface. Back-face
+     // refraction cancels the angular deflection. Absorption is per sheet,
+     // independent of viewport magnification and display resolution.
+     V reflected=mad(d,n,-2*dot(n,d));
+     direct=add(direct,prod(film,wingRadiance(reflected)));
+     V attenuation=v(.64f,.68f,.72f);
+     return scatterPath(direct,prod(attenuation,sub(uni(1),film)),p,d,1);
+   }
+   return scatterPath(direct,mul(color,.52f),p,cosineRay(n),-1);
  }
  float spec=shine*powf(nh,gloss)*shadow;
  // A rear key transmits through the membrane. The independent diffuse

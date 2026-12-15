@@ -1,3 +1,4 @@
+import {loadLens} from './lens-module.js'
 import {frameFor} from './light-field.js'
 import {pack,develop,engine,formats} from './world.js';
 import {buildCity,moving,cameraTree,places,detailView} from './streets.js';
@@ -59,7 +60,7 @@ export class Darkroom{
   }
   async init(head=false){
     const [wasm,atlas]=await Promise.all([
-      fetch('./lens.wasm').then(r=>r.arrayBuffer()).then(v=>WebAssembly.compile(v)),
+      loadLens(),
       fetch('./type.bin').then(r=>r.arrayBuffer()).then(x=>new Uint8Array(x)),
       head?this.portrait():null
     ]);

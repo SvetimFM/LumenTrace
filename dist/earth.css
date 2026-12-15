@@ -150,4 +150,8 @@
 @media(max-width:490px){#earthFlight .efFilm{bottom:auto;top:78px;font-size:10px}}
 @media(max-width:358px){#earthFlight .efFilm{top:100px}}
 
-#earthFlight .efFilm .efDNG{pointer-events:auto;color:var(--ember);margin-left:9px;padding:8px 11px;border-radius:10px;background:#101319dc;font:500 12px Inter,system-ui,sans-serif;border:1px solid #ffffff32}
+#earthFlight .efFilm :is(.efDNG,.efReview){pointer-events:auto;color:var(--ember);margin-left:9px;padding:8px 11px;border-radius:10px;background:#101319dc;font:500 12px Inter,system-ui,sans-serif;border:1px solid #ffffff32}
+@media(max-width:490px){
+ #earthFlight .efFilm:has(button){top:max(95px,calc(env(safe-area-inset-top) + 77px));display:flex;align-items:center;max-width:88vw}
+ #earthFlight .efFilm :is(.efDNG,.efReview){white-space:nowrap;margin-left:6px;padding:8px}
+}

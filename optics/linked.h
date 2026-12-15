@@ -27,6 +27,7 @@ static inline V plantFilter(V p,V d,float limit){
   SurfaceHit h=subjectHit(gardenPoint(p),toGarden(d),limit,1);
   if(h.type<0)return uni(1);
   if(h.type==37)return uni(.68f);
+  if(h.type==38&&h.q[11]>0)return wingFilter(h,toGarden(d));
   if(h.type==31||h.type==38||h.type==39){
     V color=min3(uni(1),max3(uni(0),read3(h.q+12)));
     return prod(tissueRoot(color),sheetSplit(h,color));

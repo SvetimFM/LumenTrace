@@ -13,9 +13,20 @@
 #define PLANET_CITIES (PLANET_SOUND+196608)
 #define PLANET_NOISE (PLANET_CITIES+524288)
 
+// The input block belongs to the district while inter-scale paths are
+// enabled. The orbital lens has independent intrinsics and atmospheric data.
+// The district and the planet never alias each other's chart or shading data.
+static float orbitalLens[33],*orbit=in;
+static int orbitalSite,orbitalHits;
+float *planetSite(int active){
+ orbitalSite=!!active;
+ orbit=active?orbitalLens:in;
+ return orbit;
+}
+int planetHits(void){return orbitalHits;}
 static V polarStar;
 static inline V planetBasis(V n){
- return v(n.x*in[3]+n.y*in[6]+n.z*in[9],n.x*in[4]+n.y*in[7]+n.z*in[10],n.x*in[5]+n.y*in[8]+n.z*in[11]);
+ return v(n.x*orbit[3]+n.y*orbit[6]+n.z*orbit[9],n.x*orbit[4]+n.y*orbit[7]+n.z*orbit[10],n.x*orbit[5]+n.y*orbit[8]+n.z*orbit[11]);
 }
 static inline V planetNormal(V p){return norm(v(p.x,p.y,p.z+PLANET_R));}
 static inline float coastBit(int start,int i){
@@ -55,7 +66,7 @@ static inline float planetFbm(float x,float y){
 // evaluated at intersections with a spherical shell, including on shadow
 // and return paths, so the cloud deck detaches from the ground at the limb.
 static float planetCloud(float x,float y){
- float phase=in[16],weather=in[17];
+ float phase=orbit[16],weather=orbit[17];
  float a=x+.82f*(planetField(x*.27f+phase,y*.27f+phase,0)-.5f);
  float b=y+.82f*(planetField(x*.27f+phase,y*.27f+phase,1)-.5f);
  float f=planetFbm(a*.68f+phase,b*.68f+phase);
@@ -81,7 +92,7 @@ static float planetCover(V n,float radius,float footprint){
  if(c>.002f)cover+=c*planetCloud(q.x*26.16f,q.y*26.16f);
  // World-locked kilometre and sub-kilometre breakup. Broad shear sets
  // the cell boundary and humidity controls the fraction that condenses.
- float x=q.x*radius+4*in[16],y=q.y*radius+3*in[16],z=q.z*radius;
+ float x=q.x*radius+4*orbit[16],y=q.y*radius+3*orbit[16],z=q.z*radius;
  // Integrate sub-pixel structure towards the mean as the ray footprint
  // grows. Skip unresolved octaves on wide lenses and diffuse return paths.
  float core=.5f,fine=.5f,fibre=.5f;
@@ -89,12 +100,12 @@ static float planetCover(V n,float radius,float footprint){
  if(footprint<3)fine=mix(cloudVolume(.96f*y+3*core,.96f*z-core,.96f*x),.5f,smooth(.7f,3,footprint));
  if(footprint<.63f)fibre=mix(cloudVolume(4.7f*z+fine,4.7f*x-fine,4.7f*y),.5f,smooth(.15f,.63f,footprint));
  float density=.45f*(cover/(a+b+c))+.25f*core+.18f*fine+.12f*fibre;
- return smooth(.57f-.185f*in[17],.82f-.16f*in[17],density);
+ return smooth(.57f-.185f*orbit[17],.82f-.16f*orbit[17],density);
 }
 static V planetDiffuse(V p,V n,float *ocean,float *cities){
  V g=planetBasis(n);
  float x=atan2f(g.z,g.x)*180/PI,y=asinf(lo(1,hi(-1,g.y)))*180/PI;
- float land=planetLand(x,y),u=x*77+in[18],t=y*111+in[18];
+ float land=planetLand(x,y),u=x*77+orbit[18],t=y*111+orbit[18];
  float lat=fabsf(y),a=u+11*(planetField(u*.005f,t*.005f,0)-.5f);
  float b=t+11*(planetField(u*.005f,t*.005f,1)-.5f);
  float detail=planetFbm(a*.52f,b*.52f);
@@ -110,7 +121,7 @@ static V planetDiffuse(V p,V n,float *ocean,float *cities){
  float dry=.83f*(1-smooth(3,15,fabsf(lat-28)))+.36f*planetFbm(a*.001f,b*.001f);
  dry+=nw*.55f*smooth(-8,218,dx+310*(peak-.64f)+53*sinf(.01f*dy));
  int arid=lat>17&&lat<35&&((x>-17&&x<62)||(x>117&&x<144&&y<0));
- float close=1-smooth(4,86,in[15]);
+ float close=1-smooth(4,86,orbit[15]);
  dry=mix(dry,arid?.76f:.26f,close);
  snow=mix(snow,lat>65?.87f:0,close);
  V rock=lerp(v(.032f,.094f,.048f),v(.46f,.265f,.129f),smooth(.29f,.94f,dry));
@@ -121,26 +132,26 @@ static V planetDiffuse(V p,V n,float *ocean,float *cities){
  int i=(int)lo(1023,sat((x+180)/360)*1024),j=(int)lo(511,sat((90-y)/180)*512);
  *cities=land*(faceMap[PLANET_CITIES+i+j*1024]/255.f)*(.04f+1.4f*sq(planetField(u*.075f,t*.075f,0)));
  *ocean=1-land;
- if(in[15]<190){
+ if(orbit[15]<190){
    // Texture phases are fixed to the rotating planet. Recover the local
    // residual before adding the camera's planet-scale position.
    V q=planetBasis(p);
-   float f=in[24]+q.x,h=in[25]+q.y,z=in[26]+q.z;
+   float f=orbit[24]+q.x,h=orbit[25]+q.y,z=orbit[26]+q.z;
    float shade=.5f*planetField(f*64,h*64,2)+.28f*planetField(z*450,f*450,2)+.22f*planetField(h*3800,z*3800,2);
-   float sx=in[20]+p.x,sy=in[21]+p.y;
+   float sx=orbit[20]+p.x,sy=orbit[21]+p.y;
    float mapX=.5f+sx/.96f,mapY=.5f-sy/.96f;
-   if(in[19]>1.5f){
-     float fill=planetInset(mapX,mapY)*(1-smooth(1.8f,3.5f,in[15]));
+   if(orbit[19]>1.5f){
+     float fill=planetInset(mapX,mapY)*(1-smooth(1.8f,3.5f,orbit[15]));
      if(fill>0){
        int index=(int)(mapX*1024)+(int)(mapY*1024)*1024;
-       const unsigned char *c=(const unsigned char*)city+4*index;
+       const unsigned char *c=(const unsigned char*)(orbitalSite?fineVertices:city)+4*index;
        V chart=v(c[0]/255.f,c[1]/255.f,c[2]/255.f);
        color=lerp(color,mul(prod(chart,chart),.85f),fill);
-       *cities=mix(*cities,in[19]<2.5f?.13f*chart.x*smooth(.44f,.70f,shade):0,fill);
+       *cities=mix(*cities,orbit[19]<2.5f?.13f*chart.x*smooth(.44f,.70f,shade):0,fill);
        *ocean=mix(*ocean,smooth(.15f,.24f,chart.z-chart.x),fill);
      }
    }
-   color=mul(color,1+1.1f*(shade-.53f)*(1-smooth(16,190,in[15])));
+   color=mul(color,1+1.1f*(shade-.53f)*(1-smooth(16,190,orbit[15])));
  }
  return color;
 }
@@ -180,10 +191,13 @@ static float risingOpacity(V p,V n,V d,float path,float cone){
  float lo2=CLOUD_BASE*(2*PLANET_R+CLOUD_BASE),hi2=CLOUD_TOP*(2*PLANET_R+CLOUD_TOP);
  float start=lo2/(b+sqrtf(b*b+lo2)),end=hi2/(b+sqrtf(b*b+hi2));
  float mid=(start+end)*.5f;
- return cloudOpacity(p,d,start,end,(path+mid)/in[14]+mid*cone,1);
+ return cloudOpacity(p,d,start,end,(path+mid)/orbit[14]+mid*cone,1);
 }
 static inline V streetVector(V p){return v(p.x,p.z,p.y);}
+#include "descent.h"
 static inline Event planetStep(V p,V d,int depth,int medium,int limit){
+ if(orbitalSite&&medium>=SITE_PATH-2)
+   return localBounce(p,d,depth,medium-SITE_PATH,limit);
  if(medium==2){
    // Indirect skylight or reflected radiance from the underside of a
    // cloud. The secondary ray is independent of the camera's line of sight.
@@ -193,9 +207,9 @@ static inline Event planetStep(V p,V d,int depth,int medium,int limit){
    V skyLight=mul(planetScatter(l),.47f+.48f*sq(1-sat(dot(n,d))));
    V underside=mul(planetCloudLight(l),.077f+.37f*day);
    V sky=lerp(skyLight,underside,a);
-   if(in[29]>0){
+   if(orbit[29]>0){
      V local=cloudLight(sky,mul(streetVector(p),1000),streetVector(d),22000,1);
-     sky=lerp(sky,local,1-smooth(5,16,in[15]));
+     sky=lerp(sky,local,1-smooth(5,16,orbit[15]));
    }
    return finishPath(sky);
  }
@@ -231,7 +245,7 @@ static inline Event planetStep(V p,V d,int depth,int medium,int limit){
    float end=(c-lo2)/(-b+sqrtf(disc+lo2));
    V contact=mad(p,d,end),cn=planetNormal(contact);
    float cl=dot(cn,polarStar);
-   float opacity=cloudOpacity(p,d,start,end,(start+end)*.5f/in[14],0);
+   float opacity=cloudOpacity(p,d,start,end,(start+end)*.5f/orbit[14],0);
    float upper=(expf(-CLOUD_BASE/8)-expf(-p.z/8))/sqrtf(.003f+mu*mu);
    V tr=planetTrans(upper);
    V source=prod(sub(uni(1),tr),planetScatter(cl));
@@ -243,6 +257,24 @@ static inline Event planetStep(V p,V d,int depth,int medium,int limit){
  if(medium==1)mass=(1-expf(-CLOUD_BASE/8))/sqrtf(.0016f+mu*mu);
  V tr=planetTrans(mass);
  V scatter=prod(sub(uni(1),tr),planetScatter(l));
+ // Resolve actual roofs and moving objects before consulting flat map
+ // albedo. A high cloud encounter above can feed this very same path.
+ if(orbitalSite){
+   Event local;
+   float coverage=districtContact(p,d,ground,depth,limit,&local);
+   if(coverage>=1)return local;
+   if(coverage>0){
+     // At the outside of the bundled map, mix the two incident estimates
+     // in linear light. Keep the path through real geometry alive.
+     float wet,lights;
+     V coarse=planetDiffuse(ground,n,&wet,&lights);
+     V lamplight=mul(v(1,.46f,.10f),lights*2.4f*(1-smooth(-.17f,.1f,l)));
+     V low=add(scatter,prod(tr,mad(lamplight,coarse,.09f+1.5f*sat(l))));
+     local.light=lerp(low,local.light,coverage);
+     local.weight=mul(local.weight,coverage);
+     return local;
+   }
+ }
  float ocean,urban;
  V albedo=planetDiffuse(ground,n,&ocean,&urban);
  V lamps=mul(v(1,.46f,.10f),urban*2.4f*(1-smooth(-.17f,.10f,l)));
@@ -252,7 +284,7 @@ static inline Event planetStep(V p,V d,int depth,int medium,int limit){
  if(beam>0){
    float shade=risingOpacity(ground,n,polarStar,pathLength+distance,0);
    beam*=1-shade;
-   if(in[29]>0)beam*=mix(cloudShadow(mul(streetVector(ground),1000)),1,smooth(5,16,in[15]));
+   if(orbit[29]>0)beam*=mix(cloudShadow(mul(streetVector(ground),1000)),1,smooth(5,16,orbit[15]));
  }
  V incident=mad(mad(v(.017f,.022f,.036f),v(.073f,.090f,.110f),day),solar,beam);
  V direct=add(prod(incident,albedo),lamps);
@@ -272,9 +304,9 @@ static inline Event planetStep(V p,V d,int depth,int medium,int limit){
  }
  // Final descent through the district's low, drifting cumulus deck.
  // The same metre-scale density and shadow functions run at street level.
- if(in[29]>0&&in[15]>.70f){
+ if(orbit[29]>0&&orbit[15]>.70f){
    V local=cloudLight(direct,mul(streetVector(p),1000),streetVector(d),distance*1000,0);
-   direct=lerp(direct,local,1-smooth(5,16,in[15]));
+   direct=lerp(direct,local,1-smooth(5,16,orbit[15]));
  }
  return scatterPath(add(scatter,prod(tr,direct)),prod(tr,weight),ground,continuation,2);
 }
@@ -282,23 +314,26 @@ static inline Event planetStep(V p,V d,int depth,int medium,int limit){
 // reordered, or extended without changing any previously integrated paths.
 void planetFilm(int w,int h,int y,int rows,int first,int samples,int limit){
  if(w<=0||h<=0||y<0||rows<=0||rows>262144/w||rows>h-y||samples<=0||samples>64||first<0)return;
- env=12;quality=1;
- polarStar=norm(v(in[0],in[1],in[2]));
- if(in[29]>0){
-   seed=(uint32_t)in[29];tm=in[30];wind=in[31];in[49]=in[32];
-   in[54]=0;in[55]=in[20]*1000;in[56]=in[21]*1000;
+ env=12;quality=1;orbitalHits=0;
+ polarStar=norm(v(orbit[0],orbit[1],orbit[2]));
+ if(orbitalSite){
+   tm=in[38];streetPixel=1/hi(1,orbit[14]);lighting();
+ }else if(orbit[29]>0){
+   seed=(uint32_t)orbit[29];tm=orbit[30];wind=orbit[31];in[49]=orbit[32];
+   in[54]=0;in[55]=orbit[20]*1000;in[56]=orbit[21]*1000;
    sun=streetVector(polarStar);alt=asinf(lo(1,hi(-1,sun.y)));power=1;lighting();
  }
  for(int j=0;j<w*rows;j++){
    int x=j%w,row=y+j/w;
-   uint32_t key=hash((uint32_t)(x+row*w)+(uint32_t)in[22]);
+   uint32_t key=hash((uint32_t)(x+row*w)+(uint32_t)orbit[22]);
    V sum=uni(0);
    for(int k=0;k<samples;k++){
      uint32_t index=(uint32_t)first+k;
      rng=hash(1619u*key+3266489917u*index)|1;
+     if(orbitalSite)primaryPaneSample=fract(hsh(key+219)+index*.618033989f);
      float jx=fract(hsh(key)+index*.754877666f),jy=fract(hsh(key+71)+index*.569840291f);
-     float u=x+jx-in[12],a=h-row-jy-in[13];
-     V origin=v(0,0,in[15]),dir=norm(v(u*in[28]+a*in[27],a*in[28]-u*in[27],-in[14]));
+     float u=x+jx-orbit[12],a=h-row-jy-orbit[13];
+     V origin=v(0,0,orbit[15]),dir=norm(v(u*orbit[28]+a*orbit[27],a*orbit[28]-u*orbit[27],-orbit[14]));
      sum=add(sum,integrate(origin,dir,limit));
    }
    out[3*j]=sum.x;out[3*j+1]=sum.y;out[3*j+2]=sum.z;

@@ -170,17 +170,27 @@ static inline float paneReflect(float cosine){
  float F=.04258f+.95742f*powf(1-sat(cosine),5);
  return (2*F)/(1+F);
 }
+#include "slabs.h"
 static int traverse(float *B,V p,V d,SurfaceHit *hit,int any){
  V id=inv(d);
  float delta=tm-in[38];
  float *base=B;if(any==2)B+=(int)B[2];
+#if defined(__wasm_simd128__)
+ v128_t P=slabVector(p),I=slabVector(id);
+#else
  int nx=d.x<0?4:0,ny=d.y<0?5:1,nz=d.z<0?6:2;
- int fx=nx^4,fy=ny^4,fz=nz^4,end=B[0];
+ int fx=nx^4,fy=ny^4,fz=nz^4;
+#endif
+ int end=B[0];
  for(int j=0;j<end;){
    float *f=B+4+j*8;
+#if defined(__wasm_simd128__)
+   if(outsideSlabs(P,I,f,.001f,hit->t)){j=f[3];continue;}
+#else
    float near=hi((f[nx]-p.x)*id.x,(f[nz]-p.z)*id.z);
    float far=lo((f[fx]-p.x)*id.x,(f[fz]-p.z)*id.z);
    if(hi(near,hi(.001f,(f[ny]-p.y)*id.y))>lo(hit->t,lo(far,(f[fy]-p.y)*id.y)*1.000001f)){j=f[3];continue;}
+#endif
    j++;if(!f[7])continue;
    float *q=base+(int)f[7];int type=q[3];
    if(in[1084]>0&&type==9&&q[10]>=83&&q[10]<=86){
@@ -648,12 +658,26 @@ static inline V rockNormal(V n,V bump){
 }
 // Pre-integrate haze once on each ray segment. Its in-scattering belongs
 // to this vertex and the next path weight includes only transmittance.
-static inline V streetTransmittance(float t){
+static inline V streetTransmittance(float t,float y0,float y1){
  if(in[54]<0){
    float water=expf(-t*(.026f+.066f*haze)*(1+.014f*t)),red=expf(-.022f*t);
    return mul(v(red,.96f+.04f*red,1),water);
  }
- return uni(expf(-t*(city[3]>0?.000066f+haze*.0011f+rain*.0003f:.0025f+haze*.013f+rain*.00145f)));
+ // An urban aerosol layer of height H metres over a well-mixed 3 m
+ // surface layer. Integrate density along each actual segment, even on a
+ // secondary ray. The mean of exp(-z/H) is exp(-low/H)*(1-exp(-q))/q,
+ // q = (high-low)/H. A short series protects nearly horizontal rays.
+ if(city[3]>0)return uni(expf(-t*(.000066f+haze*.0011f+rain*.0003f)));
+ float density=.0025f+haze*.013f+rain*.00145f,top=hi(y0,y1)-3.f;
+ if(top>0&&in[54]==0){
+   float bottom=lo(y0,y1)-3.f,H=29.f+86.f*haze*haze;
+   float z=hi(0,bottom),q=(top-z)/H;
+   float mean=expf(-z/H)*(q<.01f?1-q*(.5f-q*.16666667f):(1-expf(-q))/q);
+   float fraction=bottom>=0?1:top/(top-bottom);
+   float background=.000066f+.0011f*haze*haze+.0003f*rain;
+   density=mix(density,background,fraction*(1-mean));
+ }
+ return uni(expf(-t*density));
 }
 // Suppress only the part already covered by the previous vertex's direct
 // estimate. Its eight light slots fade from 18 to 25 m and stop at depth 2.
@@ -790,7 +814,7 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
        if(exit)atten=transmission(color,h.t);
      }
      V from=mad(pos,rd,.002f);
-     V trans=streetTransmittance(h.t);
+     V trans=streetTransmittance(h.t,p.y,pos.y);
      if(!exit&&in[j+3]>0){
        float energy=in[j+3]*(indirect?unsampledLamp(k,p,bounce):1);
        emission=mul(mat?color:v(expf(-color.x),expf(-color.y),expf(-color.z)),energy);
@@ -949,7 +973,7 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
    if(theme==96){
      float R=paneReflect(-dot(d,n));
      V reflected=mad(d,n,-2*dot(d,n));
-     V attenuation=v(.976f,.997f,.986f),fog=streetTransmittance(h.t);
+     V attenuation=v(.976f,.997f,.986f),fog=streetTransmittance(h.t,p.y,pos.y);
      if(quality){
        if((bounce?rnd():primaryPaneSample)<R){d=reflected;attenuation=uni(1);}
      }else{
@@ -1229,7 +1253,7 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
      col=mad(col,backdrop(pos,rd,bounce,0),gloss);gloss=0;
    }else{nextOrigin=mad(pos,h.normal,.012f);nextDirection=rd;}
  }
- V trans=streetTransmittance(h.t);
+ V trans=streetTransmittance(h.t,p.y,pos.y);
  V light=in[54]<0?dropFog(col,p,d,h.t):lerp(mist,col,trans.x);
  if(!more)return finishPath(light);
  if(wetMirror+gloss>0)return scatterPath(light,mul(trans,wetMirror+gloss),nextOrigin,nextDirection,-1);

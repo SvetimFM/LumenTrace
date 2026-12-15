@@ -117,6 +117,15 @@ const hindVeins=[[0,0,.37,0],[.37,0,.58,.42],[.58,.42,.81,.58],[.81,.58,.97,0],[
  const x=999*a,y=wingSection(x,(1-b)*.5,true),u=999*c,v=wingSection(u,(1-d)*.5,true)
  return [98/wingPitch(true),'M'+x+' '+y+' L'+u+' '+v]
 })
+// Same seeded effective layer as optics/wing-film.h. During a drag
+// approximate the objective as normally incident. The settled integrator
+// evaluates the local slope of each ray and both polarization states.
+export function wingThickness(u,y,key){
+ const phase=TAU*floor(hash(0,0,key)*16777216)/16777216
+ const radial=y+.12*u+.014*sin(9*u+phase)
+ return 715+109*cos(phase+7.3*u+16*radial)+52*sin(23*u+30*radial)
+            +15*cos(81*radial-9*u)+32*(1-u)
+}
 function membrane(ctx,m,bounds,dim,angle){
  const [upper,lower]=boundsFor(hindwing(m))
  const {l,r,t,b}=bounds,seed=m.seed
@@ -131,7 +140,12 @@ function membrane(ctx,m,bounds,dim,angle){
    const i=floor(x),j=floor(y),u=x-i,v=y-j,a=(j&255)<<8,d=((j+1)&255)<<8,p=i&255,q=(i+1)&255
    return (noise[a+p]*(1-u)+noise[a+q]*u)*(1-v)+(noise[d+p]*(1-u)+noise[d+q]*u)*v
  }
- const phase=TAU*hash(7,2,seed)+2.9*cos(angle),slant=sin(angle)*.18
+ const slant=sin(angle)*.18
+ const f=(.55/2.55)**2,minimum=(1-f)**2
+ function film(phase){
+   const value=2*f*(1-cos(phase))
+   return value/(minimum+value)
+ }
  const mix=1-smooth(1,7,m.z)*.54
  for(let j=0,k=0;j<h;j++)for(let i=0;i<w;i++,k+=4){
    const x=l+(i+.5)*dx,y=t+(j+.5)*dy,I=round(x)
@@ -139,15 +153,15 @@ function membrane(ctx,m,bounds,dim,angle){
    if(edge < -2)continue
    const wrink=n(x*.046,y*.049)+.35*n(x*.15,y*.12)+.11*n(x*.77,y*.64)+.05*n(x*3.8,y*3.6)
    const curl=y+.12*x+14*sin(.009*x+slant)+8*wrink
-   const shift=phase+3*n(x*.006,curl*.011)+.023*x+.03*curl+5*slant*curl*.01+wrink*.34
+   const phase=2*TAU*1.55*wingThickness(x*.001,y*.001,seed)
    const ripple=.25*cos(curl*.57)+.19*sin(3*curl)+.1*cos(x*2.8+y*13+wrink*.45)
    const fringe=1-smooth(0,37,edge)
-   const sheen=1+(.58*fringe+.32*sin(shift*.55)+.17*wrink+.13*ripple)*mix
+   const sheen=1+(.58*fringe+.18*sin(.023*x+.03*curl+cos(angle))+.17*wrink+.13*ripple)*mix
    const luminance=18+13*wrink+25*fringe+8*ripple+(.5-hash(round(x*8),round(y*8),seed))*14
    const shine=56*sheen
-   px[k]=luminance+shine*(.73+.58*cos(shift+.6)) + 27*fringe
-   px[k+1]=luminance+shine*(1.17+.58*cos(shift-1.51))
-   px[k+2]=luminance+shine*(1.22+.64*cos(shift-3.18)) - 26*fringe
+   px[k]=luminance+shine*(.22+6.3*film(phase/630)) + 27*fringe
+   px[k+1]=luminance+shine*(.55+6.6*film(phase/550))
+   px[k+2]=luminance+shine*(.62+6.7*film(phase/460)) - 26*fringe
    px[k+3]=222
  }
  c.putImageData(image,0,0)
@@ -356,6 +370,24 @@ export function paintWing(c,m,w,h,quality=2){
 // Build a surface description for the optical renderer directly from the
 // specimen contours. No Canvas pixels, highlights or baked shadows enter it.
 // A 16-unit bin lists just the nearby vein capsules for a ray footprint.
+// The chord error of a twice-differentiable curve with N equal steps is
+// bounded by max |P″| / (8 N²). Bound the second derivative via the
+// control polygon, then constrain the sag from mapping flat UVs onto
+// the cupped membrane (0.51 u² + 5.9 v² mm). The second constraint is
+// important even on perfectly straight hindwing veins.
+function ribSteps(points){
+ const n=points.length-1
+ let curvature=0,sag=0
+ for(let i=1;i<=n;i++){
+   const [x,y]=points[i],[a,b]=points[i-1]
+   sag=max(sag,Math.hypot(sqrt(.51)*(x-a),sqrt(5.9)*(y-b)))
+   if(i===1)continue
+   const [c,d]=points[i-2]
+   curvature=max(curvature,Math.hypot(x-2*a+c,y-2*b+d))
+ }
+ // At most 0.35 chart units of planar deviation and 2.03 µm of sag.
+ return Math.ceil(max(1,sqrt(n*(n-1)*curvature/(8*.35)),sag*n/90))
+}
 function eachVein(hind,step,append){
  for(const [width,d] of hind?hindVeins:veins){
    const tokens=d.match(/[MLCQ]|-?\d+(?:\.\d+)?/g)
@@ -367,7 +399,7 @@ function eachVein(hind,step,append){
      const points=[point]
      for(let j=0;j<degree;j++)points.push(tokens.splice(0,2).map(Number))
      const length=points.slice(1).reduce((s,[x,y],j)=>s+Math.hypot(x-points[j][0],y-points[j][1]),0)
-     const steps=Math.max(1,Math.ceil(length/step))
+     const steps=step?max(1,Math.ceil(length/step)):ribSteps(points)
      for(let n=1;n<=steps;n++){
        const t=n/steps
        let curve=points
@@ -382,7 +414,7 @@ const ribs=[],venation=[]
 export function macroVeins(hind=false){
  if(!ribs[+hind]){
    const segments=ribs[+hind]=[]
-   eachVein(hind,hind?1000:25,(...segment)=>segments.push(segment))
+   eachVein(hind,0,(...segment)=>segments.push(segment))
  }
  return ribs[+hind]
 }

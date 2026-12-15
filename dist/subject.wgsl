@@ -43,6 +43,26 @@ fn intersect(p:vec3f,d:vec3f,limit:f32,shadow:bool)->Contact{
  }
  return h;
 }
+// Matched to optics/wing-film.h. The chart and its f32-exact integer seed
+// stay with the selected wing on both sides of a microscope transition.
+fn wingFilm(h:Contact,mu:f32)->vec3f{
+ let phase=tau*unit(u32(mesh[h.primitive+2u].w));
+ let x=h.uv.x;let y=h.uv.y-round(h.uv.y);
+ let radial=y+.12*x+.014*sin(9.*x+phase);
+ let nm=715.+109.*cos(phase+7.3*x+16.*radial)+52.*sin(23.*x+30.*radial)
+              +15.*cos(81.*radial-9.*x)+32.*(1.-x);
+ let n2=1.55*1.55;
+ let k=sqrt(n2-1.+mu*mu);
+ let rs=sq((mu-k)/(mu+k));let rp=sq((n2*mu-k)/(n2*mu+k));
+ let lambda=select(vec3f(630.,550.,460.),vec3f(wavelength),wavelength>0.);
+ let fringe=2.-2.*cos(vec3f(2.*tau*k*nm)/lambda);
+ let s=fringe*rs;let p=fringe*rp;
+ return .5*(s/(sq(1.-rs)+1e-12+s)+p/(sq(1.-rp)+1e-12+p));
+}
+fn wingFilter(h:Contact,d:vec3f)->vec3f{
+ let through=mix(sqrt(h.tint),vec3f(.64,.68,.72),.43);
+ return through*(1.-wingFilm(h,saturate(abs(dot(h.n,d)))));
+}
 fn texel(i:u32)->vec3f{return unpack4x8unorm(albedo[i]).xyz;}
 fn paintSubject(h:Contact,p:vec3f)->vec3f{
  var c=h.tint;let uv=h.uv;
@@ -178,9 +198,17 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
    var shade=n;
    if(tissue&&depth==0){shade=tissueNormal(h,h.n);if(inside){shade=-shade;}}
    let albedo=select(color,saturate(color),tissue);
-   var through=vec3f(0);
-   if(sheet){through=sqrt(albedo)*sheetSplit(h,albedo);}
-   let reflected=albedo*(1.-through);
+   let foil=h.kind==38&&mesh[h.primitive+2u].w>0.;
+   var film=vec3f(0);var through=vec3f(0);var reflected=albedo;
+   if(foil){
+     film=wingFilm(h,saturate(-dot(shade,d)));
+     let pigment=sqrt(albedo);
+     through=.57*(1.-film)*pigment;
+     reflected=.57*(film+(1.-film)*albedo*(1.-pigment));
+   }else if(sheet){
+     through=sqrt(albedo)*sheetSplit(h,albedo);
+     reflected=albedo*(1.-through);
+   }
    // Project one Gaussian sample onto the same sheet and gather its
    // irradiance for a randomly selected lamp at the first photo bounce.
    var probe=3u;var site=p;var baseNormal=n;var scatter=vec3f(0);
@@ -217,10 +245,11 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
        continue;
      }
      if(nd<0.&&!sheet){continue;}
-     var vis=1.;
+     var vis=1.;var directTint=tint;
      if(!quick||j!=1u||(u[1033]>.5&&u[1031]>.5)){
        let blocker=intersect(p+n*select(eps,-eps,nd<0.),l,dist,true);
-       if(blocker.kind>0){vis=select(select(.022,.22,h.kind==31),.68,blocker.kind==37);}
+       if(blocker.kind==38&&mesh[blocker.primitive+2u].w>0.){directTint*=wingFilter(blocker,l);}
+       else if(blocker.kind>0){vis=select(select(.022,.22,h.kind==31),.68,blocker.kind==37);}
      }
      var spec=0.;
      if(nd>0.){spec=shine*pow(saturate(dot(shade,normalize(l-d))),gloss);}
@@ -234,7 +263,8 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
        let distant=select(reflected,through,c<0.)*(abs(c)*gain);
        diff=mix(diff,distant,scatter);
      }
-     light+=bandProduct(tint,diff+spec*vis)/max(.012,l2);
+     let highlight=select(vec3f(1.),4.*film,foil)*(spec*vis);
+     light+=bandProduct(directTint,diff+highlight)/max(.012,l2);
    }
    if(depth>=limit){return finishPath(light);}
    if(h.kind==37){
@@ -250,6 +280,19 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
      return scatterPath(light*(1.-f),vec3f(f),p+n*eps,reflect(d,n),medium);
    }
    if(quick){return finishPath(light);}
+   if(foil){
+     if(random()<.43){
+       let transmitFilm=(1.-film)*vec3f(.64,.68,.72);
+       let prob=largest(film)/(largest(film)+largest(transmitFilm));
+       if(random()<prob){
+         var r=reflect(d,shade);
+         if(dot(r,n)<=0.){r=reflect(d,n);}
+         return scatterPath(light,film/prob,p+n*eps,r,medium);
+       }
+       return scatterPath(light,transmitFilm/(1.-prob),p-n*eps,d,medium);
+     }
+     through/=.57;reflected/=.57;
+   }
    var side=n;
    var bounce=reflected;
    if(sheet&&largest(through)>0.){

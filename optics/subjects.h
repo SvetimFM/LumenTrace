@@ -1,3 +1,4 @@
+#include "wing-film.h"
 // Indexed smooth triangles and analytic ellipsoids, shared threaded hierarchy.
 static unsigned char faceMap[4194304];
 unsigned char *portrait(){return faceMap;}
@@ -21,12 +22,23 @@ static inline SurfaceHit meshHit(V p,V d,float limit,int shadow,float *nodes){
  float *vertices=in[1084]>0?fineVertices:moving;
  SurfaceHit h={limit,-1,0};V id=inv(d);
  float eps=env==9?0.00000025f:0.000003f;
+#if defined(__wasm_simd128__)
+ v128_t P=slabVector(p),I=slabVector(id);
+#endif
  for(int j=0,end=nodes[0];j<end;){
   float *b=nodes+4+j*8+(env==10?nodeA:0);
-  V v0=read3(b),v1=read3(b+4);
-  if(env==10&&nodeStep){v0=lerp(v0,read3(b+nodeStep),poseLerp);v1=lerp(v1,read3(b+nodeStep+4),poseLerp);}
-  V m=prod(sub(v0,p),id),u=prod(sub(v1,p),id);
-  if(hi(eps,vmax(min3(m,u)))>lo(h.t,vmin(max3(m,u))*1.000001f)){j=b[3];continue;}
+#if defined(__wasm_simd128__)
+  if(env!=10||!nodeStep){
+   if(outsideSlabs(P,I,b,eps,h.t)){j=b[3];continue;}
+  }else
+#endif
+  {
+   // A moving cloth needs both shutter poses before the slab test.
+   V v0=read3(b),v1=read3(b+4);
+   if(env==10&&nodeStep){v0=lerp(v0,read3(b+nodeStep),poseLerp);v1=lerp(v1,read3(b+nodeStep+4),poseLerp);}
+   V m=prod(sub(v0,p),id),u=prod(sub(v1,p),id);
+   if(hi(eps,vmax(min3(m,u)))>lo(h.t,vmin(max3(m,u))*1.000001f)){j=b[3];continue;}
+  }
   j++;if(!b[7])continue;
   float *q=nodes+(int)b[7];V n,uv;float t;
   if(q[7]){
@@ -69,6 +81,15 @@ static inline SurfaceHit subjectHit(V p,V d,float limit,int shadow){
    if(g.type>=0){h=g;if(shadow)break;}
  }
  return h;
+}
+static inline V wingFilm(SurfaceHit h,float mu){
+ float y=h.uv.y-floorf(h.uv.y+.5f);
+ return wingReflectance(wingThickness(h.uv.x,y,(uint32_t)h.q[11]),mu);
+}
+static inline V wingFilter(SurfaceHit h,V d){
+ V c=read3(h.q+12);
+ V through=lerp(v(sqrtf(c.x),sqrtf(c.y),sqrtf(c.z)),v(.64f,.68f,.72f),.43f);
+ return prod(through,sub(uni(1),wingFilm(h,sat(fabsf(dot(h.normal,d))))));
 }
 static inline V texel(int i){
  unsigned char *s=faceMap+4*i;
@@ -206,8 +227,20 @@ static Event subjectStepHit(V p,V d,int depth,int medium,int limit,SurfaceHit h)
    V shade=tissue&&depth==0?tissueNormal(h,h.normal):h.normal;
    if(inside)shade=mul(shade,-1);
    V albedo=tissue?min3(uni(1),max3(uni(0),color)):color;
-   V through=sheet?prod(tissueRoot(albedo),sheetSplit(h,albedo)):uni(0);
-   V reflected=prod(albedo,sub(uni(1),through));
+   // Leaf slot 11 is nonzero only for a worker's transparent membrane.
+   // Split rough and smooth transport. Within each lobe R + T = 1 before
+   // pigment losses. Veins and butterfly scales stay diffusely scattering.
+   int foil=h.type==38&&h.q[11]>0;
+   V film=uni(0),through=uni(0),reflected=albedo;
+   if(foil){
+     film=wingFilm(h,sat(-dot(shade,d)));
+     V pass=sub(uni(1),film),pigment=tissueRoot(albedo);
+     through=mul(prod(pass,pigment),.57f);
+     reflected=mul(add(film,prod(pass,prod(albedo,sub(uni(1),pigment)))),.57f);
+   }else if(sheet){
+     through=prod(tissueRoot(albedo),sheetSplit(h,albedo));
+     reflected=prod(albedo,sub(uni(1),through));
+   }
    // One Gaussian footprint per primary photo sample. Project it back to the
    // object and reject disjoint sheets. Randomly sample one of three lamps
    // for the spatial correction so the extra cost is at most two local rays.
@@ -249,7 +282,8 @@ static Event subjectStepHit(V p,V d,int depth,int medium,int limit,SurfaceHit h)
      float vis=1;
      if(quality||j!=1){
        SurfaceHit blocker=subjectHit(mad(p,n,nd<0?-eps:eps),l,dist,1);
-       if(blocker.type>0)vis=blocker.type==37?.68f:h.type==31?.22f:.022f;
+       if(blocker.type==38&&blocker.q[11]>0)rgb=prod(rgb,wingFilter(blocker,l));
+       else if(blocker.type>0)vis=blocker.type==37?.68f:h.type==31?.22f:.022f;
      }
      float spec=nd>0?shine*powf(sat(dot(shade,norm(sub(l,d)))),gloss):0;
      diff=mul(nd<0?through:reflected,hi(0,nd<0?-fine:fine)*vis);
@@ -261,7 +295,8 @@ static Event subjectStepHit(V p,V d,int depth,int medium,int limit,SurfaceHit h)
        V distant=mul(c<0?through:reflected,fabsf(c)*gain);
        diff=add(diff,prod(scatter,sub(distant,diff)));
      }
-     light=mad(light,bandProduct(rgb,add(diff,uni(spec*vis))),1/hi(.012f,l2));
+     V highlight=foil?mul(film,4*spec*vis):uni(spec*vis);
+     light=mad(light,bandProduct(rgb,add(diff,highlight)),1/hi(.012f,l2));
    }
    // Editor lamps use the same finite radius and inverse-square falloff
    // here and in a street photograph. Test both hierarchies for blockers.
@@ -290,6 +325,21 @@ static Event subjectStepHit(V p,V d,int depth,int medium,int limit,SurfaceHit h)
      return scatterPath(mul(light,1-f),uni(f),mad(p,n,eps),mad(d,n,-2*dot(d,n)),medium);
    }
    if(!quality)return finishPath(light);
+   // Specular routing on a film with parallel faces. Refraction on
+   // exit cancels the first bend. Submicron displacement is neglected.
+   if(foil){
+     if(rnd()<.43f){
+       V pass=prod(sub(uni(1),film),v(.64f,.68f,.72f));
+       float prob=vmax(film)/(vmax(film)+vmax(pass));
+       if(rnd()<prob){
+         V r=mad(d,shade,-2*dot(shade,d));
+         if(dot(r,n)<=0)r=mad(d,n,-2*dot(n,d));
+         return scatterPath(light,mul(film,1/prob),mad(p,n,eps),r,medium);
+       }
+       return scatterPath(light,mul(pass,1/(1-prob)),mad(p,n,-eps),d,medium);
+     }
+     through=mul(through,1/.57f);reflected=mul(reflected,1/.57f);
+   }
    // Importance-sample the two hemispheres of a thin sheet. Reweight
    // the chosen lobe so transmitted light is also present on indirect paths.
    V bounce=reflected;

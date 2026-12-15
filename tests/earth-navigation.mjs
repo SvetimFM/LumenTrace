@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {universe,pier} from '../dist/continuum.js'
-import {chartAt,instant,landing,orbitView,panEarth,pickEarth,pinAt,pins,projectPin,sunlightVector} from '../dist/earth-navigation.js'
+import {flyoverView,chartAt,instant,landing,orbitView,panEarth,pickEarth,pinAt,pins,projectPin,sunlightVector} from '../dist/earth-navigation.js'
 import {coverage} from '../dist/earth-coast.js'
 import {clouds} from '../dist/earth-render.js'
 const near=(x,y,tolerance=1e-7)=>assert(Math.abs(x-y)<=tolerance,x+' ≠ '+y)
@@ -65,3 +65,12 @@ for(const [w,h] of [[1190,760],[375,840],[688,388]]){
  }
 }
 console.log('Earth picking, six city charts, local civil time, arbitrary landing and world-space panning passed.')
+for(const p of pins){
+ const state=flyoverView(new URLSearchParams('flyover='+p.city+'&heading=90&altitude=425'))
+ const view=orbitView(state,1140,780)
+ near(view.yaw,Math.PI/2);near(view.camera[3],.425)
+ near(view.eye.lat,p.lat);near(view.eye.lon,p.lon)
+}
+assert.equal(flyoverView(new URLSearchParams('flyover=unknown')),null)
+near(orbitView(flyoverView(new URLSearchParams('flyover=nyc&altitude=-8')),640,320).camera[3],.35)
+near(orbitView(flyoverView(new URLSearchParams('flyover=paris&altitude=NaN')),640,320).camera[3],.42)

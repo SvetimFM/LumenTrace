@@ -19,7 +19,7 @@ export async function earthFlight({
  seed=defaults.root,date=defaults.date,hour=defaults.hour,weather=defaults.weather,
  time=defaults.time,wind=defaults.wind,rain=defaults.rain,lat=surface.lat,lon=surface.lon,
  film=0,wb=5400,iso=100,sensor=0,ev=0,raw=1,coating=0,
- yaw=0,departure=null,onLand=()=>{},onClose=()=>{}
+ yaw=0,departure=null,districts=null,initialState=null,onSave=null,onReview=null,onLand=()=>{},onClose=()=>{}
 }={}){
  if(current?.isConnected)return
  if(!document.querySelector('link[data-earth]')){
@@ -31,10 +31,11 @@ export async function earthFlight({
  box.id='earthFlight'
  box.setAttribute('aria-label','Earth · Choose a landing point')
  const $=q=>box.querySelector(q)
- const source={seed,date,hour,weather,time,wind,rain,lat,lon}
+ const source={seed,date,hour,weather,time,wind,rain,lat,lon,districts}
  const utc=instant(source)
- let pin=pinAt(clamp(lat,-85,85),lon)||pins[0]
- const state={lat:pin.lat,lon:pin.lon,yaw,progress:departure?transition:0,eye:departure?{lat,lon}:null}
+ let pin=pinAt(clamp(initialState?.lat??lat,-85,85),initialState?.lon??lon)||pins[0]
+ const state=initialState?structuredClone(initialState):
+    {lat:pin.lat,lon:pin.lon,yaw,progress:departure?transition:0,eye:departure?{lat,lon}:null}
  const held=new Set(departure?.held?['e']:[])
  let lift=0,last=0
  const stopLift=()=>{held.clear();cancelAnimationFrame(lift);lift=0}
@@ -303,7 +304,9 @@ export async function earthFlight({
    if(closed){engine.dispose();engine=null;return}
    canvas=$('canvas')
    const settings={seed,type:12,film,wb,iso,sensor,ev,raw,coating,auto:true,stop:8,shutter:1/250}
-   exposure=earthCamera(canvas,engine,settings,$('.efPhoto'),$('.efFilm'),msg)
+   exposure=earthCamera(canvas,engine,settings,$('.efPhoto'),$('.efFilm'),msg,{
+     source,state,onSave,review:item=>{if(!closed&&!landingNow&&onReview){cleanup();onReview(item)}}
+   })
    canvas.onwheel=e=>{
      e.preventDefault()
      manual(state.progress-clamp(e.deltaY*(e.deltaMode?16:1)*.00025,-.08,.08),false,true)

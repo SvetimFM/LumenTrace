@@ -4,9 +4,24 @@ An interactive photography simulator for the browser. Walk a mapped city or a ge
 
 [Open LumenTrace](https://svetimfm.github.io/LumenTrace/) · [Play Nocturne](https://svetimfm.github.io/LumenTrace/nocturne.html) · [Rendering notes](https://svetimfm.github.io/LumenTrace/research.html)
 
-## Continuity · v17
+## Field Light · v18
 
-[Start in orbit](https://svetimfm.github.io/LumenTrace/?continuum=1&v=dc7a996938b5) · [Walk into Pier Café](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=entrance&v=dc7a996938b5) · [Look through the window](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=bee&v=dc7a996938b5)
+[Start in orbit](https://svetimfm.github.io/LumenTrace/?continuum=1&v=3f580377ebbd) · [Fly over Seattle](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=seattle&altitude=420&heading=32&v=3f580377ebbd) · [Walk into Pier Café](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=entrance&v=3f580377ebbd) · [Photograph the bee](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=bee&v=3f580377ebbd)
+
+| Seattle waterfront from 420 m | The wing seen from the café |
+| --- | --- |
+| ![Aerial photograph of the Seattle waterfront in LumenTrace](docs/field-light/seattle.jpg) | ![The surface of a worker bee's left forewing under the simulated microscope](docs/field-light/wing.jpg) |
+
+Hold **Q** to descend and **E** to climb. Try a low pass over [Paris](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=paris&altitude=430&heading=35&v=3f580377ebbd) or [Tokyo](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=tokyo&altitude=480&heading=80&v=3f580377ebbd). At low altitude, orbital photographs can see the same roofs, traffic and placed objects as the street camera. The Earth shutter downloads a JPEG and saves the frame in the local Gallery. **Reopen** recovers the pin, eye, clock, weather, heading and altitude. Private coordinates stay in the local recipe. Neither downloaded image contains the pin.
+
+### What changed at each scale
+
+- **Orbit.** [A local geometry query](optics/descent.h) converts a planetary ray into the district’s tangent frame in metres. An intersection can send another ray through the same integration loop. The top cloud deck, low clouds, local haze, lighting and surface reflections contribute to an exposure. The district takes over from the atlas below 4 km, with a blend at the map boundary. At 350 m the controls switch from the overhead globe to free flight.
+- **Streets.** The moving WebGL preview extrudes building footprints and renders depth and sun shadows. At rest, the tracer adds rooftop details, trees, vehicles and the district materials. The six bundled maps use real footprints with inferred architectural detail. Generated terrain can stand in for locations outside the maps. Browser navigation without WebGL retains a flat chart while moving.
+- **Wings.** The camera and microscope share a vein layout. [The optical model](optics/wing-film.h) computes two-interface interference as the view angle and wavelength change. The thickness field and effective refractive index of 1.55 are illustrative. The [microscope](optics/wing-field.h) samples the installed scene above and below the selected point. A nearby roof can block the key light, and a flower can tint light coming through the membrane.
+- **Performance.** The browser selects a SIMD128 WebAssembly kernel when available and downloads the scalar build otherwise. In one Node run, ten rows of a 1,280 × 582 café exposure at four samples per pixel took 3.72 CPU seconds with the scalar kernel and 1.72 with SIMD. This compares one worker on 51,200 samples. The browser can also dispatch compatible views directly to WebGPU.
+
+### Photographing the waterfront
 
 | Front door · 11 mm | Window seat · 18 mm | Through the glass · 1,050 mm |
 | --- | --- | --- |
@@ -19,22 +34,26 @@ These photographs show the same Seattle planting from different camera positions
 - The [planting hierarchy](dist/instances.js) groups up to eight fine meshes. The street, glass, plants, insects and furnishings share shadows, reflections and secondary light paths. The renderer selects beds by projected size and proximity. Distant beds keep coarse geometry. **Performance & quality** offers 5, 12 or 24 MiB for active plant buffers. These limits exclude the district, caches and worker memory.
 - The [WebAssembly](optics/transport.h) and [WebGPU](dist/rays.wgsl) integrators sample scattering events and follow reflected or transmitted light. Curved leaves change silhouettes. Anisotropic highlights follow the grain of brushed metal. Enter Pier Café and selected shops in Glass Quay and Tidal City. The parallel-pane glass model omits lateral displacement.
 - **Photo · light transport → 12 bands** samples wavelengths from 410 to 685 nm over four samples. Spectra and glass dispersion are estimated from RGB materials and lens data. The caustic map uses a reference wavelength. A simulated detector applies diffraction, coating flare, shot and read noise, saturation and quantization. **JPEG + DNG** keeps a 14-bit Bayer or monochrome negative in a 16-bit container. The profiles are uncalibrated. PFM preserves scene radiance before the detector and film processing.
-- The orbital camera integrates cloud absorption and scattering between 3.3 and 7.5 km above the model Earth. Near 350 m it blends into the local district while matching camera pose. The microscope traces local relief at the selected point. The four wing surfaces retain separate coordinates across shared links. Orbit, the district and the slide use distinct geometry. One ray cannot traverse the entire range. Motion previews use cheaper approximations. All image rendering runs on the device.
+- The orbital camera integrates a cloud layer between 3.3 and 7.5 km. A ray can cross from this layer to 3D district geometry. For a wing study, the microscope traces relief illuminated by a cached angular field at its centre. The probe uses 2,312 rays, two bounces and separate direct shadow tests. It is a local lighting approximation. There is no end-to-end ray from orbit to the microscopic relief. Isolated slides and the developmental comparison use bench lighting. All rendering runs on the device.
 
 ### Repeatable checks
 
 | Test | Result |
 | --- | --- |
+| [District intersections](tests/descent.mjs) | Six city maps, synthetic terrain, five rotated views of a rebased light, object removal and strip replay. At 350 m the projected light centre stayed within 0.8 pixel of its analytical position at 112 × 80. |
+| [Orbital Gallery](tests/earth-gallery.py) | [144 pose and clock checks](tests/earth-record.mjs). Reopening the camera in a new document reproduced identical JPEG and DNG bytes at 1,400 × 688 and 1,920 × 944. |
+| [Wing lighting](tests/wing-field.mjs) | Adding a roof above the same wing blocked five of six direct sources in the test scene and changed the displayed microscope image by about 33 levels on a 0–255 scale. |
+| [WASM fallback](tests/lens-kernel.mjs) | Identical linear RGB and 520 matching picks in five scenes. Set `LUMEN_SIMD_BENCH=1` to time the same interleaved strips. |
 | [Orbit and return](tests/flight.py) | Keyboard and wheel round trips passed in Chromium. [60 camera poses](tests/earth-flight.mjs) matched across the 350 m transition. |
 | [Pier Café and shops](tests/cafe.mjs) | 40 selectable wing points through glass. Entry and collision tests passed at nine generated storefronts. [Desktop and touch tests](tests/cafe.py) selected both forewings and restored the original camera. |
-| [Wing coordinates](tests/micro-transport.mjs) | 542 mesh picks across all four wings. [512 slide links](tests/wing.mjs) survived encoding and decoding. |
+| [Wing coordinates](tests/micro-transport.mjs) | 541 mesh picks across all four wings. [512 slide links](tests/wing.mjs) survived encoding and decoding. |
 | [Seattle, two camera origins](tests/light-field.mjs) | Identical linear RGB samples at 72 × 48 and four samples per pixel within each backend. Mean absolute difference between software WebGPU and WebAssembly was 0.0000294. |
-| [Eight beds](tests/instances.mjs) | The test scene fit 2, 4 and 8 beds in 5, 12 and 24 MiB. The largest used 20,503,936 bytes for 131,024 primitives. Mean absolute RGB difference was 0.0000025 between backends and below 0.0000001 after a 192 m origin shift in WebAssembly. |
+| [Eight beds](tests/instances.mjs) | The test scene fit 2, 4 and 8 beds in 5, 12 and 24 MiB. The largest used 20,624,768 bytes for 135,888 primitives. Mean absolute RGB difference was 0.0000025 between backends and below 0.0000002 after a 192 m origin shift in WebAssembly. |
 | [Off-camera shadows](tests/ground-shadow.py) | The plant reduced green light on a central strip by 41.6% under the sun and 34.7% under a placed lamp. Putting the lamp in front of the plant removed the shadow. |
 | [Convergence](tests/transport-reference.mjs) | Increasing from one to eight samples per pixel reduced RMS log-radiance error by 68.4% on the Seattle test, 55.1% on the macro test and 52.6% on the glass test, relative to independent 32-sample frames. |
 | [Negatives](tests/dng.py) | LibRaw and tifffile decoded files from all six simulated sensors. |
 
-Run `node tests/instances.mjs`, `python tests/ground-shadow.py` and `python tests/spectrum.py` from the checkout. The Python comparisons use NumPy and wgpu-py. Browser checks use Playwright with Chromium. The DNG test also uses rawpy and tifffile.
+Run `node tests/instances.mjs`, `python tests/ground-shadow.py` and `python tests/spectrum.py` from the checkout. The Python comparisons use NumPy and wgpu-py. Browser checks use Playwright with Chromium. The DNG test also uses rawpy and tifffile. The orbital Gallery test uses Pillow. Run `python tests/earth-gallery.py` and repeat with `LUMEN_FULL_CAPTURE=1` to check both sensor sizes. One full-size replay crashed while other render tests were running. Both sizes passed in isolation.
 
 **On an RTX 3070 Ti**, open the processor badge, apply the 8 GB preset, run **Test walk** and choose **Save report · JSON**. The report includes presentation times and resolution, plus GPU timings when supported. The 60 fps setting is a target. These checks used software adapters, so physical GPU performance remains unmeasured.
 
@@ -42,7 +61,7 @@ Run `node tests/instances.mjs`, `python tests/ground-shadow.py` and `python test
 
 ![Seattle under the clouds in LumenTrace](docs/convergence/orbit.jpg)
 
-**[Open the globe](https://svetimfm.github.io/LumenTrace/?continuum=1&v=dc7a996938b5)** and choose your own starting point. Drag to rotate, scroll or pinch to change altitude, and tap to pin a location. **Places** lists Seattle, Tokyo, New York, Paris, London and Venice and accepts coordinates up to 85° north or south. Hold **Q** or scroll to descend from orbit. Use **E** to climb. **Land here** goes straight to the ground camera.
+**[Open the globe](https://svetimfm.github.io/LumenTrace/?continuum=1&v=3f580377ebbd)** and choose your own starting point. Drag to rotate, scroll or pinch to change altitude, and tap to pin a location. **Places** lists Seattle, Tokyo, New York, Paris, London and Venice and accepts coordinates up to 85° north or south. Hold **Q** or scroll to descend from orbit. Use **E** to climb. **Land here** goes straight to the ground camera.
 
 | Action | Camera controls |
 | --- | --- |
@@ -125,7 +144,7 @@ Run `node tests/pavilion.mjs` for print picking, orientation, atlas and gate che
 
 ### Compatibility checks
 
-After `sh optics/build.sh`, run `npm install --prefix /tmp/lumen-dawn webgpu@0.6.2` and `DAWN_MODULE=/tmp/lumen-dawn/node_modules/webgpu/index.js node tests/dawn.mjs`. Dawn checks all eight pipeline entry points and makes sure a deliberate WGSL grammar error is attributed to the right source line. This uses a validation backend. It cannot measure GPU speed. The Mesa comparison tests execute the shader paths.
+After `sh optics/build.sh`, run `npm install --prefix /tmp/lumen-dawn webgpu@0.6.2` and `DAWN_MODULE=/tmp/lumen-dawn/node_modules/webgpu/index.js node tests/dawn.mjs`. Dawn checks all seven shader variants and makes sure a deliberate WGSL grammar error is attributed to the right source line. This uses a validation backend. It cannot measure GPU speed. The Mesa comparison tests execute the shader paths.
 
 `node tests/surfaces.mjs` checks surface picking, 4,096 doublings, the lens preview data and new scenes. `node tests/daily.mjs` checks the D1 handler against in-memory SQLite, including racing submissions, removal and rollover. Use Node 24. The optional server directory contains the daily endpoint, Drizzle schema, SQL and a route adapter for the hosted edition. Supply a trusted signed-in viewer identity and a D1 binding named DB. Static Pages links to the hosted challenge. The service validates JPEG structure, size and numeric metadata. It does not attest that images were created by an unmodified camera.
 

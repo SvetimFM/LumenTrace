@@ -7,4 +7,7 @@ python optics/habitat.py
 python optics/motion.py
 python optics/matter.py
 cp optics/skyline.h dist/skyline.txt
-python -m ziglang cc -target wasm32-wasi -O3 -ffast-math -Wl,--export=planetFilm -Wl,--export=microPrepare -Wl,--export=microBuild -Wl,--export=microTrace -Wl,--export=detailBlocks -Wl,--export=detailVerts -Wl,--export=portrait -Wl,--export=actors -Wl,--export=blocks -Wl,--export=letters -Wl,--export=input -Wl,--export=output -Wl,--export=setup -Wl,--export=render -Wl,--export=microscopic -Wl,--export=pick -Wl,--export=renderBatch -Wl,--export=prepare -Wl,--export=getFlux -Wl,--export=getWave -Wl,--export=getSky -Wl,--strip-all optics/render.c -o dist/lens.wasm
+# Keep both binaries on the same camera ABI. The loader requests the
+# scalar fallback only when the browser cannot compile SIMD128.
+python -m ziglang cc -target wasm32-wasi -O3 -ffast-math $(cat optics/wasm.flags) -Wl,--strip-all optics/render.c -o dist/lens-scalar.wasm
+python -m ziglang cc -target wasm32-wasi -O3 -ffast-math -msimd128 -fno-vectorize -fno-slp-vectorize $(cat optics/wasm.flags) -Wl,--strip-all optics/render.c -o dist/lens.wasm

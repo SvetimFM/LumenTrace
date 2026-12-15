@@ -2,7 +2,10 @@ import {readFileSync as read,writeFileSync as write} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {place,sunAt} from '../dist/stage.js'
 import {points} from '../dist/sampling.js'
-import {readPortrait,buildSubject} from '../dist/subjects.js'
+import {readPortrait,buildSubject,subjectBase} from '../dist/subjects.js'
+import {pollinatorPose} from '../dist/garden.js'
+import {seedBlooms} from '../dist/seasons.js'
+import {garden,bindWorld,universe} from '../dist/continuum.js'
 import {engine,generate,pack,formats} from '../dist/world.js'
 import {fields,generateField,frameField} from '../dist/field.js'
 import {attach,street,buildCity,moving,cameraTree} from '../dist/streets.js'
@@ -38,6 +41,14 @@ if(city){
    readPortrait(read('dist/portrait.glb').buffer);
    texture=execFileSync('convert',['dist/portrait.jpg','-depth','8','rgba:-'],{maxBuffer:5000000})
  }else texture=new Uint8Array(4);
+ if(type===7&&process.argv[6]==='wing'){
+   const w=garden(universe())
+   s=bindWorld(generate(7,w.seed),w)
+   const bed=subjectBase(s)
+   seedBlooms(s,bed)
+   const target=pollinatorPose(bed,s.blooms.points,s.time)
+   Object.assign(s,{target,distance:.33,lens:370,pitch:.31,yaw:-.17,stop:22,focus:.33})
+ }
  if(type===10){s.echo=+prime?2:1;s.shutter=.36}
  geo=buildSubject(s);items=geo.dynamic;e.upload(geo.static,items,null,texture);
 }else s=generate(type,[48713,2919,4200,7878,1558,7107][type])

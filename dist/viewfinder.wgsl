@@ -621,13 +621,29 @@ fn unsampledLamp(id:f32,origin:vec3f,depth:i32)->f32{
  }
  return 1.;
 }
-fn streetTransmittance(t:f32)->vec3f{
+fn streetTransmittance(t:f32,y0:f32,y1:f32)->vec3f{
  if(u[54]<0.){
    let water:f32=exp(-t*(.026+.066*u[49])*(1.+.014*t));
    let red:f32=exp(-.022*t);
    return vec3f(red,.96+.04*red,1.)*water;
  }
- return vec3f(exp(-t*select(.0025+u[49]*.013+u[48]*.00145,.000066+u[49]*.0011+u[48]*.0003,scene[0].w>0.)));
+ // Match the analytic surface layer integral in street.h.
+ if(scene[0].w>0.){return vec3f(exp(-t*(.000066+u[49]*.0011+u[48]*.0003)));}
+ var density:f32=.0025+u[49]*.013+u[48]*.00145;
+ let ceilingY:f32=max(y0,y1)-3.;
+ if(ceilingY>0.&&u[54]==0.){
+   let floorY:f32=min(y0,y1)-3.;
+   let scaleY:f32=29.+86.*u[49]*u[49];
+   let z:f32=max(0.,floorY);
+   let q:f32=(ceilingY-z)/scaleY;
+   var mean:f32=1.-q*(.5-q*.16666667);
+   if(q>=.01){mean=(1.-exp(-q))/q;}
+   mean*=exp(-z/scaleY);
+   let portion:f32=ceilingY/(ceilingY-min(0.,floorY));
+   let background:f32=.000066+.0011*u[49]*u[49]+.0003*u[48];
+   density=mix(density,background,portion*(1.-mean));
+ }
+ return vec3f(exp(-t*density));
 }
 fn printInk(index:u32)->vec3f{
  let rgba:u32=glyph[index];
@@ -1536,7 +1552,7 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,more:bool,wetMirror:boo
  }
  if(quick&&gloss>0.&&(u[1031]<.5||h.t>55.||bounce)){e+=gloss*sky(pos,reflect(d,n),false);}else{mirror=gloss;}
  if(u[54]<0.){return dropFog(bandProduct(a,l*vec3f(.54,.71,.79))+e,p,d,h.t);}
- return mix(mist,bandProduct(a,l)+e,streetTransmittance(h.t).x);
+ return mix(mist,bandProduct(a,l)+e,streetTransmittance(h.t,p.y,p.y+d.y*h.t).x);
 }
 fn streetLighting()->f32{
  day=smoothstep(-.14,.23,u[4]);night=1.-smoothstep(-.14,.06,u[4]);
@@ -1556,7 +1572,7 @@ fn streetStepHit(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32,h:Hit)->Event{
  if(h.kind==7&&h.prop.z==96.){
    let R:f32=paneReflect(-dot(d,h.n));
    let reflected:vec3f=reflect(d,h.n);
-   let fog:vec3f=streetTransmittance(h.t);
+   let fog:vec3f=streetTransmittance(h.t,p.y,p.y+d.y*h.t);
    let startPoint:vec3f=p+d*h.t;
    var emission:vec3f=vec3f(0.);
    var direction:vec3f=d;
@@ -1602,7 +1618,7 @@ fn streetStepHit(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32,h:Hit)->Event{
        atten=select(vec3f(1),exp(-h.t*bandValue(color)),leaving);
      }
      let launch:vec3f=pos+rd*.002;
-     let tr:vec3f=streetTransmittance(h.t);
+     let tr:vec3f=streetTransmittance(h.t,p.y,p.y+d.y*h.t);
      var emitted:vec3f=vec3f(0.);
      if(u[j+3u]>0.&&!leaving){
        emitted=select(color,exp(-color),u[j]==0.)*u[j+3u];
@@ -1618,7 +1634,7 @@ fn streetStepHit(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32,h:Hit)->Event{
  let wet:bool=(h.kind==0||h.kind==3||h.kind==4||h.kind==16)&&(u[48]>.015||h.kind==4);
  let light:vec3f=shade(p,d,h,depth>0,indirect,more,wet);
  if(!more||h.kind<0){return finishPath(light);}
- let weight:vec3f=streetTransmittance(h.t);
+ let weight:vec3f=streetTransmittance(h.t,p.y,p.y+d.y*h.t);
  if(wet){
    let q=p+h.t*d;
    let uv:vec2f=q.xz+vec2f(u[55],u[56]);

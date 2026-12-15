@@ -1,42 +1,4 @@
-// Coordinates on the globe are Earth-centred in km, viewed from an east,
-// north, up tangent frame. Keep the last few metres in the tangent frame.
-export const fragment=`#version 300 es
-precision highp float;
-uniform sampler2D globe,region,sound,chart,noiseMap,cities;
-uniform vec4 camera; // centre and focal in framebuffer pixels, height in km
-uniform mat3 basis;
-uniform vec3 sun;
-uniform vec2 centre,heading;
-uniform float weather,phase,phaseKey,chartState;
-uniform highp uint groundSeed;
-uniform vec2 deck;
-out vec4 pixel;
-const float R=6371.;
-const mat2 turn=mat2(.8,.6,-.6,.8);
-float sat(float x){return clamp(x,0.,1.);}
-float sq(float x){return x*x;}
-vec2 field(vec2 v){return texture(noiseMap,v/512.).rg;}
-float noise(vec2 v){return field(v).r;}
-float fbm(vec2 v){
-  return texture(noiseMap,v/16.).b*.74+texture(noiseMap,turn*v*.117).b*.26;
-}
-// Integer frequencies keep the fine noise continuous on 16 km boundaries.
-float detailMap(vec2 v){return texture(noiseMap,v/16.).b;}
- // Approximate storm systems stretched by latitude-dependent shear.
-float cloud(vec2 p){
-  vec2 flow=field(p*.27+phase)-.5;
-  vec2 a=p+.82*flow;
-  float f=fbm(a*.68+phase);
-  vec2 q=p*1.6+vec2(-2.,2.6)*f+.48*field(a*5.);
-  float detail=fbm(q*4.);
-  float front=.48*f+.30*detail+.22*noise(q*.47);
-  return smoothstep(.47-.09*weather,.69-.05*weather,front+.105*(noise(q*76.)-.5));
-}
-float cloudVolume(vec3 u){
-  vec2 a=u.xy+vec2(59.,127.)*mod(floor(u.z),512.);
-  return mix(noise(a),noise(a+vec2(59.,127.)),smoothstep(0.,1.,fract(u.z)));
-}
-// The district's cumulus field in local metres, matched to street.h.
+export const lowAir=`// The district's cumulus field in local metres, matched to street.h.
 float value(uint v){
   v^=v>>16;v*=0x7feb352du;v^=v>>15;v*=0x846ca68bu;v^=v>>16;
   return float(v>>8)*(1./16777216.);
@@ -75,6 +37,46 @@ vec3 troposphere(vec3 rgb,vec2 ground,vec3 ray,float h,float light){
   }
   return rgb;
 }
+`
+// Coordinates on the globe are Earth-centred in km, viewed from an east,
+// north, up tangent frame. Keep the last few metres in the tangent frame.
+export const fragment=`#version 300 es
+precision highp float;
+uniform sampler2D globe,region,sound,chart,noiseMap,cities;
+uniform vec4 camera; // centre and focal in framebuffer pixels, height in km
+uniform mat3 basis;
+uniform vec3 sun;
+uniform vec2 centre,heading;
+uniform float weather,phase,phaseKey,chartState;
+uniform highp uint groundSeed;
+uniform vec2 deck;
+out vec4 pixel;
+const float R=6371.;
+const mat2 turn=mat2(.8,.6,-.6,.8);
+float sat(float x){return clamp(x,0.,1.);}
+float sq(float x){return x*x;}
+vec2 field(vec2 v){return texture(noiseMap,v/512.).rg;}
+float noise(vec2 v){return field(v).r;}
+float fbm(vec2 v){
+  return texture(noiseMap,v/16.).b*.74+texture(noiseMap,turn*v*.117).b*.26;
+}
+// Integer frequencies keep the fine noise continuous on 16 km boundaries.
+float detailMap(vec2 v){return texture(noiseMap,v/16.).b;}
+ // Approximate storm systems stretched by latitude-dependent shear.
+float cloud(vec2 p){
+  vec2 flow=field(p*.27+phase)-.5;
+  vec2 a=p+.82*flow;
+  float f=fbm(a*.68+phase);
+  vec2 q=p*1.6+vec2(-2.,2.6)*f+.48*field(a*5.);
+  float detail=fbm(q*4.);
+  float front=.48*f+.30*detail+.22*noise(q*.47);
+  return smoothstep(.47-.09*weather,.69-.05*weather,front+.105*(noise(q*76.)-.5));
+}
+float cloudVolume(vec3 u){
+  vec2 a=u.xy+vec2(59.,127.)*mod(floor(u.z),512.);
+  return mix(noise(a),noise(a+vec2(59.,127.)),smoothstep(0.,1.,fract(u.z)));
+}
+${lowAir}
 float inset(vec2 uv){
   vec2 b=.5-abs(uv-.5);
   return smoothstep(0.,.08,min(b.x,b.y));

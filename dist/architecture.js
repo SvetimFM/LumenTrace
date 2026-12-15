@@ -258,7 +258,7 @@ export function bridgeKit(A,box,x,z,l,a,w,kind,distance,limit,key=0){
 }
 // Fit an inset rectangle to the longest edge. Reject even narrow re-entrant
 // notches by clipping every polygon edge against the candidate interior.
-export function fitted(p,X,Z){
+export function fitted(p,X,Z,setback=0){
  if(!inside(X,Z,p))return
  let longest=0,a=0
  for(let i=0;i<p.length;i+=2){
@@ -271,6 +271,7 @@ export function fitted(p,X,Z){
    const x=p[i]-X,z=p[i+1]-Z,u=x*c-z*s,v=x*s+z*c
    poly.push([u,v]);w=max(w,abs(u));l=max(l,abs(v))
  }
+ if(setback)l=min(l,setback)
  function fits(){
    for(let i=0;i<poly.length;i++){
      const [x,y]=poly[i],[u,v]=poly[(i+1)%poly.length]
@@ -280,15 +281,88 @@ export function fitted(p,X,Z){
    }
    return true
  }
- for(let i=0;i<10;i++){w*=.84;l*=.84;if(min(w,l)<1.6)return;if(fits())return {w,l,a,c,s}}
+ for(let i=0;i<=10;i++){
+   const factor=i?.84:.978
+   w*=factor;l*=factor
+   if(min(w,l)<1.6)return
+   if(fits())return {w,l,a,c,s}
+ }
+}
+// Project the plan onto its longest edge. The area outside the polygon
+// estimates the silhouette error of a one-box substitute, including courtyards.
+export function roofPlan(p){
+ let longest=0,a=0,area=0
+ for(let i=0;i<p.length;i+=2){
+   const j=(i+2)%p.length,x=p[j]-p[i],z=p[j+1]-p[i+1],d=x*x+z*z
+   if(d>longest){longest=d;a=atan2(-z,x)}
+   area+=p[i]*p[j+1]-p[i+1]*p[j]
+ }
+ const c=cos(a),s=sin(a)
+ let u0=Infinity,u1=-Infinity,v0=Infinity,v1=-Infinity
+ for(let i=0;i<p.length;i+=2){
+   const u=p[i]*c-p[i+1]*s,v=p[i]*s+p[i+1]*c
+   u0=min(u0,u);u1=max(u1,u);v0=min(v0,v);v1=max(v1,v)
+ }
+ const u=(u0+u1)/2,v=(v0+v1)/2,w=(u1-u0)/2,l=(v1-v0)/2
+ area=abs(area)*.5
+ return {x:c*u+s*v,z:c*v-s*u,w,l,a,area,error:max(0,4*w*l-area)}
+}
+// A courtyard often contains the arithmetic mean of the vertices. A second
+// attempt set back from the longest street edge keeps roof equipment out of
+// the courtyard. Both candidates undergo the same edge intersection test.
+function roofDeck({p,X,Z}){
+ const r=fitted(p,X,Z)
+ if(r)return {...r,X,Z}
+ if(p.length<12)return
+ let best=0,edge=0,winding=0
+ for(let i=0;i<p.length;i+=2){
+   const j=(i+2)%p.length,x=p[j]-p[i],z=p[j+1]-p[i+1],d=x*x+z*z
+   if(d>best){edge=i;best=d}
+   winding+=p[i]*p[j+1]-p[i+1]*p[j]
+ }
+ if(best<64)return
+ const i=edge,j=(i+2)%p.length,n=(winding>0?1:-1)*min(.22,5/Math.sqrt(best))
+ X=.5*(p[i]+p[j])-n*(p[j+1]-p[i+1])
+ Z=.5*(p[i+1]+p[j+1])+n*(p[j]-p[i])
+ const deck=fitted(p,X,Z,min(5,.22*Math.sqrt(best)))
+ if(deck)return {...deck,X,Z}
 }
 export function roofKit(A,box,lot,k,region,theme,budget,aerial,ppm){
- const {X,Z,h,p}=lot,r=fitted(p,X,Z)
+ const {h,city}=lot,r=roofDeck(lot)
  if(!r)return
- const {w,l,a,s,c}=r,limit=A.length+budget
+ const {X,Z,w,l,a,s,c}=r,limit=A.length+budget
  function add(x,z,y,W,L,H,mat=91,type=7){
    if(A.length>=limit)return
    box(A,X+x*c+z*s,h+y+H,Z+z*c-x*s,type,W,H,L,a,k,mat,region)
+ }
+ // Regional inferred roofs. A pair of solid pitched slabs overlaps under
+ // the ridge so light cannot leak through the gable on an oblique ray.
+ const pitched=city==='venice'?.93:city==='paris'?.79:city==='london'?.63:city==='tokyo'?.23:.09
+ // A little mechanical deck on one wing of a courtyard should not get a
+ // miniature gable. The slab pair must cover most of the actual roof.
+ if(city&&k<pitched&&h<38&&l<14&&w<28&&budget>=2&&
+    4*w*l>.65*(lot.plan||roofPlan(lot.p)).area){
+   const height=min(3.46,l*(.28+.28*(k*79%1)))
+   const slope=atan2(height,l),length=hypot(height,l),thickness=height*cos(slope)+.02
+   const material=city==='venice'?(k<.45?93:90):city==='paris'?(k<.17?0:91):k<.21?93:0
+   function panel(side,u,v,y,W,L,H,mat){
+     const x=X+u*c+side*v*s,z=Z+side*v*c-u*s
+     box(A,x,h+y,z,7,W,H,L,a,k,mat,region)
+     const f=A.at(-1);f[14]=side*sin(slope);f[15]=cos(slope)
+   }
+   for(const side of [-1,1])
+     panel(side,0,(l-thickness*sin(slope))*.5,(height-thickness*cos(slope))*.5,w,length*.5,thickness*.5,material)
+   if(budget>=3)add(-w*.58,.19*l,0,min(.54,w*.15),.34,(height+.61)*.5,city==='venice'?93:91)
+   if(budget>=4)add(0,0,height-.056,w,.093,.084,material===90?93:95)
+   if(w>3&&l>2.4&&ppm>2){
+     const offset=min(l*.32,1.26)
+     for(const side of [-1,1])for(let j=-1;j<=1&&A.length<limit;j++){
+       if(side===1&&j===-1)continue
+       const v=l*.46,y=height*.54
+       panel(side,w*j*.58,v+.06*sin(slope),y+.06*cos(slope),min(w*.14,.65),offset*.48,.066,92)
+     }
+   }
+   return
  }
  const kind=floor(97*k)%5,tall=h>55&&w>5&&l>4
  if(tall&&kind!==1){

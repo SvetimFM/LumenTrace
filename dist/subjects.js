@@ -35,9 +35,9 @@ export function subjectBase(s,quick=false){
  let butterfly
  const flowers=[],grass=[],verts=[],items=[],rand=rng(s.seed),range=(a,b)=>a+(b-a)*rand();
  function vertex(p,n,u,v){const i=verts.length/8;verts.push(...p,u,...n,v);return i}
- function tri(i,j,k,m,color){
+ function tri(i,j,k,m,color,film=0){
    const a=8*i,b=8*j,c=8*k,bounds=fn=>[0,1,2].map(x=>fn(verts[a+x],verts[b+x],verts[c+x]));
-   items.push([...bounds(min),m,...bounds(max),0,i,j,k,0,...color,0])
+   items.push([...bounds(min),m,...bounds(max),0,i,j,k,film,...color,0])
  }
  function ball(p,r,m,color){
    if(typeof r==='number')r=[r,r,r];
@@ -137,7 +137,7 @@ export function subjectBase(s,quick=false){
    const scale=colors[s.seed%colors.length]
    if(!bee||s.wildlife!==0){
    butterfly={start,phase:(s.seed%37)*.14}
-   if(bee)workerBee({b:butterfly,patch,vertex,tri,tube,verts,random:rand})
+   if(bee)workerBee({b:butterfly,patch,vertex,tri,tube,verts,random:rand,world:s.continuum})
    else{
    for(const side of [-1,1]){
      for(const fore of [true,false]){
