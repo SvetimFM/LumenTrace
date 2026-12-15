@@ -247,7 +247,7 @@ void setup(){
   right=v(cosf(yaw),0,-sinf(yaw));up=v(sinf(yaw)*sinf(pitch),cosf(pitch),cosf(yaw)*sinf(pitch));
   cam=mad(IN(30),forward,-distance);
   analyzer=add(mul(right,cosf(in[43])),mul(up,sinf(in[43])));
-  focal=in[33]*.001f;aperture=focal/(2*in[34]);focus=in[35];shutter=in[36];
+  focal=in[33]*.001f;focus=in[35];aperture=lo(focal,.95f*focus)/(2*in[34]);shutter=in[36];
   cameraSetup();
   if(env>=6){count=0;return;}
   uint32_t key=seed*31+env*133+style*555;

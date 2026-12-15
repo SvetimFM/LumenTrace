@@ -9,11 +9,10 @@ export class History {
    const axes=frameBasis(s),eye=s.target.map((v,i)=>v-s.distance*axes[0][i]);
    const old=this.last,delta=eye.map((v,i)=>v-(old?.eye[i]??v));
    // The exposure and film transform are applied after the HDR history.
-   const magnification=s.type===9&&!s.optic?1/Math.max(.05,1-.001*s.lens/s.focus):1;
-   const scale=filmScale(s,w,h)*magnification;
+   const scale=filmScale(s,w,h);
    const sceneParams=s.type===6?[...u.subarray(48,54),...u.subarray(64,64+s.objects.length*8)]:
      s.type>=7?[...u.subarray(48,94)]:[...u.subarray(39,48+s.objects.length*16)];
-   const key=[w,h,s.type,s.optic,s.profile?JSON.stringify(s.profile):null,s.key,s.signs,s.seed,s.sensor,s.lens,s.stop,s.focus,s.shutter,s.people,s.traffic,s.wildlife??1,s.wildlife??1,
+   const key=[w,h,s.type,s.optic,s.profile?JSON.stringify(s.profile):null,s.key,s.date,s.signs,s.seed,s.sensor,s.lens,s.stop,s.focus,s.shutter,s.people,s.traffic,s.wildlife??1,
      ...u.subarray(2,12),u[43],u[1032],geometryKey(s),...sceneParams].join('|');
    const dt=old?s.time-old.time:0;
    const reuse=!!old&&old.device===device&&key===old.key&&now-old.now<400&&Math.abs(dt)<.28&&

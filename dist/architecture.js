@@ -4,10 +4,86 @@ import {rng} from './world.js'
 import {inside} from './mapdata.js'
 const {sin,cos,min,max,hypot,floor,atan2,abs}=Math
 export function lotSeed(world,i,j,channel=0){
- let x=world^Math.imul(i,0x9e3779b1)^Math.imul(j,0x85ebca77)^Math.imul(channel,0xc2b2ae3d)
+ // For odd inputs, (-a)^(-b) equals a^b in two's complement. Tag
+ // the negative half-plane before avalanching or entire districts repeat
+ // across the origin, including any plants and lights sharing the address.
+ const south=Math.imul(j>>>31,0x3f8ec311)
+ let x=world^south^Math.imul(i,0x9e3779b1)^Math.imul(j,0x85ebca77)^Math.imul(channel,0xc2b2ae3d)
  x=Math.imul(x^x>>>16,0x7feb352d)
  x=Math.imul(x^x>>>15,0x846ca68b)
  return (x^x>>>16)>>>0
+}
+// Sample each parcel on the global address grid. District coherence comes
+// from a coarser grid; independent setbacks, glazing, color and roof details
+// keep adjacent buildings related without duplicating their silhouettes.
+function blockPlan(seed,i,j,parcel){
+ const family=lotSeed(seed,floor(i/3),floor(j/3),7)
+ const id=lotSeed(seed,i,j,37+parcel)
+ const useBlock=(id>>>20)%5<3
+ const style=useBlock?family%8:id%8
+ const shell=rng(lotSeed(id,i,j,11)),material=rng(lotSeed(id,i,j,19))
+ return {id,style,shell,material,density:.65+.5*((family>>>16)/65536)}
+}
+function ellipse(x,z,w,l,n=12,offset=0){
+ const p=[]
+ for(let i=0;i<n;i++){
+   const a=(i+.5)*Math.PI*2/n+offset
+   p.push(x+w*cos(a),z+l*sin(a))
+ }
+ return p
+}
+function bevel(x,z,w,l,f){
+ const d=min(w,l)*f
+ return [x-w+d,z-l,x+w-d,z-l,x+w,z-l+d,x+w,z+l-d,x+w-d,z+l,x-w+d,z+l,x-w,z+l-d,x-w,z-l+d]
+}
+export function quayBlock(g,i,j){
+ const {ox,oz,seed}=g,x=64*i+32-ox,z=64*j+32-oz
+ const r=rng(lotSeed(seed,i,j,23)),split=r()<.42
+ const rect=(x,z,w,l)=>[x-w,z-l,x+w,z-l,x+w,z+l,x-w,z+l]
+ if(r()<.083&&i!==0){g.green.push(['wood',rect(x,z,24,24)]);return}
+ for(let q=0;q<(split?2:1);q++){
+   const {id,style,shell:s,material:m,density}=blockPlan(seed,i,j,q)
+   const X=x+(split?(q?12:-12):0),w=split?10.78:23,l=22.7
+   const base=3.78*(2+floor(s()*3))
+   const floors=4+floor(density*s()**1.43*43),top=base+3.78*floors
+   const k=.601+.39*m(),podium=style===3?.15+.2*m():m()<.4?.39+.17*m():k
+   const segment=(y,h,p,t=k,roof=false)=>g.buildings.push([h,p,y,t,{id,roof}])
+   const depth=16+5*s(),width=w*(.76+.2*s())
+   const plan=style===1?ellipse(X,z,w*1.01,l,12):style===4||style===2?bevel(X,z,w,l,.36):rect(X,z,w,l)
+   segment(0,base,plan,podium)
+   if(style===0||style===3){ // Pyramidal setbacks or a streamlined deco ziggurat
+     const tiers=min(style===3?4:3,1+floor(floors/6))
+     for(let n=0;n<tiers;n++){
+       const y=base+3.78*floor(floors*n/tiers),h=base+3.78*floor(floors*(n+1)/tiers)
+       const a=width*(1-.141*n),b=depth*(1-.117*n)
+       const p=style===3?bevel(X,z,a,b,.22):rect(X+width*.094*n,z,a,b)
+       segment(y,h,p,k,n===tiers-1)
+     }
+   }else if(style===1){ // Staggered oval drums set on a continuous podium
+     const h=base+3.78*floor(.67*floors)
+     segment(base,h,ellipse(X,z,width,depth,12))
+     segment(h,top,ellipse(X,z,.78*width,.84*depth,12,.24),k,true)
+   }else if(style===2){ // Double shear walls and a glazed transfer floor
+     const h=base+3.78*floor(.48*floors)
+     segment(base,h,bevel(X,z,width,depth,.34))
+     segment(h,h+3.78,rect(X,z,width*.73,depth*.72),.41)
+     segment(h+3.78,top,bevel(X,z,width*.92,depth,.62),k,true)
+   }else if(style===4&&!split){
+     const lobby=base+3.78*floor(.64*floors)
+     for(const side of [-1,1])segment(base,top+(side===1?7.56:0),
+       rect(X+side*width*.63,z,.37*width,depth),side>0?k:.82,true)
+     segment(lobby,lobby+3.78,rect(X,z,width*.269,6),.69)
+   }else if(style===5){ // Interleaved office and garden terraces
+     const nTiers=min(5,Math.ceil(floors/4))
+     for(let i=0;i<nTiers;i++){
+       const y=base+3.78*floor(floors*i/nTiers),h=base+3.78*floor(floors*(i+1)/nTiers)
+       segment(y,h,rect(X,z+(i%2?1:-1)*depth*.19,width,.78*depth),i%2?.79:k,i===nTiers-1)
+     }
+   }else{
+     segment(base,top,style===6?bevel(X,z,width,depth,.55):rect(X,z,width,depth),k,floors<14)
+     if(floors>=14)segment(top,top+3.78*(2+floor(s()*3)),rect(X,z,width*.61,depth*.57),.46,true)
+   }
+ }
 }
 // An inlet runs along each fourth block. Only traversable cross streets span
 // the water. Bridge segments carry through traffic from shore to shore.
@@ -25,19 +101,19 @@ export function estuary(g){
    }
    for(let j=J-5;j<=J+5;j++){
      const z=j*96
-     if(canal(i))g.roads.push([11,[...point(x-36,z),...point(x+36,z)],0,1+lotSeed(seed,i,j,5)%3])
+     if(canal(i))g.roads.push([11,[...point(x-36,z),...point(x+36,z)],0,[5,2,6,4,3,7][lotSeed(seed,i,j,5)%6]])
      const from=x+(canal(i)?36:0),to=x+96-(canal(i+1)?36:0)
      g.roads.push([11,[...point(from,z),...point(to,z)]])
-     const district=lotSeed(seed,floor(i/2),floor(j/2),1)%5
      const r=rng(lotSeed(seed,i,j,3))
      const mid=(from+to)/2
      if(r()<.11){g.green.push(['park',rect(mid,z+48,(to-from)/2-9,37)]);continue}
      const w=(to-from)/2-9
      for(let q=0;q<2;q++){
-       const Z=z+29+38*q,kind=r()<.78?district:floor(r()*5)
-       const tone=kind===1?.12+.26*r():.45+.54*r()
-       const H=3.78*(4+floor((kind===1?8:kind===2?43:24)*r()**1.35))
-       const stack=(base,h,polygon,t=tone)=>g.buildings.push([h,polygon,base,t])
+       const {id,style:kind,material,shell, density}=blockPlan(seed,i,j,q)
+       const Z=z+29+38*q
+       const tone=kind===1||kind===5?.12+.26*material():.45+.54*material()
+       const H=3.78*(4+floor((kind===1?8:kind===2?43:kind===5?5:24)*density*shell()**1.35))
+       const stack=(base,h,polygon,t=tone,roof=h>=H)=>g.buildings.push([h,polygon,base,t,{id,roof}])
        if(kind===0){ // Off-centre cascading terraces
          for(let n=0;n<3;n++)stack(H*n/3,H*(n+1)/3,rect(mid+n*w*.115,Z,w*(1-.175*n),17-n*2.2))
        }else if(kind===1){ // Articulated masonry with a courtyard
@@ -51,12 +127,27 @@ export function estuary(g){
              const a=(n+.5)*Math.PI/4+k
              return point(mid+w*f*cos(a),Z+17*f*sin(a))
            }).flat()
-           stack(n?H:7.56,n?H+7.56:H,ring,.81)
+           stack(n?H:7.56,n?H+7.56:H,ring,.81,n===1)
          }
        }else if(kind===3){ // Two towers sharing a sky lobby
          const top=max(22.68,H)
          for(const t of [-1,1])stack(0,top+(t+1)*3.78,rect(mid+t*w*.63,Z,w*.37,16))
-         stack(top*.59,top*.59+4.1,rect(mid,Z,.31*w,5.3),.91)
+         stack(top*.59,top*.59+4.1,rect(mid,Z,.31*w,5.3),.91,false)
+       }else if(kind===5){ // Pairs of narrow brick warehouses
+         const count=w>27?3:2
+         for(let a=0;a<count;a++){
+           const center=mid-w+2*w*(a+.5)/count
+           stack(0,H+(a%2)*3.78,rect(center,Z,w/count-.94,15.3),tone+.06*a,true)
+         }
+       }else if(kind===6){
+         stack(0,7.56,bevel(mid-ox,Z-oz,w,17,.51),.35,false)
+         stack(7.56,H,ellipse(mid-ox,Z-oz,w*.92,16,12),.641+.3*material(),true)
+       }else if(kind===7){ // Terraced modern quayside, stepped towards the water
+         const dir=canal(i)?1:canal(i+1)?-1:(id%2?1:-1)
+         for(let n=0;n<3;n++){
+           const y=H*n/3,h=H*(n+1)/3
+           stack(y,h,bevel(mid-ox+dir*n*w*.18,Z-oz,w*(1-n*.19),17-n*1.5,.23),tone,n===2)
+         }
        }else{ // Ribbed, telescoping cantilevers
          const m=H>44?4:2
          for(let n=0;n<m;n++)stack(n*H/m,(n+1)*H/m,rect(mid+(n%2-.5)*w*.42,Z,.78*w,17-n*.95),n%2?.92:.42)
@@ -65,45 +156,101 @@ export function estuary(g){
    }
  }
 }
-// Position normal boxes and pitched beams in the tangent frame of a road.
-export function bridgeKit(A,box,x,z,l,a,w,kind,distance,limit){
+// Every support lives outside the moving lanes. Keep the original road plane
+// across the river, including the gap-free bank tie-in used by the route solver.
+export function bridgeKit(A,box,x,z,l,a,w,kind,distance,limit,key=0){
  if(distance>340||l<3||A.length+18>=limit)return
  const s=sin(a),c=cos(a),d=w*.56,near=distance<155
+ const metal=[90,95,91,90][key%4],r=rng(key)
+ const rise=.179+.072*r(),spacing=near?3:6
  function piece(u,v,y,W,L,H,theme=91,tilt=0,t=7){
    box(A,x+s*v+c*u,y,z+c*v-s*u,t,W,H,L,a,.27,theme)
    if(tilt){const b=A.at(-1);b[14]=sin(tilt);b[15]=cos(tilt)}
  }
- function beam(u,x1,y1,x2,y2,r){
-   piece(u,(x1+x2)/2,(y1+y2)/2,r,hypot(x2-x1,y2-y1)/2+.036,r,90,-atan2(y2-y1,x2-x1))
+ function beam(u,x1,y1,x2,y2,r,m=metal){
+   piece(u,(x1+x2)/2,(y1+y2)/2,r,hypot(x2-x1,y2-y1)/2+.028,r,m,-atan2(y2-y1,x2-x1))
  }
+ const detailed=kind>=2&&l>=22&&A.length+410<limit
  for(const j of [-1,1]){
    const side=j*(d-.16)
-   piece(side,l/2,.43,.19,l/2,.36)
-   piece(side,l/2,1.16,.075,l/2,.066)
-   if(near)for(let v=1;v<l&&A.length<limit-120;v+=3)piece(side,v,.86,.052,.052,.31)
+   piece(side,l/2,.34,.18,l/2,.28)
+   piece(side,l/2,1.18,.082,l/2,.064,0)
+   if(near)for(let v=1;v<l&&A.length<limit-120;v+=spacing)piece(side,v,.89,.054,.054,.31)
+   // Real mapped spans receive parapets only. Avoid inferring a bridge family
+   // from OSM's bridge flag, which does not encode the superstructure.
+   if(!detailed)continue
+   piece(j*(d-1.65),l/2,.119,.078,l/2-.14,.063,95)
+   piece(j*(d-1.65),l/2,.184,.066,l/2-.14,.009,16,0,16)
+   piece(j*(d+.14),l/2,.147,.277,l/2,.186,0)
+   piece(side,l/2,.876,.049,l/2,.026,0)
+   if(distance<96){
+     piece(j*(d+.022),l/2,.416,.029,l/2,.041,metal)
+     for(let v=1;v<l;v+=6){
+       piece(side,v,.71,.137,.105,.617,0)
+       piece(side,v,1.32,.142,.142,.077,2,0,13)
+     }
+   }
  }
- // Do not invent grand arches on tagged real-world bridges.
- if(kind<2||l<22||A.length>limit-140)return
- const n=near?20:10
+ if(!detailed)return
+ const n=near?24:12
+ const crown=(v,y,w=.18)=>piece(0,v,y,d+.25,w,.118,metal)
  for(const j of [-1,1]){
-   const u=(d+.12)*j
-   if(kind===2){ // Bowstring arch with vertical hangers
-     const h=t=>.6+4*t*(1-t)*l*.215
+   const u=(d+.25)*j
+   if(kind===2||kind===7){
+     // Parabolic tied arch with straight hangers or crossing network cables.
+     const h=t=>.54+4*t*(1-t)*l*rise
      for(let b=1;b<=n;b++){
        const i=b/n,k=(b-1)/n
-       beam(u,k*l,h(k),i*l,h(i),.255)
-       if(b<n)piece(u,i*l,h(i)*.5,.059,.052,h(i)*.5)
-       if(j>0&&b%4===0&&h(i)>6)piece(0,i*l,h(i),abs(u),.134,.14)
+       beam(u,k*l,h(k),i*l,h(i),.244)
+       if(b<n){
+         if(kind===2)piece(u,i*l,h(i)*.5,.057,.047,h(i)*.5,91)
+         else for(const v of [-1,1])beam(u,i*l,h(i),l*max(.01,min(.99,i+v/10)),.21,.044,91)
+       }
+       if(j>0&&b%(n/6)===0&&h(i)>6)crown(i*l,h(i))
+       if(near&&b%2===0)piece(u,i*l,h(i),.283,.244,.24,0)
+     }
+   }else if(kind===4){
+     // A through truss with portal frames and diagonal top bracing.
+     const N=8+2*(key%3),H=l*rise*.47
+     for(let i=0;i<N;i++){
+       const v=l*i/N,t=l*(i+1)/N
+       const Y=i===0?.41:H,F=i===N-1?.41:H
+       beam(u,v,Y,t,F,.215)
+       if(i>0)piece(u,v,H*.5,.115,.125,H*.5,91)
+       if(i>0&&i<N-1)beam(u,v,i%2?.44:H,t,i%2?H:.44,.135)
+       if(j>0&&i>0)crown(v,H,.146)
+       if(near&&i)piece(u,v,H,.267,.274,.248,0)
+     }
+   }else if(kind===5){
+     // A suspended span: deck loads transfer vertically into the main cables.
+     const H=l*(rise+.084)
+     const cable=t=>t<.19?.55+(H-.55)*t/.19:t>.81?.55+(H-.55)*(1-t)/.19:
+       H*(.32+.68*((t-.5)/.31)**2)
+     for(const b of [.19,.81]){
+       piece(u,b*l,H*.52,.396,.62,H*.52,metal)
+       piece(u,b*l,H*1.04,.253,.311,.132,1,0,13)
+       if(j>0)crown(b*l,H*.88,.39)
+     }
+     for(let i=0;i<n;i++){
+       const a=i/n,b=(i+1)/n
+       beam(u,a*l,cable(a),b*l,cable(b),.114,91)
+       if(i)piece(u,a*l,cable(a)*.5,.046,.051,cable(a)*.5,0)
      }
    }else{
-     const H=l*.27
-     for(let b of [.22,.78]){
-       piece(u,b*l,H*.5,.418,.57,H*.5)
-       piece(u,b*l,H+.21,.133,.17,.174,0,0,8)
-       if(j>0)piece(0,b*l,H*.87,abs(u),.39,.42)
-       for(let i=1;i<=n/2;i++){
-         const k=i/(n/2)
-         beam(u,b*l,H*(.75+.24*k),(b+(i%2?-1:1)*.22*k)*l,.44,.061)
+     // Symmetric fan or one off-centre pylon with shorter backstays.
+     const H=l*(rise+(kind===6?.124:.047))
+     const pylons=kind===6?[key%2?.35:.65]:[.23,.77]
+     for(const b of pylons){
+       piece(u,b*l,H*.5,.424,.57,H*.5,metal)
+       piece(u,b*l,H+.17,.168,.21,.174,1,0,13)
+       if(j>0)crown(b*l,H*.87,.39)
+       for(const sign of [-1,1]){
+         const end=sign>0?(pylons.length>1&&b<.5?.49:.973):(pylons.length>1&&b>.5?.51:.027)
+         const count=near?9:5
+         for(let i=1;i<=count;i++){
+           const k=i/count
+           beam(u,b*l,H*(.59+.397*k),(b+(end-b)*k)*l,.37,.052,95)
+         }
        }
      }
    }
@@ -179,43 +326,45 @@ export function roofKit(A,box,lot,k,region,theme,budget,aerial,ppm){
  }
 }
 
-// A chain of observation stations on a moon. The horizon and planet live
-// in the lighting model, so they also appear in polished surfaces.
+// The longitude index picks an observatory or a working rail. Rock scatter,
+// station engineering and the observation deck use independent sequences.
 export function terminator(g){
  const {seed,ox,oz}=g
- g.hoops=[]
- const rect=(x,z,w,l)=>[x-w,z-l,x+w,z-l,x+w,z+l,x-w,z+l]
- for(let i=Math.round(ox/96)-4;i<=Math.round(ox/96)+4;i++)for(let j=Math.round(oz/96)-4;j<=Math.round(oz/96)+4;j++){
-   const r=rng(lotSeed(seed,i,j)),x=i*96-ox,z=j*96-oz
-   if(i===0||r()<.32){
-     g.hoops.push([x,z+32,13+r()*10])
-     for(const k of [-1,1]){
-       const p=x+k*(30+r()*8),h=6+r()*25
-       g.buildings.push([h,rect(p,z,7,15),0,.91],[h+5,rect(p,z,4,11),h,.75])
+ g.hoops=[];g.installations=[]
+ const deck=(x,z,h,w,l,style)=>g.buildings.push([h+3.78,
+   [x-w,z-l,x+w,z-l,x+w,z+l,x-w,z+l],h,style])
+ for(let i=Math.round(ox/96)-5;i<=Math.round(ox/96)+5;i++)for(let j=Math.round(oz/96)-5;j<=Math.round(oz/96)+5;j++){
+   const x=i*96-ox,z=j*96-oz,cell=lotSeed(seed,i,j),r=rng(cell)
+   const rail=i%5===0
+   if(rail){
+     const radius=13+10*r()
+     g.hoops.push([x,z+32,radius,cell])
+     for(const side of [-1,1]){
+       const k=lotSeed(seed,i,j,side===1?31:32),q=rng(k)
+       const u=x+side*(32+3*q()),v=z+9+5*q()
+       if(q()<.52||side>0){
+         const h=3.78*(1+floor(q()*4))
+         deck(u,v,h,6.2,7.7,.68+.31*q())
+         g.installations.push([u,v,'control',k,h])
+       }else g.installations.push([u,v,'antenna',k,10+6*q()])
+       g.installations.push([x+side*(24+8*q()),z-23,'array',k+1,3+q()*3])
      }
+   }else if(r()<.63){
+     const u=x+(r()-.5)*26,v=z+(r()-.5)*32
+     const type=lotSeed(seed,floor(i/2),floor(j/2),20)%3
+     if(type===0&&r()<.78){
+       const h=3.78*(1+floor(r()*3))
+       deck(u,v,h,6.2,7.7,.72+.26*r())
+       g.installations.push([u,v,'control',cell,h])
+     }else if(type===1){
+       for(let k=-2;k<=2;k++)g.installations.push([x,z+15*k,'array',cell+k,5])
+     }else g.installations.push([u,v,'antenna',cell,14+9*r()])
    }
-   for(let k=0;k<17;k++){
-     const X=x+(r()-.5)*96,Z=z+(r()-.5)*96,R=.24+r()**4*6
-     if(Math.abs(X+ox)<R+7)continue
-     g.trees.push([X,Z,R,r()])
+   const rocks=rng(lotSeed(seed,i,j,88))
+   for(let k=0;k<21;k++){
+     const X=x+(rocks()-.5)*96,Z=z+(rocks()-.5)*96,R=.17+rocks()**4*4.6
+     if(hypot(X,Z)>350||rail&&abs(X-x)<R+8)continue
+     g.trees.push([X,Z,R,rocks()])
    }
  }
-}
-export function station(A,box,x,z,r){
- const N=48
- for(let i=0;i<N;i++){
-   const t=(i+.5)*Math.PI*2/N,y=cos(t)*r+r*.75,X=x+sin(t)*r
-   if(y<-.9)continue
-   for(let j=0;j<2;j++){
-     box(A,X,y,z,7,j?.49:1.18,j?.19:1.03,Math.PI*r/N+.04,Math.PI*.5,.55,j?90:95)
-     A.at(-1)[14]=sin(t);A.at(-1)[15]=cos(t)
-   }
-   if(i%2===0)box(A,X,y,z-1.23,8,.156,.156,.16,0,.12)
- }
- for(const k of [-1,1]){
-   box(A,x+r*k,r*.375,z,7,1.07,r*.375,3,0,.4,91)
-   box(A,x+k*4.2,.17,z-32,7,.225,.2,48,0,.3,91)
-   for(let n=-4;n<5;n++)box(A,x+k*4.2,.41,z-32+n*10,8,.114,.061,.58,0,.18)
- }
- box(A,x,.013,z-32,7,4.1,.012,48,0,.46,93)
 }

@@ -23,6 +23,13 @@ function box(map,x,z,w,l,c,d,top=2){
 function boundaries(city){
  const map=new Map(),tree=city.static
  for(let k=tree[1];k<tree.length;k+=16){
+   // The tapered trunk is a type-9 volume rather than a box. Reserve
+   // the low stem only. Elevated limbs and leaf volumes are passable.
+   if(tree[k+3]===9&&tree[k+10]>=126&&tree[k+10]<=128){
+     if(tree[k+1]+tree[k+5]<.26||tree[k+1]-tree[k+5]>1.8||tree[k+4]<.06)continue
+     box(map,tree[k],tree[k+2],tree[k+4],tree[k+6],1,0)
+     continue
+   }
    if((tree[k+3]!==1&&tree[k+3]!==7)||tree[k+1]-tree[k+5]>2.2||tree[k+1]+tree[k+5]<.12)continue
    box(map,tree[k],tree[k+2],tree[k+4],tree[k+6],tree[k+7],tree[k+8],tree[k+1]+tree[k+5])
  }
@@ -76,7 +83,7 @@ export function separate(a,b){
  return true
 }
 function lane(a,travel){
- const {path,m,offset}=a.route
+ const {drive}=a.route,path=drive||a.route.path,m=drive?1:a.route.m,offset=drive?0:a.route.offset
  a.travel=mod(travel,path.d)
  const pos=m>0?a.travel:path.d-a.travel,segments=path.tx
  let i=0
@@ -84,22 +91,50 @@ function lane(a,travel){
  const line=segments[i],d=sin(line.a),c=cos(line.a),k=pos-line.d
  a.x=line.x+d*k+c*offset;a.z=line.z+c*k-d*offset
  a.angle=line.a+(m<0?PI:0);a.c=m*c;a.d=m*d
+ a.bridge=line.bridge;a.segment=i
 }
 function advance(a,t,dt,others){
- const {path,m,cruise}=a.route
+ const {drive,cruise}=a.route,path=drive||a.route.path,m=drive?1:a.route.m
  let space=min(18,stopping(path,a.travel,m,t,a.speed,a.l))
  if(path.cross!==undefined){
    const stop=(m===1?path.cross:path.d-path.cross)-2.55-a.l
    const dist=mod(stop-a.travel,path.d),phase=t%28
    if(phase<14||phase>26&&dist>a.speed*.36)space=min(space,dist)
  }
- for(const b of others)space=min(space,gap(a,b,space))
- const next=path.tx.find(e=>e.d+e.l>=(m>0?a.travel:path.d-a.travel))
- const i=path.tx.indexOf(next),bend=path.tx[i+m]
+ let stationary=Infinity
+ const corner=path.corner
+ const approach=corner?corner.enter-a.travel:Infinity
+ for(const b of others){
+   const distance=gap(a,b,38)
+   if(b.car&&b.speed<1&&a.c*b.c+a.d*b.d>.77)stationary=min(stationary,distance)
+   space=min(space,distance)
+   // Yield before entering a side road or roundabout. Predict conflicting
+   // trajectories from the other driver's closing speed, even off axis.
+   if(!b.car||!corner?.yield||approach<0||approach>13||b.speed<1.3)continue
+   const e=path.tx.find(e=>e.d>=corner.exit-.0001)
+   if(!e)continue
+   const x=e.x-b.x,z=e.z-b.z,reach=x*b.d+z*b.c
+   if(reach> -b.l&&reach<b.l+b.speed*2.3&&abs(x*b.c-z*b.d)<b.w+a.w)
+     space=min(space,approach)
+ }
+ // Do not stop across the zebra stripes or in the box if the exit is full.
+ for(const j of path.junctions||[]){
+   const center=(m>0?j.at:path.d-j.at)-a.travel
+   const curb=center-j.clear-a.l
+   if(curb>=0&&stationary<center+j.clear+a.l+.8)space=min(space,curb)
+ }
+ const i=a.segment,next=path.tx[i],bend=path.tx[i+m]
  const curve=next&&bend?1-cos(next.a-bend.a):0
  const distance=next?(m>0?next.d+next.l-a.travel:path.d-a.travel-next.d):99
- const limit=curve>.045?sqrt(6/curve+6*max(0,distance-2)):cruise
- const desired=min(limit,cruise,sqrt(2*4.8*max(0,space-.48)))
+ let limit=curve>.045?sqrt(6/curve+6*max(0,distance-2)):cruise
+ if(corner&&a.travel<corner.exit){
+   const radius=(corner.exit-corner.enter)*.64
+   limit=min(limit,sqrt(2.7*radius+6*max(0,approach-1)))
+ }
+ // Comfortable headway scales with speed. The hard contact bound below
+ // remains in effect for unexpected stops and for irregular frame times.
+ const buffer=.48+min(2.1,a.speed*.22)
+ const desired=min(limit,cruise,sqrt(2*4.8*max(0,space-buffer)))
  const speed=min(a.speed+dt*2.9,max(a.speed-dt*6.4,desired))
  const step=min(max(0,space-.12),dt*(a.speed+speed)*.5)
  const original=a.travel
@@ -113,6 +148,7 @@ function advance(a,t,dt,others){
 }
 const STRIDE=8
 export function resolveTraffic(s,city,queue){
+ if(!queue.length){s.transit=null;return city.bodies=[]}
  const walls=city.walls??=boundaries(city),bins=new Map(),props=new Map()
  const [cx,cy,cz]=s.target
  for(const o of s.objects){
@@ -122,11 +158,24 @@ export function resolveTraffic(s,city,queue){
  }
  if(cy<2.4)put(bins,cell(cx),cell(cz),{x:cx,z:cz,c:1,d:0,w:.35,l:.35,radius:.35})
  const prev=s.transit,key=[s.key,s.seed,s.people,s.traffic].join('/')
+ const tile=[city.view?.x,city.view?.z].join('/')
  const delta=prev?.key===key?s.time-prev.time:Infinity
- const old=delta>=0&&delta<=.5?prev.data:null,dt=old?delta:0
- const obstacles=JSON.stringify([s.target,s.objects,s.rain])
- const replay=dt===0&&old&&obstacles===prev.obstacles
  const data=new Float64Array(((queue.at(-1)?.id??-1)+1)*STRIDE),cars=[],people=[],out=[],neighbors=[]
+ let old=delta>=0&&delta<=.5?prev.data:null
+ const dt=old?delta:0,reordered=old&&tile!==prev.tile
+ // A new detail tile reorders streets by current distance. Match the
+ // unchanged streams once on that boundary to preserve existing queues.
+ if(reordered){
+   const positions=new Map(),mapped=new Float64Array(data.length)
+   for(let i=0;i<old.length;i+=STRIDE)if(old[i+7])positions.set(old[i],i)
+   for(const a of queue){
+     const i=positions.get(a.seed)
+     if(i!==undefined)mapped.set(old.subarray(i,i+STRIDE),a.id*STRIDE)
+   }
+   old=mapped
+ }
+ const obstacles=JSON.stringify([s.target,s.objects,s.rain])
+ const replay=dt===0&&old&&!reordered&&obstacles===prev.obstacles
  for(let i=0;i<queue.length;i++){
    const a=queue[i],j=a.id*STRIDE
    a.i=j;a.goalX=a.x;a.goalZ=a.z;a.cruise=a.speed
@@ -138,8 +187,11 @@ export function resolveTraffic(s,city,queue){
      a.w=widths[model]+.13;a.l=lengths[model]+.09
      if(a.hasPast){
        a.travel=old[j+3];a.speed=old[j+4];lane(a,a.travel)
-       a.x=old[j+1];a.z=old[j+2]
-     }else a.travel=a.route.travel
+       if(reordered&&(abs(a.x-old[j+1])>2.25||abs(a.z-old[j+2])>2.25)){
+         a.hasPast=false;a.speed=a.cruise;lane(a,a.route.travel)
+       }else{a.x=old[j+1];a.z=old[j+2]}
+     }else if(a.route.drive)lane(a,a.route.travel)
+     else a.travel=a.route.travel
      cars.push(a)
    }else{
      a.radius=s.rain*.69>a.seed*13%1?.465:.281
@@ -162,7 +214,7 @@ export function resolveTraffic(s,city,queue){
    const i0=cell(a.x-r),i1=cell(a.x+r),j0=cell(a.z-r),j1=cell(a.z+r)
    for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){
      const k=index(i,j)
-     for(let pass=0;pass<3;pass++){
+     for(let pass=0;pass<(props.size?3:2);pass++){
        const bucket=pass===0?bins.get(k):pass===1?walls.get(k):props.size?props.get(k):null
        if(!bucket)continue
        for(const b of bucket){
@@ -182,7 +234,7 @@ export function resolveTraffic(s,city,queue){
    const {x,z}=a
    if(!city.water?.some(t=>x>t.x&&x<t.X&&z>t.z&&z<t.Z&&inside(x,z,t.p)))return true
    if(!a.car)return !!a.route?.bridge
-   const {m,path}=a.route,pos=m>0?a.travel:path.d-a.travel
+   const {drive}=a.route,path=drive||a.route.path,m=drive?1:a.route.m,pos=m>0?a.travel:path.d-a.travel
    return !!path.tx.find(e=>e.d+e.l>=pos)?.bridge
  }
  function keep(a){
@@ -202,7 +254,13 @@ export function resolveTraffic(s,city,queue){
    put(bins,cell(a.x),cell(a.z),a);out.push(a)
  }
  for(const a of cars){
-   collect(a,21)
+   // A free-running car needs its braking distance plus body lengths.
+   // Near merges, expand to cover incoming cross traffic. A stationary
+   // queue does not need a full 42 x 42 metre search for every driver.
+   const crossing=a.route.drive?.corner
+   const full=crossing&&a.travel>crossing.enter-16&&a.travel<crossing.exit
+   const search=full?21:min(21,8+.41*a.speed+a.speed*a.speed/9.6)
+   collect(a,search)
    if(a.hasPast&&dt>0){
      const x=a.x,z=a.z
      advance(a,s.time,dt,neighbors)
@@ -221,7 +279,7 @@ export function resolveTraffic(s,city,queue){
    if(valid&&dry(a))keep(a);else a.skip=true
  }
  for(const a of people){
-   collect(a,4.2)
+   collect(a,a.route?.crossing?8:4.2)
    if(a.hasPast&&dt>0){
      let x=a.goalX-a.x,z=a.goalZ-a.z
      const dist=sqrt(x*x+z*z),v=min(1,dt*max(1.2,a.cruise*1.24)/max(dist,.00001))
@@ -255,7 +313,7 @@ export function resolveTraffic(s,city,queue){
    if(valid&&dry(a)&&(a.x-a.goalX)**2+(a.z-a.goalZ)**2<10)keep(a);else a.skip=true
  }
  city.contactStamp=stamp
- s.transit={key,time:s.time,data,obstacles}
+ s.transit={key,tile,time:s.time,data,obstacles}
  city.bodies=out
  return out
 }

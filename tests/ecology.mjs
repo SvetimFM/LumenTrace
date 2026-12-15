@@ -18,6 +18,13 @@ for(const {id,seed,hour} of fields){
  Object.assign(s,{people:0,traffic:0,time:1.5,alt:.61,rain:0,weather:0,wildlife:1,seed})
  const c=buildCity(s),dyn=moving(s,c)
  assert((c.static[0]+1)/2<=30000&&c.static.every(Number.isFinite))
+ if(id==='drop'){
+   assert(!c.habitat)
+   assert(dyn.length>4&&dyn.length<=179204&&dyn.every(Number.isFinite))
+   assert.equal(count(dyn,86),0)
+   assert.notDeepEqual(dyn,moving({...s,time:s.time+.1},c))
+   continue
+ }
  if(id==='orbit'){
    assert(!c.habitat)
    assert.equal(dyn.length,4)

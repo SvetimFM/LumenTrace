@@ -25,7 +25,7 @@ export function atlas(s,modal,visit){
  <div id="coords">
  <label>Latitude<input id="lat" type="number" min="-85" max="85" step="any"></label>
  <label>Longitude<input id="lon" type="number" min="-180" max="180" step="any"></label>
- <label>Date<input id="shootDay" type="date" min="1900-01-01" max="2100-12-31" value="${city?s.date:'2026-06-14'}"></label>
+ <label>Date<input id="shootDay" type="date" min="1900-01-01" max="2199-12-31" value="${(s.field==='pavilion'?s.worldDate:s.date)||s.worldDate||'2026-06-14'}"></label>
  <label>Local time<input id="shootHour" type="time" value="${timeLabel(city?s.hour:20.5)}"></label>
  </div>
  <div id="mapInfo"><span id="zone"></span><label><input type="checkbox" id="relief" checked> Elevation</label><label><input type="checkbox" id="snap"> Nearest street</label></div>

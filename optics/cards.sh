@@ -1,26 +1,41 @@
 #!/bin/sh
-# Produce the social previews directly through Lumen's WebAssembly renderer.
+# Render the travel picker and social covers using the actual ray tracer.
+# Run from lumen after sh optics/build.sh. Pass one or more scene IDs to update a subset.
 set -eu
 mkdir -p dist/cards
-for spec in '10 14032 nocturne 12' '6 0 streets 16' '7 7707 flowers 10' '8 8808 portrait 10' '9 9909 macro 10' '0 48713 glass 8'
-do
- set -- $spec
- if [ "$1" = 6 ];then
-   node optics/street.mjs "$2" 1200 630 "$4"
-   frame=/tmp/c$2.rgba
- else
-   node optics/frame.mjs "$1" "$2" 1200 630 "$4"
-   frame=/tmp/view$1.rgba
- fi
- convert -size 1200x630 -depth 8 "rgba:$frame" -strip -quality 91 "dist/cards/$3.jpg"
+if [ "$#" -eq 0 ]; then
+ node optics/slides.mjs
+ node optics/viewpoints.mjs
+ set -- drop grove blossom alpine canyon estuary orbit quay chamonix geiranger fuji flowers streets nocturne portrait macro glass after-rain pavilion
+fi
+for scene in "$@"; do
+  echo "Exposing $scene"
+  small=$scene
+  case "$scene" in
+    grove|blossom)
+      if [ "$scene" = grove ]; then
+        TUNE='{"target":[-0.25,1.55,-9.35],"yaw":-0.484,"pitch":-0.225,"focus":12,"lens":25,"stop":4,"date":"2026-10-18","hour":13.5}'
+      else
+        TUNE='{"target":[-5,1.63,-9.5],"yaw":-1.18,"pitch":-0.23,"focus":9.5,"lens":21,"stop":4,"date":"2026-04-02","hour":14.5}'
+      fi
+      TUNE="$TUNE" node optics/expedition.mjs alpine 0 800 700 6
+      convert -size 800x700 -depth 8 rgba:/tmp/alpine.rgba -strip -quality 93 "dist/$scene.jpg"
+      continue ;;
+    chamonix|geiranger|fuji)
+      node optics/expedition.mjs "$scene" 0 640 360 4
+      convert -size 640x360 -depth 8 "rgba:/tmp/$scene.rgba" -strip -quality 92 "dist/$scene.jpg"
+      continue ;;
+    after-rain) node optics/rain-card.mjs 96; continue ;;
+    pavilion) node optics/pavilion.mjs 1200 12; raw=pavilion ;;
+    nocturne) node optics/frame.mjs 10 14032 1200 630 12; raw=view10; small=scene10 ;;
+    portrait) node optics/frame.mjs 8 8808 1200 630 10; raw=view8; small=scene8 ;;
+    macro) node optics/frame.mjs 9 9909 1200 630 10; raw=view9; small=scene9 ;;
+    glass) node optics/frame.mjs 0 48713 1200 630 8; raw=view0; small=scene0 ;;
+    flowers) node optics/frame.mjs 7 7707 1200 630 12; raw=view7; small=scene7 ;;
+    streets) node optics/street.mjs 0 1200 630 16; raw=c0; small=city0 ;;
+    alpine|canyon|orbit|estuary|quay|drop) node optics/expedition.mjs "$scene" 0 1200 630 16; raw=$scene ;;
+    *) echo "Unknown scene $scene" >&2; exit 1 ;;
+  esac
+  convert -size 1200x630 -depth 8 "rgba:/tmp/$raw.rgba" -strip -quality 92 "dist/cards/$scene.jpg"
+  convert "dist/cards/$scene.jpg" -resize 640x -quality 92 "dist/$small.jpg"
 done
-node optics/rain-card.mjs 96
-for id in orbit estuary quay alpine canyon
-do
- node optics/expedition.mjs "$id" 0 1200 630 16
- convert -size 1200x630 -depth 8 "rgba:/tmp/$id.rgba" -strip -quality 92 "dist/cards/$id.jpg"
- convert "dist/cards/$id.jpg" -resize 640x -quality 91 "dist/$id.jpg"
-done
-node optics/pavilion.mjs 1200 12
-convert -size 1200x630 -depth 8 rgba:/tmp/pavilion.rgba -strip -quality 92 dist/cards/pavilion.jpg
-convert dist/cards/pavilion.jpg -resize 640x -quality 90 dist/pavilion.jpg

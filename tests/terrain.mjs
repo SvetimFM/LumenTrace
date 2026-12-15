@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {invented,mountains,landscapeHeight} from '../dist/relief.js'
+import {invented,mountains,landscapeHeight,seasonalRelief} from '../dist/relief.js'
 import {detailView,street,buildCity,attach} from '../dist/streets.js'
 import {generateField,frameField} from '../dist/field.js'
 
@@ -59,3 +59,36 @@ for(const kind of ['alpine','canyon','fuji']){
 }
 const flat={y:new Float32Array(7056),base:0,kind:0,snow:1500}
 assert.equal(mountains(flat,1,view,21600).length,13824)
+
+// The telephoto sweep reallocates columns without cracks, even where the
+// densest part of the wedge crosses the north seam. The terrain budget
+// stays fixed to leave room for nearby buildings and tree crowns.
+for(const kind of ['alpine','canyon','orbit']){
+ const land=invented(kind,7193)
+ const cap=kind==='orbit'?18000:21600
+ for(const [pixels,sector] of [[1024,23],[4096,0]]){
+   const mesh=mountains(land,1,{...view,pixels,sector},cap)
+   watertight(mesh)
+   assert(mesh.length<=cap)
+   const rays=new Set()
+   for(const t of mesh){
+     const a=Math.atan2(t[0],t[2])-sector*Math.PI/12
+     if(Math.cos(a)>.99)rays.add(Math.round(1000000*a))
+   }
+   assert(rays.size>=(pixels===1024?20:40),'Insufficient front-facing columns')
+ }
+}
+for(let z=-1400;z<1400;z+=113){
+ assert.equal(landscapeHeight('orbit',7193,34,z),0,'Station corridor')
+}
+console.log('Camera-weighted mesh budgets, angular seams and station clearance verified')
+
+const mount={...flat,snow:2350}
+for(const lat of [46,-46]){
+ const feb=seasonalRelief(mount,'2028-02-11',lat)
+ const aug=seasonalRelief(mount,'2028-08-11',lat)
+ assert((feb.snow<aug.snow)===(lat>0))
+ assert.strictEqual(feb.y,aug.y,'Snow must not perturb the measured elevation')
+}
+assert.equal(seasonalRelief(mount,'2028-02-11',2).snow,mount.snow)
+console.log('Seasonal snowline, hemisphere and immutable topography verified')

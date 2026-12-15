@@ -28,7 +28,7 @@
 <!-- /social -->
 <link rel="modulepreload" href="camera.js">
 <link rel="preload" as="fetch" crossorigin href="./lens.wasm">
-<link rel="icon" href="iris.svg"><link rel="stylesheet" href="camera.css">
+<link rel="icon" href="iris.svg"><link rel="stylesheet" href="camera.css"><link rel="stylesheet" href="microscope.css"><link rel="stylesheet" href="passage.css">
 </head>
 <body data-scene="streets">
 <noscript><h1>LumenTrace · Free 3D photography simulator</h1><p>Walk Shibuya, Seattle or Venice with a virtual camera. Move the sun, place your own lights and photograph rainy streets with simulated lenses and sensors. Enable JavaScript to use the camera.</p><a href="explore.html">Explore LumenTrace</a></noscript>
@@ -39,6 +39,7 @@
     <a id="dailyLink" title="Daily photography challenge" aria-label="Daily photography challenge" href="https://lumen-raylab-7pa.sorason.chatgpt.site/?daily=1"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2v6m10-6v6M3 11h18M8 16h2m4 0h2"/></svg><span>Daily</span></a>
     <button id="passage" aria-label="The Pavilion" title="Enter the Pavilion (J)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5 21V10a7 7 0 1 1 14 0v11M2 21h20M9 21V10a3 3 0 0 1 6 0v11"/><path d="M1 17h4M19 17h4"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5 3 11l6 6M3 11h12a6 6 0 0 1 6 6v2"/></svg><span>Pavilion</span></button>
     <button id="world" aria-label="Choose a world"><span class="thumb"></span><span id="worldName">Shibuya</span><i data-i="down"></i></button>
+    <button id="micro" aria-label="Microscopic world" title="Living Drop and microscope slides"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="9.35"/><ellipse cx="10" cy="11" rx="3.9" ry="2.6" transform="rotate(-38 10 11)"/><circle cx="15.9" cy="15.1" r="1.7"/><path d="M15.8 7.2l.4-.3M8.3 16.5h.5"/></svg><span>Micro</span></button>
     <button id="mapBtn" aria-label="Map and date" title="Map and date"><i data-i="pin"></i><span>Map</span></button>
     <button id="new" aria-label="New scene" title="Generate another scene (N)"><i data-i="shuffle"></i><span>New scene</span></button>
   </div>
@@ -77,6 +78,12 @@
   })()
   </script>
   <div id="shade"></div><div id="gridlines" hidden></div>
+  <aside id="specimen" hidden aria-label="Selected organism">
+    <span id="organism"></span>
+    <button id="follow" aria-pressed="false" title="Follow the selected point in the current">Track</button>
+    <button id="cellSlide" title="Open a slide of living water">Slide</button>
+    <button id="hideSubject" aria-label="Clear selection"><i data-i="close"></i></button>
+  </aside>
   <div id="reticle" hidden><i></i><i></i><i></i><i></i><span></span></div>
   <aside class="status" id="status"><i></i><span>Live</span></aside>
   <button id="timePlace" hidden title="Location and local time"></button>
@@ -85,6 +92,7 @@
     <button id="motion" hidden><i data-i="play"></i>Play water</button>
     <button id="walk" hidden aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><circle cx="14" cy="4" r="2"/><path d="m5 13 2-4 5-2 4 5 4 1M12 7l-2 7 5 3 2 5M10 14l-2 4-4 4"/></svg><span>Walk</span></button>
     <button id="aerial" hidden title="Switch between aerial and ground views (V)" aria-label="Aerial view" aria-pressed="false"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2 13 12 3l10 10-10-4zM5 16l7 4 7-4"/></svg><span>Rise</span></button>
+    <button id="vantage" hidden title="Choose a viewpoint"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/></svg>Views</button>
     <div id="flowerTools" hidden role="group" aria-label="Flower motion">
       <button id="breeze" title="Send a gust through the garden (B)"><i data-i="gust"></i>Gust</button>
       <button id="plantReset" aria-label="Reset stems" title="Return stems to their original positions"><i data-i="undo"></i>Reset</button>
@@ -115,12 +123,13 @@
     </div>
   </div>
   <div id="pluck" hidden></div><div id="chime" hidden></div>
+  <div id="buoyancy" role="group" aria-label="Swim vertically"><button id="ascend" aria-label="Swim up" title="Swim up (E)"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></button><button id="descend" aria-label="Swim down" title="Swim down (Q)"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button></div>
   <div id="stick" role="group" aria-label="Drag to walk"><i></i></div>
   <div class="tools">
     <button id="clean" aria-label="Full view" title="Full view (H)"><i data-i="expand"></i></button>
     <button id="grid" aria-label="Rule of thirds" title="Rule of thirds (G)"><i data-i="grid"></i></button>
     <button id="hist" aria-label="Histogram" title="Histogram"><i data-i="histogram"></i></button>
-    <button id="dive" aria-label="Explore a surface" aria-pressed="false" title="Explore a surface (Z)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7.3"/><path d="M16 16l5 5M7.5 10.5h6m-3-3v6"/></svg></button>
+    <button id="dive" aria-label="Microscope · sample a surface" aria-pressed="false" title="Explore a surface (Z)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7.3"/><path d="M16 16l5 5M7.5 10.5h6m-3-3v6"/></svg></button>
     <button id="pan" aria-label="Pan camera" title="Drag to pan" aria-pressed="false"><i data-i="pan"></i></button>
     <button id="resetView" aria-label="Reset view" title="Reset camera position (R)"><i data-i="reset"></i></button>
   </div>

@@ -6,6 +6,7 @@ out=Path('dist')
 origin='https://svetimfm.github.io/LumenTrace/'
 scenes=[
  ('streets','Street photography','LumenTrace · Free 3D photography simulator','Walk Shibuya, Seattle or Venice with a virtual camera. Move the sun, place your own lights and photograph rainy streets with simulated lenses and sensors.','Night traffic and street lights on a wet crossing in Shibuya'),
+ ('drop','Living Drop','Living Drop · A microscopic world','Swim through a suspended colony of diatoms, ciliates and luminous filaments. Freeze the current and frame a photograph, or open one of eight microscope slides.','Light filters through suspended microscopic life'),
  ('pavilion','The Pavilion','The Pavilion · Walk inside your photographs','Walk beneath the rings of a planet through a gallery of twelve worlds. Step into a print, make your own photographs and find them hanging in the hall.','A ringed planet rising over a circular gallery of luminous prints and reflections'),
  ('estuary','Tidal City','Tidal City · Generate waterfront architecture','Walk a new riverfront with every seed. Frame the arch from the quay, then rise above the rooftops.','An arch bridge across a canal between glass towers'),
  ('orbit','Far Meridian','Far Meridian · Photograph a ringed planet','Photograph a fictional moon base beneath a gas giant. Change the lens, walk through the gates or generate a new sky.','A ringed planet over an illuminated observation station'),
@@ -18,7 +19,7 @@ scenes=[
  ('macro','Macro','Macro photography simulator · Focus and depth of field','Study a miniature world up close. Move focus by fractions of a millimetre, stop down the virtual lens and compare sensor formats.','A close view of the macro scene with shallow depth of field'),
  ('glass','Glass tide','Glass and water · Ray tracing photography studio','Arrange glass prisms and spheres over water. Trace reflection, refraction and dispersion through the lens of a virtual camera.','Ray-traced glass shapes and reflections at sunset')]
 rain=('after-rain','After Rain','After Rain · Glass above Shibuya','Look through a crystal sphere at Tokyo after dark. Walk around it, move the lights and photograph the refracted skyline.','A crystal sphere turns a rain-soaked city upside down between cyan and rose lights')
-other=[('explore','Explore','Explore LumenTrace · Thirteen photography experiments','Choose a virtual photography experiment in optics, light, time and motion. Each scene opens directly in the camera.','Silk above dark water'),('research','Field notes','How LumenTrace renders long rays and moving subjects','Explore camera-aware acceleration, sampling, path lengths and the limits of browser-based ray tracing.','Shibuya crossing in the LumenTrace renderer'),('lab','Optics lab','Lumen optics lab · Interactive ray tracing sandbox','Experiment with rays, glass, mirrors and water in an interactive optics sandbox.','Glass and water in LumenTrace')]
+other=[('explore','Explore','Explore LumenTrace · Fourteen photography experiments','Choose a virtual photography experiment in optics, light, time and motion. Each scene opens directly in the camera.','Silk above dark water'),('research','Field notes','How LumenTrace renders long rays and moving subjects','Explore camera-aware acceleration, sampling, path lengths and the limits of browser-based ray tracing.','Shibuya crossing in the LumenTrace renderer'),('lab','Optics lab','Lumen optics lab · Interactive ray tracing sandbox','Experiment with rays, glass, mirrors and water in an interactive optics sandbox.','Glass and water in LumenTrace')]
 def url(k):return origin+('' if k=='streets' else k+'.html')
 def head(row):
  k,name,title,desc,alt=row
@@ -80,7 +81,7 @@ main img{width:100%;height:auto;border-radius:14px;display:block}h2{font-size:21
 footer{margin-top:42px;border-top:1px solid #ffffff20;padding-top:20px}footer p{font-size:13px;margin-top:16px}
 </style></head><body>
 <header><a href="./"><img src="iris.svg" width="28" height="28" alt="">LumenTrace</a><nav><a href="https://lumen-raylab-7pa.sorason.chatgpt.site/?daily=1">Daily frame</a><a href="research.html">Field notes</a></nav></header>
-<h1>Thirteen ways to see light</h1>
+<h1>Fourteen ways to see light</h1>
 <main>'''+cards+'''</main>
 <footer><nav><a href="lab.html">Optics lab ↗</a><a href="credits.txt">Data and credits</a><a href="https://github.com/SvetimFM/LumenTrace">GitHub ↗</a></nav>
 <p>Photographs stay in your browser unless you publish a daily exposure. The camera prefers WebGPU. Streets also support WebGL 2, with WebAssembly available across all scenes.</p></footer></body></html>''')

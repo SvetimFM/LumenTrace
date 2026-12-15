@@ -75,6 +75,8 @@ if(process.env.DAWN_MODULE){
    assert.deepEqual(new Float32Array(bytes.buffer,0,base.length),base)
    await preview.live(views[0].split,dyn,pack(s),64,48,s)
    assert.deepEqual(new Float32Array(bytes.buffer,0,views[0].full.length),views[0].full)
+   const meter=await preview.live(views[0].split,dyn,pack(s),64,48,s,0,true)
+   assert.equal(meter.bins.byteLength,512)
    // Exercise the real pipeline factory and its light-pass bind groups. A
    // shadowed module loader previously broke this after WGSL validation.
    const cam=engine(new WebAssembly.Module(read('dist/lens.wasm')))

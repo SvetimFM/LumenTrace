@@ -198,7 +198,7 @@ show='''
  var color:vec3f=center;
  let z:f32=depthAt(p)/sqrt(1.+dot(q*size,q*size)/(u[1061]*u[1061]));
  // Approximate live circle of confusion. Stills use the sampled iris.
- let radius:f32=min(13.,.0005*u[33]*u[1061]/u[34]*abs(1./max(.02,z)-1./u[35]));
+ let radius:f32=min(13.,.0005*min(u[33],950.*u[35])*u[1061]/u[34]*abs(1./max(.02,z)-1./u[35]));
  if(radius>.72){
    var weight:f32=1.;
    var disk:vec2f=vec2f(.924,.383);

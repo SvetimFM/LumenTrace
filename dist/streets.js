@@ -1,8 +1,14 @@
+import {sediment,plankton} from './drop.js'
+import {outcrops} from './scree.js'
+import {plantCanopy} from './canopy.js'
 import {createHabitat} from './ecology.js'
-import {network,junctions,paintJunctions,seedCar,pedestrian} from './junctions.js';
+import {network,junctions,paintJunctions} from './junctions.js';
+import {circulate} from './circulation.js';
 import {hang} from './pavilion.js';
-import {bridgeKit,roofKit,station} from './architecture.js';
-import {mountains} from './relief.js';
+import {bridgeKit,roofKit,lotSeed} from './architecture.js';
+import {facade,outward} from './envelope.js'
+import {observatory,clearPlatform} from './observatory.js';
+import {mountains,seasonalRelief} from './relief.js';
 import {actors} from './actors.js';
 import {halfSizes,stageDefaults} from './stage.js';
 import {earcut} from './geo.js'
@@ -182,14 +188,20 @@ export function detailView(s,side=1440){
  const level=clamp(Math.round(Math.log2(Math.max(1,px)/1024)), -1,2)
  const x=Math.round(s.target[0]/48)*48,z=Math.round(s.target[2]/48)*48
  const altitude=s.target[1]>28?Math.round(s.target[1]/32)*32:0
- return {x,z,altitude,pixels:1024*2**level,key:[level,x,z,altitude].join(':')}
+ const terrain=s.relief||s.field==='alpine'||s.field==='canyon'||s.field==='orbit'
+ const sector=terrain&&level>=0?(Math.round(s.yaw*12/PI)%24+24)%24:null
+ return {x,z,altitude,sector,pixels:1024*2**level,key:[level,x,z,altitude,sector].join(':')}
 }
 export function buildCity(s,view=detailView(s),g=places.get(s.key)){
  const stats={roofs:0,bridges:0,distant:0,footprints:0,detailed:0,ornaments:0};
+ if(g.field==='drop'){
+   const staticTree=tree(sediment(g,view,stats),0,true)
+   return {key:s.key,region:0,drop:true,static:staticTree,water:[],routes:[],crosses:[],view,stats}
+ }
  const focus=(x,z)=>hypot(x-view.x,z-view.z);
  const fineRelief=g.buildings.length<1150&&view.pixels>512;
- const terrainLimit=g.buildings.length>250?fineRelief?15500:5200:view.pixels>1024?21600:view.pixels>512?18600:10300;
- const hills=mountains(g.relief,fineRelief?1:0,view,terrainLimit);
+ const terrainLimit=g.hoops?(fineRelief?18000:9900):g.buildings.length>250?fineRelief?15500:5200:view.pixels>1024?21600:view.pixels>512?18600:10300;
+ const hills=mountains(seasonalRelief(g.relief,s.date,g.lat),fineRelief?1:0,view,terrainLimit);
  const maxCity=30000-hills.length;
 
  const A=[];let random=rng(s.seed);const r=(a,b)=>a+(b-a)*random(),paths=lines(g.roads),region=s.region;
@@ -197,54 +209,52 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
  for(let [k,p]of g.green)triangles(A,p,.002,5,k==='sand'?1.5:random());
  if(g.wild)triangles(A,[-302,-302,302,-302,302,302,-302,302],.001,5,.17);
  if(g.gates)hang(A,box,g)
- if(g.hoops)for(const [x,z,r] of g.hoops)if(focus(x,z)<380)station(A,box,x,z,r)
- if(g.trees)for(let [x,z,h,v] of g.trees){
+ if(g.hoops)stats.instruments=observatory(A,box,g,view,maxCity-2700)
+ if(g.hoops&&g.trees)for(let [x,z,h,v] of g.trees){
    if(A.length>maxCity-20)break;
-   if(g.hoops){box(A,x,.02,z,9,h,h*.51,h*.79,v*5,v,82);continue}
-   const n=h>3?(focus(x,z)<115?6:3):1;
-   if(h>3)box(A,x,h*.25,z,7,h*.014,h*.25,h*.014,0,v)
-   for(let i=0;i<n;i++){
-     let t=i/n,w=h*(n===1?.72:(.148-.094*t)*(.8+.36*v))
-     box(A,x,h*(n===1?.38:.28+.62*t),z,9,w,n===1?h*.38:h*(.14+.25/n),w,0,v,81)
-   }
+   if(clearPlatform(g,x,z,h))continue
+   box(A,x,.02,z,9,h,h*.51,h*.79,v*5,v,82)
  }
- const props=(x,z)=>{box(A,x,1.5,z,7,.18,1.5,.18,0,.7);for(let j=0;j<3;j++)box(A,x+r(-1.1,1.1),r(3.3,5.6),z+r(-1.2,1.2),9,r(1.55,2.3),r(1.6,2.7),r(1.7,2.3),0,random())};
- if(!g.field&&g.green.length)for(let i=0;i<320;i++){let x=r(-130,130),z=r(-130,130);if(hypot(x,z)>5&&g.green.some(([,p])=>inside(x,z,p)))props(x,z)}
  for(let {tx,w,bridge,one} of paths)for(let {x,z,l,a,near}of tx){
    let dx=sin(a),dz=cos(a),y=.024+(bridge?.04:0);
    box(A,x+dx*l*.5,y,z+dz*l*.5,3,w*.56,.012,l*.5+.48,a,random(),w,one? -1:bridge);
-   if(bridge&&near<340&&l>=3){
+   if(bridge&&l>=3){
      const before=A.length
-     bridgeKit(A,box,x,z,l,a,w,bridge,near,maxCity-3200)
+     const u=clamp((view.x-x)*dx+(view.z-z)*dz,0,l)
+     const key=lotSeed(s.seed,Math.round(x+(g.ox||0)),Math.round(z+(g.oz||0)),9)
+     bridgeKit(A,box,x,z,l,a,w,bridge,focus(x+dx*u,z+dz*u),maxCity-3200,key)
      if(A.length>before)stats.bridges++
    }
    if(!bridge&&near<140&&l>15&&w>=5)for(let j=6;j<l-2;j+=22){
      let side=(j%44>20?1:-1)*(w*.56+.62),mx=x+dx*j+dz*side,mz=z+dz*j-dx*side;
      box(A,mx,3.2,mz,7,.065,3.2,.065,a);box(A,mx,6.4,mz,8,.36,.12,.24,a,.2);
-     if(random()<(region===2?.76:.048))props(mx+dx*5,mz+dz*5)
    }
  }
- const buildings=g.buildings.map(([h,p,base=0,tone])=>{
+ const buildings=g.buildings.map(([h,p,base=0,tone,lot])=>{
   let X=0,Z=0;for(let j=0;j<p.length;j+=2){X+=p[j];Z+=p[j+1]}
   X*=2/p.length;Z*=2/p.length;
   let reach=0;
   for(let j=0;j<p.length;j+=2)reach=max(reach,hypot(p[j]-X,p[j+1]-Z));
   const d=max(1,focus(X,Z)-reach);
-  return {h,p,base,X,Z,d,tone}
+  return {h,p,base,X,Z,d,tone,lot}
  }).sort((a,b)=>a.d-b.d);
- let room=maxCity-A.length-buildings.length-480;
- for(let {h,p,base,X,Z,d,tone} of buildings){
+ // Reserve space for signals, tree crowns and gardens before spending
+ // the remaining budget on facade fittings. Keep one shell per distant lot.
+ const reserve=g.hoops?480:min(8650,max(1800,floor(.31*maxCity)))
+ let room=maxCity-A.length-buildings.length-reserve;
+ for(let {h,p,base,X,Z,d,tone,lot} of buildings){
    if(A.length>maxCity-480)break;
    // Pick materials by lot, independent of visitation order and mesh tier.
    const ax=Math.round((X+(g.ox||0))*2),az=Math.round((Z+(g.oz||0))*2)
    random=rng((s.seed^Math.imul(ax,2246822519)^Math.imul(az,3266489917))>>>0);
    random();random();
    let k=tone??random(),theme=floor(r(0,7));
+   const key=lot?.id??lotSeed(s.seed,ax,az,218)
    const aerial=(view.altitude||0)>h+8
    let budgetStart=A.length,ppm=view.pixels/hypot(d,aerial?(view.altitude-h)*.59:0);
    const close=ppm>10&&d<160&&room>120+p.length*10;
-   if(h<=5&&region!==2)h=r(7,region===1?54:region===3?25:15);
-   if(h<=5&&region===2)h=r(9,18);
+   if(h<=0&&region!==2)h=r(7,region===1?54:region===3?25:15);
+   if(h<=0&&region===2)h=r(9,18);
    h=max(h,base+2);
    if((ppm<(aerial?3.5:5.3)&&d>105)||room<p.length+16){
      // Preserve street alignment by fitting the coarse shell to the longest edge.
@@ -265,52 +275,24 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
    }
    if(close)stats.detailed++;else stats.footprints++;
    triangles(A,p,h,2,k);
-   if(h>6&&ppm>(aerial?3.5:7)&&room>p.length*2+60){
+   if(base>0&&lot)triangles(A,p,base,2,k);
+   if(lot?.roof!==false&&h>6&&ppm>(aerial?3.5:7)&&room>p.length*2+60){
      const before=A.length
      roofKit(A,box,{X,Z,h,p},k,region,theme,min(room-p.length*2-20,aerial?18:11),aerial,ppm)
      stats.roofs+=A.length-before
    }
+   const dir=close?outward(p):1
+   const lotLimit=budgetStart+room-2*p.length-16
    for(let j=0;j<p.length;j+=2){
      const b=(j+2)%p.length,x=p[j],z=p[j+1],dx=p[b]-x,dz=p[b+1]-z,l=hypot(dx,dz);if(l<.2)continue;
      const a=atan2(-dz,dx),mx=x+dx*.5,mz=z+dz*.5;
      box(A,mx,(h+base)/2,mz,1,l*.5+.035,(h-base)/2,.105,a,k,theme,s.key==='paris'&&d<31?4:region);
-     if(close&&!aerial&&l>3&&h>5&&A.length<maxCity-540){
-       const before=A.length;
-       // A third tier of real geometry casts shadows and is visible in reflections.
-       const modern=k>.59&&region!==2,step=modern?3.78:3.18+.55*k;
-       if(l>5&&ppm>15){
-         for(let y=Math.max(1,Math.ceil(base/step))*step;y<Math.min(h-.4,base+46);y+=step){
-           if(A.length>maxCity-590)break;
-           if(modern){
-             box(A,mx,y-.096,mz,7,l*.5+.05,.058,.246,a,k)
-           }else if(k>.26&&d<49&&y>4){
-             box(A,mx,y+.157,mz,7,l*.489,.105,.76,a,k)
-             box(A,mx,y+1.12,mz,7,l*.489,.027,.79,a,k)
-             for(let t of [-1,1])box(A,mx+t*dx*.48,y+.66,mz+t*dz*.48,7,.036,.49,.79,a,k)
-           }
-         }
-         if(modern&&d<57){
-           const w=1.38+.38*k;
-           for(let j=Math.ceil(-l/(2*w)+k*7);j<=Math.floor(l/(2*w)+k*7)&&A.length<maxCity-570;j++){
-             const u=(j-k*7)*w/l
-             box(A,mx+dx*u,(base+h)/2,mz+dz*u,7,.036,(h-base)/2,.196,a,k)
-           }
-         }
-       }
-       stats.ornaments+=A.length-before;
-       // Projecting lintels, roof caps and a storefront canopy.
-       box(A,mx,h-.13,mz,7,l*.5+.059,.134,.274,a,k);
-       if(base<1&&h>6){
-         box(A,mx,3.587,mz,7,l*.5+.034,.096,.286,a,k);
-         if(l>5&&k<.65){
-           box(A,mx,3.39,mz,7,l*.5,.093,.72,a,k);
-           if(k<.33)box(A,mx,3.25,mz,13,l*.5,.019,.697,a,k,2)
-         }
-         if(d<60)for(let i=0;i<Math.min(9,Math.ceil(l/5));i++){
-           const u=i/Math.ceil(l/5);
-           box(A,x+u*dx,1.75,z+u*dz,7,.115,1.75,.199,a,k)
-         }
-       }
+     if(!g.hoops&&close&&!aerial&&l>3&&h>5&&A.length<lotLimit){
+       const before=A.length
+       const distance=max(d,focus(mx,mz)-l*.5)
+       const limit=min(lotLimit,before+(distance<37?127:distance<68?53:13))
+       facade(A,box,{mx,mz,a,l,h,base,dir,k,key,region,ppm,d:distance,limit})
+       stats.ornaments+=A.length-before
      }
      if(!aerial&&base<1&&d<103&&l>3&&h>4&&random()<s.signs*(region===3?.88:region===2?.18:.53)){
        const ht=min(h-.5,r(4.6,region===1?13:8)),w=min(l*.35,r(.7,2.1)),u=r(-.27,.27);
@@ -320,13 +302,13 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
    }
    room-=A.length-budgetStart-1;
  }
- const routes=network(paths)
- stats.junctions=junctions(routes).length
+ const routes=network(paths,view)
+ stats.junctions=junctions(routes,view,Math.min(10,Math.max(0,Math.floor((maxCity-A.length-56)/122)))).length
  // Driving side is independent of facade style. Use the mapped time
  // zone when supplied and an explicit fallback for bundled districts.
  const left=s.key==='tokyo'||s.key==='london'||/^(?:Australia\/|Asia\/(?:Tokyo|Kolkata|Calcutta|Bangkok|Singapore|Hong_Kong|Jakarta|Kuala_Lumpur)$|Europe\/(?:London|Dublin)$|Pacific\/Auckland$|Africa\/Johannesburg$)/.test(s.zone||'')
- const crosses=paintJunctions(A,box,sample,routes,maxCity-55,left)
- for(let t of routes)if(!stats.junctions&&!t.ring&&!t.tx.some(t=>t.bridge)&&t.w>=5&&t.d>20&&t.best<53&&crosses.length<4){
+ const crosses=paintJunctions(A,box,sample,routes,maxCity-55,left,view)
+ for(let t of routes)if(!stats.junctions&&A.length+31<maxCity&&!t.ring&&!t.tx.some(t=>t.bridge)&&t.w>=5&&t.d>20&&t.best<53&&crosses.length<4){
      let u=t.tx.reduce((a,b)=>a.near<b.near?a:b),q=u.d+u.along;q=q+10<t.d?q+10:max(2,q-10);
      let [x,z,a]=sample(t,q);if(crosses.some(b=>hypot(x-b.x,z-b.z)<14))continue;
      crosses.push({x,z,a,w:t.w});t.cross=q;
@@ -343,63 +325,22 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
    return {p,x,X,z,Z}
  })
  const habitat=createHabitat(A,box,g,s,view,maxCity,stats)
+ stats.stones=outcrops(A,box,g,s,view,maxCity)
+ plantCanopy(A,g,s,view,paths,maxCity,stats)
  const geometry=tree(A.slice(0,30000-hills.length).concat(hills),0,true);
  geometry[3]=hills.length;
  return {key:s.key,region,left,water,static:geometry,habitat,routes,crosses,view,stats}
 }
 export function moving(s,city,live=false,side=1440){
- const r=rng(s.seed+775),time=s.time;
  const {item,walker,car,build}=actors(s,side,live,city);
  for(const [i,o] of s.objects.entries())item(o,i,halfSizes(o));
- for(let {x,z,a,w,group} of city.crosses)for(let i=0;i<Math.round(s.people*(group?6:10));i++){
-    const cycle=group?40:28,phase=time%cycle,j=(i%2===0?1:-1)*(floor(time/cycle)%2?-1:1),k=r();
-    const lane=(i>>1)%3,b=j*(.22+.41*lane+.07*(r()-.5)),delay=1.07*floor(i/6)+.69*r()
-    const span=w*1.12+2.11+delay,duration=min(11.4,span/(1.13+.37*r()))
-    const f=clamp((phase-delay)/duration,0,1),v=f>0&&f<1?span/duration:0,t=(f-.5)*span*j
-    walker(x+t*cos(a)+b*sin(a),z-t*sin(a)+b*cos(a),a+j*PI/2,k,v)
+ if(city.drop){
+   // Refit the moving hierarchy through a short run of nearby frames.
+   // Captures always get a fresh, deterministic sort.
+   const track=live?(city.planktonRefit??={}):null
+   return tree(plankton(s,build()),live?0:s.shutter,false,track)
  }
- let count=0;
- for(let path of city.routes){
-   if(count++>58)break;
-   const {w,d,one}=path;
-   for(let m of [-1,1]){
-     let density=path.best>40?.36:1;
-     let n=min(15,Math.round(s.people*min(d,120)/6*density));
-     for(let i=0;i<n;i++){
-       let k=r(),v=1.33+.35*r(),fraction=(i+r()*.74)/n
-       let [travel,speed]=pedestrian(path,m,time,v,fraction,k*.63)
-       const pos=m>0?travel:d-travel,segment=path.tx.find(t=>t.d+t.l>=pos)||path.tx.at(-1)
-       const offset=segment.bridge?w*.56-.94-.42*r():w*.56+.74+1.41*r()
-       let [x,z,a]=sample(path,pos,offset*m)
-       walker(x,z,a+(m>0?0:PI),k,speed,{bridge:segment.bridge})
-     }
-     if((one||w<4.5)&&m<0)continue;
-     n=min(28,Math.round(s.traffic*d/22*density));let v=min(11,w*.94+1.1)*(1-.19*s.rain)*(.84+.29*r()),offset=r();
-     for(let i=0;i<n;i++){
-       let dd=((i+offset)/n+v*time/d)%1,k=r();
-       let at=m===1?dd*d:d-dd*d,vel=v;
-       if(path.cross!==undefined){
-         let phase=time%28,elapsed=floor(time/28)*14+max(0,phase-14);
-         at=(((i+offset)/n+v*elapsed/d)%1)*d;
-         let cross=m===1?path.cross:d-path.cross,base=cross-5;
-         if(phase<14){
-            vel=0;
-            // Only queue the vehicles that would block this crossing.
-            // The solver reserves actual bumper lengths for followers.
-            if(Math.abs(at-cross)<5)at=max(0,base);
-         }
-         if(m<0)at=d-at;
-       }
-       if(path.junctions.length){
-         let [travel,speed]=seedCar(path,m,time,m===1?at:d-at,v)
-         at=m===1?travel:d-travel;vel=speed
-       }
-       const offsetLane=(one||w<4.5?0:min(w*.23,2.56))*m*(city.left?-1:1);
-       let [x,z,a]=sample(path,at,offsetLane);
-       car(x,z,a+(m>0?0:PI),k,vel,{path,m,offset:offsetLane,cruise:v,travel:m===1?at:d-at})
-     }
-   }
- }
+ circulate(s,city,sample,walker,car)
  return build()
 }
 

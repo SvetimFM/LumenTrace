@@ -86,7 +86,7 @@ fn camera(coord:vec2u,i:u32,size:vec2f)->Ray{
  if(u[47]>.5){return lens(vec2f(theta,radSample),-xy,p,f,r,up);}
  let chief=f+(r*xy.x+up*xy.y)/u[33]*select(1.,max(.05,1.-.001*u[33]/u[35]),u[1]==9.);
  if(quick){return Ray(p,normalize(chief),1.);}
- let radius=radSample*u[33]*.0005*blade(theta)/u[34];
+ let radius=radSample*min(u[33],950.*u[35])*.0005*blade(theta)/u[34];
  let shift=radius*(cos(theta)*r+sin(theta)*up);
  return Ray(p+shift,normalize(chief*u[35]-shift),1.);
 }

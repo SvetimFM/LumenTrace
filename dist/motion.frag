@@ -21,7 +21,7 @@ void main(){
  vec3 color=center;
  float z=depthAt(p)/sqrt(1.+dot(q*size,q*size)/(P(1061)*P(1061)));
  // Approximate live circle of confusion. Stills use the sampled iris.
- float radius=min(13.,.0005*P(33)*P(1061)/P(34)*abs(1./max(.02,z)-1./P(35)));
+ float radius=min(13.,.0005*min(P(33),950.*P(35))*P(1061)/P(34)*abs(1./max(.02,z)-1./P(35)));
  if(radius>.72){
    float weight=1.;
    vec2 disk=vec2(.924,.383);

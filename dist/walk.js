@@ -6,9 +6,15 @@ export function barriers(tree){
   const grid=new Map();
   if(!tree?.[0])return grid;
   for(let i=tree[1];i<tree.length;i+=16){
-    if(tree[i+3]!==1)continue;
+    const type=tree[i+3],theme=tree[i+10]
+    const trunk=type===9&&theme>=126&&theme<=128&&tree[i+4]>.045&&tree[i+15]>.93
+    // Include low posts, railings and planters. Gallery photographs remain
+    // traversable as gateways. Do not turn a flat deck into a wall.
+    const prop=type===7&&theme<101&&tree[i+1]+tree[i+5]>.36&&tree[i+1]-tree[i+5]<2.25&&Math.abs(tree[i+14])<.1
+    if(type!==1&&!prop&&!trunk)continue;
     const [x,y,z,,w,h,l,c,s]=tree.subarray(i,i+9);
-    const wall={x,y,z,w,h,l,c,s};
+    if(trunk&&y-h>2.4)continue
+    const wall={x,y,z,w,h,l,c,s,trunk,prop};
     const dx=Math.abs(w*c)+Math.abs(l*s)+radius,dz=Math.abs(w*s)+Math.abs(l*c)+radius;
     for(let a=Math.max(-320,x-dx);a<Math.min(320,x+dx)+cell;a+=cell){
       for(let b=Math.max(-320,z-dz);b<Math.min(320,z+dz)+cell;b+=cell){
@@ -32,8 +38,16 @@ export function move(grid,pos,vx,vz,city){
     const walls=grid.get(key(x,z));
     if(!walls)continue;
     for(let pass=0;pass<2;pass++)for(const a of walls){
-      if(Math.abs(y-a.y)>a.h+.1)continue;
+      if(y<a.y-a.h-.1||y>a.y+a.h+(a.trunk||a.prop?1.44:.1))continue;
       const dx=x-a.x,dz=z-a.z;
+      if(a.trunk){
+        const r=Math.hypot(dx,dz),limit=a.w+radius
+        if(r<limit){
+          if(r<1e-7)x+=limit
+          else{x+=dx*(limit/r-1);z+=dz*(limit/r-1)}
+        }
+        continue
+      }
       const u=dx*a.c-dz*a.s,v=dx*a.s+dz*a.c;
       const ox=u-clamp(u,a.w),oz=v-clamp(v,a.l),d2=ox*ox+oz*oz;
       if(d2>=radius*radius||d2<1e-12)continue;
@@ -47,43 +61,56 @@ export function move(grid,pos,vx,vz,city){
 export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onExit}){
   const $=k=>document.getElementById(k),pad=$('stick'),toggle=$('walk'),nub=pad.firstElementChild;
   let keys=new Set(),joyX=0,joyY=0,held=null,walking=false,speedX=0,speedZ=0,animation=0,stamp=0,moving=false;
-  let grid,source,edge=false;
+  let grid,source,edge=false,up=0,lift=null;
+  function glide(dx,dz){
+    const s=current()
+    if(source!==room.geometry){source=room.geometry;grid=barriers(source)}
+    return move(grid,s.target,dx,dz,room.city)
+  }
+  function label(swim=current().field==='drop'){
+    toggle.querySelector('span').textContent=swim?(walking?'Stop swim':'Swim'):(walking?'Exit walk':'Walk')
+    toggle.setAttribute('aria-label',toggle.querySelector('span').textContent)
+    pad.setAttribute('aria-label',swim?'Drag to swim':'Drag to walk')
+  }
   function settle(refine=true){
-    cancelAnimationFrame(animation);animation=0;keys.clear();joyX=joyY=speedX=speedZ=0;held=null;nub.style.transform='';
+    cancelAnimationFrame(animation);animation=0;keys.clear();up=0;lift=null;joyX=joyY=speedX=speedZ=0;held=null;nub.style.transform='';
     if(moving){moving=false;if(refine)finish()}
   }
   function set(on,refine=true){
     if(walking===on)return;
     walking=on;document.body.classList.toggle('walking',on);
     toggle.setAttribute('aria-pressed',String(on));
-    toggle.querySelector('span').textContent=on?'Exit walk':'Walk';
+    label();
     if(on)onEnter();
     else{settle(refine);$('fps').textContent='';if(refine)onExit()}
   }
   toggle.onclick=()=>{
     if(!walking&&!enabled())return;
     set(!walking);
-    if(walking)tell(matchMedia('(pointer:coarse), (max-width:680px)').matches?'Left thumb to move · drag the view to look':'WASD to walk · Shift to run · drag to look',2300)
+    if(walking)tell(current().field==='drop'?(matchMedia('(pointer:coarse)').matches?'Steer with your left thumb · Hold ▲ or ▼ to change depth':'WASD to swim · E up · Q down · Drag to look'):matchMedia('(pointer:coarse), (max-width:680px)').matches?'Left thumb to move · drag the view to look':'WASD to walk · Shift to run · drag to look',2300)
   };
   function tick(t){
     animation=0;
     if(!enabled()||!room.geometry){settle(false);return}
     if(source!==room.geometry){source=room.geometry;grid=barriers(source)}
     const s=current(),dt=Math.min(.08,Math.max(.001,(t-stamp)*.001));stamp=t;
+    const vertical=s.field==='drop'?up+Number(keys.has('e'))-Number(keys.has('q')):0
     const horizontal=joyX+Number(keys.has('d'))-Number(keys.has('a'));
     const forward=joyY+Number(keys.has('w'))-Number(keys.has('s'));
-    const speed=(keys.has('shift')?5.6:held!==null?3.15:2.25)/Math.max(1,Math.hypot(horizontal,forward));
+    const speed=(keys.has('shift')?5.6:held!==null?3.15:2.25)/Math.max(1,Math.hypot(horizontal,forward,vertical));
     const a=Math.sin(s.yaw),b=Math.cos(s.yaw),blend=1-Math.exp(-18*dt);
     speedX+=(speed*(a*forward+b*horizontal)-speedX)*blend;
     speedZ+=(speed*(b*forward-a*horizontal)-speedZ)*blend;
+    if(vertical)s.target[1]=Math.min(24,Math.max(.3,s.target[1]+clamp(vertical,1)*speed*dt))
     const turn=Number(keys.has('arrowright'))-Number(keys.has('arrowleft'));
     const pitch=Number(keys.has('arrowdown'))-Number(keys.has('arrowup'));
-    s.yaw+=turn*dt*1.42;s.pitch=clamp(s.pitch+pitch*dt*1.16,1.48);
-    if(Math.hypot(speedX,speedZ)<.012&&!turn&&!pitch&&!forward&&!horizontal){
+    const turnStep=dt*Math.min(1,50/(s.lens||50));
+    s.yaw+=turn*turnStep*1.42;s.pitch=clamp(s.pitch+pitch*turnStep*1.16,1.48);
+    if(Math.hypot(speedX,speedZ)<.012&&!turn&&!pitch&&!forward&&!horizontal&&!vertical){
       if(held===null)settle();else animation=requestAnimationFrame(tick);
       return
     }
-    const bound=move(grid,s.target,speedX*dt,speedZ*dt,room.city);
+    const bound=glide(speedX*dt,speedZ*dt);
     if(bound&&!edge)tell(s.stream?'Waiting for the next area · turn back or retry shortly':'Edge of this area · open Map to continue');
     edge=bound;frame();animation=requestAnimationFrame(tick)
   }
@@ -96,7 +123,7 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
     const k=e.key.toLowerCase();
     if(k==='escape'&&walking){set(false);return true}
     if(!enabled()||e.metaKey||e.ctrlKey||e.altKey)return false;
-    if(!['a','s','d','w','shift'].includes(k)&&!(walking&&k.startsWith('arrow')))return false;
+    if(!['a','s','d','w','shift'].includes(k)&&!(current().field==='drop'&&(k==='q'||k==='e'))&&!(walking&&k.startsWith('arrow')))return false;
     if(k==='shift'){keys.add(k);return false}
     if(!walking)set(true);
     e.preventDefault();keys.add(k);if(e.shiftKey)keys.add('shift');wake();return true
@@ -117,5 +144,19 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
   pad.onlostpointercapture=pad.onpointerup=pad.onpointercancel=e=>{
     if(e.pointerId===held){held=null;joyX=joyY=0;nub.style.transform=''}
   };
-  return {handle,set,settle,get active(){return walking}}
+  for(const [id,sign] of [['ascend',1],['descend',-1]]){
+    const button=$(id)
+    button.onpointerdown=e=>{
+      if(!enabled()||lift!==null)return
+      lift=e.pointerId;button.setPointerCapture(lift);up=sign;wake()
+    }
+    button.onlostpointercapture=button.onpointerup=button.onpointercancel=e=>{
+      if(lift===e.pointerId){up=0;lift=null}
+    }
+    button.onclick=e=>{
+      if(e.detail||!enabled())return
+      const s=current();start();s.target[1]=Math.min(24,Math.max(.3,s.target[1]+sign*.5));frame();finish()
+    }
+  }
+  return {handle,set,settle,glide,label,get active(){return walking}}
 }

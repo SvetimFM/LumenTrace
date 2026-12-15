@@ -1,6 +1,7 @@
 // Ray tracing for streets on browsers with accelerated WebGL 2 but no WebGPU.
 // The camera, materials and traversal come from the shared WGSL sources.
 import {points} from './sampling.js';
+import {textureUploader} from './residency.js';
 import {exposure} from './world.js';
 const vert=`#version 300 es
 void main(){gl_Position=vec4(gl_VertexID==2?3.:-1.,gl_VertexID==1?3.:-1.,0.,1.);}`;
@@ -40,19 +41,28 @@ export async function cityGPU(canvas,atlas,fail,explicit=false){
  if(!gl.getExtension('EXT_color_buffer_float'))throw Error('WebGL float render targets unavailable.');
  const res=await fetch('./street.frag');
  if(!res.ok)throw Error('Street shader missing');
+ const parallel=gl.getExtension('KHR_parallel_shader_compile');
  function compile(type,src){
    const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
-   if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));
    return s
  }
  const vertex=compile(gl.VERTEX_SHADER,vert);
- function link(src){
+ async function link(src){
    const p=gl.createProgram(),shader=compile(gl.FRAGMENT_SHADER,src);
    gl.attachShader(p,vertex);gl.attachShader(p,shader);gl.linkProgram(p);
-   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
+   // COMPILE_STATUS and LINK_STATUS are synchronization points. Let the
+   // WASM preview continue while drivers with parallel compilation work.
+   if(parallel)while(!gl.getProgramParameter(p,parallel.COMPLETION_STATUS_KHR)){
+     if(gl.isContextLost())throw Error('WebGL context lost during compilation');
+     await new Promise(resolve=>setTimeout(resolve,8))
+   }
+   if(!gl.getProgramParameter(p,gl.LINK_STATUS)){
+     const message=[gl.getShaderInfoLog(vertex),gl.getShaderInfoLog(shader),gl.getProgramInfoLog(p)].filter(Boolean).join(' ');
+     gl.deleteProgram(p);gl.deleteShader(shader);throw Error(message||'WebGL program unavailable')
+   }
    gl.deleteShader(shader);return p
  }
- const trace=link(await res.text()),screen=link(show);
+ const [trace,screen]=await Promise.all([link(await res.text()),link(show)]);
  const loc=(p,k)=>gl.getUniformLocation(p,k);
  gl.useProgram(trace);
  ['geometryMap','actorMap','atlasMap','previous'].forEach((k,i)=>gl.uniform1i(loc(trace,k),i));
@@ -79,21 +89,13 @@ export async function cityGPU(canvas,atlas,fail,explicit=false){
    gl.texSubImage2D(gl.TEXTURE_2D,0,0,24,1024,1013,gl.RED_INTEGER,gl.UNSIGNED_INT,aligned)
  }
  gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,1024,24,gl.RED_INTEGER,gl.UNSIGNED_INT,new Uint32Array(atlas.buffer,atlas.byteOffset,atlas.byteLength/4));
- const saved=[null,null],pad=new Float32Array(4096);
- function upload(i,src){
-   if(saved[i]===src)return;
-   const rows=src.length>>12,remain=src.length%4096;
-   bind(i,tex[i]);
-   if(rows)gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,1024,rows,gl.RGBA,gl.FLOAT,src.subarray(0,rows*4096));
-   if(remain){pad.set(src.subarray(rows*4096));gl.texSubImage2D(gl.TEXTURE_2D,0,0,rows,1024,1,gl.RGBA,gl.FLOAT,pad)}
-   saved[i]=src
- }
+ const upload=textureUploader(gl,bind,tex);
  let w0=0,h0=0,pair=[],front=0,guide;
  let filters,hist=[],index=0;
  async function loadFilters(){
    const [resolve,motion]=await Promise.all(['./resolve.frag','./motion.frag'].map(async url=>{
      const res=await fetch(url);if(!res.ok)throw Error('Missing motion filter');
-     const p=link(await res.text());
+     const p=await link(await res.text());
      gl.uniformBlockBinding(p,gl.getUniformBlockIndex(p,'Settings'),0);
      return p
    }));
@@ -173,11 +175,35 @@ export async function cityGPU(canvas,atlas,fail,explicit=false){
    for(let i=0,j=0;i<buf.length;i+=4){rgb[j++]=buf[i];rgb[j++]=buf[i+1];rgb[j++]=buf[i+2]}
    return rgb
  }
+ // Sample the displayed image once, immediately before the default
+ // framebuffer is discarded. Reading a small, fenced, 8-bit target avoids
+ // a synchronous full-screen RGBA32F download on integrated GPUs.
+ let meterTarget,generation=0;
+ function sampleDisplay(w,h){
+   if(!meterTarget){
+     const color=make(7,256,192,gl.RGBA8);
+     meterTarget=gl.createFramebuffer();
+     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,meterTarget);
+     gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,color,0);
+   }else gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,meterTarget);
+   gl.blitFramebuffer(0,0,w,h,0,0,256,192,gl.COLOR_BUFFER_BIT,gl.NEAREST);
+   gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,null)
+ }
+ function readMeter(){
+   const bytes=new Uint8Array(256*192*4),bins=new Uint32Array(128);
+   gl.bindFramebuffer(gl.READ_FRAMEBUFFER,meterTarget);
+   gl.readPixels(0,0,256,192,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
+   gl.bindFramebuffer(gl.READ_FRAMEBUFFER,null);
+   for(let i=0;i<bytes.length;i+=4)bins[Math.floor((.21*bytes[i]+.72*bytes[i+1]+.07*bytes[i+2])/2)]++;
+   return {bins}
+ }
  async function live(world,items,params,w,h,s,first=-1,last=false){
-   upload(0,world);upload(1,items);
+   const turn=++generation;
+   upload(world,items);
    const temporal=params[1033]===1&&first<0,ow=temporal?params[1036]:w,oh=temporal?params[1037]:h;
    if(canvas.width!==ow||canvas.height!==oh){canvas.width=ow;canvas.height=oh}
    const fx=temporal?await(filters??=loadFilters()):null;
+   if(turn!==generation)return;
    params.set([2**exposure(s),(s.wb-5400)/3400,s.film,+(s.sensor===5)],1027);
    dispatch(params,w,h,h,0,Math.max(0,first),1,first<0);
    if(temporal){resolveFrame(ow,oh,fx);await complete();return}
@@ -185,11 +211,13 @@ export async function cityGPU(canvas,atlas,fail,explicit=false){
    gl.uniform4f(grade,2**exposure(s),(s.wb-5400)/3400,s.film,s.sensor||0);
    gl.uniform1f(samples,Math.max(0,first)+1);gl.uniform1f(night,+(s.alt<.16));
    gl.drawArrays(gl.TRIANGLES,0,3);
-   const stamp=pair[front];await complete();
-   return last&&stamp===pair[front]?read(w,h):null
+   if(last)sampleDisplay(w,h);
+   await complete();
+   return last&&turn===generation?readMeter():null
  }
  async function photo(data,world,items){
-   upload(0,world);upload(1,items);
+   generation++;
+   upload(world,items);
    return {dispose(){},async band(w,h,y,rows,n,progress,checkCancel){
      let first=0;
      while(first<n){
@@ -199,5 +227,5 @@ export async function cityGPU(canvas,atlas,fail,explicit=false){
      return read(w,rows)
    }}
  }
- return {setPrints,name:'WebGL 2 · street ray tracer',label:'WebGL 2',capacity:3840*2160,canPresent:true,live,photo,get lost(){return lost}}
+ return {setPrints,name:'WebGL 2 · street ray tracer',label:'WebGL 2',capacity:3840*2160,splitBVH:true,canPresent:true,live,photo,get lost(){return lost}}
 }

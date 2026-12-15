@@ -52,15 +52,32 @@ fn paintSubject(h:Contact,p:vec3f)->vec3f{
    let skin=mix(mix(texel(j),texel(j+1u),ab.x),mix(texel(j+1024u),texel(j+1025u),ab.x),ab.y);
    return skin*skin*vec3f(.78,.72,.69);
  }
+ if(h.kind==39){
+   let d=abs(uv.x-.5);let rib=1.-smoothstep(.008,.052,d);
+   let t=uv.x*16.+.24*noise(uv.xy*vec2f(9,2),512u);
+   let stria=1.-smoothstep(.02,.14,abs(wrap(t)));
+   return mix(c,vec3f(.35,.472,.055),.51*rib+.16*stria)*(.57+.57*uv.y);
+ }
  if(h.kind==31){
-   let line=sin(173.*uv.x+1.8*sin(uv.y*8.+uv.x*36.));
-   c=mix(vec3f(.35,.009,.024),c,smoothstep(.045,.58,uv.y));
-   return c*(.91+.068*line+.04*sin(uv.x*371.)+.15*uv.y);
+   let x=uv.x-.5;let y=uv.y;let grain=noise(uv.xy*vec2f(141,227),2048u);
+   let arc=x*(6.2+2.5*y)+.125*sin(9.*y+12.*x);
+   let vein=1.-smoothstep(.018,.14,abs(wrap(arc)));
+   let spur=1.-smoothstep(.014,.11,abs(wrap(3.*arc+.58*sin(13.*y+arc))));
+   let rim=smoothstep(.931,1.,y);
+   c=mix(vec3f(.29,.006,.021),c,smoothstep(.044,.53,y+.04*grain));
+   c=mix(c,vec3f(.98,.73,.43),.38*rim*rim);
+   return c*(.94+.16*y-.19*vein-.083*spur+.13*(grain-.5)+.045*sin(175.*x+8.*y));
+ }
+ if(h.kind==38){
+   let flake=noise(uv.xy*vec2f(120,140),4096u);
+   return c*(.79+.38*flake+.086*cos(378.*uv.y+2.*sin(520.*uv.x)));
  }
  if(h.kind==34){
    let x=p.x*1000.;let z=abs(p.z*1000.);
-   let rib=1.-smoothstep(.05,.52,z);let branch=1.-smoothstep(0.,.045,abs(fract(x*.56-z*.67-.023*z*z+.5)-.5));
-   return mix(c,vec3f(.45,.61,.062),.75*rib+.34*branch)*(.58+.5*noise(vec2f(x,z)*13.,4096u)+.13*sin(37.*z-21.*x));
+   let rib=1.-smoothstep(.05,.52,z);let arc=x*.56-z*.67-.023*z*z;
+   let branch=1.-smoothstep(0.,.045,abs(wrap(arc)));
+   let vein=1.-smoothstep(.013,.078,abs(wrap(arc*4.+z*7.+.2*noise(vec2f(arc*7.,z*4.),4096u))));
+   return mix(c,vec3f(.45,.61,.062),saturate(.75*rib+.34*branch+.18*vein))*(.71+.42*noise(vec2f(x,z)*25.,4096u)+.07*sin(37.*z-21.*x));
  }
  if(h.kind==35){
    let x=uv.x;let z=abs(uv.z);let y=uv.y;
@@ -99,8 +116,8 @@ fn radiance(origin:vec3f,dir:vec3f)->vec3f{
    if(h.kind<0){if(diffuse){break;}return result+garden(d)*weight;}
    p+=d*h.t;let inside=dot(h.n,d)>0.;let n=select(h.n,-h.n,inside);
    let color=paintSubject(h,p);var light=color*select(.085,.035,h.kind==30)*min(1.,u[68]+u[76]+u[84]);
-   let gloss=select(select(30.,190.,h.kind>=35),54.,h.kind==30);
-   let shine=select(select(.034,1.45,h.kind>=35),.116,h.kind==30);
+   let gloss=select(select(30.,190.,h.kind>=35&&h.kind<=37),54.,h.kind==30);
+   let shine=select(select(.034,1.45,h.kind>=35&&h.kind<=37),.116,h.kind==30);
    let eps=select(.000012,.0000009,u[1]==9.);
    for(var j=0u;j<3u;j++){
      let q=64u+8u*j;let tint=rgb(q+4u);if(largest(tint)<=0.){continue;}
@@ -117,7 +134,7 @@ fn radiance(origin:vec3f,dir:vec3f)->vec3f{
      }
      let l2=dot(l,l);let dist=sqrt(l2);l/=dist;
      let nd=dot(n,l);var diff=max(0.,nd);
-     if(h.kind==31||h.kind==34){diff=max(diff,-.48*nd);}
+     if(h.kind==38||h.kind==39||h.kind==31||h.kind==34){diff=max(diff,-.48*nd);}
      if(h.kind==30){diff=saturate((nd+.142)/1.142);}
      if(diff<=0.){continue;}
      var vis=1.;

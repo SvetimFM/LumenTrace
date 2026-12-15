@@ -47,7 +47,7 @@ gl.glViewport(0,0,w,h)
 pair=[texture(3,(w,h)) for _ in range(2)]
 gl.glBindFramebuffer(gl.GL_FRAMEBUFFER,gl.glGenFramebuffers(1))
 for i,name in enumerate(['geometryMap','actorMap','atlasMap','previous']):gl.glUniform1i(gl.glGetUniformLocation(prog,name),i)
-for lens,edit in [(0,''),(5,''),(0,'edit'),(5,'edit'),(0,'alpine'),(0,'canyon'),(0,'quay'),(0,'fuji')]:
+for lens,edit in [(0,''),(5,''),(0,'edit'),(5,'edit'),(0,'alpine'),(0,'canyon'),(0,'quay'),(0,'fuji'),(0,'drop'),(0,'orbit')]:
   with tempfile.TemporaryDirectory() as folder:
     subprocess.run(['node','tests/gpu-fixture.mjs',folder,'6',str(lens),'4',edit],check=True)
     path=Path(folder)
@@ -81,6 +81,22 @@ image=np.zeros((h,w,4),'uint8')
 gl.glReadPixels(0,0,w,h,gl.GL_RGBA,gl.GL_UNSIGNED_BYTE,image)
 assert 5<image[:,:,:3].mean()<240
 print('Presentation pass OK')
+# Same small target as the live display meter. The default frame remains
+# readable only until the browser presents, so blit it before waiting.
+meter=gl.glGenTextures(1)
+bind(7,meter)
+gl.glTexImage2D(gl.GL_TEXTURE_2D,0,gl.GL_RGBA8,256,192,0,gl.GL_RGBA,gl.GL_UNSIGNED_BYTE,None)
+meter_target=gl.glGenFramebuffers(1)
+gl.glBindFramebuffer(gl.GL_DRAW_FRAMEBUFFER,meter_target)
+gl.glFramebufferTexture2D(gl.GL_DRAW_FRAMEBUFFER,gl.GL_COLOR_ATTACHMENT0,gl.GL_TEXTURE_2D,meter,0)
+gl.glBlitFramebuffer(0,0,w,h,0,0,256,192,gl.GL_COLOR_BUFFER_BIT,gl.GL_NEAREST)
+gl.glBindFramebuffer(gl.GL_DRAW_FRAMEBUFFER,0)
+gl.glBindFramebuffer(gl.GL_READ_FRAMEBUFFER,meter_target)
+small=np.zeros((192,256,4),'uint8')
+gl.glReadPixels(0,0,256,192,gl.GL_RGBA,gl.GL_UNSIGNED_BYTE,small)
+gl.glBindFramebuffer(gl.GL_READ_FRAMEBUFFER,0)
+assert abs(image[:,:,:3].mean()-small[:,:,:3].mean())<3
+print('WebGL histogram sampling OK')
 
 # Render the live path with the two original half-precision output formats.
 def target(unit,fmt):

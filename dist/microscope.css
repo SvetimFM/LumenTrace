@@ -1,0 +1,119 @@
+/* Microscope overlays keep a central, uncropped optical path. */
+#matter{
+ --t: max(16px, env(safe-area-inset-top)); --b: max(20px, env(safe-area-inset-bottom));
+ --l: max(22px, env(safe-area-inset-left)); --r: max(22px, env(safe-area-inset-right));
+ --surface:rgba(14,17,23,.77); --line:#ffffff24; --orange:#ffaf80;
+ font:500 14px/1.25 Inter,system-ui,sans-serif;letter-spacing:-.02em;
+ margin:0;overscroll-behavior:none;isolation:isolate
+}
+#matter:before,#matter:after{content:'';position:absolute;left:0;right:0;height:150px;pointer-events:none;z-index:1}
+#matter:before{top:0;background:linear-gradient(#04070cbc,transparent)}
+#matter:after{bottom:0;background:linear-gradient(transparent,#04070c9c)}
+#matter canvas{display:block;position:absolute;inset:0}
+#matter svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+#matter :is(.scopeHead,.scopeLinks,.scopePicker,.scopeBar,.scopeBar>div,.scopePicker label,.scopeCopy){display:flex;align-items:center}
+#matter :is(.scopeHead,.scopeSpecimen,.scopeBar,.scopeToast,.scopeCopy){position:absolute;z-index:2}
+#matter :is(.scopeBar,.scopeFine,.scopeToast,.scopeCopy,.scopeSpecimen,.scopeHead button){
+ background:var(--surface);border:1px solid var(--line);box-shadow:0 4px 18px #01040b24,inset 0 1px #ffffff0d;
+ backdrop-filter:blur(24px) saturate(1.22);-webkit-backdrop-filter:blur(24px) saturate(1.22)
+}
+#matter button{min-height:40px;min-width:40px;border-radius:12px;padding:0 11px;gap:7px;color:#fbfbfc;font-weight:530}
+#matter button:enabled:hover{background-color:#3e4147}
+#matter :is(button,select,input):focus-visible{outline:2px solid var(--orange);outline-offset:2px}
+#matter .scopeHead{left:var(--l);right:var(--r);top:var(--t);gap:18px}
+#matter .scopeHead strong{letter-spacing:-.055em;font-size:22px;font-weight:550;text-shadow:0 1px 8px #0005}
+#matter .scopeLinks{margin-left:auto;gap:9px}
+#matter #beyond{font-size:13px;border-radius:12px;padding:0 12px;color:#f5f6fa;background:var(--surface);border-color:var(--line)}
+#matter #beyond svg{color:var(--orange);width:15px}
+#matter #beyond:hover{background:#35363b}
+#matter .scopeHead .scopeSwim{color:var(--orange);border-color:#ffac774f}
+#matter .scopeSpecimen{left:var(--l);top:calc(var(--t) + 57px);max-width:300px;border-radius:16px}
+#matter .scopePicker{padding:5px 6px 5px 14px;gap:10px}
+#matter .scopeIndex{font-variant-numeric:tabular-nums;color:var(--orange);font-size:13px;border-right:1px solid #fff3;padding-right:11px}
+#matter .scopePicker label{flex:1;position:relative}
+#matter .scopePicker select{height:40px;width:100%;min-width:150px;padding:0 20px 0 0;cursor:pointer;appearance:none;-webkit-appearance:none;background:none;border:0;color:white;font:540 17px Inter,system-ui,sans-serif;letter-spacing:-.04em}
+#matter .scopePicker label svg{position:absolute;right:0;pointer-events:none}
+#matter .scopePicker option{color:white;background-color:#191c22}
+#matter .scopeInfo{margin-left:auto;color:#fff9}
+#matter .scopeInfo[aria-expanded=true]{color:var(--orange)}
+#matter .scopeCaption{padding:0 14px 13px}
+#matter .scopeCaption p{margin:1px 0 8px;font-size:13px;line-height:1.5;color:#eeeef2;font-weight:430}
+#matter .scopeCaption small{font-size:11px;color:#c5c6cd;font-weight:430}
+#matter .scopeBar{bottom:var(--b);left:50%;transform:translateX(-50%);width:max-content;border-radius:20px;gap:10px;padding:8px}
+#matter .scopeBar>div{gap:5px;justify-content:center}
+#matter .scopeBar .scopeLight{padding:0 10px 0 8px;gap:10px}
+#matter .scopeLight svg{color:var(--orange)}
+#matter .scopeLight input{width:115px;accent-color:var(--orange);height:40px;margin:0}
+#matter .scopeLight span{width:35px;color:#eeeff5;font-size:13px;text-align:right}
+#matter .scopeScale{position:relative;border-inline:1px solid #ffffff27;padding-inline:10px}
+#matter .scopeBar :is(output,.scopeLight span){font-variant-numeric:tabular-nums}
+#matter .scopeBar button{height:42px;min-width:42px;background-color:#ffffff10}
+#matter .scopeBar .scopeValue{font-size:14px;color:var(--orange);min-width:88px;gap:3px;padding:0 5px;background:transparent}
+#matter .scopeBar .scopeValue svg{width:15px}
+#matter .scopeBar .scopeScale>button:not(.scopeValue){padding:0;font-size:22px;font-weight:400}
+#matter #exposeLayer{padding:0 15px;color:#2b1204;background:#ffb180}
+#matter #exposeLayer:hover{background:#ffc8a6}
+#matter #flow svg{color:var(--orange)}
+#matter #flow span{min-width:37px}
+#matter .scopeToast,#matter .scopeCopy{bottom:calc(var(--b) + 78px);left:50%;transform:translateX(-50%);width:max-content;max-width:86vw;border-radius:14px;padding:11px 15px;font-size:13px;text-align:center;z-index:3}
+#matter .scopeCopy{z-index:4;gap:8px;padding:7px 8px}
+#matter :is(.scopeCopy,.scopeFine) input{background:#101119;color:#fff;border:1px solid var(--line);font:inherit;border-radius:9px;padding:8px;font-size:16px;user-select:text;-webkit-user-select:text}
+#matter .scopeCopy input{width:min(450px,58vw)}
+#matter .scopeFine{position:absolute;bottom:calc(100% + 24px);left:50%;transform:translateX(-50%);background:#14171ef2;border-radius:16px;padding:12px;display:grid;grid-template-columns:1fr auto;align-items:end;gap:9px;width:min(94vw,321px)}
+#matter .scopeFine label{font-size:12px;font-weight:500;color:#dddee4;min-width:0}
+#matter .scopeFine input{display:block;width:100%;margin-top:7px;height:42px}
+#matter .scopeFine>div{grid-column:1/-1;display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+#matter .scopeFine>div button{font-size:12px;min-width:0;padding:0}
+#matter .scopeFine>button{color:var(--orange)}
+@media(max-width:830px){
+ #matter .scopeHead strong{font-size:18px}
+ #matter .scopeBar{gap:6px}
+ #matter .scopeBar .scopeLight{padding:0 6px;gap:4px}
+ #matter .scopeBar .scopeLight input{width:78px}
+ #matter .scopeScale{padding-inline:6px}
+ #matter .scopeLinks{gap:6px}
+ #matter .scopeShare span,#matter #flow span{display:none}
+ #matter .scopeBar #flow{padding:0}
+}
+@media(max-width:700px){
+ #matter{--t:max(10px, env(safe-area-inset-top));--b:max(12px,env(safe-area-inset-bottom));--l:max(12px,env(safe-area-inset-left));--r:max(12px,env(safe-area-inset-right))}
+ #matter .scopeHead{gap:10px}
+ #matter .scopeHead button{padding:0 10px}
+ #matter .scopeHead strong{font-size:17px}
+ #matter #exitLayer span,#matter #beyond svg{display:none}
+ #matter .scopeBar{display:grid;grid-template-columns:1fr auto;gap:6px 8px;width:min(calc(100vw - 20px),390px)}
+ #matter .scopeBar .scopeScale{grid-row:1;grid-column:1/-1;border:0;justify-content:space-between;padding:0}
+ #matter .scopeBar .scopeValue{flex:1}
+ #matter .scopeBar .scopeLight{min-width:0;gap:6px}
+ #matter .scopeBar .scopeLight input{flex:1;min-width:32px}
+ #matter .scopeActions #exposeLayer{padding:0 11px}
+ #matter .scopeToast,#matter .scopeCopy{bottom:calc(var(--b) + 120px)}
+ #matter .scopeSpecimen{top:calc(var(--t) + 50px);max-width:min(280px,calc(100vw - 24px))}
+ #matter .scopeCaption p{font-size:12px}
+}
+@media(max-width:570px){
+ #matter .scopeHead strong{display:none}
+ #matter #beyond{font-size:12px;padding:0 9px}
+ #matter .scopeHead .scopeSwim{font-size:13px}
+}
+@media(max-width:390px){
+ #matter :is(.scopeHead,.scopeLinks){gap:5px}
+ #matter #beyond{padding:0 7px;letter-spacing:-.04em}
+ #matter .scopeSwim svg,#matter .scopeActions #exposeLayer svg{display:none}
+}
+@media(max-width:350px){
+ #matter .scopeHead #beyond{position:absolute;top:calc(var(--t) + 98px);left:0}
+ #matter:has(.scopeCaption:not([hidden])) .scopeHead #beyond{top:calc(var(--t) + 192px)}
+}
+@media(max-height:510px) and (orientation:landscape){
+ #matter{--t:max(7px,env(safe-area-inset-top));--b:max(7px,env(safe-area-inset-bottom))}
+ #matter .scopeHead strong,#matter .scopeActions span,#matter .scopeShare span,#matter #exitLayer span{display:none}
+ #matter .scopeBar{display:flex;gap:5px;width:max-content;padding:5px;max-width:calc(100vw - var(--l) - var(--r))}
+ #matter .scopeBar .scopeLight{padding:0}
+ #matter .scopeBar .scopeLight input{width:64px;flex:none}
+ #matter .scopeBar .scopeScale{border:0;padding:0}
+ #matter .scopeToast,#matter .scopeCopy{bottom:calc(var(--b) + 68px)}
+ #matter .scopeBar button,#matter .scopeActions #exposeLayer{padding:0;min-width:38px}
+ #matter .scopeBar .scopeValue{min-width:70px}
+ #matter .scopeSpecimen{top:calc(var(--t) + 46px)}
+}

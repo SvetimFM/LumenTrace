@@ -32,10 +32,10 @@ function run(job){
    try{worker.postMessage({id,job})}catch(e){pending.delete(id);reject(e)}
  })
 }
-export function geometryID(s){return [s.key,s.signs,s.seed,s.region].join('|')}
+export function geometryID(s){return [s.key,s.signs,s.seed,s.region,s.date].join('|')}
 export function mesh(s,g,view=detailView(s)){
- const {key,seed,region,signs,zone}=s
- return run({kind:'mesh',scene:{key,seed,region,signs,zone},view,g})
+ const {key,seed,region,signs,zone,date}=s
+ return run({kind:'mesh',scene:{key,seed,region,signs,zone,date},view,g})
 }
 export function takeMesh(s){
  const g=places.get(s.key),w=prepared.get(g)
@@ -96,6 +96,7 @@ export function advance(s,tell=()=>{},task=run){
      s.target[0]-=dx;s.target[2]-=dz
      for(const o of s.objects){o.x-=dx;o.z-=dz}
      Object.assign(s,{key,lat:g.lat,lon:g.lon,ox:g.ox,oz:g.oz})
+     if(s.spot){delete s.spot;s.name='Mirror Lake'}
      if(!s.field){s.name='Map walk';delete s.preset;delete s.overlook}
      s.start=[...s.target,s.yaw,s.pitch,s.lens,s.focus]
      delete s.transit

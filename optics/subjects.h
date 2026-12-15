@@ -64,15 +64,34 @@ static V paintSubject(SurfaceHit h,V p){
    V skin=lerp(lerp(texel(j),texel(j+1),fract(x)),lerp(texel(j+1024),texel(j+1025),fract(x)),fract(y));
    return prod(prod(skin,skin),v(.78f,.72f,.69f));
  }
+ if(h.type==39){
+   float d=fabsf(uv.x-.5f),rib=1-smooth(.008f,.052f,d);
+   float t=uv.x*16+.24f*noise(uv.x*9,uv.y*2,512);
+   float stria=1-smooth(.02f,.14f,fabsf(wrap(t)));
+   return mul(lerp(c,v(.35f,.472f,.055f),.51f*rib+.16f*stria),.57f+.57f*uv.y);
+ }
  if(h.type==31){
-   float line=sin(173*uv.x+1.8f*sinf(uv.y*8+uv.x*36));
-   c=lerp(v(.35f,.009f,.024f),c,smooth(.045f,.58f,uv.y));
-   return mul(c,.91f+.068f*line+.04f*sinf(uv.x*371)+.15f*uv.y);
+   // Veins fork as they spread out of the throat. The pigment is tied
+   // to the petal chart, so the grain follows the flower as it turns.
+   float x=uv.x-.5f,y=uv.y,grain=noise(uv.x*141,y*227,2048);
+   float arc=x*(6.2f+2.5f*y)+.125f*sinf(9*y+12*x);
+   float vein=1-smooth(.018f,.14f,fabsf(wrap(arc)));
+   float spur=1-smooth(.014f,.11f,fabsf(wrap(3*arc+.58f*sinf(13*y+arc))));
+   float rim=smooth(.931f,1,y);
+   c=lerp(v(.29f,.006f,.021f),c,smooth(.044f,.53f,y+.04f*grain));
+   c=lerp(c,v(.98f,.73f,.43f),.38f*rim*rim);
+   return mul(c,.94f+.16f*y-.19f*vein-.083f*spur+.13f*(grain-.5f)+.045f*sinf(175*x+8*y));
+ }
+ if(h.type==38){
+   float flake=noise(uv.x*120,uv.y*140,4096);
+   return mul(c,.79f+.38f*flake+.086f*cosf(378*uv.y+2*sinf(520*uv.x)));
  }
  if(h.type==34){
    float x=p.x*1000,z=fabsf(p.z*1000);
-   float rib=1-smooth(.05f,.52f,z),branch=1-smooth(0,.045f,fabsf(wrap(x*.56f-z*.67f-.023f*z*z)));
-   return mul(lerp(c,v(.45f,.61f,.062f),.75f*rib+.34f*branch),.58f+.5f*noise(x*13,z*13,4096)+.13f*sinf(37*z-21*x));
+   float rib=1-smooth(.05f,.52f,z),arc=x*.56f-z*.67f-.023f*z*z;
+   float branch=1-smooth(0,.045f,fabsf(wrap(arc)));
+   float vein=1-smooth(.013f,.078f,fabsf(wrap(arc*4+z*7+.2f*noise(arc*7,z*4,4096))));
+   return mul(lerp(c,v(.45f,.61f,.062f),sat(.75f*rib+.34f*branch+.18f*vein)),.71f+.42f*noise(x*25,z*25,4096)+.07f*sinf(37*z-21*x));
  }
  if(h.type==35){
    float x=uv.x,z=fabsf(uv.z),y=uv.y;
@@ -102,8 +121,8 @@ static V subjectLight(V p,V d){
    p=mad(p,d,h.t);int inside=dot(h.normal,d)>0;
    V n=inside?mul(h.normal,-1):h.normal;
    V color=paintSubject(h,p),light=mul(color,(h.type==30?.035f:.085f)*lo(1,in[68]+in[76]+in[84]));
-   float gloss=h.type==30?54:(h.type>=35?190:30);
-   float shine=h.type==30?.116f:h.type>=35?1.45f:.034f;
+   float gloss=h.type==30?54:(h.type>=35&&h.type<=37?190:30);
+   float shine=h.type==30?.116f:h.type>=35&&h.type<=37?1.45f:.034f;
    float eps=env==9?.0000009f:.000012f;
    for(int j=0;j<3;j++){
      float *q=in+64+8*j;V rgb=read3(q+4);if(vmax(rgb)<=0)continue;
@@ -112,7 +131,7 @@ static V subjectLight(V p,V d){
      if(quality){float t=TAU*rnd(),rad=q[3]*sqrtf(rnd());l=mad(mad(l,a,rad*cosf(t)),b,rad*sinf(t));}
      float l2=dot(l,l),dist=sqrtf(l2);l=mul(l,1/dist);
      float nd=dot(n,l),diff=hi(0,nd);
-     if(h.type==31||h.type==34)diff=hi(diff,-.48f*nd);
+     if(h.type==38||h.type==39||h.type==31||h.type==34)diff=hi(diff,-.48f*nd);
      if(h.type==30)diff=sat((nd+.142f)/1.142f);
      if(diff<=0)continue;
      float vis=1;

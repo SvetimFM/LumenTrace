@@ -111,7 +111,7 @@ Ray camera(uvec2 coord,uint i,vec2 size){
  if(P(uint(47))>.5){return lens(vec2(theta,radSample),-xy,p,f,r,up);}
  vec3 chief=f+(r*xy.x+up*xy.y)/P(uint(33))*choose(1.,max(.05,1.-.001*P(uint(33))/P(uint(35))),P(uint(1))==9.);
  if(quick){return Ray(p,normalize(chief),1.);}
- float radius=radSample*P(uint(33))*.0005*blade(theta)/P(uint(34));
+ float radius=radSample*min(P(uint(33)),950.*P(uint(35)))*.0005*blade(theta)/P(uint(34));
  vec3 shift=radius*(cos(theta)*r+sin(theta)*up);
  return Ray(p+shift,normalize(chief*P(uint(35))-shift),1.);
 }
@@ -128,6 +128,96 @@ vec3 topoNormal(float code){
 }
 int pathDepth;
 float shadowLimit=270.;
+vec3 sunFilter;
+// Cluster traversal and tapered wood, matched to optics/street.h.
+vec4 woodHit(vec3 x,vec3 d,vec3 sz,float taper){
+ float m=max(0.,-dot(x,d));
+ vec3 p=x+d*m;
+ float grad=sz.x*(1.-taper)/(.000001+2.*sz.y);
+ float rad=sz.x-grad*(p.y+sz.y);
+ float slope=grad*d.y;
+ float A=dot(d.xz,d.xz)-slope*slope;
+ float B=dot(p.xz,d.xz)+rad*slope;
+ float C=dot(p.xz,p.xz)-rad*rad;
+ float disc=B*B-A*C;
+ vec4 result=vec4(0.,1.,0.,1e8);
+ if(disc>=0.&&abs(A)>.0000001){
+   float R=sqrt(disc);
+   for(int i=0;i<2;i++){
+     float u0=(-B+choose(-R,R,i==1))/A;
+     vec3 hit=p+d*u0;
+     if(m+u0>.001&&m+u0<result.w&&abs(hit.y)<=sz.y){
+       result=vec4(normalize(vec3(hit.x,(rad-u0*slope)*grad,hit.z)),m+u0);
+     }
+   }
+ }
+ if(abs(d.y)>.000001){
+   float side=choose(1.,-1.,d.y>0.);
+   float u0=(side*sz.y-p.y)/d.y;
+   vec2 h=p.xz+d.xz*u0;
+   if(m+u0>.001&&m+u0<result.w&&dot(h,h)<=sq(sz.x*choose(1.,taper,side>0.))){
+     result=vec4(0.,side,0.,m+u0);
+   }
+ }
+ return result;
+}
+// Within a crown, each occupied cell has a real slanted, two-sided leaf.
+// Entry/exit and nearest-hit clipping matter for shadows from inside a tree.
+struct LeafSample{vec4 tn;vec3 coord;};
+LeafSample leafHit(vec3 x,vec3 d,vec3 sz,float k,int kind,float age,float limit){
+ LeafSample none=LeafSample(vec4(0.,1.,0.,1e8),vec3(0.));
+ vec3 dir=d/sz;
+ vec3 orig=x/sz;
+ float den=dot(dir,dir);
+ float mid=-dot(orig,dir)/den;
+ vec3 nearest=orig+dir*mid;
+ float r2=(1.-dot(nearest,nearest))/den;
+ if(r2<=0.){return none;}
+ float span=sqrt(r2);
+ float t=max(.0011,mid-span);
+ float last=min(limit,mid+span);
+ if(t>=last){return none;}
+ float pitch=choose(max(choose(.139,.122,kind==122),.177*most(sz)),.121,kind==125);
+ float density=.01*floor(age);
+ vec3 first=(x+d*t)/pitch;
+ vec3 cell=floor(first+.5);
+ vec3 stepDir=sign(d+vec3(1e-16));
+ vec3 stride=abs(pitch/(d+vec3(1e-16)));
+ vec3 edge=t+(cell+stepDir*.5-first)*stride*stepDir;
+ uint key=uint(k*65535.);
+ for(int j=0;j<21&&t<last;j++){
+   uint bits=hash32(uint(int(cell.x))*15391u+uint(int(cell.y))*26393u+uint(int(cell.z))*86561u+key);
+   float seedling=float(bits&255u)/256.;
+   if(seedling<density){
+     vec2 horizontal=normalize(vec2(float((bits>>8u)&255u),float((bits>>16u)&255u))-127.25);
+     float lean=choose((float(bits>>24u)/255.-.39)*1.85,.061,kind==125);
+     float up=1./sqrt(1.+lean*lean);
+     vec3 N=vec3(-horizontal.x*lean*up,up,-horizontal.y*lean*up);
+     float jitter=choose((fract(seedling*29.73)-.5)*.61,0.,kind==125);
+     vec3 center=cell+vec3(.32*(fract(seedling*51.67)-.5),0.,.32*(fract(seedling*13.89)-.5));
+     float tLeaf=((dot(center,N)+jitter)*pitch-dot(x,N))/(dot(d,N)+.00000001);
+     if(tLeaf>=t&&tLeaf<last&&tLeaf<=least(edge)){
+       vec3 pt=(x+d*tLeaf)/pitch-center;
+       vec2 lateral=vec2(horizontal.y,-horizontal.x);
+       float U=dot(pt.xz,lateral)*choose(2.95,3.79,kind==121);
+       float W=(dot(pt.xz,horizontal)+pt.y*lean)*up*2.107;
+       float shape=W*W+U*U*(1.+.47*W);
+       float rim=.74+.37*fract(seedling*12.223);
+       if(kind==120){rim+=.28*cos(5.*atan(U,W))+.029*cos(31.*W);}
+       if(kind==122){rim*=.83+.32*cos(W*35.-14.*abs(U));}
+       if(shape<rim){
+         vec3 fold=vec3(lateral.x,.003,lateral.y);
+         vec3 normal=normalize(N+fold*(.28*U));
+         return LeafSample(vec4(choose(normal,-normal,dot(normal,d)>0.),tLeaf),vec3(U,W,seedling));
+       }
+     }
+   }
+   if(edge.x<=edge.y&&edge.x<=edge.z){t=edge.x;edge.x+=stride.x;cell.x+=stepDir.x;}
+   else if(edge.y<=edge.z){t=edge.y;edge.y+=stride.y;cell.y+=stepDir.y;}
+   else{t=edge.z;edge.z+=stride.z;cell.z+=stepDir.z;}
+ }
+ return none;
+}
 Hit find(vec3 p,vec3 d,bool shadow,bool primary){
  vec3 id=1./(d+vec3(1e-12));
  Hit h=Hit(1200.,-1,vec3(0,1,0),vec3(0),vec4(1),vec4(0),vec2(0));
@@ -167,14 +257,30 @@ Hit find(vec3 p,vec3 d,bool shadow,bool primary){
     }else{
       vec3 x=turn(o,z.w,a.x);vec3 y=turn(d,z.w,a.x);
       vec2 tilt=vec2(0,1);
-      if(t==14||t==19||t==9||(t==7&&(a.z==90.||a.z==95.))){
+      if(t==14||t==19||t==9||t==7){
         tilt=load4(k+3u,dyn).zw;
         if(tilt.x==0.){tilt.y=1.;}
         x=vec3(x.x,tilt.y*x.y+tilt.x*x.z,tilt.y*x.z-tilt.x*x.y);
         y=vec3(y.x,tilt.y*y.y+tilt.x*y.z,tilt.y*y.z-tilt.x*y.y);
       }
       vec3 normal=vec3(0);float dist=0.;
-      if(t==9||t==14||t==15||t==12||t==18){
+      vec3 leafCoord=vec3(0.);
+      bool isTree=t==9&&a.z>=120.&&a.z<=128.;
+      if(isTree){
+       if(a.z>=126.){
+         vec4 wood=woodHit(x,y,z.xyz,a.w);
+         dist=wood.w;normal=wood.xyz;
+       }else{
+         LeafSample leaf=leafHit(x,y,z.xyz,a.y,int(a.z),a.w,h.t);
+         dist=leaf.tn.w;normal=leaf.tn.xyz;leafCoord=leaf.coord;
+       }
+       if(dist>=h.t){continue;}
+       if(shadow&&a.z<126.){
+         sunFilter*=choose(vec3(.114,.294,.068),vec3(.36,.157,.041),fract(a.w)>.56);
+         if(most(sunFilter)>.05){continue;}
+       }
+       normal=vec3(normal.x,tilt.y*normal.y-tilt.x*normal.z,tilt.y*normal.z+tilt.x*normal.y);
+      }else if(t==9||t==14||t==15||t==12||t==18){
        vec3 s=x/z.xyz;vec3 f=y/z.xyz;float g=dot(s,f);float r2=dot(f,f);
        float disc=g*g-(dot(s,s)-1.)*r2;if(disc<0.){continue;}
        dist=(-g-sqrt(disc))/r2;
@@ -204,7 +310,7 @@ Hit find(vec3 p,vec3 d,bool shadow,bool primary){
        if(t==19&&dist<=.001){dist=least(max(lo,hi));normal=choose(vec3(0),sign(y),equal(max(lo,hi),vec3(dist)));}
       }
       if((t==7||t==19)&&tilt.x!=0.){normal=vec3(normal.x,tilt.y*normal.y-tilt.x*normal.z,tilt.y*normal.z+tilt.x*normal.y);}
-      if(dist>.001&&(dist<h.t||(dist==h.t&&k<best))){h=Hit(dist,t,turn(normal,z.w,-a.x),x+y*dist,z,a,vec2(0));best=k;if(shadow){return h;}}
+      if(dist>.001&&(dist<h.t||(dist==h.t&&k<best))){h=Hit(dist,t,turn(normal,z.w,-a.x),choose(x+y*dist,leafCoord,isTree&&a.z<126.),z,a,vec2(0));best=k;if(shadow){return h;}}
     }
    }
    if(dyn&&primary&&quick&&best>0u&&P(uint(1033))>.5){h.velocity=load4(best+3u,true).xy;}
@@ -229,49 +335,241 @@ float night;
 float dusk;
 vec3 mist;
 vec3 sunlight;
-// Ray/sphere and inclined ring intersections in a distant local sky frame.
+float terrainPixel(){
+ return 1./(P(uint(33))*max(max(P(uint(1020)),P(uint(1021)))/P(uint(45)),min(P(uint(1020)),P(uint(1021)))/P(uint(46))));
+}
+// Ray intersections with a distant gas giant and the plane of its rings.
+// The planet and the rings occlude one another for the observer and the sun.
+vec3 starShell(vec3 d,float density,float threshold,float energy){
+ vec3 p=d*density;
+ uint cellX=uint(int(floor(p.x)));
+ uint cellY=uint(int(floor(p.y)));
+ uint cellZ=uint(int(floor(p.z)));
+ float key=unit(cellX*83839u+cellY*4591u+cellZ*279001u+uint(P(uint(0))));
+ if(key<threshold){return vec3(0);}
+ vec3 delta=fract(p)-.5;
+ float mag=(key-threshold)/(1.-threshold);
+ float psf=min(.48,.147+.21*mag+.19*terrainPixel()*density);
+ float flux=energy*(.08+sq(sq(mag)))*sq(.28/psf)*(1.-smoothstep(0.,sq(psf),dot(delta,delta)));
+ return mix(vec3(.53,.76,1.),vec3(1.,.59,.31),fract(key*967.))*flux;
+}
+float rings(float r){
+ float cassini=smoothstep(.014,.039,abs(r-1.948));
+ float striae=field(vec2(r*43.,9.),512u)*.47+field(vec2(r*138.,6.),1024u)*.33+field(vec2(r*388.,4.),2048u)*.2;
+ return cassini*smoothstep(1.28,1.47,r)*(1.-smoothstep(2.21,2.49,r))*(.1+.83*striae);
+}
 vec3 meridian(vec3 d){
  float key=P(uint(54))-1.;
  vec3 center=normalize(vec3(-.31+.42*key,.43,1.));
  vec3 right=normalize(vec3(center.z,0.,-center.x));
  vec3 up=cross(center,right);
- float x=dot(d,right);
- float y=dot(d,up);
- float z=dot(d,center);
+ vec3 dir=vec3(dot(d,right),dot(d,up),dot(d,center));
+ vec3 light=vec3(dot(sun,right),dot(sun,up),dot(sun,center));
  float r=.225+.091*key;
- float rr=r*r-x*x-y*y;
- vec2 uv=d.xy*vec2(351.,351.)+d.z*vec2(92.,213.);
- float star=field(floor(uv),4096u);
- vec3 col=vec3(.002,.004,.014)+vec3(.004,.007,.022)*field(uv*.018,4096u);
- if(star>.981){col+=mix(vec3(.68,.79,1.),vec3(1.,.72,.34),fract(star*166.))*max(0.,1.-2.6*length(fract(uv)-.5))*(1.+(star-.981)*135.);}
- float nearT=z-sqrt(max(0.,rr));
- if(rr>0.&&z>0.){
-   vec3 n=vec3(x*nearT,y*nearT,z*nearT-1.)/r;
-   float lat=n.y-.23*n.x+.045*field(n.xy*6.,4096u)+.015*field(n.xy*17.,4096u);
-   float bands=.59*field(vec2(lat*22.,3.),512u)+.27*field(vec2(lat*112.,4.),512u)+.14*field(vec2(lat*331.,7.),1024u);
-   vec3 tinting=mix(vec3(.137,.035,.046),vec3(1.31,.798,.431),bands);
-   float NL=max(0.,dot(n,vec3(-.81,.53,-.25)));
-   col=mix(tinting,tinting.zyx,key*.74)*(.02+1.25*NL)+vec3(.078,.22,.42)*pow(1.-sqrt(rr)/r,3.)*(NL+.23);
+ float rr=r*r-dot(dir.xy,dir.xy);
+ vec2 coords=(d.xy+d.z*vec2(.36,.27))*4.63;
+ float dust=field(coords,4096u)*.51+field(coords*4.,4096u)*.29+field(coords*17.,4096u)*.2;
+ float arm=exp(-abs(d.y+.39*d.x-.45*d.z+.23*(dust-.5))*11.);
+ vec3 col=vec3(.0013,.0025,.009)+mix(vec3(.014,.024,.079),vec3(.117,.054,.031),dust)*arm*sq(dust)*2.;
+ col+=starShell(d,157.,.957,3.7)+starShell(d,507.,.949,.84+arm*3.9);
+ vec3 pole=vec3(-.23,1.,.288);
+ float nearT=dir.z-sqrt(max(0.,rr));
+ if(rr>0.&&dir.z>0.){
+   vec3 n=(dir*nearT-vec3(0.,0.,1.))/r;
+   float lat=dot(pole,n);
+   float lng=n.x+.23*n.y;
+   float swirl=sq(lng-.23)+sq(1.82*(lat+.22));
+   float wind=lng+.137*sin(11.*lat)+.037*sin(39.*lat);
+   float cloud=field(vec2(wind*8.,lat*13.),4096u)*.54+field(vec2(wind*17.,lat*31.),4096u)*.30+field(vec2(wind*47.,lat*71.),4096u)*.16;
+   lat+=.068*(cloud-.5)+.017*sin(26.*lng)*sin(14.*lat);
+   float storm=1.-smoothstep(.014,.048,swirl);
+   float bands=.47*field(vec2(lat*17.,3.),512u)+.19*field(vec2(lat*97.,4.),512u)+.13*field(vec2(lat*331.,7.),1024u)+.21*cloud;
+   bands=mix(bands,.46+.19*sin(437.*swirl+6.*cloud)+.34*cloud,storm);
+   vec3 tinting=mix(vec3(.14,.038,.046),vec3(1.15,.745,.462),clamp(1.5*bands-.17,0.,1.));
+   tinting=mix(tinting,tinting.zyx,key*.79);
+   tinting=mix(tinting,vec3(.822,.23,.11),.71*(1.-smoothstep(.002,.013,swirl)));
+   float nl=dot(n,light);
+   float mu=clamp(sqrt(rr)/r,0.,1.);
+   float k=-dot(n,pole)/(dot(pole,light)+.000001);
+   if(k>0.&&k<3.){nl*=1.-.81*rings(length(n+light*k));}
+   float rim=sq(sq(1.-mu))*(.1+clamp(nl+.12,0.,1.));
+   col=tinting*(.014+1.72*clamp(nl+.023,0.,1.))+vec3(.14,.45,1.14)*rim;
+ }else if(dir.z>0.){
+   col+=vec3(.033,.135,.38)*exp(-abs(rr)*285.)*clamp(dot(dir.xy,light.xy)/r+.09,0.,1.);
  }
- float ring=.288/(.288*z+y-.23*x+.000001);
+ float ring=.288/(dot(dir,pole)+.000001);
  if(ring>0.&&(rr<=0.||ring<nearT)){
-   float rad=length(vec3(x*ring,y*ring,z*ring-1.))/r;
+   vec3 p=(dir*ring-vec3(0.,0.,1.))/r;
+   float rad=length(p);
    if(rad>1.28&&rad<2.49){
-     float grain=field(vec2(rad*282.,4.),2048u)*.37+field(vec2(rad*43.,9.),512u)*.63;
-     float gap=smoothstep(.017,.034,abs(rad-1.95));
-     col=mix(col,vec3(.69,.505,.34)*(.46+.65*grain),gap*smoothstep(1.28,1.47,rad)*(1.-smoothstep(2.21,2.49,rad))*(.28+.67*grain));
+     float along=min(0.,dot(p,light));
+     float shade=smoothstep(.964,1.018,dot(p,p)-along*along);
+     float grain=rings(rad);
+     col=mix(col,vec3(.79,.623,.473)*(.036+.92*shade)*(.43+grain),grain);
    }
  }
- return col+vec3(.116,.032,.018)*exp(-abs(d.y)*24.);
+ return col+vec3(.141,.073,.05)*exp(-abs(d.y)*34.)*clamp(dot(sun,d)+.27,0.,1.);
+}
+vec3 dropTimes(vec3 a,vec3 b){return a*b;}
+vec3 dropMad(vec3 a,vec3 b,float t){return a+b*t;}
+vec3 dropMul(vec3 a,float t){return a*t;}
+// Light in a droplet. Sample the projected ripples in three overlapping
+// depth bands. As the eye moves these light shafts shift in parallax.
+float planktonNoise(float x,float y){
+ return field(vec2(x,y),4096u);
+}
+float dropBeam(float X,float Z){
+ float tide=planktonNoise(X*.17+tm*.046,Z*.21+tm*.031);
+ float fold=planktonNoise(X*.26+.28*tide-tm*.027,Z*.29+.52*tide);
+ float fil=1.-smoothstep(.012,.16,abs(fold-.52));
+ return .08+.66*tide+fil*(.22+.17*tide);
+}
+vec3 dropWater(vec3 p,vec3 d,float dist){
+ float x=p.x+P(uint(55));
+ float z=p.z+P(uint(56));
+ float slope=.62*sun.x+.18;
+ float drift=.38*sun.z-.07;
+ float dx=d.x-slope*d.y;
+ float dz=d.z-drift*d.y;
+ float X=x-slope*p.y;
+ float Z=z-drift*p.y;
+ float a=dropBeam(X+dx*8.,Z+dz*8.);
+ float b=dropBeam(X+dx*19.,Z+dz*19.);
+ float c=dropBeam(X+dx*37.,Z+dz*37.);
+ float shaft=.31*a+.45*b+.24*c;
+ float mu=saturate(.14+.46*d.y+.34*dot(d,sun));
+ float high=smoothstep(-.42,.93,d.y);
+ float sky=sq(high)*.54+sq(mu)*1.44;
+ float light=.22+.78*day;
+ float nearSurface=high*(.54+.46*sq(high));
+ float rays=nearSurface*(.32*sq(a)+.47*sq(b)+.21*sq(c));
+ float glitter=pow(saturate(dot(d,sun)),82.);
+ vec3 water=mix(vec3(.0016,.005,.021),vec3(.003,.049,.098),high);
+ vec3 hazeColor=dropMad(water,vec3(.012,.127,.164),light*(.18+sky)*sq(shaft)*1.6);
+ hazeColor=dropMad(hazeColor,vec3(.028,.287,.365),sq(rays)*light*1.64);
+ hazeColor=dropMad(hazeColor,vec3(.32,.74,.77),sq(sky)*sq(shaft)*.42*light);
+ hazeColor=dropMad(hazeColor,vec3(.66,1.,.95),glitter*light*(.35+a)*P(uint(6)));
+ // Transmission includes fine suspended scatterers. Particle size stays
+ // bounded at long focal lengths. Finite motes also exist in the BVH.
+ float u=d.x+.51*d.z+.022*x+.002*tm;
+ float w=d.y+.68*d.z+.022*p.y-.00075*tm;
+ float mistlet=planktonNoise(u*137.,w*137.);
+ float motes=smoothstep(.908,.997,mistlet);
+ return dropMad(hazeColor,vec3(.25,.76,1.),motes*sq(.36+a)*.41*smoothstep(4.,24.,dist));
+}
+vec3 dropFog(vec3 color,vec3 p,vec3 d,float dist){
+ float t=dist*(.026+.066*P(uint(49)));
+ float atten=exp(-t*(1.+.014*dist));
+ float red=exp(-.022*dist);
+ vec3 tcol=dropTimes(color,vec3(red,.96+.04*red,1.));
+ return mix(dropWater(p,d,dist),tcol,atten);
+}
+// Ellipsoid-local coordinates keep patterned frustules attached to moving
+// organisms. Filter the rows of pores at subpixel projections.
+vec3 dropPigment(int c,vec3 q,float k,float footprint){
+ float X=q.x;
+ float Y=q.y;
+ float Z=q.z;
+ float a=atan(X,Z+.000001);
+ float f=planktonNoise(12.*X+9.*Y,11.*Z-13.*Y);
+ float grain=planktonNoise(95.*X+117.*Y,131.*Z-47.*Y);
+ float weight=1.-smoothstep(.009,.042,footprint);
+ float cloud=.63+.5*f+weight*.32*(grain-.5);
+ vec3 ice=mix(vec3(.138,.91,1.32),vec3(.71,1.17,1.08),k);
+ vec3 gold=mix(vec3(1.08,.31,.031),vec3(1.42,.94,.21),k);
+ vec3 shell=vec3(.038,.20,.27);
+ if(c==140){
+   float rr=sqrt(X*X+Z*Z);
+   float rings=rr*17.;
+   float count=12.+floor(8.*k)*2.;
+   float rib=cos(count*a);
+   float frill=cos(4.*count*a);
+   float arc=a*.159154943;
+   float radial=fract(rings)-.5;
+   float spoke=fract(arc*floor((floor(rings)+1.)*5.+3.)+.5*floor(rings))-.5;
+   float radius=sq(radial)+sq(spoke);
+   float holes=(1.-smoothstep(.039,.119,radius))*smoothstep(.12,.18,rr);
+   float ridge=smoothstep(.87,.992,rib);
+   float beading=1.-smoothstep(.013,.079,abs(radius-.124));
+   float hub=1.-smoothstep(.065,.145,rr);
+   float girdle=smoothstep(.813,.907,rr);
+   float wire=smoothstep(.62,.946,frill)*smoothstep(.88,.94,rr);
+   float lace=.56+.26*ridge+.32*weight*beading+.12*weight*frill;
+   vec3 body=mix(shell,ice,saturate(.27+.33*rib+.36*girdle+.18*hub));
+   body=mix(body,gold,saturate((.72+.16*rib)*(1.-girdle)+hub));
+   body=mix(body,ice,saturate(.64*ridge+hub*.88+.35*wire));
+   float lining=1.-smoothstep(.002,.018,abs(rr-.883));
+   body=dropMul(body,lace*mix(.78,1.-.93*holes,weight));
+   return dropMad(dropMul(body,cloud),ice,.88*lining+wire*.39);
+ }
+ if(c==141){
+   float spine=abs(X+.035*sin(9.*Y));
+   float bands=33.*Y+3.2*X*X*Y;
+   float ribs=cos(bands*6.2831853);
+   float dots=cos(82.*X+Z*4.);
+   float plate=.55+.32*weight*ribs+.11*dots*weight;
+   vec3 body=mix(gold,vec3(.24,.56,.031),.34+.34*Y+.23*f);
+   body=dropMul(body,plate);
+   body=mix(body,ice,1.-smoothstep(.036,.096,spine));
+   body=dropMul(body,.21+.79*smoothstep(.009,.043,spine));
+   return dropMul(mix(body,ice,smoothstep(.786,.957,abs(X))),cloud);
+ }
+ if(c==142){
+   float row=Y*10.;
+   float lats=floor(row);
+   float radius=sqrt(max(.025,1.-sq((lats+.5)*.1)));
+   float turns=floor(radius*55.);
+   float u=fract(a*.159154943*turns+.5*lats)-.5;
+   float vlocal=fract(row)-.5;
+   float r2=u*u+vlocal*vlocal;
+   float net=smoothstep(.117,.208,r2);
+   float edge=1.-smoothstep(.008,.064,abs(r2-.163));
+   vec3 core=dropMul(vec3(.01,.063,.11),.53+f);
+   vec3 lace=mix(ice,vec3(.36,.376,1.23),.56*f);
+   return dropMul(mix(core,lace,mix(.48,.82*net+.68*edge,weight)),cloud);
+ }
+ if(c==143){
+   float stria=cos(41.*a+8.*Y+1.4*f);
+   float hairs=sq(.5+.5*stria);
+   vec3 body=mix(vec3(.081,.016,.15),vec3(1.1,.147,.285),.34*f+.22*k+.23*hairs);
+   float pore=smoothstep(.71,.98,grain)*weight;
+   return dropMad(dropMul(body,cloud),vec3(.83,.39,.91),pore*.91+.083*hairs);
+ }
+ if(c==144){return dropMul(mix(vec3(.03,.27,.084),vec3(.47,.88,.087),f),cloud*(.83+.17*cos(Y*35.)));}
+ if(c==145){return dropMul(ice,.35+.55*f);}
+ if(c==146){return dropMul(gold,1.7*cloud);}
+ if(c==147){return dropMul(mix(vec3(.87,.047,.081),vec3(1.34,.45,.38),k),cloud);}
+ if(c==148){return dropMul(ice,.81+1.27*k);}
+ if(c==149){return dropMul(vec3(.028,.63,.58),cloud);}
+ if(c==150){
+   float lobe=planktonNoise(7.*Z+2.*f,14.*Y+2.*X);
+   float glint=smoothstep(.68,.92,grain)*weight;
+   return dropMad(dropMul(mix(vec3(.014,.034,.085),vec3(.052,.128,.146),k),cloud*(.44+lobe)),vec3(.07,.11,.14),glint);
+ }
+ if(c==151){
+   float rib=cos(36.*(Y-.39*abs(X)));
+   return dropMul(mix(vec3(.015,.155,.088),vec3(.132,.61,.24),f),cloud*(.87+.13*rib+.54*(1.-smoothstep(.012,.11,abs(X)))));
+ }
+ return dropMul(vec3(.021,.136,.137),cloud);
 }
 vec3 sky(vec3 d){
+ if(P(uint(54))<0.){return dropWater(rgb(30u),d,1200.);}
  if(P(uint(54))>0.){return meridian(d);}
  float mu=min(1.,dot(sun,d));
  vec3 col=mix(mist,mix(vec3(.006,.012,.036),vec3(.072,.263,.63),day),sqrt(clamp(d.y*1.74,0.,1.)));
  col+=vec3(1,.37,.13)*dusk*pow(max(mu,0.),7.)*1.4+sunlight*min(55.,.0024/(1.00001-mu));
  if(d.y>.018&&day>.05){
-  vec2 q=d.xz/d.y;float cover=.7*field(3.*q,1024u)+.3*field(13.*q,1024u);
-  col=mix(col,mist+.4,smoothstep(.52,.78,cover)*.55*day);
+  vec2 q=d.xz/d.y+vec2(.0014*tm,0.);
+  float foot=terrainPixel()/max(.001,d.y*d.y);
+  float warp=field(q*vec2(1.73,1.93),1024u);
+  float broad=field(q*vec2(2.67,3.2)+vec2(1.,.61)*warp,2048u);
+  float mid=field(q*vec2(10.35,13.6)-vec2(.57*warp,0.),2048u);
+  float high=.5;
+  if(foot<.072){high=field(q*vec2(28.,37.)+vec2(mid,warp),4096u);}
+  float cover=.54*broad+.24*mid+.13*mix(high,.5,smoothstep(.016,.072,foot))+.09*warp+.18*P(uint(49));
+  float rim=1.-smoothstep(.46,.78,cover);
+  vec3 silver=mist*(.85+.39*mid)+sunlight*(.14+.23*rim)*(.25+.75*clamp(mu,0.,1.));
+  col=mix(col,silver,smoothstep(.42,.74,cover)*.91*day*smoothstep(.018,.102,d.y));
  }
  return col;
 }
@@ -316,6 +614,24 @@ vec3 printColor(vec2 uv,uint slot){
  vec2 p=clamp(uv,vec2(0.),vec2(.999999))*vec2(319.,179.);
  uint key=24576u+slot*57600u+uint(p.y)*320u+uint(p.x);
  return mix(mix(printInk(key),printInk(key+1u),fract(p.x)),mix(printInk(key+320u),printInk(key+321u),fract(p.x)),fract(p.y));
+}
+vec3 reliefNoise(vec2 p,float footprint){
+ if(footprint>=1.5){return vec3(.5,0.,0.);}
+ float weight=1.-smoothstep(.26,1.5,footprint);
+ uint k=uint(int(floor(p.y)))*83839u+uint(P(uint(0)))+uint(int(floor(p.x)));
+ vec2 f=fract(p);
+ vec2 s=f*f*(3.-2.*f);
+ float a=unit(k);
+ float b=unit(k+1u);
+ float c=unit(k+83839u);
+ float d=unit(k+83840u);
+ float low=mix(a,b,s.x);
+ float high=mix(c,d,s.x);
+ return vec3(mix(.5,mix(low,high,s.y),weight),6.*f*(1.-f)*vec2(mix(b-a,d-c,s.y),high-low)*weight);
+}
+vec3 rockNormal(vec3 n,vec3 bump){
+ vec3 g=vec3(bump.y,.47*bump.y-.74*bump.z,bump.z);
+ return normalize(n*(1.+dot(g,n))-g);
 }
 // Start analytic panes
 // A pane is a portal into a finite room. Coordinates are normalised to a
@@ -399,74 +715,89 @@ float paneFresnel(float c,float polar){
 }
 // End analytic panes
 vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
- mirror=0.;int t=h.kind;if(t<0){return sky(d);}
+ mirror=0.;int t=h.kind;if(t<0){if(P(uint(54))<0.){return dropWater(p,d,1200.);}return sky(d);}
  vec3 e=vec3(0);vec3 a=vec3(.16);float k=h.prop.y;int c=int(h.prop.z);
  vec3 pos=p+d*h.t;vec3 n=h.n;float angle=1.-clamp(-dot(d,n),0.,1.);float gloss=0.;
- if(t==20){
-   vec2 ridge=pos.xz+pos.y*vec2(.47,-.74);
-   float grain=field(ridge*.032,4096u)*.53+field(ridge*.009,2048u)*.3+field(ridge*.37,2048u)*.17;
+ if(P(uint(54))<0.&&t==9&&c>=140){
+   vec3 coord=h.uv/h.sz.xyz;
+   float footprint=terrainPixel()*h.t/max(.001,most(h.sz.xyz));
+   a=dropPigment(c,coord,k,footprint);
+   float rim=sq(angle);
+   float luminous=choose(choose(.28,.018,c==150||c==152),1.27,c==146||c==148);
+   float glint=pow(saturate(2.*dot(n,d)*dot(n,sun)-dot(d,sun)),48.);
+   e=a*(luminous+.54*rim)+vec3(.39,.85,1.)*(1.26*glint*day+rim*choose(.082,.48,c<150));
+ }else if(P(uint(54))<0.&&t==0){
+   vec2 coord=pos.xz+vec2(P(uint(55)),P(uint(56)));
+   float texel=h.t*terrainPixel()/max(.26,abs(d.y));
+   vec3 crag=reliefNoise(4.*coord,texel*4.);
+   vec3 speck=reliefNoise(41.*coord,texel*41.);
+   n=rockNormal(n,.33*crag+.41*speck);
+   float grit=.62*crag.x+.38*speck.x;
+   float tide=dropBeam(coord.x,coord.y);
+   a=mix(vec3(.009,.024,.052),vec3(.078,.281,.232),sq(grit))*(.36+.58*sq(tide));
+ }else if(t==20){
+   vec3 world=pos+vec3(P(uint(55)),0.,P(uint(56)));
+   vec2 ridge=world.xz+pos.y*vec2(.47,-.74);
+   float texel=h.t*terrainPixel()/max(.19,abs(dot(n,d)));
+   vec3 fault=reliefNoise(ridge*.031,texel*.031);
+   vec3 chips=reliefNoise(ridge*.158,texel*.158);
+   vec3 pebbles=reliefNoise(ridge*.861,texel*.861);
+   float grain=fault.x*.43+field(ridge*.009,2048u)*.32+chips.x*.16+pebbles.x*.09;
    float slope=smoothstep(.45,.921,n.y+.23*(grain-.5));
-   vec3 rock=vec3(.16);
-   float incidence=max(0.,dot(sun,n));
-   float extinction=.000044+P(uint(49))*.00029+P(uint(48))*.000029;
-   if(h.prop.w==0.){
-     // Actual elevation fixes the silhouette. A finer, synthetic layer breaks
-     // up the rock and the snow line below the spacing of the sampled grid.
-     float crag=field(pos.xz*.005+pos.y*vec2(.002,.003),4096u);
-     float cut=abs(.5-field(pos.xz*vec2(.022,.015)+.003*pos.yx,2048u));
-     float face=smoothstep(.56,.99,n.y+.31*(grain-.51)+.24*(crag-.56));
-     float snow=smoothstep(-115.,130.,pos.y+h.prop.z+530.*(crag-.43)+270.*(grain-.46)-340.*cut)*smoothstep(.42,.83,n.y+.24*(grain-.5));
-     vec3 strata=mix(vec3(.102,.087,.09),vec3(.287,.267,.229),clamp(grain*1.33-cut,0.,1.));
-     rock=mix(mix(strata,vec3(.027,.083,.044)*(.53+crag),face),vec3(.926,.956,.998),snow);
-     incidence=clamp(incidence+(.32*(grain-.5)+.19*(crag-.5))*smoothstep(0.,.25,incidence),0.,1.);
-     extinction=(.000022+P(uint(49))*.00017+P(uint(48))*.000029)*exp(-max(0.,pos.y)*.00021);
-     if(incidence>.001&&sun.y>0.&&!bounce&&(!quick||P(uint(1031))>.5)){
-       shadowLimit=54000.;
-       if(find(pos+vec3(0.,.56,0.),sun,true,false).kind>=0){incidence=0.;}
-       shadowLimit=270.;
-     }
-   }
-
-   // The pixel's footprint on a grazing rock face can cover many strata.
-   // Resolve the large folds at all distances and fade fine layers before
-   // they alias, including in the motion and reflected paths.
-   float texel=h.t/(P(uint(33))*max(max(P(uint(1020)),P(uint(1021)))/P(uint(45)),min(P(uint(1020)),P(uint(1021)))/P(uint(46)))*max(.26,abs(dot(n,d))));
    float seams=field(ridge*vec2(.013,.0021)+vec2(.0012,.009)*pos.y,1024u);
    float fracture=1.-smoothstep(.012,.087,abs(seams-.49));
    float faceSlope=1.-smoothstep(.49,.952,n.y);
-   float contact=1.-.41*fracture*faceSlope*(1.-smoothstep(13.,77.,texel));
-   float strataScale=pos.y+.021*pos.x+7.*sin(.004*pos.z)+8.2*(seams-.5);
-   if(h.prop.w==2.){
+   float contact=1.-.55*fracture*faceSlope*(1.-smoothstep(13.,77.,texel));
+   float strataScale=pos.y+.021*world.x+7.*sin(.004*world.z)+8.2*(seams-.5);
+   vec3 rock=vec3(.16);
+   float snow=0.;
+   float extinction=.000039+P(uint(49))*.00029+P(uint(48))*.000029;
+   if(h.prop.w==3.){
+     float highlands=smoothstep(6.,160.,pos.y+84.*(fault.x-.5));
+     rock=mix(vec3(.105,.092,.093),vec3(.327,.275,.253),.64*highlands+.36*faceSlope);
+     extinction=.000003;
+   }else if(h.prop.w==2.){
      float shelf=.5+.5*sin(strataScale*.047+2.*seams);
      float bed=.5+.5*sin(strataScale*.296+1.68*shelf+grain*.87);
-     vec3 oxidized=mix(vec3(.351,.064,.023),vec3(.711,.286,.094),shelf);
+     vec3 oxidized=mix(vec3(.281,.052,.019),vec3(.587,.213,.071),shelf);
      float mineral=smoothstep(.62,.89,bed)*(1.-smoothstep(4.,16.,texel));
-     rock=mix(oxidized,vec3(.873,.531,.284),.32*mineral+.27*slope);
-     incidence*=.82+.18*bed;
-   }else if(h.prop.w==1.){
-     float gully=smoothstep(.48,.73,seams+.11*grain);
-     float talus=smoothstep(.62,.88,grain+.37*faceSlope);
-     vec3 exposed=mix(vec3(.078,.078,.095),vec3(.34,.28,.245),talus);
-     vec3 meadow=mix(vec3(.026,.067,.049),vec3(.163,.189,.062),gully);
-     float bank=smoothstep(-134.,138.,pos.y+h.prop.z+471.*(grain-.5)+218.*(gully-.57))*smoothstep(.38,.76,n.y+.17*seams);
-     rock=mix(mix(exposed,meadow,slope*(1.-smoothstep(-430.,-92.,pos.y+h.prop.z))),vec3(.883,.938,.995),bank);
+     float runnel=smoothstep(.12,.55,fracture+.52*grain);
+     rock=mix(oxidized,vec3(.854,.53,.254),.26*mineral+.37*slope);
+     contact*=.76+.14*bed+.14*runnel;
+   }else{
+     float crag=field(world.xz*.005+pos.y*vec2(.002,.003),4096u);
+     float cut=abs(.5-field(world.xz*vec2(.022,.015)+.003*world.yx,2048u));
+     float face=smoothstep(.54,.98,n.y+.27*(grain-.51)+.21*(crag-.56));
+     snow=smoothstep(-128.,134.,pos.y+h.prop.z+530.*(crag-.43)+290.*(grain-.46)-340.*cut)*smoothstep(.39,.78,n.y+.24*(grain-.5));
+     vec3 strata=mix(vec3(.078,.073,.081),vec3(.345,.309,.258),clamp(grain*1.46-cut,0.,1.));
+     float crown=chips.x*.55+pebbles.x*.45;
+     float forest=(1.-smoothstep(-510.,-186.,pos.y+h.prop.z+371.*(seams-.6)))*smoothstep(.18,.65,crown+.34*crag);
+     vec3 meadow=mix(vec3(.052,.084,.034),vec3(.213,.205,.058),seams);
+     vec3 conifer=vec3(.026,.079,.043)*(.38+1.12*crown);
+     vec3 cover=mix(meadow,conifer,forest);
+     rock=mix(mix(strata,cover,face*(1.-smoothstep(-407.,-73.,pos.y+h.prop.z))),vec3(.885,.943,.999),snow);
+     contact*=1.-.32*forest*(1.-crown);
+     if(h.prop.w==0.){extinction=(.000017+P(uint(49))*.00017+P(uint(48))*.000029)*exp(-max(0.,pos.y)*.00021);}
    }
-   if(texel<6.&&!bounce){
-     float shale=field(ridge*.19,2048u);
-     float lamina=.5+.5*sin(strataScale*1.4+3.7*shale);
-     rock*=1.+(.49*(shale-.5)+.32*faceSlope*(lamina-.5))*(1.-smoothstep(.45,5.9,texel));
+   vec3 relief=fault*.38+chips*.29+pebbles*.23;
+   if(texel<4.&&!bounce){
+     float lamina=.5+.5*sin(strataScale*1.4+3.7*chips.x);
+     rock*=1.+(.43*(chips.x-.5)+.33*faceSlope*(lamina-.5))*(1.-smoothstep(.45,4.,texel));
+     relief+=reliefNoise(ridge*5.7,texel*5.7)*.15;
    }
-   if(h.prop.w!=0.&&sun.y>0.&&incidence>.001&&!bounce&&(!quick||P(uint(1031))>.5)){
+   vec3 bumped=rockNormal(n,relief*(1.-.7*snow)*(.41+.74*faceSlope));
+   float incidence=clamp(dot(bumped,sun),0.,1.)*smoothstep(-.12,.08,dot(n,sun));
+   if(sun.y>0.&&incidence>.001&&!bounce&&(!quick||P(uint(1031))>.5)){
      shadowLimit=54000.;
+     sunFilter=vec3(1.);
      if(find(pos+vec3(0.,.56,0.),sun,true,false).kind>=0){incidence=0.;}
+     else{incidence*=most(sunFilter);}
      shadowLimit=270.;
    }
-   rock*=contact;
-   vec3 lighting=vec3(.046,.057,.085)*(.17+day*2.)*P(uint(51))+sunlight*incidence;
+   vec3 lighting=vec3(.073,.096,.135)*(.17+day*1.8)*P(uint(51))*(.84+.21*bumped.y+.28*bumped.x+.16*bumped.z)+sunlight*incidence;
    float veil=1.-exp(-h.t*extinction);
-   return mix(rock*lighting*(.49+.94*grain),mist,veil);
- }
- if(t>=18){
+   return mix(rock*lighting*contact*(.41+1.13*grain),mist,veil);
+ }else if(t>=18){
    uint j=64u+uint(k)*8u;vec3 color=rgb(j+4u);
    a=color;
    if(P(uint(j))==2.){e=color*P(uint(j+3u));}
@@ -555,15 +886,22 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
    if(abs(h.uv.z)<h.sz.z-.001){e=tint(c)*.25;}
    a=vec3(.065);
  }else if(t==0||t==3||t==16||t==4){
-   vec2 q=pos.xz;
+   vec2 q=pos.xz+vec2(P(uint(55)),P(uint(56)));
+   float texel=h.t*terrainPixel()/max(.24,abs(d.y));
+   vec3 grain=reliefNoise(q*11.,texel*11.);
+   vec3 fine=reliefNoise(q*128.,texel*128.);
    bool paint=t==16;
    if(t==3){paint=(abs(h.uv.x)>h.sz.x-.285&&abs(h.uv.x)<h.sz.x-.14)||(h.prop.w>=0.&&h.prop.z>5.&&abs(h.uv.x)<.065&&fract(h.uv.z*.147)<.46);}
    a=choose(vec3(.159,.17,.18),vec3(.07,.085,.104),t==3);
    if(paint){a=vec3(.65);}
    if(t==4){a=choose(vec3(.021,.135,.169),vec3(.011,.043,.048),load4(0u,false).w>0.);}
-   if(t==0&&P(uint(54))>0.){a=vec3(.213,.168,.146)*(.54+field(q*.09,4096u));}
+   if(t==0&&P(uint(54))>0.){
+     vec3 dust=reliefNoise(.78*q,.78*texel);
+     a=vec3(.213,.168,.146)*(.38+.82*field(q*.09,4096u)+.48*dust.x);
+     n=rockNormal(n,dust*.23+grain*.19+fine*.14);
+   }
    if(t==0&&P(uint(54))==0.&&(fract(q.x)>.974||fract(q.y)>.974)){a*=.51;}
-   a*=.47+.58*field(q*128.,4096u)+.32*field(q*11.,4096u);
+   a*=.47+.58*fine.x+.32*grain.x;
  }else if(t==8){
    e=choose(vec3(9,5.3,2.53),choose(vec3(.03,6,2),vec3(9,.04,.01),fract(tm/28.)<.5),k>.5);
    if(c>0){
@@ -600,28 +938,43 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
    }
  }
  else if(t==5&&load4(0u,false).w>0.){
-   float patchN=field(pos.xz*.163,2048u);
-   float fleck=field(pos.xz*2.1,2048u);
-   float coating=mix(.5,fleck,1.-smoothstep(160.,268.,h.t));
-   bool dry=k>1.;
-   a=mix(vec3(.018,.064,.029),vec3(.172,.223,.051),smoothstep(.2,.79,patchN*.74+.26*coating));
-   if(dry){
-     float ripple=sin(pos.x*17.+pos.z*8.+11.*patchN+.7*fleck);
-     a=mix(vec3(.252,.074,.024),vec3(.78,.397,.176),.47*patchN+.39*coating);
-     a*=1.+.129*ripple*(1.-smoothstep(35.,145.,h.t));
+   vec2 uv=pos.xz+vec2(P(uint(55)),P(uint(56)));
+   float texel=h.t*terrainPixel()/sqrt(max(.17,abs(d.y)));
+   vec3 turf=reliefNoise(uv*.163,texel*.163);
+   vec3 fleck=reliefNoise(uv*2.1,texel*2.1);
+   vec3 pebble=reliefNoise(uv*12.,texel*12.);
+   vec3 grit=reliefNoise(uv*77.,texel*77.);
+   float gravel=smoothstep(.644,.742,pebble.x);
+   float bank=field(uv*vec2(.054,.033),4096u);
+   float coverage=smoothstep(.19,.82,turf.x*.5+.26*fleck.x+.24*bank);
+   a=mix(vec3(.022,.064,.028),vec3(.2,.228,.062),coverage);
+   if(k>1.){
+     float ripple=sin(uv.x*17.+uv.y*8.+11.*turf.x+.7*fleck.x);
+     a=mix(vec3(.204,.058,.023),vec3(.75,.393,.171),.43*coverage+.35*fleck.x+.22*bank);
+     a*=1.+.13*ripple*(1.-smoothstep(.042,.211,texel));
+   }else{
+     float trail=smoothstep(.55,.81,bank+.19*(fleck.x-.5));
+     a=mix(a,vec3(.212,.133,.067),.65*trail);
    }
-   if(h.t<59.){
-     float grainN=field(pos.xz*48.,4096u);
-     float pebble=smoothstep(.687,.789,field(pos.xz*12.,4096u));
-     float lod=1.-smoothstep(17.,59.,h.t);
-     a=mix(a,vec3(.322,.258,.191),pebble*lod*.67);
-     a*=1.+.64*(grainN-.5)*lod;
-   }
-   a*=.78+.42*coating;
+   a=mix(a,vec3(.314,.227,.15),gravel*.72);
+   a*=.49+.42*fleck.x+.58*grit.x;
+   n=rockNormal(n,turf*.17+fleck*.18+pebble*(.21+gravel*.53)+grit*.18);
  }
  else if(t==5||t==9){
    a=choose(choose(vec3(.08,.23,.064),vec3(.034,.108,.059),c==81),vec3(.57,.242,.091),k>1.)*(.54+field(vec2(pos.x,pos.z+pos.y*.75)*4.,512u));
-   if(c==82){a=vec3(.21,.172,.15)*(.55+field(pos.xz*3.+pos.y*.56,4096u));}
+   if(c==82){
+     vec2 ridge=pos.xz+vec2(P(uint(55)),P(uint(56)))+pos.y*vec2(.47,-.74);
+     float texel=h.t*terrainPixel()/max(.21,abs(dot(n,d)));
+     vec3 blocks=reliefNoise(3.*ridge,3.*texel);
+     vec3 grit=reliefNoise(47.*ridge,47.*texel);
+     vec3 granite=mix(vec3(.097,.094,.108),vec3(.396,.323,.245),k);
+     if(h.prop.w==2.){
+       float bed=.5+.5*sin(17.*pos.y+1.76*ridge.x+3.*blocks.x);
+       granite=mix(vec3(.172,.042,.019),vec3(.563,.236,.083),.34*bed+.66*k);
+     }
+     a=granite*(.4+.74*blocks.x+.43*grit.x)*(.62+.38*smoothstep(0.,.29,pos.y/h.sz.y));
+     n=rockNormal(n,blocks*.41+grit*.27);
+   }
    if(c==83){
      a=mix(vec3(.024,.096,.045),vec3(.28,.439,.068),k)*(.69+.33*n.y);
      if(h.t<8.&&h.sz.x>.009){
@@ -634,6 +987,49 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
    if(c==85){
      a=mix(vec3(.024,.012,.006),vec3(.95,.481,.036),k);
      e=vec3(4.6,2.34,.33)*night*k;
+   }
+   if(c>=120&&c<=128){
+     float pixel=h.t/(P(uint(33))*max(max(P(uint(1020)),P(uint(1021)))/P(uint(45)),min(P(uint(1020)),P(uint(1021)))/P(uint(46))));
+     if(c<=125){
+       float tintAge=fract(h.prop.w);
+       float pigment=saturate(tintAge+.129*(k-.5)+.095*(h.uv.z-.5));
+       vec3 green=mix(vec3(.29,.45,.062),vec3(.038,.163,.021),smoothstep(.01,.247,pigment));
+       if(c==122){green=mix(vec3(.013,.075,.046),vec3(.089,.217,.076),k);}
+       if(c==124){green=mix(vec3(.095,.124,.069),vec3(.261,.32,.18),k);}
+       vec3 gold=mix(vec3(.59,.057,.009),vec3(.92,.417,.017),choose(k,.94,c==121));
+       a=mix(green,gold,smoothstep(.284,.745,pigment));
+       if(c==123&&tintAge>.90){a=mix(vec3(.91,.37,.47),vec3(1.,.851,.776),h.uv.z);}
+       if(c==125){a=mix(vec3(.124,.052,.021),vec3(.41,.132,.014),h.uv.z);}
+       float U=abs(h.uv.x);
+       float W=h.uv.y;
+       float vein=1.-smoothstep(.012,.049,U);
+       float rib=1.-smoothstep(.014,.064,abs(fract((W-.55*U)*3.7)-.5));
+       float fine=1.-smoothstep(.002,.024,pixel);
+       float cells=field(vec2(h.uv.x*37.+h.uv.z*17.,W*43.),1024u);
+       a*=.79+.36*h.uv.z+.134*W+fine*(.5*vein+.25*rib*(1.-U)+.25*(cells-.5));
+     }else{
+       float ring=atan(h.uv.z,h.uv.x);
+       float y=h.uv.y+1.7*k;
+       float U=ring*max(.043,h.sz.x);
+       float warp=field(vec2(U*11.,y*3.),512u);
+       float plate=field(vec2(137.*U+warp*3.1,y*32.1),1024u);
+       float grain=field(vec2(U*574.,y*192.),1024u);
+       float groove=field(vec2(56.*U+warp*2.4+.611*plate,y*7.4+grain*.21),512u);
+       float flake=field(vec2(U*257.+grain,y*82.+warp),512u);
+       float fissure=1.-smoothstep(.027,.154,abs(groove-.5));
+       float fade=1.-smoothstep(.006,.04,pixel);
+       float depth=(.612+.54*warp+.29*groove)*(1.+fade*(.56*(flake-.5)+.38*(grain-.5)+.48*(plate-.5)-.51*fissure));
+       a=mix(vec3(.112,.059,.031),vec3(.211,.159,.103),k);
+       if(c==127){a=mix(vec3(.061,.035,.017),vec3(.238,.097,.039),warp);}
+       if(c==128){a=vec3(.712,.63,.529)*(1.-.859*smoothstep(.659,.824,field(vec2(U*13.,y*95.),512u)));}
+       if(h.sz.x>.046){
+         float moss=smoothstep(.528,.788,warp+.23*n.z-.16*pos.y+.12*flake);
+         a=mix(a,vec3(.103,.154,.041),moss);
+       }
+       a*=depth;
+       vec3 tangent=vec3(n.z,0.,-n.x);
+       n=normalize(n+tangent*fade*(.5*(flake-.5)+fissure*choose(-.37,.37,groove<.5)));
+     }
    }
    if(c==86){a=mix(vec3(.012,.017,.024),vec3(.784,.774,.687),k);}
    if(k>1.){a*=.79+.33*field(pos.xz*.6,1024u);}
@@ -687,13 +1083,21 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
  }else if(t==17){a=vec3(.81);}
  if(t<18){e*=P(uint(52));}
  vec3 l=mix(vec3(.084,.10,.172),vec3(.63,.75,.94),day)*P(uint(51))*(.46+.27*n.y+.14*n.x);
+ bool lamina=t==9&&c>=120&&c<=125;
  float cosine=dot(n,sun);
+ if(lamina){
+   l*=.84+.2*abs(n.y);
+   l+=mix(vec3(.084,.10,.172),vec3(.63,.75,.94),day)*P(uint(51))*.175*(1.-n.y);
+   float gleam=pow(saturate(2.*dot(n,d)*cosine-dot(d,sun)),34.);
+   cosine=max(0.,cosine)+.61*max(0.,-cosine)+(.34+.41*P(uint(48)))*gleam;
+ }
  if(day>.045&&cosine>0.&&sun.y>0.){
    if(load4(0u,false).w>0.){shadowLimit=54000.;}
-   if(bounce||(quick&&P(uint(1031))<.5)||find(pos+n*.035,sun,true,false).kind<0){l+=sunlight*cosine;}
+   sunFilter=vec3(1.);
+   if(bounce||(quick&&P(uint(1031))<.5)||find(pos+choose(n*choose(.035,.003,t==9),sun*.002,lamina),sun,true,false).kind<0){l+=sunlight*sunFilter*cosine;}
    shadowLimit=270.;
  }
- if(night>.01&&pos.y<12.){
+ if(P(uint(54))>=0.&&night>.01&&pos.y<12.){
    float color=field(pos.xz*vec2(.083,.078),2048u);
    l+=mix(vec3(.04,.57,1.45),vec3(1.19,.12,.1),smoothstep(.34,.74,color))*night*(.14+.71*n.x*n.x)*(1.-.068*pos.y);
  }
@@ -703,16 +1107,18 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce){
      if(t>=18&&k==P(uint(j+7u))){continue;}
      vec3 ray=rgb(j)-pos;float r=P(uint(j+3u));float l2=dot(ray,ray);
      if(l2>625.||l2<.0001){continue;}
-     float dist=sqrt(l2);vec3 wi=ray/dist;float nl=dot(n,wi);if(nl<=0.){continue;}
+     float dist=sqrt(l2);vec3 wi=ray/dist;float nl=dot(n,wi);if(lamina&&nl<0.){nl*=-.61;}if(nl<=0.){continue;}
+     sunFilter=vec3(1.);
      if((!quick||P(uint(1031))>.5)&&!bounce){
        shadowLimit=dist-r-.04;
-       bool blocked=find(pos+n*.014,wi,true,false).kind>=0;
+       bool blocked=find(pos+choose(n*.014,wi*.002,lamina),wi,true,false).kind>=0;
        shadowLimit=270.;if(blocked){continue;}
      }
-     l+=rgb(j+4u)*nl*8.*r*r/(l2+r*r)*(1.-smoothstep(324.,625.,l2));
+     l+=rgb(j+4u)*sunFilter*nl*8.*r*r/(l2+r*r)*(1.-smoothstep(324.,625.,l2));
    }
  }
  if(quick&&gloss>0.&&(P(uint(1031))<.5||h.t>55.||bounce)){e+=gloss*sky(reflect(d,n));}else{mirror=gloss;}
+ if(P(uint(54))<0.){return dropFog(a*l*vec3(.54,.71,.79)+e,p,d,h.t);}
  return mix(a*l+e,mist,1.-exp(-h.t*choose(.0025+P(uint(49))*.013+P(uint(48))*.00145,.000066+P(uint(49))*.0011+P(uint(48))*.0003,load4(0u,false).w>0.)));
 }
 vec3 radiance(vec3 origin,vec3 dir){
@@ -749,10 +1155,17 @@ vec3 radiance(vec3 origin,vec3 dir){
        atten=choose(vec3(1),exp(-h.t*color),leaving);
      }
      float transmission=exp(-h.t*(.0025+P(uint(49))*.013+P(uint(48))*.00145));
+     vec3 vapor=mist;
+     if(P(uint(54))<0.){
+       transmission=exp(-h.t*(.026+.066*P(uint(49)))*(1.+.014*h.t));
+       vapor=dropWater(p,d,h.t);
+       float loss=exp(-.022*h.t);
+       atten*=vec3(loss,.96+.04*loss,1.);
+     }
      if(P(uint(j+3u))>0.&&!leaving){
        col+=throughput*tintWeight*choose(color,exp(-color),P(uint(j))==0.)*P(uint(j+3u))*transmission;
      }
-     col+=throughput*tintWeight*mist*(1.-transmission);tintWeight*=atten*transmission;
+     col+=throughput*tintWeight*vapor*(1.-transmission);tintWeight*=atten*transmission;
      if(depth==limit){col+=throughput*tintWeight*sky(rd);break;}
      d=rd;p=pos+rd*.002;continue;
    }
@@ -761,8 +1174,19 @@ vec3 radiance(vec3 origin,vec3 dir){
  if(depth==limit||h.kind<0){break;}
  throughput*=exp(-h.t*choose(.0025+P(uint(49))*.013+P(uint(48))*.00145,.000066+P(uint(49))*.0011+P(uint(48))*.0003,load4(0u,false).w>0.));
  if((h.kind==0||h.kind==3||h.kind==4||h.kind==16)&&(P(uint(48))>.015||h.kind==4)){
-   vec3 q=p+h.t*d;float g=field(q.xz*11.,4096u);float wave=choose(.025,choose(.061,.009,load4(0u,false).w>0.),h.kind==4);
-   vec3 m=normalize(vec3((g-.5)*wave,1.,(field(q.xz*vec2(5,16)+vec2(0,tm*1.7),2048u)-.5)*wave*1.7));
+   vec3 q=p+h.t*d;
+   vec2 uv=q.xz+vec2(P(uint(55)),P(uint(56)));
+   float texel=h.t*terrainPixel()/max(.24,abs(d.y));
+   float g=reliefNoise(uv*11.,texel*11.).x;float wave=choose(.025,choose(.061,.009,load4(0u,false).w>0.),h.kind==4);
+   vec3 m=vec3((g-.5)*wave,1.,(reliefNoise(uv*vec2(5,16)+vec2(0,tm*1.7),texel*16.).x-.5)*wave*1.7);
+   if(h.kind==4){
+     float trainA=cos(dot(uv,vec2(2.3,1.6))-5.24*tm)*(1.-smoothstep(.34,1.11,texel));
+     float trainB=cos(dot(uv,vec2(-5.7,9.1))-10.26*tm)*(1.-smoothstep(.092,.31,texel));
+     float trainC=cos(dot(uv,vec2(21.,18.))-16.47*tm)*(1.-smoothstep(.038,.12,texel));
+     m.x+=wave*(.341*trainA-.266*trainB+.39*trainC);
+     m.z+=wave*(.24*trainA+.43*trainB+.337*trainC);
+   }
+   m=normalize(m);
    vec3 rd=reflect(d,m);rd.y=abs(rd.y);
    vec3 start=q+h.n*.018;if(h.kind!=4){start.y=max(start.y,.105);}
    float F=.036+.95*pow(1.-clamp(dot(-d,h.n),0.,1.),5.);

@@ -6,6 +6,17 @@ An interactive photography simulator for the browser. Walk a mapped city or a ge
 
 [![After Rain, crystal glass over Shibuya](dist/cards/after-rain.jpg)](https://svetimfm.github.io/LumenTrace/after-rain.html)
 
+## Living Drop · v14
+
+[![Diatoms, algae and a radiolarian suspended in Living Drop](dist/cards/drop.jpg)](https://svetimfm.github.io/LumenTrace/drop.html)
+
+Choose **Micro → Living Drop → Swim**. On a touchscreen, steer with the thumbstick, drag to look and hold the arrows to change depth. On a keyboard use WASD, E to rise and Q to descend. Tap a moving organism and choose **Track** to follow a point and refocus. Drag to release it. **Slide** opens a living-water study.
+
+- **Views** frames the [diatom disc](https://svetimfm.github.io/LumenTrace/drop.html?viewpoint=1), [silica shell](https://svetimfm.github.io/LumenTrace/drop.html?viewpoint=2), [Far Meridian transfer tube](https://svetimfm.github.io/LumenTrace/orbit.html?viewpoint=1) and nine other compositions. Undo restores the previous camera.
+- **Micro** also opens eight procedural slides, including [living water](https://svetimfm.github.io/LumenTrace/drop.html?slide=4) and [pollen](https://svetimfm.github.io/LumenTrace/drop.html?slide=7). Share carries the slide position, angle, magnification, seed and motion phase. These studies are artistic interpretations. Living Drop distances use relative units.
+- The world picker groups Worlds, Earth, Micro and Studio. **Link seed** keeps a common seed as you travel. **Return** retraces your path. The ideal lens spans 6–2,400 mm.
+- Run `node tests/drop.mjs`, `node tests/follow.mjs`, `node tests/slide-links.mjs`, `node tests/viewpoints.mjs` and `node tests/meridian.mjs` to check the habitat, focus tracking, links, cameras and station geometry.
+
 ## A walk through the prints
 
 [![The Pavilion reflected in a shallow pool under a ringed planet](dist/cards/pavilion.jpg)](https://svetimfm.github.io/LumenTrace/pavilion.html)
