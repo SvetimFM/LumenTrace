@@ -1,0 +1,31 @@
+#routeBar,#sequences{display:inline-flex;align-items:center;gap:4px;color:white;font-size:13px;line-height:1.2;font-weight:530;box-shadow:0 3px 20px #06091c17,inset 0 0 0 1px #ffffff21;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);border-radius:12px;background:#111621b5}
+#routeBar{position:absolute;right:78px;top:19px;padding:4px;max-width:calc(100vw - 24px);font-variant-numeric:tabular-nums}
+#routeBar button{height:33px;gap:7px;padding:0 12px}
+#routeBar #routeHome{color:#f1f1f4;padding-inline:8px}
+#routeBar #routeHome:hover{background:#ffffff12}
+#routeBar #routeHome svg{width:17px;height:17px;color:#ffd1af}
+#routeBar #routeAction{background:#ffba8b;color:#261407;font-weight:590}
+#routeBar #routeAction:hover{background:#ffd0ad}
+#routeBar #toWing{background:#fff2}
+#transect button{display:flex;align-items:center;justify-content:space-between;width:100%;margin:6px 0;font-size:15px;padding:13px 14px}
+#transect button span{font-size:12px;color:#fac2a5}
+#transect p{color:#bebfc7;font-size:13px;line-height:1.6}
+#sequences{pointer-events:auto;min-height:38px;padding:8px 12px;gap:8px}
+#sequences:hover{background:#131520dd}
+#sequences svg{width:17px;height:17px;color:#ffbe95}
+body:is(.clean,.saving) #routeBar,body:has(#routeBar:not([hidden])) #tip{display:none}
+@media(max-width:760px){
+ #routeBar{right:auto;top:93px;left:12px;font-size:12px;border-radius:11px}
+ #routeBar button{padding-inline:10px;height:30px}
+ #sequences span{display:none}
+ #sequences{min-height:31px;padding:7px}
+ .kitRow #bag{max-width:calc(100vw - 180px)}
+}
+@media(max-height:530px) and (orientation:landscape){
+ #routeBar{top:8px;right:10px;left:auto;font-size:11px}
+ #routeBar button{height:25px;padding-inline:6px}
+ #routeHome span{display:none}
+ #sequences{min-height:28px;padding:5px 9px}
+ #sequences span{display:none}
+}
+@media(max-width:375px){#routeHome span{display:none}}

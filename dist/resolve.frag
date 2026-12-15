@@ -29,8 +29,9 @@ void main(){
  float distanceBias=.025;
  if(P(1)>=7.){distanceBias=.0012;}
  if(P(1)==9.){distanceBias=.000025;}
- bool wet=kind==4||((kind==0||kind==3||kind==16)&&P(48)>.05);
+ bool wet=P(1)==6.&&(kind==4||((kind==0||kind==3||kind==16)&&P(48)>.05));
  vec2 diff=sourcePos-vec2(base)-vec2(.5);
+ float fullGrid=smoothstep(.7,.98,grid.x/size.x);
  vec3 value=center;
  float total=1.;
  vec3 low=center;
@@ -47,9 +48,22 @@ void main(){
    float wt=.0025+3.5*a*a;
    // Wet asphalt reflects a rapidly changing high-frequency wave field.
    // Average a slightly wider footprint there than on text and clothing.
-   if(wet){wt+=.155;}
+   if(wet){wt+=mix(.155,.07,fullGrid);}
    low=min(low,c);high=max(high,c);
    value+=wt*c;total+=wt;
+ }
+ // Fill the missing corner of a magnified trace texel. Keep the four-tap
+ // filter at higher resolutions and reject diagonals across depth edges.
+ if(grid.x<size.x*.72&&abs(diff.x*diff.y)>.014){
+   ivec2 corner=clamp(base+ivec2(sign(diff)),ivec2(0),endPixel);
+   vec2 g=guide(corner).xy;
+   if(g.y==anchor.y&&abs(g.x-anchor.x)<=.021*anchor.x+distanceBias){
+     vec3 c=raw(corner);
+     float phaseWeight=diff.x*diff.y;
+     float contribution=12.25*phaseWeight*phaseWeight;
+     low=min(low,c);high=max(high,c);
+     value+=c*contribution;total+=contribution;
+   }
  }
  value/=total;
  float weight=1.;
@@ -120,13 +134,15 @@ void main(){
        // Repeated non-integer reprojection is itself a low-pass filter.
        // Reduce persistence under camera motion, especially on a native grid.
        float travel=length(lastPos-pos.xy);
-       float motion=smoothstep(.018,.68,travel);
+       // A subpixel pan already provides coverage at 1:1. Leave the long
+       // history for still scenes and sparse grids with holes to fill.
+       float motion=smoothstep(.012,mix(.68,.14,fullGrid),travel);
        // At native resolution, repeated bilinear sampling of a thin bright
        // edge (windows, petals, eyelashes) rapidly bleeds into a dark pixel.
        // Preserve coverage there. Undersampled grids still need history.
-       float detail=smoothstep(.7,.98,grid.x/size.x)*smoothstep(.025,.15,dot(span,luma));
-       float age=mix(11.,mix(1.7,.34,detail),motion);
-       if(wet){age=3.;}
+       float detail=fullGrid*smoothstep(.025,.15,dot(span,luma));
+       float age=mix(11.,mix(mix(1.7,1.2,fullGrid),.18,detail),motion);
+       if(wet){age=mix(3.,mix(4.,.46,motion),fullGrid);}
        if(kind==18||kind==19||kind==27){age=min(age,2.);}
        if(kind==29){age=min(age,1.25);}
        if(P(1)==7.&&length(anchor.zw)>.00025){age=min(age,2.5);}

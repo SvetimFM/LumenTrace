@@ -4,7 +4,38 @@ An interactive photography simulator for the browser. Walk a mapped city or a ge
 
 [Open LumenTrace](https://svetimfm.github.io/LumenTrace/) · [Play Nocturne](https://svetimfm.github.io/LumenTrace/nocturne.html) · [Rendering notes](https://svetimfm.github.io/LumenTrace/research.html)
 
-[![After Rain, crystal glass over Shibuya](dist/cards/after-rain.jpg)](https://svetimfm.github.io/LumenTrace/after-rain.html)
+## Convergence · v15
+
+![Seattle under the clouds in LumenTrace](docs/convergence/orbit.jpg)
+
+**Try this build locally.** Extract the whole ZIP. With Python 3.8 or newer, run `python launch.py` from the extracted folder (`py launch.py` on Windows). The launcher serves the prebuilt camera only on this computer and opens a browser. Close it with Ctrl+C. The camera needs HTTP for its workers and WebAssembly. No package installation or compilation is needed.
+
+**Descend → Walk to bloom → Into bloom → Follow bee → Wing → Pupal cells**. You can also walk the 40 m trail with WASD. Take a photograph with Space or the shutter. Freeze the bee at a flower, then select the layers icon for a focus stack. From the wing, try sharing a view at 128× and reopening it. The back arrow returns to the same worker bee. The globe button shows the world seed, local seed and clock.
+
+| Waterfront | Worker bee | Forewing | Pupal model |
+| --- | --- | --- | --- |
+| ![Seattle promenade](docs/convergence/waterfront.jpg) | ![Bee on a flower](docs/convergence/bee.jpg) | ![Adult wing](docs/convergence/wing.jpg) | ![Developing wing at 128×](docs/convergence/cells.jpg) |
+
+### What stays connected
+
+- **Location.** [World addresses](dist/continuum.js) combine a root seed with a path of local frames. A signed integer offset and a power of two describe each step. This preserves tiny displacements when the street renderer moves its origin. Generators derive local seeds from the address. A change to the weather leaves the address intact.
+- **Time and motion.** The views carry the date, hour, animation time, rain, wind and cloud setting. [Street flowers](dist/seasons.js) pass their positions and velocities to the 90 Hz [garden solver](dist/garden.js). The two views sample [one bee flight](dist/bee.js). The camera and detailed geometry follow the same moving subject. Returning keeps the current environment and restores the earlier camera.
+- **Scale.** The descent uses Natural Earth coastlines and Seattle map data. The promenade and planting are generated. The orbital, street, macro and microscope renderers hand off at chosen points on this route. Other cities do not yet have this journey. The [forewing](dist/wing.js) shows the adult membrane and microtrichia. At 64× the illustration switches to an earlier, pupal stage to show the cells that form the cuticle.
+- **Persistence.** Shared setup links reconstruct bounded addresses, camera parameters and supported edits. A localhost link works on the machine serving it. Others can use the same path and query on their own copy of this build. Gallery photos stay in the browser. Local traffic, detailed contact histories and custom map coordinates are outside the shared world model.
+
+### Photograph and build
+
+**Sequences** combines 3–25 frames in scene-linear radiance. Choose a **Focus stack** to hold the subject still, **Long exposure** for a sampled 0.1–30 s interval, or **Camera path** to set midpoint and final pan, tilt, push and focus. Develop with white balance, exposure, tone and film controls. Export JPEG, a floating-point PFM of the simulated light, or a ZIP of JPEG frames with the camera program. PFM stores simulated RGB radiance before tone mapping.
+
+In a street or landscape, choose **Objects → +**. Add an arcade, truss, tower, atrium or canopy. Change the seed, module count, rise and finish. **Model** fits the structure in the frame. **Ground** builds at architectural scale. Add lettering or lamps, then share the setup to reproduce the scene.
+
+Wind bends foliage, cloud layers move, gulls respond to the camera and apartment and shop lights follow daily schedules. Mirror Lake and Red Narrows reconstruct water levels from a seeded daily precipitation, snowmelt and drainage model. These are local simulations. Time advances during playback and sampled exposures.
+
+### Verify the build
+
+- `node tests/continuum.mjs` exercises deep address arithmetic, origin shifts, sharing and return. Run `node tests/seasons.mjs` to check water balance, walkability and the street-to-macro handoff.
+- `python tests/convergence.py` uses Playwright and Chromium to walk the complete route at desktop and phone viewport sizes, reopen a linked wing and save a focus stack. Pass a staged site directory as its argument. Set `PREVIEWS` to a directory to record screenshots.
+- `python tests/fidelity.py` compares the adaptive WebGPU Auto preview with a fixed 16-pass reference. On one 128 × 80 alpine frame, Mesa llvmpipe averaged 11.13 primary samples per pixel, a 30.4% reduction. Mean absolute error in clipped linear RGB was 0.000376. This measures sample count and image error. For frame rate on your hardware, use **Performance & quality → Test walk**. The target is 60 fps.
 
 ## Living Drop · v14
 

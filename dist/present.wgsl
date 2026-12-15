@@ -5,7 +5,10 @@
  return vec4f(v[i],0.,1.);
 }
 fn pixel(xy:vec2i,size:vec2i)->vec3f{
- let p=clamp(xy,vec2i(0),size-1);return frame[p.y*size.x+p.x].xyz/(u[1024]+u[1025]);
+ let p=clamp(xy,vec2i(0),size-1);
+ let sampleSum=frame[p.y*size.x+p.x];
+ let count=select(u[1024]+u[1025],sampleSum.a,u[1082]>.5&&u[1026]<.5);
+ return sampleSum.xyz/max(1.,count);
 }
 fn displayColor(pos:vec2f)->vec4f{
  let size=vec2i(i32(u[1020]),i32(u[1021]));

@@ -141,3 +141,6 @@ export async function capture(room,choice,signal,report,benchmark=false){
   }
  }finally{room.unlock()}
 }
+
+// Linear film sequences share the still tracer and its GPU fallback.
+export {prepareGPU,cpu}

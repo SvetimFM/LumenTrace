@@ -1,0 +1,105 @@
+"""Exercise the actual browser, including reloading a wing deep link.
+Requires Python Playwright and Chromium. Pass a staged release directory to
+verify its versioned imports. Set CHROMIUM to select a system executable.
+"""
+import functools
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import os
+from pathlib import Path
+import sys
+import threading
+from urllib.parse import urlparse, parse_qs
+from playwright.sync_api import sync_playwright, expect
+
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+def run(browser, origin, width, height):
+    mobile = width < 600
+    page = browser.new_page(viewport=dict(width=width, height=height),
+                            reduced_motion='reduce' if mobile else 'no-preference')
+    page.set_default_timeout(45000)
+    issues = []
+    page.on('pageerror', lambda err: issues.append(str(err)))
+    page.on('console', lambda msg: print(msg.text[:450],flush=True) if msg.type=='error' or 'Passage' in msg.text else None)
+    page.on('response', lambda r: issues.append(f'{r.status} {r.url}') if r.status >= 400 else None)
+    page.add_init_script("""Object.defineProperty(navigator,'clipboard',{value:{
+        writeText:async value=>window.lastSlide=value
+    }})""")
+    def shot(label):
+        print(width,label,flush=True)
+        if out := os.getenv('PREVIEWS'):
+            page.wait_for_timeout(1000)
+            page.screenshot(path=str(Path(out) / f'{width}-{label}.jpg'), quality=92)
+    ui = page.locator
+    page.goto(origin)
+    ui('#earthFlight .efGo:enabled').wait_for()
+    shot('orbit')
+    ui('.efGo').click()
+    ui('#earthFlight').wait_for(state='detached')
+    expect(ui('#routeAction')).to_have_text('Walk to bloom')
+    shot('waterfront')
+    ui('#routeAction').click()
+    expect(ui('#routeAction')).to_have_text('Into bloom', timeout=15000)
+    shot('flower')
+    ui('#routeAction').click()
+    expect(ui('#routeAction')).to_have_text('Follow bee')
+    ui('#routeAction').click()
+    expect(ui('#routeAction')).to_have_text('Freeze bee')
+    page.wait_for_timeout(680)
+    ui('#routeAction').click()
+    shot('bee')
+    ui('#share').click()
+    setup = ui('#setupURL').input_value()
+    query = parse_qs(urlparse(setup).query)
+    assert query['linkSeed'] == ['8322'] and 'at' in query and 'seed' in query
+    ui('#close').click()
+    ui('#toWing').click()
+    shot('wing')
+    ui('#matter .wingSteps button').last.click()
+    expect(ui('#matter output').first).to_contain_text('128')
+    shot('cells')
+    ui('.scopeShare').click()
+    page.wait_for_function('!!window.lastSlide')
+    link = page.evaluate('window.lastSlide')
+    assert 'slide=8' in link and 'lineage=' in link
+    ui('#exitLayer').click()
+    ui('#passage').click()
+    expect(ui('#routeAction')).to_have_text('Into bloom')
+    page.goto(link)
+    expect(ui('#matter output').first).to_contain_text('128', timeout=30000)
+    ui('#exitLayer').click()
+    ui('#load').wait_for(state='hidden')
+    expect(ui('#routeAction')).to_have_text('Follow bee', timeout=30000)
+    ui('#passage').click()
+    expect(ui('#routeAction')).to_have_text('Walk to bloom', timeout=30000)
+    page.goto(setup)
+    ui('#load').wait_for(state='hidden')
+    expect(ui('#routeAction')).to_have_text('Follow bee')
+    ui('#sequences').click()
+    ui('#sqProgram select[name=count]').select_option('3')
+    ui('#sqProgram select[name=side]').select_option('320')
+    ui('#sqExpose').click()
+    ui('#sqSave').wait_for(timeout=90000)
+    ui('#sqSave').click()
+    expect(ui('#sqSave')).to_have_text('Saved')
+    shot('develop')
+    assert not issues, issues
+    page.close()
+    print(f'{width} × {height} passed orbit, walk, flower, bee, wing, development, return, links and save.',flush=True)
+
+
+if __name__=='__main__':
+    root = Path(sys.argv[1] if len(sys.argv)>1 else 'dist').resolve()
+    handler = functools.partial(Quiet, directory=str(root))
+    with ThreadingHTTPServer(('127.0.0.1', 0),handler) as server, sync_playwright() as pw:
+        threading.Thread(target=server.serve_forever,daemon=True).start()
+        browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM'),
+            args=['--disable-dev-shm-usage','--enable-unsafe-swiftshader','--disable-webgpu'])
+        for size in [(1280,840),(390,844)]:
+            run(browser,f'http://127.0.0.1:{server.server_port}/',*size)
+        browser.close()
+        server.shutdown()

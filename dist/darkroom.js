@@ -247,6 +247,7 @@ export class Darkroom{
     this.displaySide=nativeSide(W,H,devicePixelRatio||1,this.device?.capacity);
     this.full=Math.min(1500,Math.max(910,this.displaySide));
     this.quick=quick;
+    this.adaptiveStill=false;
     this.reconstruct=!!(this.device?.canPresent&&!this.device.motionError&&quick&&this.temporal);
     if(!this.reconstruct)this.history.clear();
     this.passGeo=this.geometry;this.passDyn=this.dynamic;
@@ -278,7 +279,16 @@ export class Darkroom{
     const native=this.detail==='native',fast=this.detail==='fast',side=this.displaySide;
     if(this.device?.canPresent){
       this.full=side;
-      const floor=this.reconstruct?Math.max(832,Math.ceil(.48*side)):Math.max(1440,Math.ceil(.7*side));
+      // An expensive view can exceed the budget even at the normal floor.
+      // Open a lower gear only after measuring sustained overload. Output
+      // size and temporal histories are kept intact as tracing density varies.
+      const stage=[this.scene.type,this.target,this.detail,this.reconstruct,side].join('/');
+      if(this.budgetStage!==stage||this.budgetDevice!==this.device){
+        this.budgetStage=stage;this.budgetDevice=this.device;
+        this.relief=false;this.motionStamp=0;this.meanCost=0;this.stable=0
+      }
+      this.detailFloor=Math.min(side,Math.max(832,Math.ceil(.48*side)));
+      const floor=this.reconstruct?(this.relief?Math.max(480,Math.ceil(.29*side)):this.detailFloor):Math.max(1440,Math.ceil(.7*side));
       this.floor=native?side:Math.min(side,fast?480:floor);
       const initial=fast?960:this.reconstruct?1440:side;
       const speed=Math.max(this.floor,Math.min(side,this.gpuSpeed||initial));
@@ -331,8 +341,16 @@ export class Darkroom{
       const direction=rate>=1.08?-1:rate<=.76?1:0;
       if(this.lastDirection!==direction){this.stable=0;this.lastDirection=direction}
       if(!direction||++this.stable<(rate>1.30?3:8))return;
+      if(this.detail==='detail'){
+        if(rate>1.17&&size<=this.detailFloor)this.relief=true;
+        else if(rate<.76&&size>=this.detailFloor)this.relief=false
+      }
       const scale=Math.min(1.125,Math.max(.76,1/Math.sqrt(rate)));
-      this.gpuSpeed=Math.max(this.floor,Math.min(this.displaySide,Math.round(size*scale/64)*64));
+      const lower=this.relief?Math.min(this.floor,Math.max(480,Math.ceil(.29*this.displaySide))):this.floor;
+      // For small viewports quantization to 64 pixels can hold the same
+      // value indefinitely, even when every measured frame is over budget.
+      const next=Math.round(size*scale/16)*16;
+      this.gpuSpeed=Math.max(lower,Math.min(this.displaySide,next));
       this.stable=0;this.meanCost=0;return
     }
     const ratio=Math.sqrt((820/this.target)/Math.max(1,ms));
@@ -383,7 +401,9 @@ export class Darkroom{
       if(this.next)return this.begin();
       this.releaseWorkers();
       if(this.quick){this.busy=false;return}
-      const [width,height]=dimensions(this.displaySide),n=this.still||(this.scene.preset==='after-rain'?48:16);
+      this.adaptiveStill=!!(device.adaptiveStill&&!this.still);
+      params[1082]=+this.adaptiveStill;
+      const [width,height]=dimensions(this.displaySide),n=this.still||(this.scene.preset==='after-rain'?48:this.adaptiveStill?24:16);
       for(let i=0;i<n;i++){
         if(globalThis.document?.hidden){
           await foreground();

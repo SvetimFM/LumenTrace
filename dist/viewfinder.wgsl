@@ -77,7 +77,14 @@ fn leafHit(x:vec3f,d:vec3f,sz:vec3f,k:f32,kind:i32,age:f32,limit:f32)->LeafSampl
    let seedling:f32=f32(bits&255u)/256.;
    if(seedling<density){
      let horizontal:vec2f=normalize(vec2f(f32((bits>>8u)&255u),f32((bits>>16u)&255u))-127.25);
-     let lean:f32=select((f32(bits>>24u)/255.-.39)*1.85,.061,kind==125);
+     var lean:f32=select((f32(bits>>24u)/255.-.39)*1.85,.061,kind==125);
+     // A common gust drives each crown. The smaller flutter has a phase
+     // and resonant frequency specific to the leaf. All ray types see it.
+     if(kind!=125&&u[7]>.001){
+       let gust:f32=sin(2.43*tm+6.28*k);
+       let flutter:f32=sin((7.6+3.4*seedling)*tm+41.3*seedling);
+       lean+=min(2.5,u[7])*(.168*gust+.067*flutter);
+     }
      let up:f32=1./sqrt(1.+lean*lean);
      let N:vec3f=vec3f(-horizontal.x*lean*up,up,-horizontal.y*lean*up);
      let jitter:f32=select((fract(seedling*29.73)-.5)*.61,0.,kind==125);
@@ -439,26 +446,75 @@ fn dropPigment(c:i32,q:vec3f,k:f32,footprint:f32)->vec3f{
  }
  return dropMul(vec3f(.021,.136,.137),cloud);
 }
+// Single-scattering cloud slab. Integrate in world metres, retaining the
+// local origin shift so the deck stays fixed when the district is rebased.
+fn windOffset()->vec2f{
+ return vec2f(1.,-.36)*tm*(1.8+4.2*u[7]);
+}
+fn cloudBase()->f32{return 1370.-640.*u[49];}
+fn cloudCover(q:vec2f)->f32{
+ return .68*noise(q*vec2f(2.1,2.86),2048u)+.32*noise(q*vec2f(5.8,6.1),2048u)+.17*u[49];
+}
+// Low-frequency projection of the same cloud field onto sunlit terrain.
+fn cloudShadow(p:vec3f)->f32{
+ if(u[54]!=0.||sun.y<.026){return 1.;}
+ let above:f32=cloudBase()+184.-p.y;
+ if(above<=0.){return 1.;}
+ let q:vec2f=(p.xz+vec2f(u[55],u[56])+windOffset()+sun.xz*(above/sun.y))/1800.;
+ return 1.-.47*smoothstep(.49,.77,cloudCover(q))*smoothstep(0.,232.,above);
+}
+fn cloudLight(background:vec3f,p:vec3f,d:vec3f,farT:f32,coarse:bool)->vec3f{
+ if(u[54]!=0.||day<.008||abs(d.y)<.001){return background;}
+ let floorY:f32=cloudBase();
+ let depthY:f32=458.+170.*u[49];
+ let t0:f32=(floorY-p.y)/d.y;
+ let t1:f32=(floorY+depthY-p.y)/d.y;
+ let startT:f32=max(0.,min(t0,t1));
+ let endT:f32=min(min(farT,22000.),max(t0,t1));
+ if(startT>=endT){return background;}
+ let taps:i32=select(8,3,coarse);
+ let stepT:f32=(endT-startT)/f32(taps);
+ let phase:f32=max(0.,dot(sun,d));
+ let forward:f32=.048/pow(1.16-phase,1.5);
+ let offsetXZ:vec2f=p.xz+vec2f(u[55],u[56])+windOffset();
+ let beam:vec2f=sun.xz*(.062/max(.16,sun.y));
+ var lightSum:vec3f=vec3f(0.);
+ var through:f32=1.;
+ for(var i:i32=0;i<taps;i++){
+   let t:f32=startT+stepT*(f32(i)+.5);
+   let height:f32=(p.y+t*d.y-floorY)/depthY;
+   let q:vec2f=(offsetXZ+t*d.xz)/1800.+vec2f(.043,-.017)*height;
+   let cover:f32=cloudCover(q);
+   let edge:f32=cover-.43-.28*height*height;
+   if(edge<-.2){continue;}
+   let shape:vec2f=q*vec2f(14.,18.)+height*vec2f(.73,.89);
+   let mid:f32=noise(shape,2048u)-.5;
+   var fine:f32=0.;
+   if(!coarse){fine=noise(shape*3.25+vec2f(1.12,-.61)*height,4096u)-.5;}
+   let density:f32=smoothstep(-.064,.21,edge+.24*mid+.117*fine)*smoothstep(0.,.19,height);
+   if(density<=.001){continue;}
+   // Approximate the optical depth toward the sun, with a brighter rim.
+   let shadow:f32=smoothstep(.43,.79,cloudCover(q+beam));
+   let silver:f32=exp(-2.74*(1.-height)*shadow-.73*density);
+   let extinction:f32=1.-exp(-stepT*.0059*density);
+   let direct:vec3f=sunlight*silver*(.31+forward);
+   let fill:vec3f=mist*(.54+.39*height-.15*u[49]);
+   lightSum+=through*extinction*(direct+fill);
+   through*=1.-extinction;
+   if(through<.012){break;}
+ }
+ let fade:f32=day*(1.-smoothstep(6200.,22000.,startT));
+ return mix(background,background*through+lightSum,fade);
+}
 fn sky(d:vec3f)->vec3f{
  if(u[54]<0.){return dropWater(rgb(30u),d,1200.);}
  if(u[54]>0.){return meridian(d);}
  let mu=min(1.,dot(sun,d));
  var col=mix(mist,mix(vec3f(.006,.012,.036),vec3f(.072,.263,.63),day),sqrt(clamp(d.y*1.74,0.,1.)));
  col+=vec3f(1,.37,.13)*dusk*pow(max(mu,0.),7.)*1.4+sunlight*min(55.,.0024/(1.00001-mu));
- if(d.y>.018&&day>.05){
-  let q=d.xz/d.y+vec2f(.0014*tm,0.);
-  let foot:f32=terrainPixel()/max(.001,d.y*d.y);
-  let warp:f32=noise(q*vec2f(1.73,1.93),1024u);
-  let broad:f32=noise(q*vec2f(2.67,3.2)+vec2f(1.,.61)*warp,2048u);
-  let mid:f32=noise(q*vec2f(10.35,13.6)-vec2f(.57*warp,0.),2048u);
-  var high:f32=.5;
-  if(foot<.072){high=noise(q*vec2f(28.,37.)+vec2f(mid,warp),4096u);}
-  let cover=.54*broad+.24*mid+.13*mix(high,.5,smoothstep(.016,.072,foot))+.09*warp+.18*u[49];
-  let rim:f32=1.-smoothstep(.46,.78,cover);
-  let silver:vec3f=mist*(.85+.39*mid)+sunlight*(.14+.23*rim)*(.25+.75*clamp(mu,0.,1.));
-  col=mix(col,silver,smoothstep(.42,.74,cover)*.91*day*smoothstep(.018,.102,d.y));
- }
- return col;
+ // Directional Rayleigh and forward aerosol lobes before cloud extinction.
+ col+=day*vec3f(.015,.031,.063)*(1.+mu*mu)+sunlight*(.006+.008*u[49])/pow(1.108-mu,1.5);
+ return cloudLight(col,rgb(30u),d,22000.,quick||pathDepth>0);
 }
 fn cloth(k:f32)->vec3f{
  switch(i32(k*379.)%14){
@@ -521,13 +577,37 @@ fn rockNormal(n:vec3f,bump:vec3f)->vec3f{
  return normalize(n*(1.+dot(g,n))-g);
 }
 // Start analytic panes
+// A civil day runs from 03:00 to the next 03:00. Shift workers, apartments
+// and storefronts may remain lit across midnight. Their stable address picks
+// the routine and tint, the date adds a small variation to arrival and sleep.
+fn lampSchedule(hour:f32,weekend:f32,tenant:f32,routine:f32,room:f32,shop:bool)->f32{
+ if(shop){
+   // Some businesses trade all night. Others are cafes or late restaurants.
+   if(tenant<.071){return .86;}
+   let late:f32=select(0.,1.,tenant>.74);
+   let opens:f32=5.5+4.6*tenant+5.8*late+weekend+.72*routine;
+   let closes:f32=17.3+5.4*tenant+2.1*late-.68*weekend+.55*routine;
+   let trade:f32=smoothstep(opens-.16,opens,hour)*(1.-smoothstep(closes,closes+.22,hour));
+   return .063+.937*trade;
+ }
+ if(tenant<.043){return .25;}
+ let wake:f32=5.2+2.71*tenant+1.18*weekend+.54*routine;
+ let home:f32=15.7+3.8*tenant+1.34*routine-1.45*weekend;
+ let bed:f32=20.3+4.42*tenant+.89*routine+.33*weekend;
+ let morning:f32=smoothstep(wake,wake+.11,hour)*(1.-smoothstep(wake+1.18,wake+1.37,hour));
+ let evening:f32=smoothstep(home,home+.15,hour)*(1.-smoothstep(bed,bed+.13,hour));
+ let indoors:f32=select(0.,.61,routine<.17+.32*weekend);
+ let midday:f32=indoors*smoothstep(wake+.81,wake+1.02,hour)*(1.-smoothstep(home+.25,home+.46,hour));
+ let presence:f32=max(midday,max(morning,evening));
+ // A few unoccupied homes and secondary rooms stay dim even at peak hours.
+ return .012+presence*select(.14,.65+.34*room,room>.18&&routine>.082);
+}
 // A pane is a portal into a finite room. Coordinates are normalised to a
 // single bay. The input ray advances by (du,dv) per unit of inward depth.
 // Return indirect light, light fixture intensity, and a warm/cool tint.
-fn bayRoom(x:f32,y:f32,du:f32,dv:f32,f:f32,shop:bool,detail:f32)->vec3f{
+fn bayRoom(x:f32,y:f32,du:f32,dv:f32,f:f32,shop:bool,detail:f32,lit:f32)->vec3f{
  let warm:f32=fract(f*47.31);
  let fit:f32=fract(f*8.16);
- let lit:f32=select(0.,1.,f>select(.53,.14,shop));
  let depth:f32=.91+.54*fit;
  let tx:f32=(select(0.,1.,du>0.)-x)/select(du,.00001,abs(du)<.00001);
  let ty:f32=(select(0.,1.,dv>0.)-y)/select(dv,.00001,abs(dv)<.00001);
@@ -681,23 +761,26 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool)->vec3f{
      else{incidence*=most(sunFilter);}
      shadowLimit=270.;
    }
-   let lighting:vec3f=vec3f(.073,.096,.135)*(.17+day*1.8)*u[51]*(.84+.21*bumped.y+.28*bumped.x+.16*bumped.z)+sunlight*incidence;
+   let lighting:vec3f=vec3f(.073,.096,.135)*(.17+day*1.8)*u[51]*(.84+.21*bumped.y+.28*bumped.x+.16*bumped.z)+sunlight*incidence*cloudShadow(pos);
    let veil:f32=1.-exp(-h.t*extinction);
-   return mix(rock*lighting*contact*(.41+1.13*grain),mist,veil);
+   return cloudLight(mix(rock*lighting*contact*(.41+1.13*grain),mist,veil),p,d,h.t,quick||bounce);
  }else if(t>=18){
    let j=64u+u32(k)*8u;let color=rgb(j+4u);
    a=color;
    if(u[j]==2.){e=color*u[j+3u];}
    if(u[j]==3.){e=color*u[j+3u]*(1.6+.8*(1.-angle));a*=.085;}
  }else if(t==1){
-   let sx=select(h.uv.x,h.uv.z,abs(h.uv.x/h.sz.x)>.9998);
+   // Address bays along the world-space wall instead of the centre of
+   // a temporary polygon or a distant box. Sample the same room in mirrors.
+   let sx=(pos.x+u[55])*n.z-(pos.z+u[56])*n.x;
    let curtain:bool=k>.59&&h.prop.w!=2.;
    let pitchX:f32=select(1.92+.78*k,1.38+.38*k,curtain);
    let pitchY:f32=select(3.18+.55*k,3.78,curtain);
    let X=sx/pitchX+k*7.;let Y=pos.y/pitchY;
    let x=fract(X);let y=fract(Y);let shop=Y<1.;
    let b=select(select(select(.115,.022,curtain),.184,h.prop.w==2.),.039,shop);
-   let f=unit(u32(i32(floor(X)))*139u+u32(i32(floor(Y)))*781u+u32(k*10007.));
+   let wallKey:u32=u32(k*10007.)+u32(u[0])+u32(i32(floor(Y)))*781u+u32(i32(round(n.x*32.)))*5617u+u32(i32(round(n.z*32.)))*3671u;
+   let f=unit(u32(i32(floor(X)))*139u+wallKey);
    a=mix(vec3f(.092,.127,.166),vec3f(.61,.49,.38),k);
    if(h.prop.w==2.){a=vec3f(.66,.56,.45);}
    if(h.t<108.&&abs(n.y)<.5){
@@ -733,7 +816,7 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool)->vec3f{
      if(ex> -dx&&ey> -dy){
        let coverage:f32=smoothstep(-dx-.00001,dx+.00001,ex)*smoothstep(-dy-.00001,dy+.00001,ey);
        let cosineG:f32=max(.025,1.-angle);
-       let tangent:f32=dot(d,vec3f(h.sz.w,0,-h.prop.x));
+       let tangent:f32=dot(d,vec3f(n.z,0.,-n.x));
        let run:f32=tangent/cosineG;
        let rise:f32=d.y/cosineG;
        let recess:f32=select(.124,.028,curtain||shop);
@@ -750,7 +833,11 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool)->vec3f{
          let F:f32=reflectance+(1.-reflectance)*select(.008,.105,curtain);
          let hue:f32=fract(k*32.);
          let glassColor:vec3f=mix(vec3f(.56,.82,.92),vec3f(.95,.89,.75),hue);
-         let room:vec3f=bayRoom((gx-b)/(1.-2.*b),(gy-sill)/(head-sill),run*2.65/(pitchX*(1.-2.*b)),rise*2.65/(pitchY*(head-sill)),f,shop,detail);
+         let household:u32=wallKey+u32(i32(floor(X/select(2.,4.,shop))))*6197u;
+         let tenant:f32=unit(household+2387u);
+         let routine:f32=unit(household+u32(i32(u[58]))*7877u);
+         let lit:f32=lampSchedule(u[57]+(tm-u[38])/3600.,u[59],tenant,routine,f,shop);
+         let room:vec3f=bayRoom((gx-b)/(1.-2.*b),(gy-sill)/(head-sill),run*2.65/(pitchX*(1.-2.*b)),rise*2.65/(pitchY*(head-sill)),f,shop,detail,lit);
          let lamp:vec3f=mix(vec3f(.54,.77,1.),vec3f(1.,.56,.231),smoothstep(.23,.54,room.z));
          let emission:vec3f=(lamp*room.x+mix(lamp,vec3f(1.),.37)*room.y)*glassColor;
          e=emission*(1.-F)*coverage;
@@ -789,6 +876,14 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool)->vec3f{
    }
    if(t==0&&u[54]==0.&&(fract(q.x)>.974||fract(q.y)>.974)){a*=.51;}
    a*=.47+.58*fine.x+.32*grain.x;
+   // Millimetre-scale aggregate and pores. Attenuate both with the ray
+   // footprint and let pooled water flatten the apparent roughness.
+   if(u[54]==0.&&t!=4&&texel<.03){
+     let grit:vec3f=reliefNoise(q*628.,texel*628.);
+     let rough:f32=select(.27,.08,paint)*(1.-.73*u[48]);
+     n=rockNormal(n,(fine+.5*grit+.21*grain)*rough*(1.-smoothstep(.009,.03,texel)));
+     a*=1.+rough*(grit.x-.5);
+   }
  }else if(t==8){
    e=select(vec3f(9,5.3,2.53),select(vec3f(.03,6,2),vec3f(9,.04,.01),fract(tm/28.)<.5),k>.5);
    if(c>0){
@@ -870,7 +965,18 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool)->vec3f{
        gloss=.038+.082*u[48];
      }
    }
-   if(c==84){a=mix(vec3f(.94,.129,.086),vec3f(1.,.63,.051),k);}
+   if(c==84){
+     a=mix(vec3f(.94,.129,.086),vec3f(1.,.63,.051),k);
+     let pixel:f32=h.t*terrainPixel()/max(.001,h.sz.x);
+     if(pixel<.26&&h.sz.y<h.sz.x*.7){
+       let st:vec2f=h.uv.xz/h.sz.xz;
+       let fold:f32=cos(st.x*31./(1.3+.41*st.y)+.6*sin(st.y*5.));
+       let cells:f32=reliefNoise(st*78.,pixel*78.).x;
+       let crisp:f32=1.-smoothstep(.04,.26,pixel);
+       a*=1.+crisp*(.116*fold+.37*(cells-.5)+.17*st.y);
+     }
+     a*=1.+.27*max(0.,-dot(n,sun))*day;
+   }
    if(c==85){
      a=mix(vec3f(.024,.012,.006),vec3f(.95,.481,.036),k);
      e=vec3f(4.6,2.34,.33)*night*k;
@@ -918,7 +1024,13 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool)->vec3f{
        n=normalize(n+tangent*fade*(.5*(flake-.5)+fissure*select(-.37,.37,groove<.5)));
      }
    }
-   if(c==86){a=mix(vec3f(.012,.017,.024),vec3f(.784,.774,.687),k);}
+   if(c==86){
+     a=mix(vec3f(.012,.017,.024),vec3f(.784,.774,.687),k);
+     if(abs(k-.44)<.005){
+       let glint:f32=pow(saturate(dot(reflect(d,n),sun)),42.);
+       e=sunlight*glint+.29*day*sq(angle)*vec3f(.36,.76,.97);
+     }
+   }
    if(k>1.){a*=.79+.33*noise(pos.xz*.6,1024u);}
  }
  else if(t==13){e=select(select(vec3f(9,8,6.8),vec3f(4,2,.25),c==2),vec3f(12,.035,.008),c==1);}
@@ -981,11 +1093,11 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool)->vec3f{
  if(day>.045&&cosine>0.&&sun.y>0.){
    if(scene[0].w>0.){shadowLimit=54000.;}
    sunFilter=vec3f(1.);
-   if(bounce||(quick&&u[1031]<.5)||find(pos+select(n*select(.035,.003,t==9),sun*.002,lamina),sun,true,false).kind<0){l+=sunlight*sunFilter*cosine;}
+   if(bounce||(quick&&u[1031]<.5)||find(pos+select(n*select(.035,.003,t==9),sun*.002,lamina),sun,true,false).kind<0){l+=sunlight*sunFilter*cosine*cloudShadow(pos);}
    shadowLimit=270.;
  }
  if(u[54]>=0.&&night>.01&&pos.y<12.){
-   let color=noise(pos.xz*vec2f(.083,.078),2048u);
+   let color=noise((pos.xz+vec2f(u[55],u[56]))*vec2f(.083,.078),2048u);
    l+=mix(vec3f(.04,.57,1.45),vec3f(1.19,.12,.1),smoothstep(.34,.74,color))*night*(.14+.71*n.x*n.x)*(1.-.068*pos.y);
  }
  if(u[53]>0.&&pathDepth<2){

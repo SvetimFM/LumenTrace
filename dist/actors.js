@@ -1,4 +1,6 @@
+import {pollinatorStudy} from './seasons.js'
 import {wildlife} from './ecology.js'
+import {structural} from './structure-geometry.js'
 import {sculpture} from './lettering.js'
 import {resolveTraffic,vehicleModel,lengths,widths} from './traffic.js'
 // Rigid groups share a spatial key. Keep all parts of a person or vehicle in
@@ -74,7 +76,7 @@ export function actors(s,side=1440,live=false,city=null){
  function finish(){groups[groups.length-1].end=count;ground=0}
  function item(o,i,ext){
    start(o.x,o.z,o.angle,i,0);
-   if(o.form>=4&&o.form<=9){
+   if(o.form>=4&&o.form<=9||structural(o.form)){
      const r=o.r;
      for(const [u,y,v,w,h,l,tilt] of sculpture(o).parts){
        part(u*r,o.y+y*r,v*r,w*r,h*r,l*r,19,0,tilt);
@@ -246,6 +248,7 @@ export function actors(s,side=1440,live=false,city=null){
    start(x,z,a,0,0);vx=vX;vz=vZ
  }
  function build(){
+   pollinatorStudy(s,scale,min(410,MAX-count-80),airborne,part,finish)
    wildlife(s,city?.habitat,scale,min(330,MAX-count-80),airborne,part,finish)
    const ready=city?resolveTraffic(s,city,queue):queue;
    if(city)for(const a of ready)a.r2=(a.x-cx)**2+(a.z-cz)**2+(cy-1)**2;

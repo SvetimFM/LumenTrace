@@ -20,7 +20,8 @@ function render(m){
  return output.slice()
 }
 let prev
-for(let mode=0;mode<samples.length;mode++){
+// Mode 8 has a separate Canvas renderer tested in tests/wing.mjs.
+for(let mode=0;mode<8;mode++){
  const m={...pick(7,31),mode},first=render(m)
  assert.notDeepEqual(first,prev)
  prev=first

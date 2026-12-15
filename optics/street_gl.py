@@ -17,7 +17,7 @@ types={
 'camera':'float a b vec3 f r up p uint seed j vec2 jitter xy float theta radSample vec3 chief float radius vec3 shift',
 'find':'vec3 id Hit h int layer bool dyn uint base end j best vec4 l b vec3 r q uint k vec4 v z a int t vec3 o vec2 vel float dist vec2 m n w float det x y vec3 x y vec2 tilt vec3 normal float dist vec3 s f float g r2 disc vec3 inv lo hi e float exitDist int side wing vec3 g float bound denom cut',
 'hash':'vec3 v',
-'sky':'float mu vec3 col vec2 q float cover',
+'sky':'float mu vec3 col',
 'shade':'int t vec3 e a float k int c vec3 pos n float angle gloss uint j vec3 color float sx X Y x y bool shop float b f row brick vec3 wall float footprint dx dy float orient uint b bool mask vec2 q bool paint float rib spoke vec3 l float cosine color uint i j vec3 ray float r l2 dist vec3 wi float nl bool blocked',
 'radiance':'vec3 p d col float throughput int limit vec3 tintWeight int depth Hit h uint j vec3 pos color float rough vec3 m b bool leaving vec3 face rd atten float ior eta cosTheta disc f0 F transmission vec3 q float g wave vec3 m rd start float F'
 }

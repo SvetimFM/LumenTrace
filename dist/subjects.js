@@ -1,3 +1,4 @@
+import {workerBee} from './bee.js'
 import {buildDrape} from './drape.js'
 import {planting,bend,pollinatorPose,bladeRows,growGrass} from './garden.js'
 import {tree} from './streets.js'
@@ -27,7 +28,8 @@ export function buildSubject(s,quick=false){
 }
 export function subjectBase(s,quick=false){
  if(s.type===10)return buildDrape(s,quick);
- const key=s.type===8?'head':s.type+'-'+s.seed;if(cache?.key===key)return cache;
+ const bee=s.type===7&&s.continuum?.kind==='flower'
+ const key=s.type===8?'head':s.type+'-'+s.seed+(bee?'-bee':'');if(cache?.key===key)return cache;
  let butterfly
  const flowers=[],grass=[],verts=[],items=[],rand=rng(s.seed),range=(a,b)=>a+(b-a)*rand();
  function vertex(p,n,u,v){const i=verts.length/8;verts.push(...p,u,...n,v);return i}
@@ -104,7 +106,7 @@ export function subjectBase(s,quick=false){
      info.end=verts.length
      for(let i=first;i<items.length;i++)items[i][15]=flowers.length
    }
-   flower([-.026,.008,0],.070,.27,.31,palette[s.seed%6],true);
+   flower([-.026,.008,0],.070,.27,.31,palette[bee?4:s.seed%6],true);
    flower([.112,-.034,.093],.061,.51,-.62,palette[(s.seed+2)%6],true);
    flower([-.153,-.076,.04],.071,.73,.17,palette[2],true);
    flower([.091,.097,.224],.066,.42,-.35,palette[1],false);
@@ -132,6 +134,8 @@ export function subjectBase(s,quick=false){
    const colors=[[1,.29,.016],[.023,.48,.94],[.96,.628,.032],[.08,.67,.56]]
    const scale=colors[s.seed%colors.length]
    butterfly={start,phase:(s.seed%37)*.14}
+   if(bee)workerBee({b:butterfly,patch,vertex,tri,tube,verts,random:rand})
+   else{
    for(const side of [-1,1]){
      for(const fore of [true,false]){
        const nu=21,nv=14
@@ -173,6 +177,7 @@ export function subjectBase(s,quick=false){
        tube([0,y,0],knee,.00018,32,dark,4)
        tube(knee,[side*.0042,2.53*y,-.0056],.000105,32,dark,4)
      }
+   }
    }
    butterfly.local=Float32Array.from(verts.slice(start))
    pollinatorPose({...bed,butterfly},bed.rest,0,verts)

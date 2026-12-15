@@ -11,7 +11,7 @@ const fieldNotes={estuary:'Bridges & canals',orbit:'Lunar observatory',quay:'Urb
 const locations=fields.map(f=>[f.id,f.name,f.id,fieldNotes[f.id]])
 const drop=locations.find(f=>f[0]==='drop')
 const sites=[
- drop,...locations.filter(f=>f!==drop),
+ ['earth','Earth to wing','cards/earth','Seattle · Convergence'],drop,...locations.filter(f=>f!==drop),
  ['grove','Maple grove','grove','Through the seasons'],
  ['blossom','Cherry blossom','blossom','Spring at the lake'],
  ['pavilion','The Pavilion','pavilion','Your prints in orbit']
@@ -19,8 +19,8 @@ const sites=[
 const cities=spots.map(([name,key],i)=>[key,name,'city'+i,regions[i]])
 const lab=[10,7,9,8,0,1,2,3,4,5].map(i=>[i,i>=7?studies[i-7]:worlds[i],'scene'+i,
  ['Refraction','Neon bokeh','Softboxes','Mountains','Caustics','Color gels','','Garden','Light rigs','Beetle & dew','Woven light'][i]])
-const slides=[4,7,5,6,0,3,1,2].map(i=>['slide'+i,samples[i],'slide'+i,[3,4,6].includes(i)?'Moving slide':'Slide'])
-export const shelves=[['Worlds',sites],['Earth',[...cities,['after-rain','After Rain','cards/after-rain','Shibuya'],...overlooks.map(p=>[p.id,p.name,p.id,'Terrain'])]],['Micro',[drop,...slides]],['Studio',lab]]
+const slides=[8,4,7,5,6,0,3,1,2].map(i=>['slide'+i,samples[i],'slide'+i,[3,4,6].includes(i)?'Moving slide':'Slide'])
+export const shelves=[['Worlds',sites],['Earth',[sites[0],...cities,['after-rain','After Rain','cards/after-rain','Shibuya'],...overlooks.map(p=>[p.id,p.name,p.id,'Terrain'])]],['Micro',[drop,...slides]],['Studio',lab]]
 export function chooseWorld(s,dialog,visit,trail=[],start=0){
  const current=worldID(s)
  const linked=validSeed(s.worldSeed),def=linked?s.worldSeed:s.seed

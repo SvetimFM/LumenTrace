@@ -32,10 +32,11 @@ function run(job){
    try{worker.postMessage({id,job})}catch(e){pending.delete(id);reject(e)}
  })
 }
-export function geometryID(s){return [s.key,s.signs,s.seed,s.region,s.date].join('|')}
+export function geometryID(s){return [s.key,s.signs,s.seed,s.region,s.date,s.key==='seattle'?s.continuum?.root:0].join('|')}
 export function mesh(s,g,view=detailView(s)){
  const {key,seed,region,signs,zone,date}=s
- return run({kind:'mesh',scene:{key,seed,region,signs,zone,date},view,g})
+ const continuum=s.key==='seattle'&&s.continuum?{root:s.continuum.root}:null
+ return run({kind:'mesh',scene:{key,seed,region,signs,zone,date,continuum},view,g})
 }
 export function takeMesh(s){
  const g=places.get(s.key),w=prepared.get(g)
@@ -78,12 +79,37 @@ export async function pinDestination(lat,lon,date,hour,snap,relief,place){
  }
  return warm(s,g)
 }
+function rebase(s,g,key,dx,dz,tell){
+ attach(key,g)
+ if(s.landing){s.landing.target[0]-=dx;s.landing.target[2]-=dz}
+ s.target[0]-=dx;s.target[2]-=dz
+ for(const o of s.objects){o.x-=dx;o.z-=dz}
+ Object.assign(s,{key,lat:g.lat,lon:g.lon,ox:g.ox,oz:g.oz})
+ if(s.spot){delete s.spot;s.name='Mirror Lake'}
+ if(!s.field){s.name=key==='seattle'?'Seattle waterfront':'Map walk';delete s.preset;delete s.overlook}
+ s.start=[...s.target,s.yaw,s.pitch,s.lens,s.focus]
+ delete s.transit
+ if(s.sunMode!==6)sunlight(s)
+ queue.delete(s)
+ if(g.noRelief)tell('Elevation unavailable here · map only')
+ if(g.noMap)tell('Street data unavailable here · terrain only')
+ return true
+}
 // Prefetch with about 10 seconds of runway at running speed. Install completed
 // patches only on an active walk tick, never from an old request's callback.
 export function advance(s,tell=()=>{},task=run){
  if(s.type!==6||!s.stream)return false
  const [x,,z]=s.target,d=Math.max(Math.abs(x),Math.abs(z))
- if(d<132)return false
+ // Re-enter the canonical bundle after roaming beyond the waterfront.
+ // A small overlap avoids oscillating between districts at the boundary.
+ if(s.key.startsWith('pin-')&&s.continuum?.kind==='street'&&places.has('seattle')){
+   const dx=-(s.ox||0),dz=-(s.oz||0)
+   if(Math.max(Math.abs(x-dx),Math.abs(z-dz))<244)
+     return rebase(s,places.get('seattle'),'seattle',dx,dz,tell)
+ }
+ // The entire waterfront trail fits the bundled district. Never fetch
+ // remote tiles on this route. Keep a runway for longer walks past the bay.
+ if(d<(s.key==='seattle'&&s.continuum?252:132))return false
  const old=queue.get(s)
  if(old?.key===s.key){
    if(old.loading||old.retry>performance.now())return false
@@ -91,20 +117,7 @@ export function advance(s,tell=()=>{},task=run){
    if(g&&(!dx||x*Math.sign(dx)>76)&&(!dz||z*Math.sign(dz)>76)&&Math.abs(x-dx)<=152&&Math.abs(z-dz)<=152){
      if(d<196)return false
      const key=keyFor(g)
-     attach(key,g)
-     if(s.landing){s.landing.target[0]-=dx;s.landing.target[2]-=dz}
-     s.target[0]-=dx;s.target[2]-=dz
-     for(const o of s.objects){o.x-=dx;o.z-=dz}
-     Object.assign(s,{key,lat:g.lat,lon:g.lon,ox:g.ox,oz:g.oz})
-     if(s.spot){delete s.spot;s.name='Mirror Lake'}
-     if(!s.field){s.name='Map walk';delete s.preset;delete s.overlook}
-     s.start=[...s.target,s.yaw,s.pitch,s.lens,s.focus]
-     delete s.transit
-     if(s.sunMode!==6)sunlight(s)
-     queue.delete(s)
-     if(g.noRelief)tell('Elevation unavailable here · map only')
-     if(g.noMap)tell('Street data unavailable here · terrain only')
-     return true
+     return rebase(s,g,key,dx,dz,tell)
    }
  }
  const step=v=>Math.abs(v)>=Math.min(110,d*.68)?Math.sign(v)*192:0

@@ -1,3 +1,4 @@
+import {seasonalLandscape} from './seasons.js'
 import {sediment,plankton} from './drop.js'
 import {outcrops} from './scree.js'
 import {plantCanopy} from './canopy.js'
@@ -198,6 +199,8 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
    const staticTree=tree(sediment(g,view,stats),0,true)
    return {key:s.key,region:0,drop:true,static:staticTree,water:[],routes:[],crosses:[],view,stats}
  }
+ g=seasonalLandscape(g,s)
+ if(g.hydro)stats.hydrology=g.hydro
  const focus=(x,z)=>hypot(x-view.x,z-view.z);
  const fineRelief=g.buildings.length<1150&&view.pixels>512;
  const terrainLimit=g.hoops?(fineRelief?18000:9900):g.buildings.length>250?fineRelief?15500:5200:view.pixels>1024?21600:view.pixels>512?18600:10300;

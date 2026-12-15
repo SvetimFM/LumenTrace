@@ -1,10 +1,34 @@
+// A civil day runs from 03:00 to the next 03:00. Shift workers, apartments
+// and storefronts may remain lit across midnight. Their stable address picks
+// the routine and tint, the date adds a small variation to arrival and sleep.
+fn lampSchedule(hour:f32,weekend:f32,tenant:f32,routine:f32,room:f32,shop:bool)->f32{
+ if(shop){
+   // Some businesses trade all night. Others are cafes or late restaurants.
+   if(tenant<.071){return .86;}
+   let late:f32=select(0.,1.,tenant>.74);
+   let opens:f32=5.5+4.6*tenant+5.8*late+weekend+.72*routine;
+   let closes:f32=17.3+5.4*tenant+2.1*late-.68*weekend+.55*routine;
+   let trade:f32=smoothstep(opens-.16,opens,hour)*(1.-smoothstep(closes,closes+.22,hour));
+   return .063+.937*trade;
+ }
+ if(tenant<.043){return .25;}
+ let wake:f32=5.2+2.71*tenant+1.18*weekend+.54*routine;
+ let home:f32=15.7+3.8*tenant+1.34*routine-1.45*weekend;
+ let bed:f32=20.3+4.42*tenant+.89*routine+.33*weekend;
+ let morning:f32=smoothstep(wake,wake+.11,hour)*(1.-smoothstep(wake+1.18,wake+1.37,hour));
+ let evening:f32=smoothstep(home,home+.15,hour)*(1.-smoothstep(bed,bed+.13,hour));
+ let indoors:f32=select(0.,.61,routine<.17+.32*weekend);
+ let midday:f32=indoors*smoothstep(wake+.81,wake+1.02,hour)*(1.-smoothstep(home+.25,home+.46,hour));
+ let presence:f32=max(midday,max(morning,evening));
+ // A few unoccupied homes and secondary rooms stay dim even at peak hours.
+ return .012+presence*select(.14,.65+.34*room,room>.18&&routine>.082);
+}
 // A pane is a portal into a finite room. Coordinates are normalised to a
 // single bay. The input ray advances by (du,dv) per unit of inward depth.
 // Return indirect light, light fixture intensity, and a warm/cool tint.
-fn bayRoom(x:f32,y:f32,du:f32,dv:f32,f:f32,shop:bool,detail:f32)->vec3f{
+fn bayRoom(x:f32,y:f32,du:f32,dv:f32,f:f32,shop:bool,detail:f32,lit:f32)->vec3f{
  let warm:f32=fract(f*47.31);
  let fit:f32=fract(f*8.16);
- let lit:f32=select(0.,1.,f>select(.53,.14,shop));
  let depth:f32=.91+.54*fit;
  let tx:f32=(select(0.,1.,du>0.)-x)/select(du,.00001,abs(du)<.00001);
  let ty:f32=(select(0.,1.,dv>0.)-y)/select(dv,.00001,abs(dv)<.00001);

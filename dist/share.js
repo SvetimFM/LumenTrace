@@ -1,3 +1,4 @@
+import {encodeWorld,here} from './continuum.js'
 import {gateways,isGate,validSeed,groveSpot} from './journey.js';
 // Links contain a bounded numeric recipe. Never serialize Gallery data, user
 // images, file names, imported optical prescriptions or custom map coordinates.
@@ -6,6 +7,7 @@ import {overlooks} from './overlooks.js';
 import {fields} from './field.js';
 import {spots,sunlight} from './mapdata.js';
 import {TEXT_FORM,TEXT_LIMIT,textLabel} from './lettering.js';
+import {structural,restoreStructure,structureRecipe} from './structure-geometry.js';
 import {instants,finishes,shapes,stageDefaults,setFinish} from './stage.js';
 import {glass,clamp,object,materials} from './world.js';
 const names={0:'glass',7:'flowers',8:'portrait',9:'macro',10:'nocturne'};
@@ -40,6 +42,10 @@ export function linkTo(s,base,{includeText=false}={}){
    q.set('seed',s.seed)
  }
  if(validSeed(s.worldSeed)){q.set('linkSeed',s.worldSeed);if(s.type!==6&&knownDate(s.worldDate))q.set('date',s.worldDate)}
+ if(s.continuum){
+   const address=encodeWorld(here(s))
+   if(address)q.set('at',address)
+ }
  const params=Object.keys(ranges).map(k=>k==='time'&&s.type===10?null:s[k]);
  if(s.optic>=6)params[Object.keys(ranges).indexOf('optic')]=0;
  const list=s.type===6?finishes:Object.keys(materials);
@@ -50,6 +56,7 @@ export function linkTo(s,base,{includeText=false}={}){
      if(o.glowPower||label)e.push(+clamp(o.glowPower||0,0,10).toFixed(6));
      if(label)e.push(Array.from(label,c=>c.charCodeAt(0)))
      if(isGate(o)){e[11]??=0;e[12]=null;e[13]=o.gate}
+     if(structural(o.form)){e[11]??=0;e[12]=structureRecipe(o)}
    }
    return e
  });
@@ -60,7 +67,7 @@ export function linkTo(s,base,{includeText=false}={}){
  return url.href
 }
 export function restoreLink(s,hash){
- if(!hash.startsWith('#v=')||hash.length>6500)return s;
+ if(!hash.startsWith('#v=')||hash.length>16500)return s;
  try{
    const [version,p,xyz,items,lamps,auto,garden]=JSON.parse(atob(hash.slice(3).replaceAll('-','+').replaceAll('_','/')));
    if(version!==1||!Array.isArray(p)||!Array.isArray(xyz)||xyz.length!==3||!xyz.every(x=>finite(x,-500,500)))return s;
@@ -86,6 +93,7 @@ export function restoreLink(s,hash){
        if(finite(ior,1,2.5))o.ior=ior;if(finite(rough,0,.45))o.rough=rough;
        if(city){
          o.glowPower=finite(glow,0,10)?glow:0;
+         if(structural(shape))restoreStructure(o,label);
          if(shape===7&&Number.isInteger(gate)&&gateways[gate])o.gate=gate;
          if(shape===TEXT_FORM&&Array.isArray(label)&&label.length<=TEXT_LIMIT&&label.every(c=>Number.isInteger(c)&&finite(c,32,65535)))
            o.text=textLabel(String.fromCharCode(...label));

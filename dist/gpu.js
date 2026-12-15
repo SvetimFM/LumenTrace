@@ -275,6 +275,7 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
  }
  async function photo(data,world,moving){
    generation++;
+   data.params[1082]=0;
    let pipe,g;
    const temp=[];
    const dispose=()=>temp.forEach(b=>b.destroy());
@@ -306,5 +307,5 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
      }}
    }catch(error){dispose();throw error}
  }
- return {name,capacity,label:"WebGPU",live,photo,setPrints,splitBVH:true,canPresent:!!ctx,get liveCaustics(){return !lightFailed},get lost(){return lost}}
+ return {name,capacity,label:"WebGPU",live,photo,setPrints,adaptiveStill:true,splitBVH:true,canPresent:!!ctx,get liveCaustics(){return !lightFailed},get lost(){return lost}}
 }

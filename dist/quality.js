@@ -51,7 +51,9 @@ export function quality(room,dialog,notify){
      $('detailStats').textContent=[text,amount(tree[3],'terrain triangles'),amount(stats.instruments,'station parts'),
        amount(stats.trees,'trees'),amount(stats.clusters,'leaf clusters'),room.refining?'Updating detail…':''].filter(Boolean).join(' · ')
    }
-   $('stillInfo').textContent=settings.still>=512?'Long refinement. Sampling pauses in hidden tabs and restarts on camera changes. Photos use their own settings.':'The viewfinder refines as you hold still. Photos use their own settings.';
+   $('stillInfo').textContent=!settings.still&&dev?.adaptiveStill?
+     'Auto traces 8–'+(room.scene.preset==='after-rain'?48:24)+' samples per pixel. Quiet regions stop early while edges and reflections refine. Photos use their own settings.':
+     settings.still>=512?'Long refinement. Sampling pauses in hidden tabs and restarts on camera changes. Photos use their own settings.':'The viewfinder refines as you hold still. Photos use their own settings.';
    const canReuse=dev?.canPresent&&!dev.motionError;
    if($('walkBench')){
      $('walkBench').disabled=!walking&&!!(probing||testing);
@@ -65,7 +67,7 @@ export function quality(room,dialog,notify){
        dev.motionError?'Single frame active. Temporal filter unavailable. '+dev.motionError:
        settings.temporal?'Reuse samples as you move. The ↑ badge shows the traced size before reconstruction.':'One fresh ray per pixel. No history or motion filtering.';
    }
-   $('detailInfo').textContent=({fast:'Favor frame rate while moving. Stopping starts a finer exposure.',detail:canReuse&&settings.temporal?'Adapt the tracing grid to frame time and reconstruct at display resolution, up to 4K.':'Adaptive preview with a higher resolution floor. Stopping starts a finer exposure.',native:'Lock motion to the screen’s physical pixels, up to 3840 px and 8.3 MP. Frame rate can drop, especially on WASM.'})[settings.detail];
+   $('detailInfo').textContent=({fast:'Favor frame rate while moving. Stopping starts a finer exposure.',detail:canReuse&&settings.temporal?'Reconstruct at display resolution, up to 4K. If the measured frame time stays over budget, reduce the tracing grid until the view gets cheaper.':'Adaptive preview with a higher resolution floor. Stopping starts a finer exposure.',native:'Lock motion to the screen’s physical pixels, up to 3840 px and 8.3 MP. Frame rate can drop, especially on WASM.'})[settings.detail];
    $('frameInfo').textContent=w+' × '+h+'  ·  '+spec.n+' samples/pixel';
    $('rayInfo').textContent=amount(w*h*spec.n)+' camera samples · '+settings.bounces+' secondary bounces max';
    for(let b of $('qualityBody').querySelectorAll('[data-option]')){
