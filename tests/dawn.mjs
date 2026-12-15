@@ -5,8 +5,8 @@ Object.assign(globalThis,globals)
 const gpu=create(['backend='+ (process.env.DAWN_BACKEND||'null')])
 const d=await(await gpu.requestAdapter()).requestDevice()
 const source=k=>readFileSync('dist/'+k+'.wgsl','utf8')
-for(const file of ['viewfinder','studio','subject','present','resolve','motion']){
- const compute=['viewfinder','studio','subject'].includes(file)
+for(const file of ['viewfinder','studio','subject','habitat','present','resolve','motion']){
+ const compute=['viewfinder','studio','subject','habitat'].includes(file)
  const code=(compute?source('rays')+'\n':'')+source(file)
  d.pushErrorScope('validation')
  const module=d.createShaderModule({code,label:'Lumen · '+file})

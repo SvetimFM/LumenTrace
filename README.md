@@ -4,11 +4,36 @@ An interactive photography simulator for the browser. Walk a mapped city or a ge
 
 [Open LumenTrace](https://svetimfm.github.io/LumenTrace/) · [Play Nocturne](https://svetimfm.github.io/LumenTrace/nocturne.html) · [Rendering notes](https://svetimfm.github.io/LumenTrace/research.html)
 
-## Convergence · v15
+## Light Transport · v16
+
+[Open the camera](https://svetimfm.github.io/LumenTrace/?continuum=1&v=46610664ed1b) and land anywhere. Seattle has a flower bed in view from the waterfront. Get close or use a long lens. When the plant projects enough detail onto the sensor, the camera resolves the individual petals. Open **Performance & quality** to see when the district and planting are both in the frame.
+
+![A worker bee on the central orange flower, with the Seattle buildings and trees visible behind the petals](docs/transport/waterfront.jpg)
+
+*Seattle, seed 8322. A 50 mm lens at ƒ/16, 0.65 m focus and 64 samples per pixel. This is the [reproducible camera test](tests/light-field.mjs), developed with the application's film pipeline.*
+
+### What a ray can see
+
+- A street camera and a flower camera share the [same local geometry](dist/light-field.js). The lens centre is converted to local metres before packing single-precision values. The renderer tests the plant and the district at each bounce. A petal can block a street lamp, and reflected light from the district can reach a petal. The closest visible bed gets the fine mesh. Other beds retain their coarser geometry.
+- The [WebAssembly](optics/transport.h) and [WebGPU](dist/rays.wgsl) path loops use a common scattering model. Each hit contributes light and can launch one weighted continuation. Sampling the reflected or transmitted side of a thin sheet lets indirect light cross it. After four scattering events, low-weight paths can terminate early with compensation for the surviving paths.
+- Earth and nine microscopic specimens use the WebAssembly integrator for refined views and photographs. Select a point on a worker's forewing to carry its surface coordinates into the microscope. Fast motion previews use cheaper approximations. Earth uses mapped coastlines and one cloud shell. The microscope traces procedural relief, and the developing wing is an illustration.
+- Geometry still changes representation at a landing and on entering the microscope. A single ray can cross the street and the plant. It cannot continue through a planet, a building and a cell in one traversal. Lighting includes approximate fill, cloud transmission and tissue scattering. No server traces the image.
+
+### Repeatable checks
+
+| Test | Result |
+| --- | --- |
+| [Seattle, two camera origins](tests/light-field.mjs) | Identical linear RGB buffers at 72 × 48, 4 samples per pixel on each of WebAssembly and software WebGPU. Mean absolute error between backends was 0.000040. |
+| [Off-camera shadow](tests/ground-shadow.py) | The flower reduced green light on the central strip of a bare floor by 41.6% under the sun and 34.7% under a placed lamp. Moving the lamp in front of the flower removed that shadow. |
+| [Convergence](tests/transport-reference.mjs) | At 72 × 48, increasing from 1 to 8 samples per pixel reduced RMS log-radiance error by 67.0% on the Seattle test, 55.1% on the macro test and 52.6% on the glass test, relative to separate 32-sample frames. |
+
+Run `node tests/light-field.mjs` and `python tests/ground-shadow.py` from the checkout. The latter uses NumPy and wgpu-py. To reproduce the image above, point `PROOFS` to an existing directory and set `SAMPLES=64` before running the Node test. The tests used software adapters. Physical GPU frame rates remain unmeasured.
+
+## Open-world controls
 
 ![Seattle under the clouds in LumenTrace](docs/convergence/orbit.jpg)
 
-**[Open the globe](https://svetimfm.github.io/LumenTrace/?continuum=1&v=dbc2a56769fd)** and choose your own starting point. Drag to rotate, scroll or pinch to change altitude, and tap to pin a location. **Places** lists Seattle, Tokyo, New York, Paris, London and Venice and accepts coordinates up to 85° north or south. **Land here** opens the ground camera.
+**[Open the globe](https://svetimfm.github.io/LumenTrace/?continuum=1&v=46610664ed1b)** and choose your own starting point. Drag to rotate, scroll or pinch to change altitude, and tap to pin a location. **Places** lists Seattle, Tokyo, New York, Paris, London and Venice and accepts coordinates up to 85° north or south. **Land here** opens the ground camera.
 
 | Action | Camera controls |
 | --- | --- |
@@ -27,7 +52,7 @@ An interactive photography simulator for the browser. Walk a mapped city or a ge
 
 - **Location.** [World addresses](dist/continuum.js) combine a root seed with a path of local frames. A signed integer offset and a power of two describe each step. This preserves tiny displacements when the street renderer moves its origin. Generators derive local seeds from the address. A change to the weather leaves the address intact.
 - **Time and motion.** The views carry the date, hour, animation time, rain, wind and cloud setting. [Street flowers](dist/seasons.js) pass their positions and velocities to the 90 Hz [garden solver](dist/garden.js). The two views sample [one bee flight](dist/bee.js). The camera and detailed geometry follow the same moving subject. Returning keeps the current environment and restores the earlier camera.
-- **Scale.** Natural Earth coastlines and bundled city maps supply geographic context. The camera switches renderers at a landing, planting or specimen. The close-ups are generated interpretations. The [forewing](dist/wing.js) shows adult membrane and microtrichia. At 64× it switches to a pupal illustration of the cells that form the cuticle.
+- **Scale.** Natural Earth coastlines and bundled city maps supply geographic context. Orbit, streets and specimens use scale-specific geometry. A selected bed shares its district with the close-up camera. The [forewing](dist/wing.js) shows adult membrane and microtrichia. At 64× it switches to a pupal illustration of the cells that form the cuticle.
 - **Coverage.** Six city starts include local map extracts. Custom pins outside those areas and extended walks can request map and elevation tiles from OpenFreeMap and AWS, which receive the requested area. If neither source is available for a new Earth landing, the camera labels the replacement landscape as generated. Plants, buildings and interior details are simulated. The walkable foreground is level.
 - **Persistence.** Shared setups reconstruct bounded addresses, camera parameters and supported edits. Gallery photos stay in the browser. The share panel omits setup links for private pins. Custom map coordinates, live traffic state and detailed contact histories are outside the shared model.
 
@@ -55,7 +80,7 @@ Wind bends foliage, cloud layers move, gulls respond to the camera and apartment
 - `python tests/convergence.py` uses Playwright and Chromium to land, enter a nearby planting and inspect a worker bee at desktop and phone viewport sizes, reopen a linked wing and save a focus stack. Pass a staged site directory as its argument. Set `PREVIEWS` to a directory to record screenshots.
 - `python tests/explore.py` checks free flight, a city change, a pin without a map provider, privacy and return. `node tests/roam.mjs` and `node tests/beds.mjs` check city and field ancestry, clocks, tile continuity and flower picking.
 - `python tests/creator.py` starts the local launcher, places a generated truss, reopens its setup in the same tab and a fresh document, and verifies the linear image and frame downloads for both long exposures and camera paths.
-- `python tests/fidelity.py` compares the adaptive WebGPU Auto preview with a fixed 16-pass reference. On one 128 × 80 alpine frame, Mesa llvmpipe averaged 11.13 primary samples per pixel, a 30.4% reduction. Mean absolute error in clipped linear RGB was 0.000376. This measures sample count and image error. For frame rate on your hardware, use **Performance & quality → Test walk**. The target is 60 fps.
+- `python tests/fidelity.py` compares the adaptive WebGPU Auto preview with a fixed 16-pass reference. On one 128 × 80 alpine frame, Mesa llvmpipe averaged 11.91 primary samples per pixel, a 25.5% reduction. Mean absolute error in clipped linear RGB was 0.000256. This measures sample count and image error. For frame rate on your hardware, use **Performance & quality → Test walk**. The target is 60 fps.
 
 ## Living Drop · v14
 

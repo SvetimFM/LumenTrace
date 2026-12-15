@@ -5,7 +5,7 @@ import json,re
 out=Path('dist')
 origin='https://svetimfm.github.io/LumenTrace/'
 scenes=[
- ('streets','Earth','LumenTrace · Convergence','Choose a landing on the globe. Explore on foot or fly, photograph wildflowers, study a bee wing or build a scene of your own.','Clouds over the Pacific Northwest viewed from orbit'),
+ ('streets','Earth','LumenTrace · Light Transport','Choose a landing on Earth. Follow the light from the Seattle waterfront to a bee’s wing, or build and photograph a world of your own.','Clouds over the Pacific Northwest viewed from orbit'),
  ('drop','Living Drop','Living Drop · A microscopic world','Swim through a suspended colony of diatoms, ciliates and luminous filaments. Freeze the current and frame a photograph, or open one of nine microscope slides.','Light filters through suspended microscopic life'),
  ('pavilion','The Pavilion','The Pavilion · Walk inside your photographs','Walk beneath the rings of a planet through a gallery of twelve worlds. Step into a print, make your own photographs and find them hanging in the hall.','A ringed planet rising over a circular gallery of luminous prints and reflections'),
  ('estuary','Tidal City','Tidal City · Generate waterfront architecture','Walk a new riverfront with every seed. Frame the arch from the quay, then rise above the rooftops.','An arch bridge across a canal between glass towers'),

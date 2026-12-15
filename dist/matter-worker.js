@@ -1,4 +1,6 @@
-// The same scalar height and lighting program runs on WebGL 2 and WASM.
+// Motion uses its low-latency scalar model. Settled frames trace paths in
+// the common WASM core, using the same specimen functions as the preview.
+import {microscopeRenderer} from './micro-pass.js'
 function shader(gl,type,code){
  const s=gl.createShader(type)
  gl.shaderSource(s,code);gl.compileShader(s)
@@ -24,34 +26,21 @@ async function webgl(){
    return c.transferToImageBitmap()
  }
 }
-function software(module){
- const a=new WebAssembly.Instance(module,{wasi_snapshot_preview1:{proc_exit(){},random_get(){return 1}}}).exports
- const params=new Float32Array(a.memory.buffer,a.input(),20),pixels=new Float32Array(a.memory.buffer,a.output(),512*512*3)
- return ({w,h,data})=>{
-   params.set(data)
-   const rgba=new Uint8ClampedArray(w*h*4)
-   for(let y=0;y<h;y+=48){
-     let rows=Math.min(48,h-y)
-     a.microscopic(w,h,y,rows)
-     for(let j=y*w*4,i=0;i<w*rows*3;j+=4){
-       rgba[j]=255*pixels[i++];rgba[j+1]=255*pixels[i++];rgba[j+2]=255*pixels[i++];rgba[j+3]=255
-     }
-   }
-   return rgba
- }
-}
-let gpu,cpu
+let gpu,cpu,cancelled=false
+const pause=()=>new Promise(r=>setTimeout(r,0))
 onmessage=async({data:m})=>{
+ if(m.cancel){cancelled=true;return}
+ cancelled=false
  try{
-   if(m.module){
-     cpu=software(m.module)
-     gpu=await webgl().catch(error=>{console.warn(error);return null})
+   if(m.module)cpu=microscopeRenderer(m.module)
+   if(m.quality===1){
+     if(gpu===undefined)gpu=await webgl().catch(()=>null)
+     if(gpu)try{
+       const bitmap=gpu(m)
+       postMessage({bitmap,backend:'WebGL 2'},[bitmap]);return
+     }catch{gpu=null}
    }
-   if(gpu)try{
-     const bitmap=gpu(m)
-     postMessage({bitmap,backend:'WebGL 2'},[bitmap]);return
-   }catch{gpu=null}
-   const pixels=cpu(m)
-   postMessage({pixels,backend:'WASM'},[pixels.buffer])
+   const result=await cpu(m,()=>!cancelled,m.quality===2?pause:null)
+   postMessage(result,result.pixels?[result.pixels.buffer]:[])
  }catch(e){postMessage({error:e.message})}
 }

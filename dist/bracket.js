@@ -1,5 +1,7 @@
 // All combinations operate on ungraded floating point radiance. Motion and
 // focus changes occur before the ray generators sample each frame.
+import {frameFor,previewParams} from './light-field.js'
+import {syncWorker} from './residency.js'
 import {clamp,pack,formats,develop} from './world.js'
 import {imageScale} from './zoom.js'
 import {frameBasis} from './stage.js'
@@ -172,7 +174,12 @@ async function trace(room,s,spec,w,h,signal,report){
    const subject=buildSubject(s)
    geo=subject.static;dynamic=subject.dynamic
  }
- const params=pack(s);params[1032]=bounces
+ const joined=frameFor(s,room.city,dynamic,false,side,w/h)
+ if(joined){
+   geo=joined.geometry;dynamic=joined.dynamic
+   if(spec.device===room.cityGL)spec.device=null
+ }
+ const params=joined?.params||pack(s);params[1032]=bounces
  for(;;){
    check()
    let tracer
@@ -308,7 +315,7 @@ function finder(room,canvas,base){
  const {module,atlas,prints}=room.previewAssets
  worker.postMessage({module,atlas,texture:room.geometry?.art})
  if(prints)worker.postMessage({prints})
- if(room.geometry)worker.postMessage({blocks:room.geometry.subarray(),actors:room.dynamic})
+ if(room.geometry)syncWorker(worker,room.geometry,room.dynamic)
  let id=0,open=true,next=null,busy=false
  function send(m){busy=true;worker.postMessage(m)}
  worker.onmessage=({data})=>{
@@ -338,7 +345,7 @@ function finder(room,canvas,base){
      const [w,h]=dimensions(room.aspect,384)
      const scene={...base,...frame}
      if(scene.type===10)cloth(scene).texture=cloth(base).texture
-     const params=pack(scene)
+     const params=previewParams(scene,room)
      params[1032]=Math.min(4,params[1032])
      next={scene,frame:{id:++id,rev:id,w,h,rows:h,y:0,pack:params,sample:-1,quality:0}}
      if(!busy)send(next.frame)

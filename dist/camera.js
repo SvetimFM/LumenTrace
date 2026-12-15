@@ -1,3 +1,4 @@
+import {attachSite,siteLights,leaveBed,enterBed} from './light-field.js'
 import {structureParams,previewStructure,commitStructure} from './structures.js'
 import {universe,here,descend,sampleWorld,surfaceAddress,decodeWorld,bindWorld,seattle,garden,beeWing,pier,revisit,sameLocation} from './continuum.js'
 import {waterfront,findHabitat,nearbyHabitat,hasWorker,habitatView,seedBlooms} from './seasons.js'
@@ -479,7 +480,7 @@ function buttons(){
   if(silk())silkLabels();
   else{$('pluck').hidden=true;$('chime').hidden=true}
   if(subject()){
-    lamps.innerHTML=mode!=='Light'?'<button id="lightShortcut">'+icon('sun')+' Studio lights</button>':lampNames.map((name,j)=>'<button aria-pressed="'+(scene.lamp===j)+'" style="--gel:'+gelColors[scene.lights[j].gel]+'"><i></i>'+name+'</button>').join('');
+    lamps.innerHTML=mode!=='Light'?'<button id="lightShortcut">'+icon('sun')+(scene.surround?' Field light':' Studio lights')+'</button>':(scene.surround?['Sun','Fill','Rim']:lampNames).map((name,j)=>'<button aria-pressed="'+(scene.lamp===j)+'" style="--gel:'+gelColors[scene.lights[j].gel]+'"><i></i>'+name+'</button>').join('');
     [...lamps.children].forEach((b,i)=>b.onclick=()=>{
       if(mode!=='Light'){switchMode('Light');return}
       scene.lamp=i;if(active==='rig'||active==='backdrop')active='intensity';sync()
@@ -1415,7 +1416,7 @@ async function end(e){
    const patch=findHabitat(scene,room.city,hit)
    if(patch)return openFlower(patch)
  }
- if(inFlower()&&mode==='Camera'&&hit[5]===38)return inspectWing()
+ if(inFlower()&&mode==='Camera'&&hit[5]===38)return exploreSurface(sampleAt(scene,hit),scene)
  if(inHall()&&mode==='Camera'&&hit[5]===7&&hit[9]>=PHOTO)return enterPrint(hit[9]-PHOTO);
  if(mode==='Objects'){
    if(hit[0]>=0){obj=hit[0];sync();locateObject()}else if(urban())placeInStreet(selected()?.material||'Light',x,y,hit);else notify('Tap a subject to edit its material or shape');
@@ -1650,6 +1651,7 @@ $('guide').onclick=()=>{
  <details><summary>Sequences</summary><p>Select the layers beside the camera badge to stack focus, integrate motion over time, or program three camera poses. Develop the linear image before saving. PFM retains the simulated radiance. Reopen in Gallery returns to the starting camera.</p></details>
  <details><summary>Sunlight and street objects</summary><p>Tap the time badge to set the date or play a year from the same tripod. Stop on a month to take a photograph. Light uses the map date and location for sunrise, solar noon, warm evening light and twilight. Front, Side and Backlight aim a manual sun relative to the camera. Tap the image to reposition it or choose Clock to restore the calculated direction. Sky fill lifts shadows. City lights changes the signs and windows.</p><p>Choose Lamp or Objects to add local lights, glass and metal. Tap the frame to place or select, drag to move across it and set Distance to push a prop farther away. The crosshair focuses on a prop. Use the stack icon to duplicate. Objects remain in place when you walk. You can place up to 24 objects, including eight lamps. Use + to add a sculpture. Press T to create a sign or edit selected text. Choose Light to tint the lettering, or adjust Glow to make glass, metal or porcelain emit light. Nearby road users respond to solid props.</p></details>
  <details><summary>Flowers, portraits and macro</summary><p>In Garden, pull a blossom, then release it. The stems bend, collide and settle. Breeze or P toggles playback. Gust or B sends a pulse through the bed. Freeze to hold an arrangement for the shutter. Reset restores the stems. Use Camera to orbit or Light to move a softbox.</p><p>Try Flowers at ƒ/2 with the Helios-44M, then stop down to ƒ/8. Tap a flower centre to refocus. In Macro, tap the beetle or a water bead and adjust Focus by 0.1 mm. The Ideal zoom models lens extension in Macro.</p><p>Open Studio lights. Choose a rig, select Key, Fill or Rim, then drag across the photograph to move that lamp. Try zero fill power and a large key. New scene varies the seed. Portrait uses Infinite, a 3D head scan by Lee Perry-Smith, under <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank">CC BY 3.0</a>.</p></details>
+ <details><summary>Light across scales</summary><p>Move close to a flower or frame it with a telephoto lens. Once the view resolves its petals, the detailed planting and its surroundings share the same light paths. Choose Macro to orbit the bloom. Lamps and reflective objects placed nearby remain in the scene. Field light adjusts the solar key, fill and rim for your close-up. Tap a forewing to inspect the point you picked. The microscope uses its own illuminator.</p></details>
  <details><summary>Sensor and renderer</summary><p>Tap the camera badge in the frame. The sensor changes framing, pixel pitch and noise. Try ISO 3200 on a one-inch sensor and on full frame. Grain follows a shot and read noise approximation, with a separate monochrome response. Pixel counts describe modeled formats. The processor badge shows the current live rendering size. GPU first tries WebGPU, then WebGL 2 on streets. Use Native to lock resolution, Detail for a sharper adaptive view, or Speed to prioritize motion. The photo has its own size and samples. Fixed lenses use published prescriptions and a paraxial focus calculation. Aberrations and clipping can shift focus at the edges.</p><p>The motion target adjusts viewfinder resolution as you move. WebGPU accelerates previews and photos across the scenes on compatible hardware. WebAssembly prepares optical tables and caustics and provides a CPU fallback. Test speed times a small exposure of your composition. In a city, Test walk measures five seconds of completed frames, then restores your position. Temporal runs on WebGPU across the scenes and on WebGL 2 in streets. Fixed lenses use a sampled projection curve. The ↑ after the traced size means the preview is reconstructed at display size.</p><p><a target="_blank" href="research.html">Research, implementation and measurements</a></p><p><a target="_blank" href="credits.txt">Lens prescriptions and map credits</a></p></details>
  <p>Shuffle finds a new vantage point and time nearby or generates a new studio composition. Tap the world name to switch locations. Each shot in your gallery keeps a copy of the scene so you can shoot it again.</p>
  <details><summary>Studio experiments</summary><p>Tap a glass sphere. Open the aperture to ƒ/1.4 and zoom to 85 mm. Tap the distant sky and watch focus shift. In Water, set the shutter to 1 second, then compare it with 1/1000. Leave Auto exposure on to compare motion and focus at the same brightness.</p></details>
@@ -1815,6 +1817,13 @@ async function openCamera(){
        if(kind==='flower'){flowerCamera(scene);seedBlooms(scene,subjectBase(scene))}
      }
    }
+   if(inFlower()&&!scene.surround){
+     const result=await groundFor(macroSite(here(scene)))
+     if(result){
+       attachSite(scene,result.ground,result.patch)
+       siteLights(scene,result.ground,result.patch.heading)
+     }
+   }
    scene=restoreLink(scene,location.hash);
    const linked=+new URLSearchParams(location.search).get('linkSeed')
    if(validSeed(linked)&&!scene.continuum){scene.worldSeed=linked;scene.worldDate=initial.date||scene.date}
@@ -1940,7 +1949,7 @@ async function flyEarth(seed){
      origin=scene.originCity==='seattle'&&!scene.ox&&!scene.oz&&Math.hypot(scene.target[0]-scene.start[0],scene.target[2]-scene.start[2])<.01&&!scene.privatePin?pier:groundPoint(scene)
      if(scene.originCity&&scene.originCity!=='seattle'&&!scene.privatePin&&!scene.ox&&!scene.oz&&Math.hypot(scene.target[0]-scene.start[0],scene.target[2]-scene.start[2])<.01)origin=scene
    }else if(inFlower())origin=scene.site||macroSite(w)
-   await earthFlight({seed:w.root,date:w.date,hour:w.hour,weather:w.weather,time:w.time,wind:w.wind,rain:w.rain,lat:origin.lat,lon:origin.lon,onClose:close,
+   await earthFlight({film:scene.film,wb:scene.wb,iso:scene.iso,sensor:scene.sensor,ev:scene.ev,seed:w.root,date:w.date,hour:w.hour,weather:w.weather,time:w.time,wind:w.wind,rain:w.rain,lat:origin.lat,lon:origin.lon,onClose:close,
      onLand:async pin=>{
        const frame=presented
        const same=urban()&&!scene.field&&w.root===scene.worldSeed&&
@@ -1971,36 +1980,35 @@ async function flyEarth(seed){
      }})
  }catch(error){close();console.error(error);notify('Earth view unavailable · The camera is ready')}
 }
-function flowerCamera(s,source){
+function flowerCamera(s,source,patch){
  const site=source?{lat:source.lat,lon:source.lon}:macroSite(here(s))
  s.site={lat:site.lat,lon:site.lon}
  const light={...s,...s.site}
  sunlight(light)
- const direct=Math.max(0,Math.sin(light.alt)),cloud=s.weather
  Object.assign(s,{optic:0,lens:75,distance:.57,target:[-.026,.008,0],focus:.548,stop:8,auto:true})
- Object.assign(s.lights[0],{direction:Math.round((light.az/Math.PI*180+540)%360-180),elevation:Math.max(4,light.alt*180/Math.PI),size:14+65*cloud,intensity:(.12+direct*1.85)*(1-.7*cloud)})
- Object.assign(s.lights[1],{intensity:.18+.31*cloud})
- Object.assign(s.lights[2],{intensity:.14+direct*1.5})
+ siteLights(s,source||light,patch?.heading)
  return s
 }
 function openFlower(patch){
  if(!urban()||!patch||crossing||daily||saveBusy)return
  return travel(async()=>{
    const w=habitatFrame(scene,patch)
-   const s=carry(scene,flowerCamera(bindWorld(generate(7,w.seed),w),scene))
+   const s=carry(scene,flowerCamera(bindWorld(generate(7,w.seed),w),scene,patch))
+   attachSite(s,scene,patch,room.city)
    s.wildlife=hasWorker(scene,patch)?scene.wildlife||1:0
    const cached=previousVisit(w)?.scene
-   if(cached?.blooms&&Math.abs(cached.time-s.time)<.006)s.blooms=clone(cached.blooms)
-   else seedBlooms(s,subjectBase(s),patch)
+   enterBed(s,scene,patch)
+   if(cached?.blooms&&Math.abs(cached.time-s.time)<.006&&scene.planting?.seed!==s.seed){
+     s.blooms=clone(cached.blooms)
+     s.lights=clone(cached.lights)
+   }
    visit(s,false)
  })
 }
 // Links to a wing or flower retain the planted site even without a local
 // navigation stack. Never reconstruct a private map pin from a hash.
-function leaveFlower(){
- const site=macroSite(here(scene))
- if(!site.id)return flyEarth()
- return travel(async()=>{
+async function groundFor(site){
+   if(!site.id||!site.field&&!site.city)return null
    const w=site.base
    let s
    if(site.field){
@@ -2014,7 +2022,18 @@ function leaveFlower(){
    const patch={anchor:[site.east,1,site.north],heading:pier.heading,waterfront:w.kind==='street'&&Math.hypot(site.east-pier.anchor[0],site.north-pier.anchor[2])<.02}
    Object.assign(s,habitatView(s,patch))
    s.start=[...s.target,s.yaw,s.pitch,s.lens,s.focus]
-   sunlight(s);visit(carry(scene,s),false)
+   sunlight(s)
+   return {ground:s,patch}
+}
+function leaveFlower(){
+ const site=macroSite(here(scene))
+ if(!site.id)return flyEarth()
+ return travel(async()=>{
+   const layer=scene.surround||await groundFor(site)
+   if(!layer)return
+   const s=leaveBed(revisit(clone(layer.ground),scene),scene)
+   if(s.sunMode!==6)sunlight(s)
+   visit(carry(scene,s),false)
  },true)
 }
 function aimAtBee(){

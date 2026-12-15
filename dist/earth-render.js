@@ -128,7 +128,7 @@ function hardware(gl,assets,s){
  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program))
  gl.useProgram(program)
  const loc=name=>gl.getUniformLocation(program,name)
- const maps=Object.entries({...assets,noiseMap:noise(),cities:lights()}).map(([name,img],i)=>{
+ const maps=Object.entries(assets).map(([name,img],i)=>{
    const tex=gl.createTexture()
    gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,tex)
    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img)
@@ -184,7 +184,7 @@ function software(canvas,assets,s){
  const [world,nw,sound]=['globe','region','sound'].map(key=>pixels(assets[key]))
  let active=null,chart
  const phaseKey=rng(s.seed)()*119
- const noiseField=pixels(noise()).data
+ const noiseField=pixels(assets.noiseMap).data
  const {phase,amount}=clouds(s)
  const fbm=(x,y)=>noiseField[2+4*((Math.floor(x)&511)+512*(Math.floor(y)&511))]/255
  const sample=(tex,u,v)=>tex.data[4*(Math.floor(v*tex.height)*tex.width+Math.floor(u*tex.width))]
@@ -271,7 +271,7 @@ function wilderness(g,s){
 export async function earthRenderer(canvas,s,signal,redraw=()=>{}){
  const atlas=await coasts()
  signal.throwIfAborted()
- const assets={...atlas,chart:make(1).canvas}
+ const assets={...atlas,chart:make(1).canvas,noiseMap:noise(),cities:lights()}
  const gl=canvas.getContext('webgl2',{alpha:false,depth:false,antialias:false,preserveDrawingBuffer:true})
  let renderer
  if(gl)try{renderer=hardware(gl,assets,s)}
@@ -285,7 +285,7 @@ export async function earthRenderer(canvas,s,signal,redraw=()=>{}){
  renderer??=software(canvas,assets,s)
  const cache=new Map()
  const utc=instant(s)
- let loading=null,active=null,failed=null
+ let loading=null,active=null,failed=null,lastView
  async function load(city,point){
    loading=city
    try{
@@ -296,7 +296,7 @@ export async function earthRenderer(canvas,s,signal,redraw=()=>{}){
        if(signal.aborted||loading!==city)return
        const seed=locationFrame(universe(s.seed,s),null,lat,lon).seed
        const g=syntheticTile({home:{...point,biome},seed})
-       renderer.loadChart(city,wilderness(g,{...point,...localClock(utc,point),seed}))
+       assets.chart=wilderness(g,{...point,...localClock(utc,point),seed})
      }else{
        if(!cache.has(city)){
          const asset=new URL('./locations/'+city+'.json',import.meta.url)
@@ -305,9 +305,9 @@ export async function earthRenderer(canvas,s,signal,redraw=()=>{}){
        const g=await cache.get(city)
        if(signal.aborted||loading!==city)return
        const pin=pins.find(p=>p.city===city)
-       const tile=district(g,{...s,lat:pin.lat,lon:pin.lon,...localClock(utc,pin)})
-       renderer.loadChart(city,tile)
+       assets.chart=district(g,{...s,lat:pin.lat,lon:pin.lon,...localClock(utc,pin)})
      }
+     renderer.loadChart(city,assets.chart)
      active=city
    }catch(e){
      if(signal.aborted||loading!==city)return
@@ -315,7 +315,14 @@ export async function earthRenderer(canvas,s,signal,redraw=()=>{}){
    }
    loading=null;redraw()
  }
- return {...renderer,paint(view){
+ return {...renderer,
+ get loadingChart(){return !!loading},
+ film(){
+   const {chart,synthetic}=lastView
+   const chartState=!chart?0:chart===active?(synthetic?3:2):synthetic?0:1
+   return {view:lastView,chartState,assets,sun:sunlightVector(s),clouds:clouds(s),key:rng(s.seed)()*119}
+ },
+ paint(view){
    const {camera:[,,f,h],width,height,pin,eye}=view
    if(h<2&&!pinAt(pin.lat,pin.lon)?.city&&chartAt(pin.lat,pin.lon).distance>=.265){
      const dx=((eye.lon-pin.lon+540)%360-180)*111.31949*cos(rad*pin.lat),dy=(eye.lat-pin.lat)*111.31949
@@ -328,6 +335,7 @@ export async function earthRenderer(canvas,s,signal,redraw=()=>{}){
    const near=h<4&&distance<1+h*Math.max(width,height)/f
    if(chart&&near&&active!==chart&&failed!==chart){if(loading!==chart)load(chart,synthetic?pin:null)}
    else loading=null
+   lastView=view
    renderer.paint(view)
    return !synthetic&&active&&chart===active&&near?active:null
  }}

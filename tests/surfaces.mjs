@@ -45,7 +45,8 @@ for(const field of ['estuary','orbit']){
  if(field==='estuary')assert(top.stats.bridges>0)
  e.upload(c.static,moving(s,c),readFileSync('dist/type.bin'));e.set(pack(s))
  const hit=e.pick(64,70,128,80)
- assert(hit.length===10&&hit.every(Number.isFinite))
+ assert(hit.length===12&&hit.every(Number.isFinite))
+ assert.deepEqual([...hit.slice(10)],[0,0],'Only a wing supplies surface coordinates')
  assert(e.batch(128,80,0,80,0,1).every(Number.isFinite))
 }
 console.log('Surface picking, 4096 octaves, four relief modes, sensor kit, orbital and bridge scenes passed.')

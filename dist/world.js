@@ -223,12 +223,17 @@ export function engine(wasm){
     if(offset)city.set(nodes,offset);
     city[2]=offset
    },
+   instance(nodes,vertices){
+    if(nodes)new Float32Array(api.memory.buffer,api.detailBlocks(),960004).set(nodes)
+    if(vertices)new Float32Array(api.memory.buffer,api.detailVerts(),179204).set(vertices)
+   },
    upload(blocks,actors,letters,texture){
+    if(blocks?.detail){this.instance(blocks.detail,blocks.vertices);blocks=blocks.source}
     if(texture)new Uint8Array(api.memory.buffer,api.portrait(),4194304).set(texture);
     if(blocks)new Float32Array(api.memory.buffer,api.blocks(),1440012).set(blocks);
     if(actors)new Float32Array(api.memory.buffer,api.actors(),179204).set(actors);
     if(letters)new Uint8Array(api.memory.buffer,api.letters(),98304).set(letters)
-  },set(p){data.set(p);api.setup()},pixels,render:api.render,pick(x,y,w,h){api.pick(x,y,w,h);return pixels.slice(0,10)}}
+  },set(p){data.set(p);api.setup()},pixels,render:api.render,pick(x,y,w,h){api.pick(x,y,w,h);return pixels.slice(0,12)}}
 }
 export function exposure(s){
   const bias=Math.log2(s.shutter*250*s.iso/100*16/(s.stop*s.stop));

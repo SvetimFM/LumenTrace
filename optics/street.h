@@ -1,5 +1,10 @@
 // Static and animated scene buffers. Units in metres, linear output.
 static float streetPixel;
+// Reflected and refracted segments inherit the camera ray footprint.
+// A sampled diffuse event also opens up the cone beyond the current vertex.
+static inline float streetFootprint(float t){
+ return (pathLength+t)*streetPixel+t*diffuseCone;
+}
 static float city[1440012],moving[179204];
 static unsigned char signs[98304+18*320*180*4];
 static V printInk(int index){
@@ -119,7 +124,7 @@ static inline float leafHit(V x,V d,V size,float k,int kind,float state,float li
          V fold=v(sz,.003f,-sx);
          V axis=v(sx*up,lean*up,sz*up);
          V blade=mad(N,fold,.28f*u);
-         float px=tLeaf*streetPixel/pitch;
+         float px=streetFootprint(tLeaf)/pitch;
          if(px<.089f){
            V ridges=leafNetwork(u,w,seedling);
            blade=mad(blade,mad(mul(fold,ridges.y),axis,ridges.z),1-smooth(.007f,.089f,px));
@@ -151,6 +156,8 @@ static int traverse(float *B,V p,V d,SurfaceHit *hit,int any){
    if(hi(near,hi(.001f,(f[ny]-p.y)*id.y))>lo(hit->t,lo(far,(f[fy]-p.y)*id.y)*1.000001f)){j=f[3];continue;}
    j++;if(!f[7])continue;
    float *q=base+(int)f[7];int type=q[3];
+   // The high-detail instance replaces exactly one bed's proxies.
+   if(in[1084]>0&&type==9&&q[10]>=83&&q[10]<=86&&sq(q[0]-in[1085])+sq(q[2]-in[1087])<.1225f)continue;
    V o=sub(p,read3(q)),n,l;
    float t;
    if(type==20){
@@ -505,16 +512,18 @@ static V cloudLight(V background,V p,V d,float farT,int coarse){
  }
  return lerp(background,mad(lightSum,background,through),day*(1-smooth(6200,22000,startT)));
 }
-static V backdrop(V d,int bounce){
- if(in[54]<0)return dropWater(cam,d,1200);
+static V backdrop(V p,V d,int bounce,int indirect){
+ if(in[54]<0)return dropWater(p,d,1200);
  if(in[54]>0)return meridian(d);
  float y=sat(d.y),mu=lo(dot(sun,d),1);
  V sky=lerp(mist,lerp(v(.006f,.012f,.036f),v(.072f,.263f,.63f),day),sqrtf(sat(y*1.74f)));
  sky=mad(sky,v(1,.37f,.13f),dusk*powf(sat(mu),7)*1.4f);
- sky=mad(sky,sunColor,lo(55,.0024f/(1.00001f-mu)));
+ if(!indirect)sky=mad(sky,sunColor,lo(55,.0024f/(1.00001f-mu)));
  sky=mad(sky,v(.015f,.031f,.063f),day*(1+mu*mu));
  sky=mad(sky,sunColor,(.006f+.008f*haze)/powf(1.108f-mu,1.5f));
- return cloudLight(sky,cam,d,22000,!quality||bounce);
+ // The solar disc is already sampled at the preceding diffuse vertex.
+ V light=cloudLight(sky,p,d,22000,!quality||bounce);
+ return indirect?mul(light,in[51]):light;
 }
 static inline V cloth(float k){
  switch((int)(k*379)%14){
@@ -599,16 +608,42 @@ static inline V rockNormal(V n,V bump){
  V g=v(bump.y,.47f*bump.y-.74f*bump.z,bump.z);
  return norm(sub(mad(n,n,dot(g,n)),g));
 }
-static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
- if(h.type<0)return in[54]<0?dropWater(p,d,1200):backdrop(d,bounce);
+// Pre-integrate haze once on each ray segment. Its in-scattering belongs
+// to this vertex and the next path weight includes only transmittance.
+static inline V streetTransmittance(float t){
+ if(in[54]<0){
+   float water=expf(-t*(.026f+.066f*haze)*(1+.014f*t)),red=expf(-.022f*t);
+   return mul(v(red,.96f+.04f*red,1),water);
+ }
+ return uni(expf(-t*(city[3]>0?.000066f+haze*.0011f+rain*.0003f:.0025f+haze*.013f+rain*.00145f)));
+}
+// Suppress only the part already covered by the previous vertex's direct
+// estimate. Its eight light slots fade from 18 to 25 m and stop at depth 2.
+static inline float unsampledLamp(float id,V origin,int depth){
+ if(depth<1||depth>2)return 1;
+ for(int i=0;i<(int)in[53];i++){
+   int k=256+8*i;
+   if(in[k+7]!=id)continue;
+   V delta=sub(IN(k),origin);
+   float l2=dot(delta,delta);
+   return l2<.0001f?1:smooth(324,625,l2);
+ }
+ return 1;
+}
+static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h){
+ if(!quality)limit=(int)lo(limit,in[37]>0?3:1);
+ int indirect=medium==-2;
+ if(h.type<0)return finishPath(backdrop(p,d,bounce,indirect));
  V pos=mad(p,d,h.t),n=h.normal,uv=h.uv,emission=uni(0),albedo=uni(.16f);
  float *q=h.q,k=q?q[9]:0;
  int type=h.type,theme=q?q[10]:0;
  float angle=1-sat(-dot(d,n)),gloss=0;
- int limit=quality?(int)in[1032]:(int)lo(in[1032],in[37]>0?3:1),more=bounce<limit;
+ int more=bounce<limit;
+ V nextOrigin=uni(0),nextDirection=uni(0);
+ float wetMirror=0;
  if(in[54]<0&&type==9&&theme>=140){
    V coord=prod(uv,inv(read3(q+4)));
-   float footprint=streetPixel*h.t/hi(.001f,vmax(read3(q+4)));
+   float footprint=streetFootprint(h.t)/hi(.001f,vmax(read3(q+4)));
    albedo=dropPigment(theme,coord,k,footprint);
    float rim=sq(angle);
    float luminous=theme==146||theme==148?1.27f:theme==150||theme==152?.018f:.28f;
@@ -616,7 +651,7 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
    emission=mad(mul(albedo,luminous+.54f*rim),v(.39f,.85f,1),1.26f*glint*day+rim*(theme<150?.48f:.082f));
  }else if(in[54]<0&&type==0){
    float x=pos.x+in[55],z=pos.z+in[56];
-   float texel=h.t*streetPixel/hi(.26f,fabsf(d.y));
+   float texel=streetFootprint(h.t)/hi(.26f,fabsf(d.y));
    V crag=reliefNoise(4*x,4*z,texel*4),speck=reliefNoise(41*x,41*z,texel*41);
    n=rockNormal(n,mad(mul(crag,.33f),speck,.41f));
    float grit=.62f*crag.x+.38f*speck.x;
@@ -625,7 +660,7 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
  }else if(type==20){
    V world=add(pos,v(in[55],0,in[56]));
    float x=world.x+.47f*world.y,z=world.z-.74f*world.y;
-   float texel=h.t*streetPixel/hi(.19f,fabsf(dot(n,d)));
+   float texel=streetFootprint(h.t)/hi(.19f,fabsf(dot(n,d)));
    V fault=reliefNoise(x*.031f,z*.031f,texel*.031f);
    V chips=reliefNoise(x*.158f,z*.158f,texel*.158f);
    V pebbles=reliefNoise(x*.861f,z*.861f,texel*.861f);
@@ -691,7 +726,7 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
    }
    V light=mad(mul(v(.073f,.096f,.135f),(.17f+day*1.8f)*in[51]*(.84f+.21f*bumped.y+.28f*bumped.x+.16f*bumped.z)),sunColor,incidence*cloudShadow(pos));
    float veil=1-expf(-h.t*extinction);
-   return cloudLight(lerp(mul(prod(rock,light),contact*(.41f+1.13f*grain)),mist,veil),p,d,h.t,!quality||bounce);
+   return finishPath(cloudLight(lerp(mul(prod(rock,light),contact*(.41f+1.13f*grain)),mist,veil),p,d,h.t,!quality||bounce));
  }else if(type>=18){
    int j=64+(int)k*8,mat=(int)in[j];
    V color=IN(j+4);float rough=in[j+2];
@@ -712,13 +747,19 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
        if(exit)atten=v(expf(-h.t*color.x),expf(-h.t*color.y),expf(-h.t*color.z));
      }
      V from=mad(pos,rd,.002f);
-     V rec=more?cityLight(from,rd,cityHit(from,rd,0),bounce+1,throughput*vmax(atten)):backdrop(rd,bounce);
-     V result=prod(atten,rec);
-     if(!exit&&in[j+3]>0)result=mad(result,mat?color:v(expf(-color.x),expf(-color.y),expf(-color.z)),in[j+3]);
-     return in[54]<0?dropFog(result,p,d,h.t):lerp(result,mist,1-expf(-h.t*(.0025f+haze*.013f+rain*.00145f)));
+     V trans=streetTransmittance(h.t);
+     if(!exit&&in[j+3]>0){
+       float energy=in[j+3]*(indirect?unsampledLamp(k,p,bounce):1);
+       emission=mul(mat?color:v(expf(-color.x),expf(-color.y),expf(-color.z)),energy);
+     }
+     if(!more)emission=add(emission,prod(atten,backdrop(from,rd,bounce,0)));
+     V result=in[54]<0?dropFog(emission,p,d,h.t):lerp(mist,emission,trans.x);
+     if(!more)return finishPath(result);
+     return scatterPath(result,prod(trans,atten),from,rd,-1);
    }
    if(mat==3){emission=mul(color,in[j+3]*(1.6f+.8f*(1-angle)));albedo=mul(color,.085f);}
    else {albedo=color;emission=mul(color,in[j+3]);}
+   if(indirect&&in[j+3]>0)emission=mul(emission,unsampledLamp(k,p,bounce));
  }else if(type==1){
    float sx=(pos.x+in[55])*n.z-(pos.z+in[56])*n.x;
    int curtain=k>.59f&&q[11]!=2;
@@ -728,8 +769,8 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
    float xx=fract(x),yy=fract(y),f=hsh((int)floorf(x)*139u+wallKey);
    int shop=y<1;
    float frame=shop?.039f:q[11]==2?.184f:curtain?.022f:.115f;
-   float footprint=h.t*streetPixel;
-   float dx=quality?0:lo(.34f,.52f*footprint/(pitchX*hi(.13f,1-angle))),dy=quality?0:lo(.21f,.52f*footprint/pitchY);
+   float footprint=streetFootprint(h.t);
+   float dx=quality&&!indirect?0:lo(.34f,.52f*footprint/(pitchX*hi(.13f,1-angle))),dy=quality&&!indirect?0:lo(.21f,.52f*footprint/pitchY);
    albedo=lerp(v(.092f,.127f,.166f),v(.61f,.49f,.38f),k);
    if(q[11]==2)albedo=v(.66f,.56f,.45f);
    if(h.t<108&&fabsf(n.y)<.5f){
@@ -794,7 +835,7 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
    if(fabsf(uv.z)<q[6]-.001f)emission=mul(tint,.25f);
    albedo=uni(.065f);
  }else if(type==3||type==4||type==16||type==0){
-   float X=pos.x+in[55],Z=pos.z+in[56],texel=h.t*streetPixel/hi(.24f,fabsf(d.y));
+   float X=pos.x+in[55],Z=pos.z+in[56],texel=streetFootprint(h.t)/hi(.24f,fabsf(d.y));
    V grain=reliefNoise(X*11,Z*11,texel*11);
    V fine=reliefNoise(128*X,128*Z,texel*128);float g=grain.x;
    int paint=type==16;
@@ -834,7 +875,7 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
      float F=.036f+.95f*angle*angle*angle*angle*angle;
      if(in[43]>=0)F*=.18f+1.59f*sq(cosf(in[43]));
      float f=(type==4?1:rain*(.74f+.46f*g))*(.075f+.68f*F);
-     if(throughput*f>.0015f)emission=mad(emission,cityLight(from,rd,cityHit(from,rd,0),bounce+1,throughput*f),f);
+     nextOrigin=from;nextDirection=rd;wetMirror=f;
    }
  }else if(type==8){
    emission=k>.5f?(fract(tm/28)<.50f?v(9,.04f,.01f):v(.03f,6,2)):v(9,5.3f,2.53f);
@@ -868,7 +909,7 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
    }
  }
  else if(type==5){
-   float x=pos.x+in[55],z=pos.z+in[56],texel=h.t*streetPixel/sqrtf(hi(.17f,fabsf(d.y)));
+   float x=pos.x+in[55],z=pos.z+in[56],texel=streetFootprint(h.t)/sqrtf(hi(.17f,fabsf(d.y)));
    V turf=reliefNoise(.163f*x,.163f*z,.163f*texel);
    V fleck=reliefNoise(x*2.1f,z*2.1f,texel*2.1f);
    V pebble=reliefNoise(x*12,z*12,texel*12);
@@ -916,7 +957,7 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
    if(k>1)albedo=mul(albedo,.79f+.33f*noise(pos.x*.6f,pos.z*.6f,1024));
    if(theme==82){
      float x=pos.x+in[55]+.47f*pos.y,z=pos.z+in[56]-.74f*pos.y;
-     float texel=h.t*streetPixel/hi(.21f,fabsf(dot(n,d)));
+     float texel=streetFootprint(h.t)/hi(.21f,fabsf(dot(n,d)));
      V blocks=reliefNoise(3*x,3*z,3*texel);
      V grit=reliefNoise(47*x,47*z,47*texel);
      V granite=lerp(v(.097f,.094f,.108f),v(.396f,.323f,.245f),k);
@@ -938,7 +979,7 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
    if(theme==83){
      albedo=mul(lerp(v(.024f,.096f,.045f),v(.28f,.439f,.068f),k),.69f+.33f*n.y);
      if(h.t<8&&q[4]>.009f){
-       float U=uv.x/q[4],W=uv.z/q[6],px=h.t*streetPixel/q[4];
+       float U=uv.x/q[4],W=uv.z/q[6],px=streetFootprint(h.t)/q[4];
        V veins=leafNetwork(U,W,k),cells=reliefNoise(U*26,W*71,px*26);
        float fade=1-smooth(.015f,.13f,px);
        albedo=mul(albedo,.96f+.35f*(cells.x-.5f)+fade*veins.x);
@@ -949,7 +990,7 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
    }
    if(theme==84){
      albedo=lerp(v(.94f,.129f,.086f),v(1,.63f,.051f),k);
-     float pixel=h.t*streetPixel/hi(.001f,q[4]);
+     float pixel=streetFootprint(h.t)/hi(.001f,q[4]);
      if(pixel<.26f&&q[5]<q[4]*.7f){
        float x=uv.x/q[4],z=uv.z/q[6];
        float fold=cosf(x*31/(1.3f+.41f*z)+.6f*sinf(z*5));
@@ -972,7 +1013,7 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
      albedo=lerp(green,gold,smooth(.284f,.745f,pigment));
      if(theme==123&&tint>.90f)albedo=lerp(v(.91f,.37f,.47f),v(1,.851f,.776f),uv.z);
      if(theme==125)albedo=lerp(v(.124f,.052f,.021f),v(.41f,.132f,.014f),uv.z);
-     float px=h.t*streetPixel/hi(.039f,.061f*vmax(read3(q+4)));
+     float px=streetFootprint(h.t)/hi(.039f,.061f*vmax(read3(q+4)));
      float blade=.79f+.36f*uv.z+.134f*uv.y;
      if(px<.29f){
        V veins=leafNetwork(uv.x,uv.y,uv.z);
@@ -987,7 +1028,7 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
      float ring=atan2f(uv.z,uv.x),y=uv.y+1.7f*k;
      float u=ring*hi(.043f,q[4]);
      float warp=noise(u*11,y*3,512);
-     float px=h.t*streetPixel/hi(.33f,fabsf(dot(n,d)));
+     float px=streetFootprint(h.t)/hi(.33f,fabsf(dot(n,d)));
      V plate=reliefNoise(137*u+warp*3.1f,y*32.1f,px*128);
      V grain=reliefNoise(u*574,y*192,px*568);
      V groove=reliefNoise(56*u+warp*2.4f+.611f*plate.x,y*7.4f+grain.x*.21f,px*45);
@@ -1072,10 +1113,22 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
    float through=expf(-.45f*depth/hi(.35f,fabsf(cosSun)));
    cosSun=hi(0,cosSun)+through*hi(0,-cosSun)+(.34f+.41f*rain)*gleam;
  }
+ // Sample one Lambertian direction for a share of the fill. Remove this
+ // share of the analytic term before adding any explicit lights. A single
+ // cosine sample has rho weight since the cosine / pi cancels its PDF.
+ // Thin the expensive indirect rays on dark surfaces. Apply 1/p only
+ // to the sampled correction, including the fill it replaces. This
+ // preserves the mean independent of tile size and exposure length.
+ float share=0;
+ if(quality&&more&&!indirect&&gloss<=0&&wetMirror<=0&&type!=4){
+   float probability=lo(1,hi(.5f,1.5f*vmax(albedo)));
+   if(rnd()<probability)share=.36f/probability;
+ }
+ diffuse=mul(diffuse,1-share);
  if(day>.045f&&cosSun>0&&sun.y>0){
    SurfaceHit shad={city[3]>0?54000:270,-1,0,{0},{0}};V start=lamina?mad(pos,sun,.002f):mad(pos,n,type==9?.003f:.035f);
    sunFilter=uni(1);
-   if(!quality||bounce||(!traverse(city,start,sun,&shad,1)&&!traverse(moving,start,sun,&shad,1)))diffuse=mad(diffuse,prod(sunColor,sunFilter),cosSun*cloudShadow(pos));
+   if(!quality||(bounce&&!indirect)||(!traverse(city,start,sun,&shad,1)&&!traverse(moving,start,sun,&shad,1)))diffuse=mad(diffuse,prod(sunColor,prod(sunFilter,plantFilter(mad(pos,sun,.001f),sun,270))),cosSun*cloudShadow(pos));
  }
  if(in[54]>=0&&night>.01f&&pos.y<12){
    float color=noise((pos.x+in[55])*.083f,(pos.z+in[56])*.078f,2048);
@@ -1091,9 +1144,10 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
    float dist=sqrtf(l2);V l=mul(ray,1/dist);
    float nl=dot(n,l);if(lamina&&nl<0)nl*=-expf(-.45f*depth/hi(.35f,-nl));if(nl<=0)continue;
    sunFilter=uni(1);
-   if(quality&&!bounce){
+   if(quality&&(!bounce||indirect)){
      SurfaceHit b={dist-r-.04f,-1,0,{0},{0}};V start=lamina?mad(pos,l,.002f):mad(pos,n,.014f);
      if(traverse(city,start,l,&b,1)||traverse(moving,start,l,&b,1))continue;
+     sunFilter=prod(sunFilter,plantFilter(mad(pos,l,.001f),l,dist-r));
    }
    float flux=nl*8*sq(r)/(l2+sq(r));
    diffuse=mad(diffuse,prod(IN(j+4),sunFilter),flux*(1-smooth(324,625,l2)));
@@ -1101,10 +1155,24 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
  if(in[54]<0)diffuse=prod(diffuse,v(.54f,.71f,.79f));
  V col=add(prod(albedo,diffuse),emission);
  if(gloss>0){
-   V rd=mad(d,n,-2*dot(n,d)),from=mad(pos,n,.012f);
-   if(!quality&&!(type==1&&!bounce&&h.t<29&&streetPixel<.0021f))col=mad(col,backdrop(rd,bounce),gloss);
-   else if(more&&throughput*gloss>.0015f)col=mad(col,cityLight(from,rd,cityHit(from,rd,0),bounce+1,throughput*gloss),gloss);
+   V rd=mad(d,n,-2*dot(n,d));
+   if(!quality&&!(type==1&&!bounce&&h.t<29&&streetPixel<.0021f)){
+     col=mad(col,backdrop(pos,rd,bounce,0),gloss);gloss=0;
+   }else{nextOrigin=mad(pos,h.normal,.012f);nextDirection=rd;}
  }
- float fog=1-expf(-h.t*(city[3]>0?(.000066f+haze*.0011f+rain*.0003f):(.0025f+haze*.013f+rain*.00145f)));
- return in[54]<0?dropFog(col,p,d,h.t):lerp(col,mist,fog);
+ V trans=streetTransmittance(h.t);
+ V light=in[54]<0?dropFog(col,p,d,h.t):lerp(mist,col,trans.x);
+ if(!more)return finishPath(light);
+ if(wetMirror+gloss>0)return scatterPath(light,mul(trans,wetMirror+gloss),nextOrigin,nextDirection,-1);
+ if(share>0){
+   V face=dot(d,h.normal)<0?h.normal:mul(h.normal,-1);
+   V wi=cosineRay(dot(face,n)>0?n:mul(n,-1));
+   if(dot(wi,face)<=0)return finishPath(light);
+   V rho=min3(uni(1),max3(albedo,uni(0)));
+   return scatterPath(light,mul(prod(trans,rho),share),mad(pos,face,.003f),wi,-2);
+ }
+ return finishPath(light);
+}
+static inline Event streetStep(V p,V d,int depth,int medium,int limit){
+ return streetStepHit(p,d,depth,medium,limit,cityHit(p,d,depth==0));
 }

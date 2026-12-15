@@ -1,3 +1,4 @@
+import {earthCamera} from './earth-camera.js'
 import {earthRenderer,surface} from './earth-render.js'
 import {chartAt,instant,landing,localClock,orbitView,panEarth,pickEarth,pinAt,pins,projectPin} from './earth-navigation.js'
 import {timeLabel} from './mapdata.js'
@@ -16,6 +17,7 @@ let current
 export async function earthFlight({
  seed=defaults.root,date=defaults.date,hour=defaults.hour,weather=defaults.weather,
  time=defaults.time,wind=defaults.wind,rain=defaults.rain,lat=surface.lat,lon=surface.lon,
+ film=0,wb=5400,iso=100,sensor=0,ev=0,
  onLand=()=>{},onClose=()=>{}
 }={}){
  if(current?.isConnected)return
@@ -33,7 +35,7 @@ export async function earthFlight({
  let pin=pinAt(clamp(lat,-85,85),lon)||pins[0]
  const state={lat:pin.lat,lon:pin.lon,progress:0}
  const abort=new AbortController()
- let engine,canvas,raf,idle,timer,landingNow=false,closed=false
+ let engine,canvas,exposure,raf,idle,timer,landingNow=false,closed=false
  box.innerHTML=`
   <canvas aria-label="Earth. Drag to orbit, tap to place a pin, scroll or pinch to change altitude."></canvas>
   <div class="efShade"></div>
@@ -46,6 +48,7 @@ export async function earthFlight({
     <button type="button" class="efPhoto" title="Save orbital view" aria-label="Save orbital view" disabled>${svg('M4 7h3l2-3h6l2 3h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2m12 6a4 4 0 1 1-8 0 4 4 0 1 1 8 0')}</button>
     <button type="button" class="efClose" title="Close" aria-label="Close globe">${close}</button>
   </div>
+  <span class="efFilm" hidden></span>
   <div class="efStatus" role="status">Mapping Earth…</div>
   <div class="efFoot">
     <div class="efPlace">
@@ -89,6 +92,7 @@ export async function earthFlight({
  function cleanup(){
    if(closed)return
    closed=true;abort.abort();cancelAnimationFrame(raf);clearTimeout(idle);clearTimeout(timer)
+   exposure?.dispose()
    engine?.dispose()
    engine=null
    if(current===box)current=null
@@ -100,6 +104,7 @@ export async function earthFlight({
  $('.efClose').onclick=()=>{if(!landingNow)cleanup()}
  go.onclick=async()=>{
    if(landingNow||closed)return
+   exposure?.clear()
    landingNow=true;cancelAnimationFrame(raf);clearTimeout(idle)
    box.querySelectorAll('button,input').forEach(b=>b.disabled=true)
    msg(pin.city?'Landing in '+pin.name+'…':'Loading the selected map…')
@@ -152,6 +157,7 @@ export async function earthFlight({
    if(landingNow)return
    if(!next){msg('Choose a point between 85° S and 85° N.',true);return}
    if(!picker.hidden)places(false)
+   if(exposure?.saving)exposure.clear()
    pin=next;state.lat=pin.lat;state.lon=pin.lon;state.eye=null
    label();msg('');request()
  }
@@ -164,6 +170,7 @@ export async function earthFlight({
    if(width!==canvas.width||height!==canvas.height){canvas.width=width;canvas.height=height}
    const view=orbitView(state,width,height)
    const active=engine.paint(view)
+   $('.efPhoto').disabled=!!(exposure?.failed||engine.loadingChart)
    const H=view.camera[3],alt=heightLabel(H)
    slider.value=Math.round(state.progress*1000)
    slider.setAttribute('aria-valuetext',alt+' above Earth')
@@ -186,16 +193,20 @@ export async function earthFlight({
      el.style.left=X+'px';el.style.top=Y+'px';el.hidden=false
      drawn.push([X,Y])
    }
+   if(settled&&!engine.loadingChart)exposure?.trace()
    if(!settled){
      clearTimeout(idle);idle=setTimeout(()=>draw(true),160)
    }
  }
  function request(){
+   if(exposure?.saving)return
+   clearTimeout(idle);exposure?.clear()
    cancelAnimationFrame(raf)
-   raf=requestAnimationFrame(()=>draw())
+   raf=requestAnimationFrame(()=>{raf=null;draw()})
  }
  function manual(progress,center=false){
    if(landingNow)return
+   if(exposure?.saving)exposure.clear()
    state.progress=clamp(progress)
    if(center)state.eye=null
    request()
@@ -205,17 +216,18 @@ export async function earthFlight({
  $('.efCoords').onclick=()=>manual(state.progress,true)
  for(const button of box.querySelectorAll('[data-zoom]'))button.onclick=()=>manual(+button.dataset.zoom,true)
  $('.efPhoto').onclick=()=>{
-   if(!engine||landingNow)return
-   draw(true)
-   const a=document.createElement('a')
-   a.href=canvas.toDataURL('image/jpeg',.97)
-   a.download='Lumen-Earth-'+seed+'-'+Math.round(state.progress*1000)+'.jpg'
-   a.click()
+   if(!exposure||landingNow)return
+   if(raf){cancelAnimationFrame(raf);raf=null;draw()}
+   if(engine.loadingChart)return
+   clearTimeout(idle)
+   if(exposure.saving){exposure.clear();msg('Exposure cancelled',true);request()}
+   else exposure.trace(true)
  }
  const points=new Map()
  const frame=()=>orbitView(state,box.clientWidth,box.clientHeight)
  function orbit(x,y){
    if(landingNow)return
+   if(exposure?.saving)exposure.clear()
    state.eye=panEarth(frame(),x,y);request()
  }
  box.onkeydown=e=>{
@@ -231,11 +243,16 @@ export async function earthFlight({
    e.preventDefault()
  }
  box.onkeyup=e=>e.stopPropagation()
- window.addEventListener('resize',request,{signal:abort.signal})
+ window.addEventListener('resize',()=>{
+   if(exposure?.saving)exposure.clear()
+   request()
+ },{signal:abort.signal})
  try{
    engine=await earthRenderer($('canvas'),source,abort.signal,request)
    if(closed){engine.dispose();engine=null;return}
    canvas=$('canvas')
+   const settings={seed,type:12,film,wb,iso,sensor,ev,auto:true,stop:8,shutter:1/250}
+   exposure=earthCamera(canvas,engine,settings,$('.efPhoto'),$('.efFilm'),msg)
    canvas.onwheel=e=>{
      e.preventDefault()
      manual(state.progress-clamp(e.deltaY*(e.deltaMode?16:1)*.00025,-.08,.08))
@@ -280,7 +297,7 @@ export async function earthFlight({
    }
    if(!landingNow)msg('')
    draw()
-   $('.efPhoto').disabled=landingNow
+   $('.efPhoto').disabled=!!(landingNow||engine.loadingChart)
  }catch(e){
    if(!closed&&!landingNow){console.warn('Orbit unavailable',e);msg('Globe unavailable. Choose a destination in Places.')}
  }

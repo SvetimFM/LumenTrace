@@ -30,7 +30,15 @@ def check(page, url):
     ui('[data-mode="Objects"]').click()
     ui('#addObject').click()
     ui('[data-form-id="11"]').click()
-    ui('#structureSeed').fill('3159')
+    seed = ui('#structureSeed')
+    if os.getenv('SEED_STEPPER'):
+        # Some headless builds accept native spin controls but drop IME
+        # insertion. Only the final ArrowUp sends an event to the editor.
+        seed.evaluate("el => { el.valueAsNumber = 3158 }")
+        seed.press('ArrowUp')
+    else:
+        seed.fill('3159')
+    expect(seed).to_have_value('3159')
     ui('[data-ground="1"]').click()
     ui('[data-finish-id="1"]').click()
     expect(ui('#placeProp')).to_have_text('Place truss')

@@ -13,6 +13,10 @@ function exactSlice(view){
 export function syncWorker(w,geometry,dynamic){
   if(!geometry)return;
   const base=geometry.source||geometry,view=geometry.traversal||null;
+  if(geometry.detail&&(w.detail!==geometry.detail||w.vertices!==geometry.vertices)){
+    w.postMessage({detail:geometry.detail,vertices:geometry.vertices})
+  }
+  w.detail=geometry.detail;w.vertices=geometry.vertices
   const changed=base!==w.static;
   if(w.art!==base.art){w.art=base.art;w.postMessage({art:w.art||null})}
   if(changed||view!==w.traversal||dynamic!==w.dynamic){

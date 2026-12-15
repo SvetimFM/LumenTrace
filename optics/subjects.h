@@ -4,7 +4,7 @@ unsigned char *portrait(){return faceMap;}
 static inline V wedge(V a,V b){return v(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x);}
 // Shutter poses are stored newest first. Non-fabric scenes use only the first pose.
 static int offsetA,offsetB,nodeA,nodeStep;
-static float poseLerp;
+static float poseLerp,silkClock;
 static inline void exposurePose(float age){
   int count=(int)city[3],stride=(int)city[2]*4;
   float frame=sat(age)*(count-1);
@@ -18,16 +18,17 @@ static inline V animated(float *vtx){
   return lerp(read3(vtx+offsetA),read3(vtx+offsetB),poseLerp);
 }
 static inline SurfaceHit subjectHit(V p,V d,float limit,int shadow){
+ float *nodes=in[1084]>0?fineNodes:city,*vertices=in[1084]>0?fineVertices:moving;
  SurfaceHit h={limit,-1,0};V id=inv(d);
  float eps=env==9?0.00000025f:0.000003f;
- for(int j=0,end=city[0];j<end;){
-  float *b=city+4+j*8+(env==10?nodeA:0);
+ for(int j=0,end=nodes[0];j<end;){
+  float *b=nodes+4+j*8+(env==10?nodeA:0);
   V v0=read3(b),v1=read3(b+4);
   if(env==10&&nodeStep){v0=lerp(v0,read3(b+nodeStep),poseLerp);v1=lerp(v1,read3(b+nodeStep+4),poseLerp);}
   V m=prod(sub(v0,p),id),u=prod(sub(v1,p),id);
   if(hi(eps,vmax(min3(m,u)))>lo(h.t,vmin(max3(m,u))*1.000001f)){j=b[3];continue;}
   j++;if(!b[7])continue;
-  float *q=city+(int)b[7];V n,uv;float t;
+  float *q=nodes+(int)b[7];V n,uv;float t;
   if(q[7]){
     V half=mul(sub(read3(q+4),read3(q)),.5f),scale=inv(half);
     V a=prod(sub(sub(p,read3(q)),half),scale),r=prod(d,scale);
@@ -38,7 +39,7 @@ static inline SurfaceHit subjectHit(V p,V d,float limit,int shadow){
     if(t<=eps||t>=h.t)continue;
     uv=mad(perp,r,t-k);n=norm(prod(uv,scale));
   }else{
-    float *a=moving+8*(int)q[8],*b1=moving+8*(int)q[9],*c=moving+8*(int)q[10];
+    float *a=vertices+8*(int)q[8],*b1=vertices+8*(int)q[9],*c=vertices+8*(int)q[10];
     V pos=animated(a),e=sub(animated(b1),pos),f=sub(animated(c),pos),r=wedge(d,f);
     float det=dot(e,r);if(fabsf(det)<1e-16f)continue;
     V o=sub(p,pos);float x=dot(o,r)/det;if(x<0||x>1)continue;
@@ -136,7 +137,8 @@ static inline float tissueHeight(int kind,float u,float v){
 static inline V tissueNormal(SurfaceHit h,V n){
  float *q=h.q;
  if(q[7])return n;
- float *a=moving+8*(int)q[8],*b=moving+8*(int)q[9],*c=moving+8*(int)q[10];
+ float *vertices=in[1084]>0?fineVertices:moving;
+ float *a=vertices+8*(int)q[8],*b=vertices+8*(int)q[9],*c=vertices+8*(int)q[10];
  V e=sub(read3(b),read3(a)),f=sub(read3(c),read3(a));
  // Reciprocal tangent frame. Derivatives remain metric under nonuniform
  // stretch, mirrored charts and changes of level of detail.
@@ -169,20 +171,22 @@ static V skinThrough(V p,V n,V l,V color,float dist,float eps){
  if(subjectHit(exit,l,dist-back.t-eps,1).type>0)return uni(0);
  return mul(prod(tissueRoot(color),tissueExp(mul(v(405,995,1650),back.t))),.53f*sat(dot(back.normal,l)));
 }
-static V subjectLight(V p,V d){
- V result=uni(0),weight=uni(1);int diffuse=0;
- for(int pass=0;pass<=32;pass++){
-   SurfaceHit h=subjectHit(p,d,30,0);
-   if(h.type<0)return diffuse?result:add(result,prod(garden(d),weight));
+// The primitive is supplied by nearest-hit selection, so a petal in a
+// landscape can share the same material response as one in the studio.
+// Medium -2 records a diffuse ray for the isolated photographic backdrops.
+// They are already accounted for by the calibrated fill lights.
+static Event subjectStepHit(V p,V d,int depth,int medium,int limit,SurfaceHit h){
+   if(h.type<0)return finishPath(medium==-2?uni(0):garden(d));
    p=mad(p,d,h.t);int inside=dot(h.normal,d)>0;
    V n=inside?mul(h.normal,-1):h.normal;
-   V color=paintSubject(h,p),light=mul(color,(h.type==30?.035f:.085f)*lo(1,in[68]+in[76]+in[84]));
+   int nested=in[1084]>0,firstLamp=nested?320:64;
+   V color=paintSubject(h,p),light=mul(color,(h.type==30?.035f:.085f)*lo(1,in[firstLamp+4]+in[firstLamp+12]+in[firstLamp+20]));
    float gloss=h.type==30?54:(h.type>=35&&h.type<=37?190:30);
    float shine=h.type==30?.116f:h.type>=35&&h.type<=37?1.45f:.034f;
    float eps=env==9?.0000009f:.000012f;
    int skin=h.type==30,sheet=h.type==31||h.type==34||h.type==38||h.type==39;
    int tissue=skin||sheet;
-   V shade=tissue&&pass==0?tissueNormal(h,h.normal):h.normal;
+   V shade=tissue&&depth==0?tissueNormal(h,h.normal):h.normal;
    if(inside)shade=mul(shade,-1);
    V albedo=tissue?min3(uni(1),max3(uni(0),color)):color;
    V through=sheet?prod(tissueRoot(albedo),sheetSplit(h,albedo)):uni(0);
@@ -192,7 +196,7 @@ static V subjectLight(V p,V d){
    // for the spatial correction so the extra cost is at most two local rays.
    int probe=-1;
    V site=p,normal=n,scatter=uni(0);
-   if(quality&&pass==0&&tissue&&h.type!=38){
+   if(quality&&depth==0&&tissue&&h.type!=38){
      uint32_t key=rng^0x4b074d2fu;
      float sigma=skin?.00158f:h.type==31?.00053f:.00032f;
      float a=TAU*hsh(key),radius=sigma*sqrtf(-2*logf(hi(.012f,hsh(key+1))));
@@ -207,15 +211,21 @@ static V subjectLight(V p,V d){
      }
    }
    for(int j=0;j<3;j++){
-     float *q=in+64+8*j;V rgb=read3(q+4);if(vmax(rgb)<=0)continue;
+     float *q=in+firstLamp+8*j;V rgb=read3(q+4);if(vmax(rgb)<=0)continue;
      V axis=norm(read3(q)),a=norm(wedge(axis,v(0,1,0))),b=wedge(a,axis);
-     V l=sub(read3(q),p);
+     V l=nested&&j==0?axis:sub(read3(q),p);
      if(quality){float t=TAU*rnd(),rad=q[3]*sqrtf(rnd());l=mad(mad(l,a,rad*cosf(t)),b,rad*sinf(t));}
      float l2=dot(l,l),dist=sqrtf(l2);l=mul(l,1/dist);
+     if(nested){
+       V world=districtPoint(p);
+       V gate=districtVisibility(world,toDistrict(l),j==0?270:dist);
+       rgb=prod(rgb,gate);
+       if(j==0)rgb=mul(prod(rgb,sunColor),cloudShadow(world));
+     }
      float nd=dot(n,l),fine=dot(shade,l);
      V diff;
      if(nd<0&&skin){
-       if(quality&&pass==0)light=mad(light,prod(rgb,skinThrough(p,n,l,albedo,dist,eps)),1/hi(.012f,l2));
+       if(quality&&depth==0)light=mad(light,prod(rgb,skinThrough(p,n,l,albedo,dist,eps)),1/hi(.012f,l2));
        continue;
      }
      if(nd<0&&!sheet)continue;
@@ -236,28 +246,42 @@ static V subjectLight(V p,V d){
      }
      light=mad(light,prod(rgb,add(diff,uni(spec*vis))),1/hi(.012f,l2));
    }
-   if(pass>=(quality?(int)in[1032]:2))return add(result,prod(light,weight));
+   // Editor lamps use the same finite radius and inverse-square falloff
+   // here and in a street photograph. Test both hierarchies for blockers.
+   if(nested&&depth<2)for(int j=0;j<(int)in[53];j++){
+     int k=256+8*j;V pos=districtPoint(p),ray=sub(IN(k),pos);
+     float r=in[k+3],l2=dot(ray,ray);
+     if(l2>625||l2<.0001f)continue;
+     float dist=sqrtf(l2);V wi=mul(ray,1/dist),l=toGarden(wi);
+     float nd=dot(shade,l);
+     if(nd<0&&!sheet)continue;
+     if(subjectHit(mad(p,n,nd<0?-eps:eps),l,dist-r,1).type>0)continue;
+     V intensity=prod(IN(k+4),districtVisibility(pos,wi,dist-r-.001f));
+     light=mad(light,prod(intensity,nd<0?through:reflected),fabsf(nd)*8*sq(r)/(l2+sq(r))*(1-smooth(324,625,l2)));
+   }
+   if(depth>=limit)return finishPath(light);
    if(h.type==37){
-     float f=.0204f+.9796f*powf(1+dot(d,n),5);
-     float eta=inside?1.333f:1/1.333f,c=-dot(n,d),k=1-eta*eta*(1-c*c);
-     result=mad(result,prod(light,weight),.045f);
+     float c=sat(-dot(n,d)),f=.0204f+.9796f*powf(1-c,5);
+     float eta=inside?1.333f:1/1.333f,k=1-eta*eta*(1-c*c);
      if(k<0||(quality?rnd()<f:f>.54f)){d=mad(d,n,2*c);p=mad(p,n,eps);}
      else{d=norm(mad(mul(d,eta),n,eta*c-sqrtf(k)));p=mad(p,n,-eps);}
-     weight=mul(weight,.987f);
-   }else if(h.type==35||h.type==36){
-     float f=.056f+.85f*powf(1+dot(d,n),5);
-     result=mad(result,prod(light,weight),1-f);weight=mul(weight,f);
-     d=mad(d,n,-2*dot(d,n));p=mad(p,n,eps);
-   }else{
-     result=add(result,prod(light,weight));
-     if(!quality)break;
-     diffuse=1;weight=mul(prod(weight,reflected),.68f);
-     float angle=TAU*rnd(),z=sqrtf(rnd());
-     V t=norm(wedge(n,fabsf(n.y)>.9f?v(1,0,0):v(0,1,0)));
-     d=mad(mul(n,z),mad(mul(t,cosf(angle)),wedge(n,t),sinf(angle)),sqrtf(hi(0,1-z*z)));
-     p=mad(p,n,eps);
+     return scatterPath(mul(light,.045f),uni(.987f),p,d,medium);
    }
-   if(vmax(weight)<.0015f)break;
- }
- return result;
+   if(h.type==35||h.type==36){
+     float f=.056f+.85f*powf(sat(1+dot(d,n)),5);
+     return scatterPath(mul(light,1-f),uni(f),mad(p,n,eps),mad(d,n,-2*dot(d,n)),medium);
+   }
+   if(!quality)return finishPath(light);
+   // Importance-sample the two hemispheres of a thin sheet. Reweight
+   // the chosen lobe so transmitted light is also present on indirect paths.
+   V bounce=reflected;
+   if(sheet&&vmax(through)>0){
+     float transmit=vmax(through)/(vmax(reflected)+vmax(through));
+     if(rnd()<transmit){n=mul(n,-1);bounce=mul(through,1/transmit);}
+     else bounce=mul(reflected,1/(1-transmit));
+   }
+   return scatterPath(light,mul(bounce,.68f),mad(p,n,eps),cosineRay(n),-2);
+}
+static Event subjectStep(V p,V d,int depth,int medium,int limit){
+   return subjectStepHit(p,d,depth,medium,limit,subjectHit(p,d,30,0));
 }

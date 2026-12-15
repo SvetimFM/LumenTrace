@@ -1,5 +1,6 @@
+import {microscopeRenderer} from './micro-pass.js'
 import {encodeWorld,decodeWorld} from './continuum.js'
-import {wingFrame,wingNotes,wingLayer,constrainWing,wingLimit,paintWing} from './wing.js'
+import {focusWing,wingFrame,wingNotes,wingLayer,constrainWing,wingLimit,paintWing} from './wing.js'
 import {lotSeed} from './architecture.js'
 export const samples=['Cell walls','Woven threads','Mineral strata','Thin film','Living water','Wing scales','Leaf pores','Pollen','Bee forewing']
 export function surface(scene,hit){
@@ -16,7 +17,8 @@ export function surface(scene,hit){
  if(id>=0&&scene.objects?.[id]?.material==='Gold')mode=2
  const scale=scene.type===9?10000:scene.type===7?1000:100
  const seed=lotSeed(scene.seed,Math.round((x+(scene.ox||0))*scale),Math.round((z+(scene.oz||0))*scale),Math.round(y*scale))
- return {mode,seed,x:0n,y:0n,bits:48,z:0,angle:Math.round(Math.atan2(nz||0,nx??1)*180/Math.PI+180)%360}
+ const m={mode,seed,x:0n,y:0n,bits:48,z:0,angle:Math.round(Math.atan2(nz||0,nx??1)*180/Math.PI+180)%360}
+ return mode===8?focusWing(m,hit[10],hit[11]):m
 }
 // At a deep zoom, retain the exact high bits and convert only a local
 // neighbourhood to floats. The camera can cross the usual 2^53 wall.
@@ -129,31 +131,6 @@ const glyphs={
 }
 const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+glyphs[k]+'"/></svg>'
 
-// Fall back to small, yielding WASM strips when workers are unavailable
-// or the browser cannot clone a compiled module across threads.
-function localRenderer(module){
- const a=new WebAssembly.Instance(module,{wasi_snapshot_preview1:{proc_exit(){},random_get(){return 1}}}).exports
- const p=new Float32Array(a.memory.buffer,a.input(),20)
- const out=new Float32Array(a.memory.buffer,a.output(),1920*16*3)
- return async({data,w,h},valid)=>{
-   p.set(data)
-   const pixels=new Uint8ClampedArray(w*h*4)
-   let last=performance.now()
-   for(let y=0;y<h;y+=16){
-     const rows=Math.min(16,h-y)
-     a.microscopic(w,h,y,rows)
-     for(let i=0,j=y*w*4;i<w*rows*3;j+=4){
-       pixels[j]=255*out[i++];pixels[j+1]=255*out[i++];pixels[j+2]=255*out[i++];pixels[j+3]=255
-     }
-     if(performance.now()-last>13){
-       await new Promise(requestAnimationFrame)
-       if(!valid())return null
-       last=performance.now()
-     }
-   }
-   return {pixels}
- }
-}
 export function microscope(m,module,save,journey,swim,{underwater=false}={}){
  if(document.getElementById('matter'))return
  const box=document.createElement('dialog')
@@ -258,7 +235,10 @@ export function microscope(m,module,save,journey,swim,{underwater=false}={}){
    clearTimeout(watchdog)
    if(!alive||local)return
    worker?.terminate();worker=null
-   try{local=localRenderer(module);if(job&&busy&&job.snapshot.mode!==8)await request(job)}catch{fail()}
+   try{
+     local=microscopeRenderer(module)
+     if(job&&busy&&(job.snapshot.mode!==8||job.quality>1))await request(job)
+   }catch{fail()}
  }
  function drawWing(task){
    if(!wingLocal&&typeof OffscreenCanvas!=='undefined'){
@@ -284,20 +264,20 @@ export function microscope(m,module,save,journey,swim,{underwater=false}={}){
  function wingFallback(){
    clearTimeout(watchdog)
    wingLocal=true;wingWorker?.terminate();wingWorker=null
-   if(alive&&busy&&job?.snapshot.mode===8)request(job)
+   if(alive&&busy&&job?.snapshot.mode===8&&job.quality===1)request(job)
  }
  async function request(task){
-   const {w,h,data}=task
    try{
-     if(task.snapshot.mode===8){drawWing(task);return}
+     if(task.snapshot.mode===8&&task.quality===1){drawWing(task);return}
+     if(task.quality>1)caption('Tracing…')
      if(worker){
-       worker.postMessage({w,h,data,module:first?module:null});first=false
-       watchdog=setTimeout(fallback,task.quality===3?45000:12000)
+       worker.postMessage({...task,module:first?module:null});first=false
+       watchdog=setTimeout(fallback,task.quality===3?90000:20000)
      }else{
-       const response=await local(task,()=>alive)
+       const response=await local(task,()=>alive&&(task.quality!==2||!next),()=>new Promise(requestAnimationFrame))
        if(response&&alive)await receive(response)
      }
-   }catch{if(worker&&task.snapshot.mode!==8)fallback();else fail()}
+   }catch{if(worker)fallback();else fail()}
  }
  try{
    worker=new Worker('./matter-worker.js',{type:'module'})
@@ -308,26 +288,36 @@ export function microscope(m,module,save,journey,swim,{underwater=false}={}){
  function draw(level=1){
    if(!alive)return
    next=level===3||next===3?3:level
-   if(busy)return
+   if(busy){
+     if(job?.quality===2)worker?.postMessage({cancel:true})
+     return
+   }
    busy=true;job=null
    requestAnimationFrame(()=>{
      if(!alive)return
      const quality=next;next=0
-     const side=quality===3?1920:m.mode===8?(quality===2?1600:660):quality===2?(gpu?1600:880):playing?(gpu?896:288):(gpu?940:344)
+     const long=Math.max(c.clientWidth,c.clientHeight)*devicePixelRatio
+     const settled=Math.min(navigator.deviceMemory<=2?960:1600,Math.max(900,Math.ceil(long)))
+     const side=quality===3?1920:quality===2?settled:m.mode===8?660:playing?(gpu?896:288):(gpu?940:344)
      const factor=side/Math.max(c.clientWidth,c.clientHeight,1)
      const w=Math.max(1,Math.round(c.clientWidth*factor)),h=Math.max(1,Math.round(c.clientHeight*factor))
      job={w,h,quality,data:slideParams(m),snapshot:{...m},version}
      request(job)
    })
  }
+ function caption(status){
+   $('.scopeCaption small').textContent=(m.mode===8?'Illustration':'Simulation')+' · Relative scale · '+status
+ }
  async function receive(data){
    clearTimeout(watchdog)
    if(data.error){fallback();return}
    const {w,h,quality,snapshot,version:revision}=job
-   gpu=!!data.bitmap
-   if(revision===version||quality===3||performance.now()-shown>75){
+   if(data.cancelled){busy=false;job=null;if(next)draw(next);return}
+   if(snapshot.mode!==8&&quality===1)gpu=!!data.bitmap
+   if(revision===version||quality===3||quality===1&&performance.now()-shown>75){
+     caption(quality>1?'Path traced':'Preview')
      if(c.width!==w||c.height!==h){c.width=w;c.height=h}
-     if(gpu){ctx.drawImage(data.bitmap,0,0);data.bitmap.close()}
+     if(data.bitmap){ctx.drawImage(data.bitmap,0,0);data.bitmap.close()}
      else ctx.putImageData(new ImageData(data.pixels,w,h),0,0)
      shown=performance.now()
    }else data.bitmap?.close()
@@ -418,7 +408,7 @@ export function microscope(m,module,save,journey,swim,{underwater=false}={}){
  function select(){
    $('.wingSteps').hidden=m.mode!==8
    $('.scopeSwim').hidden=!swim||m.mode===8
-   $('.scopeCaption small').textContent=m.mode===8?'Illustrated model · Relative magnification':'Simulated slide · Relative magnification'
+   caption('Preview')
    c.setAttribute('aria-label','Procedural material study')
    pick.value=m.mode
    $('.scopeIndex').textContent=String(m.mode+1).padStart(2,'0')

@@ -1,3 +1,4 @@
+import {frameFor} from './light-field.js'
 import {buildSubject} from './subjects.js';
 import {buildDrape} from './drape.js';
 import {formats,pack,develop,halation} from './world.js';
@@ -66,7 +67,7 @@ export async function capture(room,choice,signal,report,benchmark=false){
     const view=detailView(s,side)
     if(view.key!==city.view.key)city=await mesh(s,places.get(s.key),view)
   }
-  const dynamic=s.type===6?moving(s,city,false,side):fullMesh?.dynamic||room.dynamic;
+  let dynamic=s.type===6?moving(s,city,false,side):fullMesh?.dynamic||room.dynamic;
  // A measured result is only valid for the tested frame, transport limit and device.
  const key=s.type===6?JSON.stringify([s,city.view?.key,room.aspect,spec.device?.label,params[1032]]):null;
  const useFull=!benchmark&&key&&room.treeChoice?.key===key&&room.treeChoice.full;
@@ -75,7 +76,13 @@ export async function capture(room,choice,signal,report,benchmark=false){
   // Both workers and the accelerated pipelines can reuse a district from
   // the viewfinder. A fallback to WASM consumes the same traversal.
   const split=!gpu||!!spec.device?.splitBVH;
-  const geo=s.type===6&&!useFull?cameraTree(geometry,s,formats[s.sensor||0],false,split):geometry;
+  const joined=frameFor(s,city,dynamic,false,side,ar)
+  if(joined){
+    params.set(joined.params);params[1032]=choice.bounces??10
+    dynamic=joined.dynamic
+    if(spec.device===room.cityGL)gpu=false
+  }
+  const geo=joined?joined.geometry:s.type===6&&!useFull?cameraTree(geometry,s,formats[s.sensor||0],false,split):geometry;
   for(;;){
     check();let engine;
     const [w,h]=dimensions(ar,benchmark?gpu?640:304:spec.side);
@@ -91,7 +98,7 @@ export async function capture(room,choice,signal,report,benchmark=false){
       const stride=Math.max(1,Math.floor((gpu?196608:131072)/w)-2);
       // Test on one frozen frame. The baseline uses the complete centre-ordered tree.
       if(benchmark&&s.type===6){
-        const full=gpu?await prepareGPU(room,params,room.geometry,dynamic,spec.device):cpu(room,params,room.geometry,dynamic);
+        const full=gpu?await prepareGPU(room,params,joined?.geometry||geometry,dynamic,spec.device):cpu(room,params,joined?.geometry||geometry,dynamic);
         try{
           await full.band(w,h,0,Math.min(10,h),1,()=>{},check);
           check();start=performance.now();send('Full tree',true);

@@ -1,3 +1,4 @@
+import {frameFor} from './light-field.js'
 import {pack,develop,engine,formats} from './world.js';
 import {buildCity,moving,cameraTree,places,detailView} from './streets.js';
 import {mesh,takeMesh,geometryID} from './stream.js';
@@ -42,7 +43,7 @@ export class Darkroom{
     if(this.backend==='cpu')return null;
     const usable=g=>g&&!g.lost&&!g.failed?.has(s?.type);
     const gpu=usable(this.gpu)?this.gpu:null;
-    const gl=s?.type===6&&usable(this.cityGL)?this.cityGL:null;
+    const gl=s?.type===6&&!this.geometry?.detail&&usable(this.cityGL)?this.cityGL:null;
     return this.backend==='gl'&&s?.type===6?gl:gpu||gl
   }
   resolved(label,w,h,output=null){
@@ -233,7 +234,9 @@ export class Darkroom{
        if(scene.type===8)g.static.art=this.portraitMap;
        this.geometry=g.static;this.dynamic=g.dynamic;this.actorsKey=null
     }else{this.geometry=null;this.dynamic=null;this.actorsKey=null}
-    this.rev++;this.packed=pack(scene);this.packed[1032]=Math.min(10,this.bounces??10);
+    const joined=frameFor(scene,this.city,this.dynamic,quick,this.lodSide||1440,this.canvas.clientWidth/Math.max(1,this.canvas.clientHeight))
+    if(joined){this.geometry=joined.geometry;this.dynamic=joined.dynamic}
+    this.rev++;this.packed=joined?.params||pack(scene);this.packed[1032]=Math.min(10,this.bounces??10);
     this.next={scene,quick,cpu:performance.now()-started};if(!quick||!this.quick)this.feedback(quick?'move':'preview');
     if(!this.busy)this.begin()
   }
@@ -252,7 +255,7 @@ export class Darkroom{
     this.reconstruct=!!(this.device?.canPresent&&!this.device.motionError&&quick&&this.temporal);
     if(!this.reconstruct)this.history.clear();
     this.passGeo=this.geometry;this.passDyn=this.dynamic;
-    if(this.scene.type===6&&this.geometry){
+    if(this.scene.type===6&&this.geometry&&!this.geometry.detail){
       const s=this.scene,split=!this.device?.canPresent||!!this.device.splitBVH;
       if(!quick){
         // Curved lenses disable frustum culling. Only the eye position

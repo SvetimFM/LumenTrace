@@ -1,4 +1,5 @@
-import {formats,glass,pack} from './world.js'
+import {previewParams} from './light-field.js'
+import {formats,glass} from './world.js'
 import {helios,section,profileSpec} from './profiles.js'
 const round=(x,n=1)=>+x.toFixed(n)
 import {atFocal,focalAt,focalGroup,imageScale,objective,zoomSpec,limitZoom} from './zoom.js'
@@ -128,7 +129,7 @@ export function previewKit(room,s){
  const id=++sequence
  const w=432,h=Math.round(w*formats[s.sensor||0][2]/formats[s.sensor||0][1])
  const {type,seed,iso,wb,film,shutter,auto,stop,polar,ev,sensor}=s
- const frame={id,w,h,params:pack(s),s:{type,seed,iso,wb,film,shutter,auto,stop,polar,ev,sensor}}
+ const frame={id,w,h,params:previewParams(s,room),s:{type,seed,iso,wb,film,shutter,auto,stop,polar,ev,sensor}}
  const assets={...room.previewAssets,geo:room.geometry,dynamic:room.dynamic,art:room.geometry?.art}
  if(active&&!latest)worker.postMessage({cancel:id-1})
  latest=()=>{
@@ -145,7 +146,7 @@ export function previewKit(room,s){
    // Immutable assets stay in the worker. Changing a lens sends parameters
    // plus any updated actors, without cloning the gallery or portrait map.
    for(const [name,value] of Object.entries(assets)){
-     if(value&&value!==worker.resident?.[name])frame[name]=name==='geo'?value.subarray():value
+     if(value&&value!==worker.resident?.[name])frame[name]=name==='geo'&&ArrayBuffer.isView(value)?value.subarray():value
    }
    try{worker.postMessage(frame,[frame.params.buffer]);worker.resident=assets}catch{fail()}
  }

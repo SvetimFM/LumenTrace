@@ -19,7 +19,7 @@ types={
 'hash':'vec3 v',
 'sky':'float mu vec3 col',
 'shade':'int t vec3 e a float k int c vec3 pos n float angle gloss uint j vec3 color float sx X Y x y bool shop float b f row brick vec3 wall float footprint dx dy float orient uint b bool mask vec2 q bool paint float rib spoke vec3 l float cosine color uint i j vec3 ray float r l2 dist vec3 wi float nl bool blocked',
-'radiance':'vec3 p d col float throughput int limit vec3 tintWeight int depth Hit h uint j vec3 pos color float rough vec3 m b bool leaving vec3 face rd atten float ior eta cosTheta disc f0 F transmission vec3 q float g wave vec3 m rd start float F'
+'streetStepHit':'uint j vec3 pos color float rough vec3 m b bool leaving vec3 face rd atten float ior eta cosTheta disc f0 F vec3 q float g wave vec3 m rd start float F'
 }
 def members(s,sep):
     return sep.join(v+' '+k for k,v in [t.split(':') for t in s.split(',') if t])
@@ -42,6 +42,9 @@ def token(m):
     return tp+' '+key+'='
 source=re.sub(r'fn (\w+)\(([^)]*)\)->(\w+)\{|\b(?:var|let) (\w+)=',token,source)
 assert not declarations,declarations
+# WGSL permits a forward call to the scene adapter from the shared
+# integrator. GLSL ES needs a declaration before the first call.
+source=source.replace('vec3f integrate(', 'Event surfaceStep(vec3f p,vec3f d,i32 depth,i32 medium,i32 limit);\nvec3f integrate(')
 source=re.sub(r'\b(?:var|let) (\w+):(\w+)=',r'\2 \1=',source)
 source=re.sub(r'var<private> (\w+):(\w+)',r'\2 \1',source)
 source=source.replace('const tau=','const float tau=')

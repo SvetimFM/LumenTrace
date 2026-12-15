@@ -115,14 +115,11 @@ static inline V dye(V uv,V n,V ray){
  }
  return col;
 }
-static inline V silkPath(V origin,V dir,float clock){
- V p=origin;
- V d=dir;
- V total=uni(0.f);
- V weight=uni(1.f);
- int depthLimit=(int)in[1032];
- if(!quality)depthLimit=1;
- for(int depth=0;depth<=depthLimit;depth++){
+// The pose and water clock are fixed once for each exposure sample.
+// Path termination and throughput belong to the shared integrator.
+static inline Event silkStep(V origin,V dir,int depth,int medium,int limit){
+   V p=origin;
+   V d=dir;
    float dist=80.f;
    if(d.y<-.00002f&&p.y>.0001f)dist=lo(80.f,-p.y/d.y);
    SurfaceHit hit=subjectHit(p,d,dist,0);
@@ -130,22 +127,19 @@ static inline V silkPath(V origin,V dir,float clock){
      if(dist>=79.999f){
        V sky=horizonLight(d);
        if(depth>0)sky=mul(sky,.84f);
-       total=add(total,prod(weight,sky));
-       break;
+       return finishPath(sky);
      }
      p=mad(p,d,dist);
-     V m=poolNormal(p,clock);
+     V m=poolNormal(p,silkClock);
      float mu=sat(-dot(d,m));
      float fresnel=.0204f+.9796f*power5(1.f-mu);
      if(in[43]>=0.f)fresnel*=.23f+1.31f*sq(cosf(in[43]));
      V base=lerp(v(.0018f,.008f,.018f),v(.023f,.035f,.051f),smooth(4.f,35.f,dist));
-     total=add(total,prod(weight,base));
-     if(depth>=depthLimit)break;
+     if(depth>=limit)return finishPath(base);
      d=mad(d,m,2.f*mu);
      d.y=hi(.00002f,fabsf(d.y));
-     weight=mul(weight,lo(1.f,fresnel)*.94f);
      p.y=.0005f;
-     continue;
+     return scatterPath(base,uni(lo(1.f,fresnel)*.94f),p,norm(d),medium);
    }
    p=mad(p,d,hit.t);
    V n=hit.normal;
@@ -196,23 +190,6 @@ static inline V silkPath(V origin,V dir,float clock){
      V material=mad(mul(color,co*.86f),lerp(uni(.59f),color,.48f),sheen);
      light=mad(light,prod(tint,material),vis/l2);
    }
-   total=add(total,prod(weight,light));
-   if(!quality||depth>=depthLimit)break;
-   // Cosine-weighted diffuse transport samples the rest of the hemisphere.
-   weight=prod(weight,mul(color,.47f));
-   if(vmax(weight)<.002f)break;
-   if(depth>=2){
-     float survive=lo(.94f,hi(.12f,vmax(weight)));
-     if(rnd()>survive)break;
-     weight=mul(weight,1.f/survive);
-   }
-   V tangent=wedge(n,v(0.f,1.f,0.f));
-   if(fabsf(n.y)>.96f)tangent=wedge(n,v(1.f,0.f,0.f));
-   tangent=norm(tangent);
-   float azimuth=TAU*rnd();
-   float z=sqrtf(rnd());
-   d=mad(mul(n,z),mad(mul(tangent,cosf(azimuth)),wedge(n,tangent),sinf(azimuth)),sqrtf(hi(0.f,1.f-z*z)));
-   p=mad(p,n,.00065f);
- }
- return total;
+   if(!quality||depth>=limit)return finishPath(light);
+   return scatterPath(light,mul(color,.47f),mad(p,n,.00065f),cosineRay(n),medium);
 }

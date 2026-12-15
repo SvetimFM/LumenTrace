@@ -61,7 +61,7 @@ export function compass(yaw){
 }
 // A distant or off-screen flower must never pull focus from a photograph.
 // This test only identifies candidates. The final selection is a ray pick.
-export function visiblePatch(s,patch,w,h){
+export function visiblePatch(s,patch,w,h,limit=9){
  if(!patch||!w||!h)return false
  const x=patch.anchor[0]-(s.ox||0)-s.target[0],y=patch.anchor[1]-s.target[1],z=patch.anchor[2]-(s.oz||0)-s.target[2]
  const ahead=x*Math.sin(s.yaw)+z*Math.cos(s.yaw)
@@ -69,5 +69,5 @@ export function visiblePatch(s,patch,w,h){
  const across=x*Math.cos(s.yaw)-z*Math.sin(s.yaw)
  const up=y*Math.cos(s.pitch)+ahead*Math.sin(s.pitch)
  const pixel=depth/filmScale(s,w,h)
- return depth>.01&&depth<=9&&Math.abs(across)<w*pixel*.5+.16&&Math.abs(up)<h*pixel*.5+.18
+ return depth>.01&&depth<=limit&&Math.abs(across)<w*pixel*.5+.16&&Math.abs(up)<h*pixel*.5+.18
 }

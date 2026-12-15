@@ -134,70 +134,126 @@ fn indexOf(i:i32,wet:bool,channel:f32)->f32{
  if(i<0){return select(1.,u[9]+.003*channel*u[10],wet);}
  let k=48u+16u*u32(i);return u[k+6u]+u[k+12u]*u[10]*channel;
 }
-fn path(origin:vec3f,dir:vec3f,channel:f32)->vec3f{
- var p=origin;var d=dir;var inside=-1;var wet=false;
- var result=vec3f(0);var weight=vec3f(1);
- for(var depth=0;depth<=i32(u[1032]);depth++){
-   if(max(weight.x,max(weight.y,weight.z))<.0014){break;}
-   let h=closest(p,d,inside,wet);
-   if(depth==0&&quick&&u[1033]>.5){
-     var surface=f32(1216+h.id);
-     if(h.id== -1){surface=320.;}
-     if(h.id== -2){surface=0.;}
-     if(h.id== -3){surface=128.;}
-     motionGuide=vec4f(h.t,surface,0.,0.);
+// A miss of all bounding spheres proves a free segment. A positive test
+// remains conservative and uses stochastic Fresnel selection below.
+fn studioClear(p:vec3f,d:vec3f,range:f32,ignore:i32)->bool{
+ for(var i=0;i<i32(u[37]);i++){
+   if(i==ignore){continue;}
+   let k=48u+16u*u32(i);let delta=rgb(k)-p;
+   let r=u[k+3u]*select(1.33,1.,u[k+4u]==0.);let t=clamp(dot(delta,d),0.,range);
+   let gap=delta-t*d;
+   if(dot(gap,gap)<=r*r){return false;}
+ }
+ return true;
+}
+// -1 air, -2 water, nonnegative IDs glass. The shared integrator owns all
+// path state and accumulation. Each spectral band starts at the same RNG state.
+var<private> studioBand:f32;
+fn surfaceStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
+ let inside=max(-1,medium);let wet=medium== -2;
+ let h=closest(p,d,inside,wet);
+ if(depth==0&&quick&&u[1033]>.5){
+   var surface=f32(1216+h.id);
+   if(h.id== -1){surface=320.;}
+   if(h.id== -2){surface=0.;}
+   if(h.id== -3){surface=128.;}
+   motionGuide=vec4f(h.t,surface,0.,0.);
+ }
+ if(h.id== -2){return finishPath(select(sky(d),rgb(24u)*.3,wet));}
+ let pos=p+d*h.t;var n=h.n;
+ var weight=vec3f(1);var light=vec3f(0);
+ if(inside>=0){weight=exp(-h.t*rgb(56u+16u*u32(inside)));}
+ if(wet){weight=exp(-h.t*vec3f(3.2,1.5,.85));}
+ if(h.id== -3){return finishPath(weight*bed(pos));}
+ let k=48u+16u*u32(max(0,h.id));
+ if(h.id>=0&&u[k+7u]>.0001){
+   let j=normalize(n+(vec3f(random(),random(),random())-.5)*u[k+7u]);
+   if(dot(j,d)< -.002){n=j;}
+ }
+ let c=clamp(-dot(n,d),.0001,1.);
+ var rd=d+2.*c*n;var startR=pos+h.n*.000056;var nextMedium=medium;
+ if(h.id>=0&&u[k+5u]>0.){
+   if(u[k+5u]==1.){
+     weight*=mix(rgb(k+8u),vec3f(1),sq(1.-c));
+   }else{
+     let indirect=select(0.,.18,!quick&&depth<limit);
+     let ambient=mix(rgb(24u),rgb(18u),.5+.5*n.y)*.51*(1.-indirect);
+     let irradiance=ambient+rgb(21u)*max(0.,dot(n,sun))*shade(pos,h.id)*u[6]*1.7;
+     light=weight*(rgb(k+8u)*irradiance+sky(rd)*(.035+.23*sq(1.-c)));
+     if(indirect==0.){return finishPath(light);}
+     return scatterPath(light,weight*rgb(k+8u)*indirect,startR,cosineRay(h.n),medium);
    }
-   if(h.id== -2){return result+weight*select(sky(d),rgb(24u)*.3,wet);}
-   let pos=p+d*h.t;var n=h.n;
-   if(inside>=0){weight*=exp(-h.t*rgb(56u+16u*u32(inside)));}
-   if(wet){weight*=exp(-h.t*vec3f(3.2,1.5,.85));}
-   if(h.id== -3){return result+weight*bed(pos);}
-   let k=48u+16u*u32(max(0,h.id));
-   if(h.id>=0&&u[k+7u]>.0001){
-     let j=normalize(n+(vec3f(random(),random(),random())-.5)*u[k+7u]);
-     if(dot(j,d)< -.002){n=j;}
-   }
-   let c=clamp(-dot(n,d),.0001,1.);let rd=reflect(d,n);
-   if(h.id>=0&&u[k+5u]>0.){
-     if(u[k+5u]==1.){
-       weight*=mix(rgb(k+8u),vec3f(1),sq(1.-c));d=rd;p=pos+h.n*.000056;continue;
-     }
-     let irradiance=mix(rgb(24u),rgb(18u),.5+.5*n.y)*.51+rgb(21u)*max(0.,dot(n,sun))*shade(pos,h.id)*u[6]*1.7;
-     return result+weight*(rgb(k+8u)*irradiance+sky(rd)*(.035+.23*sq(1.-c)));
-   }
+ }else{
    let next=select(h.id,-1,h.id==inside);
    var nextWet=false;
    if(h.id== -1){nextWet=!wet;}
    else if(next<0){nextWet=pos.y<u[8]+swell(pos.xz).x;}
-   let a=indexOf(inside,wet,channel);let b=indexOf(next,nextWet,channel);
+   let a=indexOf(inside,wet,studioBand);let b=indexOf(next,nextWet,studioBand);
    let eta=a/b;let disc=1.-eta*eta*(1.-c*c);
-   if(disc<=0.){d=rd;p=pos+h.n*.000056;continue;}
-   let cs=sqrt(disc);let rs=sq((a*c-b*cs)/(a*c+b*cs+1e-6));let rp=sq((b*c-a*cs)/(b*c+a*cs+1e-6));
-   var F=.5*(rs+rp);
-   if(depth==0&&u[43]>=0.){
-     let side=cross(n,d);let t=sq(dot(axis,side))/max(1e-9,dot(side,side)*(1.-sq(dot(axis,d))));
-     F=mix(rp,rs,clamp(t,0.,1.));
-   }
-   if(h.id== -1&&!wet){
-     var contact=1.;
-     for(var j=0u;j<u32(u[37]);j++){
-       let off=48u+j*16u;let dist=pos-rgb(off);
-       contact*=1.-.94*min(1.,sq(u[off+3u])/(dot(dist,dist)+.00001));
+   if(disc>0.){
+     let cs=sqrt(disc);let rs=sq((a*c-b*cs)/(a*c+b*cs+1e-6));let rp=sq((b*c-a*cs)/(b*c+a*cs+1e-6));
+     var F=.5*(rs+rp);
+     if(depth==0&&u[43]>=0.){
+       let side=cross(n,d);let t=sq(dot(axis,side))/max(1e-9,dot(side,side)*(1.-sq(dot(axis,d))));
+       F=mix(rp,rs,clamp(t,0.,1.));
      }
-     let fog=smoothstep(12.,58.,h.t)*.6;
-     result+=weight*(fog*rgb(18u)*.48+(1.-fog)*rgb(24u)*(1.-F)*(.48+.28*contact));
-     weight*=(1.-fog)*(.52+.48*contact);
+     if(h.id== -1&&!wet){
+       var contact=1.;
+       for(var j=0u;j<u32(u[37]);j++){
+         let off=48u+j*16u;let dist=pos-rgb(off);
+         contact*=1.-.94*min(1.,sq(u[off+3u])/(dot(dist,dist)+.00001));
+       }
+       let fog=smoothstep(12.,58.,h.t)*.6;
+       light=weight*(fog*rgb(18u)*.48+(1.-fog)*rgb(24u)*(1.-F)*(.48+.28*contact));
+       weight*=(1.-fog)*(.52+.48*contact);
+     }
+     // Integrate a visible sky or pool floor endpoint analytically, leaving
+     // one continuation. If both branches are unresolved use f/pdf=1.
+     let td=normalize(eta*d+n*(eta*c-cs));let startT=pos-h.n*.000056;
+     if(medium== -1&&rd.y>=0.&&studioClear(startR,rd,60.,select(-1,h.id,dot(rd,h.n)>0.))){
+       light+=weight*sky(rd)*F;
+       weight*=1.-F;
+       rd=td;startR=startT;nextMedium=select(next,-2,nextWet);
+     }else{
+       var terminal=false;
+       let ignore=select(-1,h.id,dot(td,h.n)<0.);
+       var endpoint=vec3f(0);
+       if(next<0){
+         if(!nextWet&&td.y>=0.&&studioClear(startT,td,60.,ignore)){
+           terminal=true;endpoint=sky(td);
+         }else if(nextWet&&td.y<0.){
+           let t=(u[8]-select(.32,u[44],u[1]==4.)-startT.y)/td.y;
+           if(t>.000031&&t<60.&&studioClear(startT,td,t,ignore)){
+             terminal=true;
+             endpoint=exp(-t*vec3f(3.2,1.5,.85))*bed(startT+td*t);
+           }
+         }
+       }
+       if(terminal){
+         light+=weight*endpoint*(1.-F);
+         weight*=F;
+       }else if(random()>=F){
+         rd=td;startR=startT;nextMedium=select(next,-2,nextWet);
+       }
+     }
    }
-   if(random()<F){d=rd;p=pos+h.n*.000056;}
-   else{d=normalize(eta*d+n*(eta*c-cs));p=pos-h.n*.000056;inside=next;wet=nextWet;}
  }
- return result+weight*sky(d)*.33;
+ if(depth==limit){return finishPath(light+.33*weight*sky(rd));}
+ return scatterPath(light,weight,startR,rd,nextMedium);
 }
 fn radiance(p:vec3f,d:vec3f)->vec3f{
- if(u[10]<=.005){return path(p,d,0.);}
- let initial=state;let r=path(p,d,-1.).r;state=initial;
- let g=path(p,d,0.).g;state=initial;
- return vec3f(r,g,path(p,d,1.).b);
+ let limit=i32(u[1032]);
+ let bands=select(1,3,u[10]>.005);
+ let initial=state;
+ var result=vec3f(0);
+ for(var band=0;band<bands;band++){
+   state=initial;
+   studioBand=select(0.,f32(band-1),bands==3);
+   let value=integrate(p,d,limit);
+   if(bands==1){return value;}
+   result[band]=value[band];
+ }
+ return result;
 }
 
 // The live pool traces one stratified sunlight path per texel into fixed-point
