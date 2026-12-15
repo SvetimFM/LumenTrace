@@ -1,8 +1,8 @@
 // Ray tracing for streets on browsers with accelerated WebGL 2 but no WebGPU.
 // The camera, materials and traversal come from the shared WGSL sources.
-import {points} from './sampling.js?v=46610664ed1b';
-import {textureUploader} from './residency.js?v=46610664ed1b';
-import {exposure} from './world.js?v=46610664ed1b';
+import {points} from './sampling.js?v=dc7a996938b5';
+import {textureUploader} from './residency.js?v=dc7a996938b5';
+import {exposure} from './world.js?v=dc7a996938b5';
 const vert=`#version 300 es
 void main(){gl_Position=vec4(gl_VertexID==2?3.:-1.,gl_VertexID==1?3.:-1.,0.,1.);}`;
 const show=`#version 300 es
@@ -84,7 +84,7 @@ export async function cityGPU(canvas,atlas,fail,explicit=false){
    throw Error('Software WebGL detected. Select WebGL 2 to force it.')
  }
  if(!gl.getExtension('EXT_color_buffer_float'))throw Error('WebGL float render targets unavailable.');
- const res=await fetch('./street.frag?v=46610664ed1b');
+ const res=await fetch('./street.frag?v=dc7a996938b5');
  if(!res.ok)throw Error('Street shader missing');
  const parallel=gl.getExtension('KHR_parallel_shader_compile');
  function compile(type,src){
@@ -138,7 +138,7 @@ export async function cityGPU(canvas,atlas,fail,explicit=false){
  let w0=0,h0=0,pair=[],front=0,guide;
  let filters,hist=[],index=0;
  async function loadFilters(){
-   const [resolve,motion]=await Promise.all(['./resolve.frag?v=46610664ed1b','./motion.frag?v=46610664ed1b'].map(async url=>{
+   const [resolve,motion]=await Promise.all(['./resolve.frag?v=dc7a996938b5','./motion.frag?v=dc7a996938b5'].map(async url=>{
      const res=await fetch(url);if(!res.ok)throw Error('Missing motion filter');
      const p=await link(await res.text());
      gl.uniformBlockBinding(p,gl.getUniformBlockIndex(p,'Settings'),0);
@@ -273,5 +273,5 @@ export async function cityGPU(canvas,atlas,fail,explicit=false){
      return read(w,rows)
    }}
  }
- return {setPrints,name:'WebGL 2 · street ray tracer',label:'WebGL 2',capacity:3840*2160,splitBVH:true,canPresent:true,live,photo,get lost(){return lost}}
+ return {setPrints,rendererInfo:info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):null,name:'WebGL 2 · street ray tracer',label:'WebGL 2',capacity:3840*2160,splitBVH:true,canPresent:true,live,photo,get lost(){return lost}}
 }

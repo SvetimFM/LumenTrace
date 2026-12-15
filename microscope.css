@@ -9,6 +9,8 @@
 #matter:before,#matter:after{content:'';position:absolute;left:0;right:0;height:150px;pointer-events:none;z-index:1}
 #matter:before{top:0;background:linear-gradient(#04070cbc,transparent)}
 #matter:after{bottom:0;background:linear-gradient(transparent,#04070c9c)}
+#matter .scopeWait{position:absolute;inset:0;display:grid;place-items:center;color:#ffdfca;
+ pointer-events:none;background:radial-gradient(ellipse at center,#382720,#111218 68%);letter-spacing:.02em}
 #matter canvas{display:block;position:absolute;inset:0}
 #matter svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
 #matter :where(.scopeHead,.scopeLinks,.scopePicker,.scopeBar,.scopeBar>div,.scopePicker label,.scopeCopy){display:flex;align-items:center}
@@ -125,4 +127,21 @@
 @media(max-height:510px) and (orientation:landscape){
  #matter .scopeSpecimen:has(.wingSteps:not([hidden])){max-width:234px}
  #matter .wingSteps button{font-size:11px}
+}
+#matter .scopeBench,#matter .scopeBench label{display:flex;align-items:center;gap:6px}
+#matter .scopeBench{margin:-3px 13px 10px;gap:13px;font-size:12px;color:#d2d4db}
+#matter .scopeBench select{font:inherit;color:#ffd1b1;border:1px solid #fff2;background:#24262c;padding:3px;border-radius:7px;min-height:32px}
+#matter .scopeBench label:last-child{flex:1;min-width:0}
+#matter .scopeBench input{accent-color:var(--orange);min-width:32px;width:100%;margin:0;min-height:30px}
+#matter .scopeBench span{min-width:42px;color:white;font-variant-numeric:tabular-nums;text-align:right}
+#matter .scopeRuler{position:absolute;z-index:1;right:var(--r);bottom:calc(var(--b) + 82px);pointer-events:none;text-shadow:0 1px 4px #000,0 0 3px #000;color:white;font-size:12px;letter-spacing:.015em;text-align:center}
+#matter .scopeRuler i{display:block;height:6px;border:2px solid currentColor;border-top:none;filter:drop-shadow(0 1px 2px black);margin:3px auto}
+@media(max-width:700px){
+ #matter .scopeRuler{bottom:calc(var(--b) + 122px)}
+ #matter .scopeBench{gap:9px}
+}
+@media(max-height:510px) and (orientation:landscape){
+ #matter .scopeBench{gap:6px;margin-inline:10px}
+ #matter .scopeBench label{gap:3px}
+ #matter .scopeRuler{bottom:calc(var(--b) + 65px)}
 }

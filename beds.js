@@ -2,9 +2,9 @@
 // worker, rejecting dry-land candidates under buildings or on carriageways.
 // The first planter of each bundled location is surveyed against its offline
 // footprint. It is fictional, like the other generated street furniture.
-import {inside} from './mapdata.js?v=46610664ed1b'
-import {lotSeed} from './architecture.js?v=46610664ed1b'
-import {pier} from './continuum.js?v=46610664ed1b'
+import {inside} from './mapdata.js?v=dc7a996938b5'
+import {lotSeed} from './architecture.js?v=dc7a996938b5'
+import {pier} from './continuum.js?v=dc7a996938b5'
 
 const starts={
  tokyo:[1.0625,-6.125],seattle:[-5.25,-.75],nyc:[-4.5,4.3125],
@@ -39,7 +39,12 @@ export function beds(A,g,s,view,avoid){
  }
  const start=g.synthetic?[-.6875,3.1875]:starts[field||s.key]
  if(start)add(...start,true)
- if(s.key==='seattle'&&s.continuum)add(...landingBed,true)
+ if(s.key==='seattle'&&s.continuum){
+   add(...landingBed,true)
+   // The window planter is on the same global 1/16 m grid as the wild beds.
+   const c=Math.cos(pier.heading),b=Math.sin(pier.heading)
+   add(round(16*(pier.anchor[0]+1.06*c+.82*b))/16,round(16*(pier.anchor[2]-1.06*b+.82*c))/16,true)
+ }
  const obstacles=bounds(g.buildings.concat(g.water),view.x,view.z)
  const roads=[]
  for(const a of A){

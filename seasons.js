@@ -1,11 +1,12 @@
 // A generated field study in the bundled Seattle east/up/north coordinate frame.
 // The tracked blooms share the close-up garden's first three rosette offsets,
 // face directions and 3.6 s feeding cycle. All distances here are metres.
-import {pier,digest} from './continuum.js?v=46610664ed1b'
-import {beds,waterfrontBed,landingBed} from './beds.js?v=46610664ed1b'
-import {lotSeed} from './architecture.js?v=46610664ed1b'
-import {rng} from './world.js?v=46610664ed1b'
-import {pollinatorFlight,wingAngle} from './bee.js?v=46610664ed1b'
+import {onCafeLot} from './pier-site.js?v=dc7a996938b5'
+import {pier,digest} from './continuum.js?v=dc7a996938b5'
+import {beds,waterfrontBed,landingBed} from './beds.js?v=dc7a996938b5'
+import {lotSeed} from './architecture.js?v=dc7a996938b5'
+import {rng} from './world.js?v=dc7a996938b5'
+import {pollinatorFlight,wingAngle} from './bee.js?v=dc7a996938b5'
 
 const {cos,sin,hypot,atan2,min,max,floor,PI}=Math
 const clamp=x=>min(1,max(0,x))
@@ -98,6 +99,7 @@ export function nearbyHabitat(s,city,maxDistance=24,accept=null){
 }
 export function findHabitat(s,city,hit){
  if(!hit||hit[5]!==9||![83,84,85,86].includes(hit[9]))return null
+ if(hit.patch)return hit.patch
  const target=[hit[2],hit[3],hit[4]]
  for(const p of city?.habitat?.patches||[]){
    if(distance(p,s,target)<(p.waterfront?.54:.364))return {...p,distance:distance(p,s)}
@@ -123,7 +125,7 @@ export function waterfront(s,mode='walk'){
 // side of the shore, with both planted verges clear of the walking capsule.
 export function onWalk(x,z,margin=1.3){
  const dx=x-X,dz=z-Z
- return hypot(dx*C-dz*S,max(0,dx*S+dz*C,-50-dx*S-dz*C))<margin
+ return hypot(dx*C-dz*S,max(0,dx*S+dz*C,-50-dx*S-dz*C))<margin||onCafeLot(dx*C-dz*S,dx*S+dz*C,margin)
 }
 export function shoreline(A,box,s,limit,full,flocks){
  if(s.key!=='seattle'||!s.continuum)return
@@ -159,6 +161,7 @@ export function shoreline(A,box,s,limit,full,flocks){
  for(let i=-9;i<65&&A.length<limit-26;i++){
    const r=rng(lotSeed(root,i,83,7)),v=i<0?r()*1.42:-i*.61-r()*.52
    const u=i<0?(i%2?-1:1)*(.42+r()*.37):(i%2?-1:1)*(1.32+r()*1.4)
+   if(i>=0&&onCafeLot(u,v,.21))continue
    if(i>=0&&u>0&&u<2&&Math.abs((v+5)/14-Math.round((v+5)/14))<.163)continue
    if(i>=0&&hypot(X+u*C+v*S-landingBed[0],Z-u*S+v*C-landingBed[1])<.75)continue
    const h=i<0?.57+r()*.56:.15+.72*r(),tone=r()

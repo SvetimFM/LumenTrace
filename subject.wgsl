@@ -234,12 +234,13 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
        let distant=select(reflected,through,c<0.)*(abs(c)*gain);
        diff=mix(diff,distant,scatter);
      }
-     light+=tint*(diff+spec*vis)/max(.012,l2);
+     light+=bandProduct(tint,diff+spec*vis)/max(.012,l2);
    }
    if(depth>=limit){return finishPath(light);}
    if(h.kind==37){
      let f=.0204+.9796*pow(saturate(1.+dot(d,n)),5.);
-     let transmitted=refract(d,n,select(1./1.333,1.333,inside));
+     let ior=cauchyIndex(1.333,56.);
+     let transmitted=refract(d,n,select(1./ior,ior,inside));
      if(dot(transmitted,transmitted)<.5||select(random()<f,f>.54,quick)){d=reflect(d,n);p+=n*eps;}
      else{d=normalize(transmitted);p-=n*eps;}
      return scatterPath(light*.045,vec3f(.987),p,d,medium);
@@ -265,19 +266,22 @@ fn surfaceStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
 }
 fn radiance(origin:vec3f,dir:vec3f)->vec3f{
   let limit=i32(u[1032]);
-  if(u[1]!=10.){return integrate(origin,dir,select(limit,min(limit,2),quick));}
+  let silk=u[1]==10.;
   var age=shutterPhase;
-  let separate=u[92]==2. && !quick;
-  if(u[92]==1.){age=min(4.,floor(age*5.))*.25;}
+  let separate=silk && u[92]==2. && !quick;
+  if(silk && u[92]==1.){age=min(4.,floor(age*5.))*.25;}
   var result=vec3f(0);
   // Reuse the same sampling dimensions for all three shutter poses.
   let initial=state;
-  for(var i=0;i<3;i++){
+  let steps=select(1,3,separate);
+  for(var i=0;i<steps;i++){
     state=initial;
-    if(separate){age=1.-f32(i)*.5;}
-    exposurePose(age);
-    silkClock=u[94]-age*u[36];
-    let light=integrate(origin,dir,select(limit,min(limit,1),quick));
+    if(silk){
+      if(separate){age=1.-f32(i)*.5;}
+      exposurePose(age);
+      silkClock=u[94]-age*u[36];
+    }
+    let light=integrate(origin,dir,select(limit,min(limit,select(2,1,silk)),quick));
     if(!separate){return light;}
     result[i]=light[i];
   }

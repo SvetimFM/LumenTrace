@@ -1,8 +1,9 @@
 // City editing is expressed in world metres. Camera motion leaves props in place.
-import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=46610664ed1b';
-import {sculpture,textLabel,TEXT_FORM} from './lettering.js?v=46610664ed1b';
-import {structural,structureNames,structureRecipe} from './structure-geometry.js?v=46610664ed1b';
-import {sunlight} from './mapdata.js?v=46610664ed1b';
+import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=dc7a996938b5';
+import {sculpture,textLabel,TEXT_FORM} from './lettering.js?v=dc7a996938b5';
+import {structural,structureNames,structureRecipe} from './structure-geometry.js?v=dc7a996938b5';
+import {shopLights} from './pier-site.js?v=dc7a996938b5'
+import {sunlight} from './mapdata.js?v=dc7a996938b5';
 const {cos,sin,tan,atan2,hypot,PI}=Math,rad=PI/180;
 export const instants=['Clock','Sunrise','Noon','Golden hour','Blue hour','Night','Manual'];
 export const finishes=['Light','Chrome','Crystal','Gold','Amber','Lagoon','Porcelain','Obsidian'];
@@ -124,5 +125,5 @@ export function packStreet(s,a){
  const day=Math.floor((Date.parse(s.date)||0)/86400000)+shift
  const weekday=((day+4)%7+7)%7
  a.set([hour-24*shift,day,+(weekday===0||weekday===6)],57)
- a[53]=count
+ a[53]=shopLights(s,a,count)
 }

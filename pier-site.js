@@ -1,0 +1,28 @@
+// Ground coordinates in metres. u points inland and v follows the boardwalk.
+// Both the light sampler and the mesh use these anchors, even on a worker.
+import {pier} from './continuum.js?v=dc7a996938b5'
+const [east,,north]=pier.anchor,c=Math.cos(pier.heading),b=Math.sin(pier.heading)
+export function pierPoint(s,u,y,v){
+ return [east+u*c+v*b-(s.ox||0),y,north-u*b+v*c-(s.oz||0)]
+}
+export function pierUV(x,z){
+ return [(x-east)*c-(z-north)*b,(x-east)*b+(z-north)*c]
+}
+export const shop={front:1.58,back:6.72,left:4.54,right:-3.66,door:-2.64}
+// Space outside the open door stays free for pedestrians and passing cameras.
+export function onCafeLot(u,v,r=0){
+ return u>=.98-r&&u<=shop.back+r&&v>=shop.right-r&&v<=shop.left+r
+}
+export const pendants=[[3.5,2.43,-2.47],[4.73,2.29,-.74],[4.73,2.29,1.21],[2.67,2.24,2.83]]
+export function shopLights(s,a,count){
+ if(s.key!=='seattle'||!s.continuum||s.neon===0||count>=8)return count
+ // Existing user lights always have priority. These are finite lamps, with
+ // a terminal id outside the editable-object namespace. The matching
+ // luminaires are visible to reflection and refraction paths as well.
+ const power=(s.neon??1)*(.75+.25*Math.max(0,Math.min(1,1-3*(s.alt||0))))
+ for(const p of pendants){
+   if(count===8)break
+   a.set([...pierPoint(s,...p),.16,5.7*power,2.78*power,1.12*power,-1-count],256+8*count++)
+ }
+ return count
+}

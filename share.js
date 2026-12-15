@@ -1,15 +1,15 @@
-import {encodeWorld,here} from './continuum.js?v=46610664ed1b'
-import {gateways,isGate,validSeed,groveSpot} from './journey.js?v=46610664ed1b';
+import {encodeWorld,here} from './continuum.js?v=dc7a996938b5'
+import {gateways,isGate,validSeed,groveSpot} from './journey.js?v=dc7a996938b5';
 // Links contain a bounded numeric recipe. Never serialize Gallery data, user
 // images, file names, imported optical prescriptions or custom map coordinates.
-import {WIDE,LONG,limitZoom,minimumFocus} from './zoom.js?v=46610664ed1b';
-import {overlooks} from './overlooks.js?v=46610664ed1b';
-import {fields} from './field.js?v=46610664ed1b';
-import {spots,sunlight} from './mapdata.js?v=46610664ed1b';
-import {TEXT_FORM,TEXT_LIMIT,textLabel} from './lettering.js?v=46610664ed1b';
-import {structural,restoreStructure,structureRecipe} from './structure-geometry.js?v=46610664ed1b';
-import {instants,finishes,shapes,stageDefaults,setFinish} from './stage.js?v=46610664ed1b';
-import {glass,clamp,object,materials} from './world.js?v=46610664ed1b';
+import {WIDE,LONG,limitZoom,minimumFocus} from './zoom.js?v=dc7a996938b5';
+import {overlooks} from './overlooks.js?v=dc7a996938b5';
+import {fields} from './field.js?v=dc7a996938b5';
+import {spots,sunlight} from './mapdata.js?v=dc7a996938b5';
+import {TEXT_FORM,TEXT_LIMIT,textLabel} from './lettering.js?v=dc7a996938b5';
+import {structural,restoreStructure,structureRecipe} from './structure-geometry.js?v=dc7a996938b5';
+import {instants,finishes,shapes,stageDefaults,setFinish} from './stage.js?v=dc7a996938b5';
+import {glass,clamp,object,materials} from './world.js?v=dc7a996938b5';
 const names={0:'glass',7:'flowers',8:'portrait',9:'macro',10:'nocturne'};
 const finite=(n,a,b)=>Number.isFinite(n)&&n>=a&&n<=b;
 const knownDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&finite(Date.parse(d),-2208988800000,7258118400000);

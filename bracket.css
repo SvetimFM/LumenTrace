@@ -15,6 +15,8 @@
 #bracket output{font:12px var(--readout);color:var(--sq-tint)}
 #bracket .sqPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 #bracket :is(label,.sqKey){color:#c3c5cc;font-size:12px;line-height:18px;display:block}
+#sqReview #sqMix{flex:1.6}
+#sqReview #sqFramesZip{flex:1.4}
 #sqProgram fieldset,#sqDevelop{margin:0;padding:0;border:0;min-width:0;display:grid;gap:12px}
 #sqProgram fieldset[disabled]{opacity:.55}
 #bracket :is(input[type=number],select){color:#f6f7fa;background:#111217;width:100%;padding:9px 10px;height:38px;border:var(--sq-border);border-radius:8px;min-width:0;margin:4px 0 0;font:500 14px Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;user-select:text;-webkit-user-select:text}

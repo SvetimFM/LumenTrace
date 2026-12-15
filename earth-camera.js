@@ -1,4 +1,4 @@
-import {planetCamera} from './earth-film.js?v=46610664ed1b'
+import {planetCamera} from './earth-film.js?v=dc7a996938b5'
 
 // A first response from the navigator while the camera moves. At rest a
 // separate, cancellable worker returns linear-light path samples passed
@@ -43,7 +43,7 @@ export function earthCamera(canvas,engine,settings,button,status,report){
      expose(save)
      if(save)show('Exposing · 0%')
      if(!worker){
-       worker=new Worker('./earth-worker.js?v=46610664ed1b',{type:'module'})
+       worker=new Worker('./earth-worker.js?v=dc7a996938b5',{type:'module'})
        worker.onerror=e=>failed(e.message)
        worker.onmessage=({data})=>{
          if(data.id!==active)return
@@ -62,6 +62,17 @@ export function earthCamera(canvas,engine,settings,button,status,report){
              const a=document.createElement('a')
              a.download=name;a.href=URL.createObjectURL(blob)
              a.click()
+             if(data.digital){
+               const raw=document.createElement('button')
+               raw.type='button';raw.className='efDNG';raw.textContent='DNG ↓'
+               raw.title='Download this orbital negative'
+               raw.onclick=()=>{
+                 const file=document.createElement('a')
+                 file.download=name.replace('.jpg','.dng');file.href=URL.createObjectURL(data.digital)
+                 file.click();setTimeout(()=>URL.revokeObjectURL(file.href),30000)
+               }
+               status.append(raw)
+             }
              setTimeout(()=>URL.revokeObjectURL(a.href),30000)
            },'image/jpeg',.97)
          }

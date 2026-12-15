@@ -1,14 +1,14 @@
-import {frameFor} from './light-field.js?v=46610664ed1b'
-import {pack,develop,engine,formats} from './world.js?v=46610664ed1b';
-import {buildCity,moving,cameraTree,places,detailView} from './streets.js?v=46610664ed1b';
-import {mesh,takeMesh,geometryID} from './stream.js?v=46610664ed1b';
-import {loadPortrait,buildSubject} from './subjects.js?v=46610664ed1b';
-import {geometryKey} from './stage.js?v=46610664ed1b';
-import {motionDisplay} from './weave.js?v=46610664ed1b';
-import {edgeAA} from './antialias.js?v=46610664ed1b';
-import {History} from './temporal.js?v=46610664ed1b';
-import {gpuPreview} from './gpu.js?v=46610664ed1b';
-import {syncWorker} from './residency.js?v=46610664ed1b';
+import {frameFor} from './light-field.js?v=dc7a996938b5'
+import {pack,develop,engine,formats} from './world.js?v=dc7a996938b5';
+import {buildCity,moving,cameraTree,places,detailView} from './streets.js?v=dc7a996938b5';
+import {mesh,takeMesh,geometryID} from './stream.js?v=dc7a996938b5';
+import {loadPortrait,buildSubject} from './subjects.js?v=dc7a996938b5';
+import {geometryKey} from './stage.js?v=dc7a996938b5';
+import {motionDisplay} from './weave.js?v=dc7a996938b5';
+import {edgeAA} from './antialias.js?v=dc7a996938b5';
+import {History} from './temporal.js?v=dc7a996938b5';
+import {gpuPreview} from './gpu.js?v=dc7a996938b5';
+import {syncWorker} from './residency.js?v=dc7a996938b5';
 // Do not enqueue more still samples while a mobile browser is in the
 // background. The active revision is checked again on resuming.
 function foreground(){
@@ -59,8 +59,8 @@ export class Darkroom{
   }
   async init(head=false){
     const [wasm,atlas]=await Promise.all([
-      fetch('./lens.wasm?v=46610664ed1b').then(r=>r.arrayBuffer()).then(v=>WebAssembly.compile(v)),
-      fetch('./type.bin?v=46610664ed1b').then(r=>r.arrayBuffer()).then(x=>new Uint8Array(x)),
+      fetch('./lens.wasm?v=dc7a996938b5').then(r=>r.arrayBuffer()).then(v=>WebAssembly.compile(v)),
+      fetch('./type.bin?v=dc7a996938b5').then(r=>r.arrayBuffer()).then(x=>new Uint8Array(x)),
       head?this.portrait():null
     ]);
     this.live=document.getElementById('liveGPU');
@@ -71,7 +71,7 @@ export class Darkroom{
       if(this.glTried||this.glProbing||this.backend==='cpu'||this.exporting)return;
       this.glTried=true;this.glProbing=true;this.glReason='';this.feedback('device');
       try{
-        const {cityGPU}=await import('./city-gl.js?v=46610664ed1b');
+        const {cityGPU}=await import('./city-gl.js?v=dc7a996938b5');
         const gl=await cityGPU(this.glCanvas,atlas,why=>{
           if(this.cityGL!==gl)return;
           this.glReason=why;this.feedback('device');
@@ -113,7 +113,7 @@ export class Darkroom{
     if(!count||this.team.length>=count)return;
     const {module,atlas,prints}=this.previewAssets;
     while(this.team.length<count){
-      const w=new Worker('./trace-worker.js?v=46610664ed1b',{type:'module'});
+      const w=new Worker('./trace-worker.js?v=dc7a996938b5',{type:'module'});
       w.onmessage=({data})=>this.complete(w,data);
       w.onerror=()=>{if(w.request){w.request.reject(Error('Worker stopped'));w.request=null}else this.feedback('error')};
       w.postMessage({module,atlas});
@@ -141,7 +141,12 @@ export class Darkroom{
     let w=this.team[0];if(!this.packed||!w)return Promise.resolve(null);
     if(this.pickResolve)this.pickResolve(null);
     return new Promise(resolve=>{
-      this.pickResolve=resolve;
+      const patches=this.geometry?.patches
+      this.pickResolve=(hit,bed)=>{
+        if(hit&&patches?.[bed])hit.patch=patches[bed]
+        else if(hit&&patches&&bed===-1)hit.district=true
+        resolve(hit)
+      };
       this.syncWorld(w,this.geometry,this.dynamic);w.postMessage({pick:++this.pendingPick,rev:this.rev,pack:this.packed,at:[x,y,this.canvas.clientWidth,this.canvas.clientHeight]});
       w.rev=this.rev
     })
@@ -485,7 +490,7 @@ export class Darkroom{
       if(m.error)r.reject(Error(m.error));else r.resolve(m);return
     }
     if(m.pick){
-      if(m.pick===this.pendingPick&&this.pickResolve){this.pickResolve(m.result);this.pickResolve=null}
+      if(m.pick===this.pendingPick&&this.pickResolve){this.pickResolve(m.result,m.bed);this.pickResolve=null}
       return
     }
     w.occupied=false;

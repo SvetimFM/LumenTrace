@@ -1,10 +1,11 @@
-import {sunlight,rad} from './mapdata.js?v=46610664ed1b'
-import {instant,localClock,sunlightVector,pins,chartAt,pinAt} from './earth-navigation.js?v=46610664ed1b'
-export {orbitView,sunlightVector} from './earth-navigation.js?v=46610664ed1b'
-export {pier as surface} from './continuum.js?v=46610664ed1b'
-import {coasts,make,path} from './earth-coast.js?v=46610664ed1b'
-import {universe} from './continuum.js?v=46610664ed1b'
-import {fragment} from './earth-shader.js?v=46610664ed1b'
+import {sunlight,rad} from './mapdata.js?v=dc7a996938b5'
+import {instant,localClock,sunlightVector,pins,chartAt,chartRadius,pinAt} from './earth-navigation.js?v=dc7a996938b5'
+export {orbitView,sunlightVector} from './earth-navigation.js?v=dc7a996938b5'
+export {pier as surface} from './continuum.js?v=dc7a996938b5'
+import {coasts,make,path} from './earth-coast.js?v=dc7a996938b5'
+import {universe} from './continuum.js?v=dc7a996938b5'
+import {locationFrame} from './roam.js?v=dc7a996938b5'
+import {fragment} from './earth-shader.js?v=dc7a996938b5'
 
 const {abs,sin,cos,asin,atan2,hypot,exp,max,min,sqrt}=Math
 const R=6371
@@ -116,7 +117,7 @@ function shader(gl,type,src){
 }
 export function clouds(s){
  const drift=((s.time||0)*(.05+(s.wind||0))*.0008)%512
- return {phase:rng(s.seed)()*300+(instant(s)/864e5%32)*.7+drift,amount:clamp(s.weather+.12*(s.rain||0))}
+ return {time:s.time,wind:s.wind,weather:s.weather,phase:rng(s.seed)()*300+(instant(s)/864e5%32)*.7+drift,amount:clamp(s.weather+.12*(s.rain||0))}
 }
 function hardware(gl,assets,s){
  const program=gl.createProgram()
@@ -146,8 +147,9 @@ function hardware(gl,assets,s){
  gl.uniform1f(loc('phase'),phase)
  const ext=gl.getExtension('WEBGL_debug_renderer_info')
  const slow=ext&&/swiftshader|llvmpipe|software/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL))
- const cam=loc('camera'),basis=loc('basis'),centre=loc('centre')
- const chartState=loc('chartState'),phaseKey=loc('phaseKey')
+ const cam=loc('camera'),basis=loc('basis'),centre=loc('centre'),heading=loc('heading')
+ const chartState=loc('chartState'),phaseKey=loc('phaseKey'),groundSeed=loc('groundSeed')
+ gl.uniform2f(loc('deck'),(s.time||0)*(1.8+4.2*(s.wind||0)),s.weather||0)
  gl.uniform1f(phaseKey,rng(s.seed)()*119.)
  const chartIndex=Object.keys(assets).indexOf('chart')
  let active=null
@@ -162,6 +164,8 @@ function hardware(gl,assets,s){
    paint(view){
      gl.uniform1f(chartState,view.chart===null?0:view.synthetic?(active===view.chart?3:0):active===view.chart?2:1)
      gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight)
+     gl.uniform1ui(groundSeed,view.groundSeed||0)
+     gl.uniform2f(heading,sin(view.yaw),cos(view.yaw))
      gl.uniform4fv(cam,view.camera);gl.uniform2fv(centre,view.centre);gl.uniformMatrix3fv(basis,false,view.basis)
      gl.drawArrays(gl.TRIANGLES,0,3)
    },
@@ -190,10 +194,11 @@ function software(canvas,assets,s){
  const sample=(tex,u,v)=>tex.data[4*(Math.floor(v*tex.height)*tex.width+Math.floor(u*tex.width))]
  return {limit:410000,live:60000,dispose(){},
    loadChart(city,canvas){chart=pixels(canvas);active=city},
-   paint({chart:key,basis,camera:[cx,cy,f,h],centre}){
+   paint({chart:key,basis,camera:[cx,cy,f,h],centre,yaw=0}){
+   const D=cos(yaw),S=sin(yaw)
    const {width:w,height:b}=canvas,frame=c.createImageData(w,b),data=frame.data
    for(let i=0,j=0;j<b;j++)for(let k=0;k<w;k++,i+=4){
-     const u=(k-cx)/f,v=(b-j-cy)/f,q=1/sqrt(1+u*u+v*v),r=R+h
+     const dx=(k-cx)/f,dy=(b-j-cy)/f,u=dx*D+dy*S,v=dy*D-dx*S,q=1/sqrt(1+u*u+v*v),r=R+h
      const d=R*R-r*r*(1-q*q)
      data[i+3]=255
      if(d<0){
@@ -290,7 +295,7 @@ export async function earthRenderer(canvas,s,signal,redraw=()=>{}){
    loading=city
    try{
      if(point){
-       const [{biomeAt,syntheticTile},{locationFrame}]=await Promise.all([import('./pin-terrain.js?v=46610664ed1b'),import('./roam.js?v=46610664ed1b')])
+       const {biomeAt,syntheticTile}=await import('./pin-terrain.js?v=dc7a996938b5')
        const {lat,lon}=point
        const biome=await biomeAt(lat,lon)
        if(signal.aborted||loading!==city)return
@@ -324,7 +329,7 @@ export async function earthRenderer(canvas,s,signal,redraw=()=>{}){
  },
  paint(view){
    const {camera:[,,f,h],width,height,pin,eye}=view
-   if(h<2&&!pinAt(pin.lat,pin.lon)?.city&&chartAt(pin.lat,pin.lon).distance>=.265){
+   if(h<2&&!pinAt(pin.lat,pin.lon)?.city&&chartAt(pin.lat,pin.lon).distance>=chartRadius){
      const dx=((eye.lon-pin.lon+540)%360-180)*111.31949*cos(rad*pin.lat),dy=(eye.lat-pin.lat)*111.31949
      const distance=hypot(dx,dy)
      if(distance<.62+h*Math.max(width,height)/f){
@@ -332,6 +337,9 @@ export async function earthRenderer(canvas,s,signal,redraw=()=>{}){
      }
    }
    const {chart,distance,synthetic}=view
+   if(chart&&distance<8&&h<18){
+     view.groundSeed=locationFrame(universe(s.seed,s),synthetic?null:chart,pin.lat,pin.lon).seed
+   }
    const near=h<4&&distance<1+h*Math.max(width,height)/f
    if(chart&&near&&active!==chart&&failed!==chart){if(loading!==chart)load(chart,synthetic?pin:null)}
    else loading=null

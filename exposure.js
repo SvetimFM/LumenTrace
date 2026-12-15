@@ -1,9 +1,9 @@
-import {frameFor} from './light-field.js?v=46610664ed1b'
-import {buildSubject} from './subjects.js?v=46610664ed1b';
-import {buildDrape} from './drape.js?v=46610664ed1b';
-import {formats,pack,develop,halation} from './world.js?v=46610664ed1b';
-import {moving,cameraTree,detailView,places} from './streets.js?v=46610664ed1b';
-import {mesh} from './stream.js?v=46610664ed1b';
+import {frameFor} from './light-field.js?v=dc7a996938b5'
+import {buildSubject} from './subjects.js?v=dc7a996938b5';
+import {buildDrape} from './drape.js?v=dc7a996938b5';
+import {formats,pack,reconstruct} from './world.js?v=dc7a996938b5';
+import {moving,cameraTree,detailView,places} from './streets.js?v=dc7a996938b5';
+import {mesh} from './stream.js?v=dc7a996938b5';
 
 export const dimensions=(ar,side)=>[Math.max(1,Math.round(ar>1?side:side*ar)),Math.max(1,Math.round(ar>1?side/ar:side))];
 export function resolution(room,spec){
@@ -51,6 +51,28 @@ function cpu(room,params,geo,dynamic){
   }
  }
 }
+export function recordSensor(rgb,w,h,scene,choice,signal,composite=''){
+ const s={}
+ for(const key of ['type','seed','auto','ev','iso','sensor','lens','optic','stop','shutter','focus','polar','film','wb','alt','profile'])s[key]=scene[key]
+ const options={spectral:!!choice.spectral,coating:choice.coating||0,raw:choice.raw??1}
+ return new Promise((resolve,reject)=>{
+   signal.throwIfAborted()
+   const worker=new Worker('./sensor-worker.js?v=dc7a996938b5',{type:'module'})
+   const abort=()=>finish(signal.reason)
+   function finish(error,data){
+     signal.removeEventListener('abort',abort)
+     worker.terminate()
+     if(error)reject(error)
+     else resolve(data)
+   }
+   signal.addEventListener('abort',abort,{once:true})
+   worker.onmessage=({data})=>finish(data.error?Error(data.error):null,data)
+   worker.onerror=e=>finish(Error(e.message||'Sensor worker stopped'))
+   try{worker.postMessage({rgb,w,h,s,options,composite},[rgb.buffer])}
+   catch(error){finish(error)}
+ })
+}
+
 export async function capture(room,choice,signal,report,benchmark=false){
  const s=room.scene,fullMesh=s.type===10?buildDrape(s):s.type===7?buildSubject(s):null;
  const spec=resolution(room,choice);
@@ -82,6 +104,7 @@ export async function capture(room,choice,signal,report,benchmark=false){
     dynamic=joined.dynamic
     if(spec.device===room.cityGL)gpu=false
   }
+  params[1099]=+!!choice.spectral
   const geo=joined?joined.geometry:s.type===6&&!useFull?cameraTree(geometry,s,formats[s.sensor||0],false,split):geometry;
   for(;;){
     check();let engine;
@@ -113,15 +136,14 @@ export async function capture(room,choice,signal,report,benchmark=false){
       check();
       if(benchmark)await engine.band(w,h,0,Math.min(10,h),1,()=>{},check);
       start=performance.now();send('Tracing',true);
-      const result=benchmark?null:new ImageData(w,h);
+      const linear=benchmark?null:new Float32Array(w*h*3);
       // Retain one row of overlap for the low-sample filter.
       for(let y=0;y<h;y+=stride){
         check();const stop=Math.min(h,y+stride),edge=n<32?1:0,top=Math.max(0,y-edge),rows=Math.min(h,stop+edge)-top;
         const sum=await engine.band(w,h,top,rows,n,count=>{done+=count*(stop-y)/rows;send('Tracing')},check);
         if(!benchmark){
-          const rgb=new Uint8ClampedArray(w*rows*4);
-          develop(rgb,sum,w,rows,n,s,top,h,true);
-          result.data.set(rgb.subarray((y-top)*w*4,(stop-top)*w*4),y*w*4)
+          const band=reconstruct(sum,w,rows,n,s)
+          for(let i=(y-top)*w*3,j=y*w*3;j<stop*w*3;i++,j++)linear[j]=band[i]/n
         }
       }
       check();const seconds=(performance.now()-start)/1000;
@@ -131,8 +153,12 @@ export async function capture(room,choice,signal,report,benchmark=false){
         if(key&&!attempt)room.treeChoice={key,full:relative<1};
         return {...stats,relative,rate:Math.max(stats.rate,baseline?total/1e6/baseline:0)}
       }
-      send('Developing',true);
-      if(s.type===6&&s.alt<.16)halation(result.data,w,h);
+      engine.dispose();engine=null
+      send('Developing',true)
+      const {pixels,raw,clip,profile}=await recordSensor(linear,w,h,s,choice,signal)
+      check()
+      const result=new ImageData(pixels,w,h)
+      Object.assign(stats,{clip,stops:profile.stops,airy:profile.airy,spectral:!!choice.spectral,coating:choice.coating||0})
       const c=document.createElement('canvas');c.width=w;c.height=h;
       c.getContext('2d',{alpha:false}).putImageData(result,0,0);
       const url=await new Promise((ok,no)=>c.toBlob(blob=>{
@@ -140,7 +166,7 @@ export async function capture(room,choice,signal,report,benchmark=false){
         const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(r.error);r.readAsDataURL(blob)
       },'image/jpeg',.974));
       c.width=c.height=1;check();
-      return {stats,url}
+      return {stats,url,raw}
     }catch(error){
       check();if(!gpu||attempt||error.name==='RangeError'||done>=total)throw error;
       gpu=false;attempt++;room.reason=String(error.message).slice(0,180);room.photoFailed=true;room.feedback('device');

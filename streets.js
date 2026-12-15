@@ -1,20 +1,22 @@
-import {seasonalLandscape} from './seasons.js?v=46610664ed1b'
-import {sediment,plankton} from './drop.js?v=46610664ed1b'
-import {outcrops} from './scree.js?v=46610664ed1b'
-import {plantCanopy} from './canopy.js?v=46610664ed1b'
-import {createHabitat} from './ecology.js?v=46610664ed1b'
-import {network,junctions,paintJunctions} from './junctions.js?v=46610664ed1b';
-import {circulate} from './circulation.js?v=46610664ed1b';
-import {hang} from './pavilion.js?v=46610664ed1b';
-import {bridgeKit,roofKit,lotSeed} from './architecture.js?v=46610664ed1b';
-import {facade,outward} from './envelope.js?v=46610664ed1b'
-import {observatory,clearPlatform} from './observatory.js?v=46610664ed1b';
-import {mountains,seasonalRelief} from './relief.js?v=46610664ed1b';
-import {actors} from './actors.js?v=46610664ed1b';
-import {halfSizes,stageDefaults} from './stage.js?v=46610664ed1b';
-import {earcut} from './geo.js?v=46610664ed1b'
-import {sunlight,inside} from './mapdata.js?v=46610664ed1b'
-import {rng,clamp,generate} from './world.js?v=46610664ed1b'
+import {shopPlan,fitShop} from './storefront.js?v=dc7a996938b5'
+import {pierCafe} from './cafe.js?v=dc7a996938b5'
+import {seasonalLandscape} from './seasons.js?v=dc7a996938b5'
+import {sediment,plankton} from './drop.js?v=dc7a996938b5'
+import {outcrops} from './scree.js?v=dc7a996938b5'
+import {plantCanopy} from './canopy.js?v=dc7a996938b5'
+import {createHabitat} from './ecology.js?v=dc7a996938b5'
+import {network,junctions,paintJunctions} from './junctions.js?v=dc7a996938b5';
+import {circulate} from './circulation.js?v=dc7a996938b5';
+import {hang} from './pavilion.js?v=dc7a996938b5';
+import {bridgeKit,roofKit,lotSeed} from './architecture.js?v=dc7a996938b5';
+import {facade,outward} from './envelope.js?v=dc7a996938b5'
+import {observatory,clearPlatform} from './observatory.js?v=dc7a996938b5';
+import {mountains,seasonalRelief} from './relief.js?v=dc7a996938b5';
+import {actors} from './actors.js?v=dc7a996938b5';
+import {halfSizes,stageDefaults} from './stage.js?v=dc7a996938b5';
+import {earcut} from './geo.js?v=dc7a996938b5'
+import {sunlight,inside} from './mapdata.js?v=dc7a996938b5'
+import {rng,clamp,generate} from './world.js?v=dc7a996938b5'
 export const places=new Map();
 export function attach(key,data){
  places.delete(key);places.set(key,data)
@@ -233,6 +235,9 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
      box(A,mx,3.2,mz,7,.065,3.2,.065,a);box(A,mx,6.4,mz,8,.36,.12,.24,a,.2);
    }
  }
+ const shops=[]
+ const cafe=pierCafe(A,box,s,view)
+ if(cafe)stats.cafe=cafe
  const buildings=g.buildings.map(([h,p,base=0,tone,lot])=>{
   let X=0,Z=0;for(let j=0;j<p.length;j+=2){X+=p[j];Z+=p[j+1]}
   X*=2/p.length;Z*=2/p.length;
@@ -284,11 +289,18 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
      roofKit(A,box,{X,Z,h,p},k,region,theme,min(room-p.length*2-20,aerial?18:11),aerial,ppm)
      stats.roofs+=A.length-before
    }
+   const candidate=lot&&!base&&h>=4&&d<75&&room>460&&
+     (g.field==='quay'||g.field==='estuary')?shopPlan(g,p,key):null
+   const shop=candidate&&focus(candidate.x,candidate.z)<73?candidate:null
    const dir=close?outward(p):1
    const lotLimit=budgetStart+room-2*p.length-16
    for(let j=0;j<p.length;j+=2){
      const b=(j+2)%p.length,x=p[j],z=p[j+1],dx=p[b]-x,dz=p[b+1]-z,l=hypot(dx,dz);if(l<.2)continue;
      const a=atan2(-dz,dx),mx=x+dx*.5,mz=z+dz*.5;
+     if(shop?.j===j){
+       shops.push(fitShop(A,box,shop,h,k,theme,region))
+       continue
+     }
      box(A,mx,(h+base)/2,mz,1,l*.5+.035,(h-base)/2,.105,a,k,theme,s.key==='paris'&&d<31?4:region);
      if(!g.hoops&&close&&!aerial&&l>3&&h>5&&A.length<lotLimit){
        const before=A.length
@@ -305,6 +317,7 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
    }
    room-=A.length-budgetStart-1;
  }
+ if(shops.length)stats.shops=shops.length
  const routes=network(paths,view)
  stats.junctions=junctions(routes,view,Math.min(10,Math.max(0,Math.floor((maxCity-A.length-56)/122)))).length
  // Driving side is independent of facade style. Use the mapped time
@@ -332,7 +345,7 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
  plantCanopy(A,g,s,view,paths,maxCity,stats)
  const geometry=tree(A.slice(0,30000-hills.length).concat(hills),0,true);
  geometry[3]=hills.length;
- return {key:s.key,region,left,water,static:geometry,habitat,routes,crosses,view,stats}
+ return {key:s.key,region,left,water,static:geometry,habitat,routes,crosses,view,stats,shops}
 }
 export function moving(s,city,live=false,side=1440){
  const {item,walker,car,build}=actors(s,side,live,city);

@@ -6,8 +6,10 @@ uniform sampler2D globe,region,sound,chart,noiseMap,cities;
 uniform vec4 camera; // centre and focal in framebuffer pixels, height in km
 uniform mat3 basis;
 uniform vec3 sun;
-uniform vec2 centre;
+uniform vec2 centre,heading;
 uniform float weather,phase,phaseKey,chartState;
+uniform highp uint groundSeed;
+uniform vec2 deck;
 out vec4 pixel;
 const float R=6371.;
 const mat2 turn=mat2(.8,.6,-.6,.8);
@@ -33,6 +35,45 @@ float cloud(vec2 p){
 float cloudVolume(vec3 u){
   vec2 a=u.xy+vec2(59.,127.)*mod(floor(u.z),512.);
   return mix(noise(a),noise(a+vec2(59.,127.)),smoothstep(0.,1.,fract(u.z)));
+}
+// The district's cumulus field in local metres, matched to street.h.
+float value(uint v){
+  v^=v>>16;v*=0x7feb352du;v^=v>>15;v*=0x846ca68bu;v^=v>>16;
+  return float(v>>8)*(1./16777216.);
+}
+float gust(vec2 v){
+  ivec2 i=ivec2(floor(v));
+  vec2 t=smoothstep(vec2(0.),vec2(1.),fract(v));
+  uint base=uint(i.y)*83839u+groundSeed;
+  uint left=base+(uint(i.x)&2047u),right=base+(uint(i.x+1)&2047u);
+  return mix(mix(value(left),value(right),t.x),mix(value(left+83839u),value(right+83839u),t.x),t.y);
+}
+float coverAt(vec2 q){
+  return .68*gust(q*vec2(2.1,2.86))+.32*gust(q*vec2(5.8,6.1))+.17*deck.y;
+}
+vec3 troposphere(vec3 rgb,vec2 ground,vec3 ray,float h,float light){
+  float height=1370.-640.*deck.y;
+  float extent=458.+170.*deck.y;
+  vec2 drift=vec2(1.,-.36)*deck.x;
+  vec3 dir=transpose(basis)*sun;
+  float day=smoothstep(-.14,.23,light);
+  vec2 offset=dir.xy/max(.026,dir.z);
+  float shade=smoothstep(.49,.77,coverAt((ground*1000.+drift+offset*(height+184.))/1800.));
+  rgb*=1.-.27*day*shade*smoothstep(.026,.08,light);
+  float end=min(1.,(h*1000.-height)/extent);
+  if(day<.008||end<=0.)return rgb;
+  float stepM=extent*end/(3.*abs(ray.z));
+  for(int i=0;i<3;i++){
+    float y=(float(i)+.5)*end/3.;
+    vec2 q=(ground*1000.+drift+ray.xy*((height+extent*y)/ray.z))/1800.+vec2(.043,-.017)*y;
+    float mid=gust(q*vec2(14.,18.)+y*vec2(.73,.89))-.5;
+    float density=smoothstep(-.064,.21,coverAt(q)-.43-.28*y*y+.24*mid)*smoothstep(0.,.19,y);
+    float beam=smoothstep(.43,.79,coverAt(q+offset*.062));
+    float silver=exp(-2.74*(1.-y)*beam-.73*density);
+    vec3 tint=mix(vec3(.98,.48,.21),vec3(.98),smoothstep(.02,.56,light));
+    rgb=mix(rgb,vec3(.51,.57,.63)+.56*tint*silver,day*(1.-exp(-stepM*.0059*density)));
+  }
+  return rgb;
 }
 float inset(vec2 uv){
   vec2 b=.5-abs(uv-.5);
@@ -125,7 +166,8 @@ vec3 terrain(vec2 loc,vec2 p,float h,float light,vec2 scale,float sparkle){
   return mix(night,day,smoothstep(-.14,.16,light));
 }
 void main(){
-  vec3 ray=normalize(vec3((gl_FragCoord.xy-camera.xy)/camera.z,-1.));
+  vec2 image=(gl_FragCoord.xy-camera.xy)/camera.z;
+  vec3 ray=normalize(vec3(mat2(heading.y,-heading.x,heading.x,heading.y)*image,-1.));
   float h=camera.w;
   float r=R+h;
   float tangent=r*length(ray.xy);
@@ -170,31 +212,41 @@ void main(){
     float variation=1.-smoothstep(16.,190.,h);
     rgb*=1.+variation*(micro-.54)*.97;
   }
+  if(groundSeed!=0u)rgb=mix(rgb,troposphere(rgb,local,ray,h,light),1.-smoothstep(5.,16.,h));
   if(h>1.2){
-    // Use the same spherical layer, wind field and condensation threshold
-    // as the path integrator so sliding the pin does not move cloud fronts.
-    float layer=5.4;
-    float hit=(h-layer)*(2.*R+h+layer)/(-r*ray.z+sqrt(max(0.,disc+layer*(2.*R+layer))));
+    // A bounded quadrature for the moving camera. The settled path tracer
+    // resolves a new weather sample at every step along the curved chord.
+    float top=7.5,base=3.3;
+    float enter=max(0.,(h-top)*(2.*R+h+top)/(-r*ray.z+sqrt(max(0.,disc+top*(2.*R+top)))));
+    float leave=max(0.,(h-base)*(2.*R+h+base)/(-r*ray.z+sqrt(max(0.,disc+base*(2.*R+base)))));
+    float hit=.5*(enter+leave);
     vec3 cn=basis*normalize(vec3(hit*ray.xy,r+hit*ray.z));
     vec3 cw=pow(abs(cn),vec3(5.));
     cw/=dot(cw,vec3(1.));
     vec3 coord=cn*24.;
     vec3 banks=vec3(cloud(coord.zy*1.01),cloud(coord.xz),cloud(coord.xy*1.09));
-    vec3 fieldPoint=cn*R+vec3(4.,3.,0.)*phase;
     float footprint=hit/camera.z;
-    float core=mix(cloudVolume(.117*fieldPoint),.5,smoothstep(6.,26.,footprint));
-    float fine=mix(cloudVolume(.96*fieldPoint.yzx+vec3(3.*core,-core,0.)),.5,smoothstep(.7,3.,footprint));
-    float fibre=mix(cloudVolume(4.7*fieldPoint.zxy+vec3(fine,-fine,0.)),.5,smoothstep(.15,.63,footprint));
-    float density=.45*dot(banks,cw)+.25*core+.18*fine+.12*fibre;
-    float cover=smoothstep(.57-.185*weather,.82-.16*weather,density);
-    float air=smoothstep(layer,7.,h);
-    float edge=clamp(cover+.31*(noise(p*.63)-.5),0.,1.);
-    float shadow=.68*cover+.24*fbm(p*.16);
-    rgb*=1.-shadow*.40*air*exposure;
+    int taps=footprint>=4.?1:3;
+    float depthKm=(leave-enter)/float(taps);
+    float tau=0.;
+    for(int j=0;j<taps;j++){
+      float tCloud=enter+depthKm*(float(j)+.5);
+      vec3 fieldPoint=basis*vec3(tCloud*ray.xy,r+tCloud*ray.z);
+      float y=(length(fieldPoint)-R-base)/(top-base);
+      fieldPoint+=vec3(4.,3.,0.)*phase;
+      float core=mix(cloudVolume(.117*fieldPoint),.5,smoothstep(6.,26.,footprint));
+      float fine=mix(cloudVolume(.96*fieldPoint.yzx+vec3(3.*core,-core,0.)),.5,smoothstep(.7,3.,footprint));
+      float fibre=mix(cloudVolume(4.7*fieldPoint.zxy+vec3(fine,-fine,0.)),.5,smoothstep(.15,.63,footprint));
+      float density=.45*dot(banks,cw)+.25*core+.18*fine+.12*fibre;
+      float cover=smoothstep(.57-.185*weather,.82-.16*weather,density);
+      tau+=depthKm*cover*smoothstep(0.,.17,y)*(1.-smoothstep(.65,1.,y));
+    }
+    float opacity=1.-exp(-tau*(taps==1?.755:.979));
+    rgb*=1.-.32*opacity*exposure;
     vec3 white=mix(vec3(.07,.102,.165),vec3(.94,.955,1.),smoothstep(-.16,.37,light));
     white+=vec3(.46,.12,.02)*exp(-sq((light-.06)/.12));
-    white*=clamp(.82+.27*cover+.33*(cover-edge),.60,1.1);
-    rgb=mix(rgb,white,(1.-exp(-3.17*cover/(.44+.56*mu)))*air);
+    white*=clamp(.82+.25*opacity+.14*(noise(p*.63)-.5),.60,1.1)*(.74+.26*smoothstep(base,top,h));
+    rgb=mix(rgb,white,opacity);
     // Shorter wavelengths dominate the grazing path through clear air.
     float depth=(1.-exp(-h/8.));
     float haze=depth*min(1.,.077+.7*pow(1.-mu,3.));

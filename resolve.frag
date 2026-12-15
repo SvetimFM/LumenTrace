@@ -7,7 +7,7 @@ layout(std140) uniform Settings{vec4 parameters[320];};
 float P(int k){return parameters[k>>2][k&3];}
 
 uniform sampler2D film,geom,oldFilm,oldGeom;
-float plantZ(int i){return P(127+i*3);}
+float plantZ(int i){return P((P(1084)>.5?351:127)+i*3);}
 float lensAngle(int i){return i<=0?0.:P(1063+min(i,16));}
 vec3 raw(ivec2 p){return texelFetch(film,p,0).rgb;}
 vec4 guide(ivec2 p){return texelFetch(geom,p,0);}
@@ -25,7 +25,10 @@ void main(){
  ivec2 base=clamp(ivec2(floor(sourcePos)),ivec2(0),endPixel);
  vec4 anchor=guide(base);
  vec3 center=raw(base);
- int kind=int(anchor.y/64.)-1;
+ // Under a macro lens the district's motion is a velocity in local axes.
+ // Signed material IDs keep it distinct from a flower's per-frame displacement.
+ bool district=P(1)==7.&&P(1084)>.5&&anchor.y<0.;
+ int kind=int(abs(anchor.y)/64.)-1;
  float distanceBias=.025;
  if(P(1)>=7.){distanceBias=.0012;}
  if(P(1)==9.){distanceBias=.000025;}
@@ -36,6 +39,11 @@ void main(){
  float total=1.;
  vec3 low=center;
  vec3 high=center;
+ // Local RGB moments in the same accepted depth/material neighborhood.
+ // Center-relative moments avoid subtracting two nearly equal HDR squares.
+ float neighbors=1.;
+ vec3 offsetSum=vec3(0.);
+ vec3 squares=vec3(0.);
  // Reconstruct in linear light with a depth and material guided cross.
  // A small footprint at a sample center preserves thin lettering and window bars.
  for(int i=0;i<4;i++){
@@ -44,6 +52,10 @@ void main(){
    vec2 g=guide(at).xy;
    if(g.y!=anchor.y||abs(g.x-anchor.x)>.021*anchor.x+distanceBias){continue;}
    vec3 c=raw(at);
+   vec3 deltaRGB=c-center;
+   offsetSum+=deltaRGB;
+   squares+=deltaRGB*deltaRGB;
+   neighbors+=1.;
    float a=max(0.,dot(diff,vec2(o)));
    float wt=.0025+3.5*a*a;
    // Wet asphalt reflects a rapidly changing high-frequency wave field.
@@ -86,9 +98,9 @@ void main(){
      dir=f*cos(theta)+(r*sensor.x-t*sensor.y)*(sin(theta)/max(.00001,radial));
    }
    vec3 relative=dir*anchor.x;
-   if(anchor.y>=64.){
+   if(abs(anchor.y)>=64.){
      relative+=vec3(P(1058),P(1059),P(1060));
-     if(P(1)==6.){relative-=P(1038)*vec3(anchor.z,0.,anchor.w);}
+     if(P(1)==6.||district){relative-=P(1038)*vec3(anchor.z,0.,anchor.w);}
      if(P(1)==7.&&anchor.y>=64.){
        int plant=int(anchor.y)%64;
        if(plant>0&&plant<=17){relative-=vec3(anchor.z,anchor.w,plantZ(plant));}
@@ -128,8 +140,25 @@ void main(){
        history/=valid;
        vec3 span=high-low;
        vec3 slack=.045*span+.045*value+vec3(.002);
-       vec3 past=clamp(history.rgb,low-slack,high+slack);
        vec3 luma=vec3(.24,.68,.08);
+       vec3 offsetMean=offsetSum/neighbors;
+       vec3 mean=center+offsetMean;
+       vec3 sigma=sqrt(max(vec3(0.),squares/neighbors-offsetMean*offsetMean));
+       // Clip inconsistent reprojected highlights without narrowing the
+       // current sample's valid range at fine edges and thin silhouettes.
+       vec3 spread=1.8*sigma+slack;
+       vec3 lo=min(value,max(low-slack,mean-spread));
+       vec3 hi=max(value,min(high+slack,mean+spread));
+       vec3 past=clamp(history.rgb,lo,hi);
+       // A spatial pattern that repeats at the same pixel is evidence for
+       // texture. Smooth only where it varies in time, on quiet surfaces.
+       float luminance=.015+dot(mean,luma);
+       float variation=dot(abs(history.rgb-center),luma);
+       float transient=smoothstep(.01,.095,variation/luminance);
+       float homogeneous=1.-smoothstep(.06,.19,length(sigma)/luminance);
+       float consistent=1.-smoothstep(.015,.085,dot(abs(history.rgb-mean),luma)/luminance);
+       float denoise=.7*homogeneous*transient*consistent*valid*smoothstep(2.,5.,neighbors);
+       value=mix(value,mean,denoise);
        float change=dot(abs(history.rgb-value),luma)/(.04+dot(history.rgb+value+span,luma));
        // Repeated non-integer reprojection is itself a low-pass filter.
        // Reduce persistence under camera motion, especially on a native grid.
@@ -145,8 +174,8 @@ void main(){
        if(wet){age=mix(3.,mix(4.,.46,motion),fullGrid);}
        if(kind==18||kind==19||kind==27){age=min(age,2.);}
        if(kind==29){age=min(age,1.25);}
-       if(P(1)==7.&&length(anchor.zw)>.00025){age=min(age,2.5);}
-       if((P(1)==6.&&dot(anchor.zw,anchor.zw)>.01)||kind==14){age=min(age,2.5);}
+       if(P(1)==7.&&!district&&length(anchor.zw)>.00025){age=min(age,2.5);}
+       if(((P(1)==6.||district)&&dot(anchor.zw,anchor.zw)>.01)||kind==14){age=min(age,2.5);}
        float trust=valid*(1.-.93*smoothstep(.12,.56,change));
        weight+=trust*min(age,history.a);
        value=mix(past,value,1./weight);

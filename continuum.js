@@ -70,8 +70,25 @@ export function garden(w){
  }
  return descend(seattle(w),'flower','waterfront',cell(pier.anchor))
 }
-export function beeWing(w,side=1){
- return descend(descend(garden(w),'bee',0),'wing',side)
+// Signed IDs use the bee's local X axis. +X points to its anatomical
+// left (X = dorsal × head). ±1 retain the original forewing addresses.
+const wings=[1,-1,2,-2]
+const wingTags=wings.map(id=>digest(id))
+export function wingId(w){
+ if(w?.kind!=='wing')return 1
+ return wings[wingTags.indexOf(w.path.at(-1)?.[1])]??1
+}
+export function beeWing(w,id=wingId(w)){
+ return descend(descend(garden(w),'bee',0),'wing',id)
+}
+// A whole triangle occupies one disjoint v interval. No additional
+// attribute or nearest-point inference is needed, even on overlapping wings.
+export const wingStrip=id=>2+wings.indexOf(id)
+export function wingHit(u,v){
+ if(!(u>=-1e-6&&u<=1.000001&&v<=-1.64&&v>=-5.000001))return null
+ const strip=Math.round(-v),y=v+strip
+ if(y<-.000001||y>.36)return null
+ return {id:wings[strip-2],x:u,y}
 }
 export function here(s){
  const root=seedOK(s.worldSeed)?s.worldSeed:s.seed
@@ -90,7 +107,7 @@ export function waterfrontOffset([x,y,z]){
  return [a*x+b*z,y,a*z-b*x]
 }
 export function surfaceAddress(s,hit,mode){
- if(s.continuum?.kind==='flower'&&hit[5]===38)return beeWing(here(s))
+ if(s.continuum?.kind==='flower'&&hit[5]===38)return beeWing(here(s),wingHit(hit[10],hit[11])?.id)
  let point=[hit[2]+(s.ox||0),hit[3],hit[4]+(s.oz||0)]
  if(s.continuum?.kind==='flower')point=waterfrontOffset(point)
  return descend(here(s),'slide',[mode,hit[5],hit[9]||0],cell(point,s.type===9?18:s.type===7?15:9))

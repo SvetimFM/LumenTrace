@@ -3,6 +3,7 @@
 // fig. I). The developmental view illustrates the pupal epithelial stage
 // (PMCID PMC8532292). Distances and colours are illustrative.
 // The comparison represents two developmental stages of the same wing.
+import {wingHit,wingId} from './continuum.js?v=dc7a996938b5'
 const {min,max,floor,sqrt,sin,cos,PI,abs,round}=Math
 const clamp=(x,a,b)=>max(a,min(x,b))
 const smooth=(a,b,x)=>{const q=clamp((x-a)/(b-a),0,1);return q*q*(3-2*q)}
@@ -14,11 +15,20 @@ function hash(x,y,seed){
  return ((z^z>>>16)>>>0)/4294967296
 }
 export const wingLimit=9
-export const wingLayer=z=>z<2?0:z<6?1:2
+export const wingLayer=(z,pupal=false)=>pupal?2:z<2?0:1
+export const hindwing=m=>Math.abs(wingId(m.continuum))===2
+export function wingLabel(m){
+ const id=wingId(m.continuum)
+ return (id>0?'Left ':'Right ')+(Math.abs(id)===2?'hindwing':'forewing')
+}
+// Millimetres along the unrolled span, numerically equal to micrometres
+// per chart unit. Both macro vertices and the scale bar use this transform.
+export const wingAxes=hind=>hind?[8.9,6]:[12.5,4.3]
+export const wingPitch=hind=>Math.hypot(...wingAxes(hind))
 export const wingNotes=[
- 'Amber veins divide the adult forewing into compartments called cells. Zoom in to see the surface.',
- 'Tiny hairlike projections called microtrichia catch the light. At 64×, compare the developing wing.',
- 'Pupal model. These epithelial cells secrete the wing cuticle during development. Zoom out to return to the adult wing.'
+ 'Amber veins divide the adult wing into compartments called cells. Zoom in to see the surface.',
+ 'Tiny hairlike projections called microtrichia catch the light. Change the aperture to see how diffraction limits detail.',
+ 'Pupal model. These epithelial cells secrete the wing cuticle during development. Select Adult to return to the same point.'
 ]
 export function wingFrame(w,h){
  // The underlying coordinates are shared between portrait and landscape.
@@ -44,7 +54,15 @@ function profile(xs){
 }
 const upper=profile(leading),lower=profile(trailing)
 const anchorX=508,anchorY=173
-export function constrainWing(m){
+// A shorter membrane with the same 1,000-unit chart and its own veins.
+const halfWidth=x=>{
+ const u=x/999
+ return 1650/wingPitch(true)*(.032+(.39+.61*u)*sin(PI*u)**.48)
+}
+const backUpper=upper.map((_,x)=>anchorY-halfWidth(x))
+const backLower=lower.map((_,x)=>anchorY+halfWidth(x))
+const boundsFor=hind=>hind?[backUpper,backLower]:[upper,lower]
+export function constrainWing(m,hind=hindwing(m)){
  m.z=clamp(m.z,0,wingLimit)
  const n=2**m.bits
  function bound(k,a,b){
@@ -52,18 +70,19 @@ export function constrainWing(m){
    if(m[k]<l)m[k]=l
    if(m[k]>r)m[k]=r
  }
- bound('x',4-anchorX,996-anchorX)
- const i=round(anchorX+Number(m.x)*1000/n)
- bound('y',upper[i]+2-anchorY,lower[i]-2-anchorY)
+ bound('x',-anchorX,999-anchorX)
+ const i=clamp(anchorX+Number(m.x)*1000/n,0,999)
+ bound('y',wingSection(i,0,hind)-anchorY,wingSection(i,1,hind)-anchorY)
  return m
 }
 // A hit on the adult macro mesh contains its barycentrically interpolated
 // position in the same wing chart. Older samples and the Wing button have
 // no hit UVs and retain the complete planform as their initial view.
 export function focusWing(m,u,v){
- if(!(u>=0&&u<=1&&v>=-2&&v< -1.64))return m
+ const hit=wingHit(u,v)
+ if(!hit)return m
  const bits=52,k=2**bits
- return constrainWing({...m,bits,z:4,x:BigInt(round((u-anchorX*.001)*k)),y:BigInt(round((v+2-anchorY*.001)*k))})
+ return constrainWing({...m,bits,z:4,x:BigInt(round((hit.x-anchorX*.001)*k)),y:BigInt(round((hit.y-anchorY*.001)*k))},Math.abs(hit.id)===2)
 }
 function path(points){
  const p=new Path2D()
@@ -94,7 +113,12 @@ const veins=[
  [1.4,'M659 182 C698 211 700 217 718 225'],
  [1.5,'M478 94 C460 112 440 124 411 124 L334 141']
 ]
+const hindVeins=[[0,0,.37,0],[.37,0,.58,.42],[.58,.42,.81,.58],[.81,.58,.97,0],[.42,-.5,.37,0],[.42,-.5,.72,-.51],[.72,-.51,.84,-1],[.72,-.51,.81,.58],[.58,.42,.53,-.52],[.37,0,.32,1]].map(([a,b,c,d])=>{
+ const x=999*a,y=wingSection(x,(1-b)*.5,true),u=999*c,v=wingSection(u,(1-d)*.5,true)
+ return [98/wingPitch(true),'M'+x+' '+y+' L'+u+' '+v]
+})
 function membrane(ctx,m,bounds,dim,angle){
+ const [upper,lower]=boundsFor(hindwing(m))
  const {l,r,t,b}=bounds,seed=m.seed
  const w=min(dim,max(4,Math.ceil((r-l)*dim/1000*2**m.z))),h=min(dim,max(4,Math.ceil((b-t)*dim/1000*2**m.z)))
  const patch=typeof OffscreenCanvas!=='undefined'?new OffscreenCanvas(w,h):document.createElement('canvas')
@@ -129,12 +153,11 @@ function membrane(ctx,m,bounds,dim,angle){
  c.putImageData(image,0,0)
  ctx.drawImage(patch,l,t,r-l,b-t)
 }
-function tubes(c,angle,pixel){
+function tubes(c,angle,pixel,hind){
  const lx=cos(angle),ly=sin(angle)
  const p=new Path2D('M410 50 Q442 33 512 36 C500 46 486 52 462 57 Q425 59 410 50Z')
- c.fillStyle='#653521';c.fill(p)
- const paths=veins.map(([w,d])=>[w,new Path2D(d)])
- paths.push([2,p])
+ const paths=(hind?hindVeins:veins).map(([w,d])=>[w,new Path2D(d)])
+ if(!hind){c.fillStyle='#653521';c.fill(p);paths.push([2,p])}
  const stops=[
    [3.6,-.38,'#12090a00'],[1.75,-.28,'#160a0d23'],[1.36,-.15,'#2f10127c'],
    [1.1,0,'#693524ff'],[.88,.04,'#b96d38ff'],[.62,.01,'#f1a556ff'],
@@ -190,6 +213,7 @@ function relief(c,m,pixel){
 function hairs(c,m,{l,r,t,b},pixel,angle){
  // Jittered roots and distally directed tapered bristles, drawn in batches.
  if(pixel>2)return
+ const [upper,lower]=boundsFor(hindwing(m))
  let a=new Path2D(),shine=new Path2D(),roots=new Path2D()
  const coarse=pixel>.49
  function paint(){
@@ -308,13 +332,19 @@ export function paintWing(c,m,w,h,quality=2){
  c.save();c.translate(w/2,h/2);c.rotate(theta);c.scale(k,k);c.translate(-x,-y)
  const angle=m.angle*PI/180
  c.lineJoin='round';c.lineCap='round'
+ const hind=hindwing(m),[upper,lower]=boundsFor(hind)
  const rim=path([...upper.map((y,x)=>[x,y]),...lower.map((y,x)=>[x,y]).reverse()])
  c.save();c.clip(rim)
- if(wingLayer(m.z)===2)epithelialSheet(c,m,bounds,angle,pixel)
+ if(m.pupal){
+   // Bound the interactive preview cost when an entire developing wing
+   // is visible. The settled image always samples the epithelial field.
+   if(m.z>=5)epithelialSheet(c,m,bounds,angle,pixel)
+   else{c.fillStyle='#379499';c.fill(rim)}
+ }
  else{
    membrane(c,m,bounds,quality===1?185:quality===2?665:1360,angle)
    hairs(c,m,bounds,pixel,angle)
-   tubes(c,angle,pixel)
+   tubes(c,angle,pixel,hind)
    if(quality>1&&pixel<1.04)relief(c,m,pixel)
  }
  c.restore()
@@ -326,8 +356,8 @@ export function paintWing(c,m,w,h,quality=2){
 // Build a surface description for the optical renderer directly from the
 // specimen contours. No Canvas pixels, highlights or baked shadows enter it.
 // A 16-unit bin lists just the nearby vein capsules for a ray footprint.
-function eachVein(step,append){
- for(const [width,d] of veins){
+function eachVein(hind,step,append){
+ for(const [width,d] of hind?hindVeins:veins){
    const tokens=d.match(/[MLCQ]|-?\d+(?:\.\d+)?/g)
    let point
    while(tokens.length){
@@ -348,24 +378,26 @@ function eachVein(step,append){
    }
  }
 }
-let ribs,venation
-export function macroVeins(){
- if(!ribs){
-   ribs=[]
-   eachVein(25,(...segment)=>ribs.push(segment))
+const ribs=[],venation=[]
+export function macroVeins(hind=false){
+ if(!ribs[+hind]){
+   const segments=ribs[+hind]=[]
+   eachVein(hind,hind?1000:25,(...segment)=>segments.push(segment))
  }
- return ribs
+ return ribs[+hind]
 }
-export function wingSection(x,t){
+export function wingSection(x,t,hind=false){
+ const [upper,lower]=boundsFor(hind)
  const i=min(998,floor(x)),d=x-i
  const a=upper[i]*(1-d)+upper[i+1]*d,b=lower[i]*(1-d)+lower[i+1]*d
  return a+(b-a)*t
 }
-export function wingGeometry(){
- if(venation)return venation
+export function wingGeometry(hind=false){
+ if(venation[+hind])return venation[+hind]
+ const [upper,lower]=boundsFor(hind)
  const bins=Array.from({length:64*22},()=>[])
  const segments=[]
- eachVein(2.5,(x,y,u,v,r)=>{
+ eachVein(hind,2.5,(x,y,u,v,r)=>{
    const k=segments.length
    segments.push(x,y,u-x,v-y,r)
    for(let i=floor((min(x,u)-r)/16);i<=floor((max(x,u)+r)/16);i++){
@@ -383,10 +415,23 @@ export function wingGeometry(){
    for(const k of bins[i])a[j++]=base+k
  }
  a[2000+bins.length]=j
- return venation=a
+ return venation[+hind]=a
 }
 export function wingProjection(m,w,h){
  const {theta,size}=wingFrame(w,h)
  const pixel=1000/(max(w,h)*size*2**m.z)
- return [cos(theta),sin(theta),pixel,anchorX+Number(m.x)*1000/2**m.bits,anchorY+Number(m.y)*1000/2**m.bits,wingLayer(m.z)]
+ return [cos(theta),sin(theta),pixel,anchorX+Number(m.x)*1000/2**m.bits,anchorY+Number(m.y)*1000/2**m.bits,wingLayer(m.z,m.pupal)]
+}
+
+// The zoom is relative to the whole wing. Physical sampling depends on
+// the active canvas, the axis lengths of the mesh and the chosen pupil.
+export const apertures=[.1,.25,.45]
+export function objective(m,w,h){
+ const na=m.na??.25
+ const pitch=wingProjection(m,w,h)[2]*wingPitch(hindwing(m))
+ // Incoherent, circular air objective. Match the Airy core's FWHM with
+ // a Gaussian, then add the variance of a geometric defocus disk.
+ const radius=Math.abs(m.offset||0)*na/sqrt(1-na*na)
+ const sigma=[.63,.55,.46].map(lambda=>Math.hypot(.2183*lambda/na,radius/2)/pitch)
+ return {pitch,na,sigma,rayleigh:.61*.55/na}
 }

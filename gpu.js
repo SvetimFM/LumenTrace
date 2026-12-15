@@ -1,7 +1,8 @@
-import {points} from './sampling.js?v=46610664ed1b';
-import {exposure} from './world.js?v=46610664ed1b';
+import {gpuTiming} from './gpu-timing.js?v=dc7a996938b5';
+import {points} from './sampling.js?v=dc7a996938b5';
+import {exposure} from './world.js?v=dc7a996938b5';
 async function shader(file){
-  const r=await fetch('./'+file+'.wgsl?v=46610664ed1b');
+  const r=await fetch('./'+file+'.wgsl?v=dc7a996938b5');
   if(!r.ok)throw Error(`Failed to load ${file}.wgsl (HTTP ${r.status})`);
   return r.text()
 }
@@ -43,7 +44,14 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
  if(!globalThis.isSecureContext)throw Error('WebGPU requires HTTPS or localhost.');
  const adapter=await chooseAdapter(navigator.gpu);
  const info=adapter.info||{},name=info.description||[info.vendor,info.architecture].filter(Boolean).join(' ')||'WebGPU adapter';
- const d=await adapter.requestDevice(),U=GPUBufferUsage,Q=d.queue;
+ const timing=adapter.features?.has('timestamp-query');
+ const d=await adapter.requestDevice({requiredFeatures:timing?['timestamp-query']:[]}),U=GPUBufferUsage,Q=d.queue;
+ let timer;
+ function timeWalk(){
+   if(timer||!timing)return null;
+   const active=timer=gpuTiming(d);
+   return ()=>{timer=null;return active.finish()}
+ }
  const [common,presentation]=await Promise.all([shader('rays'),shader('present')]),modules=new Map();
  function compile(file,compute=false){
    if(!modules.has(file))modules.set(file,shader(file).then(source=>checkedShader(d,file,source,compute?common:'')));
@@ -59,7 +67,14 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
  ctx?.configure({device:d,format,alphaMode:'opaque'});
  const mod=await checkedShader(d,'present',presentation);
  const display=await d.createRenderPipelineAsync({label:'Lumen · present',layout:'auto',vertex:{module:mod,entryPoint:'vertex'},fragment:{module:mod,entryPoint:'fragment',targets:[{format}]}});
- const buffer=size=>d.createBuffer({size,usage:U.STORAGE|U.COPY_DST|U.COPY_SRC});
+ // Track actual application allocations, excluding swapchain, device
+ // overhead, readback and temporary photo packets. Sizes are in bytes.
+ let allocated=0;
+ const buffer=(size,persistent=true)=>{
+   const b=d.createBuffer({size,usage:U.STORAGE|U.COPY_DST|U.COPY_SRC});
+   if(persistent)allocated+=b.size;
+   return b
+ };
  const staging=size=>d.createBuffer({size,usage:U.COPY_DST|U.MAP_READ});
  const bind=(pipeline,buffers)=>d.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:buffers.map((buffer,binding)=>({binding,resource:{buffer}}))});
  // Use one HDR accumulator for motion, static exposures and tiled photos.
@@ -84,8 +99,8 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
    return d.createBindGroup({layout:pipe.getBindGroupLayout(0),entries:resources.map((resource,binding)=>({binding,resource}))})
  }
  const attachment=view=>({view,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,0]});
- function draw(cmd,pipe,group,colorAttachments){
-   const pass=cmd.beginRenderPass({colorAttachments});
+ function draw(cmd,pipe,group,colorAttachments,timestampWrites){
+   const pass=cmd.beginRenderPass({colorAttachments,timestampWrites});
    pass.setPipeline(pipe);pass.setBindGroup(0,group);pass.draw(3);pass.end()
  }
  function targets(w,h,[resolve,motion]){
@@ -151,13 +166,19 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
  }
  // Only allocate the local hierarchy when the photographed field of view
  // resolves a living subject. Main district buffers stay resident.
- let linked,localNodes,localVertices;
+ let linked,localNodes,localVertices,nodes,vertices,habitatGroup;
  async function habitat(world){
-   linked??=pipeline('habitat').then(pipe=>{
-     const nodes=buffer(960004*4),vertices=buffer(179204*4)
-     return [pipe,bind(pipe,[...boxes,guide,nodes,vertices]),nodes,vertices]
-   })
-   const [pipe,g,nodes,vertices]=await linked
+   const pipe=await(linked??=pipeline('habitat'))
+   // Match the actual packet size, including when the photographer lowers
+   // the budget, without evicting the district or rebuilding the pipeline.
+   if(nodes?.size!==world.detail.byteLength||vertices?.size!==world.vertices.byteLength){
+     allocated-=(nodes?.size||0)+(vertices?.size||0)
+     nodes?.destroy();vertices?.destroy()
+     nodes=buffer(world.detail.byteLength);vertices=buffer(world.vertices.byteLength)
+     habitatGroup=bind(pipe,[...boxes,guide,nodes,vertices])
+     localNodes=localVertices=null
+   }
+   const g=habitatGroup
    if(localNodes!==world.detail){Q.writeBuffer(nodes,0,world.detail);localNodes=world.detail}
    if(localVertices!==world.vertices){Q.writeBuffer(vertices,0,world.vertices);localVertices=world.vertices}
    return [pipe,g]
@@ -193,11 +214,11 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
    }
    if(prevDynamic!==moving){Q.writeBuffer(boxes[1],0,moving);prevDynamic=moving}
  }
- function dispatch(pipe,g,w,h,params,light){
+ function dispatch(pipe,g,w,h,params,light,timestampWrites){
    check();points(params,params[1024],params[1025]);Q.writeBuffer(boxes[2],0,params);
    const cmd=d.createCommandEncoder();
    light?.(cmd);
-   const pass=cmd.beginComputePass();
+   const pass=cmd.beginComputePass({timestampWrites});
    pass.setPipeline(pipe);pass.setBindGroup(0,g);pass.dispatchWorkgroups(Math.ceil(w/8),Math.ceil(h/8));pass.end();
    return cmd
  }
@@ -261,18 +282,21 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
    const meter=last?await lightMeter():null;
    if(turn!==generation)return;
    if(world)upload(world,moving);
-   const cmd=dispatch(pipe,g,w,h,params,light);
+   const stamp=completed?timer?.reserve():null;
+   const cmd=dispatch(pipe,g,w,h,params,light,stamp?.trace);
    const screen=[attachment(ctx.getCurrentTexture().createView())];
    if(temporal){
      const f=frames[index^=1];
      draw(cmd,fx[0],f.resolve,f.outputs);
-     draw(cmd,fx[1],f.show,screen)
-   }else draw(cmd,display,present,screen);
+     draw(cmd,fx[1],f.show,screen,stamp?.display)
+   }else draw(cmd,display,present,screen,stamp?.display);
    if(completed){
      // One pending fence plus the just-submitted frame. The next RAF can
      // prepare geometry without blocking on a round trip to the GPU process.
+     stamp?.resolve(cmd);
      const prior=previousFrame,submitted=performance.now();
      Q.submit([cmd.finish()]);
+     stamp?.read(submitted);
      previousFrame=Q.onSubmittedWorkDone().then(()=>{
        check();
        // Resolve timestamps are a CPU-side proxy for service time. Do not
@@ -296,7 +320,7 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
      if(world){[pipe,g]=world.detail?await habitat(world):data.params[1]>=7?await study(world):await streets();upload(world,moving)}
      else{
        if(studioPreview)pipe=(await studioPreview)[0];else{studio??=pipeline('studio');pipe=await studio}
-       const put=src=>{let b=buffer(src.byteLength);temp.push(b);Q.writeBuffer(b,0,src);return b};
+       const put=src=>{let b=buffer(src.byteLength,false);temp.push(b);Q.writeBuffer(b,0,src);return b};
        g=bind(pipe,[put(data.planes),put(data.sky),boxes[2],boxes[3],put(data.wave),guide,put(data.flux)])
      }
      const read=staging(262144*16);temp.push(read);
@@ -320,5 +344,9 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
      }}
    }catch(error){dispose();throw error}
  }
- return {name,capacity,label:"WebGPU",live,photo,setPrints,adaptiveStill:true,splitBVH:true,canPresent:!!ctx,get liveCaustics(){return !lightFailed},get lost(){return lost}}
+ function memory(){
+   const historyBytes=frames.reduce((n,f)=>n+f.w*f.h*12,0);
+   return {bufferBytes:allocated,historyBytes,totalBytes:allocated+historyBytes}
+ }
+ return {name,capacity,memory,timeWalk,label:"WebGPU",live,photo,setPrints,adaptiveStill:true,splitBVH:true,canPresent:!!ctx,get liveCaustics(){return !lightFailed},get lost(){return lost}}
 }

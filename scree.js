@@ -1,8 +1,8 @@
 // Coarse stones and gravel are geometric up to the point at which a
 // footprint-filtered relief normal can stand in for the individual stones.
-import {lotSeed} from './architecture.js?v=46610664ed1b'
-import {rng} from './world.js?v=46610664ed1b'
-import {inside} from './mapdata.js?v=46610664ed1b'
+import {lotSeed} from './architecture.js?v=dc7a996938b5'
+import {rng} from './world.js?v=dc7a996938b5'
+import {inside} from './mapdata.js?v=dc7a996938b5'
 const {sin,cos,hypot,round,min,max}=Math
 export function outcrops(A,box,g,s,view,limit){
  const dry=g.field==='canyon',lake=g.field==='alpine'

@@ -34,6 +34,7 @@ vec3 sun;
 vec3 axis;
 float tm;
 float shutterPhase;
+float primaryPaneSample;
 bool quick;
 uint hash32(uint sourceWord){
  uint a=sourceWord;a^=a>>16u;a*=0x7feb352du;a^=a>>15u;a*=0x846ca68bu;return a^(a>>16u);
@@ -48,6 +49,57 @@ float field(vec2 v,uint m){
  ivec2 i=ivec2(floor(v));vec2 q=smoothstep(vec2(0),vec2(1),fract(v));
  uint k=uint(i.y)*83839u+uint(P(uint(0)));uint a=k+(uint(i.x)&(m-1u));uint b=k+((uint(i.x)+1u)&(m-1u));
  return mix(mix(unit(a),unit(b),q.x),mix(unit(a+83839u),unit(b+83839u),q.x),q.y);
+}
+// Matched to optics/spectrum.h. All spectra are inferred from RGB.
+float wavelength;
+vec3 response;
+vec3 bandResponse(float nm){
+ float r=smoothstep(560.,640.,nm);
+ float b=1.-smoothstep(450.,540.,nm);
+ return vec3(r,1.-r-b,b);
+}
+vec3 bandValue(vec3 color){
+ if(wavelength>0.){return vec3(dot(response,color));}
+ return color;
+}
+vec3 bandProduct(vec3 a,vec3 b){
+ return bandValue(a)*bandValue(b);
+}
+float cauchyIndex(float nd,float Vd){
+ if(wavelength<=0.||nd<=1.){return nd;}
+ float ratio=(sq(1000./wavelength)-sq(1000./587.56))/(sq(1000./486.13)-sq(1000./656.27));
+ return nd+(nd-1.)*ratio/Vd;
+}
+float spectralGlass(float nd){
+ return cauchyIndex(nd,clamp(64.-115.*(nd-1.52),26.,68.));
+}
+// Anisotropic GGX visible normals. xyz contains the facet normal, w the
+// Smith masking factor of the reflected direction. See optics/brushed.h.
+vec4 brushed(vec3 n,vec3 d,float rough,float rotation){
+ vec3 refAxis=choose(vec3(0,1,0),vec3(1,0,0),abs(n.y)>.95);
+ vec3 x=normalize(cross(n,refAxis));
+ x=x*cos(rotation)+cross(n,x)*sin(rotation);
+ vec3 y=cross(n,x);
+ float ax=rough*.135;
+ float ay=rough*.51;
+ vec3 view=normalize(vec3(-dot(d,x)*ax,-dot(d,y)*ay,max(1e-7,-dot(d,n))));
+ float m=dot(view.xy,view.xy);
+ vec3 u0=vec3(1,0,0);
+ if(m>1e-12){u0=vec3(-view.y,view.x,0)/sqrt(m);}
+ float rad=sqrt(random());
+ float angle=tau*random();
+ float a=rad*cos(angle);
+ float b=mix(sqrt(max(0.,1.-a*a)),rad*sin(angle),.5+.5*view.z);
+ vec3 h=u0*a+cross(view,u0)*b+view*sqrt(max(0.,1.-a*a-b*b));
+ vec3 normal=normalize(x*(h.x*ax)+y*(h.y*ay)+n*max(1e-7,h.z));
+ vec3 wi=reflect(d,normal);
+ float z=max(0.,dot(wi,n));
+ float mask=2.*z/max(1e-9,z+sqrt(z*z+sq(ax*dot(wi,x))+sq(ay*dot(wi,y))));
+ return vec4(normal,mask);
+}
+vec3 conductor(vec3 f0,float cosine,float mask){
+ float a=1.-clamp(cosine,0.,1.);
+ return mix(f0,vec3(1.),sq(sq(a))*a)*mask;
 }
 float blade(float angle){
  float b=P(uint(11));if(b<3.){return 1.;}
@@ -66,6 +118,7 @@ Ray lens(vec2 sampleDisk,vec2 xy,vec3 cam,vec3 f,vec3 r,vec3 up){
   vec3 p=vec3(xy,-z);
   vec3 d=normalize(vec3((q.x*xy+q.y*vec2(-xy.y,xy.x))/rad-xy,z));
   bool ok=true;
+  float indexD=1.;
   for(int i=int(P(uint(560)))-1;i>=0;i--){
     uint offset=564u+4u*uint(i);
     vec3 t=rgb(offset);float R=t.x;
@@ -80,7 +133,13 @@ Ray lens(vec2 sampleDisk,vec2 xy,vec3 cam,vec3 f,vec3 r,vec3 up){
       if(dot(p.xy,p.xy)>sq(P(uint(offset+3u)))){ok=false;break;}
       vec3 n=(center-p)/R;
       if(dot(n,d)>=0.){ok=false;break;}
-      d=refract(d,n,t.z);
+      float eta=t.z;
+      if(wavelength>0.){
+        float nextIndex=indexD/t.z;
+        eta=spectralGlass(indexD)/spectralGlass(nextIndex);
+        indexD=nextIndex;
+      }
+      d=refract(d,n,eta);
       if(dot(d,d)<.5){ok=false;break;}
       d=normalize(d);
     }
@@ -102,6 +161,7 @@ Ray camera(uvec2 coord,uint i,vec2 size){
  axis=r*cos(P(uint(43)))+up*sin(P(uint(43)));
  vec3 p=rgb(30u)-P(uint(29))*f;uint seed=coord.x+coord.y*uint(size.x)+uint(P(uint(0)));
  state=hash32(seed*1619u+i*3266489917u)|1u;
+ primaryPaneSample=float((hash32(seed+51913u)+i*2654435769u)>>8u)/16777216.;
  uint j=1200u+(i%16u)*5u;
  vec2 jitter=choose(vec2(shifted(j,seed),shifted(j+1u,seed+757u)),vec2(.5)+vec2(P(uint(1034)),P(uint(1035)))*P(uint(1033)),quick);
  vec2 xy=(vec2(coord)+jitter-.5*size)*vec2(1,-1)/max(max(size.x,size.y)/P(uint(45)),min(size.x,size.y)/P(uint(46)));
@@ -144,9 +204,9 @@ vec3 integrate(vec3 origin,vec3 direction,int maxDepth){
  int limit=clamp(maxDepth,0,32);
  for(int depth=0;depth<=limit;depth++){
    Event eventValue=surfaceStep(p,d,depth,medium,limit);
-   L+=beta*eventValue.light;
+   L+=beta*bandValue(eventValue.light);
    if(depth==limit){break;}
-   beta*=eventValue.weight;
+   beta*=bandValue(eventValue.weight);
    float peak=max(beta.x,max(beta.y,beta.z));
    if(peak<=0.){break;}
    if(!quick&&depth>=3&&peak<.95){
@@ -173,6 +233,11 @@ vec3 topoNormal(float code){
 int pathDepth;
 float shadowLimit=270.;
 vec3 sunFilter;
+// Combined reflectance of a parallel glass pane. See optics/street.h.
+float paneReflect(float cosine){
+ float F=.04258+.95742*pow(1.-saturate(cosine),5.);
+ return 2.*F/(1.+F);
+}
 // Cluster traversal and tapered wood, matched to optics/street.h.
 vec4 woodHit(vec3 x,vec3 d,vec3 sz,float taper){
  float m=max(0.,-dot(x,d));
@@ -231,6 +296,23 @@ vec3 leafNetwork(float U,float W,float grain){
 float laminaDepth(float U,float W,float grain){
  return .86+.22*grain-.21*min(1.,U*U+W*W)+leafNetwork(U,W,grain).x;
 }
+// Ray / parabolic leaf, expressed at the cell entrance. See street.h.
+vec2 bladeRoots(float side,float height,float across,float rise,float scale){
+ float a=scale*across*across;
+ float b=rise+2.*scale*side*across;
+ float c=height+scale*side*side;
+ if(a<1e-9){
+   if(abs(b)>1e-9){return vec2(-c/b,1e8);}
+   return vec2(1e8);
+ }
+ float disc=b*b-4.*a*c;
+ if(disc<0.){return vec2(1e8);}
+ float q=-.5*(b+choose(1.,-1.,b<0.)*sqrt(disc));
+ if(abs(q)<1e-12){return vec2(-.5*b/a,1e8);}
+ float i=q/a;
+ float j=c/q;
+ return vec2(min(i,j),max(i,j));
+}
 LeafSample leafHit(vec3 x,vec3 d,vec3 sz,float k,int kind,float age,float limit){
  LeafSample none=LeafSample(vec4(0.,1.,0.,1e8),vec3(0.));
  vec3 dir=d/sz;
@@ -269,18 +351,22 @@ LeafSample leafHit(vec3 x,vec3 d,vec3 sz,float k,int kind,float age,float limit)
      vec3 N=vec3(-horizontal.x*lean*up,up,-horizontal.y*lean*up);
      float jitter=choose((fract(seedling*29.73)-.5)*.61,0.,kind==125);
      vec3 center=cell+vec3(.32*(fract(seedling*51.67)-.5),0.,.32*(fract(seedling*13.89)-.5));
-     float tLeaf=((dot(center,N)+jitter)*pitch-dot(x,N))/(dot(d,N)+.00000001);
-     if(tLeaf>=t&&tLeaf<last&&tLeaf<=least(edge)){
+     vec3 fold=vec3(horizontal.y,0.,-horizontal.x);
+     vec3 entry=x+d*t-center*pitch;
+     float freq=choose(2.95,3.79,kind==121);
+     vec2 roots=bladeRoots(dot(entry,fold),dot(entry,N)-jitter*pitch,dot(d,fold),dot(d,N),.14*freq/pitch);
+     for(int root=0;root<2;root++){
+       float tLeaf=t+roots[root];
+       if(tLeaf<t){continue;}
+       if(tLeaf>=last||tLeaf>least(edge)){break;}
        vec3 pt=(x+d*tLeaf)/pitch-center;
-       vec2 lateral=vec2(horizontal.y,-horizontal.x);
-       float U=dot(pt.xz,lateral)*choose(2.95,3.79,kind==121);
+       float U=dot(pt,fold)*freq;
        float W=(dot(pt.xz,horizontal)+pt.y*lean)*up*2.107;
        float shape=W*W+U*U*(1.+.47*W);
        float rim=.74+.37*fract(seedling*12.223);
        if(kind==120){rim+=.28*cos(5.*atan(U,W))+.029*cos(31.*W);}
        if(kind==122){rim*=.83+.32*cos(W*35.-14.*abs(U));}
        if(shape<rim){
-         vec3 fold=vec3(lateral.x,.003,lateral.y);
          vec3 axis=vec3(horizontal.x*up,lean*up,horizontal.y*up);
          vec3 blade=N+fold*(.28*U);
          float px=streetFootprint(tLeaf)/pitch;
@@ -392,6 +478,10 @@ Hit find(vec3 p,vec3 d,bool shadow,bool primary){
        if(t==19&&dist<=.001){dist=least(max(lo,hi));normal=choose(vec3(0),sign(y),equal(max(lo,hi),vec3(dist)));}
       }
       if((t==7||t==19)&&tilt.x!=0.){normal=vec3(normal.x,tilt.y*normal.y-tilt.x*normal.z,tilt.y*normal.z+tilt.x*normal.y);}
+      if(shadow&&t==7&&a.z==96.&&dist>.001&&dist<h.t){
+        sunFilter*=vec3(.976,.997,.986)*(1.-paneReflect(-dot(y,normal)));
+        continue;
+      }
       if(dist>.001&&(dist<h.t||(dist==h.t&&k<best))){h=Hit(dist,t,turn(normal,z.w,-a.x),choose(x+y*dist,leafCoord,isTree&&a.z<126.),z,a,vec2(0));best=k;if(shadow){return h;}}
     }
    }
@@ -1394,6 +1484,17 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce,bool indirect,bool more,bool wetMirro
      if(length(h.uv.xz/h.sz.xz)<.84){a=vec3(.078+.091*cos(atan(h.uv.x,h.uv.z)*11.));}
    }
    if(c==95){a=vec3(.48,.54,.62);gloss=.16;}
+   if(c==97){
+     float along=choose(h.uv.z,h.uv.x,h.sz.x>h.sz.z);
+     float across=choose(h.uv.x,h.uv.z,h.sz.x>h.sz.z)+h.uv.y;
+     float grain=field(vec2(3.*along+31.*k,across*41.+1.2*sin(2.*along)),512u);
+     float pores=field(vec2(31.*along,across*258.+grain*7.),512u);
+     a=mix(vec3(.163,.056,.022),vec3(.62,.326,.116),k)*(.72+.41*grain+.19*(pores-.5)*(1.-smoothstep(.002,.028,streetFootprint(h.t))));
+     gloss=.034;
+   }
+   if(c==98){a=mix(vec3(.012,.048,.04),vec3(.087,.245,.148),k);}
+   if(c==99){a=vec3(.88,.792,.637)*(.65+.33*k+.055*field(vec2(pos.x*47.+pos.z*42.,pos.y*36.),512u));}
+   if(c==100){a=mix(vec3(.198,.025,.012),vec3(.86,.203,.051),k);gloss=.057;}
    if(c>=101&&c<119){
      vec2 uv=vec2(.5+.5*h.uv.x/h.sz.x,.5-.5*h.uv.y/h.sz.y);
      e=printColor(uv,uint(c-101));a=vec3(.009);gloss=.02+.24*angle*angle;
@@ -1651,8 +1752,8 @@ vec3 shade(vec3 p,vec3 d,Hit h,bool bounce,bool indirect,bool more,bool wetMirro
    }
  }
  if(quick&&gloss>0.&&(P(uint(1031))<.5||h.t>55.||bounce)){e+=gloss*sky(pos,reflect(d,n),false);}else{mirror=gloss;}
- if(P(uint(54))<0.){return dropFog(a*l*vec3(.54,.71,.79)+e,p,d,h.t);}
- return mix(mist,a*l+e,streetTransmittance(h.t).x);
+ if(P(uint(54))<0.){return dropFog(bandProduct(a,l*vec3(.54,.71,.79))+e,p,d,h.t);}
+ return mix(mist,bandProduct(a,l)+e,streetTransmittance(h.t).x);
 }
 float streetLighting(){
  day=smoothstep(-.14,.23,P(uint(4)));night=1.-smoothstep(-.14,.06,P(uint(4)));
@@ -1669,23 +1770,53 @@ Event streetStepHit(vec3 p,vec3 d,int depth,int medium,int limit,Hit h){
  if(depth==0&&quick&&P(uint(1033))>.5){
    motionGuide=vec4(h.t,64.*float(h.kind+1)+floor(fract(h.prop.y*13.719)*64.),h.velocity);
  }
+ if(h.kind==7&&h.prop.z==96.){
+   float R=paneReflect(-dot(d,h.n));
+   vec3 reflected=reflect(d,h.n);
+   vec3 fog=streetTransmittance(h.t);
+   vec3 startPoint=p+d*h.t;
+   vec3 emission=vec3(0.);
+   vec3 direction=d;
+   vec3 attenuation=vec3(.976,.997,.986);
+   if(quick){
+     emission=sky(startPoint,reflected,false)*R;
+     attenuation*=1.-R;
+   }else{
+     float paneSample=primaryPaneSample;
+     if(depth>0){paneSample=random();}
+     if(paneSample<R){
+       direction=reflected;
+       attenuation=vec3(1.);
+     }
+   }
+   vec3 launch=startPoint+direction*.002;
+   if(!more){emission+=attenuation*sky(launch,direction,false);}
+   vec3 value=mix(mist,emission,fog.x);
+   if(!more){return finishPath(value);}
+   return scatterPath(value,fog*attenuation,launch,direction,medium);
+ }
  if(h.kind==18||h.kind==19){
    uint j=64u+uint(h.prop.y)*8u;
    if(P(uint(j))<2.){
      vec3 pos=p+h.t*d;vec3 color=rgb(j+4u);float rough=P(uint(j+2u));
      vec3 m=h.n;
-     if(!quick&&rough>.0001){
+     float mask=1.;
+     if(!quick&&P(uint(j))==1.&&rough>.0001){
+       bool flip=dot(d,h.n)>0.;
+       vec4 facet=brushed(choose(h.n,-h.n,flip),d,rough,atan(h.prop.x,h.sz.w));
+       m=choose(facet.xyz,-facet.xyz,flip);mask=facet.w;
+     }else if(!quick&&rough>.0001){
        vec3 b=normalize(m+(vec3(random(),random(),random())-.5)*rough);
        if(dot(b,d)*dot(h.n,d)>0.){m=b;}
      }
      bool leaving=dot(d,h.n)>0.;vec3 face=choose(m,-m,leaving);
-     vec3 rd=reflect(d,face);vec3 atten=color;
+     vec3 rd=reflect(d,face);vec3 atten=conductor(color,-dot(d,face),mask);
      if(P(uint(j))==0.){
-       float ior=P(uint(j+1u));float eta=choose(1./ior,ior,leaving);
+       float ior=spectralGlass(P(uint(j+1u)));float eta=choose(1./ior,ior,leaving);
        float cosTheta=saturate(-dot(d,face));float disc=1.-eta*eta*(1.-cosTheta*cosTheta);
        float f0=sq((ior-1.)/(ior+1.));float F=f0+(1.-f0)*pow(1.-cosTheta,5.);
        if(disc>0.&&(quick||random()>F)){rd=normalize(eta*d+face*(eta*cosTheta-sqrt(disc)));}
-       atten=choose(vec3(1),exp(-h.t*color),leaving);
+       atten=choose(vec3(1),exp(-h.t*bandValue(color)),leaving);
      }
      vec3 launch=pos+rd*.002;
      vec3 tr=streetTransmittance(h.t);
@@ -1746,6 +1877,32 @@ vec3 radiance(vec3 origin,vec3 dir){
  return integrate(origin,dir,limit);
 }
 
+vec3 sampleFilm(uvec2 xy,uint i,vec2 size){
+ bool spectral=!quick&&P(uint(1099))>.5;
+ uint key=xy.x+xy.y*uint(size.x)+uint(P(uint(0)));
+ float red=610.+25.*float((i+hash32(key))&3u);
+ vec3 signal=vec3(0.);
+ // Dynamic upper bound keeps shader compilers from triplicating the
+ // complete scene traversal, including linked district and plant meshes.
+ int laneCount=choose(1,3,spectral);
+ for(int lane=0;lane<laneCount;lane++){
+   wavelength=choose(0.,red-100.*float(lane),spectral);
+   response=bandResponse(wavelength);
+   Ray ray=camera(xy,i,size);
+   vec3 value=vec3(0.);
+   if(ray.gain>0.){value=radiance(ray.p,ray.d)*ray.gain;}
+   if(!spectral){return max(vec3(0.),value);}
+   signal[lane]=dot(value,response);
+ }
+ wavelength=0.;
+ vec3 R=bandResponse(red);
+ vec3 G=bandResponse(red-100.);
+ vec3 B=bandResponse(red-200.);
+ vec3 a=cross(G,B);
+ vec3 linearRGB=(a*signal.x+cross(B,R)*signal.y+cross(R,G)*signal.z)/dot(R,a);
+ return max(vec3(0.),linearRGB);
+}
+
 void main(){
  ivec2 pixel=ivec2(gl_FragCoord.xy);
  vec2 size=vec2(P(1020u),P(1021u));
@@ -1758,8 +1915,7 @@ void main(){
  vec3 accum=vec3(0.);
  if(first>0u)accum=texelFetch(previous,pixel,0).xyz;
  for(uint i=first;i<first+n;i++){
-    Ray ray=camera(xy,i,size);
-    if(ray.gain>0.)accum+=max(vec3(0),radiance(ray.p,ray.d)*ray.gain);
+    accum+=sampleFilm(xy,i,size);
  }
  outPixel=vec4(accum,1.);outGuide=motionGuide;
 }
