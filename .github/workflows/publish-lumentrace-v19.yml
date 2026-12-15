@@ -1,0 +1,30 @@
+name: Publish LumenTrace v19
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-lumentrace-v19.yml']
+permissions: {}
+jobs:
+  release:
+    if: github.repository == 'SvetimFM/LumenTrace' && github.event.before == '887449176d774a2712158aaabf79b62353556433492db919b80b7edfa8730fb1'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Publish the tested source and prebuilt camera
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh release create v19 --repo 'SvetimFM/LumenTrace' --target '887449176d774a2712158aaabf79b62353556433492db919b80b7edfa8730fb1' --title 'LumenTrace v19 · Path tracing across scales' --notes-file - <<'NOTES'
+          [Open LumenTrace](https://svetimfm.github.io/LumenTrace/?continuum=1&v=1b325994520c) · [Fly over Seattle](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=seattle&altitude=420&heading=32&v=1b325994520c) · [Try Nocturne](https://svetimfm.github.io/LumenTrace/nocturne.html?v=1b325994520c) · [Rendering checks](https://github.com/SvetimFM/LumenTrace/tree/v19#check-the-renderer)
+
+          Orbit, streets, silk and the nine microscope slides now use path tracing during motion and at rest. Moving the camera changes the sampling budget. Holding still refines the image. The old WebGL and hand-drawn previews have been removed.
+
+          - Hold Q to descend over Seattle. The transition at 350 metres keeps the optical axis, focal scale and heading. The atlas and streets share building heights and material seeds.
+          - Select Macro near a flower and follow a bee. Microscope picks preserve the selected wing and point. Switching instruments pauses the covered camera.
+          - WebGPU accelerates compatible main-camera scenes. Earth and the microscope use WebAssembly. Motion detail and speed depend on the device. An angular lighting probe connects the wing to its surroundings.
+
+          Everything renders on your device. For local use, extract the full source archive and run `python launch.py` or `py launch.py` on Windows.
+          NOTES
