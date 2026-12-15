@@ -1,0 +1,29 @@
+name: Publish LumenTrace v15
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-lumentrace-v15.yml']
+permissions: {}
+jobs:
+  publish:
+    if: github.repository == 'SvetimFM/LumenTrace' && github.event.before == '321499711d7113eefce808829bcd5231aeffb07d7c7083ca22f95605956827fb'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Release the verified LumenTrace v15 source and prebuilt dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh release create v15 --repo 'SvetimFM/LumenTrace' --target '321499711d7113eefce808829bcd5231aeffb07d7c7083ca22f95605956827fb' --title 'LumenTrace v15 · Convergence' --notes-file - <<'RELEASE_NOTES'
+          [Open LumenTrace](https://svetimfm.github.io/LumenTrace/?continuum=1&v=dbc2a56769fd) · [Natural materials](https://github.com/SvetimFM/LumenTrace/blob/v15/docs/convergence/nature.png) · [Room studies](https://github.com/SvetimFM/LumenTrace/blob/v15/docs/convergence/rooms.jpg)
+          
+          - Pick a landing from Earth, walk or fly freely, and use the compass to return to orbit. Six city maps are bundled. Other places can request map and elevation tiles, with labeled generated terrain if both sources are unavailable.
+          - Discover a planting, follow a worker bee and inspect a forewing. A shared wing link retains its local habitat, world seed, time and weather. The microscopic views are illustrations.
+          - Photograph procedural surface detail, thin translucent materials and eight kinds of furnished interiors visible through glass. Fine edge antialiasing is enabled in the viewfinder.
+          - Combine focus stacks, long exposures and camera moves. Develop simulated radiance, export PFM or JPEG frames, and share scenes with procedural buildings, lights and lettering.
+          
+          Rendering runs on your device. The source archives include the prebuilt WebAssembly module, shaders, browser code and tests. To run locally, extract the full archive and run `python launch.py` (or `py launch.py` on Windows) with Python 3.8 or newer.
+          RELEASE_NOTES
