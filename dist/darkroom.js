@@ -4,6 +4,7 @@ import {mesh,takeMesh,geometryID} from './stream.js';
 import {loadPortrait,buildSubject} from './subjects.js';
 import {geometryKey} from './stage.js';
 import {motionDisplay} from './weave.js';
+import {edgeAA} from './antialias.js';
 import {History} from './temporal.js';
 import {gpuPreview} from './gpu.js';
 import {syncWorker} from './residency.js';
@@ -30,7 +31,7 @@ export class Darkroom{
     this.canvas=canvas;this.ctx=canvas.getContext('2d',{alpha:false});
     this.feedback=feedback;this.rev=0;this.id=0;this.pendingPick=0;this.team=[];this.tasks=[];
     this.output=null;this.busy=false;this.pending=false;this.frame=null;
-    this.history=new History();
+    this.history=new History();this.edge=1;
     // One map's neighbouring detail tiers, including the active mesh. Limit
     // resident district BVHs to 8 MiB on small devices, 16 MiB otherwise.
     this.views=new Map();
@@ -379,6 +380,7 @@ export class Darkroom{
         if(key!==this.optKey){this.camera.set(params);const data=this.camera.prepare().params;this.optics=data.subarray(560,1016);this.chief=data.subarray(1064,1080);this.optKey=key}
         params.set(this.optics,560);params.set(this.chief,1064)
       }
+      params[1083]=this.edge===2?1.35:this.edge;
       const [w,h]=dimensions(size),out=this.reconstruct?dimensions(this.displaySide):null;
       if(out){params.set([w,h],1020);this.history.write(params,this.scene,...out,device)}
       const pipelined=this.quick&&device===this.gpu;
@@ -532,6 +534,8 @@ export class Darkroom{
     this.histogramBins=null;
     if(this.canvas.width!==f.w||this.canvas.height!==f.h){this.canvas.width=f.w;this.canvas.height=f.h}
     develop(f.image.data,f.sum,f.w,f.h,f.n,this.scene,0,f.h,false,this.quick&&!!this.passGeo,scratch);
+    const strength=(this.edge===2?1.35:this.edge)*Math.max(0,(8-f.n)/7);
+    if(strength)this.aaRows=edgeAA(f.image.data,f.w,f.h,strength,this.aaRows);
     this.ctx.putImageData(f.image,0,0);this.live.hidden=this.glCanvas.hidden=true;
     this.resolved('WASM',f.w,f.h);this.feedback('present');
   }

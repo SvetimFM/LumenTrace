@@ -17,6 +17,7 @@ async function terrain(lat,lon){
 }
 export async function district(job,vector=extract,elevation=terrain){
  const {kind,lat,lon,ox=0,oz=0}=job
+ if(kind==='synthetic')return (await import('./pin-terrain.js')).syntheticTile(job)
  if(kind==='mesh')return buildCity(job.scene,job.view,job.g)
  if(kind==='field')return generateField(job.field,job.seed,ox,oz)
  if(kind!=='map'||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>85||Math.abs(lon)>180)throw Error('Invalid location')

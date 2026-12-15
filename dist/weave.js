@@ -96,7 +96,9 @@ void main(){
 }`;
 
 export function motionDisplay(canvas){
- const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:true,powerPreference:'high-performance'});
+ // The raster fallback has no accumulation target. Request hardware
+ // multisampling for the moving fabric silhouette where available.
+ const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,depth:true,powerPreference:'high-performance'});
  if(!gl)return null;
  function compile(type,code){
    const obj=gl.createShader(type);gl.shaderSource(obj,code);gl.compileShader(obj);

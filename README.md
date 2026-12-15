@@ -8,9 +8,16 @@ An interactive photography simulator for the browser. Walk a mapped city or a ge
 
 ![Seattle under the clouds in LumenTrace](docs/convergence/orbit.jpg)
 
-**Try this build locally.** Extract the whole ZIP. With Python 3.8 or newer, run `python launch.py` from the extracted folder (`py launch.py` on Windows). The launcher serves the prebuilt camera only on this computer and opens a browser. Close it with Ctrl+C. The camera needs HTTP for its workers and WebAssembly. No package installation or compilation is needed.
+**[Open the globe](https://svetimfm.github.io/LumenTrace/?continuum=1&v=dbc2a56769fd)** and choose your own starting point. Drag to rotate, scroll or pinch to change altitude, and tap to pin a location. **Places** lists Seattle, Tokyo, New York, Paris, London and Venice and accepts coordinates up to 85° north or south. **Land here** opens the ground camera.
 
-**Descend → Walk to bloom → Into bloom → Follow bee → Wing → Pupal cells**. You can also walk the 40 m trail with WASD. Take a photograph with Space or the shutter. Freeze the bee at a flower, then select the layers icon for a focus stack. From the wing, try sharing a view at 128× and reopening it. The back arrow returns to the same worker bee. The globe button shows the world seed, local seed and clock.
+| Action | Camera controls |
+| --- | --- |
+| Move and look | WASD, Shift for speed, drag to look. On a phone tap Walk and steer with the left thumb. |
+| Fly or return | E and Q adjust altitude, V toggles aerial view, O or the compass reopens Earth. J returns to the previous view. |
+| Get closer | Select a visible flower or use **Macro** near a planting. **Track bee** follows a visiting worker. **Wing** opens the microscope. Press Z and tap a surface for more studies. |
+| Photograph | Space or the shutter captures a frame. Use the layers button for sequences and the processor badge for quality and timing. |
+
+**Run locally.** Extract the entire source archive. With Python 3.8 or newer, run `python launch.py` from the extracted folder (`py launch.py` on Windows). The launcher serves the prebuilt camera only on this computer and opens a browser. Close it with Ctrl+C. No package installation or compilation is needed.
 
 | Waterfront | Worker bee | Forewing | Pupal model |
 | --- | --- | --- | --- |
@@ -20,8 +27,19 @@ An interactive photography simulator for the browser. Walk a mapped city or a ge
 
 - **Location.** [World addresses](dist/continuum.js) combine a root seed with a path of local frames. A signed integer offset and a power of two describe each step. This preserves tiny displacements when the street renderer moves its origin. Generators derive local seeds from the address. A change to the weather leaves the address intact.
 - **Time and motion.** The views carry the date, hour, animation time, rain, wind and cloud setting. [Street flowers](dist/seasons.js) pass their positions and velocities to the 90 Hz [garden solver](dist/garden.js). The two views sample [one bee flight](dist/bee.js). The camera and detailed geometry follow the same moving subject. Returning keeps the current environment and restores the earlier camera.
-- **Scale.** The descent uses Natural Earth coastlines and Seattle map data. The promenade and planting are generated. The orbital, street, macro and microscope renderers hand off at chosen points on this route. Other cities do not yet have this journey. The [forewing](dist/wing.js) shows the adult membrane and microtrichia. At 64× the illustration switches to an earlier, pupal stage to show the cells that form the cuticle.
-- **Persistence.** Shared setup links reconstruct bounded addresses, camera parameters and supported edits. A localhost link works on the machine serving it. Others can use the same path and query on their own copy of this build. Gallery photos stay in the browser. Local traffic, detailed contact histories and custom map coordinates are outside the shared world model.
+- **Scale.** Natural Earth coastlines and bundled city maps supply geographic context. The camera switches renderers at a landing, planting or specimen. The close-ups are generated interpretations. The [forewing](dist/wing.js) shows adult membrane and microtrichia. At 64× it switches to a pupal illustration of the cells that form the cuticle.
+- **Coverage.** Six city starts include local map extracts. Custom pins outside those areas and extended walks can request map and elevation tiles from OpenFreeMap and AWS, which receive the requested area. If neither source is available for a new Earth landing, the camera labels the replacement landscape as generated. Plants, buildings and interior details are simulated. The walkable foreground is level.
+- **Persistence.** Shared setups reconstruct bounded addresses, camera parameters and supported edits. Gallery photos stay in the browser. The share panel omits setup links for private pins. Custom map coordinates, live traffic state and detailed contact histories are outside the shared model.
+
+### Rendering in the browser
+
+GitHub Pages serves static files. WebGPU, WebGL 2 and WebAssembly workers run on the device. The adaptive renderer spends more samples on areas that still vary. The moving view reprojects useful samples and rejects stale ones when a surface disappears. Choose **Performance & quality → Viewfinder → Fine**, **Smooth** or **Off**. Fine protects fine alternating detail. The edge filter fades out by eight accumulated samples and never runs on saved film.
+
+| Rendering check | What to look for |
+| --- | --- |
+| [Natural materials, previous build on the left](docs/convergence/nature.png) | Procedural normal maps resolve turf, bark fissures, broken stone and leaf veins. The shader filters detail below the pixel footprint. |
+| [Light through tissue, previous build on the left](docs/convergence/transmission.jpg) | Thin petals and leaves transmit light. Portrait stills approximate subsurface scattering with thickness-dependent RGB attenuation and sampled spatial diffusion. The interactive preview uses a cheaper approximation. |
+| [Window studies](docs/convergence/rooms.jpg) | Eight seeded room layouts include kitchens, lounges, bedrooms, workspaces, galleries, bookshops, cafés and diners. Adjacent panes share furniture, lighting and parallax. The rooms are visible through the glass and cannot be entered. |
 
 ### Photograph and build
 
@@ -34,7 +52,8 @@ Wind bends foliage, cloud layers move, gulls respond to the camera and apartment
 ### Verify the build
 
 - `node tests/continuum.mjs` exercises deep address arithmetic, origin shifts, sharing and return. Run `node tests/seasons.mjs` to check water balance, walkability and the street-to-macro handoff.
-- `python tests/convergence.py` uses Playwright and Chromium to walk the complete route at desktop and phone viewport sizes, reopen a linked wing and save a focus stack. Pass a staged site directory as its argument. Set `PREVIEWS` to a directory to record screenshots.
+- `python tests/convergence.py` uses Playwright and Chromium to land, enter a nearby planting and inspect a worker bee at desktop and phone viewport sizes, reopen a linked wing and save a focus stack. Pass a staged site directory as its argument. Set `PREVIEWS` to a directory to record screenshots.
+- `python tests/explore.py` checks free flight, a city change, a pin without a map provider, privacy and return. `node tests/roam.mjs` and `node tests/beds.mjs` check city and field ancestry, clocks, tile continuity and flower picking.
 - `python tests/creator.py` starts the local launcher, places a generated truss, reopens its setup in the same tab and a fresh document, and verifies the linear image and frame downloads for both long exposures and camera paths.
 - `python tests/fidelity.py` compares the adaptive WebGPU Auto preview with a fixed 16-pass reference. On one 128 × 80 alpine frame, Mesa llvmpipe averaged 11.13 primary samples per pixel, a 30.4% reduction. Mean absolute error in clipped linear RGB was 0.000376. This measures sample count and image error. For frame rate on your hardware, use **Performance & quality → Test walk**. The target is 60 fps.
 

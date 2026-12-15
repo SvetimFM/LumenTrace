@@ -2,10 +2,10 @@
 @group(0) @binding(0) var<storage,read> mesh:array<vec4f>;
 @group(0) @binding(1) var<storage,read> verts:array<vec4f>;
 @group(0) @binding(4) var<storage,read> albedo:array<u32>;
-struct Contact{t:f32,kind:i32,n:vec3f,uv:vec3f,tint:vec3f}
+struct Contact{t:f32,kind:i32,n:vec3f,uv:vec3f,tint:vec3f,primitive:u32}
 fn largest(v:vec3f)->f32{return max(v.x,max(v.y,v.z));}
 fn intersect(p:vec3f,d:vec3f,limit:f32,shadow:bool)->Contact{
- var h=Contact(limit,-1,vec3f(0),vec3f(0),vec3f(0));
+ var h=Contact(limit,-1,vec3f(0),vec3f(0),vec3f(0),0u);
  let id=1./(d+vec3f(1e-16));let eps=select(.000003,.00000025,u[1]==9.);
  var j=0u;let end=u32(mesh[0].x);
  while(j<end){
@@ -39,7 +39,7 @@ fn intersect(p:vec3f,d:vec3f,limit:f32,shadow:bool)->Contact{
      n=normalize(normal.xyz);uv=vec3f(a.w*z+b1.w*x+c.w*y,normal.w,0.);
    }
    if(quick&&u[1]==7.&&!shadow){uv.z=mesh[k+3u].w;}
-   h=Contact(t,i32(low.w),n,uv,mesh[k+3u].xyz);if(shadow){return h;}
+   h=Contact(t,i32(low.w),n,uv,mesh[k+3u].xyz,k);if(shadow){return h;}
  }
  return h;
 }
@@ -99,6 +99,61 @@ fn garden(d:vec3f)->vec3f{
  }
  return c;
 }
+// Relief heights in metres. Reciprocal UV basis follows deformed geometry
+// and keeps pores, ridges and veins independent of the camera resolution.
+fn tissueHeight(kind:i32,uv:vec2f)->f32{
+ let x=uv.x-.5;let y=uv.y;
+ if(kind==31){
+   let arc=x*(6.2+2.5*y)+.125*sin(9.*y+12.*x);
+   let vein=1.-smoothstep(0.,.14,abs(wrap(arc)));
+   let fork=1.-smoothstep(0.,.12,abs(wrap(3.*arc+.58*sin(13.*y+arc))));
+   return .000083*vein+.000021*fork+.000007*sin(175.*x+8.*y)+.000024*noise(uv*vec2f(141,227),2048u);
+ }
+ if(kind==34){
+   let a=x*86.;let z=abs((y-.5)*25.);let arc=a*.56-z*.67-.023*z*z;
+   let vein=1.-smoothstep(0.,.057,abs(wrap(arc)));
+   let fork=1.-smoothstep(0.,.091,abs(wrap(arc*4.+z*7.+.2*noise(vec2f(arc*7.,z*4.),4096u))));
+   return .000032*vein+.0000037*fork+.000005*noise(vec2f(a,z)*25.,4096u);
+ }
+ if(kind==39){return .000075*(1.-smoothstep(0.,.074,abs(x)))+.000012*sin(100.53*uv.x+1.5*noise(uv*vec2f(9,2),512u));}
+ if(kind==38){return .0000027*noise(uv*vec2f(120,140),4096u)+.0000014*cos(378.*y+2.*sin(520.*uv.x));}
+ return .000032*noise(uv*620.,4096u);
+}
+fn tissueNormal(h:Contact,n:vec3f)->vec3f{
+ if(mesh[h.primitive+1u].w>0.){return n;}
+ let idx=vec3u(mesh[h.primitive+2u].xyz)*2u;
+ let a=verts[idx.x];let b=verts[idx.y];let c=verts[idx.z];
+ let e=b.xyz-a.xyz;let f=c.xyz-a.xyz;
+ let t=cross(f,n);let r=cross(n,e);let det=dot(e,t);
+ if(abs(det)<1e-13){return n;}
+ let d=select(.00051,.00013,h.kind==34);
+ let u0=vec2f(d,0);let v0=vec2f(0,d);
+ let du=tissueHeight(h.kind,h.uv.xy+u0)-tissueHeight(h.kind,h.uv.xy-u0);
+ let dv=tissueHeight(h.kind,h.uv.xy+v0)-tissueHeight(h.kind,h.uv.xy-v0);
+ let av=verts[idx.x+1u].w;
+ let slope=(t*(du*(b.w-a.w)+dv*(verts[idx.y+1u].w-av))+r*(du*(c.w-a.w)+dv*(verts[idx.z+1u].w-av)))*(.5/(d*det));
+ return normalize(n-slope*min(1.,.52*inverseSqrt(dot(slope,slope)+1e-16)));
+}
+// Effective layer thicknesses in mm. Split diffuse energy between the
+// two sides instead of adding an independent back-facing Lambertian term.
+fn sheetSplit(h:Contact,color:vec3f)->vec3f{
+ let x=h.uv.x;let y=h.uv.y;var m=0.;
+ if(h.kind==31){
+   let arc=(x-.5)*(6.2+2.5*y)+.125*sin(9.*y+12.*(x-.5));
+   m=5.3*(.055+.152*sq(1.-y)+.051*(1.-smoothstep(0.,.15,abs(wrap(arc)))));
+ }
+ if(h.kind==38){m=22.*(.009+.009*(1.-x)+.047*(1.-smoothstep(.07,.31,largest(color))));}
+ if(h.kind==39||h.kind==34){m=4.1*(.125+.225*(1.-smoothstep(.003,.056,abs(select(x,y,h.kind==34)-.5)))+.063*(1.-y));}
+ return exp(-m*(1.72-.91*color))*select(.41,.71,h.kind==38);
+}
+fn skinThrough(p:vec3f,n:vec3f,l:vec3f,color:vec3f,dist:f32,eps:f32)->vec3f{
+ let start=p-n*eps;
+ let back=intersect(start,l,min(.010,dist),false);
+ if(back.kind!=30||back.t<2.*eps||dot(back.n,l)<.04){return vec3f(0);}
+ let exitPoint=start+l*(back.t+eps);
+ if(intersect(exitPoint,l,dist-back.t-eps,true).kind>0){return vec3f(0);}
+ return sqrt(color)*exp(-vec3f(405,995,1650)*back.t)*(.53*saturate(dot(back.n,l)));
+}
 fn radiance(origin:vec3f,dir:vec3f)->vec3f{
  if(u[1]==10.){return stageLight(origin,dir);}
  var result=vec3f(0);var weight=vec3f(1);var diffuse=false;var p=origin;var d=dir;
@@ -119,6 +174,30 @@ fn radiance(origin:vec3f,dir:vec3f)->vec3f{
    let gloss=select(select(30.,190.,h.kind>=35&&h.kind<=37),54.,h.kind==30);
    let shine=select(select(.034,1.45,h.kind>=35&&h.kind<=37),.116,h.kind==30);
    let eps=select(.000012,.0000009,u[1]==9.);
+   let skin=h.kind==30;let sheet=h.kind==31||h.kind==34||h.kind==38||h.kind==39;
+   let tissue=skin||sheet;
+   var shade=n;
+   if(tissue&&depth==0){shade=tissueNormal(h,h.n);if(inside){shade=-shade;}}
+   let albedo=select(color,saturate(color),tissue);
+   var through=vec3f(0);
+   if(sheet){through=sqrt(albedo)*sheetSplit(h,albedo);}
+   let reflected=albedo*(1.-through);
+   // Project one Gaussian sample onto the same sheet and gather its
+   // irradiance for a randomly selected lamp at the first photo bounce.
+   var probe=3u;var site=p;var baseNormal=n;var scatter=vec3f(0);
+   if(!quick&&depth==0&&tissue&&h.kind!=38){
+     let key=state^0x4b074d2fu;
+     let sigma=select(select(.00032,.00053,h.kind==31),.00158,skin);
+     let a=tau*unit(key);let radius=sigma*sqrt(-2.*log(max(.012,unit(key+1u))));
+     let t=normalize(cross(n,select(vec3f(0,1,0),vec3f(1,0,0),abs(n.y)>.9)));
+     let start=p+t*(radius*cos(a))+cross(n,t)*(radius*sin(a))+n*sigma;
+     let g=intersect(start,-n,1.55*sigma,false);
+     if(g.kind==h.kind&&abs(g.t-sigma)<.55*sigma&&dot(g.n,h.n)>.82){
+       site=start-n*g.t;baseNormal=select(g.n,-g.n,inside);
+       probe=u32(3.*unit(key+2u));
+       scatter=select(vec3f(mix(.26,.86,largest(albedo))),vec3f(.91,.49,.28),skin);
+     }
+   }
    for(var j=0u;j<3u;j++){
      let q=64u+8u*j;let tint=rgb(q+4u);if(largest(tint)<=0.){continue;}
      let plane=normalize(rgb(q));let a=normalize(cross(plane,vec3f(0,1,0)));let b=cross(a,plane);
@@ -133,17 +212,30 @@ fn radiance(origin:vec3f,dir:vec3f)->vec3f{
        l+=rad*(a*cos(t)+b*sin(t));
      }
      let l2=dot(l,l);let dist=sqrt(l2);l/=dist;
-     let nd=dot(n,l);var diff=max(0.,nd);
-     if(h.kind==38||h.kind==39||h.kind==31||h.kind==34){diff=max(diff,-.48*nd);}
-     if(h.kind==30){diff=saturate((nd+.142)/1.142);}
-     if(diff<=0.){continue;}
+     let nd=dot(n,l);let fine=dot(shade,l);
+     if(nd<0.&&skin){
+       if(!quick&&depth==0){light+=tint*skinThrough(p,n,l,albedo,dist,eps)/max(.012,l2);}
+       continue;
+     }
+     if(nd<0.&&!sheet){continue;}
      var vis=1.;
      if(!quick||j!=1u||(u[1033]>.5&&u[1031]>.5)){
        let blocker=intersect(p+n*select(eps,-eps,nd<0.),l,dist,true);
        if(blocker.kind>0){vis=select(select(.022,.22,h.kind==31),.68,blocker.kind==37);}
      }
-     let spec=shine*pow(saturate(dot(n,normalize(l-d))),gloss);
-     light+=tint*(color*diff+spec)*vis/max(.012,l2);
+     var spec=0.;
+     if(nd>0.){spec=shine*pow(saturate(dot(shade,normalize(l-d))),gloss);}
+     var diff=select(reflected,through,nd<0.)*(max(0.,select(fine,-fine,nd<0.))*vis);
+     if(j==probe){
+       let c=dot(baseNormal,l);
+       let source=site+baseNormal*select(eps,-eps,c<0.);
+       let gate=intersect(source,l,dist,true);
+       var gain=1.;
+       if(gate.kind>=0){gain=select(select(.022,.22,h.kind==31),.68,gate.kind==37);}
+       let distant=select(reflected,through,c<0.)*(abs(c)*gain);
+       diff=mix(diff,distant,scatter);
+     }
+     light+=tint*(diff+spec*vis)/max(.012,l2);
    }
    if(depth>=select(i32(u[1032]),min(i32(u[1032]),3),quick)){return result+light*weight;}
    if(h.kind==37){
@@ -160,7 +252,7 @@ fn radiance(origin:vec3f,dir:vec3f)->vec3f{
    }else{
      result+=light*weight;
      if(quick){break;}
-     diffuse=true;weight*=color*.68;
+     diffuse=true;weight*=reflected*.68;
      let angle=tau*random();let z=sqrt(random());let t=normalize(cross(n,select(vec3f(0,1,0),vec3f(1,0,0),abs(n.y)>.9)));
      d=n*z+(t*cos(angle)+cross(n,t)*sin(angle))*sqrt(max(0.,1.-z*z));
      p+=n*eps;

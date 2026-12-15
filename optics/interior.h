@@ -25,73 +25,301 @@ static inline float lampSchedule(float hour, float weekend, float tenant, float 
  // A few unoccupied homes and secondary rooms stay dim even at peak hours.
  return .012f+presence*panesel(.14f,.65f+.34f*room,room>.18f&&routine>.082f);
 }
-// A pane is a portal into a finite room. Coordinates are normalised to a
-// single bay. The input ray advances by (du,dv) per unit of inward depth.
-// Return indirect light, light fixture intensity, and a warm/cool tint.
-static inline V bayRoom(float x, float y, float du, float dv, float f, int shop, float detail, float lit){
- float warm=fract(f*47.31f);
- float fit=fract(f*8.16f);
- float depth=.91f+.54f*fit;
- float tx=(panesel(0.f,1.f,du>0.f)-x)/panesel(du,.00001f,fabsf(du)<.00001f);
- float ty=(panesel(0.f,1.f,dv>0.f)-y)/panesel(dv,.00001f,fabsf(dv)<.00001f);
+// Each tenant owns an actual shared volume behind two apartment bays or
+// four shop windows. X is in bay pitches, Y in window heights, Z in 2.65f m
+// units. A single set of rays handles both reflection and direct views.
+static inline V bayRoom(float x, float y, float du, float dv, float f, int shop, float detail, float lit, float tenant, float bay, float inset){
+ float width=panesel(2.f,4.f,shop);
+ float originX=width*fract(bay/width)+inset+x*(1.f-2.f*inset);
+ float vx=du*(1.f-2.f*inset);
+ float invX=1.f/panesel(vx,.000001f,fabsf(vx)<.000001f);
+ float invY=1.f/panesel(dv,.000001f,fabsf(dv)<.000001f);
+ float fit=fract(17.f*tenant);
+ float scheme=fract(53.f*tenant);
+ float style=floorf(fit*4.f)+panesel(0.f,4.f,shop);
+ float depth=.98f+.54f*fract(7.f*tenant)+panesel(0.f,.55f,shop);
+ float warmth=.21f+.74f*scheme;
+ float current=lit*(.2f+night*panesel(1.34f,1.92f,shop))*(.84f+.32f*fract(83.f*tenant));
+ float coarse=.032f*day+current*panesel(.29f,.37f,shop);
+ float flatR=coarse*(.57f+.58f*warmth);
+ float flatG=coarse*(.85f-.18f*warmth);
+ float flatB=coarse*(1.14f-.85f*warmth);
+ // Below the room's projected detail threshold avoid all intersections.
+ if(detail<=.001f){return v(flatR,flatG,flatB);}
+ float tx=(panesel(0.f,width,vx>0.f)-originX)*invX;
+ float ty=(panesel(0.f,1.f,dv>0.f)-y)*invY;
  float z=hi(0.f,lo(depth,lo(tx,ty)));
- float U=x+du*z;
- float V=y+dv*z;
- float W=z/depth;
- float span=panesel(W,U,z==depth);
- float value=.19f+.39f*V;
- float lamps=0.f;
+ float mat=0.f;
+ float facet=1.f;
+ float contact=1.f;
+ float localX=0.f;
+ float localY=0.f;
+ float lamp=0.f;
+ float printKey=0.f;
+ float wallX=originX+vx*z;
+ float wallY=y+dv*z;
+ // Plaster, a shallow coffered ceiling and wood or tiled floorf.
  if(z==ty){
    if(dv>0.f){
-     value=.84f-.17f*W;
-     if(fabsf(U-.5f)<.37f&&fabsf(W-.54f)<.053f){lamps=2.7f;}
-     if(fabsf(U-.5f)<.019f&&W>.29f&&W<.86f){lamps=3.7f;}
+     mat=1.f;facet=.89f;
+     float strip=fabsf(fract(wallX)-.5f);
+     if(fabsf(z-.66f)<.047f&&strip<.32f){lamp=panesel(.74f,2.4f,shop);}
+     if(fabsf(z-.66f)<.061f&&strip<.34f&&lamp==0.f){facet=.3f;}
+     if(shop&&fabsf(z-.66f)<.016f){facet=.32f;}
    }else{
-     value=(.13f+.095f*fract(U*8.f))*(1.f-.53f*W);
-     if(fabsf(U-.54f)<.24f&&W<.6f){value+=.09f;}
+     mat=2.f;
+     if(style==0.f||style==2.f||style==6.f){
+       if(fabsf(wallX-.5f*width)<.32f*width&&fabsf(z-.5f*depth)<.31f*depth){mat=3.f;}
+     }
    }
  }else{
-   // Recess occlusion, wainscot, and a framed print on the far wall.
-   value*=.52f+.48f*smooth(0.f,.21f,lo(span,1.f-span));
-   if(V<.109f){value*=.32f;}
-   if(z==depth&&fabsf(U-.53f)<.224f&&fabsf(V-.585f)<.156f){
-     value=panesel(.045f,.21f+.43f*fract(U*3.f+V+fit),fabsf(U-.53f)<.202f&&fabsf(V-.585f)<.139f);
-   }
-   if(shop&&V<.74f){
-     value*=.37f+.59f*smooth(.21f,.3f,fract(span*11.f+fit));
-     if(fract(V*5.f)<.067f){lamps=.65f;}
-   }
- }
- if(detail>.08f){
-   // A desk or display counter. Its top and front have different depth.
-   float px=x+du*.41f;
-   float py=y+dv*.41f;
-   float high=panesel(.287f,.37f,shop);
-   float side=panesel(.12f,.035f,shop);
-   float top=(high-y)/panesel(dv,.00001f,fabsf(dv)<.00001f);
-   if(top>.41f&&top<lo(.68f,z)&&fabsf(x+du*top-.5f)<.5f-side){value=.36f;lamps=0.f;}
-   if(z>.41f&&fabsf(px-.5f)<.5f-side&&py<high){
-     value=panesel(.033f,.113f+.06f*fract(12.f*px),shop);
-     lamps=panesel(0.f,.72f,shop&&py>high-.022f);
-   }
-   // Suspended lamp, books, and monitor silhouettes.
-   float lx=fabsf(x+du*.59f-(.25f+.52f*fit));
-   float ly=y+dv*.59f;
-   if(z>.59f&&ly>.68f&&lx<.004f){value=.014f;lamps=0.f;}
-   if(z>.59f&&fabsf(ly-.684f)<.041f&&lx<.088f+.52f*(.684f-ly)){lamps=panesel(.1f,3.9f,ly<.671f);value=.05f;}
-   if(z>.46f&&py>high&&py<high+.135f&&fabsf(px-.31f)<.112f&&fit>.41f){value=.012f;lamps=panesel(.04f,.86f,shop);}
-   if(z>.19f&&shop&&y<.32f&&fract((x+du*.19f)*6.f)<.087f){value=.025f;lamps=0.f;}
-   float curtain=fabsf(x+du*.064f-.5f);
-   if(!shop&&fit<.56f&&curtain>.21f+fit*.37f){
-     value=.29f+.105f*cosf(curtain*132.f);lamps=0.f;
-   }
-   if(!shop&&fit>.72f&&y+dv*.054f>.5f*warm+.32f){
-     float slat=fract((y+dv*.054f)*27.f);
-     value*=.28f+.67f*smooth(.08f,.26f,slat);lamps*=.25f;
+   float tangent=panesel(z,wallX,z==depth);
+   float span=panesel(depth,width,z==depth);
+   facet=panesel(.74f,1.f,z==depth)*(.44f+.56f*smooth(0.f,.21f,lo(tangent,span-tangent)));
+   if(wallY<.063f||wallY>.959f){facet*=.42f;}
+   if(style==4.f&&wallY<.42f){mat=4.f;}
+   // Framed geometric prints on the back wall, with a dark timber reveal.
+   printKey=fract(tenant*23.f+.387f*floorf(tangent)+panesel(.24f,0.f,z==depth));
+   float printX=fract(tangent)-.5f;
+   float printY=wallY-.595f;
+   float wide=.208f+.132f*printKey;
+   if(style!=3.f&&fabsf(printX)<wide&&fabsf(printY)<.176f){
+     mat=5.f;
+     if(fabsf(printX)<wide-.018f&&fabsf(printY)<.163f){
+       mat=6.f;localX=printX/wide;localY=printY/.176f;
+       if(fabsf(localX)>.882f||fabsf(localY)>.857f){mat=1.f;}
+     }
    }
  }
- float strength=lit*(.17f+night*panesel(1.38f,2.05f,shop))*(.6f+.56f*fit);
- return v(mix(.38f,value,detail)*strength+.024f*day*value,lamps*strength*detail,warm);
+ // Ray/box slabs. All objects compete for the same nearest depth and hence
+ // can cross the visible mullion. Small fittings are optional at distance.
+ float side=panesel(-1.f,1.f,scheme>.5f);
+ int count=panesel(6,12,detail>.28f);
+ for(int i=0;i<count;i++){
+   float cx=width*.5f;float cy=.17f;float cz=depth*.67f;
+   float rx=.22f;float ry=.17f;float rz=.18f;
+   float finish=4.f;
+   if(style==0.f){
+     // Sitting room. Low settee, cushions, sideboard, books, coffee table.
+     if(i==0){cx+=.23f*side;cy=.096f;rx=.54f;ry=.068f;rz=.235f;finish=3.f;}
+     if(i==1){cx+=.23f*side;cy=.23f;cz+=.19f;rx=.54f;ry=.113f;rz=.057f;finish=3.f;}
+     if(i==2){cx-=.705f*side;cy=.352f;cz=depth-.12f;rx=.217f;ry=.352f;rz=.12f;finish=7.f;}
+     if(i==3){cx+=.19f*side;cz=.293f;cy=.139f;rx=.37f;ry=.017f;rz=.154f;}
+     if(i==4||i==5){cx+=.19f*side+panesel(-.295f,.295f,i==4);cz=.293f;cy=.069f;rx=.022f;ry=.069f;rz=.137f;finish=5.f;}
+     if(i==6||i==7){cx+=.23f*side+panesel(-.48f,.48f,i==6);cy=.179f;rx=.062f;ry=.078f;rz=.224f;finish=3.f;}
+     if(i==8||i==9){cx+=.23f*side+panesel(-.315f,.283f,i==8);cy=.231f;cz+=.075f;rx=.106f;ry=.079f;rz=.063f;finish=panesel(1.f,8.f,i==8);}
+     if(i==10){cz=.262f;cy=.171f;rx=.118f;ry=.014f;rz=.074f;finish=8.f;}
+     if(i==11){cz=.262f;cy=.188f;rx=.09f;ry=.006f;rz=.067f;finish=1.f;}
+   }else if(style==1.f){
+     // Workspace. Desk, drawers, monitor, steel armature and high-backed chair.
+     if(i==0){cy=.295f;rx=.67f;ry=.022f;rz=.235f;}
+     if(i==1){cx+=.442f*side;cy=.136f;rx=.185f;ry=.136f;rz=.21f;finish=9.f;}
+     if(i==2){cx-=.59f*side;cy=.136f;rx=.02f;ry=.136f;rz=.213f;finish=5.f;}
+     if(i==3){cx-=.177f*side;cy=.48f;cz+=.102f;rx=.231f;ry=.116f;rz=.022f;finish=10.f;}
+     if(i==4){cx-=.177f*side;cy=.341f;cz+=.102f;rx=.026f;ry=.026f;rz=.015f;finish=5.f;}
+     if(i==5){cx-=.119f*side;cy=.293f;cz-=.42f;rx=.181f;ry=.155f;rz=.035f;finish=3.f;}
+     if(i==6){cx-=.119f*side;cy=.141f;cz-=.31f;rx=.18f;ry=.03f;rz=.154f;finish=3.f;}
+     if(i==7){cx-=.119f*side;cy=.069f;cz-=.31f;rx=.033f;ry=.07f;rz=.034f;finish=5.f;}
+     if(i==8){cx+=.46f*side;cy=.375f;rx=.128f;ry=.06f;rz=.082f;finish=7.f;}
+     if(i==9){cx-=.17f*side;cy=.324f;cz-=.093f;rx=.16f;ry=.008f;rz=.043f;finish=5.f;}
+     if(i>=10){cx+=panesel(-.944f,.944f,i==10);cy=.42f;rx=.056f;ry=.42f;rz=.251f;finish=7.f;}
+   }else if(style==2.f){
+     // Bedroom. Bed frame, linen, pillows, headboard, two reading lamps.
+     if(i==0){cy=.102f;cz=depth-.52f;ry=.066f;rx=.496f;rz=.495f;}
+     if(i==1){cy=.2f;cz=depth-.52f;ry=.056f;rx=.505f;rz=.49f;finish=1.f;}
+     if(i==2){cy=.33f;cz=depth-.031f;ry=.127f;rx=.56f;rz=.031f;finish=3.f;}
+     if(i==3){cy=.255f;cz=depth-.79f;ry=.02f;rx=.516f;rz=.16f;finish=3.f;}
+     if(i==4||i==5){cx+=panesel(-.744f,.744f,i==4);cy=.1f;cz=depth-.177f;rx=.134f;ry=.1f;rz=.123f;finish=9.f;}
+     if(i==6||i==7){cx+=panesel(-.234f,.234f,i==6);cy=.285f;cz=depth-.234f;rx=.204f;ry=.043f;rz=.108f;finish=1.f;}
+     if(i==8||i==9){cx+=panesel(-.744f,.744f,i==8);cy=.259f;cz=depth-.17f;rx=.009f;ry=.064f;rz=.009f;finish=5.f;}
+     if(i>=10){cx+=panesel(-.744f,.744f,i==10);cy=.357f;cz=depth-.17f;rx=.083f;ry=.039f;rz=.076f;finish=11.f;}
+   }else if(style==3.f){
+     // Galley. Porcelain counters, cupboards, lit splashback and island.
+     if(i==0){cy=.16f;cz=depth-.146f;rx=.98f;ry=.16f;rz=.144f;finish=9.f;}
+     if(i==1){cy=.33f;cz=depth-.152f;rx=.98f;ry=.018f;rz=.152f;finish=1.f;}
+     if(i==2){cy=.731f;cz=depth-.09f;rx=.97f;ry=.183f;rz=.088f;finish=9.f;}
+     if(i==3){cy=.543f;cz=depth-.147f;rx=.91f;ry=.006f;rz=.018f;finish=11.f;}
+     if(i==4){cy=.159f;cz=.446f;rx=.573f;ry=.159f;rz=.142f;}
+     if(i==5){cy=.33f;cz=.446f;rx=.624f;ry=.014f;rz=.162f;finish=1.f;}
+     if(i>=6){
+       float seat=panesel(-.291f,.291f,(i%2)==0);
+       cx+=seat;cz=.18f;cy=.11f;rx=.018f;ry=.11f;rz=.022f;finish=5.f;
+       if(i>=8){cy=.226f;rx=.113f;ry=.015f;rz=.082f;finish=3.f;}
+       if(i>=10){cy=.294f;cz=.1f;rx=.113f;ry=.065f;rz=.015f;}
+     }
+   }else if(style==4.f){
+     // Cafe with built-in banquette, paired tables and three stools.
+     if(i==0){cy=.182f;rx=1.85f;ry=.16f;rz=.152f;finish=3.f;}
+     if(i==1){cy=.184f;cz=.48f;rx=1.73f;ry=.184f;rz=.182f;finish=4.f;}
+     if(i==2){cy=.376f;cz=.48f;rx=1.79f;ry=.018f;rz=.211f;finish=1.f;}
+     if(i==3){cx+=.98f*side;cy=.51f;cz=.48f;rx=.233f;ry=.116f;rz=.132f;finish=5.f;}
+     if(i>=4&&i<=9){
+       cx+=(float)((i-4)/2)-1.f;cz=.172f;cy=.106f;rx=.024f;ry=.106f;rz=.028f;finish=5.f;
+       if((i%2)==1){cy=.219f;rx=.131f;ry=.022f;rz=.103f;finish=3.f;}
+     }
+     if(i>=10){cx+=panesel(-.484f,.484f,i==10);cy=.427f;cz=.4f;rx=.04f;ry=.033f;rz=.046f;finish=1.f;}
+   }else if(style==5.f){
+     // Bookseller with wall shelves and low freestanding display tables.
+     if(i==0){cy=.423f;cz=depth-.069f;rx=1.98f;ry=.423f;rz=.069f;finish=7.f;}
+     if(i==1||i==2){cx+=panesel(-1.73f,1.73f,i==1);cy=.375f;cz=.87f;rx=.23f;ry=.375f;rz=.437f;finish=7.f;}
+     if(i==3){cy=.156f;cz=.57f;rx=1.09f;ry=.156f;rz=.211f;finish=9.f;}
+     if(i==4){cy=.318f;cz=.57f;rx=1.124f;ry=.017f;rz=.218f;finish=1.f;}
+     if(i>=5){cx+=((float)(i)-8.f)*.294f;cz=.52f;rx=.126f;ry=.017f+.053f*fract((float)(i)*.39f);rz=.141f;cy=.335f+ry;finish=panesel(8.f,3.f,(i%2)==0);}
+   }else if(style==6.f){
+     // Ceramic gallery. Plinths and stacked turned forms.
+     cx+=(float)(i%3)-1.f;cz=.54f+.28f*fract(cx*.51f);
+     float baseY=.265f+.199f*fract(cx*.43f+scheme);
+     cy=baseY*.5f;ry=cy;rx=.209f;rz=.186f;finish=1.f;
+     if(i>=3){cy=baseY+.062f;rx=.115f;ry=.062f;rz=.096f;finish=panesel(3.f,8.f,i%3==0);}
+     if(i>=6){cy=baseY+.171f;rx=.07f;ry=.047f;rz=.059f;}
+     if(i>=9){cy=baseY+.234f;rx=.096f;ry=.016f;rz=.082f;}
+   }else{
+     // Restaurant. Booths, table linens and rear bar.
+     if(i==0){cy=.324f;cz=depth-.108f;rx=1.84f;ry=.324f;rz=.108f;finish=7.f;}
+     if(i==1){cy=.651f;cz=depth-.122f;rx=1.84f;ry=.008f;rz=.108f;finish=11.f;}
+     if(i>=2){
+       cx+=panesel(-.968f,.968f,(i%2)==0);cz=.58f;cy=.137f;rx=.342f;ry=.137f;rz=.221f;finish=1.f;
+       if(i>=4&&i<8){cx+=panesel(-.481f,.481f,i<6);cy=.196f;rx=.082f;ry=.196f;rz=.253f;finish=3.f;}
+       if(i>=8){cx+=.081f;cy=.304f;rx=.015f;ry=.031f;rz=.015f;finish=11.f;}
+       if(i>=10){cx-=.235f;cy=.365f;rx=.049f;ry=.096f;rz=.044f;finish=5.f;}
+     }
+   }
+   // A soft contact shadow around furniture that meets the floorf.
+   if((mat==2.f||mat==3.f)&&z==ty){
+     float edge=hi(fabsf(wallX-cx)-rx,fabsf(z-cz)-rz);
+     contact=lo(contact,.52f+.48f*smooth(-.02f,.122f,edge+cy-ry));
+   }
+   float ax=(cx-originX)*invX;
+   float ay=(cy-y)*invY;
+   float wx=fabsf(invX)*rx;
+   float wy=fabsf(invY)*ry;
+   float hit=hi(cz-rz,hi(ax-wx,ay-wy));
+   if(style==6.f&&i>=3&&hit<z){
+     // Intersect the elliptical cylinder inside a ceramic's bounding box.
+     float ox=(originX-cx)/rx;
+     float dx=vx/rx;
+     float a=dx*dx+1.f/(rz*rz);
+     float b=ox*dx-cz/(rz*rz);
+     float det=b*b-a*(ox*ox+sq(cz/rz)-1.f);
+     if(det<0.f){continue;}
+     float span=sqrtf(det);
+     hit=hi(ay-wy,(-b-span)/a);
+     if(hit>(span-b)/a){continue;}
+   }
+   if(hit>0.f&&hit<z&&hit<=lo(cz+rz,lo(ax+wx,ay+wy))){
+     z=hit;mat=finish;lamp=0.f;contact=1.f;
+     localX=(originX+vx*z-cx)/rx;
+     localY=(y+dv*z-cy)/ry;
+     facet=panesel(.68f,1.f,hit==cz-rz);
+     if(hit==ay-wy){facet=panesel(1.28f,.29f,dv>0.f);}
+     if(style==6.f&&i>=3){
+       facet*=1.52f-.74f*localX*localX+1.84f*sq(hi(0.f,1.f-fabsf(localX+.49f)*8.f));
+       if(fabsf(localY)>.77f){facet*=.66f;}
+     }
+   }
+ }
+ // Clusters of pendant shades hang over the shared space.
+ float drop=.54f+.34f*scheme;
+ float pendX=originX+vx*drop;
+ float pendY=y+dv*drop;
+ float hang=.656f+.12f*fract(tenant*8.f);
+ float offset=panesel(.5f,.3f+.42f*scheme,shop);
+ float cable=fabsf(fract(pendX-offset+.5f)-.5f);
+ if(z>drop&&pendY>hang&&cable<.006f){z=drop;mat=5.f;facet=.62f;lamp=0.f;}
+ if(z>drop&&fabsf(pendY-hang)<.056f&&cable<.131f-.91f*(pendY-hang)){
+   z=drop;mat=panesel(4.f,11.f,pendY<hang-.026f);facet=.74f;lamp=.16f;
+ }
+ // A potted plant between the glass and the room, with paired leaf blades.
+ float stemX=width*.5f+side*(width*.5f-.205f);
+ float leafX=originX+vx*.255f-stemX;
+ float leafY=y+dv*.255f;
+ if(z>.255f&&fabsf(leafX)<.18f&&leafY<.587f&&style!=3.f){
+   float shoot=fract(8.7f*leafY+panesel(.36f,0.f,leafX<0.f))-.5f;
+   float u=fabsf(leafX)*6.f;
+   float mask=sq(2.f*u-1.f)+sq(4.3f*(shoot-.46f*(u-.5f)));
+   if(leafY>.1f&&(mask<1.f||fabsf(leafX)<.007f)){
+     z=.255f;mat=12.f;facet=.76f+.36f*shoot;lamp=0.f;
+   }
+   if(leafY<=.19f&&fabsf(leafX)<.066f+leafY*.24f){z=.255f;mat=8.f;facet=.94f-3.f*leafX;lamp=0.f;}
+ }
+ // Folded curtain panels and venetian blinds sit just behind the glass.
+ if(!shop&&z>.036f){
+   float edge=fabsf(x+du*.036f-.5f);
+   if(f<.47f&&edge>.246f+.32f*f){
+     z=.036f;mat=1.f;facet=.38f+.18f*cosf(edge*141.f);lamp=0.f;
+   }
+   if(f>.75f&&y+dv*.036f>.48f*scheme+.4f){
+     float slat=fract((y+dv*.036f)*26.f);
+     facet*=.17f+.78f*smooth(.08f,.35f,slat);lamp*=.19f;
+   }
+ }
+ float px=originX+vx*z;
+ float py=y+dv*z;
+ V color=v(.66f,.618f,.53f);
+ V accent=v(.064f+.58f*scheme,.155f+.22f*fract(tenant*71.f),.515f-.452f*scheme);
+ if(mat==1.f){color=v(.86f,.812f,.717f);}
+ if(mat==2.f||mat==4.f){
+   float grain=.85f+.1f*cosf(72.f*px+2.f*cosf(py*37.f+z*15.f))+.13f*fract(px*6.f);
+   color=v(.311f,.151f,.061f);facet*=grain;
+   if(mat==2.f&&fract(px*5.f)<.033f){facet*=.51f;}
+ }
+ if(mat==3.f){
+   color=accent;
+   facet*=.93f+.13f*cosf(54.f*px)+.07f*cosf(py*141.f);
+   if(style==0.f&&fabsf(localY)>.89f){facet*=.58f;}
+ }
+ if(mat==5.f){color=v(.026f,.024f,.021f);}
+ if(mat==6.f){
+   color=accent;
+   V sun=v(.93f,.571f,.137f);
+   V ink=v(.035f,.067f,.105f);
+   V paper=v(.811f,.719f,.571f);
+   if(printKey<.33f){
+     if(sq(localX-.4f+2.f*printKey)+sq(localY-.27f)<.127f){color=sun;}
+     if(localY<.24f*cosf(5.f*localX+fit*4.f)-.31f){color=ink;}
+   }else if(printKey<.66f){
+     color=paper;
+     if(sq(localX+.23f)+sq(localY-.21f)<.247f){color=accent;}
+     if(fabsf(localY+localX*.64f)<.126f){color=ink;}
+     if(sq(localX-.39f)+sq(localY+.35f)<.118f){color=sun;}
+   }else{
+     color=ink;
+     if(localY<.47f-1.42f*fabsf(localX+.19f)){color=paper;}
+     if(localY<.19f-1.22f*fabsf(localX-.37f)){color=accent;}
+     if(localY<-.44f){color=v(.05f,.27f,.296f);}
+   }
+ }
+ if(mat==7.f){
+   float index=floorf(34.f*px)+17.f*floorf(7.f*py);
+   float hue=fract(index*.437f+scheme);
+   color=v(.044f+.45f*hue,.088f+.297f*fract(37.f*hue),.36f-.326f*hue);
+   if(fract(7.f*py)>.65f+.23f*hue){color=v(.033f,.027f,.019f);}
+   if(fract(7.f*py)<.066f||fract(2.7f*px)<.055f){color=v(.43f,.254f,.107f);}
+   if(fract(7.f*py)>.225f&&fract(7.f*py)<.31f){facet*=2.f;}
+ }
+ if(mat==8.f){color=v(.78f,.246f,.073f);}
+ if(mat==9.f){
+   color=accent;
+   if(fract(px*3.9f)<.027f||fract(py*7.8f)<.045f){facet*=.35f;}
+   if(fract(py*7.8f)>.84f&&fabsf(fract(px*3.9f)-.5f)<.22f){color=v(.73f,.48f,.19f);}
+ }
+ if(mat==10.f){
+   color=v(.015f,.032f,.052f);
+   if(fabsf(localX)<.93f&&fabsf(localY)<.87f){lamp=.52f+.227f*cosf(4.f*localX+1.3f*localY);}
+ }
+ if(mat==11.f){color=v(.921f,.635f,.374f);lamp=2.72f;}
+ if(mat==12.f){color=v(.046f,.241f,.058f);}
+ // Inverse-square falloff softened by finite shade size. The overhead
+ // fixture and spill from the facade light surfaces independently.
+ float distance2=sq(fract(px-offset+.5f)-.5f)+sq(py-hang)+sq(z-drop);
+ float pool=.145f/(.087f+distance2);
+ float skylight=day*(.056f+.31f*sq(1.f-z/depth));
+ float indirect=facet*contact*current*(.27f+pool+.32f*py)*(.77f+.23f*py);
+ float bulbs=current*lamp;
+ float red=color.x*(indirect*(.66f+.53f*warmth)+.72f*skylight)+bulbs*panesel(1.f,.31f,mat==10.f);
+ float green=color.y*(indirect*(.98f-.32f*warmth)+.89f*skylight)+bulbs*.76f;
+ float blue=color.z*(indirect*(1.12f-.81f*warmth)+skylight)+bulbs*panesel(.49f,1.32f,mat==10.f);
+ return v(mix(flatR,red,detail),mix(flatG,green,detail),mix(flatB,blue,detail));
 }
 // Uncoated air / glass / air slab, incoherent internal reflections and an
 // optional linear analyser. The emerging ray is parallel to the incident ray.

@@ -1,7 +1,8 @@
 // A generated field study in the bundled Seattle east/up/north coordinate frame.
 // The tracked blooms share the close-up garden's first three rosette offsets,
 // face directions and 3.6 s feeding cycle. All distances here are metres.
-import {pier} from './continuum.js'
+import {pier,digest} from './continuum.js'
+import {beds,waterfrontBed,landingBed} from './beds.js'
 import {lotSeed} from './architecture.js'
 import {rng} from './world.js'
 import {pollinatorFlight,wingAngle} from './bee.js'
@@ -45,9 +46,14 @@ function pose(s,i,t){
 }
 // Transfer positions AND velocities into the garden's Verlet stepper.
 // The rooted node stays fixed and the untracked neighbours start at rest.
-export function seedBlooms(s,base){
+const waterfrontTag=digest('waterfront')
+// The sheltered beds are stationary at the moment of handoff. Wind and
+// stem contacts take over from that same pose inside the macro simulation.
+export function seedBlooms(s,base,patch){
+ const sheltered=patch?!patch.waterfront:s.continuum?.kind==='flower'&&s.continuum.path.at(-1)?.[1]!==waterfrontTag
  const state=t=>{
    const nodes=base.rest.slice()
+   if(sheltered)return nodes
    for(let i=0;i<flowers.length;i++){
      const {offset}=pose(s,i,t)
      for(let j=0;j<5;j++)for(let k=0;k<3;k++)nodes[i*18+j*3+k]+=offset[k]*(1-j/5)**2
@@ -58,7 +64,13 @@ export function seedBlooms(s,base){
  s.blooms={points:state(steps/90),prev:state((steps-1)/90),steps,residual:0,gust:0}
  return s.blooms
 }
-export const bloomPoint=(s,i=0)=>pose(s,i,s.time||0).p
+function localBed(s,patch){
+ if(!patch||patch.waterfront)return s
+ const [x,,z]=patch.anchor
+ return {ox:(s.ox||0)+X-x,oz:(s.oz||0)+Z-z,time:s.time,wind:0,target:s.target,
+   seed:patch.id,wildlife:s.wildlife}
+}
+export const bloomPoint=(s,i=0,patch)=>pose(localBed(s,patch),i,s.time||0).p
 function flight(s,t){
  const {from,to,f,lift,x:u,y,z:v}=pollinatorFlight(t)
  const A=pose(s,from,t),B=pose(s,to,t)
@@ -67,7 +79,34 @@ function flight(s,t){
  p[0]+=C*u+S*v;p[2]+=-S*u+C*v;p[1]+=y
  return {p,lift,n:blend(A.n,B.n)}
 }
-export const beePoint=s=>flight(s,s.time||0).p
+export const beePoint=(s,patch)=>flight(localBed(s,patch),s.time||0).p
+export function hasWorker(s,patch){
+ const amount=s.wildlife??(!s.field&&!s.home&&s.people===0&&s.traffic===0&&!patch?.waterfront?0:1)
+ return !!patch&&amount>0&&(patch.waterfront||s.alt>-.05&&(s.weather??0)<.92&&(s.rain??0)<.92)
+}
+function distance(p,s,target=s.target){
+ const [x,y,z]=p.anchor
+ return hypot(x-(s.ox||0)-target[0],y-target[1],z-(s.oz||0)-target[2])
+}
+export function nearbyHabitat(s,city,maxDistance=24,accept=null){
+ let closest=null
+ for(const p of city?.habitat?.patches||[]){
+   const d=distance(p,s)
+   if(d<=maxDistance&&(!accept||accept(p))){maxDistance=d;closest=p}
+ }
+ return closest?{...closest,distance:maxDistance}:null
+}
+export function findHabitat(s,city,hit){
+ if(!hit||hit[5]!==9||![83,84,85,86].includes(hit[9]))return null
+ const target=[hit[2],hit[3],hit[4]]
+ for(const p of city?.habitat?.patches||[]){
+   if(distance(p,s,target)<(p.waterfront?.54:.364))return {...p,distance:distance(p,s)}
+ }
+ return null
+}
+export function habitatView(s,patch,mode='flower'){
+ return waterfront(localBed(s,patch),mode)
+}
 export function bloomHit(s,hit){
  if(!s.continuum||s.key!=='seattle'||!hit||hit[5]!==9||![83,84,85,86].includes(hit[9]))return false
  return hypot(hit[2]-X,hit[3]-Y,hit[4]-Z)<.54
@@ -121,6 +160,7 @@ export function shoreline(A,box,s,limit,full,flocks){
    const r=rng(lotSeed(root,i,83,7)),v=i<0?r()*1.42:-i*.61-r()*.52
    const u=i<0?(i%2?-1:1)*(.42+r()*.37):(i%2?-1:1)*(1.32+r()*1.4)
    if(i>=0&&u>0&&u<2&&Math.abs((v+5)/14-Math.round((v+5)/14))<.163)continue
+   if(i>=0&&hypot(X+u*C+v*S-landingBed[0],Z-u*S+v*C-landingBed[1])<.75)continue
    const h=i<0?.57+r()*.56:.15+.72*r(),tone=r()
    function oval(u1,y,v1,w,h,l,a,tilt,tone,theme){
      box(A,...origin(s,u+u1,y,v+v1),9,w,h,l,a+heading,tone,theme)
@@ -142,12 +182,33 @@ export function shoreline(A,box,s,limit,full,flocks){
 
 // The same poses feed the camera, the shutter, tracking and actor BVH.
 // Subdivide close flowers only. Leave enough dynamic slots for street users.
-export function pollinatorStudy(s,scale,budget,begin,part,finish){
- if(s.key!=='seattle'||!s.continuum||budget<145)return
- const d=hypot(s.target[0]-X,s.target[1]-Y,s.target[2]-Z)
+export function pollinatorStudy(s,scale,budget,begin,part,finish,habitat){
+ if(budget<32)return
+ // Spend the original 410-primitive budget on the nearest visible
+ // workers. Keep a full reserve for the waterfront on its approach.
+ const pierActive=s.key==='seattle'&&!!s.continuum&&hypot(s.target[0]-X,s.target[1]-Y,s.target[2]-Z)<=115
+ if(pierActive&&budget>=145)renderStudy(s,scale,budget,begin,part,finish,'full')
+ let free=budget-(pierActive?263:0)
+ if(free<32||!habitat?.patches?.length)return
+ const workers=[]
+ for(const patch of habitat.patches){
+   if(patch.waterfront||!hasWorker(s,patch))continue
+   const d=distance(patch,s)
+   if(d>27||scale/max(.01,d)<48)continue
+   workers.push({patch,d})
+ }
+ workers.sort((a,b)=>a.d-b.d)
+ for(const {patch} of workers){
+   if(free<32)break
+   renderStudy(localBed(s,patch),scale,32,begin,part,finish,'worker')
+   free-=32
+ }
+}
+function renderStudy(s,scale,budget,begin,part,finish,layer){
+ const d=hypot(s.target[0]-X+(s.ox||0),s.target[1]-Y,s.target[2]-Z+(s.oz||0))
  if(d>115)return
  const t=s.time||0,detail=scale/max(.1,d),close=detail>350&&budget>325
- const r=rng(lotSeed(s.continuum.root||s.seed,83,81,7))
+ const r=rng(lotSeed(s.continuum?.root||s.seed,83,81,7))
  const delta=1/600
  let vx=0,vz=0
  function oval(p,w,h,l,a,tilt,tone,theme){
@@ -164,7 +225,7 @@ export function pollinatorStudy(s,scale,budget,begin,part,finish){
  function velocity(p,q){
    vx=(q[0]-p[0])/delta;vz=(q[2]-p[2])/delta
  }
- for(let i=0;i<3;i++){
+ if(layer!=='worker')for(let i=0;i<3;i++){
    const {base,p,n,up,right,r:R,tone,a}=pose(s,i,t),next=pose(s,i,t+delta).p
    const phase=r()*PI
    const stem=(f,pt=p)=>[base[0]+(pt[0]-base[0])*f*f,pt[1]*f,base[2]+(pt[2]-base[2])*f*f]
@@ -193,7 +254,7 @@ export function pollinatorStudy(s,scale,budget,begin,part,finish){
      oval(disc,.0022,.0022,.0022,0,0,j%5?.96:.25,84)
    }
  }
- if((s.wildlife??1)<=0||budget<32)return
+ if(layer==='bed'||(s.wildlife??1)<=0||budget<32)return
  const {p,lift,n}=flight(s,t)
  velocity(p,flight(s,t+delta).p)
  const a=atan2(n[0],n[2])+.18+.12*sin(t*1.46)
@@ -218,6 +279,38 @@ export function pollinatorStudy(s,scale,budget,begin,part,finish){
      body(u-.001,.0034+L*sin(flap),side*(.001+L*cos(flap)),.00015,.00018,L,.05,-side*flap,86)
    }
  }
+}
+
+// Worker-built stage furniture and flowers remain visible when wildlife
+// is disabled, after dark, or in rain. Only the worker enters the live BVH.
+export function plantBeds(A,box,g,s,view,limit,active){
+ const trail=s.key==='seattle'&&s.continuum
+ const out=trail?[waterfrontBed]:[]
+ if(!active||limit-A.length<68)return out
+ const avoid=(x,z)=>trail&&onWalk(x,z,3.6)
+ const frame={ox:g.ox,oz:g.oz,target:[view.x,1,view.z],time:0}
+ for(const bed of beds(A,g,s,view,avoid)){
+   if(out.length>=14||limit-A.length<68)break
+   const {anchor:[x,,z],d,id,planter}=bed
+   const local=localBed(frame,bed)
+   const u=x-(g.ox||0),v=z-(g.oz||0)
+   if(planter){
+     const k=(id%997)/997
+     box(A,u,.146,v,7,.316,.146,.257,heading,k,91)
+     box(A,u,.286,v,7,.34,.023,.28,heading,k,93)
+     box(A,u,.312,v,7,.315,.009,.257,heading,.12)
+   }
+   let px=0,pz=0,yaw=0
+   function begin(x,z,a){px=x;pz=z;yaw=a}
+   function leaf(_,y,_z,w,h,l,kind,theme,tilt,tone){
+     box(A,px,y,pz,kind,w,h,l,yaw,tone,theme)
+     const q=A.at(-1);q[14]=sin(tilt);q[15]=cos(tilt)
+   }
+   const detail=d<35&&view.pixels>2048&&limit-A.length>330
+   renderStudy(local,detail?20000:0,detail?326:64,begin,leaf,()=>{},'bed')
+   out.push({id:bed.id,heading:bed.heading,anchor:bed.anchor,waterfront:false})
+ }
+ return out
 }
 
 // A deterministic daily headwater bucket. This models a synthetic history

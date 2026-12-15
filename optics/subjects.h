@@ -113,6 +113,62 @@ static V garden(V d){
  }
  return c;
 }
+// Mesostructure stays in the object's UV chart, including bent petals and
+// fluttering wings. Heights are metres. The macro leaf chart spans 86 x 25 mm.
+static inline float tissueHeight(int kind,float u,float v){
+ float x=u-.5f;
+ if(kind==31){
+   float arc=x*(6.2f+2.5f*v)+.125f*sinf(9*v+12*x);
+   float vein=1-smooth(.0f,.14f,fabsf(wrap(arc)));
+   float fork=1-smooth(0,.12f,fabsf(wrap(3*arc+.58f*sinf(13*v+arc))));
+   return .000083f*vein+.000021f*fork+.000007f*sinf(175*x+8*v)+.000024f*noise(u*141,v*227,2048);
+ }
+ if(kind==34){
+   x*=86;float z=fabsf((v-.5f)*25),arc=x*.56f-z*.67f-.023f*z*z;
+   float vein=1-smooth(0,.057f,fabsf(wrap(arc)));
+   float fork=1-smooth(0,.091f,fabsf(wrap(arc*4+z*7+.2f*noise(arc*7,z*4,4096))));
+   return .000032f*vein+.0000037f*fork+.000005f*noise(x*25,z*25,4096);
+ }
+ if(kind==39)return .000075f*(1-smooth(0,.074f,fabsf(x)))+.000012f*sinf(100.53f*u+1.5f*noise(u*9,v*2,512));
+ if(kind==38)return .0000027f*noise(u*120,v*140,4096)+.0000014f*cosf(378*v+2*sinf(520*u));
+ return .000032f*noise(u*620,v*620,4096);
+}
+static inline V tissueNormal(SurfaceHit h,V n){
+ float *q=h.q;
+ if(q[7])return n;
+ float *a=moving+8*(int)q[8],*b=moving+8*(int)q[9],*c=moving+8*(int)q[10];
+ V e=sub(read3(b),read3(a)),f=sub(read3(c),read3(a));
+ // Reciprocal tangent frame. Derivatives remain metric under nonuniform
+ // stretch, mirrored charts and changes of level of detail.
+ V t=wedge(f,n),r=wedge(n,e);float det=dot(e,t);
+ if(fabsf(det)<1e-13f)return n;
+ float u=h.uv.x,vv=h.uv.y,d=h.type==34?.00013f:.00051f;
+ float du=tissueHeight(h.type,u+d,vv)-tissueHeight(h.type,u-d,vv);
+ float dv=tissueHeight(h.type,u,vv+d)-tissueHeight(h.type,u,vv-d);
+ V slope=mul(add(mul(t,du*(b[3]-a[3])+dv*(b[7]-a[7])),mul(r,du*(c[3]-a[3])+dv*(c[7]-a[7]))),.5f/(d*det));
+ return norm(sub(n,mul(slope,lo(1,.52f/sqrtf(dot(slope,slope)+1e-16f)))));
+}
+static inline V tissueExp(V x){return v(expf(-x.x),expf(-x.y),expf(-x.z));}
+static inline V tissueRoot(V x){return v(sqrtf(x.x),sqrtf(x.y),sqrtf(x.z));}
+// Single-sided geometry has no exit intersection. Assign thickness in mm
+// in its UV chart. These are illustrative effective extinction coefficients.
+static inline V sheetSplit(SurfaceHit h,V color){
+ float x=h.uv.x,y=h.uv.y,m=0;
+ if(h.type==31)m=5.3f*(.055f+.152f*sq(1-y)+.051f*(1-smooth(0,.15f,fabsf(wrap((x-.5f)*(6.2f+2.5f*y)+.125f*sinf(9*y+12*(x-.5f)))))));
+ if(h.type==38)m=22*(.009f+.009f*(1-x)+.047f*(1-smooth(.07f,.31f,vmax(color))));
+ if(h.type==39||h.type==34)m=4.1f*(.125f+.225f*(1-smooth(.003f,.056f,fabsf((h.type==34?y:x)-.5f)))+.063f*(1-y));
+ return mul(tissueExp(mul(sub(uni(1.72f),mul(color,.91f)),m)),h.type==38?.71f:.41f);
+}
+// Diffuse transmission through thin regions of closed skin. Measure the chord
+// toward this area-light sample, then check for occlusion beyond the exit.
+static V skinThrough(V p,V n,V l,V color,float dist,float eps){
+ V start=mad(p,n,-eps);
+ SurfaceHit back=subjectHit(start,l,lo(.010f,dist),0);
+ if(back.type!=30||back.t<2*eps||dot(back.normal,l)<.04f)return uni(0);
+ V exit=mad(start,l,back.t+eps);
+ if(subjectHit(exit,l,dist-back.t-eps,1).type>0)return uni(0);
+ return mul(prod(tissueRoot(color),tissueExp(mul(v(405,995,1650),back.t))),.53f*sat(dot(back.normal,l)));
+}
 static V subjectLight(V p,V d){
  V result=uni(0),weight=uni(1);int diffuse=0;
  for(int pass=0;pass<=32;pass++){
@@ -124,23 +180,61 @@ static V subjectLight(V p,V d){
    float gloss=h.type==30?54:(h.type>=35&&h.type<=37?190:30);
    float shine=h.type==30?.116f:h.type>=35&&h.type<=37?1.45f:.034f;
    float eps=env==9?.0000009f:.000012f;
+   int skin=h.type==30,sheet=h.type==31||h.type==34||h.type==38||h.type==39;
+   int tissue=skin||sheet;
+   V shade=tissue&&pass==0?tissueNormal(h,h.normal):h.normal;
+   if(inside)shade=mul(shade,-1);
+   V albedo=tissue?min3(uni(1),max3(uni(0),color)):color;
+   V through=sheet?prod(tissueRoot(albedo),sheetSplit(h,albedo)):uni(0);
+   V reflected=prod(albedo,sub(uni(1),through));
+   // One Gaussian footprint per primary photo sample. Project it back to the
+   // object and reject disjoint sheets. Randomly sample one of three lamps
+   // for the spatial correction so the extra cost is at most two local rays.
+   int probe=-1;
+   V site=p,normal=n,scatter=uni(0);
+   if(quality&&pass==0&&tissue&&h.type!=38){
+     uint32_t key=rng^0x4b074d2fu;
+     float sigma=skin?.00158f:h.type==31?.00053f:.00032f;
+     float a=TAU*hsh(key),radius=sigma*sqrtf(-2*logf(hi(.012f,hsh(key+1))));
+     V t=norm(wedge(n,fabsf(n.y)>.9f?v(1,0,0):v(0,1,0)));
+     V off=mad(mad(p,t,radius*cosf(a)),wedge(n,t),radius*sinf(a));
+     V start=mad(off,n,sigma);
+     SurfaceHit g=subjectHit(start,mul(n,-1),1.55f*sigma,0);
+     if(g.type==h.type&&fabsf(g.t-sigma)<.55f*sigma&&dot(g.normal,h.normal)>.82f){
+       site=mad(start,n,-g.t);normal=inside?mul(g.normal,-1):g.normal;
+       probe=(int)(3*hsh(key+2));
+       scatter=skin?v(.91f,.49f,.28f):lerp(uni(.26f),uni(.86f),vmax(albedo));
+     }
+   }
    for(int j=0;j<3;j++){
      float *q=in+64+8*j;V rgb=read3(q+4);if(vmax(rgb)<=0)continue;
      V axis=norm(read3(q)),a=norm(wedge(axis,v(0,1,0))),b=wedge(a,axis);
      V l=sub(read3(q),p);
      if(quality){float t=TAU*rnd(),rad=q[3]*sqrtf(rnd());l=mad(mad(l,a,rad*cosf(t)),b,rad*sinf(t));}
      float l2=dot(l,l),dist=sqrtf(l2);l=mul(l,1/dist);
-     float nd=dot(n,l),diff=hi(0,nd);
-     if(h.type==38||h.type==39||h.type==31||h.type==34)diff=hi(diff,-.48f*nd);
-     if(h.type==30)diff=sat((nd+.142f)/1.142f);
-     if(diff<=0)continue;
+     float nd=dot(n,l),fine=dot(shade,l);
+     V diff;
+     if(nd<0&&skin){
+       if(quality&&pass==0)light=mad(light,prod(rgb,skinThrough(p,n,l,albedo,dist,eps)),1/hi(.012f,l2));
+       continue;
+     }
+     if(nd<0&&!sheet)continue;
      float vis=1;
      if(quality||j!=1){
        SurfaceHit blocker=subjectHit(mad(p,n,nd<0?-eps:eps),l,dist,1);
        if(blocker.type>0)vis=blocker.type==37?.68f:h.type==31?.22f:.022f;
      }
-     float spec=shine*powf(sat(dot(n,norm(sub(l,d)))),gloss);
-     light=mad(light,prod(rgb,add(mul(color,diff),uni(spec))),vis/hi(.012f,l2));
+     float spec=nd>0?shine*powf(sat(dot(shade,norm(sub(l,d)))),gloss):0;
+     diff=mul(nd<0?through:reflected,hi(0,nd<0?-fine:fine)*vis);
+     if(j==probe){
+       float c=dot(normal,l);
+       V source=mad(site,normal,c<0?-eps:eps);
+       SurfaceHit gate=subjectHit(source,l,dist,1);
+       float gain=gate.type<0?1:gate.type==37?.68f:h.type==31?.22f:.022f;
+       V distant=mul(c<0?through:reflected,fabsf(c)*gain);
+       diff=add(diff,prod(scatter,sub(distant,diff)));
+     }
+     light=mad(light,prod(rgb,add(diff,uni(spec*vis))),1/hi(.012f,l2));
    }
    if(pass>=(quality?(int)in[1032]:2))return add(result,prod(light,weight));
    if(h.type==37){
@@ -157,7 +251,7 @@ static V subjectLight(V p,V d){
    }else{
      result=add(result,prod(light,weight));
      if(!quality)break;
-     diffuse=1;weight=mul(prod(weight,color),.68f);
+     diffuse=1;weight=mul(prod(weight,reflected),.68f);
      float angle=TAU*rnd(),z=sqrtf(rnd());
      V t=norm(wedge(n,fabsf(n.y)>.9f?v(1,0,0):v(0,1,0)));
      d=mad(mul(n,z),mad(mul(t,cosf(angle)),wedge(n,t),sinf(angle)),sqrtf(hi(0,1-z*z)));

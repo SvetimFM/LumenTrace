@@ -58,7 +58,16 @@ export function descend(w,kind,tag,offset=cell([0,0,0])){
 export function seattle(w=universe()){
  return descend({...w,path:[]},'street','seattle')
 }
+export function parentFrame(w){
+ const path=w.path.slice(0,-1)
+ return {...w,path,kind:kinds[path.at(-1)?.[0]??0],seed:path.length?seedOf(w.root,path):w.root}
+}
 export function garden(w){
+ // A wing share can come from any garden. Walk its actual ancestry.
+ if(w.path.some(row=>kinds[row[0]]==='flower')){
+   while(w.kind!=='flower')w=parentFrame(w)
+   return w
+ }
  return descend(seattle(w),'flower','waterfront',cell(pier.anchor))
 }
 export function beeWing(w,side=1){

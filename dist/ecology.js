@@ -1,4 +1,4 @@
-import {onWalk,shoreline} from './seasons.js'
+import {onWalk,shoreline,plantBeds} from './seasons.js'
 import {lotSeed} from './architecture.js'
 import {inside} from './mapdata.js'
 import {rng} from './world.js'
@@ -9,9 +9,9 @@ const {PI,cos,sin,max,min,round,hypot,abs,atan2}=Math, TAU=2*PI
 // Vegetation is generated on the district worker. It never takes space
 // reserved for roads, buildings, terrain or the dynamic object editor.
 export function createHabitat(A,box,g,s,view,limit,stats){
- if(g.field==='orbit'||g.gates)return null
+ if(g.field==='orbit'||g.gates||g.biome==='sea')return null
  const {ox=0,oz=0,field}=g,desert=field==='canyon',lake=field==='alpine'
- const wild=lake||desert||!!g.wild,shore=!!g.water.length
+ const wild=lake||desert||!!g.wild||!!g.synthetic,shore=!!g.water.length
  const start=A.length,end=min(start+2400,limit)
  const patches=[],nectar=[],flocks=[]
  const {leaf:leafAmount,bloom,fall}=phenology(s.date,g.lat)
@@ -19,6 +19,7 @@ export function createHabitat(A,box,g,s,view,limit,stats){
  const dormant=!(desert||leafAmount>.05||bloom>.15)
  const warm=desert?1:max(bloom,leafAmount*(1-fall))
  const barren=wild&&!field&&(abs(g.lat)>68||g.relief?.base>g.relief?.snow)
+ const gardens=plantBeds(A,box,g,s,view,end-370,!barren&&!dormant&&warm>.04)
  const px=view.pixels,camX=view.x+ox,camZ=view.z+oz
  const footprint=(x,z,r=0)=>g.buildings.some(([,p,base])=>!base&&
    (inside(x,z,p)||r>0&&(inside(x-r,z,p)||inside(x+r,z,p)||inside(x,z+r,p)||inside(x,z-r,p))))
@@ -27,6 +28,7 @@ export function createHabitat(A,box,g,s,view,limit,stats){
    const d=hypot(x-camX,z-camZ,view.altitude||0)
    if(barren||d>126||px/d*scale<5)return
    if(s.key==='seattle'&&s.continuum&&onWalk(x,z,2.1))return
+   if(gardens.some(({anchor:p})=>(x-p[0])**2+(z-p[2])**2<1.8))return
    const key=lotSeed(s.seed,round(10*x),round(10*z),45)
    patches.push({x:x-ox,z:z-oz,d,key,planter,scale,angle})
  }
@@ -122,7 +124,7 @@ export function createHabitat(A,box,g,s,view,limit,stats){
    lane(u-42,v-46,22,26,29,false)
  }else lane(ox,oz+43,32,27,wild?30:26,shore)
  stats.plants=A.length-start
- return {nectar,links:pairBlooms(nectar),flocks,wild,desert,warm}
+ return {nectar,links:pairBlooms(nectar),flocks,wild,desert,warm,patches:gardens}
 }
 
 // Local +Z is along the span and local -X points down the flight path.

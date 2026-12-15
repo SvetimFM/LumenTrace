@@ -248,7 +248,7 @@ export function actors(s,side=1440,live=false,city=null){
    start(x,z,a,0,0);vx=vX;vz=vZ
  }
  function build(){
-   pollinatorStudy(s,scale,min(410,MAX-count-80),airborne,part,finish)
+   pollinatorStudy(s,scale,min(410,MAX-count-80),airborne,part,finish,city?.habitat)
    wildlife(s,city?.habitat,scale,min(330,MAX-count-80),airborne,part,finish)
    const ready=city?resolveTraffic(s,city,queue):queue;
    if(city)for(const a of ready)a.r2=(a.x-cx)**2+(a.z-cz)**2+(cy-1)**2;

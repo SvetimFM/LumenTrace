@@ -7,7 +7,7 @@ uniform vec4 camera; // centre and focal in framebuffer pixels, height in km
 uniform mat3 basis;
 uniform vec3 sun;
 uniform vec2 centre;
-uniform float weather,phase;
+uniform float weather,phase,phaseKey,chartState;
 out vec4 pixel;
 const float R=6371.;
 const mat2 turn=mat2(.8,.6,-.6,.8);
@@ -18,7 +18,9 @@ float noise(vec2 v){return field(v).r;}
 float fbm(vec2 v){
   return texture(noiseMap,v/16.).b*.74+texture(noiseMap,turn*v*.117).b*.26;
 }
-// Approximate storm systems stretched by latitude-dependent shear.
+// Integer frequencies keep the fine noise continuous on 16 km boundaries.
+float detailMap(vec2 v){return texture(noiseMap,v/16.).b;}
+ // Approximate storm systems stretched by latitude-dependent shear.
 float cloud(vec2 p){
   vec2 flow=field(p*.27+phase)-.5;
   vec2 a=p+.82*flow;
@@ -44,7 +46,8 @@ vec3 terrain(vec2 loc,vec2 p,float h,float light,vec2 scale,float sparkle){
   float land=texture(globe,st).r;
   land=mix(land,texture(region,v).r,inset(v));
   vec2 coast=(field(p*.92)-.5)*.004+(field(p*4.)-.5)*.0015;
-  land=mix(land,smoothstep(.19,.81,texture(sound,w+coast).r),inset(w));
+  land=mix(land,smoothstep(.19,.81,texture(sound,w+coast*smoothstep(5.,25.,h)).r),inset(w));
+  land=mix(smoothstep(.47,.53,land),land,smoothstep(7.,160.,h));
   vec2 warp=(field(p*.005)-.5)*11.+(field(p*.071)-.5)*3.;
   vec2 b=p+warp;
   float ridges=1.-abs(fbm(b*.038)*2.-1.);
@@ -59,6 +62,11 @@ vec3 terrain(vec2 loc,vec2 p,float h,float light,vec2 scale,float sparkle){
   snow=max(snow,smoothstep(61.,77.,lat+5.*(peak-.5)));
   float desert=(1.-smoothstep(3.,15.,abs(lat-28.)))*.83+.36*fbm(b*.001);
   desert+=nw*.55*smoothstep(-8.,218.,delta.x+310.*(peak-.64)+53.*sin(delta.y*.010));
+  // Match the same broad climate rules used by the offline walk.
+  bool arid=lat>17.&&lat<35.&&((loc.x> -17.&&loc.x<62.)||(loc.x>117.&&loc.x<144.&&loc.y<0.));
+  float approach=1.-smoothstep(4.,86.,h);
+  desert=mix(desert,arid?.76:.26,approach);
+  snow=mix(snow,lat>65.?.87:0.,approach);
   vec3 rock=mix(vec3(.105,.235,.157),vec3(.62,.43,.27),smoothstep(.29,.94,desert));
   rock=mix(rock,vec3(.69,.79,.85),snow);
   float detail=fbm(b*.52);
@@ -67,11 +75,13 @@ vec3 terrain(vec2 loc,vec2 p,float h,float light,vec2 scale,float sparkle){
   sea+=vec3(.1,.21,.17)*land*(1.-land);
   sea+=vec3(.88,.73,.56)*sparkle*(.50+.50*detail);
   float urban=texture(cities,st).r;
-  float districtCore=exp(-length(delta*vec2(.12,.047)));
+  bool isCity=chartState>0.&&chartState<2.5;
+  float districtCore=isCity?exp(-length(scale*vec2(.12,.047))):0.;
   urban=mix(max(urban*.53,districtCore),urban,smoothstep(29.,400.,h));
-  float regional=1.-smoothstep(13.,41.,d);
-  vec2 grid=turn*mix(scale,p,smoothstep(3.,32.,h))*vec2(7.1,10.);
-  grid+=.28*(field(scale*.8)-.5);
+  float regional=isCity?1.-smoothstep(13.,41.,length(scale)):0.;
+  vec2 gridPoint=isCity?scale:p;
+  vec2 grid=turn*gridPoint*vec2(7.1,10.);
+  grid+=.28*(field(gridPoint*.8)-.5);
   vec2 edge=abs(fract(grid)-.5)/max(fwidth(grid),vec2(.01));
   float street=(1.-smoothstep(.2,1.,min(edge.x,edge.y)))*(1.-smoothstep(17.,93.,h));
   vec2 q=field(floor(grid)+.5);
@@ -83,19 +93,27 @@ vec3 terrain(vec2 loc,vec2 p,float h,float light,vec2 scale,float sparkle){
   vec3 city=mix(vec3(.19,.22,.24),vec3(.48,.45,.42),roof)*(.42+.39*patio+.22*q.g+.42*(1.-room));
   float built=regional*smoothstep(.05,.44,urban)*smoothstep(.22,.58,roof+urban*.35);
   rock=mix(rock,city*(1.-.29*street),built);
-  float lamps=smoothstep(.31,.83,detail+q.g*.25)*urban*(.42+q.r*1.25+street);
+  float lamps=smoothstep(.31,.83,detail+q.g*.25)*urban*(.42+q.r*1.25+street)*(.52+.48*regional);
   float lights=urban*(.47+1.74*smoothstep(.43,.75,noise(p*.075)));
   lamps=mix(lamps,lights,smoothstep(36.,380.,h));
   vec3 result=mix(sea,rock,land);
   vec2 map=vec2(.5)+vec2(1.,-1.)*scale/.96;
-  float show=inset(map)*(1.-smoothstep(1.8,3.5,h));
+  float show=step(1.5,chartState)*inset(map)*(1.-smoothstep(1.8,3.5,h));
   vec3 district=texture(chart,map).rgb;
   float closeNoise=fbm(scale*410.);
   float leaf=smoothstep(.023,.084,district.g-district.r);
   float grass=fbm(scale*1700.);
   district*=mix(1.,.72+.56*grass,leaf);
+  if(chartState>2.5&&district.r>.60&&district.g<.61){
+    float drift=fbm(scale*6.)+fbm(scale*2.);
+    float dune=sin(dot(scale,vec2(58.,-93.))+drift*5.);
+    district*=.95+.11*dune-.21*smoothstep(.85,1.,dune);
+  }
   result=mix(result,district*(.73+.51*closeNoise),show);
-  lamps=mix(lamps*land,district.r*(.13+1.14*smoothstep(.42,.64,closeNoise))+.38*max(0.,district.r-district.b),show);
+  float roadway=district.b-district.r;
+  float streetGlow=smoothstep(.022,.045,roadway)*(1.-smoothstep(.054,.086,roadway));
+  float windows=smoothstep(.47,.72,closeNoise)*district.r;
+  lamps=mix(lamps*land,isCity?.29*windows+.54*streetGlow+.08*district.r:0.,show);
   vec3 direct=mix(vec3(1.24,.56,.34),vec3(1.19,1.19,1.18),smoothstep(.0,.30,light));
   vec3 ambient=vec3(.16,.23,.34)+vec3(.07,.10,.15)*near;
   vec3 day=result*(ambient+direct*sqrt(sat(light)));
@@ -129,20 +147,36 @@ void main(){
   // The Earth-centred vector loses millimetres to metres at city scales.
   // Recover local positions before adding the planetary radius.
   vec2 local=centre+t*ray.xy;
-  vec2 p=vec2(loc.x,loc.y)*vec2(75.,111.);
-  p=mix(p,local+vec2(-122.3406*75.,47.6097*111.),1.-smoothstep(1.,3.,h));
+  // Blend Earth-fixed projections, so clouds and ground detail retain
+  // their shape when crossing the equator, date line or a pole.
+  vec3 weight=pow(abs(normal),vec3(5.));
+  weight/=dot(weight,vec3(1.));
+  vec2 p=vec2(loc.x*77.,loc.y*111.)+phaseKey;
   float spec=pow(sat(dot(reflect(-sun,normal),view)),55.);
   vec3 rgb=terrain(loc,p,h,light,local,spec);
+  // Fine structure follows the same world coordinates when panning.
+  if(h<190.){
+    vec3 tile=mod(basis[2]*R+phaseKey,16.);
+    vec3 offset=basis*vec3(t*ray.xy,-.5*dot(t*ray.xy,t*ray.xy)/R);
+    vec3 f=tile+offset;
+    vec3 ridges=vec3(detailMap(f.zy*2.),detailMap(f.xz*2.),detailMap(f.xy*2.));
+    vec3 meso=vec3(detailMap(f.zy*17.),detailMap(f.xz*17.),detailMap(f.xy*17.));
+    vec3 detail=vec3(detailMap(f.zy*124.),detailMap(f.xz*124.),detailMap(f.xy*124.));
+    float micro=dot(weight,.48*ridges+.34*meso+.18*detail);
+    float variation=1.-smoothstep(16.,190.,h);
+    rgb*=1.+variation*(micro-.54)*.97;
+  }
   if(h>1.2){
-    vec2 uv=(normal.xz+normal.yy*vec2(.53,.61))*21.;
-    float cover=cloud(uv);
+    vec3 coord=normal*24.;
+    vec3 banks=vec3(cloud(coord.zy*1.01),cloud(coord.xz),cloud(coord.xy*1.09));
+    float cover=smoothstep(.11,.99,dot(banks,weight));
     float stratus=smoothstep(.41-.17*weather,.75,fbm(p*.14)-.09);
     float cloudLayer=smoothstep(21.,538.,h);
     cover=mix(stratus,cover,cloudLayer);
     // Ease through the cloud deck. Retain clear air at the ground.
     float air=smoothstep(1.2,13.,h);
-    float edge=cloud(uv-.025*sun.xz);
-    float shadow=edge;
+    float edge=clamp(cover+.31*(noise(p*.63)-.5),0.,1.);
+    float shadow=.68*cover+.24*fbm(p*.16);
     rgb*=1.-shadow*.40*air*exposure;
     vec3 white=mix(vec3(.07,.102,.165),vec3(.94,.955,1.),smoothstep(-.16,.37,light));
     white+=vec3(.46,.12,.02)*exp(-sq((light-.06)/.12));

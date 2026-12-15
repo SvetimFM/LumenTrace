@@ -11,7 +11,7 @@ const fieldNotes={estuary:'Bridges & canals',orbit:'Lunar observatory',quay:'Urb
 const locations=fields.map(f=>[f.id,f.name,f.id,fieldNotes[f.id]])
 const drop=locations.find(f=>f[0]==='drop')
 const sites=[
- ['earth','Earth to wing','cards/earth','Seattle · Convergence'],drop,...locations.filter(f=>f!==drop),
+ ['earth','Earth','cards/earth','Orbit and explore'],drop,...locations.filter(f=>f!==drop),
  ['grove','Maple grove','grove','Through the seasons'],
  ['blossom','Cherry blossom','blossom','Spring at the lake'],
  ['pavilion','The Pavilion','pavilion','Your prints in orbit']

@@ -55,6 +55,22 @@ static inline float woodHit(V x,V d,V size,float taper,V *n){
  }
  return t;
 }
+// Cross sections through a midrib and a curved set of secondary veins.
+// Output is extra optical depth and the two slopes of the raised network.
+static inline V leafNetwork(float U,float W,float grain){
+ float a=fabsf(U);
+ float width=.025f-.009f*W;
+ float primary=U/width;
+ float rib=1.f/(1.f+primary*primary);
+ float phase=(W-.67f*a+.28f*a*a)*4.3f+.18f*grain;
+ float branch=(fract(phase)-.5f)*17.f;
+ float side=(1.f-.79f*a)/(1.f+branch*branch);
+ float slope=branch*side*side;
+ return v(.57f*rib+.32f*side,.63f*primary*rib*rib+(.39f*a-.47f)*(U<0?-1.f:1.f)*slope,.43f*slope);
+}
+static inline float laminaDepth(float U,float W,float grain){
+ return .86f+.22f*grain-.21f*lo(1.f,U*U+W*W)+leafNetwork(U,W,grain).x;
+}
 // A crown cluster bounds a sparse lattice of individual, oblique leaf
 // planes. Walk only cells crossed by this ray. The same seeded laminae
 // intercept view, reflection, local-light and solar shadow rays.
@@ -101,7 +117,14 @@ static inline float leafHit(V x,V d,V size,float k,int kind,float state,float li
        if(kind==122)rim*=.83f+.32f*cosf(w*35-14*a);
        if(shape<rim){
          V fold=v(sz,.003f,-sx);
-         *n=norm(mad(N,fold,.28f*u));if(dot(*n,d)>0)*n=mul(*n,-1);
+         V axis=v(sx*up,lean*up,sz*up);
+         V blade=mad(N,fold,.28f*u);
+         float px=tLeaf*streetPixel/pitch;
+         if(px<.089f){
+           V ridges=leafNetwork(u,w,seedling);
+           blade=mad(blade,mad(mul(fold,ridges.y),axis,ridges.z),1-smooth(.007f,.089f,px));
+         }
+         *n=norm(blade);if(dot(*n,d)>0)*n=mul(*n,-1);
          *uv=v(u,w,seedling);return tLeaf;
        }
      }
@@ -162,7 +185,8 @@ static int traverse(float *B,V p,V d,SurfaceHit *hit,int any){
        if(t>=hit->t)continue;
        if(any==1&&q[10]<126){
          V trans=fract(q[11])>.56f?v(.36f,.157f,.041f):v(.114f,.294f,.068f);
-         sunFilter=prod(sunFilter,trans);
+         float path=laminaDepth(l.x,l.y,l.z)/hi(.43f,fabsf(dot(n,dir)));
+         sunFilter=prod(sunFilter,mul(trans,expf(.69f*(1-path))));
          if(vmax(sunFilter)>.05f)continue;
        }
        if(tilt)n=v(n.x,q[15]*n.y-q[14]*n.z,q[15]*n.z+q[14]*n.y);
@@ -537,6 +561,40 @@ static inline V reliefNoise(float x,float z,float footprint){
  float base=mix(l,r,u),top=mix(m,s,u);
  return v(mix(.5f,mix(base,top,w),weight),6*a*(1-a)*mix(r-l,s-m,w)*weight,6*b*(1-b)*(top-base)*weight);
 }
+// One tapered blade per seeded cell, parameterised from root to tip.
+// Two rotated lattices make the profile respond to grazing sunlight.
+// Remove each band when its width becomes smaller than a pixel.
+static inline V grassStroke(float x,float z,float pixel){
+ if(pixel>.48f){return v(0.f,0.f,0.f);}
+ uint32_t key=(uint32_t)(int)floorf(z)*106013u+(uint32_t)(int)floorf(x)*70423u+seed;
+ float blade=hsh(key);
+ float a=fract(blade*113.68f)-.497f;
+ float b=fract(blade*71.44f)-.501f;
+ float invLen=1.f/sqrtf(a*a+b*b+1e-6);
+ float c=a*invLen;
+ float d=b*invLen;
+ float X=fract(x)-.5f;
+ float Z=fract(z)-.5f;
+ float t=.5f+X*d+Z*c;
+ float lean=.54f*(blade-.5f);
+ float stem=X*c-Z*d+lean*(t*t-.36f)+.29f*(fract(blade*42.33f)-.5f);
+ float width=(.145f-.107f*t)*(.8f+.4f*fract(blade*61.7f));
+ float edge=.014f+.39f*pixel;
+ float cover=(1.f-smooth(width-edge,width+edge,fabsf(stem)))*smooth(0.f,.19f,t)*(1.f-smooth(.79f,1.f,t));
+ float weight=cover*(1.f-smooth(.18f,.25f,X*X+Z*Z))*(1.f-smooth(.11f,.48f,pixel));
+ float curl=stem/(width+edge);
+ float bend=.24f-.36f*t-2.f*lean*curl*t;
+ return v(weight*(.86f*t+.43f*blade-.39f),weight*(d*bend-c*curl),weight*(c*bend+d*curl));
+}
+// Ridge and fracture share one signed level set. The middle of the
+// fissure occludes light while the flanks carry two opposing normals.
+static inline V seamRelief(V detail,float pixel){
+ float w=.047f+.27f*pixel;
+ float s=(detail.x-.47f)/w;
+ float f=(1.f-smooth(.11f,.81f,pixel))/(1.f+s*s);
+ float edge=2.43f*f*s/(1.f+s*s);
+ return v(-.57f*f,detail.y*edge,detail.z*edge);
+}
 static inline V rockNormal(V n,V bump){
  V g=v(bump.y,.47f*bump.y-.74f*bump.z,bump.z);
  return norm(sub(mad(n,n,dot(g,n)),g));
@@ -612,6 +670,16 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
      float lamina=.5f+.5f*sinf(strataScale*1.4f+3.7f*chips.x);
      rock=mul(rock,1+(.43f*(chips.x-.5f)+.33f*faceSlope*(lamina-.5f))*(1-smooth(.45f,4,texel)));
      relief=mad(relief,reliefNoise(x*5.7f,z*5.7f,texel*5.7f),.15f);
+     V breaks=seamRelief(chips,.158f*texel);
+     V edge=seamRelief(pebbles,.861f*texel);
+     float exposed=(.35f+.65f*faceSlope)*(1-snow);
+     rock=mul(rock,1+exposed*(.59f*breaks.x+.46f*edge.x));
+     relief=mad(relief,mad(mul(breaks,.53f),edge,.39f),exposed);
+     if(texel<.071f){
+       V shards=reliefNoise(x*21,z*21,texel*21);
+       rock=mul(rock,1+.42f*(shards.x-.5f)*exposed);
+       relief=mad(relief,shards,.19f*exposed);
+     }
    }
    V bumped=rockNormal(n,mul(relief,(1-.7f*snow)*(.41f+.74f*faceSlope)));
    float incidence=sat(dot(bumped,sun))*smooth(-.12f,.08f,dot(n,sun));
@@ -703,10 +771,9 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
          V glassColor=lerp(v(.56f,.82f,.92f),v(.95f,.89f,.75f),fract(k*32));
          uint32_t household=wallKey+(int)floorf(x/(shop?4.f:2.f))*6197u;
          float tenant=hsh(household+2387u),routine=hsh(household+(int)in[58]*7877u);
-         float lit=lampSchedule(in[57]+(tm-in[38])/3600,in[59],tenant,routine,f,shop);
-         V room=bayRoom((gx-frame)/(1-2*frame),(gy-sill)/(head-sill),run*2.65f/(pitchX*(1-2*frame)),rise*2.65f/(pitchY*(head-sill)),f,shop,detail,lit);
-         V lamp=lerp(v(.54f,.77f,1),v(1,.56f,.231f),smooth(.23f,.54f,room.z));
-         emission=mul(prod(mad(mul(lamp,room.x),lerp(lamp,uni(1),.37f),room.y),glassColor),(1-F)*coverage);
+         float lit=lampSchedule(in[57]+(tm-in[38])/3600,in[59],tenant,routine,fract(31.75f*tenant),shop);
+         V room=bayRoom((gx-frame)/(1-2*frame),(gy-sill)/(head-sill),run*2.65f/(pitchX*(1-2*frame)),rise*2.65f/(pitchY*(head-sill)),f,shop,detail,lit,tenant,floorf(x),frame);
+         emission=mul(prod(room,glassColor),(1-F)*coverage);
          albedo=lerp(wall,mul(glassColor,.028f+.025f*day),coverage);
          gloss=F*coverage;
        }
@@ -800,13 +867,13 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
      albedo=uni(.009f);gloss=.02f+.24f*sq(angle);
    }
  }
- else if(type==5&&city[3]>0){
+ else if(type==5){
    float x=pos.x+in[55],z=pos.z+in[56],texel=h.t*streetPixel/sqrtf(hi(.17f,fabsf(d.y)));
    V turf=reliefNoise(.163f*x,.163f*z,.163f*texel);
    V fleck=reliefNoise(x*2.1f,z*2.1f,texel*2.1f);
    V pebble=reliefNoise(x*12,z*12,texel*12);
    V grit=reliefNoise(x*77,z*77,texel*77);
-   float gravel=smooth(.644f,.742f,pebble.x);
+   float gravel=smooth(.638f,.708f,pebble.x+.17f*(grit.x-.5f));
    float bank=noise(.054f*x,.033f*z,4096);
    float coverage=smooth(.19f,.82f,turf.x*.50f+.26f*fleck.x+.24f*bank);
    albedo=lerp(v(.022f,.064f,.028f),v(.2f,.228f,.062f),coverage);
@@ -821,9 +888,30 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
    albedo=lerp(albedo,v(.314f,.227f,.15f),gravel*.72f);
    albedo=mul(albedo,.49f+.42f*fleck.x+.58f*grit.x);
    V bump=mad(mad(mad(mul(turf,.17f),fleck,.18f),pebble,.21f+gravel*.53f),grit,.18f);
+   if(texel<.063f&&!bounce){
+     // A second mineral population breaks up soil and grit down to 2 mm.
+     V sand=reliefNoise(482*x,482*z,482*texel);
+     V chips=seamRelief(pebble,12*texel);
+     albedo=mul(albedo,1+.67f*(sand.x-.5f)+.82f*gravel*chips.x);
+     bump=mad(mad(bump,sand,.21f),chips,.41f*gravel);
+     if(k<=1){
+       V broad=grassStroke(8*x+5*z,8*z-5*x,9.434f*texel);
+       V slim=grassStroke(23*x-17*z,23*z+17*x,28.6f*texel);
+       if(texel<.007f){
+         V cut=grassStroke(65*x+21*z,65*z-21*x,68.31f*texel);
+         slim=mad(slim,v(cut.x,.57f*cut.y-.82f*cut.z,.82f*cut.y+.57f*cut.z),.77f);
+       }
+       float meadow=.48f+.52f*coverage;
+       float leaves=(1-gravel)*meadow;
+       albedo=lerp(albedo,v(.245f,.406f,.083f),leaves*sat(.89f*broad.x+slim.x));
+       albedo=mul(albedo,hi(.25f,1+leaves*(.64f*broad.x+.58f*slim.x)));
+       bump.y+=leaves*(.85f*broad.y-.53f*broad.z+.8f*slim.y+.59f*slim.z);
+       bump.z+=leaves*(.53f*broad.y+.85f*broad.z-.59f*slim.y+.8f*slim.z);
+     }
+   }
    n=rockNormal(n,bump);
  }
- else if(type==5||type==9){
+ else if(type==9){
    albedo=mul(k>1?v(.57f,.242f,.091f):theme==81?v(.034f,.108f,.059f):v(.08f,.23f,.064f),.54f+noise(pos.x*4,pos.z*4+pos.y*3,512));
    if(k>1)albedo=mul(albedo,.79f+.33f*noise(pos.x*.6f,pos.z*.6f,1024));
    if(theme==82){
@@ -837,13 +925,25 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
        granite=lerp(v(.172f,.042f,.019f),v(.563f,.236f,.083f),.34f*bed+.66f*k);
      }
      albedo=mul(granite,(.4f+.74f*blocks.x+.43f*grit.x)*(.62f+.38f*smooth(0,.29f,pos.y/q[5])));
-     n=rockNormal(n,mad(mul(blocks,.41f),grit,.27f));
+     V bump=mad(mul(blocks,.41f),grit,.27f);
+     if(texel<.2f&&!bounce){
+       V fractures=seamRelief(blocks,texel*3);
+       V quartz=seamRelief(grit,texel*47);
+       V sand=reliefNoise(x*412,z*412,texel*412);
+       albedo=mul(albedo,1+.89f*fractures.x-.61f*quartz.x+.57f*(sand.x-.5f));
+       bump=mad(mad(mad(bump,fractures,.63f),quartz,-.36f),sand,.19f);
+     }
+     n=rockNormal(n,bump);
    }
    if(theme==83){
      albedo=mul(lerp(v(.024f,.096f,.045f),v(.28f,.439f,.068f),k),.69f+.33f*n.y);
      if(h.t<8&&q[4]>.009f){
-       float rib=fabsf(uv.x/q[4]);
-       albedo=mul(albedo,.91f+.29f*noise(pos.x*111,pos.z*111,4096)+.45f*(1-smooth(.01f,.073f,rib)));
+       float U=uv.x/q[4],W=uv.z/q[6],px=h.t*streetPixel/q[4];
+       V veins=leafNetwork(U,W,k),cells=reliefNoise(U*26,W*71,px*26);
+       float fade=1-smooth(.015f,.13f,px);
+       albedo=mul(albedo,.96f+.35f*(cells.x-.5f)+fade*veins.x);
+       V slope=local(v(veins.y+.1f*cells.y,0,veins.z+.1f*cells.z),q[7],-q[8]);
+       n=norm(mad(n,slope,fade));
        gloss=.038f+.082f*rain;
      }
    }
@@ -872,11 +972,14 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
      albedo=lerp(green,gold,smooth(.284f,.745f,pigment));
      if(theme==123&&tint>.90f)albedo=lerp(v(.91f,.37f,.47f),v(1,.851f,.776f),uv.z);
      if(theme==125)albedo=lerp(v(.124f,.052f,.021f),v(.41f,.132f,.014f),uv.z);
-     float u=fabsf(uv.x),w=uv.y,vein=1-smooth(.012f,.049f,u);
-     float rib=1-smooth(.014f,.064f,fabsf(fract((w-.55f*u)*3.7f)-.5f));
-     float fine=1-smooth(.002f,.024f,h.t*streetPixel);
-     float cells=noise(uv.x*37+uv.z*17,w*43,1024);
-     float blade=.79f+.36f*uv.z+.134f*w+fine*(.5f*vein+.25f*rib*(1-u)+.25f*(cells-.5f));
+     float px=h.t*streetPixel/hi(.039f,.061f*vmax(read3(q+4)));
+     float blade=.79f+.36f*uv.z+.134f*uv.y;
+     if(px<.29f){
+       V veins=leafNetwork(uv.x,uv.y,uv.z);
+       V cells=reliefNoise(uv.x*62+uv.z*17,uv.y*71,px*62);
+       float net=noise(uv.x*18+uv.z*23,uv.y*23,1024);
+       blade+=(1-smooth(.023f,.29f,px))*(veins.x+.21f*(net-.5f)+.37f*(cells.x-.5f));
+     }
      albedo=mul(albedo,blade);
    }else if(theme>=126&&theme<=128){
      // Longitudinal furrows in cylinder coordinates, crossed by horizontal
@@ -884,23 +987,24 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
      float ring=atan2f(uv.z,uv.x),y=uv.y+1.7f*k;
      float u=ring*hi(.043f,q[4]);
      float warp=noise(u*11,y*3,512);
-     float plate=noise(137*u+warp*3.1f,y*32.1f,1024);
-     float grain=noise(u*574,y*192,1024);
-     float groove=noise(56*u+warp*2.4f+.611f*plate,y*7.4f+grain*.21f,512);
-     float flake=noise(u*257+grain,y*82+warp,512);
-     float fissure=1-smooth(.027f,.154f,fabsf(groove-.5f));
-     float fade=1-smooth(.006f,.04f,h.t*streetPixel);
-     float depth=(.612f+.54f*warp+.29f*groove)*(1+fade*(.56f*(flake-.5f)+.38f*(grain-.5f)+.48f*(plate-.5f)-.51f*fissure));
+     float px=h.t*streetPixel/hi(.33f,fabsf(dot(n,d)));
+     V plate=reliefNoise(137*u+warp*3.1f,y*32.1f,px*128);
+     V grain=reliefNoise(u*574,y*192,px*568);
+     V groove=reliefNoise(56*u+warp*2.4f+.611f*plate.x,y*7.4f+grain.x*.21f,px*45);
+     V flake=reliefNoise(u*257+grain.x,y*82+warp,px*240);
+     V crack=seamRelief(groove,px*45);
+     float depth=(.612f+.54f*warp+.29f*groove.x)*(1+.56f*(flake.x-.5f)+.38f*(grain.x-.5f)+.48f*(plate.x-.5f)+crack.x);
      albedo=lerp(v(.112f,.059f,.031f),v(.211f,.159f,.103f),k);
      if(theme==127)albedo=lerp(v(.061f,.035f,.017f),v(.238f,.097f,.039f),warp);
      if(theme==128)albedo=mul(v(.712f,.63f,.529f),1-.859f*smooth(.659f,.824f,noise(u*13,y*95,512)));
      if(q[4]>.046f){
-       float moss=smooth(.528f,.788f,warp+.23f*n.z-.16f*pos.y+.12f*flake);
+       float moss=smooth(.528f,.788f,warp+.23f*n.z-.16f*pos.y+.12f*flake.x);
        albedo=lerp(albedo,v(.103f,.154f,.041f),moss);
      }
-     albedo=mul(albedo,depth);
+     albedo=mul(albedo,hi(.12f,depth));
      V tangent=v(n.z,0,-n.x);
-     n=norm(mad(n,tangent,fade*(.5f*(flake-.5f)+fissure*(groove<.5f?.37f:-.37f))));
+     V gradients=mad(mad(mad(mul(plate,.19f),flake,.18f),grain,.14f),crack,.71f);
+     n=norm(mad(mad(n,tangent,gradients.y),topoCross(n,tangent),gradients.z*.28f));
    }
    if(theme==86){
      albedo=lerp(v(.012f,.017f,.024f),v(.784f,.774f,.687f),k);
@@ -960,11 +1064,13 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
  if(type<18)emission=mul(emission,in[52]);
  V diffuse=mul(ambient,.46f+.27f*n.y+.14f*n.x);
  int lamina=type==9&&theme>=120&&theme<=125;
+ float depth=lamina?laminaDepth(uv.x,uv.y,uv.z):0;
  float cosSun=dot(n,sun);
  if(lamina){
    diffuse=mad(mul(diffuse,.84f+.2f*fabsf(n.y)),ambient,.175f*(1-n.y));
    float gleam=powf(sat(2*dot(n,d)*cosSun-dot(d,sun)),34);
-   cosSun=hi(0,cosSun)+.61f*hi(0,-cosSun)+(.34f+.41f*rain)*gleam;
+   float through=expf(-.45f*depth/hi(.35f,fabsf(cosSun)));
+   cosSun=hi(0,cosSun)+through*hi(0,-cosSun)+(.34f+.41f*rain)*gleam;
  }
  if(day>.045f&&cosSun>0&&sun.y>0){
    SurfaceHit shad={city[3]>0?54000:270,-1,0,{0},{0}};V start=lamina?mad(pos,sun,.002f):mad(pos,n,type==9?.003f:.035f);
@@ -983,7 +1089,7 @@ static V cityLight(V p,V d,SurfaceHit h,int bounce,float throughput){
    V ray=sub(IN(j),pos);float r=in[j+3],l2=dot(ray,ray);
    if(l2>625||l2<.0001f)continue;
    float dist=sqrtf(l2);V l=mul(ray,1/dist);
-   float nl=dot(n,l);if(lamina&&nl<0)nl*=-.61f;if(nl<=0)continue;
+   float nl=dot(n,l);if(lamina&&nl<0)nl*=-expf(-.45f*depth/hi(.35f,-nl));if(nl<=0)continue;
    sunFilter=uni(1);
    if(quality&&!bounce){
      SurfaceHit b={dist-r-.04f,-1,0,{0},{0}};V start=lamina?mad(pos,l,.002f):mad(pos,n,.014f);

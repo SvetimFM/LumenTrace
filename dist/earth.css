@@ -40,7 +40,7 @@
 #earthFlight .efMark{position:absolute;pointer-events:none;filter:drop-shadow(0 1px 4px #000a)}
 #earthFlight .efMark i{position:absolute;inset:-9px;width:18px;height:18px;background:#ff834d3b;border-radius:50%;box-shadow:0 0 0 1px #fff,0 0 0 6px #fff2}
 #earthFlight .efMark i:before{content:'';position:absolute;inset:5px;border-radius:50%;background:var(--ember);box-shadow:0 0 6px #ff763e,0 0 0 2px #fff}
-#earthFlight .efMark span{position:absolute;left:50px;top:-44px;background:#0c131ddd;border:1px solid #ffffff40;border-radius:6px;padding:7px 10px}
+#earthFlight .efMark span{white-space:nowrap;position:absolute;left:50px;top:-44px;background:#0c131ddd;border:1px solid #ffffff40;border-radius:6px;padding:7px 10px}
 #earthFlight .efMark span:before{content:'';position:absolute;top:13px;right:100%;width:28px;height:1px;background:white}
 #earthFlight .efMark span:after{content:'';position:absolute;top:13px;right:calc(100% + 28px);transform-origin:right;transform:rotate(-54deg);width:26px;height:1px;background:white}
 #earthFlight .efMark.efLeft,#earthFlight .efLeft span{transform:scaleX(-1)}
@@ -92,3 +92,53 @@
  #earthFlight .efCredit{bottom:8px}
 }
 @media(max-width:574px) and (max-height:570px){#earthFlight .efLevel{display:none}}
+#earthFlight .efPlace h1{margin-bottom:12px}
+#earthFlight .efPlace h1.efLong{font-size:clamp(48px,min(6vw,10vh),100px)}
+#earthFlight button.efCoords{border:0;background:none;backdrop-filter:none;color:#e6edf6;border-radius:4px;min-height:28px;gap:0;text-shadow:0 1px 6px black}
+#earthFlight .efHint{margin:0 0 22px;color:#e1e8f5;font-size:14px;line-height:1.4}
+#earthFlight .efMark{z-index:1}
+#earthFlight .efHead,#earthFlight .efFoot{z-index:2}
+#earthFlight .efMarks button{position:absolute;transform:translate(-50%,-50%);width:30px;height:30px;border:none;backdrop-filter:none;background:none;filter:drop-shadow(0 1px 3px #0007)}
+#earthFlight .efMarks button:after{content:'';width:9px;height:9px;background:#fff;border:1px solid #14182188;border-radius:50%;box-shadow:0 0 0 4px #0004}
+#earthFlight .efMarks button:hover:after{background:var(--ember);box-shadow:0 0 0 6px #ff854b6b}
+#earthFlight .efMarks button:hover:before,#earthFlight .efMarks button:focus-visible:before{content:attr(title);position:absolute;bottom:31px;padding:5px 10px;border-radius:6px;background:#090d15cf;font-size:13px}
+#earthFlight .efScales{margin:-6px -6px -8px}
+#earthFlight .efScales button{height:34px;letter-spacing:-.01em;border:none;color:#ecf3ff;font-size:12px;backdrop-filter:none;background:none;padding:0 7px;text-shadow:0 1px 5px #0008}
+#earthFlight .efBackdrop{position:absolute;inset:0;display:grid;place-items:center;z-index:4;background:#03060b55;backdrop-filter:blur(9px);padding:10px}
+#efPicker{width:min(450px,95vw);max-height:calc(100dvh - 20px);overflow-y:auto;touch-action:pan-y;border:1px solid #ffffff26;border-radius:24px;padding:20px;background:linear-gradient(149deg,#242933,#13171f 85%);box-shadow:0 24px 100px #0009;scrollbar-width:thin}
+#efPicker>div:first-child{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+#efPicker h2{margin:0 6px;font-size:24px;letter-spacing:-.04em;font-weight:550}
+#efPicker .efDismiss{width:34px;height:34px}
+#efPicker .efCities{display:grid;gap:3px}
+#efPicker .efCities button{justify-content:flex-start;gap:12px;text-align:left;border-color:transparent;background:transparent;backdrop-filter:none;border-radius:12px;padding:7px 10px;touch-action:pan-y}
+#efPicker .efCities button[aria-pressed=true]{background:#ff8c5814;border-color:#ff8c585e}
+#efPicker .efCities button:hover{background:#ffffff11}
+#efPicker .efCities span{font-size:15px}
+#efPicker .efCities img{width:58px;height:42px;border-radius:8px;object-fit:cover}
+#efPicker .efCities small{display:block;color:#c6cfdd;font-size:12px;margin-top:3px;font-weight:430}
+#efPicker time{margin-left:auto;color:#d5dfef;font-size:13px}
+#efPicker form{border-top:1px solid #ffffff20;margin-top:14px;padding-top:16px;display:flex;align-items:flex-end;gap:10px}
+#efPicker label{flex:1;min-width:0;font-size:12px;color:#c9d2e0}
+#efPicker input,#efPicker form button{height:40px;padding:0 10px;margin-top:7px;border:1px solid #ffffff25;border-radius:10px;font:inherit;font-size:14px;width:100%;background:#10141b;color:#fff}
+#efPicker form button{background:#f88c55;color:#141414;width:auto;padding:0 14px}
+#efPicker input{appearance:textfield}
+#efPicker input::-webkit-inner-spin-button{display:none}
+#efPicker p{font-size:12px;line-height:1.5;color:#bec5d1;margin:14px 2px 0;touch-action:pan-y}
+@media(max-width:730px),(max-aspect-ratio:4/5){
+ #earthFlight .efPlace h1,#earthFlight .efPlace h1.efLong{font-size:clamp(30px,9vw,45px);margin:0}
+ #earthFlight .efHint{width:100%;font-size:12px;margin:6px 0 0}
+ #earthFlight .efFoot{gap:13px}
+ #earthFlight .efActions{margin-top:13px}
+ #earthFlight .efScales button{height:30px}
+ #earthFlight .efCoords{font-size:10px;white-space:normal;text-align:right}
+ #earthFlight .efShade{background:linear-gradient(transparent 49%,#01040bb3 73%,#01040bf5)}
+}
+@media(max-width:440px){#earthFlight .efCoords{max-width:114px}}
+@media(max-height:570px){
+ #earthFlight .efPlace h1,#earthFlight .efPlace h1.efLong{font-size:32px;margin-bottom:5px}
+ #earthFlight .efPlace .efHint{font-size:11px;margin:0 0 8px;max-width:220px}
+ #earthFlight .efActions{margin-top:6px}
+ #earthFlight .efLevel .efScales button{height:28px;font-size:11px}
+ #earthFlight .efPlace .efCoords{display:none}
+}
+@media(max-height:700px){#efPicker{padding:12px}#efPicker .efCities button{padding:4px 7px}#efPicker .efCities img{height:33px;width:48px}}

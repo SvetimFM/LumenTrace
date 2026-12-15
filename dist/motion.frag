@@ -9,6 +9,46 @@ float P(int k){return parameters[k>>2][k&3];}
 uniform sampler2D imageMap,depthMap;
 vec3 pixel(ivec2 p){return texelFetch(imageMap,p,0).rgb;}
 float depthAt(ivec2 p){return texelFetch(depthMap,p,0).x;}
+vec3 edgePixel(ivec2 xy,ivec2 size){return pixel(clamp(xy,ivec2(0),size-ivec2(1)));}
+// Contour coverage. Classify in bounded display light, then mix in
+// compressed HDR so that a small glint cannot flood a dark foreground.
+float edgeLuma(vec3 rgb,float gain){
+ float y=dot(rgb,vec3(.25,.5,.25))*gain;
+ return y/(y+.24);
+}
+vec4 contour(vec3 c,vec3 l,vec3 r,vec3 a,vec3 b,ivec2 p,ivec2 size,float gain,float strength){
+ float cc=edgeLuma(c,gain);
+ float dl=edgeLuma(l,gain)-cc;
+ float dr=edgeLuma(r,gain)-cc;
+ float da=edgeLuma(a,gain)-cc;
+ float db=edgeLuma(b,gain)-cc;
+ float contrast=min(abs(abs(dl)-abs(dr)),abs(abs(da)-abs(db)));
+ if(contrast<=.0784){return vec4(0.);}
+ ivec2 x=ivec2(1,0);
+ ivec2 y=ivec2(0,1);
+ float dx=dr;
+ float dy=db;
+ vec3 acrossX=r;
+ vec3 acrossY=b;
+ if(abs(dl)>abs(dr)){x=-x;dx=dl;acrossX=l;}
+ if(abs(da)>abs(db)){y=-y;dy=da;acrossY=a;}
+ if(dx*dy<=0.){return vec4(0.);}
+ float change=.5*(dx+dy);
+ // The far quadrant and both shoulders distinguish a step in a diagonal
+ // contour from an isolated stroke, checker pattern or square corner.
+ float farSide=(edgeLuma(edgePixel(p+x+y,size),gain)-cc)/change;
+ float s=(edgeLuma(edgePixel(p-x+y,size),gain)-cc)/change;
+ float t=(edgeLuma(edgePixel(p+x-y,size),gain)-cc)/change;
+ float line=clamp((farSide-.35)*2.,0.,1.)*clamp((.65-min(s,t))*2.,0.,1.);
+ float conf=clamp((contrast-.0784)*7.08,0.,1.)*clamp((1.-abs(dx-dy)/abs(change))*1.5,0.,1.);
+ float coverage=strength*line*conf*(.17+.135*clamp(max(s,t),0.,1.));
+ float wx=sqrt(max(.001,1.-cc-dx));
+ float wy=sqrt(max(.001,1.-cc-dy));
+ float k=.5*(wx+wy)*coverage;
+ float weight=k/(k+sqrt(max(.001,1.-cc))*(1.-coverage));
+ return vec4((acrossX*wx+acrossY*wy)/(wx+wy),weight);
+}
+
 out vec4 displayColor;
 void main(){
  vec4 pos=vec4(gl_FragCoord.x,P(1037)-gl_FragCoord.y,0.,1.);
@@ -36,8 +76,20 @@ void main(){
  if(P(4)<.16||radius<.72){
    ivec2 x=ivec2(1,0);
    ivec2 y=ivec2(0,1);
-   vec3 sum=pixel(min(p+x,last))+pixel(max(p-x,ivec2(0)))+pixel(min(p+y,last))+pixel(max(p-y,ivec2(0)));
-   if(radius<.72){color+=clamp(.23*(center-.25*sum),-.12*center,.12*center);}
+   vec3 l=pixel(max(p-x,ivec2(0)));
+   vec3 r=pixel(min(p+x,last));
+   vec3 a=pixel(max(p-y,ivec2(0)));
+   vec3 b=pixel(min(p+y,last));
+   vec3 sum=l+r+a+b;
+   if(radius<.72){
+     float detail=1.;
+     if(P(1083)>0.){
+       vec4 edge=contour(center,l,r,a,b,p,ivec2(size),P(1027),P(1083));
+       color=mix(color,edge.rgb,edge.a);
+       detail=1.-smoothstep(0.,.06,edge.a);
+     }
+     color+=detail*clamp(.23*(center-.25*sum),-.12*center,.12*center);
+   }
    if(P(4)<.16){color+=.019*max(sum-vec3(1.7),vec3(0.));}
  }
  color*=.7793*P(1027)*(1.-1.06*dot(q,q))*vec3(1.+.34*P(1028),1.,1.-.47*P(1028));

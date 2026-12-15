@@ -190,17 +190,31 @@ body='''
 '''
 (root/'resolve.wgsl').write_text(wgsl+body+' return Result(result,anchor.xy);\n}\n')
 (root/'resolve.frag').write_text(glsl+lower(body)+' color=result;depthTag=anchor.xy;\n}\n')
+# Share contour classification with the single-frame viewfinder.
+contour=(root/'present.wgsl').read_text().split('// Contour coverage.')[1].split('fn displayColor')[0]
+contour='// Contour coverage.'+contour
+def gl_contour(text):
+    text=lower(text)
+    def signature(match):
+        name,args,result=match.groups()
+        args=','.join(' '.join(a.split(':')[::-1]) for a in args.split(','))
+        return f'{result} {name}({args})'
+    return re.sub(r'fn (\w+)\((.*?)\)->(\w+)',signature,text)
 wgsl=header+settings+vertex+'''
 @group(0) @binding(1) var imageMap:texture_2d<f32>;
 @group(0) @binding(2) var depthMap:texture_2d<f32>;
 fn pixel(p:vec2i)->vec3f{return textureLoad(imageMap,p,0).rgb;}
 fn depthAt(p:vec2i)->f32{return textureLoad(depthMap,p,0).x;}
+fn edgePixel(xy:vec2i,size:vec2i)->vec3f{return pixel(clamp(xy,vec2i(0),size-vec2i(1)));}
+'''+contour+'''
 @fragment fn fragment(@builtin(position) pos:vec4f)->@location(0) vec4f{
 '''
 glsl=gl_start+'''
 uniform sampler2D imageMap,depthMap;
 vec3 pixel(ivec2 p){return texelFetch(imageMap,p,0).rgb;}
 float depthAt(ivec2 p){return texelFetch(depthMap,p,0).x;}
+vec3 edgePixel(ivec2 xy,ivec2 size){return pixel(clamp(xy,ivec2(0),size-ivec2(1)));}
+'''+gl_contour(contour)+'''
 out vec4 displayColor;
 void main(){
  vec4 pos=vec4(gl_FragCoord.x,P(1037)-gl_FragCoord.y,0.,1.);
@@ -229,8 +243,20 @@ show='''
  if(u[4]<.16||radius<.72){
    let x:vec2i=vec2i(1,0);
    let y:vec2i=vec2i(0,1);
-   let sum:vec3f=pixel(min(p+x,last))+pixel(max(p-x,vec2i(0)))+pixel(min(p+y,last))+pixel(max(p-y,vec2i(0)));
-   if(radius<.72){color+=clamp(.23*(center-.25*sum),-.12*center,.12*center);}
+   let l:vec3f=pixel(max(p-x,vec2i(0)));
+   let r:vec3f=pixel(min(p+x,last));
+   let a:vec3f=pixel(max(p-y,vec2i(0)));
+   let b:vec3f=pixel(min(p+y,last));
+   let sum:vec3f=l+r+a+b;
+   if(radius<.72){
+     var detail:f32=1.;
+     if(u[1083]>0.){
+       let edge:vec4f=contour(center,l,r,a,b,p,vec2i(size),u[1027],u[1083]);
+       color=mix(color,edge.rgb,edge.a);
+       detail=1.-smoothstep(0.,.06,edge.a);
+     }
+     color+=detail*clamp(.23*(center-.25*sum),-.12*center,.12*center);
+   }
    if(u[4]<.16){color+=.019*max(sum-vec3f(1.7),vec3f(0.));}
  }
  color*=.7793*u[1027]*(1.-1.06*dot(q,q))*vec3f(1.+.34*u[1028],1.,1.-.47*u[1028]);
