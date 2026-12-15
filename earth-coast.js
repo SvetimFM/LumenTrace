@@ -1,14 +1,9 @@
-// One set of land masks for the view from orbit and the walkable fallback.
-import {planet,region,sound} from './earth-atlas.js?v=1b325994520c'
+// Natural Earth via world-atlas. ISC in earth-atlas.js. See optics/earth-masks.py.
 export function make(w,h=w){
+ if(typeof document==='undefined')return new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true})
  const canvas=document.createElement('canvas')
  canvas.width=w;canvas.height=h
  return canvas.getContext('2d',{willReadFrequently:true})
-}
-function image(src){
- const i=new Image()
- i.src=src
- return i.decode().then(()=>i)
 }
 export function path(c,p,fill,width=0){
  c.beginPath();c.moveTo(p[0],p[1])
@@ -16,17 +11,6 @@ export function path(c,p,fill,width=0){
  if(width){c.strokeStyle=fill;c.lineWidth=width;c.stroke()}
  else{c.fillStyle=fill;c.fill()}
 }
-function soundMask(img){
- const c=make(img.width,img.height)
- c.drawImage(img,0,0)
- // Approximate the two lakes absent from the small-scale land polygons.
- c.setTransform(1024,0,0,-1536,123*1024,48*1536)
- path(c,[-122.27,47.75,-122.26,47.72,-122.285,47.69,-122.26,47.68,-122.28,47.64,-122.29,47.63,-122.285,47.58,-122.265,47.56,-122.25,47.53,-122.25,47.51,-122.23,47.53,-122.20,47.57,-122.20,47.59,-122.23,47.59,-122.25,47.62,-122.215,47.665,-122.23,47.696,-122.245,47.73,-122.26,47.76],'black')
- path(c,[-122.225,47.59,-122.24,47.58,-122.25,47.54,-122.225,47.55,-122.219,47.58],'white')
- path(c,[-122.347,47.65,-122.342,47.635,-122.335,47.626,-122.33,47.627,-122.328,47.638,-122.32,47.647,-122.325,47.65],'black')
- return c.canvas
-}
-
 // Wrangel Island straddles ±180°. Its unwrapped polygon otherwise fills
 // almost an entire latitude band. Half-open land intervals from the same
 // Natural Earth geometry, rescanned by optics/arctic.cjs at cell centres.
@@ -39,23 +23,29 @@ export const arcticRows=[
  [0,24,259,277,282,288,703,858,951,991,1030,1033,1053,1066,1068,1081,1083,1207,1208,1228,1229,1231,1240,1245,1436,1440,1458,1459,1463,1731,1733,1752,1754,1756,1772,1794,1797,1801,1952,1957,2328,2330,2336,2343,2361,2363,2366,2367,2368,2370,2650,2652,2657,2661,2662,2692,2806,2874,2887,2934,2940,2941,2942,2985,2996,3529,3547,3778,3818,3843,4080,4096],
  [3,12,256,272,279,289,701,861,950,991,1033,1043,1054,1082,1084,1227,1228,1236,1238,1245,1455,1457,1460,1465,1468,1725,1731,1734,1735,1747,1749,1757,1773,1798,1799,1801,1949,1951,1952,1953,2321,2322,2328,2329,2338,2343,2359,2361,2362,2373,2651,2652,2659,2694,2805,2806,2808,2875,2889,2935,2941,2946,2947,2984,2997,3529,3546,3774,3804,3851,4081,4095]
 ]
-function globeMask(source){
- // Prepare the same binary coverage for the atlas sampler and the
- // WASM film worker. Rows outside the seven bad scanlines are untouched.
- const c=make(source.width,source.height)
- c.drawImage(source,0,0)
- c.fillStyle='#000';c.fillRect(0,210,4096,arcticRows.length)
- c.fillStyle='#fff'
- arcticRows.forEach((runs,row)=>{
-   for(let i=0;i<runs.length;i+=2)c.fillRect(runs[i],210+row,runs[i+1]-runs[i],1)
- })
- return c.canvas
+
+// LSB-first masks and city intensity in the exact order used by planet-path.h.
+// Store only packed bits on the main thread, shared by every trip to Earth.
+export const maskBytes=2162688
+export function unpackMasks(input,atlas=new Uint8Array(maskBytes)){
+ let i=0,j=0
+ while(i<input.length){
+   const run=input[i++]
+   const n=run<128?run+1:run-128+3
+   if(j+n>maskBytes||i+(run<128?n:1)>input.length)throw Error('Invalid Earth masks')
+   if(run<128){atlas.set(input.subarray(i,i+n),j);i+=n}
+   else atlas.fill(input[i++],j,j+n)
+   j+=n
+ }
+ if(j!==maskBytes)throw Error('Incomplete Earth masks')
+ return atlas
 }
-let masks
+let masks,decoded
 export function coasts(){
- return masks??=Promise.all([image(planet),image(region),image(sound)]).then(([globe,nw,puget])=>({
-   globe:globeMask(globe),region:nw,sound:soundMask(puget)
- })).catch(e=>{masks=null;throw e})
+ return masks??=fetch(new URL('./earth-masks.bin?v=264916d3846b',import.meta.url)).then(async response=>{
+   if(!response.ok)throw Error('Earth masks unavailable')
+   return new Uint8Array(await response.arrayBuffer())
+ }).catch(e=>{masks=null;throw e})
 }
 const clamp=x=>Math.max(0,Math.min(1,x))
 function smooth(q){
@@ -70,16 +60,21 @@ export function coverage(lat,lon,sample){
  const regional=(1-t)*value+t*sample('region',a,b)
  const x=lon+123,y=48-lat,k=inset(x,y)
  if(!k)return regional
- return (1-k)*regional+k*smooth((sample('sound',x,y)-.19)/.62)
+ return (1-k)*regional+k*sample('sound',x,y)
+}
+const layers={globe:[0,4096,2048],region:[1048576,2048,1536],sound:[1441792,1024,1536]}
+export function landAt(atlas,lat,lon){
+ // Match the bilinear footprint, edge clamp and transition of planetMask.
+ return coverage(lat,lon,(key,u,v)=>{
+   const [start,w,h]=layers[key]
+   const x=Math.max(0,Math.min(w-1.001,u*w-.5)),y=Math.max(0,Math.min(h-1.001,v*h-.5))
+   const i=Math.floor(x)+w*Math.floor(y),fx=x%1,fy=y%1
+   const bit=j=>(atlas[start+(j>>3)]>>(j&7))&1
+   const row=j=>(1-fx)*bit(j)+fx*bit(j+1)
+   return smooth(((1-fy)*row(i)+fy*row(i+w)-.27)/.46)
+ })>.5
 }
 export async function coastalLand(lat,lon){
- const atlas=await coasts(),c=make(1)
- const amount=coverage(lat,lon,(key,u,v)=>{
-   const img=atlas[key]
-   // Sample the same linearly filtered mask as the globe without keeping
-   // a second copy of the atlas when travelling between scenes.
-   c.drawImage(img,.5-u*img.width,.5-v*img.height)
-   return c.getImageData(0,0,1,1).data[0]/255
- })
- return amount>.5
+ const source=await coasts()
+ return landAt(decoded??=unpackMasks(source),lat,lon)
 }

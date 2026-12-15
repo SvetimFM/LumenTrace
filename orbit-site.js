@@ -1,15 +1,15 @@
-import {districtEye,nadir} from './spatial.js?v=1b325994520c'
+import {districtEye,nadir} from './spatial.js?v=264916d3846b'
 // Rebuild the district on the orbital worker. Pass only map features and
 // the small local recipe from the camera. Sky and ground use the same
 // root, calendar, clock and user edits. Never sample the viewfinder.
-import {attach,buildCity,detailView,street} from './streets.js?v=1b325994520c'
-import {bindWorld} from './continuum.js?v=1b325994520c'
-import {sunlight} from './mapdata.js?v=1b325994520c'
-import {filmScale} from './world.js?v=1b325994520c'
-import {sceneFrame} from './scene-frame.js?v=1b325994520c'
-import {stageDefaults} from './stage.js?v=1b325994520c'
+import {attach,buildCity,detailView,street} from './streets.js?v=264916d3846b'
+import {bindWorld} from './continuum.js?v=264916d3846b'
+import {sunlight} from './mapdata.js?v=264916d3846b'
+import {filmScale} from './world.js?v=264916d3846b'
+import {sceneFrame} from './scene-frame.js?v=264916d3846b'
+import {stageDefaults} from './stage.js?v=264916d3846b'
 
-export function siteScene(site,pose,w,h){
+function baseScene(site,pose){
  const {key,map,world,edits,home}=site
  attach(key,map)
  const s=bindWorld(street(key,key,world.date,world.hour,Math.atan2(pose[27],pose[28]),false),world)
@@ -23,24 +23,32 @@ export function siteScene(site,pose,w,h){
      if(Number.isFinite(v))s[k]=v
  }
  stageDefaults(s)
+ sunlight(s)
+ return s
+}
+export function siteScene(site,pose,w,h,base=baseScene(site,pose)){
+ // Start fresh for the camera and traffic solver. Navigation should not
+ // carry transit history into a capture or rescan roads for each pose.
+ const s={...base}
  s.target=districtEye([pose[20],pose[21]],pose[15])
  // City presets may overwrite the default street heading.
  s.yaw=Math.atan2(pose[27],pose[28]);s.pitch=nadir
  s.lens=pose[14]/filmScale({sensor:s.sensor,lens:1},w,h)
  s.distance=0;s.focus=s.target[1];s.stop=8;s.shutter=1/250;s.optic=0
- sunlight(s)
  return s
 }
 export function loadDistrict(api,site,pose,w,h,last,motion=false){
  if(!site)return null
- const s=siteScene(site,pose,w,h)
+ const sameMap=last?.site.map===site.map
+ const signature=JSON.stringify([site.key,site.world,site.home,site.edits])
+ const base=sameMap&&signature===last.signature?last.base:baseScene(site,pose)
+ const s=siteScene(site,pose,w,h,base)
  // Bias towards reproducing the detail on the final approach. A single
  // worker owns one installed tree, even when the pin changes rapidly.
  const side=Math.max(1440,w,h)
  // An installed map covers the whole district. Keep that LOD during a
  // drag instead of rebuilding for each 32 m altitude cell. At rest and
  // on capture select the detail cell at the actual final camera pose.
- const sameMap=last?.site.map===site.map
  const view=motion&&sameMap?last.city.view:detailView(s,side)
  const key=JSON.stringify([site.key,s.seed,s.date,s.weather,s.signs,view.key,site.home])
  const city=sameMap&&last.key===key?last.city:buildCity(s,view,site.map)
@@ -52,5 +60,5 @@ export function loadDistrict(api,site,pose,w,h,last,motion=false){
  new Float32Array(api.memory.buffer,api.actors(),179204).set(dynamic)
  new Float32Array(api.memory.buffer,api.input(),1280).set(params)
  api.setup()
- return {city,key,site}
+ return {city,key,site,base,signature}
 }

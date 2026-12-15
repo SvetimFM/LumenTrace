@@ -1,8 +1,8 @@
-import {pollinatorStudy} from './seasons.js?v=1b325994520c'
-import {wildlife} from './ecology.js?v=1b325994520c'
-import {structural} from './structure-geometry.js?v=1b325994520c'
-import {sculpture} from './lettering.js?v=1b325994520c'
-import {resolveTraffic,vehicleModel,lengths,widths} from './traffic.js?v=1b325994520c'
+import {pollinatorStudy} from './seasons.js?v=264916d3846b'
+import {wildlife} from './ecology.js?v=264916d3846b'
+import {structural} from './structure-geometry.js?v=264916d3846b'
+import {sculpture} from './lettering.js?v=264916d3846b'
+import {resolveTraffic,vehicleModel,lengths,widths} from './traffic.js?v=264916d3846b'
 // Rigid groups share a spatial key. Keep all parts of a person or vehicle in
 // the same subtree, with straight-line writes into a reusable staging buffer.
 // The final packed tree is immutable so a previous frame can still be in flight.

@@ -1,10 +1,10 @@
 // Resolve the world once, before choosing device, film grid or traversal.
 // Keep geometry unculled here so secondary rays, picks and light probes can
 // see exactly the same objects. Only primary rays get a camera-specific tree.
-import {frameFor} from './light-field.js?v=1b325994520c'
-import {buildSubject} from './subjects.js?v=1b325994520c'
-import {moving,cameraTree} from './streets.js?v=1b325994520c'
-import {pack,formats} from './world.js?v=1b325994520c'
+import {frameFor} from './light-field.js?v=264916d3846b'
+import {buildSubject} from './subjects.js?v=264916d3846b'
+import {moving,cameraTree} from './streets.js?v=264916d3846b'
+import {pack,formats} from './world.js?v=264916d3846b'
 
 export function sceneFrame(s,{city,actors,portrait,quick=false,side=1440,aspect=1.5,bounces=10,spectral=false}={}){
   if(s.type===6)actors??=moving(s,city,quick,side)

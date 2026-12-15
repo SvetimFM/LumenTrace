@@ -1,6 +1,6 @@
 // Ground coordinates in metres. u points inland and v follows the boardwalk.
 // Both the light sampler and the mesh use these anchors, even on a worker.
-import {pier} from './continuum.js?v=1b325994520c'
+import {pier} from './continuum.js?v=264916d3846b'
 const [east,,north]=pier.anchor,c=Math.cos(pier.heading),b=Math.sin(pier.heading)
 export function pierPoint(s,u,y,v){
  return [east+u*c+v*b-(s.ox||0),y,north-u*b+v*c-(s.oz||0)]

@@ -1,8 +1,8 @@
-import {overlooks} from './overlooks.js?v=1b325994520c'
-import {extract} from './mapdata.js?v=1b325994520c'
-import {reliefAt} from './relief.js?v=1b325994520c'
-import {generateField} from './field.js?v=1b325994520c'
-import {buildCity} from './streets.js?v=1b325994520c'
+import {overlooks} from './overlooks.js?v=264916d3846b'
+import {extract} from './mapdata.js?v=264916d3846b'
+import {reliefAt} from './relief.js?v=264916d3846b'
+import {generateField} from './field.js?v=264916d3846b'
+import {buildCity} from './streets.js?v=264916d3846b'
 
 // The vector streets and the height field have independent coverage and caches.
 // A missing source must never silently substitute a fictional city.
@@ -17,7 +17,7 @@ async function terrain(lat,lon){
 }
 export async function district(job,vector=extract,elevation=terrain){
  const {kind,lat,lon,ox=0,oz=0}=job
- if(kind==='synthetic')return (await import('./pin-terrain.js?v=1b325994520c')).syntheticTile(job)
+ if(kind==='synthetic')return (await import('./pin-terrain.js?v=264916d3846b')).syntheticTile(job)
  if(kind==='mesh')return buildCity(job.scene,job.view,job.g)
  if(kind==='field')return generateField(job.field,job.seed,ox,oz)
  if(kind!=='map'||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>85||Math.abs(lon)>180)throw Error('Invalid location')

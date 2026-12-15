@@ -1,63 +1,62 @@
-import {passes} from './transport.js?v=1b325994520c'
-import {loadLens} from './lens-module.js?v=1b325994520c'
-import {packPlanet} from './earth-film.js?v=1b325994520c'
-import {develop,reconstruct} from './world.js?v=1b325994520c'
-import {negative,response} from './negative.js?v=1b325994520c'
-import {dng} from './dng.js?v=1b325994520c'
+import {passes} from './transport.js?v=264916d3846b'
+import {loadLens} from './lens-module.js?v=264916d3846b'
+import {installPlanet} from './earth-film.js?v=264916d3846b'
+import {develop,reconstruct} from './world.js?v=264916d3846b'
+import {negative,response} from './negative.js?v=264916d3846b'
+import {dng} from './dng.js?v=264916d3846b'
 
 // This worker owns a private instance of the camera module. In particular,
 // weather changes and chart reads cannot change the street under the dialog.
 let loaded
 const lens=module=>new WebAssembly.Instance(module,
   {wasi_snapshot_preview1:{proc_exit(){},random_get(){return 1}}}).exports
-function read(img,w,h){
- const surface=new OffscreenCanvas(w,h)
- const ctx=surface.getContext('2d',{willReadFrequently:true})
- ctx.drawImage(img,0,0,w,h)
- img.close()
- const data=ctx.getImageData(0,0,w,h).data
- surface.width=surface.height=1
- return data
-}
-let epoch=0,packed,installed,siteModule,font,residentMap,chartBytes,chartAddress
+let epoch=0,packed,installed,siteModule,font,residentMap,pendingChart,blocksChart=false
+let preview=new Float32Array(0)
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0))
-async function expose({id,images,chart,site,pose,settings,width:w,height:h,samples,save,motion}){
+async function expose({id,atlas,chart,site,pose,settings,width:w,height:h,samples,save,motion}){
  const api=await (loaded??=loadLens().then(lens))
- // Consume transferred inputs even if the associated camera pose was
- // cancelled during compilation. Future poses reference these by identity.
- if(images){packPlanet(api,images,read);packed=true}
- if(site?.map)residentMap=site.map
- if(chart){chartBytes=read(chart,1024,1024);chartAddress=null}
+ // A pose can be cancelled during module compilation. Retain its assets
+ // for later poses, but skip drawing charts the user has already left.
+ if(atlas){installPlanet(api,atlas);packed=true}
+ if(chart)pendingChart=chart
+ if(site?.map||chart?.map)residentMap=site?.map||chart.map
  if(id!==epoch)return
  if(!packed)throw Error('Missing planetary masks')
+ if(pose[19]>=2&&pendingChart){
+   const {chartPixels}=await import('./earth-chart.js?v=264916d3846b')
+   if(id!==epoch)return
+   const bytes=pendingChart.pixels||chartPixels(pendingChart)
+   new Uint8Array(api.memory.buffer,api.detailVerts(),4194304).set(bytes)
+   pendingChart=null;blocksChart=false
+ }
  let district=site&&{...site,map:residentMap}
  if(district){
    try{
-     siteModule??=import('./orbit-site.js?v=1b325994520c')
-     font??=fetch('./type.bin?v=1b325994520c').then(r=>r.arrayBuffer())
+     siteModule??=import('./orbit-site.js?v=264916d3846b')
+     font??=fetch('./type.bin?v=264916d3846b').then(r=>r.arrayBuffer())
      const [bridge,letters]=await Promise.all([siteModule,font])
      if(epoch!==id)return
      if(!installed)new Uint8Array(api.memory.buffer,api.letters(),98304).set(new Uint8Array(letters))
+     blocksChart=false
      installed=bridge.loadDistrict(api,district,pose,w,h,installed,motion)
    }catch(e){
      console.warn('3D district unavailable',e)
-     installed=null;district=null;chartAddress=null
+     installed=null;district=null
    }
  }
- if(pose[19]>=2){
-   // The blocks buffer is only available to the atlas when no district
-   // occupies it. Restore the cached chart if its destination changes.
-   const address=district?api.detailVerts():api.blocks()
-   if(chartAddress!==address){
-     new Uint8Array(api.memory.buffer,address,4194304).set(chartBytes)
-     chartAddress=address
-   }
-   if(!district)installed=null
+ // Aerial views have no close-up planting mesh. Its unused vertex
+ // buffer holds the chart. When flying outside the district, the atlas
+ // reads from the blocks buffer and can reuse the same bytes there.
+ if(pose[19]>=2&&!district&&!blocksChart){
+   const chart=new Uint8Array(api.memory.buffer,api.detailVerts(),4194304)
+   new Uint8Array(api.memory.buffer,api.blocks(),4194304).set(chart)
+   installed=null;blocksChart=true
  }
  // Bridge the low-resolution live frame and a large settled frame while
  // keeping the installed district, sensor and light transport unchanged.
  if(!motion&&!save&&w*h>150000){
-   const k=Math.sqrt((district?62000:130000)/(w*h)),width=Math.round(w*k),height=Math.round(h*k)
+   const k=Math.sqrt(Math.min(.25,(district?62000:130000)/(w*h)))
+   const width=Math.max(1,Math.round(w*k)),height=Math.max(1,Math.round(h*k))
    const draft=pose.slice()
    draft[12]*=width/w;draft[13]*=height/h;draft[14]*=height/h
    await film(api,{id,district,pose:draft,settings,w:width,h:height,samples:1,quick:true})
@@ -67,7 +66,11 @@ async function expose({id,images,chart,site,pose,settings,width:w,height:h,sampl
 }
 async function film(api,{id,district,pose,settings,w,h,samples,save=false,motion=false,quick=false}){
  const start=performance.now()
- const sums=new Float32Array(w*h*3)
+ // Motion grids change every few frames. Share a grow-only buffer
+ // across drafts. An obsolete pass never writes again after yielding.
+ const size=w*h*3
+ if((motion||quick)&&preview.length<size)preview=new Float32Array(size)
+ const sums=motion||quick?preview.subarray(0,size):new Float32Array(size)
  const raw=new Float32Array(api.memory.buffer,api.output(),262144*3)
  new Float32Array(api.memory.buffer,api.planetSite(+!!district),33).set(pose)
  const rows=Math.max(1,Math.floor((district?2400:18000)/w))
@@ -77,7 +80,8 @@ async function film(api,{id,district,pose,settings,w,h,samples,save=false,motion
      const count=Math.min(rows,h-y)
      api.planetFilm(w,h,y,count,pass,1,3)
      hits+=api.planetHits()
-     for(let j=0,k=y*w*3;j<count*w*3;j++)sums[k+j]+=raw[j]
+     if(first)sums.set(raw.subarray(0,count*w*3),y*w*3)
+     else for(let j=0,k=y*w*3;j<count*w*3;j++)sums[k+j]+=raw[j]
      if(performance.now()>deadline){
        const done=Math.floor(100*(pass+(y+count)/h)/total)
        if(save&&done>progress){postMessage({id,progress:done});progress=done}

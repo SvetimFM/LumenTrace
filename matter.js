@@ -1,12 +1,13 @@
-import {FilmBudget,dimensions} from './transport.js?v=1b325994520c'
-import {wingSource} from './wing-field.js?v=1b325994520c'
-import {microscopeRenderer} from './micro-pass.js?v=1b325994520c'
-import {encodeWorld,decodeWorld,wingHit} from './continuum.js?v=1b325994520c'
-import {pollinatorPose} from './garden.js?v=1b325994520c'
-import {subjectBase} from './subjects.js?v=1b325994520c'
-import {packLights} from './lighting.js?v=1b325994520c'
-import {focusWing,wingFrame,wingNotes,wingLayer,constrainWing,wingLimit,wingLabel,wingAxes,objective,apertures} from './wing.js?v=1b325994520c'
-import {lotSeed} from './architecture.js?v=1b325994520c'
+import {deviceProfile} from './device.js?v=264916d3846b'
+import {FilmBudget,dimensions} from './transport.js?v=264916d3846b'
+import {wingSource} from './wing-field.js?v=264916d3846b'
+import {microscopeRenderer} from './micro-pass.js?v=264916d3846b'
+import {encodeWorld,decodeWorld,wingHit} from './continuum.js?v=264916d3846b'
+import {pollinatorPose} from './garden.js?v=264916d3846b'
+import {subjectBase} from './subjects.js?v=264916d3846b'
+import {packLights} from './lighting.js?v=264916d3846b'
+import {focusWing,wingFrame,wingNotes,wingLayer,constrainWing,wingLimit,wingLabel,wingAxes,objective,apertures} from './wing.js?v=264916d3846b'
+import {lotSeed} from './architecture.js?v=264916d3846b'
 export const samples=['Cell walls','Woven threads','Mineral strata','Thin film','Living water','Wing scales','Leaf pores','Pollen','Bee wing']
 // Project the garden key onto the moving, unrolled wing. The angle can
 // subsequently be changed at the microscope without moving the specimen.
@@ -249,7 +250,10 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
  const reset=$('[aria-label="Reset view"]'),minus=$('[aria-label="Zoom out"]'),plus=$('[aria-label="Zoom in"]')
  const bench=$('.scopeBench'),na=$('.scopeBench select'),offset=$('.scopeBench input'),ruler=$('.scopeRuler')
  const sessions=new Map(),pts=new Map()
- const budget=new FilmBudget({pixels:18000,min:4200,max:108000,ms:45})
+ const {compact,tier}=deviceProfile()
+ const maxSide=compact?960:tier==='balanced'?1280:1600
+ const budget=new FilmBudget({pixels:compact?9000:18000,min:4200,max:compact?48000:108000,ms:compact?34:45})
+ let motionGrid,adjustment,lastWidth,lastHeight
  let busy=false,next=0,first=true,record=false,alive=true,job,worker,local
  let source,sourceSent=false,specimen
  let playing=false,lastTick=0,frame=0,timer,settle,watchdog,shown=0,version=0
@@ -300,7 +304,7 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
    if(!alive||local)return
    worker?.terminate();worker=null
    try{
-     local=microscopeRenderer(module)
+     local=microscopeRenderer(module,{sliceMs:7})
      if(job&&busy)await request(job)
    }catch{fail()}
  }
@@ -316,41 +320,64 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
        first=false
        watchdog=setTimeout(fallback,task.quality===3?90000:20000)
      }else{
-       const response=await local({...task,source},()=>alive&&(task.quality!==2||!next),()=>new Promise(requestAnimationFrame),receive)
+       const response=await local({...task,source},()=>alive&&!task.cancelled,()=>new Promise(requestAnimationFrame),receive)
        if(response&&alive)await receive(response)
      }
    }catch{if(worker)fallback();else fail()}
  }
  try{
-   worker=new Worker('./matter-worker.js?v=1b325994520c',{type:'module'})
+   worker=new Worker('./matter-worker.js?v=264916d3846b',{type:'module'})
    worker.onerror=e=>{e.preventDefault();fallback()}
    worker.onmessageerror=fallback
    worker.onmessage=({data})=>{if(alive&&worker)receive(data)}
  }catch{fallback()}
+ function cancelPending(){
+   if(!job||job.quality===3||job.cancelled)return
+   job.cancelled=true
+   worker?.postMessage({cancel:true})
+ }
+ function visibility(){
+   if(document.hidden){
+     clearTimeout(watchdog)
+     if(job&&job.quality!==3){
+       next=next||job.quality
+       cancelPending()
+     }
+   }else{
+     if(worker&&job)watchdog=setTimeout(fallback,job.quality===3?90000:20000)
+     if(!busy&&next)draw(next)
+   }
+ }
+ document.addEventListener('visibilitychange',visibility)
  function draw(level=1,inFrame=false){
    if(!alive)return
    next=level===3||next===3?3:level
    if(busy){
-     if(job?.quality===2)worker?.postMessage({cancel:true})
+     if(job?.quality===2)cancelPending()
      return
    }
+   if(document.hidden&&next!==3)return
    busy=true;job=null
    if(inFrame)submit()
    else requestAnimationFrame(submit)
  }
  function submit(){
    if(!alive)return
+   if(document.hidden&&next!==3){busy=false;return}
    const quality=next;next=0
    const width=Math.max(1,c.clientWidth),height=Math.max(1,c.clientHeight),aspect=width/height
+   lastWidth=width;lastHeight=height
    const long=Math.max(width,height)*devicePixelRatio
-   const settled=Math.min(navigator.deviceMemory<=2?960:1600,Math.max(900,Math.ceil(long)))
+   const settled=Math.min(maxSide,Math.max(compact?640:900,Math.ceil(long)))
+   // Keep one grid while adjusting the same site so the worker can reuse
+   // its geometry. Slow frames still force a smaller motion grid.
    const [w,h]=quality===1
-     ?budget.grid(...dimensions(aspect,Math.min(1920,Math.max(width,height))))
+     ?adjustment&&motionGrid||budget.grid(...dimensions(aspect,Math.min(1920,Math.max(width,height))))
      :dimensions(aspect,quality===3?1920:settled)
    // A single medium grid bridges the wait for the first full-resolution
    // sample on large displays. Skip it if motion already resolves this much.
-   const coarse=quality===2&&w*h>320000&&budget.pixels<75000?dimensions(aspect,416):null
-   job={w,h,quality,coarse,data:slideParams(m),snapshot:{...m},version,detector:quality===3?detector:null}
+   const coarse=quality===2&&w*h>320000&&budget.pixels<75000?dimensions(aspect,compact?320:416):null
+   job={w,h,quality,coarse,refocus:adjustment==='focus',data:slideParams(m),snapshot:{...m},version,detector:quality===3?detector:null}
    request(job)
  }
  function caption(status,field=false){
@@ -361,11 +388,15 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
  async function receive(data){
    clearTimeout(watchdog)
    if(data.error){fallback();return}
-   if(data.working){watchdog=setTimeout(fallback,20000);return}
+   if(data.working){if(!document.hidden)watchdog=setTimeout(fallback,20000);return}
    const {quality,snapshot,version:revision}=job
    const [w,h]=data.grid||[job.w,job.h]
    if(data.cancelled){busy=false;job=null;if(next)draw(next);return}
-   if(quality===1)budget.record(w*h,data.elapsed??performance.now()-job.start)
+   if(quality===1){
+     const elapsed=data.elapsed??performance.now()-job.start
+     if(!job.refocus)budget.record(w*h,elapsed)
+     if(revision===version)motionGrid=elapsed>budget.ms*1.5?null:[w,h]
+   }
    if(revision===version||quality===3||quality===1&&snapshot.mode===m.mode&&!!snapshot.pupal===!!m.pupal&&performance.now()-shown>75){
      caption(data.grid?'Tracing':data.progress?'Refining · '+data.spp+'/4':quality===1?'Tracing':'Path traced',data.field)
      if(c.width!==w||c.height!==h){c.width=w;c.height=h}
@@ -376,12 +407,16 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
      shown=performance.now()
    }
    if(data.progress){
-     if(worker)watchdog=setTimeout(fallback,20000)
+     if(worker&&!document.hidden)watchdog=setTimeout(fallback,20000)
      return
    }
    if(quality===3){
      try{
-       const stored=await save(c.toDataURL('image/jpeg',.955),snapshot,data.digital)
+       const url=await new Promise((ok,no)=>c.toBlob(blob=>{
+         if(!blob)return no(Error('JPEG unavailable'))
+         const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(r.error);r.readAsDataURL(blob)
+       },'image/jpeg',.955))
+       const stored=await save(url,snapshot,data.digital)
        note(stored?'Saved to Gallery':'Saved for this session')
      }catch{note('Could not save this exposure')}
      recording(false)
@@ -425,6 +460,11 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
      }
      move(m,Math.min(limit()-m.z,dz),x,y,dx,dy)
    }
+   motionGrid=null
+   changed()
+ }
+ function changed(control){
+   adjustment=control
    const current=m.pupal?'pupa':m.mode
    if(specimen!==current){
      // A pending exposure must never appear under another specimen's label.
@@ -461,9 +501,9 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
    Object.assign(m,{x:0n,y:0n,bits:48,z:0})
    delete m.pupal;delete m.offset;refresh()
  }
- na.onchange=()=>{m.na=Number(na.value);refresh()}
- offset.oninput=()=>{m.offset=Number(offset.value);refresh()}
- light.oninput=()=>{m.angle=+light.value;refresh()}
+ na.onchange=()=>{m.na=Number(na.value);changed('focus')}
+ offset.oninput=()=>{m.offset=Number(offset.value);changed('focus')}
+ light.oninput=()=>{m.angle=+light.value;changed('light')}
  function hideFine(){fine.hidden=true;value.setAttribute('aria-expanded','false')}
  value.onclick=()=>{
    if(!fine.hidden){hideFine();return}
@@ -566,11 +606,15 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
      refresh(0,0,0,step*((e.key==='ArrowLeft')-(e.key==='ArrowRight')),step*((e.key==='ArrowUp')-(e.key==='ArrowDown')))
    }
  }
- const resized=()=>{pts.clear();refresh()}
+ const resized=()=>{
+   if(lastWidth===c.clientWidth&&lastHeight===c.clientHeight)return
+   pts.clear();refresh()
+ }
  const resize=new ResizeObserver(resized);resize.observe(c)
  box.oncancel=e=>{if(record)e.preventDefault()}
  box.onclose=()=>{
    alive=false;cancelAnimationFrame(frame);resize.disconnect();worker?.terminate()
+   document.removeEventListener('visibilitychange',visibility)
    clearTimeout(timer);clearTimeout(settle);clearTimeout(watchdog);box.remove()
  }
  select();c.focus()

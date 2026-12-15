@@ -1,8 +1,8 @@
 // DNG 1.4. A single uncompressed little-endian TIFF strip preserves each
 // simulated 14-bit ADC code exactly, including values below black. No JPEG,
 // demosaicing, private metadata, geographic coordinates or browser APIs here.
-import {blackLevel,whiteLevel} from './negative.js?v=1b325994520c'
-import {formats,glass} from './world.js?v=1b325994520c'
+import {blackLevel,whiteLevel} from './negative.js?v=264916d3846b'
+import {formats,glass} from './world.js?v=264916d3846b'
 
 const BYTE=1,ASCII=2,SHORT=3,LONG=4,RATIONAL=5,SRATIONAL=10
 const size={[BYTE]:1,[ASCII]:1,[SHORT]:2,[LONG]:4,[RATIONAL]:8,[SRATIONAL]:8}

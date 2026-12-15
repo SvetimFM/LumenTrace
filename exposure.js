@@ -1,15 +1,15 @@
-import {sceneFrame,primaryTree} from './scene-frame.js?v=1b325994520c'
-import {dimensions,passes} from './transport.js?v=1b325994520c'
-import {reconstruct} from './world.js?v=1b325994520c'
-import {detailView,places} from './streets.js?v=1b325994520c'
-import {mesh} from './stream.js?v=1b325994520c';
+import {sceneFrame,primaryTree} from './scene-frame.js?v=264916d3846b'
+import {dimensions,passes} from './transport.js?v=264916d3846b'
+import {reconstruct} from './world.js?v=264916d3846b'
+import {detailView,places} from './streets.js?v=264916d3846b'
+import {mesh} from './stream.js?v=264916d3846b';
 
 export {dimensions}
 export function resolution(room,spec){
  const device=room.renderer?room.renderer():room.gpu;
  const gpu=!!(room.backend!=='cpu'&&!room.photoFailed&&device&&!device.lost);
  const autoN=gpu?32:room.scene?.type>=7?16:room.geometry?room.scene.shutter>.05?8:4:room.scene?.type===1?12:8;
- return {side:spec.side||(gpu?1920:Math.min(1280,room.full||1024)),n:spec.n||autoN,gpu,device:gpu?device:null}
+ return {side:spec.side||(gpu?1920:Math.min(1280,room.photoSide||room.full||1024)),n:spec.n||autoN,gpu,device:gpu?device:null}
 }
 async function prepareGPU(room,params,geo,dynamic,device){
  const w=room.team[0];
@@ -55,7 +55,7 @@ export function recordSensor(rgb,w,h,scene,choice,signal,composite=''){
  const options={spectral:!!choice.spectral,coating:choice.coating||0,raw:choice.raw??1}
  return new Promise((resolve,reject)=>{
    signal.throwIfAborted()
-   const worker=new Worker('./sensor-worker.js?v=1b325994520c',{type:'module'})
+   const worker=new Worker('./sensor-worker.js?v=264916d3846b',{type:'module'})
    const abort=()=>finish(signal.reason)
    function finish(error,data){
      signal.removeEventListener('abort',abort)
@@ -78,7 +78,7 @@ export async function capture(room,choice,signal,report,benchmark=false){
  const ar=room.aspect;
  room.lock();
  try{
-  const side=Math.max(spec.side,room.displaySide||1440);
+  const side=Math.max(spec.side,room.physicalSide||room.displaySide||1440);
   let city=room.city;
   if(s.type===6&&city?.view&&!benchmark){
     const view=detailView(s,side)

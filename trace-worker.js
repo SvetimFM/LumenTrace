@@ -1,4 +1,4 @@
-import {engine} from './world.js?v=1b325994520c';
+import {engine} from './world.js?v=264916d3846b';
 let e,portrait,revision=-1;
 onmessage=({data:m})=>{
   if(m.module){e=engine(m.module);portrait=m.texture;e.upload(null,null,m.atlas,portrait);return}
@@ -25,7 +25,10 @@ onmessage=({data:m})=>{
     return
   }
   if(m.pick){postMessage({pick:m.pick,result:e.pick(...m.at),bed:e.pixels[12]});return}
+  const start=performance.now();
   e.render(m.w,m.h,m.y,m.rows,m.sample,m.quality);
-  const pixels=e.pixels.slice(0,m.w*m.rows*3);
-  postMessage({id:m.id,y:m.y,pixels},[pixels.buffer])
+  const ms=performance.now()-start,n=m.w*m.rows*3;
+  const pixels=m.buffer?new Float32Array(m.buffer,0,n):new Float32Array(n);
+  pixels.set(e.pixels.subarray(0,n));
+  postMessage({id:m.id,y:m.y,pixels,ms},[pixels.buffer])
 }

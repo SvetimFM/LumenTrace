@@ -47,3 +47,29 @@ export function edgeAA(data,w,h,strength=1,rows){
  }
  return rows
 }
+
+// The motion kernel traces even checkerboard sites. Once all strips arrive,
+// interpolate the missing sites along the lower-contrast axis. Working on the
+// assembled linear film avoids seams between workers and preserves every ray.
+function difference(rgb,a,b){
+ return abs(rgb[a]-rgb[b])+2*abs(rgb[a+1]-rgb[b+1])+abs(rgb[a+2]-rgb[b+2])
+}
+export function resolveChecker(rgb,w,h){
+ const pitch=w*3
+ for(let y=1;y<h-1;y++){
+   for(let x=1-y%2;x<w;x+=2){
+     const p=y*pitch+x*3,u=p-pitch,d=p+pitch
+     if(!x||x===w-1){
+       for(let c=0;c<3;c++)rgb[p+c]=.5*(rgb[u+c]+rgb[d+c])
+       continue
+     }
+     const l=p-3,r=p+3
+     const dx=difference(rgb,l,r),dy=difference(rgb,u,d)
+     const a=dx*dx,b=dy*dy
+     const horizontal=a+b>0 ? .5*b/(a+b) : .25
+     const vertical=.5-horizontal
+     for(let c=0;c<3;c++)
+       rgb[p+c]=horizontal*(rgb[l+c]+rgb[r+c])+vertical*(rgb[u+c]+rgb[d+c])
+   }
+ }
+}
