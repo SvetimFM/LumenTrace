@@ -1,0 +1,30 @@
+name: Publish LumenTrace v17
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-lumentrace-v17.yml']
+permissions: {}
+jobs:
+  publish:
+    if: github.repository == 'SvetimFM/LumenTrace' && github.event.before == '82fcb325b9f14c0ff5a12b5fdd34d3b9f2057053fe2d3cf642eb3f8194ca7821'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Release the verified v17 source and prebuilt camera
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh release create v17 --repo 'SvetimFM/LumenTrace' --target '82fcb325b9f14c0ff5a12b5fdd34d3b9f2057053fe2d3cf642eb3f8194ca7821' --title 'LumenTrace v17 · Continuity' --notes-file - <<'RELEASE_NOTES'
+          [Start in orbit](https://svetimfm.github.io/LumenTrace/?continuum=1&v=dc7a996938b5) · [Pier Café](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=entrance&v=dc7a996938b5) · [Through the window](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=bee&v=dc7a996938b5) · [Rendering checks](https://github.com/SvetimFM/LumenTrace/tree/v17#repeatable-checks)
+
+          - Hold Q to descend, E to climb. Fly through a cloud layer and walk into Pier Café on the Seattle waterfront. Explore open bookshops, record shops and galleries in two generated cities.
+          - Frame a bee through the window, press Space for a photo, then press Z and select a wing. The microscope retains the selected point and distinguishes all four wings. J returns to the camera.
+          - WebGPU and WebAssembly can trace the district and up to eight detailed plantings together. The new camera options include 12-band photography, diffraction, lens coatings, noise and 14-bit DNG negatives.
+          - The eight-bed test measured a mean absolute linear RGB difference of 0.0000025 between software WebGPU and WebAssembly. The RTX 3070 Ti preset targets 60 fps. Run Test walk to measure your own device.
+          - All rendering runs on your device. Orbit blends into the district at 350 m. The microscope uses local relief. The pane, material spectra and sensor response use approximations.
+
+          To run locally, extract the complete source archive and run `python launch.py` or `py launch.py` on Windows. The application is prebuilt.
+          RELEASE_NOTES
