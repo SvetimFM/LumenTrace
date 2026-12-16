@@ -7,6 +7,7 @@ typedef struct {
   // Irradiance gain = projected / abs(area). Keep orientation for
   // root finding and never divide at a fold in the forward map.
   float projected,area,cosine;
+  int reachesBase;
 } PaneBeam;
 
 // Differentiate t = eta*d + (eta*ci - ct)*n at constant eta.
@@ -22,7 +23,7 @@ static inline V beamPlane(V dp,V dd,float t,V d,V normal){
   return mad(delta,d,-dot(normal,delta)/dot(normal,d));
 }
 
-static int paneBeam(const float *m,float u,float w,float dt,V incident,
+static int trialBeam(const float *m,float u,float w,float dt,V incident,
                     V target,V normal,PaneBeam *result){
   if(rainData()[6]!=0||incident.z<=0)return 0;
   // Invert bentCap in its spherical chart. This parameterization remains
@@ -44,7 +45,19 @@ static int paneBeam(const float *m,float u,float w,float dt,V incident,
   V water=transmitRay(first,incident,n);
   if(water.z<=0)return 0;
   PaneInterface base=paneInterface(entry,water,1,(Skin){0},dt);
-  if(!base.valid||base.next!=2||base.wave.ct<=0)return 0;
+  if(!base.valid)return 0;
+  // A Newton iterate can lie under a neighbour or leave through a flank
+  // even when the solution reaches the slab. Extend the map smoothly
+  // through those trials. Never accept their flux as a physical path.
+  int reachesBase=base.next==2;
+  if(!reachesBase){
+    base.position=mad(entry,water,-entry.z/water.z);
+    base.position.z=0;
+    base.normal=v(0,0,-1);
+    base.wave=dielectric(rainIOR(1),rainIOR(2),water.z);
+    base.attenuation=uni(0);
+  }
+  if(base.wave.ct<=0)return 0;
   V glass=transmitRay(base.wave,water,base.normal);
   PaneInterface rear=paneInterface(base.position,glass,2,paneAir(base.position,glass,2,dt),dt);
   if(!rear.valid||rear.next!=3||rear.wave.ct<=0)return 0;
@@ -86,6 +99,11 @@ static int paneBeam(const float *m,float u,float w,float dt,V incident,
   float projected=first.ci/(inv*h*m[2]*m[3]);
   *result=(PaneBeam){entry,rear.position,out,mad(rear.position,out,distance),
                      landing[0],landing[1],mul(prod(base.attenuation,rear.attenuation),power),
-                     projected,area,cosine};
+                     projected,area,cosine,reachesBase};
   return 1;
+}
+
+static int paneBeam(const float *m,float u,float w,float dt,V incident,
+                    V target,V normal,PaneBeam *result){
+  return trialBeam(m,u,w,dt,incident,target,normal,result)&&result->reachesBase;
 }

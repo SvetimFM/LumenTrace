@@ -36,7 +36,8 @@ static void refine(Detector q,V p,Seed s,Roots *roots,int steps){
   float u=s.u,w=s.w;
   for(int k=0;k<steps;k++){
     PaneBeam b;
-    if(!project(q,u,w,&b))return;
+    calls++;
+    if(!trialBeam(q.cap,u,w,q.dt,q.d,q.p,q.n,&b))return;
     V e=sub(p,b.landing);
     float det=dot(crossPath(b.du,b.dv),q.n);
     float err=squareLength(e);
@@ -51,7 +52,7 @@ static void refine(Detector q,V p,Seed s,Roots *roots,int steps){
     // Propagate one ulp through the inverse, capped at 0.1 micron.
     float chartTol=lo(1e-4f,1e-5f+1.2e-7f*sqrtf(squareLength(b.exit))/hi(.02f,metric(b)));
     if(err<tol*tol&&du*du+dw*dw<chartTol*chartTol){
-      if(inverseShare(b)==0)return;
+      if(!b.reachesBase||inverseShare(b)==0)return;
       Path candidate={u,w,err,b};
       for(int i=0;i<roots->count;i++){
         Path *a=roots->path+i;
