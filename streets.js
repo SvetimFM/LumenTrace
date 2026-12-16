@@ -1,23 +1,24 @@
-import {buildingRegion,lotStyle} from './earth-buildings.js?v=e18846b59080'
-import {shopPlan,fitShop} from './storefront.js?v=e18846b59080'
-import {pierCafe} from './cafe.js?v=e18846b59080'
-import {seasonalLandscape} from './seasons.js?v=e18846b59080'
-import {sediment,plankton} from './drop.js?v=e18846b59080'
-import {outcrops} from './scree.js?v=e18846b59080'
-import {plantCanopy} from './canopy.js?v=e18846b59080'
-import {createHabitat} from './ecology.js?v=e18846b59080'
-import {network,junctions,paintJunctions} from './junctions.js?v=e18846b59080';
-import {circulate} from './circulation.js?v=e18846b59080';
-import {hang} from './pavilion.js?v=e18846b59080';
-import {bridgeKit,roofKit,roofPlan,lotSeed} from './architecture.js?v=e18846b59080';
-import {facade,outward} from './envelope.js?v=e18846b59080'
-import {observatory,clearPlatform} from './observatory.js?v=e18846b59080';
-import {mountains,seasonalRelief} from './relief.js?v=e18846b59080';
-import {actors} from './actors.js?v=e18846b59080';
-import {halfSizes,stageDefaults} from './stage.js?v=e18846b59080';
-import {earcut} from './geo.js?v=e18846b59080'
-import {sunlight,inside} from './mapdata.js?v=e18846b59080'
-import {rng,clamp,generate} from './world.js?v=e18846b59080'
+import {quayside} from './harbour.js?v=fdc4f12ad3e6'
+import {buildingRegion,lotStyle} from './earth-buildings.js?v=fdc4f12ad3e6'
+import {shopPlan,fitShop} from './storefront.js?v=fdc4f12ad3e6'
+import {pierCafe} from './cafe.js?v=fdc4f12ad3e6'
+import {seasonalLandscape} from './seasons.js?v=fdc4f12ad3e6'
+import {sediment,plankton} from './drop.js?v=fdc4f12ad3e6'
+import {outcrops} from './scree.js?v=fdc4f12ad3e6'
+import {plantCanopy} from './canopy.js?v=fdc4f12ad3e6'
+import {createHabitat} from './ecology.js?v=fdc4f12ad3e6'
+import {network,junctions,paintJunctions} from './junctions.js?v=fdc4f12ad3e6';
+import {circulate} from './circulation.js?v=fdc4f12ad3e6';
+import {hang} from './pavilion.js?v=fdc4f12ad3e6';
+import {bridgeKit,roofKit,roofPlan,lotSeed} from './architecture.js?v=fdc4f12ad3e6';
+import {facade,outward} from './envelope.js?v=fdc4f12ad3e6'
+import {observatory,clearPlatform} from './observatory.js?v=fdc4f12ad3e6';
+import {mountains,seasonalRelief} from './relief.js?v=fdc4f12ad3e6';
+import {actors} from './actors.js?v=fdc4f12ad3e6';
+import {halfSizes,stageDefaults} from './stage.js?v=fdc4f12ad3e6';
+import {earcut} from './geo.js?v=fdc4f12ad3e6'
+import {sunlight,inside} from './mapdata.js?v=fdc4f12ad3e6'
+import {rng,clamp,generate} from './world.js?v=fdc4f12ad3e6'
 export const places=new Map();
 export function attach(key,data){
  places.delete(key);places.set(key,data)
@@ -210,6 +211,7 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
  const hills=mountains(seasonalRelief(g.relief,s.date,g.lat),fineRelief?1:0,view,terrainLimit);
  const maxCity=30000-hills.length;
 
+ const lamps=[]
  const A=[];let random=rng(s.seed);const r=(a,b)=>a+(b-a)*random(),paths=lines(g.roads),region=s.region;
  for(let [k,p]of g.water)triangles(A,p,.004,4,0);
  for(let [k,p]of g.green)triangles(A,p,.002,5,k==='sand'?1.5:random());
@@ -231,11 +233,28 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
      bridgeKit(A,box,x,z,l,a,w,bridge,focus(x+dx*u,z+dz*u),maxCity-3200,key)
      if(A.length>before)stats.bridges++
    }
-   if(!bridge&&near<140&&l>15&&w>=5)for(let j=6;j<l-2;j+=22){
-     let side=(j%44>20?1:-1)*(w*.56+.62),mx=x+dx*j+dz*side,mz=z+dz*j-dx*side;
-     box(A,mx,3.2,mz,7,.065,3.2,.065,a);box(A,mx,6.4,mz,8,.36,.12,.24,a,.2);
+   // Align long generated street runs to the same lamp stations across
+   // district changes. Preserve the start-relative spacing on mapped ways.
+   const along=clamp((view.x-x)*dx+(view.z-z)*dz,0,l)
+   const offset=g.wharves&&l>90?Math.round((x+g.ox)*dx+(z+g.oz)*dz):0
+   if(!bridge&&focus(x+along*dx,z+along*dz)<140&&l>15&&w>=5)
+   for(let j=2+((4-offset)%22+22)%22;j<l-2;j+=22){
+     let side=(((j+offset)%44+44)%44>20?1:-1)*(w*.56+.62),mx=x+dx*j+dz*side,mz=z+dz*j-dx*side;
+     if(focus(mx,mz)>166||A.length>=maxCity-3200)continue
+     const arm=side<0?1:-1,lx=mx+dz*arm*.86,lz=mz-dx*arm*.86
+     const id=-9-lamps.length
+     box(A,mx,3.2,mz,7,.065,3.2,.065,a)
+     if(focus(mx,mz)<74){
+       box(A,mx,.42,mz,7,.122,.42,.122,a)
+       box(A,mx,.852,mz,7,.137,.029,.137,a,.6,95)
+       box(A,mx+dz*arm*.377,6.36,mz-dx*arm*.377,7,.452,.042,.039,a)
+       box(A,lx,6.355,lz,7,.392,.074,.193,a)
+     }
+     box(A,lx,6.248,lz,8,.351,.045,.161,a,.2,0,id)
+     lamps.push([lx,6.248,lz,id])
    }
  }
+ if(g.wharves)stats.wharf=quayside(A,box,g,view,maxCity-8650-g.buildings.length)
  const shops=[]
  const cafe=pierCafe(A,box,s,view)
  if(cafe)stats.cafe=cafe
@@ -296,6 +315,7 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
    const candidate=lot&&!base&&h>=4&&d<75&&room>460&&
      (g.field==='quay'||g.field==='estuary')?shopPlan(g,p,key):null
    const shop=candidate&&focus(candidate.x,candidate.z)<73?candidate:null
+   const facadeRegion=s.key==='paris'&&hypot(X-2.8,Z+6.9)<31?4:region
    const dir=close?outward(p):1
    const lotLimit=budgetStart+room-2*p.length-16
    for(let j=0;j<p.length;j+=2){
@@ -303,16 +323,15 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
      const a=atan2(-dz,dx),mx=x+dx*.5,mz=z+dz*.5;
      if(shop?.j===j){
        shops.push(fitShop(A,box,shop,h,k,theme,region))
-       continue
-     }
-     box(A,mx,(h+base)/2,mz,1,l*.5+.035,(h-base)/2,.105,a,k,theme,s.key==='paris'&&d<31?4:region);
+     }else box(A,mx,(h+base)/2,mz,1,l*.5+.035,(h-base)/2,.105,a,k,theme,facadeRegion);
      if(!g.hoops&&close&&!aerial&&l>3&&h>5&&A.length<lotLimit){
        const before=A.length
        const distance=max(d,focus(mx,mz)-l*.5)
        const limit=min(lotLimit,before+(distance<37?127:distance<68?53:13))
-       facade(A,box,{mx,mz,a,l,h,base,dir,k,key,region,ppm,d:distance,limit})
+       facade(A,box,{mx,mz,a,l,h,base,dir,k,key,region:facadeRegion,ppm,d:distance,limit,ox:g.ox||0,oz:g.oz||0,shop:shop?.j===j})
        stats.ornaments+=A.length-before
      }
+     if(shop?.j===j||facadeRegion===4)continue
      if(!aerial&&base<1&&d<103&&l>3&&h>4&&random()<s.signs*(region===3?.88:region===2?.18:.53)){
        const ht=min(h-.5,r(4.6,region===1?13:8)),w=min(l*.35,r(.7,2.1)),u=r(-.27,.27);
        const label=floor(region===3&&random()<.68?r(0,8):r(8,24));
@@ -349,7 +368,7 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
  plantCanopy(A,g,s,view,paths,maxCity,stats)
  const geometry=tree(A.slice(0,30000-hills.length).concat(hills),0,true);
  geometry[3]=hills.length;
- return {key:s.key,region,left,water,static:geometry,habitat,routes,crosses,view,stats,shops}
+ return {key:s.key,region,left,water,static:geometry,lamps,habitat,routes,crosses,view,stats,shops}
 }
 export function moving(s,city,live=false,side=1440){
  const {item,walker,car,build}=actors(s,side,live,city);

@@ -1,4 +1,4 @@
-import {nadir} from './spatial.js?v=e18846b59080'
+import {nadir} from './spatial.js?v=fdc4f12ad3e6'
 // Orbit is measured in km and the live district in metres. Both systems
 // cover the last few hundred metres, so a handoff never changes altitude.
 export const ceiling=350

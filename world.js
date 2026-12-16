@@ -1,8 +1,8 @@
-import {imageScale,zoomSpec} from './zoom.js?v=e18846b59080';
-import {packStreet} from './stage.js?v=e18846b59080';
-import {directions} from './sampling.js?v=e18846b59080';
-import {helios} from './profiles.js?v=e18846b59080';
-import {subjectSettings,packLights} from './lighting.js?v=e18846b59080';
+import {imageScale,zoomSpec} from './zoom.js?v=fdc4f12ad3e6';
+import {packStreet} from './stage.js?v=fdc4f12ad3e6';
+import {directions} from './sampling.js?v=fdc4f12ad3e6';
+import {helios} from './profiles.js?v=fdc4f12ad3e6';
+import {subjectSettings,packLights} from './lighting.js?v=fdc4f12ad3e6';
 export const formats=[
   ['Full frame',36,24,24,2.1],['APS-C',23.5,15.6,26,2.3],['Micro 4/3',17.3,13,20,2.6],['1-inch',13.2,8.8,20,3.2],['Medium format',43.8,32.9,50,2.0],['Monochrome',36,24,40,1.4]
 ];
@@ -258,8 +258,43 @@ export function reconstruct(sums,w,h,n,s,scratch=null){
   }
   return sums
 }
+// A defocused light can hit just one pupil sample. An isolated estimate
+// has less credibility than a supported contour. Reduce its influence in
+// the viewfinder only. The shutter and negative still see the original sum.
+export function windowPreview(sums,w,h,n,s,scratch=null){
+  if(s.type!==13||!(s.lightField>=3)||n<2||n>=48||w<3||h<3)return null
+  // Approximate infinity blur radius in pixels. Return to the normal
+  // sensor reconstruction as focus moves away from the pane.
+  const [,a,b]=formats[s.sensor||0]
+  const scale=Math.max(Math.max(w,h)/a,Math.min(w,h)/b)
+  const radius=scale*s.lens*s.lens/(2*s.stop*Math.max(1,1000*s.focus-s.lens))
+  const blend=clamp((radius-2)/3,0,1)*clamp((48-n)/32,0,1)
+  if(!(blend>0))return null
+  const out=scratch?.length===sums.length&&scratch!==sums?scratch:new Float32Array(sums.length)
+  const stride=w*3,offsets=[-stride-3,-stride,-stride+3,-3,3,stride-3,stride,stride+3]
+  const sharp=3+.4*n
+  out.set(sums)
+  for(let y=1;y<h-1;y++)for(let i=y*stride+3;i<(y+1)*stride-3;i+=3){
+    const r=sums[i],g=sums[i+1],b=sums[i+2],l=.25*(r+2*g+b)+.06*n
+    let R=0,G=0,B=0,support=0
+    for(let j=0;j<8;j++){
+      const q=i+offsets[j],u=sums[q],v=sums[q+1],t=sums[q+2]
+      const dr=r-u,dg=g-v,db=b-t,total=l+.25*(u+2*v+t)
+      const range=1+sharp*.25*(dr*dr+2*dg*dg+db*db)/(total*total)
+      const weight=(j===0||j===2||j===5||j===7?Math.SQRT1_2:1)/(range*range)
+      R+=weight*u;G+=weight*v;B+=weight*t;support+=weight
+    }
+    const center=clamp(.7*(support-1),0,2)
+    const gain=blend/Math.max(1e-12,support+center)
+    out[i]=r+gain*(R-support*r)
+    out[i+1]=g+gain*(G-support*g)
+    out[i+2]=b+gain*(B-support*b)
+  }
+  return out
+}
 export function develop(image,sums,w,h,n,s,top=0,fullHeight=h,band=false,fast=false,scratch=null,sampled=false){
-  sums=reconstruct(sums,w,h,n,s,scratch)
+  const preview=!band&&!sampled&&!fast?windowPreview(sums,w,h,n,s,scratch):null
+  sums=preview??reconstruct(sums,w,h,n,s,scratch)
   const [,width,height,mp,read]=formats[s.sensor||0];
   const pitch=Math.sqrt(width*height/mp),mono=s.sensor===5;
   // Model a representative photosite in linear light. One unit at ISO 100

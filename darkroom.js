@@ -1,16 +1,16 @@
-import {deviceProfile,cpuFilm,stripHeight} from './device.js?v=e18846b59080'
-import {loadLens} from './lens-module.js?v=e18846b59080'
-import {sceneFrame,primaryTree} from './scene-frame.js?v=e18846b59080'
-import {dimensions,FilmBudget,passes} from './transport.js?v=e18846b59080'
-import {develop,engine,formats} from './world.js?v=e18846b59080';
-import {buildCity,moving,cameraTree,places,detailView} from './streets.js?v=e18846b59080';
-import {mesh,takeMesh,geometryID} from './stream.js?v=e18846b59080';
-import {loadPortrait} from './subjects.js?v=e18846b59080';
-import {geometryKey} from './stage.js?v=e18846b59080';
-import {edgeAA,resolveChecker} from './antialias.js?v=e18846b59080';
-import {History} from './temporal.js?v=e18846b59080';
-import {gpuPreview} from './gpu.js?v=e18846b59080';
-import {syncWorker} from './residency.js?v=e18846b59080';
+import {deviceProfile,cpuFilm,stripHeight} from './device.js?v=fdc4f12ad3e6'
+import {loadLens} from './lens-module.js?v=fdc4f12ad3e6'
+import {sceneFrame,primaryTree} from './scene-frame.js?v=fdc4f12ad3e6'
+import {dimensions,FilmBudget,passes} from './transport.js?v=fdc4f12ad3e6'
+import {develop,engine,formats} from './world.js?v=fdc4f12ad3e6';
+import {buildCity,moving,cameraTree,places,detailView} from './streets.js?v=fdc4f12ad3e6';
+import {mesh,takeMesh,geometryID} from './stream.js?v=fdc4f12ad3e6';
+import {loadPortrait} from './subjects.js?v=fdc4f12ad3e6';
+import {geometryKey} from './stage.js?v=fdc4f12ad3e6';
+import {edgeAA,resolveChecker} from './antialias.js?v=fdc4f12ad3e6';
+import {History} from './temporal.js?v=fdc4f12ad3e6';
+import {gpuPreview} from './gpu.js?v=fdc4f12ad3e6';
+import {syncWorker} from './residency.js?v=fdc4f12ad3e6';
 // Do not enqueue more still samples while a mobile browser is in the
 // background. The active revision is checked again on resuming.
 function foreground(){
@@ -60,7 +60,7 @@ export class Darkroom{
   async init(head=false){
     const [wasm,atlas]=await Promise.all([
       loadLens(),
-      fetch('./type.bin?v=e18846b59080').then(r=>r.arrayBuffer()).then(x=>new Uint8Array(x)),
+      fetch('./type.bin?v=fdc4f12ad3e6').then(r=>r.arrayBuffer()).then(x=>new Uint8Array(x)),
       head?this.portrait():null
     ]);
     this.live=document.getElementById('liveGPU');
@@ -92,7 +92,7 @@ export class Darkroom{
     if(!count||this.team.length>=count)return;
     const {module,atlas,prints}=this.previewAssets;
     while(this.team.length<count){
-      const w=new Worker('./trace-worker.js?v=e18846b59080',{type:'module'});
+      const w=new Worker('./trace-worker.js?v=fdc4f12ad3e6',{type:'module'});
       w.onmessage=({data})=>this.complete(w,data);
       w.onerror=()=>{if(w.request){w.request.reject(Error('Worker stopped'));w.request=null}else this.feedback('error')};
       w.postMessage({module,atlas});
@@ -197,8 +197,10 @@ export class Darkroom{
     if(changed){this.histogramBins=null;this.gpuSpeed=null;this.photoFailed=false;this.frame=null;this.feedback('device')}
     if(!this.live.hidden||this.renderer()?.canPresent)post=false;
     if(post&&this.output&&!this.next?.deferred){this.draw(this.output);return}
+    if(scene.type===6||scene.type===13)
+      this.lodSide=Math.min(3840,Math.max(960,nativeSide(this.canvas.clientWidth||1,this.canvas.clientHeight||1,devicePixelRatio||1)));
     if(scene.type===6){
-       const side=Math.min(3840,Math.max(960,nativeSide(this.canvas.clientWidth||1,this.canvas.clientHeight||1,devicePixelRatio||1)));
+       const side=this.lodSide;
        const base=geometryID(scene),desired=detailView(scene,side),g=places.get(scene.key);
        if(this.mapData!==g){this.views.clear();this.viewBytes=0}
        const cached=this.views.get(base+'|'+desired.key);
@@ -211,7 +213,6 @@ export class Darkroom{
          if(cached)this.installView(base,cached);
          else this.refineView(scene,g,base,desired)
        }
-       this.lodSide=side;
        const key=this.cityKey;
        // LOD tracks the output, not the adaptive tracing grid. Movement is
        // sampled at every displayed frame, even on high refresh rate screens.

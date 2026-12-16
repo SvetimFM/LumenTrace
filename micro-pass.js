@@ -1,10 +1,10 @@
 // Rebase the same field address for every exposure. The relief is built
 // once per grid and all refinements accumulate on scene-linear film.
-import {passes} from './transport.js?v=e18846b59080'
-import {wingProbe} from './wing-field.js?v=e18846b59080'
-import {exposeSensor} from './negative.js?v=e18846b59080'
-import {dng} from './dng.js?v=e18846b59080'
-import {wingGeometry,wingProjection,hindwing,objective} from './wing.js?v=e18846b59080'
+import {passes} from './transport.js?v=fdc4f12ad3e6'
+import {wingProbe} from './wing-field.js?v=fdc4f12ad3e6'
+import {exposeSensor} from './negative.js?v=fdc4f12ad3e6'
+import {dng} from './dng.js?v=fdc4f12ad3e6'
+import {wingGeometry,wingProjection,hindwing,objective} from './wing.js?v=fdc4f12ad3e6'
 
 // Three separable box passes approximate a Gaussian in linear light.
 // Fractional weights on the outer taps match its variance continuously,

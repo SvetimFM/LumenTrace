@@ -1,8 +1,8 @@
 // The vegetation and flight path planner runs once on the district worker.
 // Only a compact list of safe points and flight curves leaves the worker.
-import {lotSeed} from './architecture.js?v=e18846b59080'
-import {inside} from './mapdata.js?v=e18846b59080'
-import {rng} from './world.js?v=e18846b59080'
+import {lotSeed} from './architecture.js?v=fdc4f12ad3e6'
+import {inside} from './mapdata.js?v=fdc4f12ad3e6'
+import {rng} from './world.js?v=fdc4f12ad3e6'
 const {abs,min,max,round,hypot,sin,cos}=Math
 function polyBounds(polys){
  return polys.map(([,p])=>{
@@ -30,7 +30,7 @@ export function urbanHabitat(A,g,s,view,patch,flocks){
  })
  const used=[]
  function tryPlant(x,z,a,k){
-   if(hypot(x-view.x,z-view.z)>78||hypot(x,z)<2.4||!free(x,z,.9))return
+   if(hypot(x-view.x,z-view.z)>78||hypot(x+ox,z+oz)<2.4||!free(x,z,.9))return
    if(covered(walls,x,z,1.05)||covered(water,x,z,.89)||used.some(p=>(p[0]-x)**2+(p[1]-z)**2<18))return
    used.push([x,z])
    patch(x+ox,z+oz,true,.84+.47*k,a)
@@ -40,7 +40,11 @@ export function urbanHabitat(A,g,s,view,patch,flocks){
  const streets=near.filter(e=>e[3]===3&&e[1]<.05&&e[6]>=6).sort((a,b)=>b[6]-a[6])
  for(const [x,,z,,w,,l,c,d] of streets){
    const heading=Math.atan2(d,c)
-   if(!g.field)for(let u=5.4;u<2*l-4;u+=18){
+   // Derive the planter station from the unclipped street axis, including
+   // generated waterfronts where a block can end in a basin or a bridge.
+   const station=g.field?(x+ox)*d+(z+oz)*c-l:0
+   const shift=g.field?Math.ceil((station+5.4)/18)*18-station:5.4
+   for(let u=shift;u<2*l-4;u+=18){
      const X=x+d*(u-l),Z=z+c*(u-l)
      const r=rng(lotSeed(s.seed,round(X+ox),round(Z+oz),7154))
      for(const sign of [-1,1]){

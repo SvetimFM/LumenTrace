@@ -505,75 +505,102 @@ fn dropPigment(c:i32,q:vec3f,k:f32,footprint:f32)->vec3f{
  }
  return dropMul(vec3f(.021,.136,.137),cloud);
 }
-// Single-scattering cloud slab. Integrate in world metres, retaining the
-// local origin shift so the deck stays fixed when the district is rebased.
+// Wind-sheared cloud deck, in metres. Keep in sync with optics/street.h.
 fn windOffset()->vec2f{
  return vec2f(1.,-.36)*tm*(1.8+4.2*u[7]);
 }
 fn cloudBase()->f32{return 1370.-640.*u[49];}
 fn cloudCover(q:vec2f)->f32{
- return .68*noise(q*vec2f(2.1,2.86),2048u)+.32*noise(q*vec2f(5.8,6.1),2048u)+.17*u[49];
+ let cells=noise(vec2f(1.74*q.x+.87*q.y,2.19*q.y-1.08*q.x),2048u);
+ let curls=noise(vec2f(3.9*q.x-3.1*q.y+13.7,3.9*q.y+3.1*q.x-7.2),2048u);
+ return .64*cells+.36*curls+.237*u[49];
 }
-// Low-frequency projection of the same cloud field onto sunlit terrain.
 fn cloudShadow(p:vec3f)->f32{
  if(u[54]!=0.||sun.y<.026){return 1.;}
- let above:f32=cloudBase()+184.-p.y;
+ let above=cloudBase()+.36*(458.+170.*u[49])-p.y;
  if(above<=0.){return 1.;}
- let q:vec2f=(p.xz+vec2f(u[55],u[56])+windOffset()+sun.xz*(above/sun.y))/1800.;
- return 1.-.47*smoothstep(.49,.77,cloudCover(q))*smoothstep(0.,232.,above);
+ let q=(p.xz+vec2f(u[55],u[56])+windOffset()+sun.xz*(above/sun.y))/1800.+vec2f(.027,-.009);
+ return 1.-.61*smoothstep(.5,.794,cloudCover(q))*smoothstep(0.,232.,above)*smoothstep(.026,.115,sun.y);
+}
+fn billow(q:vec2f,y:f32)->f32{
+ let i=floor(y);
+ let drift=vec2f(37.,-19.);
+ let a=noise(q+drift*i,4096u);
+ let b=noise(q+drift*(i+1.),4096u);
+ return mix(a,b,smoothstep(0.,1.,y-i))-.5;
 }
 fn cloudLight(background:vec3f,p:vec3f,d:vec3f,farT:f32,coarse:bool)->vec3f{
- if(u[54]!=0.||day<.008||abs(d.y)<.001){return background;}
- let floorY:f32=cloudBase();
- let depthY:f32=458.+170.*u[49];
- let t0:f32=(floorY-p.y)/d.y;
- let t1:f32=(floorY+depthY-p.y)/d.y;
- let startT:f32=max(0.,min(t0,t1));
- let endT:f32=min(min(farT,22000.),max(t0,t1));
+ if(u[54]!=0.||u[4]< -.185){return background;}
+ let floorY=cloudBase();
+ let depthY=458.+170.*u[49];
+ var startT=0.;
+ var endT=min(farT,22000.);
+ if(abs(d.y)>.000001){
+   let t0=(floorY-p.y)/d.y;
+   let t1=(floorY+depthY-p.y)/d.y;
+   startT=max(0.,min(t0,t1));
+   endT=min(endT,max(t0,t1));
+ }else if(p.y<=floorY||p.y>=floorY+depthY){return background;}
  if(startT>=endT){return background;}
  let taps:i32=select(8,3,coarse);
- let stepT:f32=(endT-startT)/f32(taps);
- let phase:f32=max(0.,dot(sun,d));
- let forward:f32=.048/pow(1.16-phase,1.5);
- let offsetXZ:vec2f=p.xz+vec2f(u[55],u[56])+windOffset();
- let beam:vec2f=sun.xz*(.062/max(.16,sun.y));
- var lightSum:vec3f=vec3f(0.);
- var through:f32=1.;
+ let stepT=(endT-startT)/f32(taps);
+ let phase=clamp(dot(sun,d),0.,1.);
+ let forwardGlow=.034/pow(1.103-phase,1.5);
+ // Stratify along the ray without consuming the path's sampling stream.
+ let shift=select(unit(state^0x3ba1bc29u),.5,quick);
+ let offsetXZ=p.xz+vec2f(u[55],u[56])+windOffset();
+ let beam=sun.xz*(.068/max(.22,sun.y));
+ let coarseFade=1.-smoothstep(130.,480.,stepT);
+ let sunset=dusk*u[6]*smoothstep(-.127,-.02,u[4]);
+ let beamColor=sunlight+vec3f(1.,.284,.095)*sunset*(.41+sq(phase));
+ let lower=mix(vec3f(.027,.054,.124),vec3f(.198,.287,.43),day);
+ var lightSum=vec3f(0.);
+ var through=1.;
  for(var i:i32=0;i<taps;i++){
-   let t:f32=startT+stepT*(f32(i)+.5);
-   let height:f32=(p.y+t*d.y-floorY)/depthY;
-   let q:vec2f=(offsetXZ+t*d.xz)/1800.+vec2f(.043,-.017)*height;
-   let cover:f32=cloudCover(q);
-   let edge:f32=cover-.43-.28*height*height;
-   if(edge<-.2){continue;}
-   let shape:vec2f=q*vec2f(14.,18.)+height*vec2f(.73,.89);
-   let mid:f32=noise(shape,2048u)-.5;
-   var fine:f32=0.;
-   if(!coarse){fine=noise(shape*3.25+vec2f(1.12,-.61)*height,4096u)-.5;}
-   let density:f32=smoothstep(-.064,.21,edge+.24*mid+.117*fine)*smoothstep(0.,.19,height);
+   let t=startT+stepT*(f32(i)+shift);
+   let height=(p.y+t*d.y-floorY)/depthY;
+   let q=(offsetXZ+t*d.xz)/1800.+vec2f(.075,-.025)*height;
+   let edge=cloudCover(q)-.492-.31*sq(max(0.,height-.19));
+   if(edge< -.25){continue;}
+   let shape=vec2f(10.*q.x+5.*q.y,11.*q.y-7.*q.x)+height*vec2f(.41,.59);
+   let margin=edge+.245*billow(shape,2.48*height+.81);
+   if(margin< -.123){continue;}
+   var fine=0.;
+   if(!coarse&&coarseFade>0.&&margin<.264){fine=billow(1.9*shape+vec2f(2.4,-2.4)*shape.yx,7.3*height+3.4);}
+   let density=smoothstep(-.048,.189,margin+.15*fine*coarseFade)*smoothstep(0.,.154,height)*smoothstep(0.,.18,1.-height);
    if(density<=.001){continue;}
-   // Approximate the optical depth toward the sun, with a brighter rim.
-   let shadow:f32=smoothstep(.43,.79,cloudCover(q+beam));
-   let silver:f32=exp(-2.74*(1.-height)*shadow-.73*density);
-   let extinction:f32=1.-exp(-stepT*.0059*density);
-   let direct:vec3f=sunlight*silver*(.31+forward);
-   let fill:vec3f=mist*(.54+.39*height-.15*u[49]);
-   lightSum+=through*extinction*(direct+fill);
+   let shadow=smoothstep(.464,.775,cloudCover(q+beam));
+   let silver=exp(-2.52*(1.-height)*shadow-.96*density);
+   let extinction=1.-exp(-stepT*.0078*density);
+   let fill=lower*(.92+.88*height-.22*u[49]);
+   let scatter=fill+beamColor*silver*(.34+forwardGlow);
+   lightSum+=through*extinction*scatter;
    through*=1.-extinction;
    if(through<.012){break;}
  }
- let fade:f32=day*(1.-smoothstep(6200.,22000.,startT));
- return mix(background,background*through+lightSum,fade);
+ let fog=exp(-(.000061+.000088*u[49])*startT);
+ let fade=smoothstep(-.185,-.046,u[4])*(1.-smoothstep(10400.,22000.,startT))*fog;
+ return mix(background,lightSum+background*through,fade);
 }
 fn sky(p:vec3f,d:vec3f,indirect:bool)->vec3f{
  if(u[54]<0.){return dropWater(p,d,1200.);}
  if(u[54]>0.){return meridian(d);}
  let mu=min(1.,dot(sun,d));
- var col=mix(mist,mix(vec3f(.006,.012,.036),vec3f(.072,.263,.63),day),sqrt(clamp(d.y*1.74,0.,1.)));
- col+=vec3f(1,.37,.13)*dusk*pow(max(mu,0.),7.)*1.4;
- if(!indirect){col+=sunlight*min(55.,.0024/(1.00001-mu));}
- // Directional Rayleigh and forward aerosol lobes before cloud extinction.
- col+=day*vec3f(.015,.031,.063)*(1.+mu*mu)+sunlight*(.006+.008*u[49])/pow(1.108-mu,1.5);
+ let y=clamp(d.y,0.,1.);
+ let zenith=1.-exp(-y*(4.9-2.1*u[49]));
+ let air=mix(vec3f(.005,.012,.033),vec3f(.026,.133,.355),day)+vec3f(.014,.034,.083)*day*(1.+mu*mu);
+ var col=mix(mist,air,zenith);
+ let gold=dusk*pow(max(mu,0.),5.)*exp(-3.2*y);
+ col+=vec3f(1.,.348,.086)*gold*1.66;
+ col+=sunlight*(.0042+.012*u[49])/pow(1.057-mu,1.5);
+ if(!indirect&&mu>.98){
+   let r=.00465;
+   let f=clamp(.53*terrainPixel(),.00013,.09);
+   let a=max(f,r);
+   let b=min(f,r);
+   let disc=(1.-smoothstep(a-b,a+b,length(d-sun)))*sq(r/a);
+   col+=sunlight*(68.*disc+.00056*smoothstep(.98,.992,mu)/(1.00013-mu));
+ }
  return cloudLight(col,p,d,22000.,quick||pathDepth>0)*select(1.,u[51],indirect);
 }
 fn cloth(k:f32)->vec3f{
@@ -608,6 +635,8 @@ fn enamel(k:f32)->vec3f{
  }
 }
 var<private> mirror:f32;
+var<private> wetRay:vec3f;
+var<private> wetGain:f32;
 var<private> nextDiffuse:vec3f;
 var<private> scatterNormal:vec3f;
 // Match the previous vertex's direct-light range, taper and depth.
@@ -709,6 +738,7 @@ fn rockNormal(n:vec3f,bump:vec3f)->vec3f{
  return normalize(n*(1.+dot(g,n))-g);
 }
 // Start analytic panes
+fn fieldValue(x:f32,y:f32)->f32{return noise(vec2f(x,y),4096u);}
 // A civil day runs from 03:00 to the next 03:00. Shift workers, apartments
 // and storefronts may remain lit across midnight. Their stable address picks
 // the routine and tint, the date adds a small variation to arrival and sleep.
@@ -1039,6 +1069,67 @@ fn paneFresnel(c:f32,polar:f32)->f32{
  let p:f32=2.*w.rp/(1.+w.rp);
  return mix(p,s,sq(cos(polar)));
 }
+// The same scalar material functions are compiled into the district,
+// linked garden, planet approach and wet-window kernels. Metres throughout.
+// Deposits follow a folded stratigraphic coordinate. Erosion cuts across
+// bedding. Keep desert varnish on steep, sheltered walls, with bright talus
+// on the shallower benches. Return linear reflectance including fissures.
+fn sandstone(x:f32,z:f32,y:f32,h:f32,slope:f32,grain:f32,seams:f32,px:f32)->vec3f{
+ let fault:f32=fieldValue(.004*x+.006*z,.011*z+.003*y);
+ let bed:f32=h*.016+.43*fault+.11*grain;
+ let iron:f32=fieldValue(bed,3.41+seams*.43);
+ let vein:f32=fieldValue(4.1*bed,7.82+.29*seams);
+ let fines:f32=fieldValue(13.7*bed,.44*grain);
+ let outcrop:f32=smoothstep(.32,.77,iron*.66+vein*.34);
+ let s:f32=.051*x+.037*z+.23*fault+.001*y;
+ let streak:f32=fieldValue(s,y*.0041+z*.009);
+ let runoff:f32=smoothstep(.56,.82,.72*streak+.28*fieldValue(3.7*s,z*.014+.006*y));
+ let varnish:f32=runoff*(1.-slope)*(.36+.64*seams);
+ let sandstoneRed:f32=.284+.186*outcrop+.086*iron;
+ let pale:f32=.3*slope+.16*smoothstep(.35,.72,vein+.26*(grain-.5));
+ let brightness:f32=(1.-.52*varnish)*(1.+.23*(fines-.5)*(1.-smoothstep(1.1,7.,px)));
+ return vec3f(brightness*(sandstoneRed+.24*pale),brightness*(.086+.095*iron+.29*pale),brightness*(.048+.044*vein+.20*pale+.021*varnish));
+}
+// Pores fill before low points connect. Broad depressions stay mirror-like,
+// while a thinner film over aggregate inherits the slope of the pavement.
+// xy are normal slopes, z is the wet area fraction under the ray footprint.
+fn pooledFilm(x:f32,z:f32,grain:f32,fine:f32,sx:f32,sz:f32,px:f32,wet:f32,t:f32)->vec3f{
+ let broad:f32=fieldValue(x*.47,z*.42);
+ let trough:f32=fieldValue(1.42*x+.81*z,1.26*z-.73*x);
+ let height:f32=.59*broad+.28*trough+.1*grain+.03*fine;
+ let filterWidth:f32=.042+min(.28,.32*px);
+ let pool:f32=smoothstep(height-filterWidth,height+filterWidth,wet*.87-.094);
+ let cover:f32=mix(.38*wet,1.,pool)*smoothstep(0.,.24,wet);
+ let scale:f32=mix(.043,.0016,pool);
+ var a:f32=scale*(sx+.38*(grain-.5));
+ var b:f32=scale*(sz+.38*(fine-.5));
+ if(px<.042&&pool>.01){
+   // Finite, decaying capillary rings. Each wave dies before it can touch
+   // the cell edge. A new impact gets its own position on the next cycle.
+   let u:f32=2.4*x+.7*z;
+   let v:f32=2.4*z-.7*x;
+   let i:f32=floor(u);
+   let j:f32=floor(v);
+   let phase:f32=t*1.82+fieldValue(i,j)*21.;
+   let age:f32=fract(phase);
+   let du:f32=fract(u)-.36-.28*fieldValue(i+floor(phase),j+73.);
+   let dv:f32=fract(v)-.36-.28*fieldValue(i-15.,j+floor(phase));
+   let r:f32=sqrt(du*du+dv*dv+.00001);
+   let radius:f32=r-.338*age;
+   let window:f32=smoothstep(0.,.09,age)*(1.-smoothstep(.39,.99,age))*(1.-smoothstep(.27,.35,r));
+   let ripple:f32=.013*pool*wet*window*(1.-smoothstep(.006,.042,px))*sin(79.*radius)/(r*(1.+380.*radius*radius));
+   a+=ripple*(.96*du-.28*dv);
+   b+=ripple*(.28*du+.96*dv);
+ }
+ return vec3f(a,b,cover);
+}
+// Reflected energy of the air-water interface. The analyser angle is
+// relative to horizontal for the nearly level surfaces used here.
+fn wetFresnel(mu:f32,polar:f32)->f32{
+ let w:Dielectric=dielectric(1.,cauchyIndex(1.333,56.),mu);
+ if(polar<0.){return .5*(w.rs+w.rp);}
+ return mix(w.rp,w.rs,sq(cos(polar)));
+}
 // End analytic panes
 fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,more:bool,wetMirror:bool)->vec3f{
  mirror=0.;nextDiffuse=vec3f(0.);let t=h.kind;if(t<0){return sky(p,d,indirect);}
@@ -1083,13 +1174,9 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,more:bool,wetMirror:boo
      rock=mix(vec3f(.105,.092,.093),vec3f(.327,.275,.253),.64*highlands+.36*faceSlope);
      extinction=.000003;
    }else if(h.prop.w==2.){
-     let shelf:f32=.5+.5*sin(strataScale*.047+2.*seams);
-     let bed:f32=.5+.5*sin(strataScale*.296+1.68*shelf+grain*.87);
-     let oxidized:vec3f=mix(vec3f(.281,.052,.019),vec3f(.587,.213,.071),shelf);
-     let mineral:f32=smoothstep(.62,.89,bed)*(1.-smoothstep(4.,16.,texel));
-     let runnel:f32=smoothstep(.12,.55,fracture+.52*grain);
-     rock=mix(oxidized,vec3f(.854,.53,.254),.26*mineral+.37*slope);
-     contact*=.76+.14*bed+.14*runnel;
+     rock=sandstone(world.x,world.z,pos.y,strataScale,slope,grain,seams,texel);
+     contact*=.89+.21*grain;
+     extinction=.000109+.00023*u[49];
    }else{
      let crag:f32=noise(world.xz*.005+pos.y*vec2f(.002,.003),4096u);
      let cut:f32=abs(.5-noise(world.xz*vec2f(.022,.015)+.003*world.yx,2048u));
@@ -1107,7 +1194,7 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,more:bool,wetMirror:boo
    }
    var relief:vec3f=fault*.38+chips*.29+pebbles*.23;
    if(texel<4.&&!bounce){
-     let lamina:f32=.5+.5*sin(strataScale*1.4+3.7*chips.x);
+     let lamina:f32=fieldValue(.21*strataScale+chips.x,.3*fault.x);
      rock*=1.+(.43*(chips.x-.5)+.33*faceSlope*(lamina-.5))*(1.-smoothstep(.45,4.,texel));
      relief+=reliefNoise(ridge*5.7,texel*5.7)*.15;
      let breaks:vec3f=seamRelief(chips,.158*texel);
@@ -1130,7 +1217,12 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,more:bool,wetMirror:boo
      else{incidence*=most(sunFilter);}
      shadowLimit=270.;
    }
-   let lighting:vec3f=vec3f(.073,.096,.135)*(.17+day*1.8)*u[51]*(.84+.21*bumped.y+.28*bumped.x+.16*bumped.z)+sunlight*incidence*cloudShadow(pos);
+   var lighting:vec3f=vec3f(.073,.096,.135)*(.17+day*1.8)*u[51]*(.84+.21*bumped.y+.28*bumped.x+.16*bumped.z)+sunlight*incidence*cloudShadow(pos);
+   if(h.prop.w==2.){lighting+=vec3f(.174,.076,.031)*day*(1.-.66*incidence)*(.37+.63*faceSlope)*u[51];}
+   else if(h.prop.w!=3.){
+     lighting+=vec3f(.042,.063,.099)*day*u[51];
+     extinction+=.000121*exp(-max(0.,pos.y)*.00155);
+   }
    let veil:f32=1.-exp(-h.t*extinction);
    return cloudLight(mix(rock*lighting*contact*(.41+1.13*grain),mist,veil),p,d,h.t,quick||bounce);
  }else if(t>=18){
@@ -1253,8 +1345,32 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,more:bool,wetMirror:boo
      n=rockNormal(n,(fine+.5*grit+.21*grain)*rough*(1.-smoothstep(.009,.03,texel)));
      a*=1.+rough*(grit.x-.5);
    }
+   if(wetMirror&&more){
+     var m:vec3f; var cover:f32=1.;
+     if(t!=4){
+       let film=pooledFilm(q.x,q.y,grain.x,fine.x,grain.y,grain.z,texel,u[48],tm);
+       m=vec3f(film.x,1.,film.y);cover=film.z;
+       a*=1.-.39*u[48];
+     }else{
+       let wave=select(.044,.010,scene[0].w>0.);
+       m=vec3f((grain.x-.5)*wave,1.,(reliefNoise(q*vec2f(5,16)+vec2f(0,tm*1.7),texel*16.).x-.5)*wave*1.7);
+       let trainA:f32=cos(dot(q,vec2f(2.3,1.6))-5.24*tm)*(1.-smoothstep(.34,1.11,texel));
+       let trainB:f32=cos(dot(q,vec2f(-5.7,9.1))-10.26*tm)*(1.-smoothstep(.092,.31,texel));
+       let trainC:f32=cos(dot(q,vec2f(21.,18.))-16.47*tm)*(1.-smoothstep(.038,.12,texel));
+       m.x+=wave*(.341*trainA-.266*trainB+.39*trainC);
+       m.z+=wave*(.24*trainA+.43*trainB+.337*trainC);
+     }
+     m=normalize(m);
+     wetRay=reflect(d,m);wetRay.y=abs(wetRay.y);
+     wetGain=cover*wetFresnel(-dot(d,m),u[43]);
+     a*=1.-wetGain;
+   }
  }else if(t==8){
    e=select(vec3f(9,5.3,2.53),select(vec3f(.03,6,2),vec3f(9,.04,.01),fract(tm/28.)<.5),k>.5);
+   if(h.prop.w<= -9.){
+     e=vec3f(14.,7.7,3.52)*saturate((.18-u[4])/.24);
+     if(indirect){e*=unsampledLamp(h.prop.w,p,pathDepth);}
+   }
    if(c>0){
      let phase:f32=fract(tm/40.)*40.;
      let elapsed:f32=phase-select(15.,28.,c==2);
@@ -1311,7 +1427,7 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,more:bool,wetMirror:boo
    let coverage:f32=smoothstep(.19,.82,turf.x*.5+.26*fleck.x+.24*bank);
    a=mix(vec3f(.022,.064,.028),vec3f(.2,.228,.062),coverage);
    if(k>1.){
-     let ripple:f32=sin(uv.x*17.+uv.y*8.+11.*turf.x+.7*fleck.x);
+     let ripple:f32=fieldValue(uv.x*2.8+1.23*uv.y+1.85*turf.x,.23*uv.y+fleck.x*.52)-.5;
      a=mix(vec3f(.204,.058,.023),vec3f(.75,.393,.171),.43*coverage+.35*fleck.x+.22*bank);
      a*=1.+.13*ripple*(1.-smoothstep(.042,.211,texel));
    }else{
@@ -1628,25 +1744,9 @@ fn streetStepHit(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32,h:Hit)->Event{
  if(!more||h.kind<0){return finishPath(light);}
  let weight:vec3f=streetTransmittance(h.t,p.y,p.y+d.y*h.t);
  if(wet){
-   let q=p+h.t*d;
-   let uv:vec2f=q.xz+vec2f(u[55],u[56]);
-   let texel:f32=streetFootprint(h.t)/max(.24,abs(d.y));
-   let g=reliefNoise(uv*11.,texel*11.).x;let wave=select(.025,select(.061,.009,scene[0].w>0.),h.kind==4);
-   var m=vec3f((g-.5)*wave,1.,(reliefNoise(uv*vec2f(5,16)+vec2f(0,tm*1.7),texel*16.).x-.5)*wave*1.7);
-   if(h.kind==4){
-     let trainA:f32=cos(dot(uv,vec2f(2.3,1.6))-5.24*tm)*(1.-smoothstep(.34,1.11,texel));
-     let trainB:f32=cos(dot(uv,vec2f(-5.7,9.1))-10.26*tm)*(1.-smoothstep(.092,.31,texel));
-     let trainC:f32=cos(dot(uv,vec2f(21.,18.))-16.47*tm)*(1.-smoothstep(.038,.12,texel));
-     m.x+=wave*(.341*trainA-.266*trainB+.39*trainC);
-     m.z+=wave*(.24*trainA+.43*trainB+.337*trainC);
-   }
-   m=normalize(m);
-   var rd=reflect(d,m);rd.y=abs(rd.y);
-   var start=q+h.n*.018;if(h.kind!=4){start.y=max(start.y,.105);}
-   var F=waterReflectance(-dot(d,m));
-   if(u[43]>=0.){F*=.18+1.59*sq(cos(u[43]));}
-   let gain:f32=saturate((.075+.68*F)*select(u[48]*(.74+.46*g),1.,h.kind==4));
-   return scatterPath(light,weight*gain,start,rd,-1);
+   var start=p+h.t*d+h.n*.018;
+   if(h.kind!=4){start.y=max(start.y,.105);}
+   return scatterPath(light,weight*wetGain,start,wetRay,-1);
  }
  let point:vec3f=p+d*h.t;
  if(mirror>0.){

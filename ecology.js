@@ -1,16 +1,16 @@
-import {onWalk,shoreline,plantBeds} from './seasons.js?v=e18846b59080'
-import {lotSeed} from './architecture.js?v=e18846b59080'
-import {inside} from './mapdata.js?v=e18846b59080'
-import {rng} from './world.js?v=e18846b59080'
-import {urbanHabitat,pairBlooms} from './habitat.js?v=e18846b59080'
-import {phenology} from './canopy.js?v=e18846b59080'
+import {onWalk,shoreline,plantBeds} from './seasons.js?v=fdc4f12ad3e6'
+import {lotSeed} from './architecture.js?v=fdc4f12ad3e6'
+import {inside} from './mapdata.js?v=fdc4f12ad3e6'
+import {rng} from './world.js?v=fdc4f12ad3e6'
+import {urbanHabitat,pairBlooms} from './habitat.js?v=fdc4f12ad3e6'
+import {phenology} from './canopy.js?v=fdc4f12ad3e6'
 
 const {PI,cos,sin,max,min,round,hypot,abs,atan2}=Math, TAU=2*PI
 // Vegetation is generated on the district worker. It never takes space
 // reserved for roads, buildings, terrain or the dynamic object editor.
 export function createHabitat(A,box,g,s,view,limit,stats){
  if(g.field==='orbit'||g.gates||g.biome==='sea')return null
- const {ox=0,oz=0,field}=g,desert=field==='canyon',lake=field==='alpine'
+ const {ox=0,oz=0,field}=g,desert=field==='canyon'||g.biome==='arid',lake=field==='alpine'
  const wild=lake||desert||!!g.wild||!!g.synthetic,shore=!!g.water.length
  const start=A.length,end=min(start+2400,limit)
  const patches=[],nectar=[],flocks=[]
@@ -24,36 +24,33 @@ export function createHabitat(A,box,g,s,view,limit,stats){
  const footprint=(x,z,r=0)=>g.buildings.some(([,p,base])=>!base&&
    (inside(x,z,p)||r>0&&(inside(x-r,z,p)||inside(x+r,z,p)||inside(x,z+r,p)||inside(x,z-r,p))))
  const wet=(x,z)=>g.water.some(([,p])=>inside(x,z,p))
- function patch(x,z,planter=false,scale=1,angle=0){
+ function patch(x,z,planter=false,scale=1,angle=0,bank=false){
    const d=hypot(x-camX,z-camZ,view.altitude||0)
    if(barren||d>126||px/d*scale<5)return
    if(s.key==='seattle'&&s.continuum&&onWalk(x,z,2.1))return
    if(gardens.some(({anchor:p})=>(x-p[0])**2+(z-p[2])**2<1.8))return
    const key=lotSeed(s.seed,round(10*x),round(10*z),45)
-   patches.push({x:x-ox,z:z-oz,d,key,planter,scale,angle})
+   patches.push({x:x-ox,z:z-oz,d,key,planter,scale,angle,bank})
  }
  if(!wild)urbanHabitat(A,g,s,view,patch,flocks)
- if(field==='quay'){
-   for(let i=round(camX/64)-2;i<=round(camX/64)+2;i++)for(let j=round(camZ/64)-2;j<=round(camZ/64)+2;j++){
-     const curb=(i%3?7:11)*.56+1.21
-     for(let dir of [-1,1])for(let n=0;n<3;n++)patch(i*64+dir*curb,j*64+11+n*20,true,1.31)
-   }
- }else if(field==='estuary'){
-   for(let i=round(camX/384)-1;i<=round(camX/384)+1;i++)for(let j=round(camZ/96)-2;j<=round(camZ/96)+2;j++){
-     for(let dir of [-1,1])for(const offset of [14,26,38,50,62,74,84]){
-       patch(i*384+dir*32.84,j*96+offset,true,offset===74?1.98:1.55)
-     }
+ // Low riparian plants grow in interrupted bands of shallow soil, including
+ // the water's edge after a seasonal change. Test a fixed grid of root
+ // locations against the current shoreline instead of following the camera.
+ if((lake||desert)&&shore&&!barren&&!view.altitude){
+   const step=1.28,cx=round(camX/step),cz=round(camZ/step)
+   for(let i=cx-20;i<=cx+20;i++)for(let j=cz-20;j<=cz+20;j++){
+     const r=rng(lotSeed(s.seed,i,j,476)),x=step*(i+r()),z=step*(j+r())
+     const u=x-ox,v=z-oz
+     if(r()<.3+.22*sin(x*1.21+z*.78)||wet(u,v))continue
+     if(!(wet(u+1.41,v)||wet(u-1.41,v)||wet(u,v+1.41)||wet(u,v-1.41)))continue
+     patch(x,z,false,.84+.53*r(),0,true)
    }
  }
  if(wild){
    for(let i=round(camX/5)-9;i<=round(camX/5)+9;i++)for(let j=round(camZ/5)-9;j<=round(camZ/5)+9;j++){
      const r=rng(lotSeed(s.seed,i,j,56)),x=(i+.8*r())*5,z=(j+.8*r())*5
      if(hypot(x,z)<1.8||wet(x-ox,z-oz)||r()<(desert?.74:.23))continue
-     patch(x,z,false,.45+.56*r())
-   }
-   // Wildflowers on the near side of the first lake inlet.
-   if(lake)for(const [x,z] of [[-1.5,3.6],[2.7,3.2],[3.25,3.7],[3.7,4.2],[4.3,3.7]]){
-     if(!wet(x-ox,z-oz))patch(x,z,false,1.63)
+     patch(x,z,false,.52+.51*r())
    }
  }else if(g.green.length){
    for(let i=round(camX/9)-8;i<=round(camX/9)+8;i++)for(let j=round(camZ/9)-8;j<=round(camZ/9)+8;j++){
@@ -63,46 +60,120 @@ export function createHabitat(A,box,g,s,view,limit,stats){
    }
  }
  patches.sort((a,b)=>a.d-b.d||a.key-b.key)
- for(const {x,z,d,key,planter,scale,angle} of patches){
-   if(A.length+42>end)break
-   const density=px*scale/max(.5,d),r=rng(key),base=planter?.57:.009
-   const detail=density>35,count=detail?11:5
+ const vigor=g.hydro?.moisture??1
+ let reeds=0
+ for(const p of patches){
+   const {x,z,d,key,planter,scale,angle,bank}=p
+   if(A.length+9>end)break
+   const density=px*scale/max(.5,d),r=rng(key),base=planter?.59:.003
+   const near=density>57,medium=density>24,parts=[],sites=[]
    if(planter){
-     box(A,x,.276,z,7,.47,.276,.56,angle,.24,91)
-     box(A,x,.531,z,7,.5,.051,.59,angle,.21,93)
-     box(A,x,.58,z,7,.449,.015,.531,angle,.13)
+     box(parts,x,.276,z,7,.47,.276,.56,angle,.24)
+     box(parts,x,.559,z,7,.486,.028,.576,angle,.21,95)
+     box(parts,x,.58,z,7,.449,.015,.531,angle,.13)
+     if(near)for(let i=0;i<6;i++)
+       box(parts,x,.081+.078*i,z,7,.48,.036,.57,angle,.21,key%3?93:91)
    }
    function leaf(u,y,v,w,h,l,a,tone,tilt=0,type=83){
-     box(A,x+scale*u,base+scale*y,z+scale*v,9,scale*w,scale*h,scale*l,a,tone,type)
-     const q=A.at(-1);q[14]=sin(tilt);q[15]=cos(tilt)
+     box(parts,x+scale*u,base+scale*y,z+scale*v,9,scale*w,scale*h,scale*l,a,tone,type)
+     const q=parts.at(-1);q[14]=sin(tilt);q[15]=cos(tilt)
    }
-   // Root-zone moisture controls herbaceous growth. Riparian patches
-   // retain height and pigment longer than exposed slopes in a dry spell.
-   const vigor=g.hydro?.moisture??1
-   const water=g.hydro&&vigor<.7&&(wet(x+3,z)||wet(x-3,z)||wet(x,z+3)||wet(x,z-3))?1:vigor
-   const growth=.65+.35*min(1,water*1.6)
-   const high=growth*(planter?.71+.39*r():.28+.35*r())*(.61+.39*max(leafAmount,warm))
-   // Offset leaf rosettes with an upright core and elongated outer blades.
-   leaf(0,high*.47,0,.042,high*.49,.041,0,.11)
-   for(let n=0;n<count;n++){
-     const a=2.399963*n+key*.01,up=.29+.89*(1-n/count)+r()*.23
-     const l=((planter?.28:.19)+.11*r())*growth,out=l*cos(up*growth)
-     const rise=desert?.014:high*(.22+.68*(1-n/count))
-     leaf(out*sin(a),rise+l*sin(up*growth),out*cos(a),l*(desert?.15:.31),.014,l*1.09,a,.08+.78*r()*growth,-up*growth)
-   }
-   if(dormant||warm<.04||desert&&r()<.59||warm<.95&&r()>warm)continue
-   const hue=r()
-   for(let b=0;b<(detail?3:1);b++){
-     const a=2.4*b+1,u=.19*sin(a),v=.19*cos(a),h=high+.12+.21*r()
-     leaf(u,h*.5,v,.009,h*.515,.009,0,.48)
-     if(detail)for(let j=0;j<5;j++){
-       const t=TAU*j/5+b
-       leaf(u+.053*sin(t),h+.016,v+.053*cos(t),.038,.017,.055,t,hue,-.32,84)
+   // The distal third of a blade bends down under its own weight. Tapered
+   // overlapping sections preserve the outline and cast separate shadows.
+   function blade(u,v,y,a,up,len,width,bend,tone,n){
+     const dx=sin(a),dz=cos(a),step=len/n
+     for(let i=0;i<n;i++){
+       const f=(i+.5)/n,tilt=up-bend*f*f,out=cos(tilt)*step,rise=sin(tilt)*step
+       leaf(u+dx*out*.5,y+rise*.5,v+dz*out*.5,width*(1-.68*f*f),min(.004,width*.31),step*.59,a,tone,-tilt)
+       u+=dx*out;v+=dz*out;y+=rise
      }
-     leaf(u,h+.03,v,detail?.038:.088,.031,detail?.038:.088,0,detail?1:hue,0,84)
-     if(density>16&&nectar.length<54)nectar.push([x+u*scale,base+(h+.071)*scale,z+v*scale,key+b*431])
    }
+   const water=bank||g.hydro&&vigor<.7&&(wet(x+3,z)||wet(x-3,z)||wet(x,z+3)||wet(x,z-3))?1:vigor
+   const growth=(.65+.35*min(1,water*1.6))*(.57+.43*max(leafAmount,warm))
+   const dry=desert&&!bank,yucca=dry&&scale>.9
+   const high=growth*(bank?.46+.54*r():planter?.39+.25*r():yucca?.82+.42*r():.23+.27*r())
+   const phase=TAU*r(),hue=r()
+   const n=near?(bank?20:yucca?35:15):medium?9:5
+   for(let i=0;i<n;i++){
+     // Phyllotaxis and curvature use a common stream at every detail level.
+     const a=phase+2.399963*i,t=r(),reach=(bank?.104:planter?.22:.072)*r()
+     const u=sin(a)*reach,v=cos(a)*reach
+     const up=(bank?1.01:dry?.31:.63)+(bank?.52:dry?1.17:.86)*t
+     const length=high*(.68+.48*r())*(bank?1:dry?1.24:.72)
+     const width=(bank?.012:dry?.024:.031)*(.52+.63*r())
+     const curve=(bank?1.45:dry?.34:1.43)*(1.13-.8*t)
+     blade(u,v,0,a,up,length,width,curve,.11+.55*r()*growth,near?3:medium?2:1)
+   }
+   if(planter&&medium){
+     // Smaller plants fill the edge of the container. Keep the roots on
+     // its actual soil rectangle regardless of the planting's scale.
+     const fill=rng(lotSeed(key,0,1,175))
+     for(let i=0;i<9;i++){
+       const t=i*TAU/9,a=angle+t
+       const u=.34*sin(t)/scale,v=.40*cos(t)/scale
+       const X=cos(angle)*u+sin(angle)*v,Z=cos(angle)*v-sin(angle)*u
+       const spread=(.18+.067*fill())/scale
+       leaf(X,.119/scale,Z,spread,.78*spread,spread,a,fill(),.12,121)
+       parts.at(-1)[11]=round(29+67*leafAmount)+.15+.52*fall
+       if(near)for(const side of [-1,1])
+         blade(X,Z,0,a+side*.56,.85,.41/scale,.047,1.76,.18+.41*fill(),3)
+     }
+   }
+   if(bank){
+     // Reed spikes rise clear of their sheaths. Narrow woody seed heads
+     // use tapered brown cylinders, below the trunk collision threshold.
+     for(let i=0;i<(near?5:2);i++){
+       const seed=rng(lotSeed(key,i,1,773)),a=seed()*TAU
+       const dx=sin(a),dz=cos(a),h=high*(.91+.59*seed()),lean=.03+.24*seed()
+       const u=.12*dx,v=.12*dz,out=h*sin(lean),height=h*cos(lean)
+       leaf(u+.5*dx*out,height*.5,v+.5*dz*out,.005,h*.507,.005,a,.17+.44*seed(),lean)
+       if(seed()<.68){
+         leaf(u+dx*out,height,v+dz*out,.013,.061+.047*seed(),.013,a,.5,lean,127)
+         parts.at(-1)[11]=.69
+       }
+     }
+   }else if(yucca){
+     // A few rosettes carry last season's panicle and dry seed capsules.
+     if(hue<.59&&medium){
+       const h=high*1.73
+       leaf(0,h*.5,0,.015,h*.503,.015,phase,.55,0,126)
+       parts.at(-1)[11]=.28
+       for(let i=0;i<9;i++){
+         const a=phase+i*2.4,y=h*(.68+.037*i),l=high*(.116-.006*i)
+         leaf(.8*l*sin(a),y+.62*l,.8*l*cos(a),.011,.01,l*1.13,a,.31,-.66)
+       }
+     }
+   }else if(!dormant&&warm>.04){
+     // Flower sites, orientation and colour are independent of how many
+     // blade sections fit. The insect visits the raised centre of the disc.
+     const flower=rng(lotSeed(key,0,1,576))
+     const count=dry&&flower()<.55||warm<.95&&flower()>warm?0:1+Math.floor(flower()*3)
+     for(let i=0;i<count;i++){
+       const a=phase+2.4*i,u=.143*sin(a),v=.143*cos(a)
+       const h=high*(1+.47*flower()),radius=(planter?.054:.043)*(.72+.49*flower())
+       const k=flower()*TAU,petals=5+Math.floor(5*flower())
+       const rise=.23+.18*flower(),lean=.34*flower()
+       leaf(u,h*.5,v,.0045,h*.512,.0045,a,.41)
+       if(medium)for(let j=0;j<(near?4:2);j++)
+         blade(u,v,h*(.14+.18*j),a+j*2.4,.58,h*.22,.018,.47,.33,near?2:1)
+       if(medium)for(let j=0;j<petals;j++){
+         const t=k+TAU*j/petals,tilt=rise+lean*sin(t-a),span=.56*radius
+         leaf(u+sin(t)*span*cos(tilt),h+span*sin(tilt),v+cos(t)*span*cos(tilt),
+           radius*(1.85/petals),.0038,span,t,.03+.88*hue,-tilt,84)
+       }
+       const disc=radius*(medium?.31:1)
+       leaf(u,h+radius*.16,v,disc,radius*.21,disc,a,medium?.96:hue,0,84)
+       if(density>16)sites.push([x+u*scale,base+(h+.37*radius)*scale,z+v*scale,key+i*431])
+     }
+   }
+   // A plant is indivisible. Leave room for at least one flowering patch
+   // if the bank faces a densely rooted foreground on a small budget.
+   if(A.length+parts.length+((bank||yucca)&&!nectar.length?104:0)>end)continue
+   A.push(...parts)
+   if(bank)reeds++
+   for(const site of sites)if(nectar.length<54)nectar.push(site)
  }
+ stats.reeds=reeds
  // Keep flight lanes at least several metres clear of roofs. Sheltered
  // canals have lower, narrower paths between the bridge spans.
  function lane(x,z,rx,rz,y,marine){

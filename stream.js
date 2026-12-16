@@ -1,16 +1,16 @@
-import {district} from './district.js?v=e18846b59080'
-import {places,attach,street,detailView} from './streets.js?v=e18846b59080'
-import {shifted} from './relief.js?v=e18846b59080'
-import {sunlight,spots} from './mapdata.js?v=e18846b59080'
-import {overlooks} from './overlooks.js?v=e18846b59080'
-import {fields,frameField} from './field.js?v=e18846b59080'
+import {district} from './district.js?v=fdc4f12ad3e6'
+import {places,attach,street,detailView} from './streets.js?v=fdc4f12ad3e6'
+import {shifted} from './relief.js?v=fdc4f12ad3e6'
+import {sunlight,spots} from './mapdata.js?v=fdc4f12ad3e6'
+import {overlooks} from './overlooks.js?v=fdc4f12ad3e6'
+import {fields,frameField} from './field.js?v=fdc4f12ad3e6'
 
 const pending=new Map(),prepared=new WeakMap(),queue=new WeakMap()
 let worker,seq=0,local=typeof Worker==='undefined'
 function run(job){
  if(!worker&&!local){
    try{
-     worker=new Worker('./district-worker.js?v=e18846b59080',{type:'module'})
+     worker=new Worker('./district-worker.js?v=fdc4f12ad3e6',{type:'module'})
      worker.onmessage=({data:{id,value,error}})=>{
        const entry=pending.get(id)
        if(!entry)return

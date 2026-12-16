@@ -1,10 +1,10 @@
-import {deviceProfile} from './device.js?v=e18846b59080';
-import {passes} from './transport.js?v=e18846b59080'
-import {gpuTiming} from './gpu-timing.js?v=e18846b59080';
-import {points} from './sampling.js?v=e18846b59080';
-import {exposure} from './world.js?v=e18846b59080';
+import {deviceProfile} from './device.js?v=fdc4f12ad3e6';
+import {passes} from './transport.js?v=fdc4f12ad3e6'
+import {gpuTiming} from './gpu-timing.js?v=fdc4f12ad3e6';
+import {points} from './sampling.js?v=fdc4f12ad3e6';
+import {exposure} from './world.js?v=fdc4f12ad3e6';
 async function shader(file){
-  const r=await fetch('./'+file+'.wgsl?v=e18846b59080');
+  const r=await fetch('./'+file+'.wgsl?v=fdc4f12ad3e6');
   if(!r.ok)throw Error(`Failed to load ${file}.wgsl (HTTP ${r.status})`);
   return r.text()
 }
@@ -212,7 +212,7 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
    }
    if(localNodes!==world.detail){Q.writeBuffer(nodes,0,world.detail);localNodes=world.detail}
    if(localVertices!==world.vertices){Q.writeBuffer(vertices,0,world.vertices);localVertices=world.vertices}
-   return bind(pipe,[...boxes,guide,nodes,vertices])
+   return bind(pipe,world.window?[...boxes,guide,nodes]:[...boxes,guide,nodes,vertices])
  }
  let map,lastTexture;
  function study(pipe,world){
@@ -296,14 +296,14 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
  // Preview, progressive stills and the shutter share compiled pipelines
  // and immutable tables. The shutter only changes the film stripe and samples.
  function kernel(world,data){
-   const file=!world?'studio':data.params[1]===13?'rain-glass':world.detail?'habitat':data.params[1]>=7?'subject':'viewfinder';
+   const file=!world?'studio':world.window?'rain-district':data.params[1]===13?'rain-glass':world.detail?'habitat':data.params[1]>=7?'subject':'viewfinder';
    if(!pipelines.has(file))pipelines.set(file,pipeline(file));
    return pipelines.get(file)
  }
  function sceneGroup(pipe,world,moving,data){
    if(!world)return optical(pipe,data);
    upload(world,moving);
-   if(data.params[1]===13)return [bind(pipe,[...boxes.slice(0,4),null,guide])];
+   if(data.params[1]===13&&!world.window)return [bind(pipe,[...boxes.slice(0,4),null,guide])];
    if(!world.detail&&data.params[1]>=7)return [study(pipe,world)];
    lettering();
    return [world.detail?habitat(pipe,world):bind(pipe,[...boxes,guide])]

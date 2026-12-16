@@ -1,6 +1,7 @@
-import {estuary,terminator,quayBlock} from './architecture.js?v=e18846b59080'
-import {rng} from './world.js?v=e18846b59080'
-import {invented,shifted} from './relief.js?v=e18846b59080'
+import {terminator} from './architecture.js?v=fdc4f12ad3e6'
+import {tidalCity,glassQuay} from './harbour.js?v=fdc4f12ad3e6'
+import {rng} from './world.js?v=fdc4f12ad3e6'
+import {invented,shifted} from './relief.js?v=fdc4f12ad3e6'
 // Fictional locations. Coordinates are lighting references only.
 export const fields=[
  {id:'estuary',name:'Tidal City',lat:47.61,lon:-122.34,hour:20.65,seed:9413},
@@ -20,17 +21,10 @@ export function generateField(id,seed,ox=0,oz=0){
    return [x-w-ox,z-l-oz,x+w-ox,z-l-oz,x+w-ox,z+l-oz,x-w-ox,z+l-oz]
  }
  if(id==='drop')return g
- if(id==='estuary')estuary(g)
+ if(id==='estuary')tidalCity(g)
  else if(id==='orbit'){terminator(g);g.relief=invented('orbit',seed,ox,oz)}
- else if(id==='quay'){
-   // Global city lots, deterministic even when the camera crosses districts.
-   for(let i=Math.round(ox/64)-8;i<=Math.round(ox/64)+8;i++){
-     const x=i*64
-     g.roads.push([i%3?7:11,[x-ox,-478,x-ox,478]])
-     for(let j=Math.round(oz/64)-8;j<=Math.round(oz/64)+8;j++)quayBlock(g,i,j)
-   }
-   for(let j=Math.round(oz/64)-8;j<=Math.round(oz/64)+8;j++)g.roads.push([j%3?6:10,[-478,j*64-oz,478,j*64-oz]])
- }else{
+ else if(id==='quay')glassQuay(g)
+ else{
    const lake=id==='alpine'
    g.relief=invented(id,seed,ox,oz)
    g.green.push([lake?'grass':'sand',polygon(ox,oz,306,306)])
@@ -58,11 +52,11 @@ export function generateField(id,seed,ox=0,oz=0){
 export function frameField(s,id){
  const lake=id==='alpine',quay=id==='quay'
  Object.assign(s,{rain:quay?.74:0,weather:quay?.14:.025,signs:quay?.17:0,
-   target:quay?[4.4,1.63,4]:lake?[-2.25,2.6,-6.25]:[0,2.3,0],yaw:quay?.161:lake?.24:.36,
-   pitch:quay?-.14:lake?-.089:-.145,lens:quay?30:lake?24:22,
+   target:quay?[4.4,1.63,4]:lake?[-2.25,2.6,-6.25]:[0,2.3,0],yaw:quay?.067:lake?.24:.36,
+   pitch:quay?-.108:lake?-.089:-.145,lens:quay?24:lake?24:22,
    focus:quay?14:420,people:quay?.84:0,traffic:quay?.6:0,region:0,time:quay?5.7:0,
    field:id,stream:true})
- if(id==='estuary')Object.assign(s,{target:[-34.1,4.4,-34],lens:24,focus:43,yaw:.868,pitch:-.073,rain:.43,traffic:.53,people:.67,signs:.15})
+ if(id==='estuary')Object.assign(s,{target:[-34.1,4,-36],lens:22,focus:29,yaw:.738,pitch:-.02,rain:.43,traffic:.53,people:.67,signs:.15})
  if(id==='orbit')Object.assign(s,{target:[3.76,2.25,-11],yaw:-.144,pitch:-.31,lens:23,focus:48,weather:0,fill:.78})
  if(id==='drop')Object.assign(s,{target:[0,5,0],lens:28,focus:9.4,stop:2.8,yaw:0,pitch:-.018,weather:0,wildlife:1,time:0})
  s.start=[...s.target,s.yaw,s.pitch,s.lens,s.focus]

@@ -1,11 +1,11 @@
 // The camera and pick API use metres. The local surface chart uses mm.
-import {beads,tracks} from './meniscus.js?v=e18846b59080'
-import {rainPupil,rainLight} from './rain-light.js?v=e18846b59080'
+import {beads,tracks} from './meniscus.js?v=fdc4f12ad3e6'
+import {rainPupil,rainLight} from './rain-light.js?v=fdc4f12ad3e6'
 
 export function rainSettings(seed){
  return {type:13,seed,style:0,objects:[],target:[0,0,0],yaw:0,pitch:0,distance:.21,
     lens:100,stop:11,focus:.2096,shutter:1/1000,optic:0,blades:0,wind:0,
-    samplePupil:0,dropRadius:1.9,rate:1,fluid:0,density:1,tilt:90,wetting:.45,time:0,dabs:[],sheet:.12,lightField:0,glassMM:2.4}
+    samplePupil:0,dropRadius:1.9,rate:1,fluid:0,density:1,tilt:90,wetting:.45,time:0,dabs:[],sheet:.12,lightField:5,glassMM:2.4}
 }
 // Approximate n_d, Abbe number and illustrative RGB absorption in 1/mm.
 // Pigment acts on the actual travelled distance, including internal bounces.
@@ -16,7 +16,7 @@ const media=[
  [1.345,54,.23,2.75,1.87]
 ]
 // The direct-path cache is only valid near the plane of sharp focus.
-const preintegrate=s=>!s.samplePupil&&!s.optic&&Math.abs(s.focus-s.distance)<.006&&
+const preintegrate=s=>s.lightField<3&&!s.samplePupil&&!s.optic&&Math.abs(s.focus-s.distance)<.006&&
  Math.cos(s.pitch)*Math.cos(s.yaw)>.988&&.0005*s.lens/(s.stop*s.focus)>.002
 export function packRain(s,a){
  a.set([...media[s.fluid],s.glassMM,s.sheet,s.lightField,s.density,s.tilt,s.wetting,+preintegrate(s),.112*Math.sqrt(s.sheet)],48)
@@ -73,9 +73,12 @@ export function indexCaps(caps,shutter,trails=new Float32Array(256*208)){
 }
 
 let last
-export function rainSubject(s){
+export function wetSurface(s){
  const caps=beads(s)
  if(last?.caps!==caps||last.shutter!==s.shutter)
    last={caps,shutter:s.shutter,dynamic:indexCaps(caps,s.shutter,tracks(caps))}
- return {static:preintegrate(s)?rainPupil(s):rainLight(s.lightField,s.seed),dynamic:last.dynamic}
+ return last.dynamic
+}
+export function rainSubject(s){
+ return {static:preintegrate(s)?rainPupil(s):rainLight(s.lightField,s.seed),dynamic:wetSurface(s)}
 }
