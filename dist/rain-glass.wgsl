@@ -115,9 +115,10 @@ fn rainTrail(x:f32,y:f32)->vec3f{
 // xy gives the two analytic partial derivatives of thickness z.
 fn rainFilm(x:f32,y:f32)->vec3f{
  let speed=u[57]*.011111111;
- let a=1.44*x+.32*y+.81*tm*speed;
- let b=.62*x-.57*y-1.4*tm*speed;
- let c=3.71*x+.63*y+.45*sin(b)+tm*speed;
+ let age=tm-u[341];
+ let a=1.44*x+.32*y+.81*age*speed;
+ let b=.62*x-.57*y-1.4*age*speed;
+ let c=3.71*x+.63*y+.45*sin(b)+age*speed;
  let da=.027*cos(a);let dc=.009*cos(c);
  let db=cos(b)*(.039+.45*dc);
  return rainTrail(x,y)+vec3f(1.44*da+.62*db+3.71*dc,.32*da-.57*db+.63*dc,
@@ -155,6 +156,62 @@ fn rainFront(p:vec3f,d:vec3f,dt:f32)->Skin{
  return skin;
 }
 
+fn rainIOR(m:i32)->f32{
+ if(m<0||m==3){return 1.;}
+ if(m==1){return cauchyIndex(u[48],u[49]);}
+ return spectralGlass(1.52);
+}
+fn paneStep(origin:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
+ // -1 camera-side air, 1 liquid, 2 substrate, 3 air beyond the pane.
+ let p=origin*1000.;
+ let dt=(tm-u[38])*min(1.,.2/max(.00001,u[36]));
+ var h=Skin(RAIN_FAR,FRONT,false);
+ var next=-1;
+ if(medium<0){
+   h=rainFront(p,d,dt);
+   if(h.t>=RAIN_FAR){return rainExit(d);}
+   next=select(2,1,h.cap||u[54]>0.);
+   if(depth==0){rainChief(p,d,h.cap);}
+ }else if(medium==1){
+   if(d.z>0.){
+     let base=-p.z/d.z;
+     h=capRay(p,d,base,true,dt);
+     if(h.cap&&u[54]>0.){
+       let q=p+d*h.t;
+       if(q.z+rainFilm(q.x,q.y).z>=0.){h.cap=false;}
+     }
+     if(!h.cap){h=Skin(base,FRONT,false);next=2;}
+   }else{
+     h=sheetRay(p,d);
+     let offset=select(h.t,0.,h.t>=RAIN_FAR);
+     let cap=capRay(p+d*offset,d,RAIN_FAR,true,dt);
+     if(cap.cap){h=cap;h.t+=offset;}
+     if(h.t>=RAIN_FAR){return rainExit(d);}
+   }
+ }else{
+   if(d.z>0.){h.t=(u[53]-p.z)/d.z;next=3;}
+   else{
+     h.t=-p.z/d.z;
+     let q=vec3f(p.xy+d.xy*h.t,0.);
+     if(u[54]>0.||capRay(q,d,RAIN_FAR,true,dt).cap){next=1;}
+   }
+ }
+ let a=p+d*h.t;
+ let n=select(h.n,-h.n,dot(h.n,d)>0.);
+ var weight=vec3f(1);
+ if(medium==1){weight=exp(-h.t*bandValue(rgb(50u)));}
+ if(medium==2){weight=exp(-h.t*bandValue(vec3f(.0018,.00072,.0011)));}
+ let w=dielectric(rainIOR(medium),rainIOR(next),-dot(d,n));
+ var F=unpolarized(w);
+ if(depth==0&&u[43]>=0.){
+   let s=cross(d,n);
+   F=mix(w.rp,w.rs,sq(dot(axis,s))/max(1e-22,dot(s,s)));
+ }
+ return rainBoundary(a,n,reflect(d,n),transmitRay(w,d,n),weight,F,medium,next,h.cap,dt,depth,limit);
+}
+
+// Studio escape radiance. The linked district replaces these hooks with
+// a continuation against geometry, using the same intersection and IOR.
 fn rainRoom(d:vec3f)->vec3f{
  let a=abs(d.x+.76-.19*d.y);
  let side=(1.-smoothstep(.055,.076,a))*(1.-smoothstep(.36,.55,abs(d.y-.25)));
@@ -182,78 +239,31 @@ fn rainSky(d:vec3f,depth:i32)->vec3f{
  return mix(mix(rainTexel(base),rainTexel(base+3),fract(x)),
             mix(rainTexel(base+2400),rainTexel(base+2403),fract(x)),fract(y));
 }
-fn rainIOR(m:i32)->f32{
- if(m<0||m==3){return 1.;}
- if(m==1){return cauchyIndex(u[48],u[49]);}
- return spectralGlass(1.52);
+fn rainExit(d:vec3f)->Event{return finishPath(rainRoom(d));}
+fn rainChief(p:vec3f,d:vec3f,cap:bool){
+ rainShift=vec3f(0);
+ if(u[59]>0.&&!cap&&u[47]==0.&&d.z>.8&&abs(u[35]-u[29])<.006){
+   let f=vec3f(sin(u[27])*cos(u[28]),-sin(u[28]),cos(u[27])*cos(u[28]));
+   let aperture=min(u[33]*.001,.95*u[35])/(2.*u[34]);
+   if(f.z>.988&&aperture/u[35]>.002){
+     let cam=rgb(30u)-u[29]*f;
+     let chief=d+(p-1000.*cam)*(.001*dot(d,f)/u[35]);
+     rainShift=vec3f(chief.xy/chief.z-d.xy/d.z,1.);
+   }
+ }
 }
-fn splitChannels()->bool{return false;}
-fn preparePath(channel:i32){}
-fn surfaceStep(origin:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
- // -1 camera-side air, 1 liquid, 2 substrate, 3 air beyond the pane.
- let p=select(origin,origin*1000.,depth==0);
- let dt=(tm-u[38])*min(1.,.2/max(.00001,u[36]));
- var h=Skin(RAIN_FAR,FRONT,false);
- var next=-1;
- if(medium<0){
-   h=rainFront(p,d,dt);
-   if(h.t>=RAIN_FAR){return finishPath(rainRoom(d));}
-   next=select(2,1,h.cap||u[54]>0.);
-   if(depth==0){
-     rainShift=vec3f(0);
-     if(u[59]>0.&&!h.cap&&u[47]==0.&&d.z>.8&&abs(u[35]-u[29])<.006){
-       let f=vec3f(sin(u[27])*cos(u[28]),-sin(u[28]),cos(u[27])*cos(u[28]));
-       let aperture=min(u[33]*.001,.95*u[35])/(2.*u[34]);
-       if(f.z>.988&&aperture/u[35]>.002){
-         let cam=rgb(30u)-u[29]*f;
-         let chief=d+(p-1000.*cam)*(.001*dot(d,f)/u[35]);
-         rainShift=vec3f(chief.xy/chief.z-d.xy/d.z,1.);
-       }
-     }
-   }
- }else if(medium==1){
-   if(d.z>0.){
-     let base=-p.z/d.z;
-     h=capRay(p,d,base,true,dt);
-     if(h.cap&&u[54]>0.){
-       let q=p+d*h.t;
-       if(q.z+rainFilm(q.x,q.y).z>=0.){h.cap=false;}
-     }
-     if(!h.cap){h=Skin(base,FRONT,false);next=2;}
-   }else{
-     h=sheetRay(p,d);
-     let offset=select(h.t,0.,h.t>=RAIN_FAR);
-     let cap=capRay(p+d*offset,d,RAIN_FAR,true,dt);
-     if(cap.cap){h=cap;h.t+=offset;}
-     if(h.t>=RAIN_FAR){return finishPath(rainRoom(d));}
-   }
- }else{
-   if(d.z>0.){h.t=(u[53]-p.z)/d.z;next=3;}
-   else{
-     h.t=-p.z/d.z;
-     let q=vec3f(p.xy+d.xy*h.t,0.);
-     if(u[54]>0.||capRay(q,d,RAIN_FAR,true,dt).cap){next=1;}
-   }
- }
- let a=p+d*h.t;
- let n=select(h.n,-h.n,dot(h.n,d)>0.);
- var weight=vec3f(1);
- if(medium==1){weight=exp(-h.t*bandValue(rgb(50u)));}
- if(medium==2){weight=exp(-h.t*bandValue(vec3f(.0018,.00072,.0011)));}
- let w=dielectric(rainIOR(medium),rainIOR(next),-dot(d,n));
- var F=unpolarized(w);
- if(depth==0&&u[43]>=0.){
-   let s=cross(d,n);
-   F=mix(w.rp,w.rs,sq(dot(axis,s))/max(1e-22,dot(s,s)));
- }
- var rd=reflect(d,n);
- let td=transmitRay(w,d,n);
+// A direct escape to the light field can be integrated without another
+// sampled segment. Retain the reflected part for the next interface.
+fn rainBoundary(a:vec3f,n:vec3f,reflected:vec3f,td:vec3f,attenuation:vec3f,F:f32,
+                medium:i32,next:i32,cap:bool,dt:f32,depth:i32,limit:i32)->Event{
+ var weight=attenuation;
+ var rd=reflected;
  var light=vec3f(0);
  var start=a+n*RAIN_EPS;
  var destination=medium;
  // Split on escape. Where both paths need more surface tests, pick a
  // lobe with probability proportional to Fresnel power.
- if(medium<0&&rd.z<0.&&(quick||(!h.cap&&rd.z< -.95&&moving[3]==0.)||rainFront(start,rd,dt).t>=RAIN_FAR)){
+ if(medium<0&&rd.z<0.&&(quick||(!cap&&rd.z< -.95&&moving[3]==0.)||rainFront(start,rd,dt).t>=RAIN_FAR)){
    light=bandProduct(weight,rainRoom(rd))*F;
    weight*=1.-F;destination=next;rd=td;start=a-n*RAIN_EPS;
  }else if(next==3||(next<0&&td.z<0.&&F<1.&&(quick||rainFront(a-n*RAIN_EPS,td,dt).t>=RAIN_FAR))){
@@ -268,5 +278,10 @@ fn surfaceStep(origin:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
    if(quick){weight*=1.-F;}
  }
  if(depth>=limit){return finishPath(light);}
- return scatterPath(light,weight,start,rd,destination);
+ return scatterPath(light,weight,start*.001,rd,destination);
+}
+fn splitChannels()->bool{return false;}
+fn preparePath(channel:i32){}
+fn surfaceStep(origin:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
+ return paneStep(origin,d,depth,medium,limit);
 }

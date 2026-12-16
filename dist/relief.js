@@ -128,44 +128,66 @@ export function landscapeHeight(kind,seed,x,z){
  const r=hypot(x,z),a=field(x/4200,z/4200,seed)
  const ux=x+530*(field(x/1620,z/1620,seed+8201)-.5)+126*(field(x/467,z/467,seed+6789)-.5)
  const uz=z+476*(field(x/1290,z/1290,seed+2203)-.5)
- let h=0,w=.57,mask=1
- for(let i=0,period=6700;i<8;i++,period*=.49,w*=.558){
-   const v=field(ux/period+a*.79,uz/period+a*.39,seed+44191*i)
-   // Smooth the crest of alpine folds and taper short wavelengths before
-   // relief amplification. A raw multiplicative octave chain can produce
-   // kilometre-high flutes only a few dozen metres wide.
-   const crest=abs(v*2-1)
-   const ridge=kind==='alpine'?(1.02-Math.sqrt(crest*crest+.0064))**2:(1-crest)**2
-   h+=w*ridge*mask*(kind==='alpine'&&i>1?.72**(i-1):1)
-   mask=.38+.62*min(1,ridge*2.2)
- }
- // Branching cuts are narrow on a divide, widening as they join the
- // alluvial fan. Keep these bands in global coordinates across patch loads.
  const fold=field((ux+z*.14)/281,(uz-x*.18)/399,seed+547)
  const rill=abs(field((ux+82*fold)/536,(uz+41*fold)/655,seed+25401)-.5)
  const tributary=abs(field((ux+26*fold)/163,(uz-29*fold)/296,seed+1831)-.5)
  const fissure=(1-fade(.005,.069,rill))+.48*(1-fade(.009,.124,tributary))
  const scree=field((x+.48*z)/77,(z-.48*x)/94,seed+818)
  if(kind==='canyon'){
-   const valley=abs(x-300*sin(z*.0018)-180*(a-.5)+.24*(ux-x))
-   const ledge=fade(.25,.48,h)*.62+fade(.52,.64,h)*.21
-   const walls=min(950,r*.51)*fade(95,310,valley)*(ledge+.27*h)
-   // Unequal layers of sediment make stronger units stand proud of soft beds.
-   const tilt=38*sin(z*.0031)+21*cos(x*.0019)
-   const bed=(walls+tilt)*.014
-   const bench=fade(.32,.63,bed-floor(bed))-(bed-floor(bed))
-   const channel=fade(80,276,valley)*fade(50,380,r)
-   const weathered=walls*(1-.12*fissure)+bench*38*fade(15,100,walls)
-   const spire=fade(.47,.76,fold)*fade(.33,.56,h)*min(137,.16*r)
-   return 24*h+max(0,weathered+channel*(spire+26*scree*scree-13*fissure))
+   // A trunk channel and oblique tributaries cut the same stack of
+   // beds. Soft layers weather back from the lip of each resistant ledge.
+   const bend=295*sin(z*.00157)+117*(a-.5)-.32*(ux-x)
+   const channel=abs(x-bend-(fold-.5)*48)
+   const side=abs(uz-1390*sin(.00119*ux)-1470-318*(a-.5))
+   const wash=abs(ux-.55*uz+392*cos(z*.0033)-660)
+   const gully=abs(.89*ux-.74*uz+74*sin(z*.0068)+36*(scree-.5))
+   const toe=min(channel-101,.68*side-47,wash-51,gully+22)
+   const reach=toe-39*fissure+32*(scree-.5)
+   const rock=field((ux+z*.22)/690,(uz-.22*x)/800,seed+312)
+   const bench=reach+146*(rock-.49)
+   const shoulder=fade(-80,137,reach)*.18+fade(80,141,reach)*.23
+   const bluff=fade(146,238,bench)*.105+fade(214,263,bench)*.296
+   const cap=fade(273,349,bench+52*(fold-.48))*.189
+   const ribs=fade(.45,.70,rock+.33*(fold-.5))
+   const strata=(shoulder+bluff+cap*(.65+ribs*.45))*(.72+.23*a+.23*rock)
+   const apron=.62*min(r,740)+.38*min(r,860)
+   const plate=fade(870,1410,r+148*(fold-.5))*.54+fade(1690,2290,r+215*(rock-.5))*.46
+   const relief=strata*(.30+.115*a)*(.98*apron+1520*plate)
+   const tilt=24*sin(z*.0027)+15*cos(x*.0019)
+   const bed=(relief+tilt)*.014
+   const ledge=(fade(.32,.67,bed-floor(bed))-(bed-floor(bed)))*36
+   return max(0,relief+fade(13,104,relief)*(ledge+23*(fold-.5)-21*fissure)+7*scree*scree)
+ }
+ let h=0,w=.57,mask=1
+ for(let i=0,period=6700;i<6;i++,period*=.49,w*=.558){
+   const v=field(ux/period+a*.79,uz/period+a*.39,seed+44191*i)
+   const crest=abs(v*2-1),ridge=(1.02-Math.sqrt(crest*crest+.0064))**2
+   h+=w*ridge*mask*(i>1?.72**(i-1):1)
+   mask=.38+.62*min(1,ridge*2.2)
  }
  const valley=abs(x+400*sin(z*.0008)+.63*(ux-x))
- const spurs=.65+.5*fade(230,1830,valley)
- const relief=(h*.95+.073*a)*min(4990,r*(.65+.29*a))*spurs
- const arete=(.24+.76*fade(.18,.68,h))*(.6+.4*fold)
- const ice=relief*1.101-min(70,.09*relief)*arete*fissure
- const rock=min(74,r*.044)*(scree-.57)+fade(400,1020,r)*62*(fold-.48)
- return max(0,ice+rock)*fade(314,1080,r)
+ const spurs=.53+.45*fade(230,1830,valley)
+ const relief=(h*.95+.073*a)*min(4130,r*(.62+.26*a))*spurs
+ const rock=min(82,r*.046)*(scree-.57)+fade(400,1020,r)*82*(fold-.48)
+ // Lower the outlying range beyond the watershed. Narrow gullies in
+ // that range fade as they fall below the coarse radial sampling rate.
+ const far=fade(5500,9300,r)
+ const base=relief*(1-.235*far)+(rock-min(65,.09*relief)*fissure)*(1-.74*far)
+ // Approximate glacial horns with intersecting shoulders. An
+ // anisotropic cross-section forms a long divide and shorter buttresses.
+ let ridge=0
+ if(z>0&&z<9200&&abs(x)<6400){
+   const dx=x-380-1400*field(0,0,seed+107)+.37*(ux-x)
+   const dz=z-3910-920*field(0,0,seed+19)+.24*(uz-z)
+   const cross=dz-.34*dx-120*sin(dx*.0038)
+   const summit=1860+450*field(0,0,seed+220)
+   const groove=abs(field((dx-.24*dz)/317,dz/728,seed+501)-.5)
+   const run=abs(field((dx+.16*dz)/124,dz/443,seed+65)-.5)
+   const ribs=146*fade(0,.26,groove)+76*fade(0,.33,run)
+   ridge=summit-max(.68*abs(dx),.87*abs(cross),.48*abs(dx)+.73*abs(cross))
+      +ribs-119+133*(fold-.5)+72*(scree-.46)-71*fissure
+ }
+ return max(0,base,ridge)*fade(314,1080,r)
 }
 export function invented(kind,seed,ox=0,oz=0){
  const desert=kind==='canyon',space=kind==='orbit'
@@ -182,7 +204,7 @@ function lattice(height,base,kind,snow){
  // These extra samples cost no additional map tile requests. Only the
  // vertices selected by the error metric reach the traversal buffer.
  for(let i=0;i<=2*R;i++){
-   const r=radius(i/2)
+   const r=radius(i/2,kind)
    for(let j=0;j<2*N;j++){
      const a=j*PI/N
      y[i*2*N+j]=surfacePoint(height(r*sin(a),r*cos(a)),r,kind)
@@ -190,8 +212,22 @@ function lattice(height,base,kind,snow){
  }
  return {y,base,kind,snow}
 }
-function radius(i){return 249*143**(i/R)}
-function packed(nx,ny,nz){
+// Concentrate the available rings on the glacial massif. A log grid
+// alone leaves 200–300 m between adjacent samples at the visible crest,
+// several times the width of a rib. Keep mapped DEMs on their native grid.
+const midRadius=249*143**.5
+function radius(i,kind){
+ if(kind===1){
+   const j=2*i
+   if(j<=R)return 249+(midRadius-249)*(j/R)**1.27
+   const end=R+28,linear=midRadius+86*(j-R)
+   if(j<=end)return linear
+   const f=(j-end)/(2*R-end)
+   return linear+(249*143-midRadius-86*R)*f**3
+ }
+ return 249*143**(i/R)
+}
+export function packSlope(nx,ny,nz){
  const k=2046/hypot(nx,ny,nz)
  return Math.round(2048+k*nx)+4096*Math.round(2048+k*nz)
 }
@@ -227,10 +263,10 @@ function angularMesh(land,src,view,level){
    }
  }else for(let j=0;j<W;j++)angles.push(j)
  const dirs=angles.map(k=>[sin(k*PI/N),cos(k*PI/N)])
- if(angles[0]===0&&angles[1]===1&&land.kind!==1)return {y:src,dirs}
+ if(angles[0]===0&&angles[1]===1&&land.kind!==1&&land.kind!==2)return {y:src,dirs}
  const y=new Float32Array(angles.length*(H+1))
  for(let i=0;i<=H;i++){
-   const r=radius(i*.5)
+   const r=radius(i*.5,land.kind)
    for(let j=0;j<angles.length;j++){
      const k=angles[j],m=floor(k),p=i*W
      let v=src[p+m]
@@ -244,14 +280,17 @@ function angularMesh(land,src,view,level){
    }
  }
  // The longer radial edges on the outer rings can alias narrow spurs
- // into bright isolated triangles. Blend only the synthetic alpine grid.
- if(land.kind===1){
+ // into bright isolated triangles. Leave surveyed heights alone.
+ if(land.kind===1||land.kind===2){
    const filtered=y.slice()
    for(let i=1;i<H;i++)for(let j=0;j<W;j++){
      const k=i*W+j
      const r=.5*(y[k-W]+y[k+W])
      const t=.5*(y[i*W+(j+W-1)%W]+y[i*W+(j+1)%W])
-     filtered[k]=.739*y[k]+.10*r+.161*t
+     // Suppress isolated spikes above a cliff lip without rounding
+     // every step in the sandstone profile.
+     filtered[k]=land.kind===1?.739*y[k]+.10*r+.161*t:
+       mix(y[k],.48*r+.52*t,.095+.43*fade(19,109,y[k]-max(r,t)))
    }
    return {y:filtered,dirs}
  }
@@ -277,15 +316,40 @@ export function mountains(land,level=1,view=null,limit=21600){
  if(kind===3)limit=min(limit,18000)
  const src=land.y.length===(R+1)*N?expand(land.y):land.y
  const {y,dirs}=angularMesh(land,src,view,level),W=dirs.length,H=2*R
- const radii=Array.from({length:H+1},(_,i)=>radius(i*.5))
+ const radii=Array.from({length:H+1},(_,i)=>radius(i*.5,kind))
  const look=Number.isFinite(view?.sector)?view.sector*PI/12:null
  const facing=dirs.map(([s,c])=>look==null?1:.075+.925*fade(.04,.84,s*sin(look)+c*cos(look)))
+ // Preserve the ridge or canyon lip running through a quad. Use the
+ // more accurate diagonal for both the edge error and its two triangles.
+ const flip=new Uint8Array(y.length)
+ if(kind!==3)for(let i=0;i<H;i+=step){
+   const t=(radii[i+step/2]-radii[i])/(radii[i+step]-radii[i])
+   for(let j=0;j<W;j+=step){
+     const a=i*W+j,b=i*W+(j+step)%W,k=step*W
+     const h=y[a+step/2+k/2]
+     if(abs(h-mix(y[a],y[b+k],t))>abs(h-mix(y[b],y[a+k],t)))flip[a]=1
+   }
+ }
  // Every shared edge has one unique midpoint index, including the seam at
  // angle zero. Both incident triangles use the same splitting decision.
  const split=new Uint8Array(y.length)
  const half=step/2
  if(view&&limit>2*W*H/(step*step)){
    const ranking=[],scores=new Float32Array(y.length)
+   // Downweight samples behind higher ridges. Full geometry remains
+   // available for shadow, reflection and high-angle flight. Allow extra
+   // parallax for cameras walking off the centre of the elevation patch.
+   const visibility=new Float32Array(y.length),crest=new Float32Array(W)
+   const eye=view.altitude||0,shift=hypot(view.x,view.z)
+   crest.fill(-Infinity)
+   for(let i=0;i<=H;i++){
+     const r=radii[i],buffer=.056+shift/r
+     for(let j=0;j<W;j++){
+       const id=i*W+j,slope=(y[id]-eye)/r
+       visibility[id]=.19+.81*fade(-buffer,-.008,slope-crest[j])
+       crest[j]=max(crest[j],slope)
+     }
+   }
    function candidate(id,a,b){
      const row=floor(id/W),r=radii[row],dir=dirs[id%W]
      const x=r*dir[0]-view.x,z=r*dir[1]-view.z,h=y[id]-(view.altitude||0)
@@ -293,7 +357,7 @@ export function mountains(land,level=1,view=null,limit=21600){
      const delta=abs(y[id]-mix(y[a],y[b],t))
      // Subpixel residuals seldom improve the horizon. Quantised camera cells
      // retain the same triangulation across adjacent walking frames.
-     const error=facing[id%W]*delta*view.pixels/Math.sqrt(1+x*x+h*h+z*z)
+     const error=visibility[id]*facing[id%W]*delta*view.pixels/Math.sqrt(1+x*x+h*h+z*z)
      if(error>.44){scores[id]=error;ranking.push(id)}
    }
    for(let i=0;i<=H;i+=step)for(let j=0;j<W;j+=step){
@@ -301,7 +365,8 @@ export function mountains(land,level=1,view=null,limit=21600){
      candidate(m,a,b)
      if(i===H)continue
      candidate(a+k/2,a,a+k)
-     candidate(m+k/2,a,b+k)
+     if(flip[a])candidate(m+k/2,b,a+k)
+     else candidate(m+k/2,a,b+k)
    }
    ranking.sort((a,b)=>scores[b]-scores[a])
    let budget=limit-2*W*H/(step*step)
@@ -318,7 +383,7 @@ export function mountains(land,level=1,view=null,limit=21600){
    const next=(j+1)%W,prev=(j+W-1)%W
    const span=(dirs[next][0]-dirs[prev][0])*c-(dirs[next][1]-dirs[prev][1])*s
    const arc=(y[i*W+next]-y[i*W+prev])/(r*span)
-   return verts[id]=[r*s,y[id],r*c,packed(-s*radial-c*arc,1,-c*radial+s*arc)]
+   return verts[id]=[r*s,y[id],r*c,packSlope(-s*radial-c*arc,1,-c*radial+s*arc)]
  }
  function tri(i,j,k){
    const a=vertex(i),b=vertex(j),c=vertex(k)
@@ -338,8 +403,13 @@ export function mountains(land,level=1,view=null,limit=21600){
  }
  for(let i=0;i<H;i+=step)for(let j=0;j<W;j+=step){
    const a=i*W+j,b=i*W+(j+step)%W,k=step*W,m=a+half
-   refine(a,a+k,b+k,a+k/2,m+k,m+k/2)
-   refine(a,b+k,b,m+k/2,b+k/2,m)
+   if(flip[a]){
+     refine(a,a+k,b,a+k/2,m+k/2,m)
+     refine(a+k,b+k,b,m+k,b+k/2,m+k/2)
+   }else{
+     refine(a,a+k,b+k,a+k/2,m+k,m+k/2)
+     refine(a,b+k,b,m+k/2,b+k/2,m)
+   }
  }
  return out
 }

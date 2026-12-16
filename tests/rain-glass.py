@@ -99,6 +99,11 @@ def exercise(browser, origin, mobile):
     focus = ui('[data-key=focus] b').inner_text().split()
     assert focus[1] == 'mm' and 0.5 < bare - float(focus[0]) < 4, focus
     tap('[data-mode=Light]')
+    expect(ui('[data-key=lightField] b')).to_have_text('Red Narrows')
+    expect(ui('[data-key=samplePupil]')).to_have_count(0)
+    tap('.chips button:has-text("Glass Quay")')
+    expect(ui('[data-key=lightField] b')).to_have_text('Glass Quay')
+    expect(ui('#status span')).to_have_text('Ready', timeout=45000)
     tap('.chips button:has-text("Sunrise")')
     tap('[data-key=samplePupil]')
     tap('.chips button:has-text("Sampled")')
@@ -149,6 +154,51 @@ def exercise(browser, origin, mobile):
     print(width, 'px · drops, autofocus, light, motion, share, spectral photo, gallery passed')
 
 
+def mounted(browser, origin):
+    # A photo and a link taken from a specific street keep its actual
+    # composition, date and lighting. Return must restore the street itself.
+    page = browser.new_page(viewport={'width': 980, 'height': 690})
+    issues = []
+    page.on('pageerror', lambda error: issues.append(str(error)))
+    page.on('response', lambda r: issues.append(r.url) if r.status >= 400 else None)
+    page.add_init_script("""if(location.protocol==='http:')localStorage.lumenEngine = JSON.stringify({
+        backend:'cpu', still:2, detail:'fast', fps:60, side:0, n:4, bounces:10, spectral:1, raw:1
+    })""")
+    page.set_default_timeout(45000)
+    ui = page.locator
+    page.goto(origin + 'quay.html?seed=8322&date=2026-07-02&hour=16.75')
+    ui('#load').wait_for(state='hidden')
+    ui('#world').click()
+    ui('[data-shelf="3"]').click()
+    ui('[data-destination="13"]').click()
+    ui('[data-mode=Light]').click()
+    expect(ui('[data-key=lightField] b')).to_have_text('Glass Quay')
+    ui('#share').click()
+    link = ui('#setupURL').input_value()
+    assert all(x in link for x in ['through=quay', 'siteSeed=8322', 'siteDate=2026-07-02', 'siteHour=16.75']), link
+    ui('#close').click()
+    page.keyboard.press('j')
+    expect(ui('[data-mode=Street]')).to_be_visible()
+    page.goto(link)
+    ui('#load').wait_for(state='hidden')
+    ui('[data-mode=Light]').click()
+    expect(ui('[data-key=lightField] b')).to_have_text('Glass Quay')
+    expect(ui('#status span')).to_have_text('Ready', timeout=45000)
+    ui('#shoot').click()
+    expect(ui('#gallery b')).to_have_text('1', timeout=120000)
+    ui('#gallery').click()
+    ui('[data-shot="0"]').click()
+    with page.expect_download() as download:
+        ui('#downloadDNG').click()
+    check_negative(download.value.path().read_bytes())
+    ui('#reopen').click()
+    ui('[data-mode=Light]').click()
+    expect(ui('[data-key=lightField] b')).to_have_text('Glass Quay')
+    assert not issues, issues
+    page.close()
+    print('Mounted pane, Return, current location link, live spectral photo, DNG and Gallery passed')
+
+
 if __name__ == '__main__':
     root = Path(sys.argv[1] if len(sys.argv) > 1 else 'dist').resolve()
     with ThreadingHTTPServer(('127.0.0.1', 0), partial(Quiet, directory=str(root))) as server, sync_playwright() as pw:
@@ -157,5 +207,6 @@ if __name__ == '__main__':
             args=['--disable-dev-shm-usage', '--disable-webgpu', '--disable-webgl'])
         for mobile in (True, False):
             exercise(browser, f'http://127.0.0.1:{server.server_port}/', mobile)
+        mounted(browser, f'http://127.0.0.1:{server.server_port}/')
         browser.close()
         server.shutdown()

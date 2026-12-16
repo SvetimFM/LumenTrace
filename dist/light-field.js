@@ -1,3 +1,4 @@
+import {streetLights} from './stage.js'
 import {localPoint,toDistrict,toGarden,districtVector,lensCentre} from './spatial.js'
 // A film exposure sees a hierarchy, independent of the active camera.
 // District vertices stay in the floating map frame. Flower vertices stay
@@ -138,14 +139,15 @@ export function packEye(params,camera,frame){
 // sensor, pose and optical prescription may change in a preview.
 export function previewParams(camera,room){
  const lens=pack(camera)
- if(!room.geometry?.detail)return lens
+ if(!room.geometry?.detail)return camera.type===6?streetLights(camera,lens,room.city):lens
  const params=room.packed.slice()
  params[11]=lens[11]
  params.set(lens.subarray(33,37),33)
  params.set(lens.subarray(43,48),43)
  params.set(lens.subarray(1080,1082),1080)
  params.set(lens.subarray(1100,1164),1100)
- packEye(params,camera,room.geometry.frame)
+ if(room.geometry.window)params.set(lens.subarray(27,33),27)
+ else packEye(params,camera,room.geometry.frame)
  return params
 }
 // 0..319 is the shared camera, district and practical lights. The three
@@ -185,7 +187,7 @@ function* residents(camera,instance,first,frame,params,quick,side,aspect){
 export function composeFrame(camera,instance,quick=false,side=1440,aspect=1.5){
  const {ground,patch,city,study,actors}=instance
  const detail=buildSubject(study,quick)
- const params=pack(ground),optics=pack(camera)
+ const params=streetLights(ground,pack(ground),city),optics=pack(camera)
  params[1]=camera.type
  params.set(optics.subarray(27,37),27)
  params.set(optics.subarray(43,48),43)

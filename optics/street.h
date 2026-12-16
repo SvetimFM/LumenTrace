@@ -507,61 +507,100 @@ static inline V dropPigment(int c,V q,float k,float footprint){
  }
  return mul(v(.021f,.136f,.137f),cloud);
 }
-// Keep the slab and lighting mirrored in dist/viewfinder.wgsl.
+// Wind-sheared cloud deck, in metres. Keep in sync with viewfinder.wgsl.
+// The same footprint drives the visible volume and direct sun on the ground.
 static inline float windOffset(){return tm*(1.8f+4.2f*wind);}
 static inline float cloudBase(){return 1370-640*haze;}
 static inline float cloudCover(float x,float z){
- return .68f*noise(x*2.1f,z*2.86f,2048)+.32f*noise(x*5.8f,z*6.1f,2048)+.17f*haze;
+ float cells=noise(x*1.74f+z*.87f,z*2.19f-x*1.08f,2048);
+ float curls=noise(x*3.9f-z*3.1f+13.7f,z*3.9f+x*3.1f-7.2f,2048);
+ return .64f*cells+.36f*curls+.237f*haze;
 }
 static inline float cloudShadow(V p){
  if(in[54]!=0||sun.y<.026f)return 1;
- float above=cloudBase()+184-p.y;
+ float above=cloudBase()+.36f*(458+170*haze)-p.y;
  if(above<=0)return 1;
- float x=(p.x+in[55]+windOffset()+sun.x*(above/sun.y))/1800;
- float z=(p.z+in[56]-.36f*windOffset()+sun.z*(above/sun.y))/1800;
- return 1-.47f*smooth(.49f,.77f,cloudCover(x,z))*smooth(0,232,above);
+ float x=(p.x+in[55]+windOffset()+sun.x*(above/sun.y))/1800+.027f;
+ float z=(p.z+in[56]-.36f*windOffset()+sun.z*(above/sun.y))/1800-.009f;
+ return 1-.61f*smooth(.5f,.794f,cloudCover(x,z))*smooth(0,232,above)*smooth(.026f,.115f,sun.y);
+}
+// Trilinear field from decorrelated, adjacent horizontal noise slices.
+static inline float billow(float x,float z,float y){
+ float i=floorf(y),t=y-i;
+ float a=noise(x+37*i,z-19*i,4096);
+ float b=noise(x+37*(i+1),z-19*(i+1),4096);
+ return mix(a,b,t*t*(3-2*t))-.5f;
 }
 static V cloudLight(V background,V p,V d,float farT,int coarse){
- if(in[54]!=0||day<.008f||fabsf(d.y)<.001f)return background;
+ if(in[54]!=0||alt<-.185f)return background;
  float floorY=cloudBase(),depthY=458+170*haze;
- float t0=(floorY-p.y)/d.y,t1=(floorY+depthY-p.y)/d.y;
- float startT=hi(0,lo(t0,t1)),endT=lo(lo(farT,22000),hi(t0,t1));
+ float startT=0,endT=lo(farT,22000);
+ if(fabsf(d.y)>.000001f){
+   float t0=(floorY-p.y)/d.y,t1=(floorY+depthY-p.y)/d.y;
+   startT=hi(0,lo(t0,t1));endT=lo(endT,hi(t0,t1));
+ }else if(p.y<=floorY||p.y>=floorY+depthY)return background;
  if(startT>=endT)return background;
  int taps=coarse?3:8;
- float stepT=(endT-startT)/taps,phase=sat(dot(sun,d)),forwardGlow=.048f/powf(1.16f-phase,1.5f);
+ float stepT=(endT-startT)/taps,phase=sat(dot(sun,d));
+ float forwardGlow=.034f/powf(1.103f-phase,1.5f);
+ // Long, nearly horizontal rays alias a regular depth grid into stripes.
+ // Stratify independently of the transport stream: descent evaluates both
+ // source and transmission on the exact same samples of this chord.
+ float shift=.5f;
+ if(quality)shift=hsh(rng^0x3ba1bc29u);
  float offsetX=p.x+in[55]+windOffset(),offsetZ=p.z+in[56]-.36f*windOffset();
- float beam=.062f/hi(.16f,sun.y),through=1;
+ float beam=.068f/hi(.22f,sun.y),through=1;
+ float coarseFade=1-smooth(130,480,stepT);
+ float sunset=dusk*power*smooth(-.127f,-.02f,alt);
+ V beamColor=mad(sunColor,v(1,.284f,.095f),sunset*(.41f+sq(phase)));
+ V lower=lerp(v(.027f,.054f,.124f),v(.198f,.287f,.43f),day);
  V lightSum=uni(0);
  for(int i=0;i<taps;i++){
-   float t=startT+stepT*(i+.5f),h=(p.y+t*d.y-floorY)/depthY;
-   float x=(offsetX+t*d.x)/1800+.043f*h,z=(offsetZ+t*d.z)/1800-.017f*h;
-   float edge=cloudCover(x,z)-.43f-.28f*h*h;
-   if(edge<-.2f)continue;
-   float sx=14*x+.73f*h,sz=18*z+.89f*h;
-   float mid=noise(sx,sz,2048)-.5f;
-   float fine=coarse?0:noise(sx*3.25f+1.12f*h,sz*3.25f-.61f*h,4096)-.5f;
-   float density=smooth(-.064f,.21f,edge+.24f*mid+.117f*fine)*smooth(0,.19f,h);
+   float t=startT+stepT*(i+shift),h=(p.y+t*d.y-floorY)/depthY;
+   float x=(offsetX+t*d.x)/1800+.075f*h,z=(offsetZ+t*d.z)/1800-.025f*h;
+   float edge=cloudCover(x,z)-.492f-.31f*sq(hi(0,h-.19f));
+   if(edge<-.25f)continue;
+   // Erode the margins with independent scales of remapped 3D noise.
+   // Filter the fine scale as the projected step exceeds a billow.
+   float sx=10*x+5*z+.41f*h,sz=11*z-7*x+.59f*h;
+   float margin=edge+.245f*billow(sx,sz,2.48f*h+.81f);
+   if(margin<-.123f)continue;
+   float fine=coarse||coarseFade<=0||margin>=.264f?0:billow(1.9f*sx+2.4f*sz,1.9f*sz-2.4f*sx,7.3f*h+3.4f);
+   float density=smooth(-.048f,.189f,margin+.15f*fine*coarseFade)*smooth(0,.154f,h)*smooth(0,.18f,1-h);
    if(density<=.001f)continue;
-   float shadow=smooth(.43f,.79f,cloudCover(x+sun.x*beam,z+sun.z*beam));
-   float silver=expf(-2.74f*(1-h)*shadow-.73f*density);
-   float extinction=1-expf(-stepT*.0059f*density);
-   V fill=mul(mist,.54f+.39f*h-.15f*haze);
-   lightSum=mad(lightSum,mad(fill,sunColor,silver*(.31f+forwardGlow)),through*extinction);
+   float shadow=smooth(.464f,.775f,cloudCover(x+sun.x*beam,z+sun.z*beam));
+   float silver=expf(-2.52f*(1-h)*shadow-.96f*density);
+   float extinction=1-expf(-stepT*.0078f*density);
+   V fill=mul(lower,.92f+.88f*h-.22f*haze);
+   V scatter=mad(fill,beamColor,silver*(.34f+forwardGlow));
+   lightSum=mad(lightSum,scatter,through*extinction);
    through*=1-extinction;
    if(through<.012f)break;
  }
- return lerp(background,mad(lightSum,background,through),day*(1-smooth(6200,22000,startT)));
+ float fog=expf(-(.000061f+.000088f*haze)*startT);
+ float fade=smooth(-.185f,-.046f,alt)*(1-smooth(10400,22000,startT))*fog;
+ return lerp(background,mad(lightSum,background,through),fade);
 }
 static V backdrop(V p,V d,int bounce,int indirect){
  if(in[54]<0)return dropWater(p,d,1200);
  if(in[54]>0)return meridian(d);
- float y=sat(d.y),mu=lo(dot(sun,d),1);
- V sky=lerp(mist,lerp(v(.006f,.012f,.036f),v(.072f,.263f,.63f),day),sqrtf(sat(y*1.74f)));
- sky=mad(sky,v(1,.37f,.13f),dusk*powf(sat(mu),7)*1.4f);
- if(!indirect)sky=mad(sky,sunColor,lo(55,.0024f/(1.00001f-mu)));
- sky=mad(sky,v(.015f,.031f,.063f),day*(1+mu*mu));
- sky=mad(sky,sunColor,(.006f+.008f*haze)/powf(1.108f-mu,1.5f));
- // The solar disc is already sampled at the preceding diffuse vertex.
+ float y=sat(d.y),mu=lo(dot(sun,d),1),front=sat(mu);
+ // Short blue paths overhead, a long aerosol path in the horizon band.
+ float zenith=1-expf(-y*(4.9f-2.1f*haze));
+ V air=lerp(v(.005f,.012f,.033f),v(.026f,.133f,.355f),day);
+ air=mad(air,v(.014f,.034f,.083f),day*(1+mu*mu));
+ V sky=lerp(mist,air,zenith);
+ float gold=dusk*powf(front,5)*expf(-3.2f*y);
+ sky=mad(sky,v(1,.348f,.086f),gold*1.66f);
+ sky=mad(sky,sunColor,(.0042f+.012f*haze)/powf(1.057f-mu,1.5f));
+ // 0.53 degree solar diameter. Filter a subpixel sun with the ray cone
+ // and omit the direct disc after a diffuse event (already sampled).
+ if(!indirect&&mu>.98f){
+   float r=.00465f,f=hi(.00013f,lo(.09f,.53f*streetPixel)),a=hi(f,r),b=lo(f,r);
+   V delta=sub(d,sun);
+   float disc=(1-smooth(a-b,a+b,sqrtf(dot(delta,delta))))*sq(r/a);
+   sky=mad(sky,sunColor,68*disc+.00056f*smooth(.98f,.992f,mu)/(1.00013f-mu));
+ }
  V light=cloudLight(sky,p,d,22000,!quality||bounce);
  return indirect?mul(light,in[51]):light;
 }
@@ -730,13 +769,9 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
      rock=lerp(v(.105f,.092f,.093f),v(.327f,.275f,.253f),.64f*highlands+.36f*faceSlope);
      extinction=.000003f;
    }else if(q[11]==2){
-     float shelf=.5f+.5f*sinf(strataScale*.047f+2*seams);
-     float bed=.5f+.5f*sinf(strataScale*.296f+1.68f*shelf+grain*.87f);
-     V oxidized=lerp(v(.281f,.052f,.019f),v(.587f,.213f,.071f),shelf);
-     float mineral=smooth(.62f,.89f,bed)*(1-smooth(4,16,texel));
-     float runnel=smooth(.12f,.55f,fracture+.52f*grain);
-     rock=lerp(oxidized,v(.854f,.53f,.254f),.26f*mineral+.37f*slope);
-     contact*=.76f+.14f*bed+.14f*runnel;
+     rock=sandstone(world.x,world.z,pos.y,strataScale,slope,grain,seams,texel);
+     contact*=.89f+.21f*grain;
+     extinction=.000109f+.00023f*haze;
    }else{
      float crag=noise(world.x*.005f+pos.y*.002f,world.z*.005f+pos.y*.003f,4096);
      float cut=fabsf(.5f-noise(world.x*.022f+.003f*pos.y,world.z*.015f+.003f*world.x,2048));
@@ -755,7 +790,7 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
    }
    V relief=mad(mad(mul(fault,.38f),chips,.29f),pebbles,.23f);
    if(texel<4&&!bounce){
-     float lamina=.5f+.5f*sinf(strataScale*1.4f+3.7f*chips.x);
+     float lamina=fieldValue(.21f*strataScale+chips.x,.3f*fault.x);
      rock=mul(rock,1+(.43f*(chips.x-.5f)+.33f*faceSlope*(lamina-.5f))*(1-smooth(.45f,4,texel)));
      relief=mad(relief,reliefNoise(x*5.7f,z*5.7f,texel*5.7f),.15f);
      V breaks=seamRelief(chips,.158f*texel);
@@ -778,6 +813,13 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
      else incidence*=vmax(sunFilter);
    }
    V light=mad(mul(v(.073f,.096f,.135f),(.17f+day*1.8f)*in[51]*(.84f+.21f*bumped.y+.28f*bumped.x+.16f*bumped.z)),sunColor,incidence*cloudShadow(pos));
+   // Warm diffusely reflected light from the opposite wall. Alpine sky
+   // fill cools with altitude and gathers above the forested valley floor.
+   if(q[11]==2)light=mad(light,v(.174f,.076f,.031f),day*(1-.66f*incidence)*(.37f+.63f*faceSlope)*in[51]);
+   else if(q[11]!=3){
+     light=mad(light,v(.042f,.063f,.099f),day*in[51]);
+     extinction+=.000121f*expf(-hi(0,pos.y)*.00155f);
+   }
    float veil=1-expf(-h.t*extinction);
    return finishPath(cloudLight(lerp(mul(prod(rock,light),contact*(.41f+1.13f*grain)),mist,veil),p,d,h.t,!quality||bounce));
  }else if(type>=18){
@@ -906,9 +948,14 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
      albedo=mul(albedo,1+rough*(grit.x-.5f));
    }
    if(more&&(rain>.015f||type==4)){
-     float wave=type==4?(city[3]>0?.009f:.061f):.025f;
-     V m=v((g-.5f)*wave,1,(reliefNoise(X*5,Z*16+tm*1.7f,texel*16).x-.5f)*wave*1.7f);
-     if(type==4){
+     V m;float cover=1;
+     if(type!=4){
+       V film=pooledFilm(X,Z,g,fine.x,grain.y,grain.z,texel,rain,tm);
+       m=v(film.x,1,film.y);cover=film.z;
+       albedo=mul(albedo,1-.39f*rain);
+     }else{
+       float wave=city[3]>0?.010f:.044f;
+       m=v((g-.5f)*wave,1,(reliefNoise(X*5,Z*16+tm*1.7f,texel*16).x-.5f)*wave*1.7f);
        // The angular frequency of each train follows deep-water dispersion.
        float a=cosf(2.3f*X+1.6f*Z-5.24f*tm)*(1-smooth(.34f,1.11f,texel));
        float b=cosf(-5.7f*X+9.1f*Z-10.26f*tm)*(1-smooth(.092f,.31f,texel));
@@ -920,13 +967,16 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
      V from=mad(pos,h.normal,.018f);
      if(type!=4)from.y=hi(.105f,from.y);
 
-     float F=waterReflectance(-dot(d,m));
-     if(in[43]>=0)F*=.18f+1.59f*sq(cosf(in[43]));
-     float f=sat((type==4?1:rain*(.74f+.46f*g))*(.075f+.68f*F));
+     float f=cover*wetFresnel(-dot(d,m),in[43]);
+     albedo=mul(albedo,1-f);
      nextOrigin=from;nextDirection=rd;wetMirror=f;
    }
  }else if(type==8){
    emission=k>.5f?(fract(tm/28)<.50f?v(9,.04f,.01f):v(.03f,6,2)):v(9,5.3f,2.53f);
+   if(q[11]<=-9){
+     emission=mul(v(14,7.7f,3.52f),sat((.18f-alt)/.24f));
+     if(indirect)emission=mul(emission,unsampledLamp(q[11],p,bounce));
+   }
    if(theme>0){
      float phase=fract(tm/40)*40,elapsed=phase-(theme==2?28:15);
      int go=theme==3?phase<14:(elapsed>=0&&elapsed<9);
@@ -993,7 +1043,7 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
    float coverage=smooth(.19f,.82f,turf.x*.50f+.26f*fleck.x+.24f*bank);
    albedo=lerp(v(.022f,.064f,.028f),v(.2f,.228f,.062f),coverage);
    if(k>1){
-     float ripple=sinf(x*17+z*8+11*turf.x+.7f*fleck.x);
+     float ripple=fieldValue(x*2.8f+1.23f*z+1.85f*turf.x,.23f*z+fleck.x*.52f)-.5f;
      albedo=lerp(v(.204f,.058f,.023f),v(.75f,.393f,.171f),.43f*coverage+.35f*fleck.x+.22f*bank);
      albedo=mul(albedo,1+.13f*ripple*(1-smooth(.042f,.211f,texel)));
    }else{

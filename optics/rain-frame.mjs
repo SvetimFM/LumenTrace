@@ -7,7 +7,7 @@ const [w=1200,n=64]=process.argv.slice(2,4).map(Number),h=Math.round(w*630/1200)
 const s=Object.assign(generate(13,13130),JSON.parse(process.argv[4]||'{}'))
 const frame=sceneFrame(s,{spectral:s.spectral})
 const lib=engine(new WebAssembly.Module(read('dist/lens.wasm')))
-lib.upload(frame.geometry,frame.dynamic);lib.set(frame.params)
+lib.upload(frame.geometry,frame.dynamic,read('dist/type.bin'));lib.set(frame.params)
 const pixels=new Float32Array(w*h*3)
 const stride=Math.floor(65536/w)
 for(let y=0;y<h;y+=stride){

@@ -1,3 +1,4 @@
+import {hereWindow} from './window-frame.js'
 import {encodeWorld,here} from './continuum.js'
 import {gateways,isGate,validSeed,groveSpot} from './journey.js';
 // Links contain a bounded numeric recipe. Never serialize Gallery data, user
@@ -65,11 +66,28 @@ export function linkTo(s,base,{includeText=false}={}){
  const garden=s.type===7&&s.blooms?Array.from(s.blooms.points,x=>Math.round(x*100000)):null;
  // No coordinates for a private pin. An attached public district can be
  // reconstructed from its parent address and its bounded editor recipe.
- const ground=s.surround?.ground
+ const mounted=s.type===13&&s.lightField===hereWindow
+ const ground=mounted?s.paneSite:s.surround?.ground
  const district=ground&&!ground.privatePin?linkTo(ground,base,{includeText}):null
+ if(mounted){
+   // Only named public presets have a reconstructible local map. Never
+   // put the coordinates of a custom pin or its district key in a link.
+   if(!district)return null
+   const id=ground.field||ground.overlook||ground.key
+   q.set('through',id)
+   q.set('siteSeed',ground.seed)
+   q.set('siteDate',ground.date)
+   q.set('siteHour',+ground.hour.toFixed(8))
+   if(ground.ox)q.set('east',ground.ox)
+   if(ground.oz)q.set('north',ground.oz)
+   if(ground.continuum){
+     const site=encodeWorld(here(ground))
+     if(site)q.set('site',site)
+   }
+ }
  const snapshot=[1,fixed(params),fixed(s.target),entries,lamps,+!!s.auto,garden]
  if(district)snapshot.push(new URL(district).hash)
- if(s.type===13)snapshot[8]=[s.fluid,s.density,s.tilt,s.wetting,s.sheet,s.lightField,s.glassMM,s.time,s.dabs,s.dropRadius,s.samplePupil]
+ if(s.type===13)snapshot[8]=[s.fluid,s.density,s.tilt,s.wetting,s.sheet,s.lightField,s.glassMM,s.time,s.dabs,s.dropRadius,s.samplePupil,mounted?ground.signs:null]
  const recipe=JSON.stringify(snapshot);
  url.hash='v='+btoa(recipe).replace(/=+$/,'').replaceAll('+','-').replaceAll('/','_');
  return url.href
@@ -92,10 +110,14 @@ export function restoreLink(s,hash){
    if(s.type===13){
      const [fluid,density,tilt,wetting,sheet,lightField,glassMM,time,dabs,dropRadius,samplePupil]=liquid
      if(!Number.isInteger(fluid)||!finite(fluid,0,3)||!finite(density,0,2)||!finite(tilt,0,90)||
-       !finite(wetting,0,1)||!finite(sheet,0,1)||!Number.isInteger(lightField)||!finite(lightField,0,2)||
+       !finite(wetting,0,1)||!finite(sheet,0,1)||!Number.isInteger(lightField)||!finite(lightField,0,s.paneSite?hereWindow:hereWindow-1)||
        !finite(glassMM,.5,8)||!finite(time,0,20)||!Array.isArray(dabs)||dabs.length>32||
        !dabs.every(d=>Array.isArray(d)&&d.length===4&&finite(d[0],-48,48)&&finite(d[1],-40,40)&&
                        finite(d[2],.01,4)&&finite(d[3],0,20)))return s
+     if(lightField===hereWindow&&typeof district==='string'){
+       const parent=restoreLink(s.paneSite,district)
+       copy.paneSite={...parent,signs:finite(liquid[11],0,1)?liquid[11]:parent.signs}
+     }
      copy.samplePupil=+(samplePupil===1)
      if(finite(dropRadius,.2,3))copy.dropRadius=dropRadius
      Object.assign(copy,{fluid,density,tilt,wetting,sheet,lightField,glassMM,time,dabs})

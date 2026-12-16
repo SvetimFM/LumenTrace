@@ -52,7 +52,8 @@ export function quality(room,dialog,notify){
    $('deviceDesc').textContent=wanted==='cpu'?'WASM selected':probing?'Checking for accelerated rendering…':actual+
      (desc&&(!dev||room.photoFailed)?' · '+desc:'')+
      (dev?.motionError?' · Temporal filter off · '+dev.motionError:'');
-   $('pathInfo').textContent=room.geometry?.detail?
+   $('pathInfo').textContent=room.geometry?.window?
+     'Path tracing · Liquid, glass and '+room.geometry.window+' · '+room.geometry.detail[3]+' drops':room.geometry?.detail?
      'Path tracing · District and planting · '+room.geometry.ids.length+' beds · '+room.geometry.primitives.toLocaleString()+' primitives · '+(room.geometry.bytes/1048576).toFixed(1)+' MiB':
      'Path tracing · '+(city?'District':room.scene.type===13?'Liquid and glass':room.scene.type===10?'Cloth and water':room.scene.type>=7?'Subject':'Optical studio')
    $('retryGPU').hidden=!!(dev&&!room.photoFailed);

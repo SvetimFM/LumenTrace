@@ -95,6 +95,26 @@ export function place(s,w,h,x=w/2,y=h/2,hit=null,material='Light'){
  o.energy=2.5;o.glowPower=0;o.gel=[4,5,1,6,0][s.objects.length%5];setFinish(o,material);
  s.objects.push(o);return o
 }
+// The same fixture is visible to specular rays and sampled for diffuse
+// light. Keep the nearest four after user lights and cafe pendants.
+export function streetLights(s,a,city){
+ if(!city?.lamps?.length||!s.neon||s.alt>=.18||a[53]>=8)return a
+ const [x,y,z]=s.target
+ const power=s.neon*clamp((.18-s.alt)/.24,0,1)
+ const pool=[]
+ for(const [X,Y,Z,id] of city.lamps){
+   const r2=(x-X)**2+(z-Z)**2+(y-Y)**2
+   if(r2<32*32)pool.push({X,Y,Z,id,r2})
+ }
+ let count=a[53]
+ for(const {X,Y,Z,id,r2} of pool.sort((a,b)=>a.r2-b.r2).slice(0,4)){
+   if(count===8)break
+   const weight=power*clamp((1024-r2)/480,0,1)
+   a.set([X,Y,Z,.31,14*weight,7.7*weight,3.52*weight,id],256+8*count++)
+ }
+ a[53]=count
+ return a
+}
 export function packStreet(s,a){
  a.set([s.rain,s.weather,s.region||0,s.fill??1,s.neon??1,0],48);
  let count=0;

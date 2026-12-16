@@ -11,6 +11,34 @@ fn pixel(xy:vec2i,size:vec2i)->vec3f{
  return sampleSum.xyz/max(1.,count);
 }
 fn edgePixel(xy:vec2i,size:vec2i)->vec3f{return pixel(xy,size);}
+// Match world.js windowPreview. The accumulator is read-only. A pixel
+// stopped early by adaptive sampling retains its actual sample count.
+fn windowPreview(c:vec3f,p:vec2i,size:vec2i)->vec3f{
+ if(any(p<vec2i(1))||any(p>=size-1)){return c;}
+ let n=select(u[1024]+u[1025],frame[p.y*size.x+p.x].w,u[1082]>.5);
+ if(n<2.||n>=48.){return c;}
+ let scale=max(max(u[1020],u[1021])/u[45],min(u[1020],u[1021])/u[46]);
+ let radius=scale*u[33]*u[33]/(2.*u[34]*max(1.,1000.*u[35]-u[33]));
+ let blend=clamp((radius-2.)/3.,0.,1.)*clamp((48.-n)/32.,0.,1.);
+ if(blend<=0.){return c;}
+ let luma=vec3f(.25,.5,.25);
+ var sum=vec3f(0);
+ var support=0.;
+ for(var j=-1;j<=1;j++){
+   for(var i=-1;i<=1;i++){
+     if(i==0&&j==0){continue;}
+     let q=pixel(p+vec2i(i,j),size);
+     let diff=c-q;
+     let total=.06+dot(luma,c+q);
+     let range=1.+(3.+.4*n)*dot(luma,diff*diff)/(total*total);
+     let weight=select(1.,.70710678,i*j!=0)/(range*range);
+     sum+=q*weight;
+     support+=weight;
+   }
+ }
+ let center=clamp(.7*(support-1.),0.,2.);
+ return c+(sum-support*c)*(blend/max(1e-12,support+center));
+}
 // Contour coverage. Classify in bounded display light, then mix in
 // compressed HDR so that a small glint cannot flood a dark foreground.
 fn edgeLuma(rgb:vec3f,gain:f32)->f32{
@@ -53,13 +81,15 @@ fn displayColor(pos:vec2f)->vec4f{
  let size=vec2i(i32(u[1020]),i32(u[1021]));
  let p=vec2i(pos.xy);let q=pos.xy/vec2f(size)-.5;
  var color=pixel(p,size);
+ let window=u[1]==13.&&u[333]>0.&&u[1026]<.5;
+ if(window){color=windowPreview(color,p,size);}
  let aa=u[1083]*max(0.,(7.-u[1024])/7.);
  if(aa>0.){
    let x=vec2i(1,0);let y=vec2i(0,1);
    let edge=contour(color,pixel(p-x,size),pixel(p+x,size),pixel(p-y,size),pixel(p+y,size),p,size,u[1027],aa);
    color=mix(color,edge.rgb,edge.a);
  }
- if(u[4]<.16){
+ if(u[4]<.16&&!window){
   let bloom=pixel(p+vec2i(2,0),size)+pixel(p-vec2i(2,0),size)+pixel(p+vec2i(0,2),size)+pixel(p-vec2i(0,2),size);
   color+=.019*max(bloom-1.7,vec3f(0));
  }

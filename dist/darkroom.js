@@ -197,8 +197,10 @@ export class Darkroom{
     if(changed){this.histogramBins=null;this.gpuSpeed=null;this.photoFailed=false;this.frame=null;this.feedback('device')}
     if(!this.live.hidden||this.renderer()?.canPresent)post=false;
     if(post&&this.output&&!this.next?.deferred){this.draw(this.output);return}
+    if(scene.type===6||scene.type===13)
+      this.lodSide=Math.min(3840,Math.max(960,nativeSide(this.canvas.clientWidth||1,this.canvas.clientHeight||1,devicePixelRatio||1)));
     if(scene.type===6){
-       const side=Math.min(3840,Math.max(960,nativeSide(this.canvas.clientWidth||1,this.canvas.clientHeight||1,devicePixelRatio||1)));
+       const side=this.lodSide;
        const base=geometryID(scene),desired=detailView(scene,side),g=places.get(scene.key);
        if(this.mapData!==g){this.views.clear();this.viewBytes=0}
        const cached=this.views.get(base+'|'+desired.key);
@@ -211,7 +213,6 @@ export class Darkroom{
          if(cached)this.installView(base,cached);
          else this.refineView(scene,g,base,desired)
        }
-       this.lodSide=side;
        const key=this.cityKey;
        // LOD tracks the output, not the adaptive tracing grid. Movement is
        // sampled at every displayed frame, even on high refresh rate screens.

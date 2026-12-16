@@ -11,6 +11,7 @@ if(!isMainThread){
 }else{
  const {Darkroom}=await import('../dist/darkroom.js')
  const {attach,street}=await import('../dist/streets.js')
+ const {streetLights}=await import('../dist/stage.js')
  const {engine,pack}=await import('../dist/world.js')
  let created=0,retired=0,reused=0
  globalThis.Worker=class{
@@ -51,7 +52,7 @@ if(!isMainThread){
    assert.equal(room.team.length,2)
    const ref=engine(room.previewAssets.module)
    function checkImage(){
-     ref.upload(room.geometry,room.dynamic,room.previewAssets.atlas);ref.set(pack(scene))
+     ref.upload(room.geometry,room.dynamic,room.previewAssets.atlas);ref.set(streetLights(scene,pack(scene),room.city))
      const rgb=ref.batch(96,64,0,64,0,2)
      assert.deepEqual(room.output.sum,rgb)
      assert.equal(room.output.pass,null)
@@ -75,7 +76,7 @@ if(!isMainThread){
    for(let i=0;i<12;i++){scene.yaw+=.01;room.update(scene,true)}
    assert(room.next.deferred)
    assert.deepEqual(await room.pick(48,32),(()=>{
-     ref.upload(room.geometry,room.dynamic);ref.set(pack(scene));return ref.pick(48,32,96,64)
+     ref.upload(room.geometry,room.dynamic);ref.set(streetLights(scene,pack(scene),room.city));return ref.pick(48,32,96,64)
    })())
    scene.yaw-=.35
    room.detail='native'

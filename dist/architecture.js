@@ -337,10 +337,10 @@ export function roofKit(A,box,lot,k,region,theme,budget,aerial,ppm){
  }
  // Regional inferred roofs. A pair of solid pitched slabs overlaps under
  // the ridge so light cannot leak through the gable on an oblique ray.
- const pitched=city==='venice'?.93:city==='paris'?.79:city==='london'?.63:city==='tokyo'?.23:.09
+ const pitched=city==='venice'?.93:city==='paris'?.79:city==='london'?.63:city==='tokyo'?.23:city?.09:.42
  // A little mechanical deck on one wing of a courtyard should not get a
  // miniature gable. The slab pair must cover most of the actual roof.
- if(city&&k<pitched&&h<38&&l<14&&w<28&&budget>=2&&
+ if(k<pitched&&h<38&&l<14&&w<(city?28:43)&&budget>=2&&
     4*w*l>.65*(lot.plan||roofPlan(lot.p)).area){
    const height=min(3.46,l*(.28+.28*(k*79%1)))
    const slope=atan2(height,l),length=hypot(height,l),thickness=height*cos(slope)+.02
@@ -354,6 +354,13 @@ export function roofKit(A,box,lot,k,region,theme,budget,aerial,ppm){
      panel(side,0,(l-thickness*sin(slope))*.5,(height-thickness*cos(slope))*.5,w,length*.5,thickness*.5,material)
    if(budget>=3)add(-w*.58,.19*l,0,min(.54,w*.15),.34,(height+.61)*.5,city==='venice'?93:91)
    if(budget>=4)add(0,0,height-.056,w,.093,.084,material===90?93:95)
+   // Coping and paired chimney pots preserve a readable silhouette on
+   // regional roofs without inferring a new floor over a mapped footprint.
+   if(A.length+3<=limit&&w>3){
+     const span=min(.54,w*.15)
+     add(-w*.58,.19*l,height+.61,span+.065,.413,.087,city==='venice'?93:0)
+     for(const side of [-1,1])add(-w*.58+side*span*.55,.19*l,height+.784,.106,.106,.177,93)
+   }
    if(w>3&&l>2.4&&ppm>2){
      const offset=min(l*.32,1.26)
      for(const side of [-1,1])for(let j=-1;j<=1&&A.length<limit;j++){
@@ -364,23 +371,49 @@ export function roofKit(A,box,lot,k,region,theme,budget,aerial,ppm){
    }
    return
  }
- const kind=floor(97*k)%5,tall=h>55&&w>5&&l>4
+ const kind=floor(97*k)%6,tall=h>55&&w>5&&l>4
  if(tall&&kind!==1){
+   // Service cores sit inside the fitted roof. Setbacks and parapets
+   // give the towers distinct silhouettes from a distance.
    const Y=kind===2?7.56:3.78
    add(-w*.21,0,0,w*.5,l*.62,Y/2,theme,1)
    add(-w*.21,0,Y,w*.53,l*.65,.135)
-   if(kind===2){
-     add(-w*.31,.1*l,Y+.27,w*.31,.42*l,1.89,theme,1)
-     add(-w*.31,.1*l,Y+4.05,w*.32,.43*l,.16)
+   if(kind===2||kind===5){
+     const rise=kind===5?7.56:3.78
+     add(-w*.31,.1*l,Y+.27,w*.31,.42*l,rise/2,theme,1)
+     add(-w*.31,.1*l,Y+.27+rise,w*.32,.43*l,.16)
+     // Blades rise through the parapet along the corners of the core.
+     if(A.length+4<=limit)for(const x of [-.615,-.005])for(const z of [-.324,.524])
+       add(x*w,z*l,Y+.27,.139,.139,rise*.5+.61,kind===2?95:90)
    }
-   if(kind===4||kind===0){
+   if(kind===0){
      add(-.21*w,0,Y+.27,.48,.48,1.56)
      add(-.21*w,0,Y+3.39,.092,.092,6.85)
-     add(-.21*w,0,Y+17.09,.104,.104,.143,0,8)
+     add(-.21*w,0,Y+17.09,.104,.104,.143,0,13)
+   }
+   if(kind===3||kind===4){
+     // Louver screen around rooftop plant, or a raised open canopy.
+     if(kind===3){
+       add(-.21*w,0,Y+.27,.474*w,.589*l,.613,0)
+       for(let i=0;i<4;i++)add(-.21*w,0,Y+.27+.34*i,.507*w,.62*l,.092,95)
+     }else if(A.length+5<=limit){
+       for(const x of [-.681,.261])for(const z of [-.541,.541])
+         add(x*w,z*l,Y+.27,.151,.151,1.37,0)
+       add(-w*.21,0,Y+3.01,w*.555,l*.68,.225,90)
+     }
    }
  }else{
-   add(-w*.42,-l*.24,0,min(2.81,w*.36),min(2.1,l*.46),.81)
-   add(-w*.42,-l*.24,1.62,min(2.9,w*.38),min(2.21,l*.49),.092,94)
+   const W=min(2.81,w*.36),L=min(2.1,l*.46)
+   add(-w*.42,-l*.24,0,W,L,.81)
+   add(-w*.42,-l*.24,1.62,W+.056,L+.056,.092,94)
+   if(kind===4&&w>5&&l>4&&A.length+4<=limit){
+     // Twin ventilation stacks, each with a projecting rain cap.
+     for(const u of [-.72,-.47]){
+       const H=u<-.6?3.32:2.52
+       add(u*w,.462*l,0,.34,.42,H/2,93)
+       add(u*w,.462*l,H,.434,.529,.077,0)
+     }
+   }
  }
  if(!aerial&&ppm<10)return
  if(kind===1||kind===3){
@@ -392,7 +425,7 @@ export function roofKit(A,box,lot,k,region,theme,budget,aerial,ppm){
    add(.68*w,0,0,.22*w,.74*l,.17,93)
    for(let i=-1;i<=1;i++)add(.69*w,l*i*.48,.34,min(1.1,.19*w),min(1.1,l*.196),.41,94)
  }
- if(aerial&&min(w,l)>4){
+ if(aerial&&min(w,l)>4&&A.length+4<=limit){
    for(let d of [-1,1]){
      add(0,d*(l-.12),0,w,.081,.215)
      add(d*(w-.12),0,0,.081,l,.215)

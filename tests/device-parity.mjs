@@ -3,8 +3,11 @@
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
 import {gpuPreview} from '../dist/gpu.js'
-import {generate,engine} from '../dist/world.js'
+import {mountWindow} from '../dist/window-frame.js'
+import {frameBasis,setFinish} from '../dist/stage.js'
+import {generate,engine,object} from '../dist/world.js'
 import {attach,street,buildCity} from '../dist/streets.js'
+import {generateField,fields,frameField} from '../dist/field.js'
 import {sceneFrame} from '../dist/scene-frame.js'
 import {waterfront} from '../dist/seasons.js'
 import {universe,seattle,bindWorld} from '../dist/continuum.js'
@@ -44,17 +47,50 @@ async function compare(name,scene,city,spectral=false){
    console.log(name,'clipped linear MAE',error)
    assert(error<.015)
    assert.deepEqual(errors,[])
+   return pix
  }finally{exposure.dispose()}
 }
 try{
  await compare('glass',generate(0,8322))
  await compare('cloth',generate(10,4242))
- const rain=generate(13,13130)
+ const rain={...generate(13,13130),lightField:0}
  await compare('rain',rain)
  await compare('rain-defocus',{...rain,focus:.24,sheet:0,shutter:.5,time:1.1})
  const wine={...rain,time:1.25,fluid:3,shutter:1/30,sheet:.42,lightField:1,polar:60}
  await compare('rain-wine',wine)
  await compare('rain-spectral',{...wine,fluid:2,lightField:2},undefined,true)
+ for(const [i,key] of ['city','lake','canyon','harbour'].entries()){
+   await compare('rain-'+key,{...rain,lightField:i+3})
+ }
+ await compare('rain-live-spectral',{...wine,lightField:5},undefined,true)
+ // Compare a lamp on opposite sides of a single bead. Verify the
+ // inversion on GPU independently of the aggregate CPU image error.
+ attach('probe',{lat:47,lon:-122,green:[],buildings:[],roads:[],water:[]})
+ const site=Object.assign(street('probe','Emitter'),{target:[2.3,3.5,-8.11],yaw:.8,pitch:-.18,
+   alt:-.46,weather:0,people:0,traffic:0,wildlife:0,rain:0,neon:0,time:5.75})
+ const [forward,right]=frameBasis(site)
+ for(const sign of [-1,1]){
+   const lamp=object(...site.target.map((x,i)=>x+2*(forward[i]+sign*.115*right[i])),.07)
+   setFinish(lamp,'Light')
+   site.objects=[Object.assign(lamp,{gel:1,energy:9})]
+   const pane=mountWindow({...rain,lens:165,sheet:0,density:0,stop:22,focus:.209,dabs:[[0,0,3,0]]},site)
+   const raw=await compare(sign<0?'rain-left':'rain-right',pane)
+   if(!raw)continue
+   let moment=0,weight=0
+   for(let i=0;i<w*h;i++){
+     const x=i%w+.5-w/2,y=Math.floor(i/w)+.5-h/2
+     if(Math.hypot(x,y)<7&&raw[3*i]>3*n){moment+=x*raw[3*i];weight+=raw[3*i]}
+   }
+   assert(weight>0&&sign*moment/weight<-1,'lamp is inverted in the drop')
+   console.log('WebGPU lamp centroid',moment/weight)
+ }
+ for(const spec of fields.filter(x=>['quay','alpine','canyon','estuary'].includes(x.id))){
+   if(process.argv.length>2&&!process.argv.slice(2).includes(spec.id))continue
+   attach(spec.id,generateField(spec.id,spec.seed))
+   const near=frameField(street(spec.id,spec.name,'2026-06-14',spec.hour,null,false),spec.id)
+   near.seed=spec.seed
+   await compare(spec.id,near,buildCity(near))
+ }
  attach('seattle',JSON.parse(read('dist/locations/seattle.json')))
  const region=seattle(universe(8322)),s=bindWorld(street('seattle','Seattle'),region)
  s.seed=region.seed;sunlight(s)

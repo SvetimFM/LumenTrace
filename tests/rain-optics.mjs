@@ -11,7 +11,7 @@ import {bindWorld,universe} from '../dist/continuum.js'
 
 const open=file=>engine(new WebAssembly.Module(readFileSync('dist/'+file)))
 const simd=open('lens.wasm'),scalar=open('lens-scalar.wasm')
-const base=generate(13,13130),dry={...base,sheet:0,density:0}
+const base={...generate(13,13130),lightField:0},dry={...base,sheet:0,density:0}
 function near(x,y,error){assert(Math.abs(x-y)<error,x+' vs '+y)}
 function set(e,s,spectral=false){
  const frame=sceneFrame(s,{spectral})

@@ -771,7 +771,13 @@ static V spectralPhoto(float x,float y,int w,int h,V p,V d,float age,int phase){
 void render(int w,int h,int y,int rows,int sample,int q){
   int checker=q<0&&env>=6&&w>2;
   if(checker)q=0;
-  quality=q;if(env==6||(env==7&&in[1084]>0)){streetPixel=1/(pxScale(w,h)*in[33]);lighting();}
+  quality=q;
+  int throughGlass=env==13&&liveRain();
+  if(env==6||(env==7&&in[1084]>0)||throughGlass){
+    streetPixel=1/(pxScale(w,h)*in[33]);
+    if(throughGlass&&!lensID)streetPixel*=hi(.05f,1-focal/focus);
+    lighting();
+  }
   if(env==4&&q&&sample==0)photons();
   uint32_t sobol[5]={0};
   if(q)for(int v=sample&4095,j=1164;v;v>>=1,j+=5)if(v&1)
@@ -787,7 +793,7 @@ void render(int w,int h,int y,int rows,int sample,int q){
     if(q){
       // A randomly shifted golden-ratio sequence for the first pane.
       // Use a common sample across wavelengths, independent of lens RNG.
-      if(env==6||env==7)primaryPaneSample=((hash(key+51913u)+sample*2654435769u)>>8)*(1.0f/16777216);
+      if(env==6||env==7||throughGlass)primaryPaneSample=((hash(key+51913u)+sample*2654435769u)>>8)*(1.0f/16777216);
       jx=filmShift(film.x,key);jy=filmShift(film.y,key+757u);
       sampleAngle=TAU*shifted(sobol[2],key+231u);sampleRadius=sqrtf(shifted(sobol[3],key+4919u));
       if(!lensID){
