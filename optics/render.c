@@ -773,6 +773,7 @@ void render(int w,int h,int y,int rows,int sample,int q){
   if(checker)q=0;
   quality=q;
   int throughGlass=env==13&&liveRain();
+  paneClear=throughGlass&&clearPaneBox(IN(334));
   if(env==6||(env==7&&in[1084]>0)||throughGlass){
     streetPixel=1/(pxScale(w,h)*in[33]);
     if(throughGlass&&!lensID)streetPixel*=hi(.05f,1-focal/focus);

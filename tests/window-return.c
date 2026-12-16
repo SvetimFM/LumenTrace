@@ -19,7 +19,71 @@ static Event step(Event e,int depth,int limit){
   assert(tm==.125f&&wavelength==550);
   return out;
 }
+static void clearance(void){
+  V center=v(0,1,0);
+  assert(clearPaneBox(center));
+  env=13;in[333]=1;in[335]=1;in[33]=100;in[45]=36;in[46]=24;focal=.1f;focus=.21f;
+  render(16,12,0,0,0,0);
+  assert(paneClear);
+  assert(!clearPaneBox(v(0,.5f,0))); // implicit ground touches box
+  mirror(.5f);
+  render(16,12,0,0,0,0);
+  assert(!paneClear);
+  in[335]=0;
+  assert(!clearPaneBox(center)); // closed leaf bounds
+  mirror(.501f);
+  assert(clearPaneBox(center));
+  city[0]=0;
+}
+// Independent double-precision meridional construction. A ray returning
+// from the district crosses a 2.4 mm slab into a translating spherical cap.
+// Angles are measured from -Z toward +X. At the d line both indices are
+// the material constants, so no production dispersion or vector helpers
+// are required for the reference.
+static void movingReturn(void){
+  // One grid cell and one record: R=2.5 mm, centre z=1.5 mm, vx=8 mm/s.
+  const float grid[]={1,1.f/128,1.001f,1,6,7,7,
+                      0,0,1,1,1.5f,2.5f,0,0,8,0,0,0};
+  for(unsigned i=0;i<sizeof grid/sizeof *grid;i++)fineNodes[i]=grid[i];
+  shutter=.1f;in[326]=0;wavelength=587.56f;response=bandResponse(wavelength);
+  in[322]=in[323]=in[324]=.7f;
+  const double theta=.19,g=asin(sin(theta)/1.52),w=asin(sin(theta)/1.333);
+  const double x=.25+2.4*tan(g);
+  double worst=0;
+  for(int i=-4;i<=4;i++){
+    double dt=i*.0125,u=x-8*dt;
+    double b=u*sin(w)+1.5*cos(w);
+    double t=sqrt(b*b+2.5*2.5-u*u-1.5*1.5)-b;
+    double normal=atan2(u+t*sin(w),1.5+t*cos(w));
+    double expected=normal+asin(1.333*sin(w-normal));
+    tm=in[38]+dt;rng=123456789;
+    V start=v((.25-20*tan(theta))*.001,0,.0224);
+    Event a=rainStep(start,v(sin(theta),0,-cos(theta)),3,11,7);
+    Event l=rainStep(a.origin,a.direction,4,a.medium,7);
+    Event e=rainStep(l.origin,l.direction,5,l.medium,7);
+    assert(a.medium==10&&l.medium==9&&e.medium==8);
+    assert(tm==(float)(in[38]+dt)&&wavelength==587.56f);
+    assert(fabs(e.weight.x-exp(-.7*t))<.00005);
+    assert(fabs(e.origin.z*1000+t*cos(w))<.00015);
+    double err=fabs(atan2(e.direction.x,-e.direction.z)-expected);
+    worst=fmax(worst,err);
+    assert(err<.00003);
+  }
+  // Move the footprint edge across the same glass exit. The first
+  // shutter instant sees dry glass, the last sees liquid.
+  fineNodes[7]=x-2;
+  for(int sign=-1;sign<=1;sign+=2){
+    tm=in[38]+sign*.05f;rng=123456789;
+    V start=v((.25-20*tan(theta))*.001,0,.0224);
+    Event a=rainStep(start,v(sin(theta),0,-cos(theta)),3,11,7);
+    Event l=rainStep(a.origin,a.direction,4,a.medium,7);
+    assert(l.medium==(sign<0?8:9));
+    assert(fabs(atan2(l.direction.x,-l.direction.z)-(sign<0?theta:w))<.00003);
+  }
+  printf("Moving cap max angular error %.3g rad\n",worst);
+}
 int main(void){
+  clearance();
   env=13;quality=1;tm=.125f;wavelength=550;response=bandResponse(wavelength);
   in[38]=tm;in[43]=-1;in[333]=in[337]=in[339]=1;
   in[320]=1.333f;in[321]=56;in[325]=2.4f;
@@ -87,4 +151,5 @@ int main(void){
   }
   printf("Rear Fresnel %.5f vs %.5f expected\n",reflected/50000.f,f*f);
   assert(fabsf(reflected/50000.f-f*f)<.003f);
+  movingReturn();
 }

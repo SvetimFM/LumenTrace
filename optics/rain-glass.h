@@ -305,6 +305,41 @@ static inline void rainPick(V origin,V d){
   out[6]=h.n.x;out[7]=h.n.y;out[8]=h.n.z;out[9]=0;
 }
 
+// A short camera-to-pane ray would otherwise descend two district BVHs
+// per sample (three times for a wavelength packet). Certify an empty box
+// once per render strip using the same threaded nodes as traverse(), including
+// the shutter-swept moving leaves. Never reuse a result across uploads.
+static int paneClear;
+static int overlapsPaneBox(const float *tree,V low,V high){
+  for(int j=0;j<(int)tree[0];){
+    const float *b=tree+4+8*j;
+    if(b[0]>high.x||b[4]<low.x||b[1]>high.y||b[5]<low.y||b[2]>high.z||b[6]<low.z){
+      j=(int)b[3];
+      continue;
+    }
+    if(b[7])return 1;
+    j++;
+  }
+  return 0;
+}
+static int clearPaneBox(V anchor){
+  V low=sub(anchor,uni(.5f)),high=add(anchor,uni(.5f));
+  // The implicit ground plane has no leaf. Primary traversal can have
+  // its own tree at city[2]. The moving tree always starts at zero.
+  return low.y>0&&!overlapsPaneBox(city+(int)city[2],low,high)&&
+         !overlapsPaneBox(moving,low,high);
+}
+static inline int inPaneBox(V a){
+  // Leave a centimetre for rounding at the slab and world-space endpoints.
+  return fabsf(a.x)<.49f&&fabsf(a.y)<.49f&&fabsf(a.z)<.49f;
+}
+
+// Isolate the endpoint calculation. Inlining let -ffast-math reassociate
+// the shared world transform and changed fixed-seed paths in Zig 0.17.1.
+static __attribute__((noinline)) int shortPaneRay(V q,V r,V anchor,float t){
+  return inPaneBox(sub(q,anchor))&&inPaneBox(sub(mad(q,r,t),anchor));
+}
+
 // Low two bits: front air (0), liquid (1), glass (2), rear air (3).
 // Preserve the district diffuse flag (bit 2) and local depth (bits 3+)
 // through any number of pane interactions. Global depth belongs to integrate.
@@ -330,7 +365,10 @@ static inline Event rainStep(V p,V d,int depth,int tag,int limit){
   }
   int localDepth=state>>3;
   V anchor=IN(334),q=add(anchor,paneToWorld(p)),r=paneToWorld(d);
-  if(air){
+  // Convexity covers the segment only when BOTH endpoints are inside.
+  // Misses, long lenses, foreground geometry and return rays take the BVH.
+  int clear=depth==0&&paneClear&&h.t<RAIN_FAR&&shortPaneRay(q,r,anchor,distance);
+  if(air&&!clear){
     SurfaceHit hit=cityHit(q,r,localDepth==0,distance);
     if(hit.type>=0||h.t>=RAIN_FAR){
       Event e=streetStepHit(q,r,localDepth,state&4?-2:-1,limit-depth+localDepth,hit);
