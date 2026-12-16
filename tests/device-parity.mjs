@@ -1,5 +1,6 @@
 // Real WebGPU (Dawn with a Vulkan adapter, including SwiftShader) vs
 // the shipping WASM film. Run from the checkout with DAWN_MODULE set.
+import {checkCapLight} from './window-cap-light.mjs'
 import {sunSetup,sunFixture,checkSun} from './sun-fixture.mjs'
 import {lampSetup,lampFixture,checkLamp} from './lamp-fixture.mjs'
 import {returnFixture,redMean} from './return-fixture.mjs'
@@ -83,6 +84,10 @@ try{
  if(process.argv.length===2||process.argv.includes('rain-sun')){
    for(const spectral of [false,true])await checkSun((...args)=>compare('rain-sun',{...rain,...sunSetup},undefined,spectral,
      frame=>sunFixture(frame,...args)))
+ }
+ if(process.argv.length===2||process.argv.includes('rain-cap-light')){
+   for(const spectral of [false,true])await checkCapLight(spectral,(setup,fixture)=>
+     compare('rain-cap-light',{...rain,...setup},undefined,spectral,fixture))
  }
  // Compare a lamp on opposite sides of a single bead. Verify the
  // inversion on GPU independently of the aggregate CPU image error.

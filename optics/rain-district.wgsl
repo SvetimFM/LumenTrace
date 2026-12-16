@@ -21,6 +21,10 @@ fn worldToPane(a:vec3f)->vec3f{
  let z=a.z*u[337]+a.x*u[338];
  return vec3f(a.x*u[337]-a.z*u[338],a.y*u[339]+z*u[340],z*u[339]-a.y*u[340]);
 }
+fn wetLeg(contact:vec2f,d:vec3f,distance:f32)->bool{
+ if(moving[3]==0.){return false;}
+ return capQuery(vec3f(contact*1000.,0.),d,distance*1000.,false,rainTimeOffset(),true).cap;
+}
 fn slabVisible(pos:vec3f,wi:vec3f,exitPoint:vec3f,first:f32,last:f32,lamp:u32,w:Dielectric,receiver:u32)->bool{
  for(var leg=0;leg<2;leg++){
    let origin=select(pos,exitPoint-wi*.001,leg==1);
@@ -40,7 +44,7 @@ fn slabInterval(p:f32,d:f32,low:f32,high:f32,span:vec2f)->vec2f{
 }
 // Match paneSun in rain-glass.h. The emergent ray is parallel to the sun.
 fn paneSun(pos:vec3f,budget:i32,reach:f32,receiver:u32)->i32{
- if(quick||u[326]>0.||moving[3]>0.){return 0;}
+ if(quick||u[326]>0.){return 0;}
  let a=worldToPane(pos-rgb(334u));let d=worldToPane(sun);
  let h=.001*u[325];
  if(h<=0.||(a.z<=0.&&d.z<=0.)||(a.z>=h&&d.z>=0.)){return 0;}
@@ -50,15 +54,18 @@ fn paneSun(pos:vec3f,budget:i32,reach:f32,receiver:u32)->i32{
  if(span.x>span.y){return 0;}
  if((a.z>0.&&a.z<h)||span.x>z.x||abs(d.z)<1e-12||budget<2){return -1;}
  let w=dielectric(1.,rainIOR(2),abs(d.z));
- let xy=a.xy+d.xy*z.x+d.xy*(h*w.eta/w.ct);
+ let entry=a.xy+d.xy*z.x;
+ let xy=entry+d.xy*(h*w.eta/w.ct);
  if(any(abs(xy)>vec2f(.064))){return -1;}
+ let fromFront=d.z>0.;
+ if(wetLeg(select(xy,entry,fromFront),select(d,-d,fromFront),select(reach-z.x,z.x,fromFront))){return -1;}
  let exitPoint=rgb(334u)+paneToWorld(vec3f(xy,select(0.,h,d.z>0.)));
  return select(-1,1,slabVisible(pos,sun,exitPoint,z.x,reach-z.x,0u,w,receiver));
 }
 // Match paneLamp in rain-glass.h. xyz is the air direction and w is
 // projected area per steradian. Zero keeps district visibility, -1 blocks.
 fn paneLamp(pos:vec3f,ray:vec3f,lamp:u32,budget:i32)->vec4f{
- if(quick||u[326]>0.||moving[3]>0.){return vec4f(0);}
+ if(quick||u[326]>0.){return vec4f(0);}
  let a=worldToPane(pos-rgb(334u));
  let delta=worldToPane(ray);
  let h=.001*u[325];
@@ -92,7 +99,11 @@ fn paneLamp(pos:vec3f,ray:vec3f,lamp:u32,budget:i32)->vec4f{
  let back=a.xy+delta.xy-tangent*last;
  if(any(max(abs(front),abs(back))>vec2f(.064))){return vec4f(-1);}
  let sec=sqrt(1.+dot(tangent,tangent));
- let wi=paneToWorld(vec3f(tangent,side)/sec);
+ let dir=vec3f(tangent,side)/sec;
+ let fromFront=side>0.;
+ if(wetLeg(select(back,front,fromFront),select(dir,-dir,fromFront),
+           select(last*sec-u[lamp+3u],first*sec,fromFront))){return vec4f(-1);}
+ let wi=paneToWorld(dir);
  let exitPoint=pos+ray-wi*(last*sec);
  if(!slabVisible(pos,wi,exitPoint,first*sec,last*sec-u[lamp+3u],lamp,dielectric(1.,rainIOR(2),1./sec),0u)){return vec4f(-1);}
  return vec4f(wi,B*D*sec*sec);
@@ -108,7 +119,7 @@ fn surfaceStep(p:vec3f,d:vec3f,depth:i32,tag:i32,limit:i32)->Event{
    skip=(z-mm.z)/d.z;
    mm=vec3f(mm.xy+d.xy*skip,z);
  }
- let dt=(tm-u[38])*min(1.,.2/max(.00001,u[36]));
+ let dt=rainTimeOffset();
  let h=paneAir(mm,d,medium,dt,true);
  let segment=(skip+h.t)*.001;
  let air=medium<0||medium==3;

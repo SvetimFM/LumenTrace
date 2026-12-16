@@ -16,14 +16,54 @@ fn bentCap(q:vec3f,a:f32,b:f32,R:f32)->vec4f{
  return vec4f(dx,y+2.*b*q.y*dx,q.z,sq(x)+sq(y)+sq(q.z)-sq(R));
 }
 
+// Conservative chord enclosure of both successive shears. Match capOverlap
+// in rain-glass.h. Unresolved contact cannot certify a dry connection.
+fn capOverlap(o:vec3f,r:vec3f,limit:f32,k:i32)->bool{
+ let a=moving[k+10];let b=moving[k+11];let R=moving[k+5];
+ let height=R-moving[k+4];
+ let radius=sqrt(max(0.,height*(R+moving[k+4])));
+ let y=radius+abs(a)*sq(radius);let x=radius+abs(b)*sq(y);
+ let invLength2=1./dot(r,r);
+ let mid= -dot(o+vec3f(0.,0.,moving[k+4]),r)*invLength2;
+ let span=dot(vec3f(x,y,height),abs(r))*invLength2+RAIN_EPS;
+ var start=max(0.,mid-span);let endT=min(limit,mid+span);
+ if(start>endT){return false;}
+ var step=endT-start;
+ var l=o+r*start;
+ l.x+=b*sq(l.y);l.y+=a*sq(l.x);
+ if(dot(l,l)<=sq(R+RAIN_EPS)){return true;}
+ for(var i=0;i<48;i++){
+   let t=min(endT,start+step);
+   var h=o+r*t;
+   h.x+=b*sq(h.y);h.y+=a*sq(h.x);
+   let chord=h-l;
+   let ex=.25*abs(b)*sq(r.y*(t-start));
+   let ey=abs(a)*(.25*sq(chord.x)+ex*(2.*max(abs(h.x),abs(l.x))+ex));
+   let error=ex+ey;
+   let p=l+chord*clamp(-dot(l,chord)/max(1e-20,dot(chord,chord)),0.,1.);
+   let d2=dot(p,p);
+   if(d2>sq(R+RAIN_EPS+error)){
+     if(t>=endT){return false;}
+     start=t;l=h;step*=2.;
+   }else{
+     if(error<=RAIN_EPS||dot(h,h)<=sq(R+RAIN_EPS)||
+        (error<R&&d2<sq(R-error))){return true;}
+     step*=.5;
+   }
+ }
+ return true;
+}
+
 // Traverse the projected ray through the CSR of swept footprints. In
 // liquid we seek the exit of the cap containing the starting point.
-fn capRay(p:vec3f,d:vec3f,limit:f32,inside:bool,dt:f32)->Skin{
+fn capQuery(p:vec3f,d:vec3f,limit:f32,inside:bool,dt:f32,shadow:bool)->Skin{
  var hit=Skin(limit,FRONT,false);
  if(moving[3]==0.){return hit;}
  let n=i32(moving[0]);
  let scale=moving[1];
- let invD=1./(d+vec3f(1e-18));
+ // Parallel components on upper boundaries must point into the box.
+ let negative=(d<vec3f(0))|((d==vec3f(0))&(p==vec3f(64,64,0)));
+ let invD=1./(d+select(vec3f(1e-18),vec3f(-1e-18),negative));
  let a=(vec3f(-64.,-64.,-moving[2])-p)*invD;
  let b=(vec3f(64,64,0)-p)*invD;
  let low=min(a,b);let high=max(a,b);
@@ -34,7 +74,7 @@ fn capRay(p:vec3f,d:vec3f,limit:f32,inside:bool,dt:f32)->Skin{
  // distance from the optical centre to the pane.
  let q=p+d*nearT;
  var tile=clamp(vec2i((q.xy+64.)*scale),vec2i(0),vec2i(n-1));
- let delta=select(vec2i(1),vec2i(-1),d.xy<vec2f(0));
+ let delta=select(vec2i(1),vec2i(-1),negative.xy);
  var edge=((vec2f(tile)+select(vec2f(0),vec2f(1),delta>vec2i(0)))/scale-64.-q.xy)*invD.xy;
  let stepT=abs(invD.xy)/scale;
  for(var i=0;i<128;i++){
@@ -48,6 +88,10 @@ fn capRay(p:vec3f,d:vec3f,limit:f32,inside:bool,dt:f32)->Skin{
      let velocity=vec2f(moving[k+8],moving[k+9]);
      let o=vec3f((q.xy+q.z*skew-centre-dt*velocity)*axes,q.z-moving[k+4]);
      let r=vec3f((d.xy+d.z*skew)*axes,d.z);
+     if(shadow){
+       if(capOverlap(o,r,farT-nearT,k)){return Skin(0.,FRONT,true);}
+       continue;
+     }
      let f=1./dot(r,r);let t=-dot(o,r)*f;
      let offset=o+r*t;
      let disc=(sq(moving[k+5])-dot(offset,offset))*f;
@@ -92,6 +136,13 @@ fn capRay(p:vec3f,d:vec3f,limit:f32,inside:bool,dt:f32)->Skin{
    if(any(tile<vec2i(0))||any(tile>=vec2i(n))){break;}
  }
  return hit;
+}
+
+fn capRay(p:vec3f,d:vec3f,limit:f32,inside:bool,dt:f32)->Skin{
+ return capQuery(p,d,limit,inside,dt,false);
+}
+fn rainTimeOffset()->f32{
+ return (tm-u[38])*min(1.,.2/max(.00001,u[36]));
 }
 
 // Cardinal quadratic B-spline on the residual track grid. Differentiate
@@ -295,7 +346,7 @@ fn splitChannels()->bool{return false;}
 fn preparePath(channel:i32){}
 fn surfaceStep(origin:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
  let p=origin*1000.;
- let dt=(tm-u[38])*min(1.,.2/max(.00001,u[36]));
+ let dt=rainTimeOffset();
  let h=paneAir(p,d,medium,dt,false);
  if(medium<0&&h.t>=RAIN_FAR){return rainExit(d);}
  return paneStep(p,d,depth,medium,limit,h,dt,false);

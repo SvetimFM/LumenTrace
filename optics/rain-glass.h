@@ -20,13 +20,60 @@ static inline float bentCap(V q,float a,float b,float R,V *gradient){
   *gradient=v(dx,y+2*b*q.y*dx,q.z);
   return sq(x)+sq(y)+sq(q.z)-sq(R);
 }
-static inline Skin capRay(V p,V d,float limit,int inside,float dt){
+// Bound the distance to a sheared cap along a segment, including its
+// endpoints. A quadratic deviates from its chord by at most |a| Δx²/4.
+// Propagate the first shear's error through the second. Only certify
+// clear segments, subdividing uncertain ones down to the skin tolerance.
+static inline int capOverlap(V o,V r,float end,const float *m){
+  float a=m[10],b=m[11],R=m[5];
+  // A grazing segment may visit a tiny bead many cells away. Bound
+  // the inverse shears at the widest slice and project that box on r.
+  float height=R-m[4],radius=sqrtf(hi(0,height*(R+m[4])));
+  float y=radius+fabsf(a)*sq(radius),x=radius+fabsf(b)*sq(y);
+  float invLength2=1/dot(r,r);
+  float mid=-dot(add(o,v(0,0,m[4])),r)*invLength2;
+  float span=(x*fabsf(r.x)+y*fabsf(r.y)+height*fabsf(r.z))*invLength2+RAIN_EPS;
+  float start=hi(0,mid-span);end=lo(end,mid+span);
+  if(start>end)return 0;
+  V l=mad(o,r,start);
+  l.x+=b*sq(l.y);l.y+=a*sq(l.x);
+  if(dot(l,l)<=sq(R+RAIN_EPS))return 1;
+  float step=end-start;
+  for(int i=0;i<48;i++){
+    float t=lo(end,start+step);
+    V h=mad(o,r,t);
+    h.x+=b*sq(h.y);h.y+=a*sq(h.x);
+    V chord=sub(h,l);
+    float ex=.25f*fabsf(b)*sq(r.y*(t-start));
+    float ey=fabsf(a)*(.25f*sq(chord.x)+ex*(2*hi(fabsf(h.x),fabsf(l.x))+ex));
+    float error=ex+ey;
+    V p=mad(l,chord,sat(-dot(l,chord)/hi(1e-20f,dot(chord,chord))));
+    float d2=dot(p,p);
+    if(d2>sq(R+RAIN_EPS+error)){
+      if(t>=end)return 0;
+      start=t;l=h;step*=2;
+    }else{
+      if(error<=RAIN_EPS||dot(h,h)<=sq(R+RAIN_EPS)||
+         (error<R&&d2<sq(R-error)))return 1;
+      step*=.5f;
+    }
+  }
+  return 1;
+}
+// Preserve the sign of near-parallel directions. On the upper face
+// a stationary axis must not terminate the tile walk at t = 0.
+static inline float capInverse(float p,float d,float upper){
+  return 1/(d+((d<0||(d==0&&p==upper))?-1e-18f:1e-18f));
+}
+// Specialize the two query modes. Leaving the shadow branch in the
+// camera loop changed fixed-seed wet films under Zig 0.17.1 fast math.
+static __attribute__((always_inline)) inline Skin capQuery(V p,V d,float limit,int inside,float dt,int shadow){
   Skin hit={limit,{0,0,-1},0};
   float *grid=rainGrid();
   int n=(int)grid[0];
   float scale=grid[1];
   if(!grid[3])return hit;
-  V invD=v(1/(d.x+1e-18f),1/(d.y+1e-18f),1/(d.z+1e-18f));
+  V invD=v(capInverse(p.x,d.x,64),capInverse(p.y,d.y,64),capInverse(p.z,d.z,0));
   V a=prod(sub(v(-64,-64,-grid[2]),p),invD);
   V b=prod(sub(v(64,64,0),p),invD);
   float nearT=hi(0,vmax(min3(a,b))),farT=lo(limit,vmin(max3(a,b)));
@@ -35,7 +82,7 @@ static inline Skin capRay(V p,V d,float limit,int inside,float dt){
   // than 10,000 radii away from the entrance pupil.
   V q=mad(p,d,nearT);
   int x=(int)lo(n-1,hi(0,(q.x+64)*scale)),y=(int)lo(n-1,hi(0,(q.y+64)*scale));
-  int dx=d.x<0?-1:1,dy=d.y<0?-1:1;
+  int dx=invD.x<0?-1:1,dy=invD.y<0?-1:1;
   float tx=((x+(dx>0))/scale-64-q.x)*invD.x;
   float ty=((y+(dy>0))/scale-64-q.y)*invD.y;
   float stepX=fabsf(invD.x)/scale,stepY=fabsf(invD.y)/scale;
@@ -46,6 +93,10 @@ static inline Skin capRay(V p,V d,float limit,int inside,float dt){
       float sx=m[6],sy=m[7];
       V o=v((q.x+q.z*sx-m[0]-dt*m[8])*m[2],(q.y+q.z*sy-m[1]-dt*m[9])*m[3],q.z-m[4]);
       V r=v((d.x+d.z*sx)*m[2],(d.y+d.z*sy)*m[3],d.z);
+      if(shadow){
+        if(capOverlap(o,r,farT-nearT,m))return (Skin){0,{0},1};
+        continue;
+      }
       float f=1/dot(r,r),t=-dot(o,r)*f;
       V offset=mad(o,r,t);
       float disc=(sq(m[5])-dot(offset,offset))*f;
@@ -87,6 +138,13 @@ static inline Skin capRay(V p,V d,float limit,int inside,float dt){
     if(x<0||y<0||x>=n||y>=n)break;
   }
   return hit;
+}
+
+static inline Skin capRay(V p,V d,float limit,int inside,float dt){
+  return capQuery(p,d,limit,inside,dt,0);
+}
+static inline float rainTimeOffset(void){
+  return (tm-in[38])*lo(1,.2f/hi(.00001f,shutter));
 }
 
 // Cardinal quadratic B-spline. Evaluate thickness and the gradient of
@@ -291,6 +349,14 @@ static inline V worldToPane(V a){
   float z=a.z*in[337]+a.x*in[338];
   return v(a.x*in[337]-a.z*in[338],a.y*in[339]+z*in[340],z*in[339]-a.y*in[340]);
 }
+// Only the front face carries beads. Trace outwards from its actual
+// optical contact in mm, even for a connection arriving from front air.
+static inline int wetLeg(V contact,V d,float distance){
+  if(!rainGrid()[3])return 0;
+  contact.z=0;
+  return capQuery(mul(contact,1000),d,distance*1000,0,rainTimeOffset(),1).cap;
+}
+
 // Two air legs separated by a parallel slab. Only a finite source has
 // an endpoint to exclude. Preserve the spectral filter across both legs.
 static int slabVisible(V pos,V wi,V exit,float first,float last,int lamp,Dielectric w,const float *receiver){
@@ -320,7 +386,7 @@ static inline int slabInterval(float p,float d,float low,float high,float *nearT
 // Collimated sun. A parallel slab translates the ray without changing
 // its solid angle. Return 0 for a miss, -1 for extinction, 1 for transmission.
 static int paneSun(V pos,int budget,float reach,const float *receiver){
-  if(!liveRain()||rainData()[6]>0||rainGrid()[3]>0)return 0;
+  if(!liveRain()||rainData()[6]>0)return 0;
   V a=worldToPane(sub(pos,IN(334))),d=worldToPane(sun);
   float h=.001f*rainData()[5],nearT=0,farT=reach;
   // Outward contact has no glass ahead. A receiver embedded inside
@@ -332,8 +398,9 @@ static int paneSun(V pos,int budget,float reach,const float *receiver){
      !slabInterval(a.y,d.y,-.064f,.064f,&nearT,&farT))return 0;
   if((a.z>0&&a.z<h)||nearT>first||fabsf(d.z)<1e-12f||budget<2)return -1;
   Dielectric w=dielectric(1,rainIOR(2),fabsf(d.z));
-  V exit=mad(mad(a,d,first),d,h*w.eta/w.ct);
+  V entry=mad(a,d,first),exit=mad(entry,d,h*w.eta/w.ct);
   if(hi(fabsf(exit.x),fabsf(exit.y))>.064f)return -1;
+  if(d.z>0?wetLeg(entry,mul(d,-1),first):wetLeg(exit,d,reach-first))return -1;
   exit.z=d.z>0?h:0;
   return slabVisible(pos,sun,add(IN(334),paneToWorld(exit)),first,reach-first,0,w,receiver)?1:-1;
 }
@@ -343,7 +410,7 @@ static int paneSun(V pos,int budget,float reach,const float *receiver){
 // the projected area per solid angle used by the district falloff. Both air
 // segments share one direction. The glass segment is inside the substrate.
 static float paneLamp(V pos,V ray,int lamp,int budget,V *wi){
-  if(!liveRain()||rainData()[6]>0||rainGrid()[3]>0)return 0;
+  if(!liveRain()||rainData()[6]>0)return 0;
   V a=worldToPane(sub(pos,IN(334))),delta=worldToPane(ray);
   float h=.001f*rainData()[5],sign=delta.z>0?1:-1;
   float first=sign>0?-a.z:a.z-h,last=fabsf(delta.z)-h-first;
@@ -372,7 +439,9 @@ static float paneLamp(V pos,V ray,int lamp,int budget,V *wi){
   V front=mad(a,tangent,first),back=mad(add(a,delta),tangent,-last);
   if(hi(hi(fabsf(front.x),fabsf(front.y)),hi(fabsf(back.x),fabsf(back.y)))>.064f)return -1;
   float sec=sqrtf(1+dot(tangent,tangent));
-  *wi=paneToWorld(v(tangent.x/sec,tangent.y/sec,sign/sec));
+  V dir=v(tangent.x/sec,tangent.y/sec,sign/sec);
+  if(sign>0?wetLeg(front,mul(dir,-1),first*sec):wetLeg(back,dir,last*sec-in[lamp+3]))return -1;
+  *wi=paneToWorld(dir);
   V exit=mad(add(pos,ray),*wi,-last*sec);
   if(!slabVisible(pos,*wi,exit,first*sec,last*sec-in[lamp+3],lamp,dielectric(1,rainIOR(2),1/sec),0))return -1;
   // dA_perp/dOmega = rho*cot(i)*d(rho)/di, finite also at normal incidence.
@@ -435,7 +504,7 @@ static inline Event rainStep(V p,V d,int depth,int tag,int limit){
   int state=tag<0?0:tag,medium=state&3;
   if(!medium)medium=-1;
   V mm=mul(p,1000);
-  float dt=(tm-in[38])*lo(1,.2f/hi(.00001f,shutter));
+  float dt=rainTimeOffset();
   // Rebase distant front hits just outside the swept wet layer. Only
   // intersection math is local: visibility and fog use the full segment.
   float skip=0;
