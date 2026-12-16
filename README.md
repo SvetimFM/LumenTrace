@@ -2,7 +2,30 @@
 
 An interactive photography simulator for the browser. Walk a mapped city or a generated landscape, build a tabletop scene, light a portrait or pluck a sheet of silk over a lake. Lumen simulates camera optics, exposure, reflections and moving subjects.
 
-[Open LumenTrace](https://svetimfm.github.io/LumenTrace/?continuum=1&v=264916d3846b) · [Play Nocturne](https://svetimfm.github.io/LumenTrace/nocturne.html) · [Rendering notes](https://svetimfm.github.io/LumenTrace/research.html)
+[Open LumenTrace](https://svetimfm.github.io/LumenTrace/?continuum=1&v=e18846b59080) · [Play Nocturne](https://svetimfm.github.io/LumenTrace/nocturne.html) · [Rendering notes](https://svetimfm.github.io/LumenTrace/research.html)
+
+## Rain Glass · v21
+
+[Open Rain Glass](https://svetimfm.github.io/LumenTrace/rain-glass.html?v=e18846b59080) or press **X → Studio → Rain Glass**. The opening view uses a 100 mm macro lens at ƒ/11. A single bead can hold an inverted view of the bridge and its lights.
+
+[![Water droplets refract the blue and amber lights of the harbour at dusk](dist/cards/rain-glass.jpg)](https://svetimfm.github.io/LumenTrace/rain-glass.html?v=e18846b59080)
+
+- **Liquid** lets you tap the pane to place a drop, drag to reframe, and scrub a repeatable 20-second timeline. Press **P** to play or freeze. Set Rain and Wet film to zero, add a 0.5 mm drop and a 3 mm drop, then compare water and glycerol. Lower Tilt to keep the large bead pinned.
+- **Camera** lets you tap the curved surface to focus. Compare the tip of the drop with the pane next to it. Try 1/1000 s for a sharp rim and 1/30 s for a moving trail. A single frame uses linear cap motion over at most 0.2 s. Sequences advance the simulation between exposures.
+- **Light** switches between Blue hour, Sunrise and Studio. Change the iris to see its shape in defocused lights. **Pupil → Auto** integrates direct background light across the iris on nearly face-on film in focus. Beads and internal reflections use the full angular field. **Sampled** traces the background individually too. Use higher sample counts for this mode.
+- **Share** preserves the liquid, optical settings, time, seed and up to 32 placed drops. The shutter and Gallery support 12-band exposures and DNG export.
+
+### What the model resolves
+
+[The liquid simulation](dist/meniscus.js) advances at 80 Hz. It balances downslope force against contact-line pinning and empirical drag. Mergers conserve cap volume, and a sliding drop loses volume when it sheds a satellite. The contact solver uses elliptical footprints. Two volume-preserving shears bend each larger cap for rendering. A separate draining wetness field records recent tracks. Quadratic B-splines supply the film height and slope along a trail. The wetness field is independent of cap mass, and the prescribed waves, contact angles, drag, absorption and dispersion are approximate. This is a photographic model with no calibrated free-surface fluid solver.
+
+[WebAssembly](optics/rain-glass.h) and [WebGPU](dist/rain-glass.wgsl) use the shared camera and path integration loop. A swept grid narrows the search for curved intersections. Rays traverse air, liquid and both faces of a finite glass slab, with Fresnel reflection, total internal reflection, wavelength-dependent refraction and Beer–Lambert attenuation. The [three lighting environments](dist/rain-light.js) are procedural HDR angular maps. They have no parallax. The original city and world generators are unchanged.
+
+### Reproduce the checks
+
+Run `node tests/meniscus.mjs`, `node tests/rain-light.mjs`, `node tests/rain-optics.mjs` and `CHROMIUM=/path/to/chromium python tests/rain-glass.py`. Rebuild the cover with `sh optics/cards.sh rain-glass`. With Dawn installed, run `node tests/device-parity.mjs rain rain-defocus rain-wine rain-spectral` using the setup below.
+
+In the 64 × 36 opening view, four samples per pixel gave mean absolute linear RGB error of **0.0137 with Auto** and **0.1230 with Sampled** against a 512-sample reference. This small comparison uses a shared sample sequence. It measures low-sample error on one image. It does not establish general accuracy of the aperture approximation. In four separate 48 × 32 tests at four samples per pixel, the largest mean absolute difference between WebAssembly and software WebGPU was below 0.00007 after clipping linear RGB to [0, 1].
 
 ## LumenTrace v20 · Mobile and CPU rendering
 
@@ -67,13 +90,13 @@ Run `node tests/navigation.mjs` for state checks and `python tests/navigation.py
 
 ## Field Light · v18
 
-[Start in orbit](https://svetimfm.github.io/LumenTrace/?continuum=1&v=264916d3846b) · [Fly over Seattle](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=seattle&altitude=420&heading=32&v=264916d3846b) · [Walk into Pier Café](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=entrance&v=264916d3846b) · [Photograph the bee](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=bee&v=264916d3846b)
+[Start in orbit](https://svetimfm.github.io/LumenTrace/?continuum=1&v=e18846b59080) · [Fly over Seattle](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=seattle&altitude=420&heading=32&v=e18846b59080) · [Walk into Pier Café](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=entrance&v=e18846b59080) · [Photograph the bee](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=bee&v=e18846b59080)
 
 | Seattle waterfront from 420 m | The wing seen from the café |
 | --- | --- |
 | ![Aerial photograph of the Seattle waterfront in LumenTrace](docs/field-light/seattle.jpg) | ![The surface of a worker bee's left forewing under the simulated microscope](docs/field-light/wing.jpg) |
 
-Hold **Q** to descend and **E** to climb. Try a low pass over [Paris](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=paris&altitude=430&heading=35&v=264916d3846b) or [Tokyo](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=tokyo&altitude=480&heading=80&v=264916d3846b). At low altitude, orbital photographs can see the same roofs, traffic and placed objects as the street camera. The Earth shutter downloads a JPEG and saves the frame in the local Gallery. **Reopen** recovers the pin, eye, clock, weather, heading and altitude. Private coordinates stay in the local recipe. Neither downloaded image contains the pin.
+Hold **Q** to descend and **E** to climb. Try a low pass over [Paris](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=paris&altitude=430&heading=35&v=e18846b59080) or [Tokyo](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=tokyo&altitude=480&heading=80&v=e18846b59080). At low altitude, orbital photographs can see the same roofs, traffic and placed objects as the street camera. The Earth shutter downloads a JPEG and saves the frame in the local Gallery. **Reopen** recovers the pin, eye, clock, weather, heading and altitude. Private coordinates stay in the local recipe. Neither downloaded image contains the pin.
 
 ### What changed at each scale
 
@@ -122,7 +145,7 @@ Run `node tests/instances.mjs`, `python tests/ground-shadow.py` and `python test
 
 ![Seattle under the clouds in LumenTrace](docs/convergence/orbit.jpg)
 
-**[Open the globe](https://svetimfm.github.io/LumenTrace/?continuum=1&v=264916d3846b)** and choose your own starting point. Drag to rotate, scroll or pinch to change altitude, and tap to pin a location. **Earth map** lists Seattle, Tokyo, New York, Paris, London and Venice and accepts coordinates up to 85° north or south. Hold **Q** or scroll to descend from orbit. Use **E** to climb. **Land here** goes straight to the ground camera.
+**[Open the globe](https://svetimfm.github.io/LumenTrace/?continuum=1&v=e18846b59080)** and choose your own starting point. Drag to rotate, scroll or pinch to change altitude, and tap to pin a location. **Earth map** lists Seattle, Tokyo, New York, Paris, London and Venice and accepts coordinates up to 85° north or south. Hold **Q** or scroll to descend from orbit. Use **E** to climb. **Land here** goes straight to the ground camera.
 
 | Action | Camera controls |
 | --- | --- |

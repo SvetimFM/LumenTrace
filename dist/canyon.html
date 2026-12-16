@@ -88,6 +88,7 @@
   <div id="sunAim" hidden aria-hidden="true"></div>
   <div id="sceneTools" hidden>
     <button id="motion" hidden><i data-i="play"></i>Play water</button>
+    <button id="clearDabs" hidden title="Remove the drops you placed"><i data-i="undo"></i>Clear drops</button>
     <button id="walk" hidden aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><circle cx="14" cy="4" r="2"/><path d="m5 13 2-4 5-2 4 5 4 1M12 7l-2 7 5 3 2 5M10 14l-2 4-4 4"/></svg><span>Walk</span></button>
     <button id="aerial" hidden title="Switch between aerial and ground views (V)" aria-label="Aerial view" aria-pressed="false"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2 13 12 3l10 10-10-4zM5 16l7 4 7-4"/></svg><span>Rise</span></button>
     <button id="vantage" hidden title="Choose a viewpoint"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/></svg>Views</button>
@@ -144,6 +145,7 @@
 <footer id="deck">
   <section class="modeRow">
     <div id="tabs">
+      <button data-mode="Liquid" hidden><i data-i="water"></i>Liquid</button>
       <button data-mode="Garden" hidden><i data-i="gust"></i>Garden</button>
       <button data-mode="Silk" hidden><i data-i="silk"></i>Silk</button>
       <button data-mode="Camera"><i data-i="aperture"></i>Camera</button>

@@ -36,9 +36,9 @@ export function surface(scene,hit){
  if(scene.type===7&&(t===39||t===33)||scene.type===9&&t===34)mode=6
  if(scene.type===7&&t===32)mode=7
  if(scene.type===9&&(t===35||t===36))mode=0
- if(scene.field==='drop')mode=4
+ if(scene.field==='drop'||scene.type===13&&scene.fluid===0&&(t===62||scene.sheet>0))mode=4
  if(id>=0&&scene.objects?.[id]?.material==='Gold')mode=2
- const scale=scene.type===9?10000:scene.type===7?1000:100
+ const scale=scene.type===9||scene.type===13?10000:scene.type===7?1000:100
  const seed=lotSeed(scene.seed,Math.round((x+(scene.ox||0))*scale),Math.round((z+(scene.oz||0))*scale),Math.round(y*scale))
  const m={mode,seed,x:0n,y:0n,bits:48,z:0,angle:Math.round(Math.atan2(nz||0,nx??1)*180/Math.PI+180)%360}
  if(mode!==8)return m

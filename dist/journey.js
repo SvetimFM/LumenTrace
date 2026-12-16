@@ -8,7 +8,7 @@ export const gateways=[
  [7,'Flowers'],[9,'Macro'],[10,'Nocturne'],[0,'Glass tide'],['pavilion','The Pavilion'],['blossom','Cherry blossom'],
  ['tokyo','Shibuya'],['seattle','Pike Place'],['nyc','Times Square'],['paris','Étoile'],
  ['london','Westminster'],['venice','Rialto'],['chamonix','Chamonix'],['geiranger','Geiranger'],['fuji','Lake Kawaguchi'],
- ['drop','Living Drop'],[8,'Portrait'],[1,'Neon rain'],[2,'Light studio'],[3,'Blue hour'],[4,'Sun pool'],[5,'Afterglow']
+ ['drop','Living Drop'],[8,'Portrait'],[1,'Neon rain'],[2,'Light studio'],[3,'Blue hour'],[4,'Sun pool'],[5,'Afterglow'],[13,'Rain Glass']
 ]
 export const isGate=o=>o?.form===7&&Number.isInteger(o.gate)&&!!gateways[o.gate]
 function local(o,x,y,z){

@@ -161,7 +161,7 @@ function setFrame(s,base,frame,city,side){
      // A jump over half a second would reset the local traffic solver.
      while(time-s.time>.4){s.time+=.35;moving(s,city,true,side)}
    }
-   s.time=time
+   s.time=s.type===13&&time>20?time%20:time
  }
 }
 async function trace(room,s,spec,w,h,signal,report){
@@ -347,7 +347,7 @@ function finder(room,canvas,base){
 export function openBracket({room,scene,dialog,near,save}){
  const unit=scene.field==='drop'?'u':'m'
  // Center an odd bracket on the selected focal plane in optical power.
- const center=scene.focus,spread=scene.type===9?.028:scene.type===7?(scene.lens>=150?.025:.06):.22
+ const center=scene.focus,spread=scene.type===13?.006:scene.type===9?.028:scene.type===7?(scene.lens>=150?.025:.06):.22
  const low=Math.max(near,+fixed(center>=999?scene.lens*.3:center/(1+spread)))
  const high=+fixed(Math.min(999,center/(1-spread)))
  const numeric=(name,value,min,max,title)=>'<input type="number" inputmode="decimal" step="any" min="'+min+'" max="'+max+'" value="'+value+'" aria-label="'+title+'" name="'+name+'" required>'

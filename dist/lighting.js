@@ -1,3 +1,4 @@
+import {rainSettings,packRain} from './rain-glass.js'
 import {stageSettings,packStage} from './drape.js';
 export const gels=['Daylight','Tungsten','Straw','Ice','Cyan','Rose','Violet'];
 const filters=[[1,.958,.915],[1,.50,.22],[1,.73,.36],[.42,.65,1],[.035,.73,1],[1,.075,.19],[.52,.16,1]];
@@ -15,6 +16,7 @@ export function rig(index){
  return {rig:index,backdrop:[0,3,1,5,2][index],lights:setup.map(([direction,elevation,intensity,size,gel])=>({direction,elevation,intensity,size,gel,range:1}))}
 }
 export function subjectSettings(type,seed){
+ if(type===13)return rainSettings(seed)
  if(type===10)return stageSettings(seed);
  const face=type===8,macro=type===9;
  const settings=face?rig(seed===8808?0:seed%rigs.length):rig(0);
@@ -30,6 +32,7 @@ export function subjectSettings(type,seed){
    optic:type===7?5:0,blades:type===7?8:0,focus:face?1.045:macro?.1568:.546}
 }
 export function packLights(s,a){
+ if(s.type===13)return packRain(s,a)
  a.set(paper[s.backdrop],48);
  for(let [j,l] of s.lights.entries()){
    const az=l.direction*Math.PI/180,el=l.elevation*Math.PI/180,d=l.range;

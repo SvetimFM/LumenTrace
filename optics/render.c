@@ -651,11 +651,13 @@ static inline V plantFilter(V p,V d,float limit);
 #include "subjects.h"
 #include "linked.h"
 #include "nocturne.h"
+#include "rain-glass.h"
 // Match pathBudget in rays.wgsl. Motion cost is controlled at the camera,
 // never by an individual geometry adapter halfway through a linked path.
 static inline int pathBudget(void){
   int limit=(int)lo(32,hi(0,in[1032]));
   if(quality||env<6)return limit;
+  if(env==13)return (int)lo(limit,5);
   if(env==6)return (int)lo(limit,in[37]>0?3:1);
   return (int)lo(limit,env==10?1:2);
 }
@@ -684,7 +686,7 @@ static V radiance(V p,V d,float age){
 }
 static V ray(float x,float y,float w,float h){
   float scale=pxScale(w,h)*focal*1000;
-  if(env==9&&!lensID)scale/=hi(.05f,1-focal/focus);
+  if((env==9||env==13)&&!lensID)scale/=hi(.05f,1-focal/focus);
   return norm(mad(mad(forward,right,(x-w*.5f)/scale),up,(h*.5f-y)/scale));
 }
 #include "matter.h"
@@ -695,6 +697,7 @@ static inline Event surfaceStep(V p,V d,int depth,int medium,int limit){
   if(env==6)return streetStep(p,d,depth,medium,limit);
   if(env==10)return silkStep(p,d,depth,medium,limit);
   if(env==11)return microStep(p,d,depth,medium,limit);
+  if(env==13)return rainStep(p,d,depth,medium,limit);
   if(env==12)return planetStep(p,d,depth,medium,limit);
   if(env>=7)return subjectStep(p,d,depth,medium,limit);
   return studioStep(p,d,depth,medium,limit);
@@ -730,7 +733,7 @@ static void pickRay(float x,float y,float w,float h){
    }
    if(small&&env==6){out[5]=9;out[9]=hit.type==38?86:84;}
    return;
-  }if(env==10){
+  }if(env==13){rainPick(origin,r);return;}if(env==10){
    exposurePose(0);float t=r.y<-.00001f?lo(80,-origin.y/r.y):80;
    SurfaceHit h=subjectHit(origin,r,t,0);out[0]=h.type>=0?-4:t<80?-1:-2;out[1]=h.t*dot(r,forward);
    picked(h,origin,r);return;

@@ -24,9 +24,9 @@ const canvas={getContext:()=>({configure(){},getCurrentTexture:()=>display})}
 const atlas=read('dist/type.bin'),errors=[]
 const camera=engine(new WebAssembly.Module(read('dist/lens.wasm')))
 const tracer=await gpuPreview(atlas,canvas,null,message=>errors.push(message))
-async function compare(name,scene,city){
+async function compare(name,scene,city,spectral=false){
  if(process.argv.length>2&&!process.argv.slice(2).includes(name))return
- const {params,geometry,dynamic}=sceneFrame(scene,{city,aspect:w/h})
+ const {params,geometry,dynamic}=sceneFrame(scene,{city,aspect:w/h,spectral})
  camera.upload(geometry,dynamic,atlas)
  camera.set(params)
  const ref=camera.batch(w,h,0,h,0,n)
@@ -49,6 +49,12 @@ async function compare(name,scene,city){
 try{
  await compare('glass',generate(0,8322))
  await compare('cloth',generate(10,4242))
+ const rain=generate(13,13130)
+ await compare('rain',rain)
+ await compare('rain-defocus',{...rain,focus:.24,sheet:0,shutter:.5,time:1.1})
+ const wine={...rain,time:1.25,fluid:3,shutter:1/30,sheet:.42,lightField:1,polar:60}
+ await compare('rain-wine',wine)
+ await compare('rain-spectral',{...wine,fluid:2,lightField:2},undefined,true)
  attach('seattle',JSON.parse(read('dist/locations/seattle.json')))
  const region=seattle(universe(8322)),s=bindWorld(street('seattle','Seattle'),region)
  s.seed=region.seed;sunlight(s)

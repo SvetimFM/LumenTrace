@@ -7,10 +7,10 @@ export const limitZoom=f=>Math.min(LONG,Math.max(WIDE,Math.round(f)||WIDE))
 export const atFocal=f=>Math.log(f/WIDE)/Math.log(LONG/WIDE)
 export const focalAt=x=>limitZoom(WIDE*(LONG/WIDE)**x)
 export const zoomSpec='6–2,400 mm'
-export const minimumFocus=s=>s.type===9?.1:.2
+export const minimumFocus=s=>(s.type===9||s.type===13)?.1:.2
 // At high magnification a positive thin lens cannot focus inside its
 // own focal length. Model a bounded front objective + ideal image relay.
 // The ray generators use the same clamp for the entrance pupil.
 export const objective=s=>s.optic?s.lens:Math.min(s.lens,950*s.focus)
-export const imageScale=s=>s.type===9&&!s.optic&&s.focus<999?1/(1-.001*objective(s)/s.focus):1
+export const imageScale=s=>(s.type===9||s.type===13)&&!s.optic&&s.focus<999?1/(1-.001*objective(s)/s.focus):1
 export const focalGroup=f=>f<20?'Ultra wide':f<40?'Wide':f<65?'Normal':f<110?'Short tele':f<300?'Telephoto':f<800?'Super tele':'Long reach'

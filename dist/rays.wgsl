@@ -178,7 +178,7 @@ fn camera(coord:vec2u,i:u32,size:vec2f)->Ray{
  tm=u[38]+select((shifted(j+4u,seed+45238u)-.5)*u[36],0.,quick);
  let theta=tau*shifted(j+2u,seed+231u);let radSample=sqrt(shifted(j+3u,seed+4919u));
  if(u[47]>.5){return lens(vec2f(theta,radSample),-xy,p,f,r,up);}
- let chief=f+(r*xy.x+up*xy.y)/u[33]*select(1.,max(.05,1.-.001*u[33]/u[35]),u[1]==9.);
+ let chief=f+(r*xy.x+up*xy.y)/u[33]*select(1.,max(.05,1.-.001*u[33]/u[35]),u[1]==9.||u[1]==13.);
  if(quick){return Ray(p,normalize(chief),1.);}
  let radius=radSample*min(u[33],950.*u[35])*.0005*blade(theta)/u[34];
  let shift=radius*(cos(theta)*r+sin(theta)*up);
@@ -210,6 +210,7 @@ fn diffusePath(light:vec3f,weight:vec3f,origin:vec3f,normal:vec3f,medium:i32)->E
 fn pathBudget()->i32{
  let limit=clamp(i32(u[1032]),0,32);
  if(!quick||u[1]<6.){return limit;}
+ if(u[1]==13.){return min(5,limit);}
  if(u[1]==6.){return min(limit,select(1,3,u[37]>0.));}
  return min(limit,select(2,1,u[1]==10.));
 }

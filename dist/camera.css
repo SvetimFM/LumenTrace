@@ -228,13 +228,13 @@ summary{font-size:15px;cursor:pointer;font-weight:530;color:white}
 #more.back svg,#prevObject svg{transform:rotate(90deg)}
 #params{overflow-x:auto;scrollbar-width:none}
 #sceneTools{position:absolute;left:24px;top:62px;display:flex;gap:8px}
-#which,#motion{display:flex;align-items:center;color:white;background:#0c0b1180;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid #fff3;border-radius:10px;font-size:13px;font-weight:500}
+#which,:is(#motion,#clearDabs){display:flex;align-items:center;color:white;background:#0c0b1180;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid #fff3;border-radius:10px;font-size:13px;font-weight:500}
 #number{letter-spacing:.02em;min-width:42px;text-align:center;font-variant-numeric:tabular-nums}
 #which button{width:36px;height:36px}
 #which button:hover{background:#ffffff22}
 #which button svg{width:17px}
-#motion{padding:10px 12px}
-#motion svg{width:13px;height:13px}
+:is(#motion,#clearDabs){padding:10px 12px}
+:is(#motion,#clearDabs) svg{width:13px;height:13px}
 #dialog p a{color:var(--accent)}
 .mobileHistory,.param .smallLabel,.clean #sceneTools{display:none}
 @media(max-width:960px){
@@ -291,7 +291,7 @@ summary{font-size:15px;cursor:pointer;font-weight:530;color:white}
 #bag svg:last-child{width:14px}
 #bag svg{width:17px;height:17px}
 #timePlace{position:absolute;left:112px;top:22px;height:30px;font-size:12px;letter-spacing:.005em}
-#bag:hover,#timePlace:hover,#motion:hover{background:#101117da}
+#bag:hover,#timePlace:hover,:is(#motion,#clearDabs):hover{background:#101117da}
 #sceneTools{top:62px}
 #notice{bottom:74px}
 .clean #timePlace{display:none}
@@ -404,7 +404,7 @@ summary{font-size:15px;cursor:pointer;font-weight:530;color:white}
 #progressBar{display:block;width:100%;height:7px;accent-color:var(--accent);margin:9px 0}
 .saving #cancelPhoto{pointer-events:auto}
 @media(max-width:680px),(max-height:590px){
- #quality,#walk,#motion{font-size:11.5px;padding:7px 9px;gap:5px}
+ #quality,#walk,:is(#motion,#clearDabs){font-size:11.5px;padding:7px 9px;gap:5px}
  #sceneTools{gap:5px}
  #fps{font-size:10px;padding:5px}
  .kitRow{margin-bottom:6px;gap:5px;max-width:calc(100vw - 32px)}
@@ -708,7 +708,7 @@ body>header :is(#dailyLink,#passage:not(.return),#new,#mapBtn):hover{color:var(-
 #deck .ruler canvas{mask-image:none}
 #deck #shoot{background:#18191b;box-shadow:0 0 0 2px #090a0e,0 0 0 3px #ffffff24,0 5px 22px #0006,inset 0 0 0 1px #000}
 #shoot span{background:radial-gradient(ellipse at 45% 8%,white,#ececee 69%,#d1d0d3);box-shadow:inset 0 2px 1px white,inset 0 -2px 2px #0909091c}
-#bag,#quality,#which,#aerial,#timePlace,#walk:not([aria-pressed=true]),#motion,#lamps:not(:empty),#sunTools{background:var(--glass);box-shadow:var(--rim);border-radius:11px;border-color:#ffffff29}
+#bag,#quality,#which,#aerial,#timePlace,#walk:not([aria-pressed=true]),:is(#motion,#clearDabs),#lamps:not(:empty),#sunTools{background:var(--glass);box-shadow:var(--rim);border-radius:11px;border-color:#ffffff29}
 #bag{padding:8px 11px;gap:9px;min-height:38px}
 #bag svg:first-child{color:#ffb98f}
 #bag #kitFocal{border-left:1px solid #ffffff36;padding-left:9px;font-size:13px;font-weight:550;font-variant-numeric:tabular-nums}
@@ -967,3 +967,23 @@ body:not(.daily)>header #gallery{width:auto;padding-inline:11px}
  #itinerary #switchWorld button{font-size:11px}
 }
 #dialog .dialogTitle h2{margin-right:auto}
+#deck .param:is([data-key=fluid],[data-key=lightField]){min-width:103px}
+body:has(#tabs [data-mode=Liquid]:not([hidden])) #deck .param[data-key=focus]{min-width:92px}
+.chips[data-swatches] .swatch{
+ background:radial-gradient(ellipse at 28% 22%,#fffc 1%,transparent 28%),radial-gradient(circle at 48% 115%,#fff7,transparent 52%),linear-gradient(135deg,#0000,#0006),var(--dye)
+}
+@media(max-width:680px){
+ #sceneTools:has(#clearDabs:not([hidden])) #fps{position:absolute;left:0;top:37px;white-space:nowrap}
+ #deck .param:is([data-key=fluid],[data-key=lightField]){min-width:90px}
+ .chips[data-swatches]{gap:5px}
+ .chips[data-swatches] button{padding:0 9px;gap:6px}
+ .chips[data-swatches] .swatch{width:13px;height:13px}
+}
+@media(max-width:470px){
+ .chips[data-swatches=fluid]{width:100%;gap:4px}
+ .chips[data-swatches=fluid] button{flex:1;padding:0 5px;gap:4px;font-size:12px}
+ .chips[data-swatches=fluid] .swatch{width:10px;height:10px}
+}
+@media(max-width:374px){
+ .chips[data-swatches=fluid] .swatch{display:none}
+}

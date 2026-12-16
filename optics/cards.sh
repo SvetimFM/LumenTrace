@@ -6,7 +6,7 @@ mkdir -p dist/cards
 if [ "$#" -eq 0 ]; then
  node optics/slides.mjs
  node optics/viewpoints.mjs
- set -- drop grove blossom alpine canyon estuary orbit quay chamonix geiranger fuji flowers streets nocturne portrait macro glass after-rain pavilion
+ set -- drop grove blossom alpine canyon estuary orbit quay chamonix geiranger fuji flowers streets nocturne portrait macro glass after-rain rain-glass pavilion
 fi
 for scene in "$@"; do
   echo "Exposing $scene"
@@ -25,6 +25,7 @@ for scene in "$@"; do
       node optics/expedition.mjs "$scene" 0 640 360 4
       convert -size 640x360 -depth 8 "rgba:/tmp/$scene.rgba" -strip -quality 92 "dist/$scene.jpg"
       continue ;;
+    rain-glass) node optics/rain-frame.mjs 1200 48 | convert ppm:- -quality 95 dist/cards/rain-glass.jpg; continue ;;
     after-rain) node optics/rain-card.mjs 96; continue ;;
     pavilion) node optics/pavilion.mjs 1200 12; raw=pavilion ;;
     nocturne) node optics/frame.mjs 10 14032 1200 630 12; raw=view10; small=scene10 ;;

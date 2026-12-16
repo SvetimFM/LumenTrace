@@ -246,7 +246,7 @@ export class Darkroom{
     this.full=Math.min(1500,Math.max(910,this.displaySide));
     this.quick=quick;
     this.adaptiveStill=false;
-    this.reconstruct=!!(this.device?.canPresent&&!this.device.motionError&&quick&&this.temporal);
+    this.reconstruct=!!(this.scene.type!==13&&this.device?.canPresent&&!this.device.motionError&&quick&&this.temporal);
     if(!this.reconstruct)this.history.clear();
     this.passGeo=this.geometry;this.passDyn=this.dynamic;
     if(this.scene.type===6&&this.geometry&&!this.geometry.detail){

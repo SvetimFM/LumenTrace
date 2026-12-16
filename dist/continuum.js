@@ -108,7 +108,7 @@ export function surfaceAddress(s,hit,mode){
  const local=[hit[2],hit[3],hit[4]]
  const point=s.continuum?.kind==='flower'
    ?gardenOffset(local,s.surround?.patch?.heading??pier.heading):worldPoint(s,local)
- return descend(here(s),'slide',[mode,hit[5],hit[9]||0],cell(point,s.type===9?18:s.type===7?15:9))
+ return descend(here(s),'slide',[mode,hit[5],hit[9]||0],cell(point,s.type===9||s.type===13?18:s.type===7?15:9))
 }
 export function sampleWorld(s,m,kind='drop'){
  const parent=m.continuum||here(s)
@@ -121,6 +121,7 @@ export function sampleWorld(s,m,kind='drop'){
 export function bindWorld(s,w){
  s.continuum=w;s.worldSeed=w.root;s.worldDate=w.date
  for(const k of ['date','hour','time','weather','rain','wind'])s[k]=w[k]
+ if(s.type===13&&s.time>20)s.time%=20
  if(s.type===7){
    s.time=Math.round(w.time*90)/90
    if(s.blooms)s.blooms.steps=Math.round(s.time*90)

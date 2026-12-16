@@ -54,7 +54,7 @@ export function quality(room,dialog,notify){
      (dev?.motionError?' · Temporal filter off · '+dev.motionError:'');
    $('pathInfo').textContent=room.geometry?.detail?
      'Path tracing · District and planting · '+room.geometry.ids.length+' beds · '+room.geometry.primitives.toLocaleString()+' primitives · '+(room.geometry.bytes/1048576).toFixed(1)+' MiB':
-     'Path tracing · '+(city?'District':room.scene.type===10?'Cloth and water':room.scene.type>=7?'Subject':'Optical studio')
+     'Path tracing · '+(city?'District':room.scene.type===13?'Liquid and glass':room.scene.type===10?'Cloth and water':room.scene.type>=7?'Subject':'Optical studio')
    $('retryGPU').hidden=!!(dev&&!room.photoFailed);
    $('retryGPU').disabled=!!testing||probing;
    $('bench').disabled=walking||!!probing&&!testing;

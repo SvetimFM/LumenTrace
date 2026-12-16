@@ -1,0 +1,258 @@
+// Rain Glass. The surface chart is in mm, +Z away from the camera.
+// Wet skin = union of a travelling film and clipped, deformed spherical caps.
+// No visibility test uses a raster mask. Every continuation re-enters the
+// same swept-footprint index, including adjacent beads seen in reflection.
+typedef struct {float t;V n;int cap;} Skin;
+#define RAIN_FAR 100000.f
+#define RAIN_EPS .00004f
+
+// Evaluate the implicit equation in the sheared cap chart. Return
+// half its gradient by the chain rule for Newton steps and refraction.
+static inline float bentCap(V q,float a,float b,float R,V *gradient){
+  float x=q.x+b*sq(q.y),y=q.y+a*sq(x);
+  float dx=x+2*a*x*y;
+  *gradient=v(dx,y+2*b*q.y*dx,q.z);
+  return sq(x)+sq(y)+sq(q.z)-sq(R);
+}
+static inline Skin capRay(V p,V d,float limit,int inside,float dt){
+  Skin hit={limit,{0,0,-1},0};
+  int n=(int)moving[0];
+  float scale=moving[1];
+  if(!moving[3])return hit;
+  V invD=v(1/(d.x+1e-18f),1/(d.y+1e-18f),1/(d.z+1e-18f));
+  V a=prod(sub(v(-64,-64,-moving[2]),p),invD);
+  V b=prod(sub(v(64,64,0),p),invD);
+  float nearT=hi(0,vmax(min3(a,b))),farT=lo(limit,vmin(max3(a,b)));
+  if(farT<nearT)return hit;
+  // Rebase before solving the quadratic. A 30 micron bead can be more
+  // than 10,000 radii away from the entrance pupil.
+  V q=mad(p,d,nearT);
+  int x=(int)lo(n-1,hi(0,(q.x+64)*scale)),y=(int)lo(n-1,hi(0,(q.y+64)*scale));
+  int dx=d.x<0?-1:1,dy=d.y<0?-1:1;
+  float tx=((x+(dx>0))/scale-64-q.x)*invD.x;
+  float ty=((y+(dy>0))/scale-64-q.y)*invD.y;
+  float stepX=fabsf(invD.x)/scale,stepY=fabsf(invD.y)/scale;
+  for(int i=0;i<128;i++){
+    int cell=4+y*n+x;
+    for(int j=(int)moving[cell];j<(int)moving[cell+1];j++){
+      float *m=moving+(int)moving[j];
+      float sx=m[6],sy=m[7];
+      V o=v((q.x+q.z*sx-m[0]-dt*m[8])*m[2],(q.y+q.z*sy-m[1]-dt*m[9])*m[3],q.z-m[4]);
+      V r=v((d.x+d.z*sx)*m[2],(d.y+d.z*sy)*m[3],d.z);
+      float f=1/dot(r,r),t=-dot(o,r)*f;
+      V offset=mad(o,r,t);
+      float disc=(sq(m[5])-dot(offset,offset))*f;
+      V g;
+      float k;
+      if(m[10]==0&&m[11]==0){
+        if(disc<=0)continue;
+        float span=sqrtf(disc);
+        k=inside?t+span:t-span;
+        if(inside&&t-span>RAIN_EPS)continue;
+        g=mad(offset,r,k-t);
+      }else{
+        // Conservative chart radius. The inverse shears displace x,y by
+        // at most |b|(r+|a|r²)² and |a|r² respectively.
+        float R=m[5],r2=sq(R)-sq(m[4]);
+        float shell=disc+f*(1.31f*r2);
+        if(shell<=0)continue;
+        float span=sqrtf(shell),left=hi(0,t-span),right=lo(farT-nearT,t+span);
+        if(left>right||nearT+left>hit.t)continue;
+        if(inside&&bentCap(o,m[10],m[11],R,&g)>2*RAIN_EPS*R)continue;
+        k=inside?right:left;
+        int valid=0;
+        for(int s=0;s<9;s++){
+          float residual=bentCap(mad(o,r,k),m[10],m[11],R,&g);
+          float slope=2*dot(g,r);
+          if((inside&&slope<=0)||(!inside&&slope>=0))break;
+          if(fabsf(residual)<.000006f*R){valid=1;break;}
+          k-=residual/slope;
+          if(k<left-.000005f||k>right+.000005f)break;
+        }
+        if(!valid)continue;
+      }
+      if(k+nearT<RAIN_EPS||k+nearT>=hit.t||k+nearT>farT)continue;
+      g.x*=m[2];g.y*=m[3];g.z+=g.x*sx+g.y*sy;
+      hit=(Skin){k+nearT,norm(g),1};
+    }
+    if(inside||nearT+lo(tx,ty)>lo(hit.t,farT))break;
+    if(tx<ty){x+=dx;tx+=stepX;}else{y+=dy;ty+=stepY;}
+    if(x<0||y<0||x>=n||y>=n)break;
+  }
+  return hit;
+}
+
+// Cardinal quadratic B-spline. Evaluate thickness and the gradient of
+// that same continuous profile for the residual tracks of moving drops.
+static inline V rainRow(int i,float u){
+  float a=moving[i-1],b=moving[i],c=moving[i+1];
+  float l=.5f*sq(.5f-u),r=.5f*sq(.5f+u);
+  return v(b+(a-b)*l+(c-b)*r,(b-a)*(.5f-u)+(c-b)*(.5f+u),0);
+}
+static inline V rainTrail(float x,float y){
+  float u=128+x*(8.f/3),w=104+y*(8.f/3);
+  if(u<1||u>=255||w<1||w>=207)return uni(0);
+  int n=(int)moving[0],i=(int)moving[4+n*n]+12*(int)moving[3]+(int)u+256*(int)w;
+  float a=fract(u)-.5f,b=fract(w)-.5f;
+  V l=rainRow(i-256,a),m=rainRow(i,a),r=rainRow(i+256,a);
+  V e=mad(mad(m,sub(l,m),.5f*sq(.5f-b)),sub(r,m),.5f*sq(.5f+b));
+  float dy=(m.x-l.x)*(.5f-b)+(r.x-m.x)*(.5f+b);
+  return mul(v(e.y*(8.f/3),dy*(8.f/3),e.x),in[60]);
+}
+// Positive film thickness and its two exact partial derivatives. Crossed
+// capillary waves ride a thicker, slower vertical drainage pattern.
+static inline V rainFilm(float x,float y){
+  float speed=in[57]*.011111111f;
+  float a=1.44f*x+.32f*y+.81f*tm*speed;
+  float b=.62f*x-.57f*y-1.4f*tm*speed;
+  float c=3.71f*x+.63f*y+.45f*sinf(b)+tm*speed;
+  float da=.027f*cosf(a),dc=.009f*cosf(c);
+  float db=cosf(b)*(.039f+.45f*dc);
+  return add(rainTrail(x,y),mul(v(1.44f*da+.62f*db+3.71f*dc,.32f*da-.57f*db+.63f*dc,
+               .102f+.027f*sinf(a)+.039f*sinf(b)+.009f*sinf(c)),in[54]));
+}
+static inline Skin sheetRay(V p,V d){
+  Skin skin={RAIN_FAR,{0,0,-1},0};
+  if(fabsf(d.z)<.00001f)return skin;
+  float t=-p.z/d.z;
+  if(d.z<0&&p.z<-.18f*in[54]-in[60])return skin;
+  if(in[54]>0){
+    V g={0};
+    // Solve z(t) + thickness(x(t),y(t)) = 0 in the film slab.
+    float half=(.078f*in[54]+.5f*in[60])/fabsf(d.z),centre=t-(.102f*in[54]+.5f*in[60])/d.z;
+    float left=centre-half,right=centre+half;
+    t=centre;
+    for(int k=0;k<5;k++){
+      V a=mad(p,d,t);
+      g=rainFilm(a.x,a.y);
+      float err=a.z+g.z;
+      if(fabsf(err)<.000012f)break;
+      if(d.z*err<0)left=t;else right=t;
+      float u=t-err/(d.z+g.x*d.x+g.y*d.y+1e-16f);
+      t=u>left&&u<right?u:(left+right)*.5f;
+    }
+    skin.n=norm(v(-g.x,-g.y,-1));
+  }
+  if(t>=RAIN_EPS)skin.t=t;
+  return skin;
+}
+static inline Skin rainFront(V p,V d,float dt){
+  Skin skin=sheetRay(p,d);
+  Skin drop=capRay(p,d,skin.t,0,dt);
+  return drop.cap?drop:skin;
+}
+static inline void rainPick(V origin,V d){
+  Skin h=rainFront(mul(origin,1000),d,0);
+  V q=mad(origin,d,.001f*h.t);
+  out[0]=h.t>=RAIN_FAR?-2:-4;out[1]=.001f*h.t*dot(d,forward);
+  out[2]=q.x;out[3]=q.y;out[4]=q.z;out[5]=h.cap?62:61;
+  out[6]=h.n.x;out[7]=h.n.y;out[8]=h.n.z;out[9]=0;
+}
+
+static inline V rainRoom(V d){
+  // The side and overhead strip lights are on the photographer's side.
+  // They are seen through Fresnel reflection off the convex surface.
+  float a=fabsf(d.x+.76f-.19f*d.y);
+  float side=(1-smooth(.055f,.076f,a))*(1-smooth(.36f,.55f,fabsf(d.y-.25f)));
+  float top=(1-smooth(.036f,.061f,fabsf(d.y-.79f+.08f*d.x)))*(1-smooth(.29f,.54f,fabsf(d.x+.14f)));
+  float rim=(1-smooth(.014f,.039f,fabsf(d.x-.81f+.28f*d.y)))*(1-smooth(.28f,.53f,fabsf(d.y+.18f)));
+  V cool=in[55]==1?v(1,.87f,.65f):v(.61f,.87f,1);
+  return mad(mul(cool,.013f+.22f*sq(hi(0,d.y))+11*side+17*top),v(1,.62f,.32f),13*rim);
+}
+static inline V rainTexel(int i){return v(city[i],city[i+1],city[i+2]);}
+// Marginalize the direct ray over the pupil on near-focus, nearly
+// planar regions. The camera still samples the aperture for visibility.
+// A bead, an internal bounce, an oblique or defocused view, or an actual
+// lens prescription uses the original unfiltered radiance instead.
+static V rainShift;
+static inline V rainSky(V d,int depth){
+  if(rainShift.z>0&&depth==(in[54]>0?2:1)){
+    float u=99.5f+625*(d.x/d.z+rainShift.x);
+    float w=71.5f+625*(d.y/d.z+rainShift.y);
+    if(u>=0&&u<199&&w>=0&&w<143){
+      int k=1344000+3*((int)u+200*(int)w);
+      return lerp(lerp(rainTexel(k),rainTexel(k+3),fract(u)),
+                  lerp(rainTexel(k+600),rainTexel(k+603),fract(u)),fract(w));
+    }
+  }
+  float x=lo(798.999f,hi(0,399.5f+800/PI*atan2f(d.x,.24f*d.z)));
+  float y=lo(558.999f,hi(0,279.5f+560/PI*atan2f(d.y,.20f*d.z)));
+  int base=3*((int)x+800*(int)y);
+  return lerp(lerp(rainTexel(base),rainTexel(base+3),fract(x)),
+              lerp(rainTexel(base+2400),rainTexel(base+2403),fract(x)),fract(y));
+}
+static inline float rainIOR(int m){
+  return m<0?1:m==1?cauchyIndex(in[48],in[49]):spectralGlass(1.52f);
+}
+static inline Event rainStep(V p,V d,int depth,int medium,int limit){
+  // -1 camera-side air, 1 liquid, 2 substrate, 3 air beyond the pane.
+  if(depth==0)p=mul(p,1000);
+  float dt=(tm-in[38])*lo(1,.2f/hi(.00001f,shutter));
+  Skin h={RAIN_FAR,{0,0,-1},0};
+  int next=-1;
+  if(medium<0){
+    h=rainFront(p,d,dt);
+    if(h.t>=RAIN_FAR)return finishPath(rainRoom(d));
+    next=h.cap||in[54]>0?1:2;
+    if(depth==0){
+      rainShift=uni(0);
+      if(in[59]>0&&!h.cap&&!lensID&&forward.z>.988f&&d.z>.8f&&
+         fabsf(focus-in[29])<.006f&&aperture/focus>.002f){
+        V chief=mad(d,sub(p,mul(cam,1000)),.001f*dot(d,forward)/focus);
+        rainShift=v(chief.x/chief.z-d.x/d.z,chief.y/chief.z-d.y/d.z,1);
+      }
+    }
+  }else if(medium==1){
+    if(d.z>0){
+      // A grazing ray may leave through the flank before reaching glass.
+      float base=-p.z/d.z;
+      h=capRay(p,d,base,1,dt);
+      if(h.cap&&in[54]>0){
+        V q=mad(p,d,h.t);
+        if(q.z+rainFilm(q.x,q.y).z>=0)h.cap=0;
+      }
+      if(!h.cap){h=(Skin){base,{0,0,-1},0};next=2;}
+    }else{
+      h=sheetRay(p,d);
+      float offset=h.t>=RAIN_FAR?0:h.t;
+      Skin cap=capRay(mad(p,d,offset),d,RAIN_FAR,1,dt);
+      if(cap.cap){h=cap;h.t+=offset;}
+      if(h.t>=RAIN_FAR)return finishPath(rainRoom(d));
+    }
+  }else{
+    if(d.z>0){h.t=(in[53]-p.z)/d.z;next=3;}
+    else{
+      h.t=-p.z/d.z;
+      V q=mad(p,d,h.t);q.z=0;
+      if(in[54]>0||capRay(q,d,RAIN_FAR,1,dt).cap)next=1;
+    }
+  }
+  V a=mad(p,d,h.t),n=h.n;
+  if(dot(n,d)>0)n=mul(n,-1);
+  V weight=uni(1);
+  if(medium==1)weight=transmission(IN(50),h.t);
+  if(medium==2)weight=transmission(v(.0018f,.00072f,.0011f),h.t);
+  Dielectric w=dielectric(rainIOR(medium),next==3?1:rainIOR(next),-dot(d,n));
+  float F=unpolarized(w);
+  if(depth==0&&in[43]>=0){
+    V s=norm(crossPath(d,n));
+    F=mix(w.rp,w.rs,sq(dot(analyzer,s)));
+  }
+  V rd=reflect(d,n,w.ci),td=transmitRay(w,d,n);
+  // Split a path when one branch immediately escapes. Otherwise sample
+  // the two lobes in proportion to Fresnel power (including TIR).
+  V light=uni(0);
+  V start=mad(a,n,RAIN_EPS);
+  if(medium<0&&rd.z<0&&(!quality||(!h.cap&&rd.z<-.95f&&moving[3]==0)||rainFront(start,rd,dt).t>=RAIN_FAR)){
+    light=mul(bandProduct(weight,rainRoom(rd)),F);
+    weight=mul(weight,1-F);medium=next;rd=td;start=mad(a,n,-RAIN_EPS);
+  }else if(next==3||(next<0&&td.z<0&&F<1&&(!quality||rainFront(mad(a,n,-RAIN_EPS),td,dt).t>=RAIN_FAR))){
+    if(F<1)light=mul(bandProduct(weight,next==3?rainSky(td,depth):rainRoom(td)),1-F);
+    weight=mul(weight,F);
+  }else if(F<1&&(!quality||rnd()>=F)){
+    rd=td;start=mad(a,n,-RAIN_EPS);medium=next;
+    if(!quality)weight=mul(weight,1-F);
+  }
+  if(depth>=limit)return finishPath(light);
+  return scatterPath(light,weight,start,rd,medium);
+}

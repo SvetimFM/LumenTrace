@@ -38,7 +38,7 @@ for page in sorted(root.glob('*.html')):
     if card not in cards:
         assert subprocess.check_output(['identify','-format','%m %wx%h',str(card)])==b'JPEG 1200x630'
         cards.add(card)
-assert len(cards)==15
+assert len(cards)==16
 if root!=Path('dist'):
     versions=set()
     for page in [*root.glob('*.js'),*root.glob('*.html')]:

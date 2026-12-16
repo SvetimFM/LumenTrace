@@ -19,9 +19,11 @@ const sites=[
 const cities=spots.map(([name,key],i)=>[key,name,'city'+i,regions[i]])
 const lab=[10,7,9,8,0,1,2,3,4,5].map(i=>[i,i>=7?studies[i-7]:worlds[i],'scene'+i,
  ['Refraction','Neon bokeh','Softboxes','Mountains','Caustics','Color gels','','Garden','Light rigs','Beetle & dew','Woven light'][i]])
+const rainGlass=[13,'Rain Glass','cards/rain-glass','Water drops & liquid film']
+lab.unshift(rainGlass)
 const slides=[8,4,7,5,6,0,3,1,2].map(i=>['slide'+i,samples[i],'slide'+i,[3,4,6].includes(i)?'Moving slide':'Slide'])
 const cafe=['cafe','Pier Café','cards/cafe-window','Seattle · Window seat']
-const featured=[sites[0],cafe,locations.find(x=>x[0]==='alpine'),slides[0],lab[0],sites.at(-1)]
+const featured=[sites[0],rainGlass,cafe,locations.find(x=>x[0]==='alpine'),slides[0],lab[1],sites.at(-1)]
 export const shelves=[
  ['Discover',featured],
  ['Earth',[sites[0],cafe,...cities,['after-rain','After Rain','cards/after-rain','Shibuya'],...overlooks.map(p=>[p.id,p.name,p.id,'Terrain'])]],

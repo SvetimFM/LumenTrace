@@ -149,7 +149,7 @@ export function microscopeRenderer(module,{sliceMs=16}={}){
      let digital=null
      if(detector&&final){
        if(count>1)for(let j=0;j<image.length;j++)image[j]/=count
-       const s={...detector,type:13,seed:snapshot.seed,auto:true,ev:0,stop:1,shutter:1}
+       const s={...detector,type:11,seed:snapshot.seed,auto:true,ev:0,stop:1,shutter:1}
        const shot=exposeSensor(image,w,h,s,detector.raw!==0)
        if(shot.codes)digital=dng(shot,s,'Simulated microscope exposure')
      }

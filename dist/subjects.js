@@ -1,3 +1,4 @@
+import {rainSubject} from './rain-glass.js'
 import {workerBee} from './bee.js'
 import {buildDrape} from './drape.js'
 import {planting,bend,pollinatorPose,bladeRows,growGrass} from './garden.js'
@@ -28,6 +29,7 @@ export function buildSubject(s,quick=false){
  return s.type===7?bend(base,s.blooms,s.time,s.wind):base
 }
 export function subjectBase(s,quick=false){
+ if(s.type===13)return rainSubject(s)
  if(s.type===10)return buildDrape(s,quick);
  const bee=s.type===7&&s.continuum?.kind==='flower'
  const key=s.type===8?'head':s.type+'-'+s.seed+(bee?s.wildlife===0?'-quiet':'-bee':'');if(cache?.key===key)return cache;
