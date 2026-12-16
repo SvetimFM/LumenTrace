@@ -65,9 +65,9 @@ static inline int capOverlap(V o,V r,float end,const float *m){
 static inline float capInverse(float p,float d,float upper){
   return 1/(d+((d<0||(d==0&&p==upper))?-1e-18f:1e-18f));
 }
-// Specialize the two query modes. Leaving the shadow branch in the
+// Specialize camera, contact and shadow queries. Leaving the shadow branch in the
 // camera loop changed fixed-seed wet films under Zig 0.17.1 fast math.
-static __attribute__((always_inline)) inline Skin capQuery(V p,V d,float limit,int inside,float dt,int shadow){
+static __attribute__((always_inline)) inline Skin capQuery(V p,V d,float limit,int inside,float dt,int shadow,int base){
   Skin hit={limit,{0,0,-1},0};
   float *grid=rainGrid();
   int n=(int)grid[0];
@@ -97,6 +97,15 @@ static __attribute__((always_inline)) inline Skin capQuery(V p,V d,float limit,i
         if(capOverlap(o,r,farT-nearT,m))return (Skin){0,{0},1};
         continue;
       }
+      // From the glass base the first positive exit is a different
+      // interface, even when the remaining liquid is thinner than EPS.
+      if(base){
+        V gradient;
+        if(bentCap(o,m[10],m[11],m[5],&gradient)>=0)continue;
+        // At zero range only test membership. The exit direction is
+        // unknown until we know the index on the other side.
+        if(limit==0)return (Skin){0,{0},1};
+      }
       float f=1/dot(r,r),t=-dot(o,r)*f;
       V offset=mad(o,r,t);
       float disc=(sq(m[5])-dot(offset,offset))*f;
@@ -119,7 +128,7 @@ static __attribute__((always_inline)) inline Skin capQuery(V p,V d,float limit,i
         if(inside&&bentCap(o,m[10],m[11],R,&g)>2*RAIN_EPS*R)continue;
         k=inside?right:left;
         int valid=0;
-        for(int s=0;s<9;s++){
+        for(int s=0;s<(base?16:9);s++){
           float residual=bentCap(mad(o,r,k),m[10],m[11],R,&g);
           float slope=2*dot(g,r);
           if((inside&&slope<=0)||(!inside&&slope>=0))break;
@@ -129,7 +138,7 @@ static __attribute__((always_inline)) inline Skin capQuery(V p,V d,float limit,i
         }
         if(!valid)continue;
       }
-      if(k+nearT<RAIN_EPS||k+nearT>=hit.t||k+nearT>farT)continue;
+      if((base?k+nearT<=0:k+nearT<RAIN_EPS)||k+nearT>=hit.t||k+nearT>farT)continue;
       g.x*=m[2];g.y*=m[3];g.z+=g.x*sx+g.y*sy;
       hit=(Skin){k+nearT,norm(g),1};
     }
@@ -141,7 +150,8 @@ static __attribute__((always_inline)) inline Skin capQuery(V p,V d,float limit,i
 }
 
 static inline Skin capRay(V p,V d,float limit,int inside,float dt){
-  return capQuery(p,d,limit,inside,dt,0);
+  if(inside&&p.z==0&&d.z<0)return capQuery(p,d,limit,1,dt,0,1);
+  return capQuery(p,d,limit,inside,dt,0,0);
 }
 static inline float rainTimeOffset(void){
   return (tm-in[38])*lo(1,.2f/hi(.00001f,shutter));
@@ -259,20 +269,21 @@ static inline Skin paneAir(V p,V d,int medium,float dt){
   }
   return h;
 }
-static inline Event paneStep(V p,V d,int depth,int medium,int limit,Skin h,float dt){
+// Deterministic part of one step. Directions and positions are in
+// pane coordinates (mm). Do not draw a Fresnel sample or change the
+// camera state here. A connection may need to inspect both polarizations.
+typedef struct {
+  V position,normal,attenuation;
+  Dielectric wave;
+  int next,cap,valid,escaped;
+} PaneInterface;
+static inline PaneInterface paneInterface(V p,V d,int medium,Skin h,float dt){
+  if((medium<0||medium==3)&&h.t>=RAIN_FAR)return (PaneInterface){.escaped=1};
   int next=-1;
   if(medium==3){
     next=2;
   }else if(medium<0){
     next=h.cap||rainData()[6]>0?1:2;
-    if(depth==0&&!liveRain()){
-      rainShift=uni(0);
-      if(rainData()[11]>0&&!h.cap&&!lensID&&forward.z>.988f&&d.z>.8f&&
-         fabsf(focus-in[29])<.006f&&aperture/focus>.002f){
-        V chief=mad(d,sub(p,mul(cam,1000)),.001f*dot(d,forward)/focus);
-        rainShift=v(chief.x/chief.z-d.x/d.z,chief.y/chief.z-d.y/d.z,1);
-      }
-    }
   }else if(medium==1){
     if(d.z>0){
       // A grazing ray may leave through the flank before reaching glass.
@@ -288,27 +299,51 @@ static inline Event paneStep(V p,V d,int depth,int medium,int limit,Skin h,float
       float offset=h.t>=RAIN_FAR?0:h.t;
       Skin cap=capRay(mad(p,d,offset),d,RAIN_FAR,1,dt);
       if(cap.cap){h=cap;h.t+=offset;}
-      if(h.t>=RAIN_FAR)return finishPath(liveRain()?uni(0):rainRoom(d));
+      if(h.t>=RAIN_FAR)return (PaneInterface){.escaped=1};
     }
   }else{
-    if(fabsf(d.z)<1.e-10f)return finishPath(uni(0));
+    if(fabsf(d.z)<1.e-10f)return (PaneInterface){0};
     if(d.z>0){h.t=(rainData()[5]-p.z)/d.z;next=3;}
     else{
       h.t=-p.z/d.z;
       V q=mad(p,d,h.t);q.z=0;
-      if(rainData()[6]>0||capRay(q,d,RAIN_FAR,1,dt).cap)next=1;
+      if(rainData()[6]>0||capRay(q,d,0,1,dt).cap)next=1;
     }
   }
   V a=mad(p,d,h.t),n=h.n;
   // Avoid cancellation at planar boundaries on metre-scale returns.
   if(medium==3)a.z=rainData()[5];
-  if(medium<0&&next==2)a.z=0;
-  if(liveRain()&&(h.t<=0||fabsf(a.x)>64||fabsf(a.y)>64))return finishPath(uni(0));
+  if((medium<0&&next==2)||(rainData()[6]==0&&((medium==1&&next==2)||(medium==2&&d.z<0))))a.z=0;
+  if(liveRain()&&(h.t<=0||fabsf(a.x)>64||fabsf(a.y)>64))return (PaneInterface){0};
   if(dot(n,d)>0)n=mul(n,-1);
   V weight=uni(1);
   if(medium==1)weight=transmission(read3(rainData()+2),h.t);
   if(medium==2)weight=transmission(v(.0018f,.00072f,.0011f),h.t);
   Dielectric w=dielectric(rainIOR(medium),next==3?1:rainIOR(next),-dot(d,n));
+  return (PaneInterface){a,n,weight,w,next,h.cap,1,0};
+}
+// Cap the inward offset at half the remaining vertical gap. On a
+// glass-to-bead crossing start exactly at the base, where the liquid
+// query seeks the exit, not another intersection with the plane.
+static inline V paneStart(V a,V n,int destination,int transmit){
+  float eps=RAIN_EPS;
+  if(destination==1&&rainData()[6]==0)eps=lo(eps,.5f*fabsf(a.z));
+  return mad(a,n,transmit?-eps:eps);
+}
+static inline Event paneStep(V p,V d,int depth,int medium,int limit,Skin h,float dt){
+  PaneInterface face=paneInterface(p,d,medium,h,dt);
+  if(!face.valid)return finishPath(face.escaped&&!liveRain()?rainRoom(d):uni(0));
+  V a=face.position,n=face.normal,weight=face.attenuation;
+  Dielectric w=face.wave;
+  int next=face.next;
+  if(medium<0&&depth==0&&!liveRain()){
+    rainShift=uni(0);
+    if(rainData()[11]>0&&!face.cap&&!lensID&&forward.z>.988f&&d.z>.8f&&
+       fabsf(focus-in[29])<.006f&&aperture/focus>.002f){
+      V chief=mad(d,sub(p,mul(cam,1000)),.001f*dot(d,forward)/focus);
+      rainShift=v(chief.x/chief.z-d.x/d.z,chief.y/chief.z-d.y/d.z,1);
+    }
+  }
   float F=unpolarized(w);
   if(depth==0&&in[43]>=0){
     V s=norm(crossPath(d,n));
@@ -316,23 +351,23 @@ static inline Event paneStep(V p,V d,int depth,int medium,int limit,Skin h,float
   }
   V rd=reflect(d,n,w.ci),td=transmitRay(w,d,n);
   V light=uni(0);
-  V start=mad(a,n,RAIN_EPS);
+  V start=paneStart(a,n,medium,0);
   // The studio has known radiance at escape, so it can split off
   // that contribution. In the field BOTH directions can reach geometry.
   // Choose one in proportion to Fresnel power, including TIR. The moving
   // preview follows the stronger branch and omits the weaker contribution.
   if(liveRain()){
     int transmit=F<1&&(quality?rnd()>=F:F<.5f);
-    if(transmit){rd=td;start=mad(a,n,-RAIN_EPS);medium=next;}
+    if(transmit){rd=td;start=paneStart(a,n,next,1);medium=next;}
     if(!quality)weight=mul(weight,transmit?1-F:F);
-  }else if(medium<0&&rd.z<0&&(!quality||(!h.cap&&rd.z<-.95f&&rainGrid()[3]==0)||rainFront(start,rd,dt).t>=RAIN_FAR)){
+  }else if(medium<0&&rd.z<0&&(!quality||(!face.cap&&rd.z<-.95f&&rainGrid()[3]==0)||rainFront(start,rd,dt).t>=RAIN_FAR)){
     light=mul(bandProduct(weight,rainRoom(rd)),F);
-    weight=mul(weight,1-F);medium=next;rd=td;start=mad(a,n,-RAIN_EPS);
+    weight=mul(weight,1-F);medium=next;rd=td;start=paneStart(a,n,next,1);
   }else if(next==3||(next<0&&td.z<0&&F<1&&(!quality||rainFront(mad(a,n,-RAIN_EPS),td,dt).t>=RAIN_FAR))){
     if(F<1)light=mul(bandProduct(weight,next==3?rainSky(td,depth):rainRoom(td)),1-F);
     weight=mul(weight,F);
   }else if(F<1&&(!quality||rnd()>=F)){
-    rd=td;start=mad(a,n,-RAIN_EPS);medium=next;
+    rd=td;start=paneStart(a,n,next,1);medium=next;
     if(!quality)weight=mul(weight,1-F);
   }
   if(depth>=limit)return finishPath(light);
@@ -354,7 +389,7 @@ static inline V worldToPane(V a){
 static inline int wetLeg(V contact,V d,float distance){
   if(!rainGrid()[3])return 0;
   contact.z=0;
-  return capQuery(mul(contact,1000),d,distance*1000,0,rainTimeOffset(),1).cap;
+  return capQuery(mul(contact,1000),d,distance*1000,0,rainTimeOffset(),1,0).cap;
 }
 
 // Two air legs separated by a parallel slab. Only a finite source has

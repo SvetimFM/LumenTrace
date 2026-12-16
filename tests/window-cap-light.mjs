@@ -1,6 +1,7 @@
 // A dry direct connection must be independent of beads elsewhere on
 // the pane. A bead over the light path removes the dry term.
 import assert from 'node:assert/strict'
+import {tree} from '../dist/streets.js'
 import {indexCaps} from '../dist/rain-glass.js'
 import {sunSetup,sunFixture} from './sun-fixture.mjs'
 import {lampSetup,lampFixture} from './lamp-fixture.mjs'
@@ -36,6 +37,7 @@ export async function checkCapLight(spectral,capture){
    }
  }
  await sweptShadow(capture)
+ if(!spectral)await checkContact(capture)
 }
 
 // During a one-second exposure the bead model sweeps 0.2 seconds.
@@ -63,4 +65,28 @@ async function sweptShadow(capture){
      assert(strips[2]>.14&&strips[3]>.14)
    }
  }
+}
+
+// Narrow synthetic beam across the contact line of a 0.15 mm bead.
+// Only a ray refracted by the bead can reach the off-axis red emitter.
+// The beam is 10 nm inside or outside the footprint, closer than the
+// ordinary 40 nm ray offset. This probes transport, not lens resolution.
+function contactFixture({geometry,params},depth,x){
+ const source=tree([[-.006,2,.02,13,.002,.002,.001,1,0,0,1,0,0,0,0,0]])
+ const detail=indexCaps([{x:-x,y:0,rx:.15,ry:.15,h:.075,sx:0,sy:0,vx:0,vy:0}],0)
+ params.set([0,2,0,1,0,1,0],334)
+ params.set([.004,0,0,0,1,1e7,.004],29)
+ params[45]=.000002;params[46]=.000002
+ params[52]=1;params[53]=0
+ params[1032]=depth
+ return {geometry:{...geometry,source,detail},dynamic:tree([]),params}
+}
+async function checkContact(capture){
+ const red=[]
+ for(const [depth,x] of [[2,.14999],[3,.14999],[3,.15001]]){
+   const film=await capture({lightField:5,density:0,sheet:0},frame=>contactFixture(frame,depth,x))
+   red.push(film.reduce((s,x,i)=>s+(i%3?0:x),0)/(4*48*32))
+ }
+ console.log('Contact mean red, two events / three / outside',red)
+ assert(red[0]<.1&&red[1]>10.5&&red[1]<11.5&&red[2]<1)
 }

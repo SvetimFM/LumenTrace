@@ -10,7 +10,7 @@ fn rainBoundary(a:vec3f,n:vec3f,rd:vec3f,td:vec3f,attenuation:vec3f,F:f32,
  var transmit=F<.5;
  if(!quick&&F<1.){transmit=random()>=F;}
  let weight=attenuation*select(1.,select(F,1.-F,transmit),quick);
- let start=a+n*select(RAIN_EPS,-RAIN_EPS,transmit);
+ let start=paneStart(a,n,select(medium,next,transmit),transmit);
  return scatterPath(vec3f(0),weight,start*.001,select(rd,td,transmit),select(medium,next,transmit));
 }
 fn paneToWorld(a:vec3f)->vec3f{
