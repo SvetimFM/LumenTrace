@@ -1,7 +1,9 @@
 // Independent receiver integral. Draw a point on the rear face, map
 // dA to dOmega, then use actual interfaces and two orthogonal fields.
 // No forward derivatives, Newton seeds or chart parameterization.
-static double backRay(Detector q,V p,V rear,float threshold,float radius){
+// Pilot rays need the direction only. They still traverse the same
+// interfaces, including total internal reflection and liquid contact.
+static int rearTrace(Detector q,V p,V rear,V *exitDir,double *flux){
   V delta=sub(rear,p),d=norm(delta);
   V a=norm(crossPath(d,v(0,1,0))),b=crossPath(d,a);
   double factor=dot(q.n,d)*(-d.z)/squareLength(delta);
@@ -14,13 +16,22 @@ static double backRay(Detector q,V p,V rear,float threshold,float radius){
     PaneInterface f=paneInterface(o,d,media[i],hit,q.dt);
     if(!f.valid||f.next!=media[i+1]||f.wave.ct<=0)return 0;
     V out=transmitRay(f.wave,d,f.normal);
-    a=fieldStep(a,d,out,f);
-    b=fieldStep(b,d,out,f);
-    factor*=f.attenuation.x;
+    if(flux){
+      a=fieldStep(a,d,out,f);
+      b=fieldStep(b,d,out,f);
+      factor*=f.attenuation.x;
+    }
     d=out;o=f.position;
   }
-  if(dot(d,q.d)>=0||squareLength(crossPath(d,q.d))>sq(threshold))return 0;
-  return factor*.5*(squareLength(a)+squareLength(b))/(PI*sq(radius));
+  *exitDir=d;
+  if(flux)*flux=factor*.5*(squareLength(a)+squareLength(b));
+  return 1;
+}
+static double backRay(Detector q,V p,V rear,float threshold,float radius){
+  V d;
+  double flux;
+  if(!rearTrace(q,p,rear,&d,&flux)||dot(d,q.d)>=0||squareLength(crossPath(d,q.d))>sq(threshold))return 0;
+  return flux/(PI*sq(radius));
 }
 
 // For one isolated bare bead, enclose every rear point that reaches its
@@ -55,9 +66,8 @@ static RearDisk rearDisk(Detector q,V p){
 // First transmitted order for an isolated cap and uniform finite sun.
 // Assume unobstructed exterior air legs. Integrate the whole solar disk here,
 // independently of any single sampled directional connection.
-static double rearSample(Detector q,V p,float sine,float u,float v0,int guided){
+static double rearDiskSample(Detector q,V p,RearDisk disk,float sine,float u,float v0,int guided){
   assert(sine>0);
-  RearDisk disk=rearDisk(q,p);
   float angle=TAU*v0,x=cosf(angle),y=sinf(angle),area=u;
   double weight=PI*sq(disk.radius);
   if(guided){
@@ -87,4 +97,7 @@ static double rearSample(Detector q,V p,float sine,float u,float v0,int guided){
   }
   V rear=mad(disk.center,v(x,y,0),disk.radius*sqrtf(area));
   return weight*backRay(q,p,rear,sine,sine);
+}
+static double rearSample(Detector q,V p,float sine,float u,float v0,int guided){
+  return rearDiskSample(q,p,rearDisk(q,p),sine,u,v0,guided);
 }
