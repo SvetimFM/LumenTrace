@@ -1,12 +1,12 @@
 // The chart is an input texture for the same optical worker. Rasterize it
 // there on demand, and discard the scratch surfaces before tracing.
-import {flightLots} from './earth-buildings.js?v=264916d3846b'
-import {sunlight} from './mapdata.js?v=264916d3846b'
-import {chartAt} from './earth-navigation.js?v=264916d3846b'
-import {make,path} from './earth-coast.js?v=264916d3846b'
-import {universe} from './continuum.js?v=264916d3846b'
-import {locationFrame} from './roam.js?v=264916d3846b'
-import {rng} from './world.js?v=264916d3846b'
+import {flightLots} from './earth-buildings.js?v=e18846b59080'
+import {sunlight} from './mapdata.js?v=e18846b59080'
+import {chartAt} from './earth-navigation.js?v=e18846b59080'
+import {make,path} from './earth-coast.js?v=e18846b59080'
+import {universe} from './continuum.js?v=e18846b59080'
+import {locationFrame} from './roam.js?v=e18846b59080'
+import {rng} from './world.js?v=e18846b59080'
 
 const {sin,cos,atan2,min}=Math
 function district(g,s){

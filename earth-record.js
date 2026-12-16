@@ -1,9 +1,9 @@
 // Local Gallery recipe. Keep the source of the world clock separate from
 // the pin and the moving eye. They can be in three different time zones.
 // None of these coordinates enter the image encoder or a setup link.
-import {instant,localClock,pinAt,pins} from './earth-navigation.js?v=264916d3846b'
-import {orbitHeight} from './earth-flight.js?v=264916d3846b'
-import {timeLabel} from './mapdata.js?v=264916d3846b'
+import {instant,localClock,pinAt,pins} from './earth-navigation.js?v=e18846b59080'
+import {orbitHeight} from './earth-flight.js?v=e18846b59080'
+import {timeLabel} from './mapdata.js?v=e18846b59080'
 
 export function snapshotOrbit(source,state,settings){
  const {date,hour,time,weather,wind,rain,lat,lon,seed}=source

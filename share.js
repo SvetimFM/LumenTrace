@@ -1,16 +1,16 @@
-import {encodeWorld,here} from './continuum.js?v=264916d3846b'
-import {gateways,isGate,validSeed,groveSpot} from './journey.js?v=264916d3846b';
+import {encodeWorld,here} from './continuum.js?v=e18846b59080'
+import {gateways,isGate,validSeed,groveSpot} from './journey.js?v=e18846b59080';
 // Links contain a bounded numeric recipe. Never serialize Gallery data, user
 // images, file names, imported optical prescriptions or custom map coordinates.
-import {WIDE,LONG,limitZoom,minimumFocus} from './zoom.js?v=264916d3846b';
-import {overlooks} from './overlooks.js?v=264916d3846b';
-import {fields} from './field.js?v=264916d3846b';
-import {spots,sunlight} from './mapdata.js?v=264916d3846b';
-import {TEXT_FORM,TEXT_LIMIT,textLabel} from './lettering.js?v=264916d3846b';
-import {structural,restoreStructure,structureRecipe} from './structure-geometry.js?v=264916d3846b';
-import {instants,finishes,shapes,stageDefaults,setFinish} from './stage.js?v=264916d3846b';
-import {glass,clamp,object,materials} from './world.js?v=264916d3846b';
-const names={0:'glass',7:'flowers',8:'portrait',9:'macro',10:'nocturne'};
+import {WIDE,LONG,limitZoom,minimumFocus} from './zoom.js?v=e18846b59080';
+import {overlooks} from './overlooks.js?v=e18846b59080';
+import {fields} from './field.js?v=e18846b59080';
+import {spots,sunlight} from './mapdata.js?v=e18846b59080';
+import {TEXT_FORM,TEXT_LIMIT,textLabel} from './lettering.js?v=e18846b59080';
+import {structural,restoreStructure,structureRecipe} from './structure-geometry.js?v=e18846b59080';
+import {instants,finishes,shapes,stageDefaults,setFinish} from './stage.js?v=e18846b59080';
+import {glass,clamp,object,materials} from './world.js?v=e18846b59080';
+const names={0:'glass',7:'flowers',8:'portrait',9:'macro',10:'nocturne',13:'rain-glass'};
 const finite=(n,a,b)=>Number.isFinite(n)&&n>=a&&n<=b;
 const knownDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&finite(Date.parse(d),-2208988800000,7258118400000);
 const ranges={lens:[WIDE,LONG],stop:[1,32],focus:[.06,1000],shutter:[1/8000,4],iso:[50,12800],wb:[2500,9000],ev:[-3,3],polar:[-1,180],blades:[0,16],yaw:[-200,200],pitch:[-Math.PI/2,Math.PI/2],distance:[0,50],sensor:[0,5],optic:[0,5],film:[0,3],wind:[0,2.5],az:[-6.29,6.29],alt:[-1.58,1.58],power:[0,5],rain:[0,1],weather:[0,1],people:[0,1.5],traffic:[0,1.5],time:[0,2800],sunMode:[0,instants.length-1],neon:[0,4],fill:[0,4],finish:[0,4],skyMode:[0,3],pin:[0,2],echo:[0,2],gravity:[0,2],waves:[0,2],glow:[0,3],speed:[.1,2],backdrop:[0,5],rig:[-1,4],poolDepth:[.04,.62],water:[-.12,.28],liquid:[1.01,2.5],disp:[0,3],stiffness:[.3,2.5],damping:[1,10],wildlife:[0,1],rate:[.125,4]};
@@ -69,6 +69,7 @@ export function linkTo(s,base,{includeText=false}={}){
  const district=ground&&!ground.privatePin?linkTo(ground,base,{includeText}):null
  const snapshot=[1,fixed(params),fixed(s.target),entries,lamps,+!!s.auto,garden]
  if(district)snapshot.push(new URL(district).hash)
+ if(s.type===13)snapshot[8]=[s.fluid,s.density,s.tilt,s.wetting,s.sheet,s.lightField,s.glassMM,s.time,s.dabs,s.dropRadius,s.samplePupil]
  const recipe=JSON.stringify(snapshot);
  url.hash='v='+btoa(recipe).replace(/=+$/,'').replaceAll('+','-').replaceAll('/','_');
  return url.href
@@ -76,7 +77,7 @@ export function linkTo(s,base,{includeText=false}={}){
 export function restoreLink(s,hash){
  if(!hash.startsWith('#v=')||hash.length>16500)return s;
  try{
-   const [version,p,xyz,items,lamps,auto,garden,district]=JSON.parse(atob(hash.slice(3).replaceAll('-','+').replaceAll('_','/')));
+   const [version,p,xyz,items,lamps,auto,garden,district,liquid]=JSON.parse(atob(hash.slice(3).replaceAll('-','+').replaceAll('_','/')));
    if(version!==1||!Array.isArray(p)||!Array.isArray(xyz)||xyz.length!==3||!xyz.every(x=>finite(x,-500,500)))return s;
    const copy={...s,target:xyz,auto:!!auto};
    Object.entries(ranges).forEach(([k,[min,max]],i)=>{
@@ -88,6 +89,17 @@ export function restoreLink(s,hash){
    if(city){copy.distance=0;stageDefaults(copy);if(copy.sunMode!==6)sunlight(copy)}
    else if(copy.distance<=.05)return s;
    if(s.type===10)copy.time=0;
+   if(s.type===13){
+     const [fluid,density,tilt,wetting,sheet,lightField,glassMM,time,dabs,dropRadius,samplePupil]=liquid
+     if(!Number.isInteger(fluid)||!finite(fluid,0,3)||!finite(density,0,2)||!finite(tilt,0,90)||
+       !finite(wetting,0,1)||!finite(sheet,0,1)||!Number.isInteger(lightField)||!finite(lightField,0,2)||
+       !finite(glassMM,.5,8)||!finite(time,0,20)||!Array.isArray(dabs)||dabs.length>32||
+       !dabs.every(d=>Array.isArray(d)&&d.length===4&&finite(d[0],-48,48)&&finite(d[1],-40,40)&&
+                       finite(d[2],.01,4)&&finite(d[3],0,20)))return s
+     copy.samplePupil=+(samplePupil===1)
+     if(finite(dropRadius,.2,3))copy.dropRadius=dropRadius
+     Object.assign(copy,{fluid,density,tilt,wetting,sheet,lightField,glassMM,time,dabs})
+   }
    // Older links also carried the detached backdrop behind the three rooted flowers.
    const nodes=s.continuum?.kind==='flower'?54:306
    if(s.type===7&&Array.isArray(garden)&&(garden.length===306||garden.length===nodes)&&garden.every(v=>Number.isInteger(v)&&Math.abs(v)<400000)){

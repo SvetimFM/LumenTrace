@@ -1,13 +1,13 @@
-import {districtEye,nadir} from './spatial.js?v=264916d3846b'
+import {districtEye,nadir} from './spatial.js?v=e18846b59080'
 // Rebuild the district on the orbital worker. Pass only map features and
 // the small local recipe from the camera. Sky and ground use the same
 // root, calendar, clock and user edits. Never sample the viewfinder.
-import {attach,buildCity,detailView,street} from './streets.js?v=264916d3846b'
-import {bindWorld} from './continuum.js?v=264916d3846b'
-import {sunlight} from './mapdata.js?v=264916d3846b'
-import {filmScale} from './world.js?v=264916d3846b'
-import {sceneFrame} from './scene-frame.js?v=264916d3846b'
-import {stageDefaults} from './stage.js?v=264916d3846b'
+import {attach,buildCity,detailView,street} from './streets.js?v=e18846b59080'
+import {bindWorld} from './continuum.js?v=e18846b59080'
+import {sunlight} from './mapdata.js?v=e18846b59080'
+import {filmScale} from './world.js?v=e18846b59080'
+import {sceneFrame} from './scene-frame.js?v=e18846b59080'
+import {stageDefaults} from './stage.js?v=e18846b59080'
 
 function baseScene(site,pose){
  const {key,map,world,edits,home}=site

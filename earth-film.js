@@ -1,4 +1,4 @@
-import {maskBytes,unpackMasks} from './earth-coast.js?v=264916d3846b'
+import {maskBytes,unpackMasks} from './earth-coast.js?v=e18846b59080'
 // Film uses the very same pixel space as pickEarth. Scale intrinsics rather
 // than recomposing the frame when the exposure requests a larger sensor.
 export function planetCamera(view,sun,clouds,key,seed,chartState,width,height){

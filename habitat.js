@@ -1,8 +1,8 @@
 // The vegetation and flight path planner runs once on the district worker.
 // Only a compact list of safe points and flight curves leaves the worker.
-import {lotSeed} from './architecture.js?v=264916d3846b'
-import {inside} from './mapdata.js?v=264916d3846b'
-import {rng} from './world.js?v=264916d3846b'
+import {lotSeed} from './architecture.js?v=e18846b59080'
+import {inside} from './mapdata.js?v=e18846b59080'
+import {rng} from './world.js?v=e18846b59080'
 const {abs,min,max,round,hypot,sin,cos}=Math
 function polyBounds(polys){
  return polys.map(([,p])=>{

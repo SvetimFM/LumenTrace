@@ -1,8 +1,8 @@
 // DNG 1.4. A single uncompressed little-endian TIFF strip preserves each
 // simulated 14-bit ADC code exactly, including values below black. No JPEG,
 // demosaicing, private metadata, geographic coordinates or browser APIs here.
-import {blackLevel,whiteLevel} from './negative.js?v=264916d3846b'
-import {formats,glass} from './world.js?v=264916d3846b'
+import {blackLevel,whiteLevel} from './negative.js?v=e18846b59080'
+import {formats,glass} from './world.js?v=e18846b59080'
 
 const BYTE=1,ASCII=2,SHORT=3,LONG=4,RATIONAL=5,SRATIONAL=10
 const size={[BYTE]:1,[ASCII]:1,[SHORT]:2,[LONG]:4,[RATIONAL]:8,[SRATIONAL]:8}
@@ -11,7 +11,7 @@ const xyzToCamera=[3.2404542,-1.5371385,-.4985314,-.969266,1.8760108,.041556,.05
 export function dng({codes,w,h,profile,headroom},s,source='Simulated exposure'){
  if(!(codes instanceof Uint16Array)||codes.length!==w*h)throw RangeError('Missing raw photosites')
  const camera='LumenTrace '+formats[s.sensor||0][0]
- const lens=s.type===13?'Microscope objective':s.optic===6?s.profile.name:glass[s.optic||0][0]
+ const lens=s.type===11?'Microscope objective':s.optic===6?s.profile.name:glass[s.optic||0][0]
  const mono=profile.mono
  const wb=(s.wb-5400)/3400
  const neutral=[1/(1+.34*wb),1,1/(1-.47*wb)]
@@ -38,7 +38,7 @@ export function dng({codes,w,h,profile,headroom},s,source='Simulated exposure'){
  ]
  // The microscope is parameterized by numerical aperture, without a
  // physical focal length, shutter or working f-number to place in EXIF.
- if(s.type!==13)exif.push([33434,RATIONAL,[s.shutter]],[33437,RATIONAL,[s.stop]],[37386,RATIONAL,[s.lens]])
+ if(s.type!==11)exif.push([33434,RATIONAL,[s.shutter]],[33437,RATIONAL,[s.stop]],[37386,RATIONAL,[s.lens]])
  const bytes=new Uint8Array(4096),v=new DataView(bytes.buffer)
  const u16=(p,n)=>v.setUint16(p,n,true),u32=(p,n)=>v.setUint32(p,n,true)
  u16(0,0x4949);u16(2,42);u32(4,8)

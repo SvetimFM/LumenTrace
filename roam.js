@@ -1,14 +1,14 @@
-import {worldPoint,localPoint} from './spatial.js?v=264916d3846b'
+import {worldPoint,localPoint} from './spatial.js?v=e18846b59080'
 // Navigation operates in a local east/up/north frame. Addresses stay in the
 // parent coordinate system as the view crosses tile boundaries.
-import {universe,here,seattle,descend,cell,garden,digest,pier,parentFrame,position} from './continuum.js?v=264916d3846b'
-import {spots,sunlight} from './mapdata.js?v=264916d3846b'
-import {fields} from './field.js?v=264916d3846b'
-import {shifted} from './relief.js?v=264916d3846b'
-import {groveSpot} from './journey.js?v=264916d3846b'
-import {instant,localClock} from './earth-navigation.js?v=264916d3846b'
-import {filmScale} from './world.js?v=264916d3846b'
-import {lotSeed} from './architecture.js?v=264916d3846b'
+import {universe,here,seattle,descend,cell,garden,digest,pier,parentFrame,position} from './continuum.js?v=e18846b59080'
+import {spots,sunlight} from './mapdata.js?v=e18846b59080'
+import {fields} from './field.js?v=e18846b59080'
+import {shifted} from './relief.js?v=e18846b59080'
+import {groveSpot} from './journey.js?v=e18846b59080'
+import {instant,localClock} from './earth-navigation.js?v=e18846b59080'
+import {filmScale} from './world.js?v=e18846b59080'
+import {lotSeed} from './architecture.js?v=e18846b59080'
 
 export function locationFrame(w,city,lat,lon){
  const earth=universe(w.root,w)

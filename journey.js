@@ -1,14 +1,14 @@
 // An aperture is spatial, not a screen-space link. Plane intersections use
 // the same yaw and scale as the model in lettering.js. Destinations are an
 // append-only table. Shared photographs contain an index, never a URL.
-import {frameBasis,pointRay} from './stage.js?v=264916d3846b'
+import {frameBasis,pointRay} from './stage.js?v=e18846b59080'
 export const gateways=[
  ['orbit','Far Meridian'],['alpine','Mirror Lake'],['estuary','Tidal City'],
  ['quay','Glass Quay'],['canyon','Red Narrows'],['grove','Maple grove'],
  [7,'Flowers'],[9,'Macro'],[10,'Nocturne'],[0,'Glass tide'],['pavilion','The Pavilion'],['blossom','Cherry blossom'],
  ['tokyo','Shibuya'],['seattle','Pike Place'],['nyc','Times Square'],['paris','Étoile'],
  ['london','Westminster'],['venice','Rialto'],['chamonix','Chamonix'],['geiranger','Geiranger'],['fuji','Lake Kawaguchi'],
- ['drop','Living Drop'],[8,'Portrait'],[1,'Neon rain'],[2,'Light studio'],[3,'Blue hour'],[4,'Sun pool'],[5,'Afterglow']
+ ['drop','Living Drop'],[8,'Portrait'],[1,'Neon rain'],[2,'Light studio'],[3,'Blue hour'],[4,'Sun pool'],[5,'Afterglow'],[13,'Rain Glass']
 ]
 export const isGate=o=>o?.form===7&&Number.isInteger(o.gate)&&!!gateways[o.gate]
 function local(o,x,y,z){

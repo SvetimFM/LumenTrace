@@ -1,9 +1,9 @@
-import {passes} from './transport.js?v=264916d3846b'
-import {loadLens} from './lens-module.js?v=264916d3846b'
-import {installPlanet} from './earth-film.js?v=264916d3846b'
-import {develop,reconstruct} from './world.js?v=264916d3846b'
-import {negative,response} from './negative.js?v=264916d3846b'
-import {dng} from './dng.js?v=264916d3846b'
+import {passes} from './transport.js?v=e18846b59080'
+import {loadLens} from './lens-module.js?v=e18846b59080'
+import {installPlanet} from './earth-film.js?v=e18846b59080'
+import {develop,reconstruct} from './world.js?v=e18846b59080'
+import {negative,response} from './negative.js?v=e18846b59080'
+import {dng} from './dng.js?v=e18846b59080'
 
 // This worker owns a private instance of the camera module. In particular,
 // weather changes and chart reads cannot change the street under the dialog.
@@ -23,7 +23,7 @@ async function expose({id,atlas,chart,site,pose,settings,width:w,height:h,sample
  if(id!==epoch)return
  if(!packed)throw Error('Missing planetary masks')
  if(pose[19]>=2&&pendingChart){
-   const {chartPixels}=await import('./earth-chart.js?v=264916d3846b')
+   const {chartPixels}=await import('./earth-chart.js?v=e18846b59080')
    if(id!==epoch)return
    const bytes=pendingChart.pixels||chartPixels(pendingChart)
    new Uint8Array(api.memory.buffer,api.detailVerts(),4194304).set(bytes)
@@ -32,8 +32,8 @@ async function expose({id,atlas,chart,site,pose,settings,width:w,height:h,sample
  let district=site&&{...site,map:residentMap}
  if(district){
    try{
-     siteModule??=import('./orbit-site.js?v=264916d3846b')
-     font??=fetch('./type.bin?v=264916d3846b').then(r=>r.arrayBuffer())
+     siteModule??=import('./orbit-site.js?v=e18846b59080')
+     font??=fetch('./type.bin?v=e18846b59080').then(r=>r.arrayBuffer())
      const [bridge,letters]=await Promise.all([siteModule,font])
      if(epoch!==id)return
      if(!installed)new Uint8Array(api.memory.buffer,api.letters(),98304).set(new Uint8Array(letters))

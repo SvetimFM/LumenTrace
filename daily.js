@@ -1,4 +1,4 @@
-import {lotSeed} from './architecture.js?v=264916d3846b'
+import {lotSeed} from './architecture.js?v=e18846b59080'
 export const dailyHome='https://lumen-raylab-7pa.sorason.chatgpt.site/?daily=1'
 export const dateKey=(now=Date.now())=>new Date(now).toISOString().slice(0,10)
 const prompts=[

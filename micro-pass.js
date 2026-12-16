@@ -1,10 +1,10 @@
 // Rebase the same field address for every exposure. The relief is built
 // once per grid and all refinements accumulate on scene-linear film.
-import {passes} from './transport.js?v=264916d3846b'
-import {wingProbe} from './wing-field.js?v=264916d3846b'
-import {exposeSensor} from './negative.js?v=264916d3846b'
-import {dng} from './dng.js?v=264916d3846b'
-import {wingGeometry,wingProjection,hindwing,objective} from './wing.js?v=264916d3846b'
+import {passes} from './transport.js?v=e18846b59080'
+import {wingProbe} from './wing-field.js?v=e18846b59080'
+import {exposeSensor} from './negative.js?v=e18846b59080'
+import {dng} from './dng.js?v=e18846b59080'
+import {wingGeometry,wingProjection,hindwing,objective} from './wing.js?v=e18846b59080'
 
 // Three separable box passes approximate a Gaussian in linear light.
 // Fractional weights on the outer taps match its variance continuously,
@@ -149,7 +149,7 @@ export function microscopeRenderer(module,{sliceMs=16}={}){
      let digital=null
      if(detector&&final){
        if(count>1)for(let j=0;j<image.length;j++)image[j]/=count
-       const s={...detector,type:13,seed:snapshot.seed,auto:true,ev:0,stop:1,shutter:1}
+       const s={...detector,type:11,seed:snapshot.seed,auto:true,ev:0,stop:1,shutter:1}
        const shot=exposeSensor(image,w,h,s,detector.raw!==0)
        if(shot.codes)digital=dng(shot,s,'Simulated microscope exposure')
      }

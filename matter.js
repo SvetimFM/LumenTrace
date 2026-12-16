@@ -1,13 +1,13 @@
-import {deviceProfile} from './device.js?v=264916d3846b'
-import {FilmBudget,dimensions} from './transport.js?v=264916d3846b'
-import {wingSource} from './wing-field.js?v=264916d3846b'
-import {microscopeRenderer} from './micro-pass.js?v=264916d3846b'
-import {encodeWorld,decodeWorld,wingHit} from './continuum.js?v=264916d3846b'
-import {pollinatorPose} from './garden.js?v=264916d3846b'
-import {subjectBase} from './subjects.js?v=264916d3846b'
-import {packLights} from './lighting.js?v=264916d3846b'
-import {focusWing,wingFrame,wingNotes,wingLayer,constrainWing,wingLimit,wingLabel,wingAxes,objective,apertures} from './wing.js?v=264916d3846b'
-import {lotSeed} from './architecture.js?v=264916d3846b'
+import {deviceProfile} from './device.js?v=e18846b59080'
+import {FilmBudget,dimensions} from './transport.js?v=e18846b59080'
+import {wingSource} from './wing-field.js?v=e18846b59080'
+import {microscopeRenderer} from './micro-pass.js?v=e18846b59080'
+import {encodeWorld,decodeWorld,wingHit} from './continuum.js?v=e18846b59080'
+import {pollinatorPose} from './garden.js?v=e18846b59080'
+import {subjectBase} from './subjects.js?v=e18846b59080'
+import {packLights} from './lighting.js?v=e18846b59080'
+import {focusWing,wingFrame,wingNotes,wingLayer,constrainWing,wingLimit,wingLabel,wingAxes,objective,apertures} from './wing.js?v=e18846b59080'
+import {lotSeed} from './architecture.js?v=e18846b59080'
 export const samples=['Cell walls','Woven threads','Mineral strata','Thin film','Living water','Wing scales','Leaf pores','Pollen','Bee wing']
 // Project the garden key onto the moving, unrolled wing. The angle can
 // subsequently be changed at the microscope without moving the specimen.
@@ -36,9 +36,9 @@ export function surface(scene,hit){
  if(scene.type===7&&(t===39||t===33)||scene.type===9&&t===34)mode=6
  if(scene.type===7&&t===32)mode=7
  if(scene.type===9&&(t===35||t===36))mode=0
- if(scene.field==='drop')mode=4
+ if(scene.field==='drop'||scene.type===13&&scene.fluid===0&&(t===62||scene.sheet>0))mode=4
  if(id>=0&&scene.objects?.[id]?.material==='Gold')mode=2
- const scale=scene.type===9?10000:scene.type===7?1000:100
+ const scale=scene.type===9||scene.type===13?10000:scene.type===7?1000:100
  const seed=lotSeed(scene.seed,Math.round((x+(scene.ox||0))*scale),Math.round((z+(scene.oz||0))*scale),Math.round(y*scale))
  const m={mode,seed,x:0n,y:0n,bits:48,z:0,angle:Math.round(Math.atan2(nz||0,nx??1)*180/Math.PI+180)%360}
  if(mode!==8)return m
@@ -326,7 +326,7 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
    }catch{if(worker)fallback();else fail()}
  }
  try{
-   worker=new Worker('./matter-worker.js?v=264916d3846b',{type:'module'})
+   worker=new Worker('./matter-worker.js?v=e18846b59080',{type:'module'})
    worker.onerror=e=>{e.preventDefault();fallback()}
    worker.onmessageerror=fallback
    worker.onmessage=({data})=>{if(alive&&worker)receive(data)}

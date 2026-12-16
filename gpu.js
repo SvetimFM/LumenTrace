@@ -1,10 +1,10 @@
-import {deviceProfile} from './device.js?v=264916d3846b';
-import {passes} from './transport.js?v=264916d3846b'
-import {gpuTiming} from './gpu-timing.js?v=264916d3846b';
-import {points} from './sampling.js?v=264916d3846b';
-import {exposure} from './world.js?v=264916d3846b';
+import {deviceProfile} from './device.js?v=e18846b59080';
+import {passes} from './transport.js?v=e18846b59080'
+import {gpuTiming} from './gpu-timing.js?v=e18846b59080';
+import {points} from './sampling.js?v=e18846b59080';
+import {exposure} from './world.js?v=e18846b59080';
 async function shader(file){
-  const r=await fetch('./'+file+'.wgsl?v=264916d3846b');
+  const r=await fetch('./'+file+'.wgsl?v=e18846b59080');
   if(!r.ok)throw Error(`Failed to load ${file}.wgsl (HTTP ${r.status})`);
   return r.text()
 }
@@ -129,7 +129,7 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
      fragment:{module,entryPoint:'fragment',targets:formats.map(format=>({format}))}})
  }
  function group(pipe,resources){
-   return d.createBindGroup({layout:pipe.getBindGroupLayout(0),entries:resources.map((resource,binding)=>({binding,resource}))})
+   return d.createBindGroup({layout:pipe.getBindGroupLayout(0),entries:resources.map((resource,binding)=>({binding,resource})).filter(e=>e.resource.buffer!==null)})
  }
  const attachment=view=>({view,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,0]});
  function draw(cmd,pipe,group,colorAttachments,timestampWrites){
@@ -296,13 +296,14 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
  // Preview, progressive stills and the shutter share compiled pipelines
  // and immutable tables. The shutter only changes the film stripe and samples.
  function kernel(world,data){
-   const file=!world?'studio':world.detail?'habitat':data.params[1]>=7?'subject':'viewfinder';
+   const file=!world?'studio':data.params[1]===13?'rain-glass':world.detail?'habitat':data.params[1]>=7?'subject':'viewfinder';
    if(!pipelines.has(file))pipelines.set(file,pipeline(file));
    return pipelines.get(file)
  }
  function sceneGroup(pipe,world,moving,data){
    if(!world)return optical(pipe,data);
    upload(world,moving);
+   if(data.params[1]===13)return [bind(pipe,[...boxes.slice(0,4),null,guide])];
    if(!world.detail&&data.params[1]>=7)return [study(pipe,world)];
    lettering();
    return [world.detail?habitat(pipe,world):bind(pipe,[...boxes,guide])]

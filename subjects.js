@@ -1,8 +1,9 @@
-import {workerBee} from './bee.js?v=264916d3846b'
-import {buildDrape} from './drape.js?v=264916d3846b'
-import {planting,bend,pollinatorPose,bladeRows,growGrass} from './garden.js?v=264916d3846b'
-import {tree} from './streets.js?v=264916d3846b'
-import {rng} from './world.js?v=264916d3846b'
+import {rainSubject} from './rain-glass.js?v=e18846b59080'
+import {workerBee} from './bee.js?v=e18846b59080'
+import {buildDrape} from './drape.js?v=e18846b59080'
+import {planting,bend,pollinatorPose,bladeRows,growGrass} from './garden.js?v=e18846b59080'
+import {tree} from './streets.js?v=e18846b59080'
+import {rng} from './world.js?v=e18846b59080'
 const {cos,sin,sqrt,pow,PI,abs,max,min}=Math,tau=2*PI;
 const plus=(a,b,v=1)=>a.map((x,i)=>x+v*b[i]),minus=(a,b)=>plus(a,b,-1);
 const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
@@ -28,6 +29,7 @@ export function buildSubject(s,quick=false){
  return s.type===7?bend(base,s.blooms,s.time,s.wind):base
 }
 export function subjectBase(s,quick=false){
+ if(s.type===13)return rainSubject(s)
  if(s.type===10)return buildDrape(s,quick);
  const bee=s.type===7&&s.continuum?.kind==='flower'
  const key=s.type===8?'head':s.type+'-'+s.seed+(bee?s.wildlife===0?'-quiet':'-bee':'');if(cache?.key===key)return cache;

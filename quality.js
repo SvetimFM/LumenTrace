@@ -1,8 +1,8 @@
-import {cpuFilm} from './device.js?v=264916d3846b'
-import {setBedBudget} from './instances.js?v=264916d3846b'
-import {profile3070,walkTest} from './walk-test.js?v=264916d3846b'
-import {response} from './negative.js?v=264916d3846b'
-import {capture,resolution,dimensions} from './exposure.js?v=264916d3846b'
+import {cpuFilm} from './device.js?v=e18846b59080'
+import {setBedBudget} from './instances.js?v=e18846b59080'
+import {profile3070,walkTest} from './walk-test.js?v=e18846b59080'
+import {response} from './negative.js?v=e18846b59080'
+import {capture,resolution,dimensions} from './exposure.js?v=e18846b59080'
 const $=id=>document.getElementById(id);
 const stillLevels=[0,4,16,32,64,128,512,4096];
 const sizes=[0,1280,1920,2560,3840],samples=[0,4,8,16,32,64,128,256,512,1024,2048,4096],bounces=[0,1,2,3,4,6,8,10,12,16,24,32];
@@ -54,7 +54,7 @@ export function quality(room,dialog,notify){
      (dev?.motionError?' · Temporal filter off · '+dev.motionError:'');
    $('pathInfo').textContent=room.geometry?.detail?
      'Path tracing · District and planting · '+room.geometry.ids.length+' beds · '+room.geometry.primitives.toLocaleString()+' primitives · '+(room.geometry.bytes/1048576).toFixed(1)+' MiB':
-     'Path tracing · '+(city?'District':room.scene.type===10?'Cloth and water':room.scene.type>=7?'Subject':'Optical studio')
+     'Path tracing · '+(city?'District':room.scene.type===13?'Liquid and glass':room.scene.type===10?'Cloth and water':room.scene.type>=7?'Subject':'Optical studio')
    $('retryGPU').hidden=!!(dev&&!room.photoFailed);
    $('retryGPU').disabled=!!testing||probing;
    $('bench').disabled=walking||!!probing&&!testing;

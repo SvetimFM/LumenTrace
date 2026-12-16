@@ -12,12 +12,12 @@ async function load(path){
 export async function loadLens(){
  if(WebAssembly.validate(probe)){
    try{
-     const module=await load('./lens.wasm?v=264916d3846b')
+     const module=await load('./lens.wasm?v=e18846b59080')
      accelerated.add(module)
      return module
    }catch(error){
      if(!(error instanceof WebAssembly.CompileError))throw error
    }
  }
- return load('./lens-scalar.wasm?v=264916d3846b')
+ return load('./lens-scalar.wasm?v=e18846b59080')
 }
