@@ -68,7 +68,7 @@ static double patchDensity(const Patches *p,V rear){
 }
 
 static void addPatch(Patches *p,Detector q,PaneBeam b,float sine,float radius,float budget){
-  if(p->count==LIMIT||(budget>0&&inCore(p,b.exit)))return;
+  if(p->count==LIMIT||inCore(p,b.exit))return;
   Ellipse e;
   if(!imageEllipse(b,q.d,(budget>0?2.5f:1.8f)*sine,&e))return;
   padEllipse(&e,radius);
@@ -77,28 +77,35 @@ static void addPatch(Patches *p,Detector q,PaneBeam b,float sine,float radius,fl
   p->mass+=e.mass;
 }
 static Patches patches(Detector q,float sine){
-  enum {RIM=4,STEPS_PER_SEED=10,MAX_TRIALS=(1+RIM)*STEPS_PER_SEED};
-  PaneBeam storage[MAX_TRIALS];
-  Trials log={storage,0,MAX_TRIALS};
-  Roots roots={0};
+  enum {RIM=8,STEPS_PER_SEED=4,RETRY=8,MAX_TRIALS=(1+RIM)*STEPS_PER_SEED+RETRY};
+  Trial storage[MAX_TRIALS];
+  Trials log={storage,0,MAX_TRIALS,sine,{.r2=1.e30f}};
   float radius=sqrtf(aperture2(q));
   for(int i=0;i<=RIM;i++){
-    float angle=TAU*(i-.5f)/RIM,r=i?.9f*radius:0;
+    float angle=TAU*i/RIM,r=i?.9f*radius:0;
     Seed s={.u=r*cosf(angle),.w=r*sinf(angle)};
-    refineBounded(q,q.p,s,&roots,STEPS_PER_SEED,.3f*radius,&log);
+    refineBounded(q,q.p,s,NULL,STEPS_PER_SEED,.3f*radius,&log);
   }
+
+  // At long range a fourth step can still be just outside the limb.
+  // Retry only the best valid start if none reached the inner half.
+  if(log.closest.r2>sq(.5f)&&log.closest.r2<1.e30f)
+    refineBounded(q,q.p,log.closest,NULL,RETRY,.3f*radius,&log);
+
+  // Prefer the closest trial within each footprint. A disconnected
+  // image may see only the solar limb, so retain near misses too.
   Patches p={0};
-  for(int j=0;j<roots.count;j++)
-    addPatch(&p,q,roots.path[j].beam,sine,radius,0);
-  // The solar limb can reach the receiver even where the centre has
-  // no inverse. Reuse near misses of the Newton search, giving each
-  // at most half the combined mass of the regular images if present.
-  float budget=p.mass>0?.5f*p.mass:radius*radius;
-  for(int i=0;i<log.count;i++){
-    PaneBeam b=storage[i];
-    V miss=crossPath(b.outgoing,sub(q.p,b.landing));
-    if(squareLength(miss)<=sq(2.5f*sine)*squareLength(sub(q.p,b.entry)))
-      addPatch(&p,q,b,sine,radius,budget);
+  float budget=0;
+  for(int j=0;j<log.count&&p.count<LIMIT;j++){
+    int best=j;
+    for(int k=j+1;k<log.count;k++)
+      if(storage[k].miss2<storage[best].miss2)best=k;
+    Trial t=storage[best];
+    storage[best]=storage[j];
+    // Beyond half a radius widen the proposal and cap each mass
+    // at half the combined central mass, if any.
+    if(t.miss2>sq(.5f)&&!budget)budget=p.mass>0?.5f*p.mass:radius*radius;
+    addPatch(&p,q,t.beam,sine,radius,budget);
   }
   return p;
 }

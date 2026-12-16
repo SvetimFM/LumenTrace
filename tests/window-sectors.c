@@ -188,12 +188,7 @@ static int warped(void){
     float phi=atan2f(old.axis.x*delta.y-old.axis.y*delta.x,dot(old.axis,delta));
     original+=inSector(&old,r2,phi);
     covered+=inCore(&g.local,b.exit);
-    double coarse=contactReference(q,96,1),ref=contactReference(q,192,1.25);
-    // Thin images at the rim may require another two doublings.
-    for(int n=384;n<=768&&fabs(coarse/ref-1)>=.002;n*=2){
-      coarse=ref;
-      ref=contactReference(q,n,1.25);
-    }
+    double coarse,ref=convergedContact(q,&coarse);
     // A long, separate quasi-random sequence for the point-power gate.
     enum {N=1<<20};
     double estimate=0;
@@ -205,7 +200,6 @@ static int warped(void){
     prior+=benchmark(q,ref,1,budget-old.pilots);
     next+=benchmark(q,ref,0,budget-g.pilots);
     puts("");fflush(stdout);
-    assert(ref>0&&fabs(coarse/ref-1)<.002);
     assert(fabs(estimate/N/ref-1)<.005);
   }
   assert(rng==state);

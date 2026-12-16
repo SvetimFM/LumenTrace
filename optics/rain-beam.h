@@ -25,7 +25,7 @@ static inline V beamPlane(V dp,V dd,float t,V d,V normal){
 }
 
 static int trialBeam(const float *m,float u,float w,float dt,V incident,
-                    V target,V normal,PaneBeam *result){
+                    V target,V normal,PaneBeam *result,int guideOnly){
   if(rainData()[6]!=0||incident.z<=0)return 0;
   // Invert bentCap in its spherical chart. This parameterization remains
   // single valued even where a physical vertical line meets two flanks.
@@ -45,7 +45,9 @@ static int trialBeam(const float *m,float u,float w,float dt,V incident,
   if(first.ct<=0)return 0;
   V water=transmitRay(first,incident,n);
   if(water.z<=0)return 0;
-  PaneInterface base=paneInterface(entry,water,1,(Skin){0},dt);
+  // Guides need only the differential of the extended map. Skip the
+  // flank query and leave reachesBase false and transmission zero.
+  PaneInterface base=guideOnly?(PaneInterface){.valid=1}:paneInterface(entry,water,1,(Skin){0},dt);
   if(!base.valid)return 0;
   // A Newton iterate can lie under a neighbour or leave through a flank
   // even when the solution reaches the slab. Extend the map smoothly
@@ -107,5 +109,5 @@ static int trialBeam(const float *m,float u,float w,float dt,V incident,
 
 static int paneBeam(const float *m,float u,float w,float dt,V incident,
                     V target,V normal,PaneBeam *result){
-  return trialBeam(m,u,w,dt,incident,target,normal,result)&&result->reachesBase;
+  return trialBeam(m,u,w,dt,incident,target,normal,result,0)&&result->reachesBase;
 }

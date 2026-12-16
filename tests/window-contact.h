@@ -82,3 +82,15 @@ static double contactReference(Detector q,int n,double expand){
   double total=contactCell(s,0,2*pi,0,sqrt(aperture2(q)),6*n,n,2,expand);
   return total/(pi*squareD(sin(radiusSun))*q.cap[2]*q.cap[3]);
 }
+
+// Thin images near the rim can need another two doublings.
+static double convergedContact(Detector q,double *coarse){
+  *coarse=contactReference(q,96,1);
+  double ref=contactReference(q,192,1.25);
+  for(int n=384;n<=768&&fabs(*coarse/ref-1)>=.002;n*=2){
+    *coarse=ref;
+    ref=contactReference(q,n,1.25);
+  }
+  assert(ref>0&&fabs(*coarse/ref-1)<.002);
+  return ref;
+}

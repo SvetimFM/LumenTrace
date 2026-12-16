@@ -30,19 +30,39 @@ static float inverseShare(PaneBeam b){
   return smooth(.02f,.15f,metric(b))*smooth(.04f,.12f,b.cosine)
          *smooth(.01f,.08f,b.projected);
 }
-// Optional trial log for building proposals. Only converged physical
-// paths can enter Roots.
-typedef struct {PaneBeam *beam;int count,capacity;} Trials;
+// Guide trials use the same chart steps as physical roots but never
+// deliver power. Track transverse miss in approximate solar radii.
+typedef struct {PaneBeam beam;float miss2;} Trial;
+typedef struct {Trial *trial;int count,capacity;float sine;Seed closest;} Trials;
 // Solve in the tangent plane via Cramer's rule. Track both orientations
 // separately so two branches approaching a fold do not merge.
 static void refineBounded(Detector q,V p,Seed s,Roots *roots,int steps,float limit,Trials *log){
-  float u=s.u,w=s.w;
+  assert((roots!=NULL)!=(log!=NULL));
+  float u=s.u,w=s.w,prevU=u,prevW=w;
   for(int k=0;k<steps;k++){
     PaneBeam b;
     calls++;
-    if(!trialBeam(q.cap,u,w,q.dt,q.d,q.p,q.n,&b))return;
-    if(log&&log->count<log->capacity)log->beam[log->count++]=b;
+    if(!trialBeam(q.cap,u,w,q.dt,q.d,q.p,q.n,&b,log!=NULL)){
+      // A full Newton step can cross a silhouette or a TIR boundary.
+      // Bisect toward the last valid chart point within the pilot budget.
+      if(!log||!k)return;
+      u=.5f*(u+prevU);w=.5f*(w+prevW);
+      continue;
+    }
+    prevU=u;prevW=w;
     V e=sub(p,b.landing);
+    if(log){
+      float miss2=squareLength(crossPath(e,b.outgoing))/
+                  (sq(log->sine)*squareLength(sub(p,b.entry)));
+      if(miss2<log->closest.r2)log->closest=(Seed){.u=u,.w=w,.r2=miss2};
+      if(miss2<sq(2.5f)){
+        assert(log->count<log->capacity);
+        log->trial[log->count++]=(Trial){b,miss2};
+      }
+      // Within a fifth of a solar radius the proposal is already
+      // localized. Spend the remaining evaluations on actual rays.
+      if(miss2<sq(.2f))return;
+    }
     float det=dot(crossPath(b.du,b.dv),q.n);
     float err=squareLength(e);
     if(fabsf(det)<1e-10f)return;
@@ -55,7 +75,7 @@ static void refineBounded(Detector q,V p,Seed s,Roots *roots,int steps,float lim
     // A translated exit loses several ulps before taking the residual.
     // Propagate one ulp through the inverse, capped at 0.1 micron.
     float chartTol=lo(1e-4f,1e-5f+1.2e-7f*sqrtf(squareLength(b.exit))/hi(.02f,metric(b)));
-    if(err<tol*tol&&du*du+dw*dw<chartTol*chartTol){
+    if(roots&&err<tol*tol&&du*du+dw*dw<chartTol*chartTol){
       if(!b.reachesBase||inverseShare(b)==0)return;
       Path candidate={u,w,err,b};
       for(int i=0;i<roots->count;i++){
