@@ -167,6 +167,9 @@ fn find(p:vec3f,d:vec3f,shadow:bool,primary:bool)->Hit{
  return closestBounded(p,d,shadow,primary,54000.);
 }
 fn closestBounded(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32)->Hit{
+ return districtQuery(p,d,shadow,primary,cutoff,0u);
+}
+fn districtQuery(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32,lamp:u32)->Hit{
  let id=1./(d+vec3f(1e-12));
  var h=Hit(1200.,-1,vec3f(0,1,0),vec3f(0),vec4f(1),vec4f(0),vec2f(0));
  if(d.y< -.0001&&p.y>0.&&-p.y*id.y<1200.){h.kind=0;h.t=-p.y*id.y;}
@@ -184,6 +187,8 @@ fn closestBounded(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32)->Hit{
     j++;if(b.w==0.){continue;}
     let k=u32(b.w)/4u;let v=load4(k,dyn);let z=load4(k+1u,dyn);let a=load4(k+2u,dyn);
     let t=i32(v.w);var o=p-v.xyz;
+    if(lamp!=0u&&(((t==18||t==19)&&a.y==u[lamp+7u])||
+       (t==8&&a.w<= -9.&&a.w==u[lamp+7u]))){continue;}
     if(dyn&&!quick){let vel=load4(k+3u,true).xy;o-=vec3f(vel.x,0,vel.y)*(tm-u[38]);}
     if(t==20){
       let extra:vec4f=load4(k+3u,false);
@@ -1129,7 +1134,8 @@ fn wetFresnel(mu:f32,polar:f32)->f32{
  return mix(w.rp,w.rs,sq(cos(polar)));
 }
 // End analytic panes
-fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,more:bool,wetMirror:bool)->vec3f{
+fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bool)->vec3f{
+ let more=budget>0;
  mirror=0.;nextDiffuse=vec3f(0.);let t=h.kind;if(t<0){return sky(p,d,indirect);}
  var e=vec3f(0);var a=vec3f(.16);let k=h.prop.y;let c=i32(h.prop.z);
  let pos=p+d*h.t;var n=h.n;let angle=1.-clamp(-dot(d,n),0.,1.);var gloss=0.;
@@ -1654,14 +1660,17 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,more:bool,wetMirror:boo
      if(t>=18&&k==u[j+7u]){continue;}
      let ray=rgb(j)-pos;let r=u[j+3u];let l2=dot(ray,ray);
      if(l2>625.||l2<.0001){continue;}
-     let dist=sqrt(l2);let wi=ray/dist;var nl=dot(n,wi);if(lamina&&nl<0.){nl*=-exp(-.45*leafDepth/max(.35,-nl));}if(nl<=0.){continue;}
      sunFilter=vec3f(1.);
-     if((!quick||u[1031]>.5)&&(!bounce||indirect)){
+     let connection=paneLamp(pos,ray,j,budget);
+     if(connection.w<0.){continue;}
+     let dist=sqrt(l2);let wi=select(ray/dist,connection.xyz,connection.w>0.);
+     var nl=dot(n,wi);if(lamina&&nl<0.){nl*=-exp(-.45*leafDepth/max(.35,-nl));}if(nl<=0.){continue;}
+     if(connection.w==0.&&(!quick||u[1031]>.5)&&(!bounce||indirect)){
        shadowLimit=dist-r-.04;
        let blocked=find(pos+select(n*.014,wi*.002,lamina),wi,true,false).kind>=0;
        shadowLimit=270.;if(blocked){continue;}
      }
-     l+=rgb(j+4u)*sunFilter*nl*8.*r*r/(l2+r*r)*(1.-smoothstep(324.,625.,l2));
+     l+=rgb(j+4u)*sunFilter*nl*8.*r*r/(select(l2,connection.w,connection.w>0.)+r*r)*(1.-smoothstep(324.,625.,l2));
    }
  }
  if(quick&&gloss>0.&&(u[1031]<.5||h.t>55.||bounce)){e+=gloss*sky(pos,reflect(d,n),false);}else{mirror=gloss;}
@@ -1676,6 +1685,7 @@ fn streetLighting()->f32{
  return 0.;
 }
 // One segment only. The shared integrator owns throughput and continuation.
+fn paneLamp(pos:vec3f,ray:vec3f,lamp:u32,budget:i32)->vec4f{return vec4f(0);}
 fn streetStepHit(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32,h:Hit)->Event{
  pathDepth=depth;
  let more:bool=depth<limit;
@@ -1737,7 +1747,7 @@ fn streetStepHit(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32,h:Hit)->Event{
    }
  }
  let wet:bool=(h.kind==0||h.kind==3||h.kind==4||h.kind==16)&&(u[48]>.015||h.kind==4);
- let light:vec3f=shade(p,d,h,depth>0,indirect,more,wet);
+ let light:vec3f=shade(p,d,h,depth>0,indirect,limit-depth,wet);
  if(!more||h.kind<0){return finishPath(light);}
  let weight:vec3f=streetTransmittance(h.t,p.y,p.y+d.y*h.t);
  if(wet){

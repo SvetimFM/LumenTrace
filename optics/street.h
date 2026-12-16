@@ -163,7 +163,7 @@ static V sunFilter;
 static int focusThroughPane;
 static float primaryPaneSample;
 #include "slabs.h"
-static int traverse(float *B,V p,V d,SurfaceHit *hit,int any){
+static int traverseExceptLamp(float *B,V p,V d,SurfaceHit *hit,int any,int lamp){
  V id=inv(d);
  float delta=tm-in[38];
  float *base=B;if(any==2)B+=(int)B[2];
@@ -185,6 +185,10 @@ static int traverse(float *B,V p,V d,SurfaceHit *hit,int any){
 #endif
    j++;if(!f[7])continue;
    float *q=base+(int)f[7];int type=q[3];
+   // The finite source is the endpoint, even if its rounded intersection
+   // lies slightly before the radius cutoff. Never exclude other objects.
+   if(lamp&&(((type==18||type==19)&&q[9]==in[lamp+7])||
+             (type==8&&q[11]<=-9&&q[11]==in[lamp+7])))continue;
    if(in[1084]>0&&type==9&&q[10]>=83&&q[10]<=86){
      int replaced=sq(q[0]-in[1085])+sq(q[2]-in[1087])<.1225f;
      for(int k=1;!replaced&&2*k<=(int)in[1090];k++)
@@ -279,6 +283,9 @@ static int traverse(float *B,V p,V d,SurfaceHit *hit,int any){
    *hit=(SurfaceHit){t,type,q,n,l};if(any==1)return 1;
  }
  return 0;
+}
+static inline int traverse(float *B,V p,V d,SurfaceHit *hit,int any){
+ return traverseExceptLamp(B,p,d,hit,any,0);
 }
 static inline SurfaceHit cityHit(V p,V d,int primary,float cutoff){
  float dist=(d.y<-.00001f&&p.y>0)?lo(-p.y/d.y,1200):1200;
@@ -724,6 +731,7 @@ static inline float unsampledLamp(float id,V origin,int depth){
  }
  return 1;
 }
+static float paneLamp(V pos,V ray,int lamp,int budget,V *wi);
 static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h){
  int indirect=medium==-2;
  if(h.type<0)return finishPath(backdrop(p,d,bounce,indirect));
@@ -1267,14 +1275,16 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
    V ray=sub(IN(j),pos);float r=in[j+3],l2=dot(ray,ray);
    if(l2>625||l2<.0001f)continue;
    float dist=sqrtf(l2);V l=mul(ray,1/dist);
-   float nl=dot(n,l);if(lamina&&nl<0)nl*=-expf(-.45f*depth/hi(.35f,-nl));if(nl<=0)continue;
    sunFilter=uni(1);
-   if(quality&&(!bounce||indirect)){
+   float area=quality&&env==13?paneLamp(pos,ray,j,limit-bounce,&l):0;
+   if(area<0)continue;
+   float nl=dot(n,l);if(lamina&&nl<0)nl*=-expf(-.45f*depth/hi(.35f,-nl));if(nl<=0)continue;
+   if(area==0&&quality&&(!bounce||indirect)){
      SurfaceHit b={dist-r-.04f,-1,0,{0},{0}};V start=lamina?mad(pos,l,.002f):mad(pos,n,.014f);
      if(traverse(city,start,l,&b,1)||traverse(moving,start,l,&b,1))continue;
      sunFilter=prod(sunFilter,plantFilter(mad(pos,l,.001f),l,dist-r));
    }
-   float flux=nl*8*sq(r)/(l2+sq(r));
+   float flux=nl*8*sq(r)/((area>0?area:l2)+sq(r));
    diffuse=mad(diffuse,prod(IN(j+4),sunFilter),flux*(1-smooth(324,625,l2)));
  }
  if(in[54]<0)diffuse=prod(diffuse,v(.54f,.71f,.79f));

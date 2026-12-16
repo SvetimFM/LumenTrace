@@ -21,6 +21,57 @@ fn worldToPane(a:vec3f)->vec3f{
  let z=a.z*u[337]+a.x*u[338];
  return vec3f(a.x*u[337]-a.z*u[338],a.y*u[339]+z*u[340],z*u[339]-a.y*u[340]);
 }
+// Match paneLamp in rain-glass.h. xyz is the air direction and w is
+// projected area per steradian. Zero keeps district visibility, -1 blocks.
+fn paneLamp(pos:vec3f,ray:vec3f,lamp:u32,budget:i32)->vec4f{
+ if(quick||u[326]>0.||moving[3]>0.){return vec4f(0);}
+ let a=worldToPane(pos-rgb(334u));
+ let delta=worldToPane(ray);
+ let h=.001*u[325];
+ let side=select(-1.,1.,delta.z>0.);
+ let first=select(a.z-h,-a.z,side>0.);
+ let last=abs(delta.z)-h-first;
+ if(first<=0.||last<=0.||h<=0.){return vec4f(0);}
+ let slope=delta.xy/abs(delta.z);
+ let entry=a.xy+slope*first;
+ let invSlope=1./(slope+vec2f(1e-16));
+ let l=(-vec2f(.064)-entry)*invSlope;
+ let b=(vec2f(.064)-entry)*invSlope;
+ let low=min(l,b);let high=max(l,b);
+ if(max(0.,max(low.x,low.y))>min(h,min(high.x,high.y))){return vec4f(0);}
+ if(budget<2){return vec4f(-1);}
+ let air=first+last;
+ let n2=sq(rainIOR(2));
+ let rho=length(delta.xy);
+ var t=rho/(air+h/sqrt(n2));
+ var B=0.;var D=0.;
+ for(var k=0;k<8;k++){
+   let K=sqrt(n2+(n2-1.)*t*t);
+   B=air+h/K;D=air+h*n2/(K*K*K);
+   let err=t*B-rho;
+   if(abs(err)<=4e-7*rho){break;}
+   if(k==7){return vec4f(-1);}
+   t-=err/D;
+ }
+ let tangent=delta.xy/B;
+ let front=a.xy+tangent*first;
+ let back=a.xy+delta.xy-tangent*last;
+ if(any(max(abs(front),abs(back))>vec2f(.064))){return vec4f(-1);}
+ let sec=sqrt(1.+dot(tangent,tangent));
+ let wi=paneToWorld(vec3f(tangent,side)/sec);
+ let exitPoint=pos+ray-wi*(last*sec);
+ for(var leg=0;leg<2;leg++){
+   let origin=select(pos,exitPoint,leg==1);
+   shadowLimit=select(first*sec,last*sec-u[lamp+3u],leg==1);
+   let hidden=shadowLimit>.001&&districtQuery(origin,wi,true,false,54000.,select(0u,lamp,leg==1)).kind>=0;
+   shadowLimit=270.;
+   if(hidden){return vec4f(-1);}
+ }
+ let w=dielectric(1.,rainIOR(2),1./sec);
+ let beer=exp(-bandValue(vec3f(.0018,.00072,.0011))*(u[325]/w.ct));
+ sunFilter*=beer*(.5*(sq(1.-w.rs)+sq(1.-w.rp)));
+ return vec4f(wi,B*D*sec*sec);
+}
 // Same packed continuation as rainStep: medium, diffuse bit, district depth.
 fn surfaceStep(p:vec3f,d:vec3f,depth:i32,tag:i32,limit:i32)->Event{
  let state=max(0,tag);

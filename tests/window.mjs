@@ -1,6 +1,7 @@
 // Prove optical coupling with a geometric emitter. The only object in the
 // district is a movable lamp. A bare slab preserves orientation, the same
 // ray bundle crossing a cap must see a laterally inverted lamp.
+import {lampSetup,lampFixture,checkLamp} from './lamp-fixture.mjs'
 import {returnFixture,redMean} from './return-fixture.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
@@ -96,4 +97,14 @@ for(const e of [simd,scalar]){
  })
  console.log('Return fixture mean red, 3 and 5 bounces',red)
  assert(red[1]-red[0]>1)
+}
+
+for(const e of [simd,scalar]){
+ const scene={...generate(13,13130),...lampSetup}
+ for(const spectral of [false,true])await checkLamp((...args)=>{
+   const {geometry,dynamic,params}=lampFixture(sceneFrame(scene,{spectral}),...args)
+   e.upload(geometry,dynamic,blocks)
+   e.set(params)
+   return e.batch(48,32,0,32,0,4)
+ })
 }

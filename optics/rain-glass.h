@@ -291,6 +291,58 @@ static inline V worldToPane(V a){
   float z=a.z*in[337]+a.x*in[338];
   return v(a.x*in[337]-a.z*in[338],a.y*in[339]+z*in[340],z*in[339]-a.y*in[340]);
 }
+// Direct transmission to a district lamp centre through a dry parallel slab.
+// Return zero for ordinary visibility, negative for a blocked path, otherwise
+// the projected area per solid angle used by the district falloff. Both air
+// segments share one direction. The glass segment is inside the substrate.
+static float paneLamp(V pos,V ray,int lamp,int budget,V *wi){
+  if(!liveRain()||rainData()[6]>0||rainGrid()[3]>0)return 0;
+  V a=worldToPane(sub(pos,IN(334))),delta=worldToPane(ray);
+  float h=.001f*rainData()[5],sign=delta.z>0?1:-1;
+  float first=sign>0?-a.z:a.z-h,last=fabsf(delta.z)-h-first;
+  if(first<=0||last<=0||h<=0)return 0;
+  // The refracted footprint lies within the straight segment's projection
+  // between the two planes. A complete miss needs no optical solve.
+  V slope=mul(delta,1/fabsf(delta.z)),entry=mad(a,slope,first);
+  V invSlope=inv(slope);
+  V l=prod(sub(uni(-.064f),entry),invSlope),u=prod(sub(uni(.064f),entry),invSlope);
+  if(hi(0,hi(lo(l.x,u.x),lo(l.y,u.y)))>lo(h,lo(hi(l.x,u.x),hi(l.y,u.y))))return 0;
+  if(budget<2)return -1;
+
+  // Snell: rho = A*tan(i) + h*tan(i)/K, K²=n²+(n²-1)tan²(i).
+  // The function is increasing and concave. Start Newton at a lower bound.
+  float air=first+last,n2=sq(rainIOR(2)),rho=sqrtf(sq(delta.x)+sq(delta.y));
+  float t=rho/(air+h/sqrtf(n2)),B=0,D=0;
+  for(int k=0;k<8;k++){
+    float K=sqrtf(n2+(n2-1)*t*t);
+    B=air+h/K;D=air+h*n2/(K*K*K);
+    float err=t*B-rho;
+    if(fabsf(err)<=4.e-7f*rho)break;
+    if(k==7)return -1;
+    t-=err/D;
+  }
+  V tangent=v(delta.x/B,delta.y/B,0);
+  V front=mad(a,tangent,first),back=mad(add(a,delta),tangent,-last);
+  if(hi(hi(fabsf(front.x),fabsf(front.y)),hi(fabsf(back.x),fabsf(back.y)))>.064f)return -1;
+  float sec=sqrtf(1+dot(tangent,tangent));
+  *wi=paneToWorld(v(tangent.x/sec,tangent.y/sec,sign/sec));
+  V exit=mad(add(pos,ray),*wi,-last*sec);
+  for(int leg=0;leg<2;leg++){
+    V origin=leg?exit:pos;
+    int target=leg?lamp:0;
+    SurfaceHit shadow={leg?last*sec-in[lamp+3]:first*sec,-1,0,{0},{0}};
+    if(shadow.t>.001f&&(traverseExceptLamp(city,origin,*wi,&shadow,1,target)||
+                       traverseExceptLamp(moving,origin,*wi,&shadow,1,target)))return -1;
+  }
+  Dielectric w=dielectric(1,rainIOR(2),1/sec);
+  V beer=transmission(v(.0018f,.00072f,.0011f),rainData()[5]/w.ct);
+  // The parallel faces share an incidence plane. Average s and p power
+  // after both transmissions for an unpolarized incident beam.
+  sunFilter=prod(sunFilter,mul(beer,.5f*(sq(1-w.rs)+sq(1-w.rp))));
+  // dA_perp/dOmega = rho*cot(i)*d(rho)/di, finite also at normal incidence.
+  return B*D*sec*sec;
+}
+
 static inline void rainPick(V origin,V d){
   Skin h=paneAir(mul(origin,1000),d,-1,0);
   float t=h.t*.001f;

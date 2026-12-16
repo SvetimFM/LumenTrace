@@ -1,5 +1,6 @@
 // Real WebGPU (Dawn with a Vulkan adapter, including SwiftShader) vs
 // the shipping WASM film. Run from the checkout with DAWN_MODULE set.
+import {lampSetup,lampFixture,checkLamp} from './lamp-fixture.mjs'
 import {returnFixture,redMean} from './return-fixture.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
@@ -28,10 +29,10 @@ const canvas={getContext:()=>({configure(){},getCurrentTexture:()=>display})}
 const atlas=read('dist/type.bin'),errors=[]
 const camera=engine(new WebAssembly.Module(read('dist/lens.wasm')))
 const tracer=await gpuPreview(atlas,canvas,null,message=>errors.push(message))
-async function compare(name,scene,city,spectral=false,depth=0){
+async function compare(name,scene,city,spectral=false,fixture=null){
  if(process.argv.length>2&&!process.argv.slice(2).includes(name))return
  const frame=sceneFrame(scene,{city,aspect:w/h,spectral})
- const {params,geometry,dynamic}=depth?returnFixture(frame,depth):frame
+ const {params,geometry,dynamic}=fixture?fixture(frame):frame
  camera.upload(geometry,dynamic,atlas)
  camera.set(params)
  const ref=camera.batch(w,h,0,h,0,n)
@@ -67,12 +68,16 @@ try{
  await compare('rain-live-spectral',{...wine,lightField:5},undefined,true)
  const red=[]
  for(const depth of [3,5]){
-   const raw=await compare('rain-return',{...rain,lightField:5,lens:165,sheet:0,density:0,stop:22},undefined,false,depth)
+   const raw=await compare('rain-return',{...rain,lightField:5,lens:165,sheet:0,density:0,stop:22},undefined,false,frame=>returnFixture(frame,depth))
    if(raw)red.push(redMean(raw))
  }
  if(red.length){
    console.log('WebGPU return fixture mean red, 3 and 5 bounces',red)
    assert(red[1]-red[0]>1)
+ }
+ if(process.argv.length===2||process.argv.includes('rain-lamp')){
+   for(const spectral of [false,true])await checkLamp((...args)=>compare('rain-lamp',{...rain,...lampSetup},undefined,spectral,
+     frame=>lampFixture(frame,...args)))
  }
  // Compare a lamp on opposite sides of a single bead. Verify the
  // inversion on GPU independently of the aggregate CPU image error.
