@@ -2,14 +2,7 @@
 // Collimated unit beam normal to the front of one spherical cap, in mm.
 // Disk powers are fractions of the incident power on the 2 mm radius aperture.
 // Integrate in incident area so a caustic fold cannot hide a second root.
-#include <assert.h>
-#include <math.h>
-#include <stdio.h>
-#include <string.h>
-#define main renderer_main
-#include "../optics/render.c"
-#undef main
-#include "../optics/rain-beam.h"
+#include "window-beam.h"
 
 static const double gap[]={1,4,5.18,8,12};
 static const double disk[]={.1,.25,.5,1,2,4};
@@ -56,14 +49,6 @@ static double difference(Profile a,Profile b){
     peak=fmax(peak,fabs(x-y));
   }
   return peak;
-}
-static void setupBeam(void){
-  env=13;quality=1;day=1;in[54]=1;in[43]=-1;
-  in[333]=in[337]=1;in[335]=2;in[339]=.8f;in[340]=.6f;
-  in[320]=1.333f;in[321]=56;in[322]=.00032f;in[325]=2.4f;
-  sun=v(0,.6f,-.8f);
-  const float grid[]={1,1.f/128,1.001f,1,6,7,7, 0,0,1,1,1.5f,2.5f,0,0,0,0,0,0};
-  for(unsigned i=0;i<sizeof grid/sizeof *grid;i++)fineNodes[i]=grid[i];
 }
 // Query the production interfaces without stochastic lobe choices. In
 // this meridian the incidence plane is fixed throughout the chain.
@@ -260,14 +245,6 @@ static void grazing(void){
   }
   printf("Grazing projection peak relative error %.3g\n",peak);
   assert(peak<3e-6f);
-}
-// Independently propagate two orthogonal incident fields normalized
-// by flux. This checks polarization mixing off the meridional plane.
-static V fieldStep(V field,V inDir,V outDir,PaneInterface f){
-  V s=norm(crossPath(inDir,f.normal));
-  float a=dot(field,s)*sqrtf(1-f.wave.rs);
-  float b=dot(field,crossPath(inDir,s))*sqrtf(1-f.wave.rp);
-  return mad(mul(s,a),crossPath(outDir,s),b);
 }
 static void warped(void){
   float *m=fineNodes+7;
