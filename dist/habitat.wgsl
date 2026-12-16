@@ -3,7 +3,7 @@
 @group(0) @binding(0) var<storage,read> scene:array<vec4f>;
 @group(0) @binding(1) var<storage,read> actors:array<vec4f>;
 @group(0) @binding(4) var<storage,read> glyph:array<u32>;
-struct Hit{t:f32,kind:i32,n:vec3f,uv:vec3f,sz:vec4f,prop:vec4f,velocity:vec2f}
+struct Hit{t:f32,kind:i32,n:vec3f,uv:vec3f,sz:vec4f,prop:vec4f,velocity:vec2f,triangle:u32}
 fn load4(j:u32,which:bool)->vec4f{
  if(which){return actors[j];}return scene[j];
 }
@@ -168,11 +168,11 @@ fn find(p:vec3f,d:vec3f,shadow:bool,primary:bool)->Hit{
  return closestBounded(p,d,shadow,primary,54000.);
 }
 fn closestBounded(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32)->Hit{
- return districtQuery(p,d,shadow,primary,cutoff,0u);
+ return districtQuery(p,d,shadow,primary,cutoff,0u,0u);
 }
-fn districtQuery(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32,lamp:u32)->Hit{
+fn districtQuery(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32,lamp:u32,receiver:u32)->Hit{
  let id=1./(d+vec3f(1e-12));
- var h=Hit(1200.,-1,vec3f(0,1,0),vec3f(0),vec4f(1),vec4f(0),vec2f(0));
+ var h=Hit(1200.,-1,vec3f(0,1,0),vec3f(0),vec4f(1),vec4f(0),vec2f(0),0u);
  if(d.y< -.0001&&p.y>0.&&-p.y*id.y<1200.){h.kind=0;h.t=-p.y*id.y;}
  if(scene[0].w>0.){
    if(h.kind<0||length(p.xz+h.t*d.xz)>278.){h.t=54000.;h.kind=-1;}
@@ -193,6 +193,7 @@ fn districtQuery(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32,lamp:u32)->
        (t==8&&a.w<= -9.&&a.w==u[lamp+7u]))){continue;}
     if(dyn&&!quick){let vel=load4(k+3u,true).xy;o-=vec3f(vel.x,0,vel.y)*(tm-u[38]);}
     if(t==20){
+      if(!dyn&&k==receiver){continue;}
       let extra:vec4f=load4(k+3u,false);
       let ab:vec3f=z.xyz-v.xyz;
       let ac:vec3f=vec3f(a.x,extra.x,extra.y)-v.xyz;
@@ -203,13 +204,13 @@ fn districtQuery(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32,lamp:u32)->
       let bary:vec3f=vec3f(dot(o,r1),dot(d,r2),dot(ac,r2))/detT;
       if(bary.x< -.000004||bary.y< -.000004||bary.x+bary.y>1.000004||bary.z<.001||bary.z>=h.t){continue;}
       let smoothN:vec3f=normalize((1.-bary.x-bary.y)*topoNormal(z.w)+bary.x*topoNormal(extra.z)+bary.y*topoNormal(extra.w));
-      h=Hit(bary.z,t,smoothN,o,z,a,vec2f(0));best=k;if(shadow){return h;}
+      h=Hit(bary.z,t,smoothN,o,z,a,vec2f(0),k);best=k;if(shadow){return h;}
     }else if(t==2||t==4||t==5){
       let dist=-o.y*id.y;if(dist<.001||dist>h.t||(dist==h.t&&k>=best)){continue;}
       let m=z.xy-v.xz;let n=vec2f(z.z,a.x)-v.xz;let w=o.xz+dist*d.xz;
       let det=m.x*n.y-m.y*n.x;
       let x=(w.x*n.y-w.y*n.x)/det;let y=(m.x*w.y-m.y*w.x)/det;
-      if(x>=0.&&y>=0.&&x+y<=1.){h=Hit(dist,t,vec3f(0,1,0),o,z,a,vec2f(0));best=k;if(shadow){return h;}}
+      if(x>=0.&&y>=0.&&x+y<=1.){h=Hit(dist,t,vec3f(0,1,0),o,z,a,vec2f(0),0u);best=k;if(shadow){return h;}}
     }else{
       var x=turn(o,z.w,a.x);var y=turn(d,z.w,a.x);
       var tilt=vec2f(0,1);
@@ -271,7 +272,7 @@ fn districtQuery(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32,lamp:u32)->
         sunFilter*=vec3f(.976,.997,.986)*(1.-paneReflect(-dot(y,normal)));
         continue;
       }
-      if(dist>.001&&(dist<h.t||(dist==h.t&&k<best))){h=Hit(dist,t,turn(normal,z.w,-a.x),select(x+y*dist,leafCoord,isTree&&a.z<126.),z,a,vec2f(0));best=k;if(shadow){return h;}}
+      if(dist>.001&&(dist<h.t||(dist==h.t&&k<best))){h=Hit(dist,t,turn(normal,z.w,-a.x),select(x+y*dist,leafCoord,isTree&&a.z<126.),z,a,vec2f(0),0u);best=k;if(shadow){return h;}}
     }
    }
    if(dyn&&primary&&quick&&best>0u&&u[1033]>.5){h.velocity=load4(best+3u,true).xy;}
@@ -1216,14 +1217,19 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
    }
    let bumped:vec3f=rockNormal(n,relief*(1.-.7*snow)*(.41+.74*faceSlope));
    var incidence:f32=clamp(dot(bumped,sun),0.,1.)*smoothstep(-.12,.08,dot(n,sun));
-   if(sun.y>0.&&incidence>.001&&!bounce&&(!quick||u[1031]>.5)){
-     shadowLimit=54000.;
+   var solar=sunlight;
+   if(sun.y>0.&&incidence>0.&&(!quick||u[1031]>.5)){
      sunFilter=vec3f(1.);
-     if(find(pos+vec3f(0.,.56,0.),sun,true,false).kind>=0){incidence=0.;}
-     else{incidence*=most(sunFilter);}
-     shadowLimit=270.;
+     let pane=paneSun(pos,budget,54000.,h.triangle);
+     if(pane!=0){solar=select(vec3f(0.),solar*sunFilter,pane>0);}
+     else if(!bounce&&incidence>.001){
+       shadowLimit=54000.;
+       if(find(pos+vec3f(0.,.56,0.),sun,true,false).kind>=0){incidence=0.;}
+       else{incidence*=most(sunFilter);}
+       shadowLimit=270.;
+     }
    }
-   var lighting:vec3f=vec3f(.073,.096,.135)*(.17+day*1.8)*u[51]*(.84+.21*bumped.y+.28*bumped.x+.16*bumped.z)+sunlight*incidence*cloudShadow(pos);
+   var lighting:vec3f=vec3f(.073,.096,.135)*(.17+day*1.8)*u[51]*(.84+.21*bumped.y+.28*bumped.x+.16*bumped.z)+solar*incidence*cloudShadow(pos);
    if(h.prop.w==2.){lighting+=vec3f(.174,.076,.031)*day*(1.-.66*incidence)*(.37+.63*faceSlope)*u[51];}
    else if(h.prop.w!=3.){
      lighting+=vec3f(.042,.063,.099)*day*u[51];
@@ -1649,7 +1655,9 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
  if(day>.045&&cosine>0.&&sun.y>0.){
    if(scene[0].w>0.){shadowLimit=54000.;}
    sunFilter=vec3f(1.);
-   if((bounce&&!indirect)||(quick&&u[1031]<.5)||find(pos+select(n*select(.035,.003,t==9),sun*.002,lamina),sun,true,false).kind<0){l+=sunlight*sunFilter*plantFilter(pos+sun*.001,sun,270.)*cosine*cloudShadow(pos);}
+   let pane=paneSun(pos,budget,shadowLimit,0u);
+   if(pane>0||(pane==0&&((bounce&&!indirect)||(quick&&u[1031]<.5)||
+      find(pos+select(n*select(.035,.003,t==9),sun*.002,lamina),sun,true,false).kind<0))){l+=sunlight*sunFilter*plantFilter(pos+sun*.001,sun,270.)*cosine*cloudShadow(pos);}
    shadowLimit=270.;
  }
  if(u[54]>=0.&&night>.01&&pos.y<12.){
@@ -1688,6 +1696,7 @@ fn streetLighting()->f32{
  return 0.;
 }
 // One segment only. The shared integrator owns throughput and continuation.
+fn paneSun(pos:vec3f,budget:i32,reach:f32,receiver:u32)->i32{return 0;}
 fn paneLamp(pos:vec3f,ray:vec3f,lamp:u32,budget:i32)->vec4f{return vec4f(0);}
 fn streetStepHit(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32,h:Hit)->Event{
  pathDepth=depth;

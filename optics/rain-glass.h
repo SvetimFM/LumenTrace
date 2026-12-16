@@ -291,6 +291,53 @@ static inline V worldToPane(V a){
   float z=a.z*in[337]+a.x*in[338];
   return v(a.x*in[337]-a.z*in[338],a.y*in[339]+z*in[340],z*in[339]-a.y*in[340]);
 }
+// Two air legs separated by a parallel slab. Only a finite source has
+// an endpoint to exclude. Preserve the spectral filter across both legs.
+static int slabVisible(V pos,V wi,V exit,float first,float last,int lamp,Dielectric w,const float *receiver){
+  for(int leg=0;leg<2;leg++){
+    // District traversal rejects t <= 1 mm at a receiver. Rebase
+    // the far leg so its accepted interval starts at the glass exit.
+    V origin=leg?mad(exit,wi,-.001f):pos;
+    int target=leg?lamp:0;
+    SurfaceHit shadow={leg?last+.001f:first,-1,0,{0},{0}};
+    if(shadow.t>.001f&&(districtQuery(city,origin,wi,&shadow,1,target,leg?0:receiver)||
+                       districtQuery(moving,origin,wi,&shadow,1,target,0)))return 0;
+  }
+  V beer=transmission(v(.0018f,.00072f,.0011f),rainData()[5]/w.ct);
+  // The parallel faces share an incidence plane. Average s and p power
+  // after both transmissions for an unpolarized incident beam.
+  sunFilter=prod(sunFilter,mul(beer,.5f*(sq(1-w.rs)+sq(1-w.rp))));
+  return 1;
+}
+
+static inline int slabInterval(float p,float d,float low,float high,float *nearT,float *farT){
+  if(fabsf(d)<1e-12f)return p>=low&&p<=high;
+  float a=(low-p)/d,b=(high-p)/d;
+  *nearT=hi(*nearT,lo(a,b));
+  *farT=lo(*farT,hi(a,b));
+  return *nearT<=*farT;
+}
+// Collimated sun. A parallel slab translates the ray without changing
+// its solid angle. Return 0 for a miss, -1 for extinction, 1 for transmission.
+static int paneSun(V pos,int budget,float reach,const float *receiver){
+  if(!liveRain()||rainData()[6]>0||rainGrid()[3]>0)return 0;
+  V a=worldToPane(sub(pos,IN(334))),d=worldToPane(sun);
+  float h=.001f*rainData()[5],nearT=0,farT=reach;
+  // Outward contact has no glass ahead. A receiver embedded inside
+  // the substrate has no air-to-air connection and is treated as blocked.
+  if(h<=0||(a.z<=0&&d.z<=0)||(a.z>=h&&d.z>=0))return 0;
+  if(!slabInterval(a.z,d.z,0,h,&nearT,&farT))return 0;
+  float first=nearT;
+  if(!slabInterval(a.x,d.x,-.064f,.064f,&nearT,&farT)||
+     !slabInterval(a.y,d.y,-.064f,.064f,&nearT,&farT))return 0;
+  if((a.z>0&&a.z<h)||nearT>first||fabsf(d.z)<1e-12f||budget<2)return -1;
+  Dielectric w=dielectric(1,rainIOR(2),fabsf(d.z));
+  V exit=mad(mad(a,d,first),d,h*w.eta/w.ct);
+  if(hi(fabsf(exit.x),fabsf(exit.y))>.064f)return -1;
+  exit.z=d.z>0?h:0;
+  return slabVisible(pos,sun,add(IN(334),paneToWorld(exit)),first,reach-first,0,w,receiver)?1:-1;
+}
+
 // Direct transmission to a district lamp centre through a dry parallel slab.
 // Return zero for ordinary visibility, negative for a blocked path, otherwise
 // the projected area per solid angle used by the district falloff. Both air
@@ -327,18 +374,7 @@ static float paneLamp(V pos,V ray,int lamp,int budget,V *wi){
   float sec=sqrtf(1+dot(tangent,tangent));
   *wi=paneToWorld(v(tangent.x/sec,tangent.y/sec,sign/sec));
   V exit=mad(add(pos,ray),*wi,-last*sec);
-  for(int leg=0;leg<2;leg++){
-    V origin=leg?exit:pos;
-    int target=leg?lamp:0;
-    SurfaceHit shadow={leg?last*sec-in[lamp+3]:first*sec,-1,0,{0},{0}};
-    if(shadow.t>.001f&&(traverseExceptLamp(city,origin,*wi,&shadow,1,target)||
-                       traverseExceptLamp(moving,origin,*wi,&shadow,1,target)))return -1;
-  }
-  Dielectric w=dielectric(1,rainIOR(2),1/sec);
-  V beer=transmission(v(.0018f,.00072f,.0011f),rainData()[5]/w.ct);
-  // The parallel faces share an incidence plane. Average s and p power
-  // after both transmissions for an unpolarized incident beam.
-  sunFilter=prod(sunFilter,mul(beer,.5f*(sq(1-w.rs)+sq(1-w.rp))));
+  if(!slabVisible(pos,*wi,exit,first*sec,last*sec-in[lamp+3],lamp,dielectric(1,rainIOR(2),1/sec),0))return -1;
   // dA_perp/dOmega = rho*cot(i)*d(rho)/di, finite also at normal incidence.
   return B*D*sec*sec;
 }

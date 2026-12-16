@@ -18,10 +18,10 @@ rain = re.sub(r'u\[(4[89]|5\d|60)\]', lambda m: f'u[{int(m[1])+272}]', rain)
 if rain.count('rgb(50u)') != 1:
     raise ValueError('Missing liquid absorption table')
 rain = rain.replace('rgb(50u)', 'rgb(322u)')
-# Only the mounted district supplies a refractive lamp connection.
-stub = 'fn paneLamp(pos:vec3f,ray:vec3f,lamp:u32,budget:i32)->vec4f{return vec4f(0);}'
+# Only the mounted district supplies refractive direct connections.
+stub = 'fn paneSun(pos:vec3f,budget:i32,reach:f32,receiver:u32)->i32{return 0;}\nfn paneLamp(pos:vec3f,ray:vec3f,lamp:u32,budget:i32)->vec4f{return vec4f(0);}'
 if street.count(stub) != 1:
-    raise ValueError('Missing district lamp adapter')
+    raise ValueError('Missing district lighting adapters')
 street = street.replace(stub, '')
 # A 1:1 macro field subtends a smaller angle than the infinity setting.
 pixel = 'fn terrainPixel()->f32{\n return 1./'

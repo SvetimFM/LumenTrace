@@ -163,7 +163,7 @@ static V sunFilter;
 static int focusThroughPane;
 static float primaryPaneSample;
 #include "slabs.h"
-static int traverseExceptLamp(float *B,V p,V d,SurfaceHit *hit,int any,int lamp){
+static int districtQuery(float *B,V p,V d,SurfaceHit *hit,int any,int lamp,const float *receiver){
  V id=inv(d);
  float delta=tm-in[38];
  float *base=B;if(any==2)B+=(int)B[2];
@@ -198,6 +198,9 @@ static int traverseExceptLamp(float *B,V p,V d,SurfaceHit *hit,int any,int lamp)
    V o=sub(p,read3(q)),n,l;
    float t;
    if(type==20){
+     // A flat triangle cannot intersect its own outgoing ray again.
+     // At kilometre ranges the reconstructed hit can be below the plane.
+     if(q==receiver)continue;
      V ab=sub(read3(q+4),read3(q)),ac=sub(v(q[8],q[12],q[13]),read3(q));
      V r1=topoCross(d,ac),r2=topoCross(o,ab);
      float det=dot(ab,r1);if(fabsf(det)<.000001f)continue;
@@ -285,7 +288,7 @@ static int traverseExceptLamp(float *B,V p,V d,SurfaceHit *hit,int any,int lamp)
  return 0;
 }
 static inline int traverse(float *B,V p,V d,SurfaceHit *hit,int any){
- return traverseExceptLamp(B,p,d,hit,any,0);
+ return districtQuery(B,p,d,hit,any,0,0);
 }
 static inline SurfaceHit cityHit(V p,V d,int primary,float cutoff){
  float dist=(d.y<-.00001f&&p.y>0)?lo(-p.y/d.y,1200):1200;
@@ -731,6 +734,7 @@ static inline float unsampledLamp(float id,V origin,int depth){
  }
  return 1;
 }
+static int paneSun(V pos,int budget,float reach,const float *receiver);
 static float paneLamp(V pos,V ray,int lamp,int budget,V *wi);
 static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h){
  int indirect=medium==-2;
@@ -815,13 +819,18 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
    }
    V bumped=rockNormal(n,mul(relief,(1-.7f*snow)*(.41f+.74f*faceSlope)));
    float incidence=sat(dot(bumped,sun))*smooth(-.12f,.08f,dot(n,sun));
-   if(sun.y>0&&incidence>.001f&&!bounce&&quality){
+   V solar=sunColor;
+   if(sun.y>0&&incidence>0&&quality){
      SurfaceHit shad={54000,-1,0,{0},{0}};
      sunFilter=uni(1);
-     if(traverse(city,add(pos,v(0,.56f,0)),sun,&shad,1))incidence=0;
-     else incidence*=vmax(sunFilter);
+     int pane=env==13?paneSun(pos,limit-bounce,shad.t,q):0;
+     if(pane)solar=pane>0?prod(solar,sunFilter):uni(0);
+     else if(!bounce&&incidence>.001f){
+       if(traverse(city,add(pos,v(0,.56f,0)),sun,&shad,1))incidence=0;
+       else incidence*=vmax(sunFilter);
+     }
    }
-   V light=mad(mul(v(.073f,.096f,.135f),(.17f+day*1.8f)*in[51]*(.84f+.21f*bumped.y+.28f*bumped.x+.16f*bumped.z)),sunColor,incidence*cloudShadow(pos));
+   V light=mad(mul(v(.073f,.096f,.135f),(.17f+day*1.8f)*in[51]*(.84f+.21f*bumped.y+.28f*bumped.x+.16f*bumped.z)),solar,incidence*cloudShadow(pos));
    // Warm diffusely reflected light from the opposite wall. Alpine sky
    // fill cools with altitude and gathers above the forested valley floor.
    if(q[11]==2)light=mad(light,v(.174f,.076f,.031f),day*(1-.66f*incidence)*(.37f+.63f*faceSlope)*in[51]);
@@ -1261,7 +1270,10 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
  if(day>.045f&&cosSun>0&&sun.y>0){
    SurfaceHit shad={city[3]>0?54000:270,-1,0,{0},{0}};V start=lamina?mad(pos,sun,.002f):mad(pos,n,type==9?.003f:.035f);
    sunFilter=uni(1);
-   if(!quality||(bounce&&!indirect)||(!traverse(city,start,sun,&shad,1)&&!traverse(moving,start,sun,&shad,1)))diffuse=mad(diffuse,prod(sunColor,prod(sunFilter,plantFilter(mad(pos,sun,.001f),sun,270))),cosSun*cloudShadow(pos));
+   int pane=quality&&env==13?paneSun(pos,limit-bounce,shad.t,0):0;
+   if(pane>0||(!pane&&(!quality||(bounce&&!indirect)||
+       (!traverse(city,start,sun,&shad,1)&&!traverse(moving,start,sun,&shad,1)))))
+     diffuse=mad(diffuse,prod(sunColor,prod(sunFilter,plantFilter(mad(pos,sun,.001f),sun,270))),cosSun*cloudShadow(pos));
  }
  if(in[54]>=0&&night>.01f&&pos.y<12){
    float color=noise((pos.x+in[55])*.083f,(pos.z+in[56])*.078f,2048);
