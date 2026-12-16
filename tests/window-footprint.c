@@ -3,6 +3,7 @@
 // Red irradiance relative to unobstructed normal solar irradiance.
 #include "window-beam.h"
 #include "window-solver.h"
+#include "window-rear.h"
 #include <time.h>
 
 static const float width=.1f;
@@ -18,30 +19,6 @@ static V sourceRay(Detector q,float x,float y,float *mu){
   *mu=sqrtf(1-r*r);
   return mad(mad(mul(q.d,*mu),a,r*cosf(theta)),b,r*sinf(theta));
 }
-// Independent receiver integral. Draw a point on the rear face, map
-// dA to dOmega, then use actual interfaces and two orthogonal fields.
-// No forward derivatives, Newton seeds or chart parameterization.
-static double backRay(Detector q,V p,V rear,float threshold){
-  V delta=sub(rear,p),d=norm(delta);
-  V a=norm(crossPath(d,v(0,1,0))),b=crossPath(d,a);
-  double factor=dot(q.n,d)*(-d.z)/squareLength(delta);
-  if(factor<=0)return 0;
-  // Rebase the last mm before the pane to retain micrometre detail.
-  V o=sub(rear,d);
-  int media[]={3,2,1,-1};
-  for(int i=0;i<3;i++){
-    Skin hit=paneAir(o,d,media[i],q.dt);
-    PaneInterface f=paneInterface(o,d,media[i],hit,q.dt);
-    if(!f.valid||f.next!=media[i+1]||f.wave.ct<=0)return 0;
-    V out=transmitRay(f.wave,d,f.normal);
-    a=fieldStep(a,d,out,f);
-    b=fieldStep(b,d,out,f);
-    factor*=f.attenuation.x;
-    d=out;o=f.position;
-  }
-  if(dot(d,q.d)>=0||squareLength(crossPath(d,q.d))>sq(threshold))return 0;
-  return factor*.5*(squareLength(a)+squareLength(b))/(PI*sq(radius));
-}
 // For these fixtures the base fits inside 3.5 mm per axis; inside
 // the glass lateral travel is at most h/sqrt(n^2-1) < 2.1 mm.
 // Refine a neighborhood of the solar image identified with an enlarged
@@ -53,13 +30,13 @@ static double referenceDisk(Detector q,int n,int subgrid,float expansion,uint32_
   int active=0;
   for(int i=0;i<n;i++)for(int j=0;j<n;j++){
     V rear=v((i+.5f)*step-6,(j+.5f)*step-6,rainData()[5]);
-    if(!backRay(q,q.p,rear,expansion*radius))continue;
+    if(!backRay(q,q.p,rear,expansion*radius,radius))continue;
     active++;
     for(int k=0;k<subgrid;k++)for(int l=0;l<subgrid;l++){
       V r=add(rear,v(((k+.5f)/subgrid-.5f)*step,((l+.5f)/subgrid-.5f)*step,0));
       V p=location(q,hsh(key),hsh(key+1));
       key+=2;
-      sum+=backRay(q,p,r,radius);
+      sum+=backRay(q,p,r,radius,radius);
     }
   }
   printf("reference %d cells %d ",n,active);
