@@ -1,8 +1,8 @@
 // Experimental finite-detector solver shared by native beam tests.
-typedef struct {V d,p,n,x,y;float dt;} Detector;
+typedef struct {V d,p,n,x,y;float dt;const float *cap;} Detector;
 static Detector detector(V d,V p,V n,float dt){
   V x=norm(crossPath(fabsf(n.y)<.9f?v(0,1,0):v(1,0,0),n));
-  return (Detector){d,p,n,x,crossPath(n,x),dt};
+  return (Detector){d,p,n,x,crossPath(n,x),dt,fineNodes+7};
 }
 typedef struct {float u,w,r2;V point;} Seed;
 typedef struct {float u,w,error;PaneBeam beam;} Path;
@@ -12,9 +12,9 @@ static long long calls;
 static float squareLength(V a){return dot(a,a);}
 static int project(Detector q,float u,float w,PaneBeam *b){
   calls++;
-  return paneBeam(fineNodes+7,u,w,q.dt,q.d,q.p,q.n,b);
+  return paneBeam(q.cap,u,w,q.dt,q.d,q.p,q.n,b);
 }
-static float aperture2(void){return sq(fineNodes[12])-sq(fineNodes[11]);}
+static float aperture2(Detector q){return sq(q.cap[5])-sq(q.cap[4]);}
 // The smallest singular value lies between metric and sqrt(2)*metric.
 // Partition power in the aperture, before any division by the signed
 // Jacobian. The forward integral owns all poorly conditioned branches.
@@ -64,11 +64,11 @@ static void refine(Detector q,V p,Seed s,Roots *roots,int steps){
       roots->path[roots->count++]=candidate;
       return;
     }
-    if(k>0&&sq(u)+sq(w)>.999995f*aperture2()&&u*du+w*dw>0)return;
+    if(k>0&&sq(u)+sq(w)>.999995f*aperture2(q)&&u*du+w*dw>0)return;
     // Limit a Newton step to about one seed spacing near silhouettes.
-    float step=lo(1,.84f*2*sqrtf(aperture2())/GRID/sqrtf(du*du+dw*dw+1e-30f));
+    float step=lo(1,.84f*2*sqrtf(aperture2(q))/GRID/sqrtf(du*du+dw*dw+1e-30f));
     u+=step*du;w+=step*dw;
-    float r2=aperture2();
+    float r2=aperture2(q);
     if(u*u+w*w>=r2){
       float scale=.999999f*sqrtf(r2/(u*u+w*w));
       u*=scale;w*=scale;

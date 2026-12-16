@@ -101,7 +101,7 @@ static double chartDisk(Detector q,int n,uint32_t key,float span){
   for(int i=0;i<n;i++){
     float mu;
     t.d=sourceRay(q,hsh(key),hsh(key+1),&mu);
-    float r=sqrtf(aperture2()*hsh(key+2)),a=TAU*hsh(key+3);
+    float r=sqrtf(aperture2(q)*hsh(key+2)),a=TAU*hsh(key+3);
     key+=4;
     PaneBeam b;
     if(!project(t,r*cosf(a),r*sinf(a),&b))continue;
@@ -109,7 +109,7 @@ static double chartDisk(Detector q,int n,uint32_t key,float span){
     if(fabsf(dot(e,q.x))<span*.5f&&fabsf(dot(e,q.y))<span*.5f)
       sum+=b.projected*b.transmission.x/mu;
   }
-  return sum*(PI*aperture2())/(n*sq(span));
+  return sum*(PI*aperture2(q))/(n*sq(span));
 }
 // Centred spherical control. Project a solar annulus back onto the base.
 // At these angles a ray starting outside the contact circle also clears

@@ -15,7 +15,7 @@ static void addSeed(Detector q,float u,float w,float step){
   seeds[count++]=(Seed){u,w,r*r,b.landing};
 }
 static void prepareSeeds(Detector q){
-  float radius=sqrtf(aperture2()),step=2*radius/GRID;
+  float radius=sqrtf(aperture2(q)),step=2*radius/GRID;
   count=0;
   for(int i=0;i<GRID;i++)for(int j=0;j<GRID;j++)
     addSeed(q,(i+.5f)*step-radius,(j+.5f)*step-radius,step);
@@ -126,7 +126,7 @@ static Power incoming(Detector q,V center,float width,int size){
 // Uniform sampling of the square includes the zero region outside the cap.
 static Power chartPower(Detector q,V center,float width,int size,int split){
   Power a={0};
-  float diameter=2*sqrtf(aperture2());
+  float diameter=2*sqrtf(aperture2(q));
   for(int i=0;i<size;i++)for(int j=0;j<size;j++){
     float u=diameter*((i+.5f)/size-.5f),w=diameter*((j+.5f)/size-.5f);
     PaneBeam b;
