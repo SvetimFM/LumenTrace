@@ -30,14 +30,18 @@ static float inverseShare(PaneBeam b){
   return smooth(.02f,.15f,metric(b))*smooth(.04f,.12f,b.cosine)
          *smooth(.01f,.08f,b.projected);
 }
+// Optional trial log for building proposals. Only converged physical
+// paths can enter Roots.
+typedef struct {PaneBeam *beam;int count,capacity;} Trials;
 // Solve in the tangent plane via Cramer's rule. Track both orientations
 // separately so two branches approaching a fold do not merge.
-static void refine(Detector q,V p,Seed s,Roots *roots,int steps){
+static void refineBounded(Detector q,V p,Seed s,Roots *roots,int steps,float limit,Trials *log){
   float u=s.u,w=s.w;
   for(int k=0;k<steps;k++){
     PaneBeam b;
     calls++;
     if(!trialBeam(q.cap,u,w,q.dt,q.d,q.p,q.n,&b))return;
+    if(log&&log->count<log->capacity)log->beam[log->count++]=b;
     V e=sub(p,b.landing);
     float det=dot(crossPath(b.du,b.dv),q.n);
     float err=squareLength(e);
@@ -67,7 +71,7 @@ static void refine(Detector q,V p,Seed s,Roots *roots,int steps){
     }
     if(k>0&&sq(u)+sq(w)>.999995f*aperture2(q)&&u*du+w*dw>0)return;
     // Limit a Newton step to about one seed spacing near silhouettes.
-    float step=lo(1,.84f*2*sqrtf(aperture2(q))/GRID/sqrtf(du*du+dw*dw+1e-30f));
+    float step=lo(1,limit/sqrtf(du*du+dw*dw+1e-30f));
     u+=step*du;w+=step*dw;
     float r2=aperture2(q);
     if(u*u+w*w>=r2){
@@ -75,6 +79,9 @@ static void refine(Detector q,V p,Seed s,Roots *roots,int steps){
       u*=scale;w*=scale;
     }
   }
+}
+static void refine(Detector q,V p,Seed s,Roots *roots,int steps){
+  refineBounded(q,p,s,roots,steps,.84f*2*sqrtf(aperture2(q))/GRID,NULL);
 }
 static double gain(Roots *r,int partition){
   assert(!r->unresolved);

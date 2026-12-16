@@ -1,6 +1,14 @@
-// Experimental importance sampler for one isolated cap. Invert only
+// Experimental importance sampler for one isolated cap. Use an ellipse for
+// each regular image on warped caps. Otherwise invert
 // along a trial diameter. The approximation selects where to spend rays,
 // never their throughput or whether an interface is visible.
+#include "window-ellipses.h"
+
+// Same shifted sequences as window-fold, including the 16-ray control.
+static float phase(unsigned seed,unsigned k,unsigned step){
+  return ((hash(seed)+k*step)>>8)*(1.f/16777216);
+}
+
 // More probes near the rim, where the angle changes rapidly.
 static const float probes[]={.2f,.4f,.58f,.70f,.80f,.88f,.96f};
 enum {STEPS=sizeof probes/sizeof *probes,BISECT=3};
@@ -10,6 +18,7 @@ typedef struct {
   V axis;
   float angle,span;
   int size,pilots;
+  Patches local;
   Sector bands[2*(STEPS+BISECT)];
 } Guide;
 
@@ -34,7 +43,7 @@ static int pilot(Guide *g,Detector q,V rear,V *out){
   g->pilots++;
   return rearTrace(q,q.p,rear,out,NULL);
 }
-static Guide guide(Detector q,float sine){
+static Guide diameterGuide(Detector q,float sine){
   assert(sine>0);
   Guide g={.disk=rearDisk(q,q.p),.axis={1,0,0}};
   V a=sub(q.p,g.disk.center);
@@ -78,6 +87,16 @@ static Guide guide(Detector q,float sine){
   return g;
 }
 
+static Guide guide(Detector q,float sine){
+  const float *m=q.cap;
+  if(m[2]==m[3]&&!m[6]&&!m[7]&&!m[10]&&!m[11])return diameterGuide(q,sine);
+  Guide g={.disk=rearDisk(q,q.p),.axis={1,0,0}};
+  long long start=calls;
+  g.local=patches(q,sine);
+  g.pilots=calls-start;
+  return g;
+}
+
 static int inSector(const Guide *g,float r2,float phi){
   for(int j=0;j<g->size;j++){
     Sector b=g->bands[j];
@@ -91,6 +110,7 @@ static int inSector(const Guide *g,float r2,float phi){
 // squared and azimuth the area density is constant. The solar image can
 // extend outside every predicted band, so retain uniform disk support.
 static double drawSector(const Guide *g,float u,float v0,V *rear){
+  if(g->local.count)return drawPatch(&g->local,g->disk,u,v0,rear);
   float alpha=g->span>0?.875f:0;
   float r2,phi;
   int inside=u<alpha;
@@ -121,5 +141,6 @@ static double drawSector(const Guide *g,float u,float v0,V *rear){
 static double sectorSample(Detector q,const Guide *g,float sine,float u,float v0){
   V rear;
   double weight=drawSector(g,u,v0,&rear);
+  if(!weight)return 0;
   return backRay(q,q.p,rear,sine,sine)*PI*sq(g->disk.radius)*weight;
 }

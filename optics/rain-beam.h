@@ -8,6 +8,7 @@ typedef struct {
   // root finding and never divide at a fold in the forward map.
   float projected,area,cosine;
   int reachesBase;
+  V entryDu,entryDv;
 } PaneBeam;
 
 // Differentiate t = eta*d + (eta*ci - ct)*n at constant eta.
@@ -67,11 +68,12 @@ static int trialBeam(const float *m,float u,float w,float dt,V incident,
   float distance=dot(sub(rear.position,target),normal)/cosine;
   if(distance<=0)return 0;
 
-  V landing[2],freeRay[2],axis=v(0,0,1);
+  V chart[2],landing[2],freeRay[2],axis=v(0,0,1);
   for(int j=0;j<2;j++){
     float du=j==0,dw=j==1;
     float dy=dw-2*a*u*du,dx=du-2*b*y*dy,dz=(u*du+w*dw)/h;
     V dp=v(dx/m[2]-m[6]*dz,dy/m[3]-m[7]*dz,dz);
+    chart[j]=dp;
     float dgx=du*(1+2*a*w)+2*a*u*dw,dgy=dw+2*b*(dy*gx+y*dgx);
     V dg=v(dgx*m[2],dgy*m[3],dz+dgx*m[2]*m[6]+dgy*m[3]*m[7]);
     V dn=mul(mad(dg,n,-dot(g,dg)*inv),inv);
@@ -99,7 +101,7 @@ static int trialBeam(const float *m,float u,float w,float dt,V incident,
   float projected=first.ci/(inv*h*m[2]*m[3]);
   *result=(PaneBeam){entry,rear.position,out,mad(rear.position,out,distance),
                      landing[0],landing[1],mul(prod(base.attenuation,rear.attenuation),power),
-                     projected,area,cosine,reachesBase};
+                     projected,area,cosine,reachesBase,chart[0],chart[1]};
   return 1;
 }
 

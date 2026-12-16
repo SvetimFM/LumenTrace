@@ -1,13 +1,16 @@
 // cc -O2 tests/window-sectors.c -lm -o /tmp/sectors && /tmp/sectors
 // Point irradiance of the first transmitted solar order, relative to
 // unobstructed normal irradiance. Include guide construction in each batch.
+#ifdef NDEBUG
+#error "Run this numerical gate with assertions enabled (-UNDEBUG)"
+#endif
 #include "window-beam.h"
 #include "window-solver.h"
 #include "window-rear.h"
 #include "window-sectors.h"
+#include "window-contact.h"
 #include <time.h>
 
-static const double sunAngle=.00465;
 static double fluxPass(double a,double b){return 4*a*b/((a+b)*(a+b));}
 
 // Independent double reference in projected receiver solid angle. Share
@@ -29,7 +32,7 @@ static double referenceRay(Reference a,double u,double v){
   double k=u*nx+v*ny-w*nz,c2=1-n*n+k*k;
   if(c2<=0)return 0;
   double c=sqrt(c2);
-  if((u+(c-k)*nx)*a.dx+(-w+(c-k)*nz)*a.dz > -cos(sunAngle))return 0;
+  if((u+(c-k)*nx)*a.dx+(-w+(c-k)*nz)*a.dz > -cos(radiusSun))return 0;
   double s=fluxPass(z,t)*fluxPass(t,w),pol=fluxPass(g*z,t/g)*fluxPass(t*n/g,w*g/n);
   double s1=fluxPass(k,c),p1=fluxPass(k/n,n*c);
   // Rotate the two power components between incidence planes.
@@ -69,16 +72,12 @@ static double referencePoint(Detector q,int m,int n){
       last=lit;
     }
   }
-  return sum/(m*sin(sunAngle)*sin(sunAngle));
+  return sum/(m*sin(radiusSun)*sin(radiusSun));
 }
 
-// Same shifted sequences as window-fold, including the 16-ray control.
-static float phase(unsigned seed,unsigned k,unsigned step){
-  return ((hash(seed)+k*step)>>8)*(1.f/16777216);
-}
 typedef struct {double mean,cv,dark,us;} Stats;
 static Stats measure(Detector q,int sectors,int n,int trials,unsigned key){
-  float sine=sin(sunAngle);
+  float sine=sin(radiusSun);
   double sum=0,sum2=0;
   int dark=0;
   clock_t start=clock();
@@ -111,6 +110,10 @@ static void densityCheck(Guide g){
     V rear;
     double weight=drawSector(&g,phase(806,i,2882110345u),phase(807,i,2360945575u),&rear);
     double r2=squareLength(sub(rear,g.disk.center))/sq(g.disk.radius);
+    if(weight==0){
+      assert(g.local.count&&r2>=.99999);
+      continue;
+    }
     assert(r2<=1.00001&&weight>0&&weight<=8);
     area+=weight;
     moment+=r2*weight;
@@ -118,15 +121,55 @@ static void densityCheck(Guide g){
   assert(fabs(area/N-1)<.002&&fabs(moment/N-.5)<.002);
 }
 
-// A pilot that fails to target a known root leaves it to the uniform
-// component alone. This is a variance risk, not a zero sampling density.
+// Relative RMS against the independent integral remains meaningful
+// even when every batch is dark. Include search in CPU and ray counts.
+static double benchmark(Detector q,double ref,int old,int n){
+  enum {TRIALS=4096};
+  double error=0;
+  int dark=0;
+  float sine=sin(radiusSun);
+  clock_t start=clock();
+  for(int j=0;j<TRIALS;j++){
+    Guide g=old?diameterGuide(q,sine):guide(q,sine);
+    unsigned seed=7751+2*j;
+    double sum=0;
+    for(int k=0;k<n;k++)
+      sum+=sectorSample(q,&g,sine,phase(seed,k,2882110345u),phase(seed+1,k,2360945575u));
+    dark+=sum==0;
+    error+=squareD(sum/(n*ref)-1);
+  }
+  double us=(clock()-start)*1.e6/CLOCKS_PER_SEC/TRIALS;
+  printf(" %s %d rms %.5g dark %.4f us %.3f",old?"diameter":"patch",n,
+         sqrt(error/TRIALS),(double)dark/TRIALS,us);
+  return error/TRIALS*us;
+}
+
+static void checkEllipse(Detector q,PaneBeam b,float sine){
+  Ellipse e;
+  assert(imageEllipse(b,q.d,sine,&e));
+  // Conservation of projected solid angle vs forward irradiance gain.
+  double gain=e.det*b.cosine*b.outgoing.z/(sq(sine)*squareLength(sub(b.landing,b.exit)));
+  assert(fabs(gain*fabs(b.area)/b.projected-1)<.0001);
+  V a=norm(crossPath(q.d,v(0,1,0)));
+  for(int j=0;j<2;j++){
+    V d=j?e.b:e.a,axis=j?crossPath(q.d,a):a,lo,hi;
+    float h=.01f;
+    assert(rearTrace(q,q.p,mad(e.center,d,h),&hi,NULL));
+    assert(rearTrace(q,q.p,mad(e.center,d,-h),&lo,NULL));
+    V slope=mul(sub(hi,lo),1/(2*h*sine));
+    assert(squareLength(sub(slope,axis))<sq(.01f));
+  }
+}
+
 // Probe the same translated, sheared chart as window-inverse.
 static int warped(void){
   float *m=fineNodes+7;
   m[2]=1.17f;m[3]=.87f;m[6]=.04f;m[7]=-.22f;
   m[8]=3;m[9]=-5;m[10]=.125f;m[11]=.052f;
-  float sine=sin(sunAngle);
-  int covered=0;
+  float sine=sin(radiusSun);
+  int covered=0,original=0;
+  uint32_t state=rng;
+  double prior=0,next=0;
   for(int i=0;i<24;i++){
     Detector q=detector(norm(v(.32f,-.23f,1)),v(0,0,6.4f),norm(v(.16f,.25f,-1)),.08f);
     float angle=i*TAU/8,r=(float[]){.5f,1.2f,1.82f}[i/8];
@@ -136,13 +179,38 @@ static int warped(void){
     q.p=b.landing;
     assert(backRay(q,q.p,b.exit,sine,sine)>0);
     Guide g=guide(q,sine);
-    V delta=sub(b.exit,g.disk.center);
+    checkEllipse(q,b,sine);
+    densityCheck(g);
+    Guide old=diameterGuide(q,sine);
+    V delta=sub(b.exit,old.disk.center);
     float r2=squareLength(delta)/sq(g.disk.radius);
     assert(r2<=1);
-    float phi=atan2f(g.axis.x*delta.y-g.axis.y*delta.x,dot(g.axis,delta));
-    covered+=inSector(&g,r2,phi);
+    float phi=atan2f(old.axis.x*delta.y-old.axis.y*delta.x,dot(old.axis,delta));
+    original+=inSector(&old,r2,phi);
+    covered+=inCore(&g.local,b.exit);
+    double coarse=contactReference(q,96,1),ref=contactReference(q,192,1.25);
+    // Thin images at the rim may require another two doublings.
+    for(int n=384;n<=768&&fabs(coarse/ref-1)>=.002;n*=2){
+      coarse=ref;
+      ref=contactReference(q,n,1.25);
+    }
+    // A long, separate quasi-random sequence for the point-power gate.
+    enum {N=1<<20};
+    double estimate=0;
+    for(int k=0;k<N;k++)
+      estimate+=sectorSample(q,&g,sine,phase(133719,k,2882110345u),phase(133720,k,2360945575u));
+    printf("%2d reference %.8g -> %.8g error %.6g pilots %d -> %d",i,coarse,ref,
+           estimate/N/ref-1,old.pilots,g.pilots);
+    int budget=16+(g.pilots>old.pilots?g.pilots:old.pilots);
+    prior+=benchmark(q,ref,1,budget-old.pilots);
+    next+=benchmark(q,ref,0,budget-g.pilots);
+    puts("");fflush(stdout);
+    assert(ref>0&&fabs(coarse/ref-1)<.002);
+    assert(fabs(estimate/N/ref-1)<.005);
   }
-  printf("warped cap: %d/24 known solar paths in proposed sectors\n",covered);
+  assert(rng==state);
+  printf("warped cap: %d -> %d/24 known paths, relative MSE times CPU ratio %.5g\n",
+         original,covered,next/prior);
   return covered==24?0:1;
 }
 
@@ -165,11 +233,11 @@ int main(int argc,char **argv){
     double coarse=referencePoint(q,2048,512),ref=referencePoint(q,8192,1536);
     printf("offset %.4g nm %.0f reference %.9g -> %.9g\n",offsets[i],wavelength,coarse,ref);
     assert(ref>0&&fabs(coarse/ref-1)<.002);
-    Guide g=guide(q,sin(sunAngle));
+    Guide g=guide(q,sin(radiusSun));
     densityCheck(g);
     if(i==0){
       Detector away=q;away.d.z=-1;
-      densityCheck(guide(away,sin(sunAngle)));
+      densityCheck(guide(away,sin(radiusSun)));
     }
     measure(q,0,16,4096,7751);
     // Equal numbers of rear traces. Both methods compute one support
