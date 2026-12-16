@@ -1,3 +1,4 @@
+import {wingFixture,sampled,wingError} from './wing-silhouette.mjs'
 import {diskFixture,diskSetup} from './disk-fixture.mjs'
 // Real WebGPU (Dawn with a Vulkan adapter, including SwiftShader) vs
 // the shipping WASM film. Run from the checkout with DAWN_MODULE set.
@@ -132,7 +133,16 @@ try{
  attach('seattle',JSON.parse(read('dist/locations/seattle.json')))
  const region=seattle(universe(8322)),s=bindWorld(street('seattle','Seattle'),region)
  s.seed=region.seed;sunlight(s)
- await compare('district',s,buildCity(s))
+ const district=buildCity(s)
+ await compare('district',s,district)
+ if(process.argv.length===2||process.argv.includes('wing-distance')){
+   for(const speed of [0,4]){
+     const film=await compare('wing-distance',s,district,false,frame=>wingFixture(frame,speed))
+     const error=wingError(film,n,sampled(speed,n))
+     console.log('WebGPU wing coverage MAE at',speed,'m/s against matched double rays',error)
+     assert(error<.0005)
+   }
+ }
  Object.assign(s,waterfront(s,'flower'))
  const city=buildCity(s)
  assert(sceneFrame(s,{city}).geometry.detail)

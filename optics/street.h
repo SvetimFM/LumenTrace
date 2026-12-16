@@ -238,16 +238,25 @@ static int districtQuery(float *B,V p,V d,SurfaceHit *hit,int any,int lamp,const
        }
        if(tilt)n=v(n.x,q[15]*n.y-q[14]*n.z,q[15]*n.z+q[14]*n.y);
      }else if(type==9||type==14||type==15||type==12||type==18){
-       V ie=inv(ext),k=prod(r,ie),m=prod(dir,ie);
-       float u=dot(m,m),w=dot(k,m),disc=w*w-u*(dot(k,k)-1);
-       if(disc<0)continue;
-       t=(-w-sqrtf(disc))/u;
-       if(type==15&&r.y+t*dir.y<0){
-         t=(-w+sqrtf(disc))/u;if(r.y+t*dir.y<0)continue;
+       // Rebase near the object before scaling. A distant thin wing can
+       // lose the entire chord to cancellation in the quadratic discriminant.
+       float shift=-dot(r,dir);
+       V ie=inv(ext),k=prod(mad(r,dir,shift),ie),m=prod(dir,ie);
+       float u=dot(m,m),mid=-dot(k,m)/u;
+       V nearest=mad(k,m,mid);
+       float span=1-dot(nearest,nearest);
+       if(span<0)continue;
+       float halfChord=sqrtf(span/u);
+       V unit=mad(nearest,m,-halfChord);
+       t=shift+(mid-halfChord);
+       if((type==15&&unit.y<0)||(type==18&&t<=.001f)){
+         unit=mad(nearest,m,halfChord);
+         t=shift+(mid+halfChord);
+         if(type==15&&unit.y<0)continue;
        }
-       if(type==18&&t<=.001f)t=(-w+sqrtf(disc))/u;
        if(t<=.001f||(t>hit->t||(t==hit->t&&(any!=2||!hit->q||q>=hit->q))))continue;
-       l=mad(r,dir,t);n=norm(prod(prod(l,ie),ie));
+       // Reuse the local contact for the gradient and texture coordinates.
+       l=prod(unit,ext);n=norm(prod(unit,ie));
        if(tilt)n=v(n.x,q[15]*n.y-q[14]*n.z,q[15]*n.z+q[14]*n.y);
        if(type==15&&dot(n,dir)>0)n=mul(n,-1);
      }else{

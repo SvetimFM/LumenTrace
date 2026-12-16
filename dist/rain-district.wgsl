@@ -221,29 +221,41 @@ fn districtQuery(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32,lamp:u32,re
         y=vec3f(y.x,tilt.y*y.y+tilt.x*y.z,tilt.y*y.z-tilt.x*y.y);
       }
       var normal=vec3f(0);var dist=0.;
-      var leafCoord:vec3f=vec3f(0.);
+      var coord:vec3f=vec3f(0.);
       let isTree:bool=t==9&&a.z>=120.&&a.z<=128.;
       if(isTree){
        if(a.z>=126.){
          let wood:vec4f=woodHit(x,y,z.xyz,a.w);
-         dist=wood.w;normal=wood.xyz;
+         dist=wood.w;normal=wood.xyz;coord=x+y*dist;
        }else{
          let leaf:LeafSample=leafHit(x,y,z.xyz,a.y,i32(a.z),a.w,h.t);
-         dist=leaf.tn.w;normal=leaf.tn.xyz;leafCoord=leaf.coord;
+         dist=leaf.tn.w;normal=leaf.tn.xyz;coord=leaf.coord;
        }
        if(dist>=h.t){continue;}
        if(shadow&&a.z<126.){
-         let path:f32=laminaDepth(leafCoord.x,leafCoord.y,leafCoord.z)/max(.43,abs(dot(normal,y)));
+         let path:f32=laminaDepth(coord.x,coord.y,coord.z)/max(.43,abs(dot(normal,y)));
          sunFilter*=select(vec3f(.114,.294,.068),vec3f(.36,.157,.041),fract(a.w)>.56)*exp(.69*(1.-path));
          if(most(sunFilter)>.05){continue;}
        }
        normal=vec3f(normal.x,tilt.y*normal.y-tilt.x*normal.z,tilt.y*normal.z+tilt.x*normal.y);
       }else if(t==9||t==14||t==15||t==12||t==18){
-       let s=x/z.xyz;let f=y/z.xyz;let g=dot(s,f);let r2=dot(f,f);
-       let disc=g*g-(dot(s,s)-1.)*r2;if(disc<0.){continue;}
-       dist=(-g-sqrt(disc))/r2;
-       if(t==15&&x.y+dist*y.y<0.){dist=(-g+sqrt(disc))/r2;if(x.y+dist*y.y<0.){continue;}}
-       if(t==18&&dist<=.001){dist=(-g+sqrt(disc))/r2;}normal=normalize((x+dist*y)/(z.xyz*z.xyz));
+       // Match street.h. Solve for the chord around the nearest point
+       // in unit-sphere space, with the ray first shifted near the object.
+       let shift=-dot(x,y);
+       let k0=(x+shift*y)/z.xyz;let m=y/z.xyz;
+       let u2=dot(m,m);let mid=-dot(k0,m)/u2;
+       let nearest=k0+mid*m;
+       let span=1.-dot(nearest,nearest);if(span<0.){continue;}
+       let halfChord=sqrt(span/u2);
+       var unit=nearest-halfChord*m;
+       dist=shift+(mid-halfChord);
+       if((t==15&&unit.y<0.)||(t==18&&dist<=.001)){
+         unit=nearest+halfChord*m;
+         dist=shift+(mid+halfChord);
+         if(t==15&&unit.y<0.){continue;}
+       }
+       coord=unit*z.xyz;
+       normal=normalize(unit/z.xyz);
        if(t==14||(t==9&&tilt.x!=0.)){normal=vec3f(normal.x,tilt.y*normal.y-tilt.x*normal.z,tilt.y*normal.z+tilt.x*normal.y);}
        if(t==15&&dot(normal,y)>0.){normal=-normal;}
       }else{
@@ -266,13 +278,14 @@ fn districtQuery(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32,lamp:u32,re
          if(dist>exitDist){continue;}
        }
        if(t==19&&dist<=.001){dist=least(max(lo,hi));normal=select(vec3f(0),sign(y),max(lo,hi)==vec3f(dist));}
+       coord=x+y*dist;
       }
       if((t==7||t==19)&&tilt.x!=0.){normal=vec3f(normal.x,tilt.y*normal.y-tilt.x*normal.z,tilt.y*normal.z+tilt.x*normal.y);}
       if(shadow&&t==7&&a.z==96.&&dist>.001&&dist<h.t){
         sunFilter*=vec3f(.976,.997,.986)*(1.-paneReflect(-dot(y,normal)));
         continue;
       }
-      if(dist>.001&&(dist<h.t||(dist==h.t&&k<best))){h=Hit(dist,t,turn(normal,z.w,-a.x),select(x+y*dist,leafCoord,isTree&&a.z<126.),z,a,vec2f(0),0u);best=k;if(shadow){return h;}}
+      if(dist>.001&&(dist<h.t||(dist==h.t&&k<best))){h=Hit(dist,t,turn(normal,z.w,-a.x),coord,z,a,vec2f(0),0u);best=k;if(shadow){return h;}}
     }
    }
    if(dyn&&primary&&quick&&best>0u&&u[1033]>.5){h.velocity=load4(best+3u,true).xy;}
