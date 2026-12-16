@@ -2,6 +2,7 @@
 // node tests/window-candidates.mjs | /tmp/candidates
 // First transmitted order only. All coordinates are in pane mm.
 #include "window-connection.h"
+#include "window-reference.h"
 #include <time.h>
 
 // Every transmitted path shares p = n * direction.xy across the two
@@ -105,15 +106,58 @@ static void costs(float gap,float tilt){
   printf("gap %.2f tilt %.2f mean %.2f p50 %d p99 %d max %d visits99 %d %.2f us\n",
     gap,tilt,sum/N,sizes[N/2],sizes[N*99/100],sizes[N-1],visits[N*99/100],us);
 }
+// Every hidden candidate in these four fixtures starts under exactly
+// one other drop. Check the water ray still passes through the chart
+// point, then independently locate its exposed exit on that neighbour.
+static void buriedExit(Detector q,PaneBeam b,V p,V d,PaneInterface f){
+  Point entry={b.entry.x,b.entry.y,b.entry.z};
+  const float *cover=NULL;
+  for(int i=0;i<count;i++){
+    if(cap(i)==q.cap||implicit(cap(i),entry,q.dt)>=0)continue;
+    assert(!cover);
+    cover=cap(i);
+  }
+  assert(cover&&f.cap);
+  float t=dot(sub(b.entry,p),d);
+  assert(t>0&&squareLength(sub(mad(p,d,t),b.entry))<1e-6f);
+  V normal=norm(crossPath(b.entryDu,b.entryDv));
+  if(dot(normal,d)>0)normal=mul(normal,-1);
+  Dielectric wave=dielectric(rainIOR(1),1,-dot(normal,d));
+  assert(wave.ct>0&&squareLength(add(transmitRay(wave,d,normal),q.d))<1e-6f);
+
+  Point ray={d.x,d.y,d.z};
+  double lo=0,hi=-fineNodes[2]/d.z;
+  assert(implicit(cover,along(entry,ray,hi),q.dt)>0);
+  for(int i=0;i<48;i++){
+    double mid=(lo+hi)*.5;
+    if(implicit(cover,along(entry,ray,mid),q.dt)<0)lo=mid;else hi=mid;
+  }
+  Point e=along(entry,ray,hi),g={0};
+  assert(squareLength(sub(f.position,v(e.x,e.y,e.z)))<1e-8f);
+  for(int i=0;i<3;i++){
+    Point a={i==0,i==1,i==2};
+    g=along(g,a,implicit(cover,along(e,a,1e-6),q.dt)-implicit(cover,along(e,a,-1e-6),q.dt));
+  }
+  Point n=unit(g);
+  assert(squareLength(add(f.normal,v(n.x,n.y,n.z)))<1e-8f);
+  double ct2=1-squareD(rainIOR(1))*(1-squareD(inner(n,ray)));
+  assert((f.wave.ct>0)==(ct2>0));
+}
+
 // Verify the actual return through glass and liquid from just behind
 // the pane. Compare the reconstructed position and direction separately.
-static void reverseCheck(Detector q,PaneBeam b){
+static void reverseCheck(Detector q,PaneBeam b,int visible){
   V p=mad(b.exit,b.outgoing,1),d=mul(b.outgoing,-1);
   int media[]={3,2,1,-1};
   for(int i=0;i<3;i++){
     Skin hit=paneAir(p,d,media[i],q.dt);
     PaneInterface f=paneInterface(p,d,media[i],hit,q.dt);
-    assert(f.valid&&f.next==media[i+1]&&f.wave.ct>0);
+    assert(f.valid&&f.next==media[i+1]);
+    if(i==2&&!visible){
+      buriedExit(q,b,p,d,f);
+      return;
+    }
+    assert(f.wave.ct>0);
     d=transmitRay(f.wave,d,f.normal);
     p=f.position;
   }
@@ -143,13 +187,13 @@ static double contribution(Detector q,int id,Audit *audit){
     }
   }
   if(!roots.count)return 0;
+  int visible=illuminated(q,roots.path[0].beam);
   if(audit){
     if(id==1231&&q.p.z<200&&q.d.x>0)
       assert(fabsf(roots.path[0].u+.1256342f)<.0001f);
     audit->hits++;
-    reverseCheck(q,roots.path[0].beam);
+    reverseCheck(q,roots.path[0].beam,visible);
   }
-  int visible=illuminated(q,roots.path[0].beam);
   if(audit&&!visible){
     audit->hidden++;
     audit->blocked+=power;

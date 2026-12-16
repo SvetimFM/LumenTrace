@@ -4,13 +4,6 @@
 #include "window-connection.h"
 
 #include "window-reference.h"
-static double implicit(const float *m,Point p,double dt){
-  double x=(p.x+p.z*m[6]-m[0]-dt*m[8])*m[2];
-  double y=(p.y+p.z*m[7]-m[1]-dt*m[9])*m[3];
-  x+=m[11]*y*y;
-  y+=m[10]*x*x;
-  return x*x+y*y+squareD(p.z-m[4])-squareD(m[5]);
-}
 // The fixture has mild shears. Sample along the segment and refine the
 // minimum, including endpoints. This is not a general interval certificate.
 static double capMinimum(const float *m,Point p,Point d,double end,double dt){

@@ -7,6 +7,14 @@ static double inner(Point a,Point b){return a.x*b.x+a.y*b.y+a.z*b.z;}
 static Point unit(Point d){return along((Point){0},d,1/sqrt(inner(d,d)));}
 static double squareD(double x){return x*x;}
 
+static double implicit(const float *m,Point p,double dt){
+  double x=(p.x+p.z*m[6]-m[0]-dt*m[8])*m[2];
+  double y=(p.y+p.z*m[7]-m[1]-dt*m[9])*m[3];
+  x+=m[11]*y*y;
+  y+=m[10]*x*x;
+  return x*x+y*y+squareD(p.z-m[4])-squareD(m[5]);
+}
+
 // Double-precision reverse reference. Share only packed geometry, material
 // inputs and the receiver with the forward map. No production intersections,
 // ray differentials, seed positions, root classification or visibility.

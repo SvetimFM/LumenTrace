@@ -82,6 +82,97 @@ static void movingReturn(void){
   }
   printf("Moving cap max angular error %.3g rad\n",worst);
 }
+// A liquid path can change drops and grid cells without encountering
+// air. Three translating spheres in order of increasing x. Intersect
+// their intervals independently in double precision, including gaps.
+static void connectedReturn(void){
+  in[326]=0;in[322]=in[323]=in[324]=.7f;
+  int counts[3]={0};
+  double worst=0;
+  for(int reverse=0;reverse<2;reverse++){
+    int start=4+64*64+1,cursor=start;
+    fineNodes[0]=64;fineNodes[1]=.5f;fineNodes[2]=1.051f;fineNodes[3]=3;
+    // Overestimate the swept x bounds by 0.1 mm, as in a broad phase.
+    float centres[]={-.95f,1.08f,3.1f};
+    for(int cell=0;cell<64*64;cell++){
+      fineNodes[4+cell]=cursor;
+      if(cell/64<31||cell/64>32)continue;
+      float x=(cell%64)*2-63;
+      for(int j=0;j<3;j++){
+        int k=reverse?2-j:j;
+        if(fabsf(centres[k]-x)<2.35f)fineNodes[cursor++]=12*k;
+      }
+    }
+    fineNodes[start-1]=cursor;
+    for(int i=start;i<cursor;i++)fineNodes[i]+=cursor;
+    for(int k=0;k<3;k++){
+      float m[]={centres[k],0,1,1,.2f,1.25f,0,0,k==1?1:0,0,0,0};
+      for(int i=0;i<12;i++)fineNodes[cursor+12*k+i]=m[i];
+    }
+    for(int j=-9;j<=9;j++)for(int i=1;i<=1200;i++){
+      float dt=.01f*j;
+      V p=v(centres[0],0,0),d=norm(v(1,0,-.001f*i));
+      double a=(double)d.x*d.x+(double)d.z*d.z,t=0,nx=0;
+      int last=-1;
+      for(int k=0;k<3;k++){
+        double x=(double)p.x-centres[k]-(k==1?dt:0);
+        double z=-(double).2f,b=x*d.x+z*d.z;
+        double disc=b*b-a*(x*x+z*z-1.25*1.25);
+        if(disc<=0||(-b-sqrt(disc))/a>t)break;
+        t=(-b+sqrt(disc))/a;
+        nx=(x+t*d.x)/1.25;
+        last=k;
+      }
+      assert(last>=0);
+      counts[last]++;
+      PaneInterface f=paneInterface(p,d,1,(Skin){0},dt);
+      assert(f.valid&&f.next==-1&&f.cap);
+      double error=fabs(f.position.x-p.x-t*d.x);
+      worst=fmax(error,worst);
+      assert(error<.00001&&fabs(f.normal.x+nx)<.00001);
+      assert(fabs(f.attenuation.x-exp(-.7*t))<.00001);
+      // The reverse segment, starting just inside that surface, must
+      // reach the slab with the same absorption. No buried Fresnel step.
+      V back=mad(f.position,d,-.0001f);
+      PaneInterface r=paneInterface(back,mul(d,-1),1,(Skin){0},dt);
+      assert(r.valid&&r.next==2&&!r.cap);
+      assert(fabs(r.position.x-p.x)<.00001&&r.position.z==0);
+      assert(fabs(r.attenuation.x-exp(-.7*(t-.0001)))<.00001);
+    }
+  }
+  assert(counts[0]&&counts[1]&&counts[2]);
+  printf("Connected caps 1/2/3 %d/%d/%d, peak x error %.3g mm\n",counts[0],counts[1],counts[2],worst);
+}
+// A warped neighbour is close in implicit value but separated along
+// this grazing ray. The first exit is 0.2 microns from the origin.
+// Letting a surface tolerance bridge the gap gives 159 microns instead.
+static void grazingGap(void){
+  double x=.08,r2=2.5*2.5-1.6*1.6;
+  const float grid[]={1,1.f/128,1.001f,2,6,8,8,20,
+    -sqrt(r2)+.0002,0,1,1,1.5,2.5,0,0,0,0,0,0,
+    x,-sqrt(r2-x*x+.00015)+.125*x*x,1,1,1.5,2.5,0,0,0,0,.125,0};
+  for(unsigned i=0;i<sizeof grid/sizeof *grid;i++)fineNodes[i]=grid[i];
+  V p=v(0,0,-.1f),d=v(1,0,0);
+  Skin hit=capRay(p,d,RAIN_FAR,1,0);
+  assert(hit.cap&&fabs(hit.t-.0002)<.000001);
+  // Move the second cap slightly closer. It now contains the exit.
+  fineNodes[21]+=.00003f;
+  hit=capRay(p,d,RAIN_FAR,1,0);
+  assert(hit.cap&&hit.t>.159f&&hit.t<.161f);
+
+  // Now the warped surface is first. An implicit residual alone
+  // overestimates its exit by enough to swallow a 100 nm gap.
+  fineNodes[20]=sqrt(r2)+.0021;
+  fineNodes[21]=fineNodes[30]=0;
+  for(int i=0;i<300;i++){
+    double offset=.0002*i,a=offset+.002;
+    fineNodes[8]=-offset;
+    fineNodes[9]=-sqrt(r2-a*a)+.125*a*a;
+    fineNodes[18]=.125f;
+    hit=capRay(p,d,RAIN_FAR,1,0);
+    assert(hit.cap&&fabs(hit.t-.002)<.0001);
+  }
+}
 int main(void){
   clearance();
   env=13;quality=1;tm=.125f;wavelength=550;response=bandResponse(wavelength);
@@ -152,4 +243,6 @@ int main(void){
   printf("Rear Fresnel %.5f vs %.5f expected\n",reflected/50000.f,f*f);
   assert(fabsf(reflected/50000.f-f*f)<.003f);
   movingReturn();
+  connectedReturn();
+  grazingGap();
 }

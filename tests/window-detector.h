@@ -41,6 +41,7 @@ static int forwardHit(Detector q,float x,float y,V *p,float *weight){
     if(i==0&&!hit.cap)return 0;
     PaneInterface f=paneInterface(origin,d,media[i],hit,q.dt);
     if(!f.valid||f.next!=media[i+1]||f.wave.ct<=0)return 0;
+    if(i==1&&!liquidChord(origin,d,f.position,q.dt))return 0;
     V out=transmitRay(f.wave,d,f.normal);
     a=fieldStep(a,d,out,f);
     b=fieldStep(b,d,out,f);

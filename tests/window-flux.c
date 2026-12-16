@@ -372,7 +372,25 @@ static void contact(void){
   }
 }
 
+// At the apex the normal is axial. Snell fixes x at the glass
+// independently of the transverse stretch. A ray outside the ellipse
+// must have left the liquid through its flank.
+static void flank(void){
+  setupBeam();
+  fineNodes[2]=1.501f;
+  float *m=fineNodes+7;
+  m[2]=1.32f;m[3]=1/1.32f;m[4]=7.f/12;m[5]=25.f/12;
+  for(int i=0;i<2;i++){
+    V d=norm(v(i?5:2,0,1));
+    double x=1.5*d.x/sqrt(1.333*1.333-d.x*d.x);
+    PaneBeam b;
+    int hit=paneBeam(m,0,0,0,d,v(0,0,10),v(0,0,-1),&b);
+    assert((x<2./m[2])==!i&&hit==!i);
+  }
+}
+
 int main(int argc,char **argv){
+  flank();
   setupBeam();
   Profile ref=oracle(1<<20),coarse=oracle(1<<17),measured=measure();
   assert(difference(ref,coarse)<2e-5);

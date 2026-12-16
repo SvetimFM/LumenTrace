@@ -1,3 +1,4 @@
+import {redMean} from './return-fixture.mjs'
 // A dry direct connection must be independent of beads elsewhere on
 // the pane. A bead over the light path removes the dry term.
 import assert from 'node:assert/strict'
@@ -41,6 +42,7 @@ export async function checkCapLight(spectral,capture){
  await diskShadow(spectral,capture)
  await sweptShadow(capture)
  if(!spectral)await checkContact(capture)
+ if(!spectral)await checkBuried(capture)
 }
 
 // Recover energy in each of the three spectral bands before interpreting
@@ -145,4 +147,30 @@ async function checkContact(capture){
  }
  console.log('Contact mean red, two events / three / outside',red)
  assert(red[0]<.1&&red[1]>10.5&&red[1]<11.5&&red[2]<1)
+}
+
+// A displaced cap entirely inside the larger bead cannot change any
+// optical interface, even on the way back from the district reflector.
+async function checkBuried(capture){
+ const bead=(x,r)=>({x,y:0,rx:r,ry:r,h:r*.5,sx:0,sy:0,vx:0,vy:0})
+ const outer=bead(0,2),inner=bead(.7,1)
+ const render=(caps,depth)=>capture({lightField:5,sheet:0,density:0},({geometry,params})=>{
+   const detail=indexCaps(caps,0)
+   const source=tree([
+     [0,2,.055,7,1,1,.05,1,0,0,95,0,0,0,0,0],
+     [0,2,-.45,13,.05,1,.05,1,0,0,1,0,0,0,0,0]
+   ])
+   params.set([0,2,0,1,0,1,0],334)
+   params.set([.004,0,0,0,1,1e7,.004],29)
+   params[45]=.000002;params[46]=.000002
+   params[52]=1;params[53]=0;params[1032]=depth
+   return {geometry:{...geometry,detail,source},dynamic:tree([]),params}
+ })
+ const short=redMean(await render([outer],6))
+ const ref=(await render([outer],7)).slice()
+ const both=await render([outer,inner],7)
+ console.log('Buried cap mean red, six / seven / seven with inner',short,redMean(ref),redMean(both))
+ assert(short<1&&redMean(ref)>2)
+ assert.deepEqual(both,ref)
+ assert.deepEqual(await render([inner,outer],7),ref)
 }

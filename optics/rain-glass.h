@@ -86,7 +86,12 @@ static __attribute__((always_inline)) inline Skin capQuery(V p,V d,float limit,i
   float tx=((x+(dx>0))/scale-64-q.x)*invD.x;
   float ty=((y+(dy>0))/scale-64-q.y)*invD.y;
   float stepX=fabsf(invD.x)/scale,stepY=fabsf(invD.y)/scale;
-  for(int i=0;i<128;i++){
+  // Outside, seek the nearest entry. Inside, grow a connected liquid
+  // interval. Only caps containing its current end can extend it. Solve
+  // from the original origin to avoid accumulating offsets at buried
+  // surfaces. Each successful pass consumes at least one distinct cap.
+  float reach=0;
+  for(int i=0;i<(inside?(int)grid[3]:128);i++){
     int cell=4+y*n+x;
     for(int j=(int)grid[cell];j<(int)grid[cell+1];j++){
       float *m=grid+(int)grid[j];
@@ -99,12 +104,16 @@ static __attribute__((always_inline)) inline Skin capQuery(V p,V d,float limit,i
       }
       // From the glass base the first positive exit is a different
       // interface, even when the remaining liquid is thinner than EPS.
-      if(base){
+      if(inside){
         V gradient;
-        if(bentCap(o,m[10],m[11],m[5],&gradient)>=0)continue;
+        if(bentCap(mad(o,r,reach),m[10],m[11],m[5],&gradient)>=0)continue;
+        // Reaching the glass within this cap supersedes any earlier
+        // flank. There is no air interface at the buried boundary.
+        if(d.z>0&&bentCap(mad(o,r,limit-nearT),m[10],m[11],m[5],&gradient)<=0)
+          return (Skin){limit,{0,0,-1},0};
         // At zero range only test membership. The exit direction is
         // unknown until we know the index on the other side.
-        if(limit==0)return (Skin){0,{0},1};
+        if(base&&limit==0)return (Skin){0,{0},1};
       }
       float f=1/dot(r,r),t=-dot(o,r)*f;
       V offset=mad(o,r,t);
@@ -115,7 +124,6 @@ static __attribute__((always_inline)) inline Skin capQuery(V p,V d,float limit,i
         if(disc<=0)continue;
         float span=sqrtf(disc);
         k=inside?t+span:t-span;
-        if(inside&&t-span>RAIN_EPS)continue;
         g=mad(offset,r,k-t);
       }else{
         // Conservative chart radius. The inverse shears displace x,y by
@@ -124,25 +132,37 @@ static __attribute__((always_inline)) inline Skin capQuery(V p,V d,float limit,i
         float shell=disc+f*(1.31f*r2);
         if(shell<=0)continue;
         float span=sqrtf(shell),left=hi(0,t-span),right=lo(farT-nearT,t+span);
-        if(left>right||nearT+left>hit.t)continue;
-        if(inside&&bentCap(o,m[10],m[11],R,&g)>2*RAIN_EPS*R)continue;
+        if(left>right||(!inside&&nearT+left>hit.t))continue;
         k=inside?right:left;
         int valid=0;
-        for(int s=0;s<(base?16:9);s++){
+        for(int s=0;s<(inside?16:9);s++){
           float residual=bentCap(mad(o,r,k),m[10],m[11],R,&g);
           float slope=2*dot(g,r);
           if((inside&&slope<=0)||(!inside&&slope>=0))break;
-          if(fabsf(residual)<.000006f*R){valid=1;break;}
+          // A small implicit residual can still span a real air gap
+          // near tangency. Refine in ray distance too. Retain the
+          // residual check at the iteration cap for float stagnation.
+          if(fabsf(residual)<.000006f*R&&
+             (!inside||fabsf(residual)<.000002f*slope||s==15)){valid=1;break;}
           k-=residual/slope;
           if(k<left-.000005f||k>right+.000005f)break;
         }
         if(!valid)continue;
       }
-      if((base?k+nearT<=0:k+nearT<RAIN_EPS)||k+nearT>=hit.t||k+nearT>farT)continue;
+      if((base?k+nearT<=0:k+nearT<RAIN_EPS)||k+nearT>farT)continue;
+      if(inside?(hit.cap&&k+nearT<=hit.t):k+nearT>=hit.t)continue;
       g.x*=m[2];g.y*=m[3];g.z+=g.x*sx+g.y*sy;
       hit=(Skin){k+nearT,norm(g),1};
     }
-    if(inside||nearT+lo(tx,ty)>lo(hit.t,farT))break;
+    if(inside){
+      if(!hit.cap||hit.t-nearT<=reach)break;
+      reach=hit.t-nearT;
+      V end=mad(p,d,hit.t);
+      x=(int)lo(n-1,hi(0,(end.x+64)*scale));
+      y=(int)lo(n-1,hi(0,(end.y+64)*scale));
+      continue;
+    }
+    if(nearT+lo(tx,ty)>lo(hit.t,farT))break;
     if(tx<ty){x+=dx;tx+=stepX;}else{y+=dy;ty+=stepY;}
     if(x<0||y<0||x>=n||y>=n)break;
   }

@@ -55,7 +55,7 @@ fn capOverlap(o:vec3f,r:vec3f,limit:f32,k:i32)->bool{
 }
 
 // Traverse the projected ray through the CSR of swept footprints. In
-// liquid we seek the exit of the cap containing the starting point.
+// liquid extend the connected interval through each buried exit.
 fn capQuery(p:vec3f,d:vec3f,limit:f32,inside:bool,dt:f32,shadow:bool)->Skin{
  var hit=Skin(limit,FRONT,false);
  if(moving[3]==0.){return hit;}
@@ -77,7 +77,8 @@ fn capQuery(p:vec3f,d:vec3f,limit:f32,inside:bool,dt:f32,shadow:bool)->Skin{
  let delta=select(vec2i(1),vec2i(-1),negative.xy);
  var edge=((vec2f(tile)+select(vec2f(0),vec2f(1),delta>vec2i(0)))/scale-64.-q.xy)*invD.xy;
  let stepT=abs(invD.xy)/scale;
- for(var i=0;i<128;i++){
+ var reach=0.;
+ for(var i=0;i<select(128,i32(moving[3]),inside);i++){
    let cell=4+tile.y*n+tile.x;
    let end=i32(moving[cell+1]);
    for(var j=i32(moving[cell]);j<end;j++){
@@ -93,7 +94,13 @@ fn capQuery(p:vec3f,d:vec3f,limit:f32,inside:bool,dt:f32,shadow:bool)->Skin{
        continue;
      }
      let base=inside&&p.z==0.&&d.z<0.;
-     if(base&&bentCap(o,moving[k+10],moving[k+11],moving[k+5]).w>=0.){continue;}
+     if(inside){
+       let atEnd=bentCap(o+r*reach,moving[k+10],moving[k+11],moving[k+5]).w;
+       if(atEnd>=0.){continue;}
+       if(d.z>0.&&bentCap(o+r*(limit-nearT),moving[k+10],moving[k+11],moving[k+5]).w<=0.){
+         return Skin(limit,FRONT,false);
+       }
+     }
      if(base&&limit==0.){return Skin(0.,FRONT,true);}
      let f=1./dot(r,r);let t=-dot(o,r)*f;
      let offset=o+r*t;
@@ -105,7 +112,6 @@ fn capQuery(p:vec3f,d:vec3f,limit:f32,inside:bool,dt:f32,shadow:bool)->Skin{
        if(disc<=0.){continue;}
        let span=sqrt(disc);
        root=select(t-span,t+span,inside);
-       if(inside&&t-span>RAIN_EPS){continue;}
        g=offset+r*(root-t);
      }else{
        // Enter the conservative bounding shell, then solve the warped
@@ -114,26 +120,34 @@ fn capQuery(p:vec3f,d:vec3f,limit:f32,inside:bool,dt:f32,shadow:bool)->Skin{
        let shell=disc+f*(1.31*r2);
        if(shell<=0.){continue;}
        let span=sqrt(shell);let left=max(0.,t-span);let right=min(farT-nearT,t+span);
-       if(left>right||nearT+left>hit.t){continue;}
-       if(inside&&bentCap(o,aWarp,bWarp,R).w>2.*RAIN_EPS*R){continue;}
+       if(left>right||(!inside&&nearT+left>hit.t)){continue;}
        root=select(left,right,inside);
        var valid=false;
-       for(var iteration=0;iteration<select(9,16,base);iteration++){
+       for(var iteration=0;iteration<select(9,16,inside);iteration++){
          let value=bentCap(o+r*root,aWarp,bWarp,R);
          g=value.xyz;
          let slope=2.*dot(g,r);
          if((inside&&slope<=0.)||(!inside&&slope>=0.)){break;}
-         if(abs(value.w)<.000006*R){valid=true;break;}
+         // Also refine in ray distance at grazing liquid exits.
+         if(abs(value.w)<.000006*R&&
+            (!inside||abs(value.w)<.000002*slope||iteration==15)){valid=true;break;}
          root-=value.w/slope;
          if(root<left-.000005||root>right+.000005){break;}
        }
        if(!valid){continue;}
      }
-     if(select(root+nearT<RAIN_EPS,root+nearT<=0.,base)||root+nearT>=hit.t||root+nearT>farT){continue;}
+     if(select(root+nearT<RAIN_EPS,root+nearT<=0.,base)||root+nearT>farT){continue;}
+     if(select(root+nearT>=hit.t,hit.cap&&root+nearT<=hit.t,inside)){continue;}
      let normal=vec3f(g.xy*axes,g.z+dot(g.xy*axes,skew));
      hit=Skin(root+nearT,normalize(normal),true);
    }
-   if(inside||nearT+min(edge.x,edge.y)>min(hit.t,farT)){break;}
+   if(inside){
+     if(!hit.cap||hit.t-nearT<=reach){break;}
+     reach=hit.t-nearT;
+     tile=clamp(vec2i((p.xy+d.xy*hit.t+64.)*scale),vec2i(0),vec2i(n-1));
+     continue;
+   }
+   if(nearT+min(edge.x,edge.y)>min(hit.t,farT)){break;}
    if(edge.x<edge.y){tile.x+=delta.x;edge.x+=stepT.x;}
    else{tile.y+=delta.y;edge.y+=stepT.y;}
    if(any(tile<vec2i(0))||any(tile>=vec2i(n))){break;}

@@ -24,6 +24,16 @@ static inline V beamPlane(V dp,V dd,float t,V d,V normal){
   return mad(delta,d,-dot(normal,delta)/dot(normal,d));
 }
 
+// The forward beam starts exactly on the curved chart, without the
+// camera offset. Rounding can place it outside the strict interior
+// test and hide an intervening flank. Require a connected chord back
+// from the glass. Keep the original positions and absorption.
+static int liquidChord(V entry,V water,V base,float dt){
+  if(water.z<=0)return 0;
+  Skin end=capRay(base,mul(water,-1),RAIN_FAR,1,dt);
+  return end.cap&&end.t+.00001f>=-entry.z/water.z;
+}
+
 static int trialBeam(const float *m,float u,float w,float dt,V incident,
                     V target,V normal,PaneBeam *result,int guideOnly){
   if(rainData()[6]!=0||incident.z<=0)return 0;
@@ -52,7 +62,7 @@ static int trialBeam(const float *m,float u,float w,float dt,V incident,
   // A Newton iterate can lie under a neighbour or leave through a flank
   // even when the solution reaches the slab. Extend the map smoothly
   // through those trials. Never accept their flux as a physical path.
-  int reachesBase=base.next==2;
+  int reachesBase=base.next==2&&liquidChord(entry,water,base.position,dt);
   if(!reachesBase){
     base.position=mad(entry,water,-entry.z/water.z);
     base.position.z=0;
