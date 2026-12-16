@@ -45,7 +45,7 @@ fn slabInterval(p:f32,d:f32,low:f32,high:f32,span:vec2f)->vec2f{
 // Match paneSun in rain-glass.h. The emergent ray is parallel to the sun.
 fn paneSun(pos:vec3f,budget:i32,reach:f32,receiver:u32)->i32{
  if(quick||u[326]>0.){return 0;}
- let a=worldToPane(pos-rgb(334u));let d=worldToPane(sun);
+ let a=worldToPane(pos-rgb(334u));let d=worldToPane(directBeam.xyz);
  let h=.001*u[325];
  if(h<=0.||(a.z<=0.&&d.z<=0.)||(a.z>=h&&d.z>=0.)){return 0;}
  let z=slabInterval(a.z,d.z,0.,h,vec2f(0.,reach));
@@ -60,7 +60,7 @@ fn paneSun(pos:vec3f,budget:i32,reach:f32,receiver:u32)->i32{
  let fromFront=d.z>0.;
  if(wetLeg(select(xy,entry,fromFront),select(d,-d,fromFront),select(reach-z.x,z.x,fromFront))){return -1;}
  let exitPoint=rgb(334u)+paneToWorld(vec3f(xy,select(0.,h,d.z>0.)));
- return select(-1,1,slabVisible(pos,sun,exitPoint,z.x,reach-z.x,0u,w,receiver));
+ return select(-1,1,slabVisible(pos,directBeam.xyz,exitPoint,z.x,reach-z.x,0u,w,receiver));
 }
 // Match paneLamp in rain-glass.h. xyz is the air direction and w is
 // projected area per steradian. Zero keeps district visibility, -1 blocks.

@@ -1,3 +1,4 @@
+import {diskFixture,diskSetup} from './disk-fixture.mjs'
 // Real WebGPU (Dawn with a Vulkan adapter, including SwiftShader) vs
 // the shipping WASM film. Run from the checkout with DAWN_MODULE set.
 import {checkCapLight} from './window-cap-light.mjs'
@@ -31,7 +32,7 @@ const canvas={getContext:()=>({configure(){},getCurrentTexture:()=>display})}
 const atlas=read('dist/type.bin'),errors=[]
 const camera=engine(new WebAssembly.Module(read('dist/lens.wasm')))
 const tracer=await gpuPreview(atlas,canvas,null,message=>errors.push(message))
-async function compare(name,scene,city,spectral=false,fixture=null){
+async function compare(name,scene,city,spectral=false,fixture=null,n=4){
  if(process.argv.length>2&&!process.argv.slice(2).includes(name))return
  const frame=sceneFrame(scene,{city,aspect:w/h,spectral})
  const {params,geometry,dynamic}=fixture?fixture(frame):frame
@@ -68,6 +69,17 @@ try{
    await compare('rain-'+key,{...rain,lightField:i+3})
  }
  await compare('rain-live-spectral',{...wine,lightField:5},undefined,true)
+ if(process.argv.length===2||process.argv.includes('rain-disk')){
+   const centre=[]
+   for(const [depth,point] of [[4,false],[5,true],[5,false]]){
+     const film=await compare('rain-disk',{...rain,...diskSetup},undefined,false,frame=>diskFixture(frame,depth,point))
+     let sum=0
+     for(let y=h/2-2;y<h/2+2;y++)for(let x=w/2-2;x<w/2+2;x++)sum+=film[3*(y*w+x)]
+     centre.push(sum/(16*n))
+   }
+   console.log('WebGPU short, collimated and finite sun',centre)
+   assert(centre[2]>1&&centre[2]>Math.max(centre[0],centre[1])+.6)
+ }
  const red=[]
  for(const depth of [3,5]){
    const raw=await compare('rain-return',{...rain,lightField:5,lens:165,sheet:0,density:0,stop:22},undefined,false,frame=>returnFixture(frame,depth))
@@ -86,8 +98,8 @@ try{
      frame=>sunFixture(frame,...args)))
  }
  if(process.argv.length===2||process.argv.includes('rain-cap-light')){
-   for(const spectral of [false,true])await checkCapLight(spectral,(setup,fixture)=>
-     compare('rain-cap-light',{...rain,...setup},undefined,spectral,fixture))
+   for(const spectral of [false,true])await checkCapLight(spectral,(setup,fixture,count)=>
+     compare('rain-cap-light',{...rain,...setup},undefined,spectral,fixture,count))
  }
  // Compare a lamp on opposite sides of a single bead. Verify the
  // inversion on GPU independently of the aggregate CPU image error.

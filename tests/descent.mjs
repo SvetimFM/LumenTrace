@@ -53,6 +53,14 @@ for(const {city} of pins){
  scene(frame)
  const image=film(frame),coverage=api.planetHits()/(w*h)
  assert(coverage>.36,city+' has no 3D district')
+ if(city==='seattle'){
+   // The camera and orbital integrators share the district adapter.
+   // A preceding strip must not lend its last sun sample to the orbit.
+   scene(frame)
+   api.render(8,8,0,8,2,1)
+   scene(frame)
+   assert.deepEqual(film(frame),image)
+ }
  const direct=film(frame,0)
  assert(delta(image,direct)>.00005,city+' secondary paths must contribute')
  assert.deepEqual(image,Float32Array.from([...film(frame,3,0,1,0,21),...film(frame,3,0,1,21,h-21)]))

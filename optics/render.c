@@ -772,6 +772,7 @@ void render(int w,int h,int y,int rows,int sample,int q){
   int checker=q<0&&env>=6&&w>2;
   if(checker)q=0;
   quality=q;
+  solarOffset=uni(0);solarMu=1;
   int throughGlass=env==13&&liveRain();
   paneClear=throughGlass&&clearPaneBox(IN(334));
   if(env==6||(env==7&&in[1084]>0)||throughGlass){
@@ -792,6 +793,7 @@ void render(int w,int h,int y,int rows,int sample,int q){
     float jx=.5f,jy=.5f;
     V p=cam;
     if(q){
+      if(in[1098]>0)sampleSun(key,(uint32_t)sample,in[1098]);
       // A randomly shifted golden-ratio sequence for the first pane.
       // Use a common sample across wavelengths, independent of lens RNG.
       if(env==6||env==7||throughGlass)primaryPaneSample=((hash(key+51913u)+sample*2654435769u)>>8)*(1.0f/16777216);

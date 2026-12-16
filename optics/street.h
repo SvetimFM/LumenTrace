@@ -734,6 +734,25 @@ static inline float unsampledLamp(float id,V origin,int depth){
  }
  return 1;
 }
+// One uniform-radiance solar disc sample per camera path. The R2
+// sequence advances in uint32 with independent random pixel shifts.
+// Use (1/g - 1/g², 1/g²) for the plastic ratio g. The basic
+// 1/g radial step is close to 3/4 and clusters each spectral phase.
+// It consumes no scattering draws and is shared by spectral lanes.
+// Projected solid angle has density mu / (pi sin² radius), so divide
+// the lighting cosine by mu to preserve normal irradiance.
+static V solarOffset;
+static float solarMu=1;
+static inline void sampleSun(uint32_t key,uint32_t i,float radius){
+ if(radius<=0){solarOffset=uni(0);solarMu=1;return;}
+ float u=((hash(key+93479u)+i*794729475u)>>8)*(1.f/16777216);
+ float a=((hash(key+719333u)+i*2447445414u)>>8)*(TAU/16777216);
+ float r=radius*sqrtf(u);
+ solarMu=sqrtf(1-r*r);
+ V x=v(cosf(az),0,-sinf(az)),y=crossPath(sun,x);
+ solarOffset=mad(mad(mul(sun,solarMu-1),x,r*cosf(a)),y,r*sinf(a));
+}
+static inline V districtSun(void){return add(sun,solarOffset);}
 static int paneSun(V pos,int budget,float reach,const float *receiver);
 static float paneLamp(V pos,V ray,int lamp,int budget,V *wi);
 static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h){
@@ -818,19 +837,21 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
      }
    }
    V bumped=rockNormal(n,mul(relief,(1-.7f*snow)*(.41f+.74f*faceSlope)));
-   float incidence=sat(dot(bumped,sun))*smooth(-.12f,.08f,dot(n,sun));
+   V wi=districtSun();
+   float incidence=sat(dot(bumped,wi))*smooth(-.12f,.08f,dot(n,wi));
+   if(wi.y<=0)incidence=0;
    V solar=sunColor;
-   if(sun.y>0&&incidence>0&&quality){
+   if(incidence>0&&quality){
      SurfaceHit shad={54000,-1,0,{0},{0}};
      sunFilter=uni(1);
      int pane=env==13?paneSun(pos,limit-bounce,shad.t,q):0;
      if(pane)solar=pane>0?prod(solar,sunFilter):uni(0);
      else if(!bounce&&incidence>.001f){
-       if(traverse(city,add(pos,v(0,.56f,0)),sun,&shad,1))incidence=0;
+       if(traverse(city,add(pos,v(0,.56f,0)),wi,&shad,1))incidence=0;
        else incidence*=vmax(sunFilter);
      }
    }
-   V light=mad(mul(v(.073f,.096f,.135f),(.17f+day*1.8f)*in[51]*(.84f+.21f*bumped.y+.28f*bumped.x+.16f*bumped.z)),solar,incidence*cloudShadow(pos));
+   V light=mad(mul(v(.073f,.096f,.135f),(.17f+day*1.8f)*in[51]*(.84f+.21f*bumped.y+.28f*bumped.x+.16f*bumped.z)),solar,incidence/solarMu*cloudShadow(pos));
    // Warm diffusely reflected light from the opposite wall. Alpine sky
    // fill cools with altitude and gathers above the forested valley floor.
    if(q[11]==2)light=mad(light,v(.174f,.076f,.031f),day*(1-.66f*incidence)*(.37f+.63f*faceSlope)*in[51]);
@@ -1248,10 +1269,11 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
  V diffuse=mul(ambient,.46f+.27f*n.y+.14f*n.x);
  int lamina=type==9&&theme>=120&&theme<=125;
  float depth=lamina?laminaDepth(uv.x,uv.y,uv.z):0;
- float cosSun=dot(n,sun);
+ V wiSun=districtSun();
+ float cosSun=dot(n,wiSun);
  if(lamina){
    diffuse=mad(mul(diffuse,.84f+.2f*fabsf(n.y)),ambient,.175f*(1-n.y));
-   float gleam=powf(sat(2*dot(n,d)*cosSun-dot(d,sun)),34);
+   float gleam=powf(sat(2*dot(n,d)*cosSun-dot(d,wiSun)),34);
    float through=expf(-.45f*depth/hi(.35f,fabsf(cosSun)));
    cosSun=hi(0,cosSun)+through*hi(0,-cosSun)+(.34f+.41f*rain)*gleam;
  }
@@ -1267,13 +1289,13 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
    if(rnd()<probability)share=.36f/probability;
  }
  diffuse=mul(diffuse,1-share);
- if(day>.045f&&cosSun>0&&sun.y>0){
-   SurfaceHit shad={city[3]>0?54000:270,-1,0,{0},{0}};V start=lamina?mad(pos,sun,.002f):mad(pos,n,type==9?.003f:.035f);
+ if(day>.045f&&cosSun>0&&wiSun.y>0){
+   SurfaceHit shad={city[3]>0?54000:270,-1,0,{0},{0}};V start=lamina?mad(pos,wiSun,.002f):mad(pos,n,type==9?.003f:.035f);
    sunFilter=uni(1);
    int pane=quality&&env==13?paneSun(pos,limit-bounce,shad.t,0):0;
    if(pane>0||(!pane&&(!quality||(bounce&&!indirect)||
-       (!traverse(city,start,sun,&shad,1)&&!traverse(moving,start,sun,&shad,1)))))
-     diffuse=mad(diffuse,prod(sunColor,prod(sunFilter,plantFilter(mad(pos,sun,.001f),sun,270))),cosSun*cloudShadow(pos));
+       (!traverse(city,start,wiSun,&shad,1)&&!traverse(moving,start,wiSun,&shad,1)))))
+     diffuse=mad(diffuse,prod(sunColor,prod(sunFilter,plantFilter(mad(pos,wiSun,.001f),wiSun,270))),cosSun/solarMu*cloudShadow(pos));
  }
  if(in[54]>=0&&night>.01f&&pos.y<12){
    float color=noise((pos.x+in[55])*.083f,(pos.z+in[56])*.078f,2048);

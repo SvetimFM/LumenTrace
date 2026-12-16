@@ -21,7 +21,40 @@ static void blocker(float *tree,float y,float z){
                 0,y,z,7, 1,w,w,1, 0,0,95,0, 0,0,0,0};
   for(unsigned i=0;i<sizeof data/sizeof *data;i++)tree[i]=data[i];
 }
+// Check the projected disk, including the four interleaved wavelength
+// phases. The normal irradiance estimator should be one for every ray.
+static void diskMoments(void){
+  const float r=sinf(.00465f);
+  uint32_t before=rng;
+  double peak=0;
+  for(int j=0;j<8;j++){
+    az=j*.88f;alt=j*PI/14;
+    sun=v(sinf(az)*cosf(alt),sinf(alt),cosf(az)*cosf(alt));
+    V x=v(cosf(az),0,-sinf(az)),y=crossPath(sun,x);
+    for(int phase=0;phase<4;phase++){
+      double sx=0,sy=0,xx=0,yy=0,xy=0;
+      int n=16384;
+      for(int k=0;k<n;k++){
+        sampleSun(13130+j,4*k+phase,r);
+        V d=districtSun();
+        double u=dot(d,x)/r,w=dot(d,y)/r;
+        assert(isfinite(u)&&isfinite(w)&&u*u+w*w<1.0001);
+        assert(fabs(dot(d,d)-1)<1e-6&&fabs(dot(d,sun)/solarMu-1)<1e-6);
+        sx+=u;sy+=w;xx+=u*u;yy+=w*w;xy+=u*w;
+      }
+      peak=fmax(peak,hypot(sx,sy)/n);
+      peak=fmax(peak,fabs(xx/n-.25));
+      peak=fmax(peak,fabs(yy/n-.25));
+      peak=fmax(peak,fabs(xy/n));
+    }
+    sampleSun(1,0,0);
+    assert(solarMu==1&&dot(solarOffset,solarOffset)==0);
+  }
+  printf("Peak per-phase disk moment error %.7g\n",peak);
+  assert(peak<.002&&before==rng);
+}
 int main(void){
+  diskMoments();
   env=13;quality=1;day=1;in[54]=1;
   in[333]=in[337]=in[339]=1;in[335]=2;in[325]=4;
   for(int side=-1;side<=1;side+=2){

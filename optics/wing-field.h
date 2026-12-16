@@ -157,7 +157,12 @@ int wingField(int bed,float u,float w,int strip,float rotation){
      float s=(x+y)*.5f,t=(x-y)*.5f;
      V local=norm(v(s,t,(h?-1:1)*hi(.002f,1-fabsf(s)-fabsf(t))));
      V d=wingWorld(f,local);
-     rng=hash(seed^((h*fieldSide*fieldSide+j*fieldSide+i)*4u+sample)*1619u)|1u;
+     uint32_t cell=h*fieldSide*fieldSide+j*fieldSide+i;
+     rng=hash(seed^(cell*4u+sample)*1619u)|1u;
+     // The probe may follow a camera strip on the same worker. Give
+     // district hits their own reproducible light and glass samples.
+     primaryPaneSample=((hash((seed^cell)+51913u)+sample*2654435769u)>>8)*(1.f/16777216);
+     sampleSun(seed^cell,sample,in[1098]);
      V L=integrate(wingOffset(f,d),d,2);
      sum=add(sum,L);
    }

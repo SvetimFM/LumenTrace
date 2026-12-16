@@ -12,6 +12,8 @@ export async function checkCapLight(spectral,capture){
    const setup=sunlight?sunSetup:lampSetup
    const render=(depth,dabs)=>capture({...setup,dabs},frame=>{
      assert.equal(frame.geometry.detail[3],dabs.length)
+     // Keep the original collimated control and all its RGB checks.
+     frame.params[1098]=0
      return fixture(frame,depth,sunlight?false:40)
    })
    for(const depth of [3,4]){
@@ -36,8 +38,62 @@ export async function checkCapLight(spectral,capture){
      }
    }
  }
+ await diskShadow(spectral,capture)
  await sweptShadow(capture)
  if(!spectral)await checkContact(capture)
+}
+
+// Recover energy in each of the three spectral bands before interpreting
+// a shadow. Removing just 410 nm can raise reconstructed green and even
+// Rec.709 luminance. Reprojection is valid only for unclipped samples.
+function hash(x){
+ x^=x>>>16;x=Math.imul(x,0x7feb352d);x^=x>>>15
+ x=Math.imul(x,0x846ca68b);return x^(x>>>16)
+}
+function smooth(x){
+ const t=Math.min(1,Math.max(0,x))
+ return t*t*(3-2*t)
+}
+async function diskShadow(spectral,capture){
+ let seed
+ const film=(dabs,n)=>capture({...sunSetup,dabs},frame=>{
+   assert(frame.params[1098]>0)
+   seed=frame.params[0]
+   return sunFixture(frame,4,false)
+ },n)
+ let dry,wet,peak=0
+ for(let n=1;n<=4;n++){
+   const a=await film([],n),b=await film([[0,46.72,2,0]],n)
+   for(let i=0;i<a.length;i+=3){
+     const x=[],y=[]
+     for(let j=i;j<i+3;j++){
+       x.push(a[j]-(dry?.[j]??0))
+       y.push(b[j]-(wet?.[j]??0))
+     }
+     const delta=x.map((v,k)=>v-y[k])
+     if(delta.every(v=>v===0))continue
+     if(!spectral){
+       assert(delta.every(v=>v>=-2e-6))
+       continue
+     }
+     assert(Math.min(...x,...y)>0,'Clipped spectral sample')
+     const red=610+25*((hash(seed+i/3)+n-1)&3)
+     for(let nm=red;nm>=red-200;nm-=100){
+       const r=smooth((nm-560)/80),b=1-smooth((nm-450)/90)
+       const loss=r*delta[0]+(1-r-b)*delta[1]+b*delta[2]
+       peak=Math.max(peak,-loss)
+       // Subtracting two four-sample float32 prefix sums and inverting
+       // the spectral packet can cost several ulps at unit radiance.
+       assert(loss>=-2e-6,'A blocked wavelength gained '+(-loss))
+     }
+   }
+   dry=a;wet=b
+ }
+ assert.deepEqual(await film([[-12,0,.5,0]],4),dry)
+ const loss=dry.reduce((s,x,i)=>s+x-wet[i],0)/(4*dry.length)
+ console.log('Solar disk loss and peak band increase',loss,peak)
+ assert(loss>.09&&loss<.11)
+ if(!spectral)assert(dry.every((x,i)=>x>=wet[i]))
 }
 
 // During a one-second exposure the bead model sweeps 0.2 seconds.

@@ -143,7 +143,21 @@ static void clearDisk(Detector q,int sphere){
   printf("dry collimated %.7g disk point %.7g square %.7g",center,point,square);
   if(sphere){
     double analytic=clearAnnuli(q.p.z-rainData()[5]);
-    printf(" reference %.7g",analytic);
+    // Check the production sampling and slab connection together.
+    az=PI;sun=mul(paneToWorld(q.d),-1);
+    V receiver=add(IN(334),paneToWorld(mul(q.p,.001f)));
+    double integrated=0;
+    for(int i=0;i<n;i++){
+      sampleSun(13130,i,radius);
+      sunFilter=uni(1);
+      int state=paneSun(receiver,2,270,0);
+      assert(state!=0);
+      if(state>0)integrated+=dot(districtSun(),sun)*sunFilter.x/solarMu;
+    }
+    sampleSun(0,0,0);
+    integrated/=n;
+    printf(" reference %.7g integrated %.7g",analytic,integrated);
+    assert(fabs(integrated-analytic)<.0001);
     assert(fabs(point-analytic)<.0001);
   }
   puts("");

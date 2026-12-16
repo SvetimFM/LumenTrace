@@ -122,11 +122,11 @@ for(const e of [simd,scalar]){
 }
 
 for(const e of [simd,scalar]){
- for(const spectral of [false,true])await checkCapLight(spectral,(setup,fixture)=>{
+ for(const spectral of [false,true])await checkCapLight(spectral,(setup,fixture,n=4)=>{
    const scene={...generate(13,13130),...setup}
    const {geometry,dynamic,params}=fixture(sceneFrame(scene,{spectral,aspect:1.5}))
    e.upload(geometry,dynamic,blocks)
    e.set(params)
-   return e.batch(48,32,0,32,0,4)
+   return e.batch(48,32,0,32,0,n)
  })
 }

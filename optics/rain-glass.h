@@ -422,7 +422,7 @@ static inline int slabInterval(float p,float d,float low,float high,float *nearT
 // its solid angle. Return 0 for a miss, -1 for extinction, 1 for transmission.
 static int paneSun(V pos,int budget,float reach,const float *receiver){
   if(!liveRain()||rainData()[6]>0)return 0;
-  V a=worldToPane(sub(pos,IN(334))),d=worldToPane(sun);
+  V a=worldToPane(sub(pos,IN(334))),d=worldToPane(districtSun());
   float h=.001f*rainData()[5],nearT=0,farT=reach;
   // Outward contact has no glass ahead. A receiver embedded inside
   // the substrate has no air-to-air connection and is treated as blocked.
@@ -437,7 +437,7 @@ static int paneSun(V pos,int budget,float reach,const float *receiver){
   if(hi(fabsf(exit.x),fabsf(exit.y))>.064f)return -1;
   if(d.z>0?wetLeg(entry,mul(d,-1),first):wetLeg(exit,d,reach-first))return -1;
   exit.z=d.z>0?h:0;
-  return slabVisible(pos,sun,add(IN(334),paneToWorld(exit)),first,reach-first,0,w,receiver)?1:-1;
+  return slabVisible(pos,districtSun(),add(IN(334),paneToWorld(exit)),first,reach-first,0,w,receiver)?1:-1;
 }
 
 // Direct transmission to a district lamp centre through a dry parallel slab.

@@ -1214,20 +1214,22 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
      }
    }
    let bumped:vec3f=rockNormal(n,relief*(1.-.7*snow)*(.41+.74*faceSlope));
-   var incidence:f32=clamp(dot(bumped,sun),0.,1.)*smoothstep(-.12,.08,dot(n,sun));
+   let wi=directBeam.xyz;
+   var incidence:f32=clamp(dot(bumped,wi),0.,1.)*smoothstep(-.12,.08,dot(n,wi));
+   if(wi.y<=0.){incidence=0.;}
    var solar=sunlight;
-   if(sun.y>0.&&incidence>0.&&(!quick||u[1031]>.5)){
+   if(incidence>0.&&(!quick||u[1031]>.5)){
      sunFilter=vec3f(1.);
      let pane=paneSun(pos,budget,54000.,h.triangle);
      if(pane!=0){solar=select(vec3f(0.),solar*sunFilter,pane>0);}
      else if(!bounce&&incidence>.001){
        shadowLimit=54000.;
-       if(find(pos+vec3f(0.,.56,0.),sun,true,false).kind>=0){incidence=0.;}
+       if(find(pos+vec3f(0.,.56,0.),wi,true,false).kind>=0){incidence=0.;}
        else{incidence*=most(sunFilter);}
        shadowLimit=270.;
      }
    }
-   var lighting:vec3f=vec3f(.073,.096,.135)*(.17+day*1.8)*u[51]*(.84+.21*bumped.y+.28*bumped.x+.16*bumped.z)+solar*incidence*cloudShadow(pos);
+   var lighting:vec3f=vec3f(.073,.096,.135)*(.17+day*1.8)*u[51]*(.84+.21*bumped.y+.28*bumped.x+.16*bumped.z)+solar*(incidence/directBeam.w)*cloudShadow(pos);
    if(h.prop.w==2.){lighting+=vec3f(.174,.076,.031)*day*(1.-.66*incidence)*(.37+.63*faceSlope)*u[51];}
    else if(h.prop.w!=3.){
      lighting+=vec3f(.042,.063,.099)*day*u[51];
@@ -1629,11 +1631,12 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
  var l=mix(vec3f(.084,.10,.172),vec3f(.63,.75,.94),day)*u[51]*(.46+.27*n.y+.14*n.x);
  let lamina:bool=t==9&&c>=120&&c<=125;
  var leafDepth:f32=0.;
- var cosine=dot(n,sun);
+ let wiSun=directBeam.xyz;
+ var cosine=dot(n,wiSun);
  if(lamina){
    l*=.84+.2*abs(n.y);
    l+=mix(vec3f(.084,.10,.172),vec3f(.63,.75,.94),day)*u[51]*.175*(1.-n.y);
-   let gleam:f32=pow(saturate(2.*dot(n,d)*cosine-dot(d,sun)),34.);
+   let gleam:f32=pow(saturate(2.*dot(n,d)*cosine-dot(d,wiSun)),34.);
    leafDepth=laminaDepth(h.uv.x,h.uv.y,h.uv.z);
    let through:f32=exp(-.45*leafDepth/max(.35,abs(cosine)));
    cosine=max(0.,cosine)+through*max(0.,-cosine)+(.34+.41*u[48])*gleam;
@@ -1650,12 +1653,12 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
      l*=1.-share;
    }
  }
- if(day>.045&&cosine>0.&&sun.y>0.){
+ if(day>.045&&cosine>0.&&wiSun.y>0.){
    if(scene[0].w>0.){shadowLimit=54000.;}
    sunFilter=vec3f(1.);
    let pane=paneSun(pos,budget,shadowLimit,0u);
    if(pane>0||(pane==0&&((bounce&&!indirect)||(quick&&u[1031]<.5)||
-      find(pos+select(n*select(.035,.003,t==9),sun*.002,lamina),sun,true,false).kind<0))){l+=sunlight*sunFilter*cosine*cloudShadow(pos);}
+      find(pos+select(n*select(.035,.003,t==9),wiSun*.002,lamina),wiSun,true,false).kind<0))){l+=sunlight*sunFilter*(cosine/directBeam.w)*cloudShadow(pos);}
    shadowLimit=270.;
  }
  if(u[54]>=0.&&night>.01&&pos.y<12.){
