@@ -3,7 +3,7 @@
 @group(0) @binding(0) var<storage,read> sky:array<f32>;
 @group(0) @binding(1) var<storage,read> moving:array<f32>;
 struct Skin{t:f32,n:vec3f,cap:bool}
-const RAIN_FAR=100000.;
+const RAIN_FAR=1e9;
 const RAIN_EPS=.00004;
 const FRONT=vec3f(0,0,-1);
 
@@ -161,15 +161,22 @@ fn rainIOR(m:i32)->f32{
  if(m==1){return cauchyIndex(u[48],u[49]);}
  return spectralGlass(1.52);
 }
-fn paneStep(origin:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
- // -1 camera-side air, 1 liquid, 2 substrate, 3 air beyond the pane.
- let p=origin*1000.;
- let dt=(tm-u[38])*min(1.,.2/max(.00001,u[36]));
+fn paneAir(p:vec3f,d:vec3f,medium:i32,dt:f32,live:bool)->Skin{
  var h=Skin(RAIN_FAR,FRONT,false);
+ if(medium<0){h=rainFront(p,d,dt);}
+ if(medium==3&&d.z<0.){
+   let t=(u[53]-p.z)/d.z;
+   if(t>=RAIN_EPS){h.t=t;}
+ }
+ if(live&&h.t<RAIN_FAR&&any(abs(p.xy+d.xy*h.t)>vec2f(64))){h.t=RAIN_FAR;}
+ return h;
+}
+fn paneStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32,skin:Skin,dt:f32,live:bool)->Event{
+ var h=skin;
  var next=-1;
- if(medium<0){
-   h=rainFront(p,d,dt);
-   if(h.t>=RAIN_FAR){return rainExit(d);}
+ if(medium==3){
+   next=2;
+ }else if(medium<0){
    next=select(2,1,h.cap||u[54]>0.);
    if(depth==0){rainChief(p,d,h.cap);}
  }else if(medium==1){
@@ -189,6 +196,7 @@ fn paneStep(origin:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
      if(h.t>=RAIN_FAR){return rainExit(d);}
    }
  }else{
+   if(abs(d.z)<1e-10){return finishPath(vec3f(0));}
    if(d.z>0.){h.t=(u[53]-p.z)/d.z;next=3;}
    else{
      h.t=-p.z/d.z;
@@ -196,7 +204,10 @@ fn paneStep(origin:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
      if(u[54]>0.||capRay(q,d,RAIN_FAR,true,dt).cap){next=1;}
    }
  }
- let a=p+d*h.t;
+ var a=p+d*h.t;
+ if(medium==3){a.z=u[53];}
+ if(medium<0&&next==2){a.z=0.;}
+ if(live&&(h.t<=0.||any(abs(a.xy)>vec2f(64)))){return finishPath(vec3f(0));}
  let n=select(h.n,-h.n,dot(h.n,d)>0.);
  var weight=vec3f(1);
  if(medium==1){weight=exp(-h.t*bandValue(rgb(50u)));}
@@ -283,5 +294,9 @@ fn rainBoundary(a:vec3f,n:vec3f,reflected:vec3f,td:vec3f,attenuation:vec3f,F:f32
 fn splitChannels()->bool{return false;}
 fn preparePath(channel:i32){}
 fn surfaceStep(origin:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
- return paneStep(origin,d,depth,medium,limit);
+ let p=origin*1000.;
+ let dt=(tm-u[38])*min(1.,.2/max(.00001,u[36]));
+ let h=paneAir(p,d,medium,dt,false);
+ if(medium<0&&h.t>=RAIN_FAR){return rainExit(d);}
+ return paneStep(p,d,depth,medium,limit,h,dt,false);
 }

@@ -1,6 +1,7 @@
 // Prove optical coupling with a geometric emitter. The only object in the
 // district is a movable lamp. A bare slab preserves orientation, the same
 // ray bundle crossing a cap must see a laterally inverted lamp.
+import {returnFixture,redMean} from './return-fixture.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
 import {engine,generate,object} from '../dist/world.js'
@@ -84,4 +85,15 @@ for(const key of ['canyon','quay','alpine','estuary']){
  assert.equal(copy.lightField,pane.lightField)
  assert.equal(linkTo({...pane,paneSite:{...ground,privatePin:true}},link.href),null)
  console.log(key,'live SIMD/scalar spectral MAE',mae)
+}
+
+for(const e of [simd,scalar]){
+ const red=[3,5].map(depth=>{
+   const {geometry,dynamic,params}=returnFixture(sceneFrame({...camera,lightField:5}),depth)
+   e.upload(geometry,dynamic,blocks)
+   e.set(params)
+   return redMean(e.batch(48,32,0,32,0,4))
+ })
+ console.log('Return fixture mean red, 3 and 5 bounces',red)
+ assert(red[1]-red[0]>1)
 }

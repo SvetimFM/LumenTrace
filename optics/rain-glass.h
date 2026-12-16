@@ -9,7 +9,7 @@ static inline int liveRain(void){return in[333]>0;}
 static inline float *rainGrid(void){return liveRain()?fineNodes:moving;}
 static inline float *rainData(void){return in+(liveRain()?320:48);}
 typedef struct {float t;V n;int cap;} Skin;
-#define RAIN_FAR 100000.f
+#define RAIN_FAR 1.e9f
 #define RAIN_EPS .00004f
 
 // Evaluate the implicit equation in the sheared cap chart. Return
@@ -151,14 +151,6 @@ static inline Skin rainFront(V p,V d,float dt){
   Skin drop=capRay(p,d,skin.t,0,dt);
   return drop.cap?drop:skin;
 }
-static inline void rainPick(V origin,V d){
-  Skin h=rainFront(mul(origin,1000),d,0);
-  V q=mad(origin,d,.001f*h.t);
-  out[0]=h.t>=RAIN_FAR?-2:-4;out[1]=.001f*h.t*dot(d,forward);
-  out[2]=q.x;out[3]=q.y;out[4]=q.z;out[5]=h.cap?62:61;
-  out[6]=h.n.x;out[7]=h.n.y;out[8]=h.n.z;out[9]=0;
-}
-
 static inline V rainRoom(V d){
   // The side and overhead strip lights are on the photographer's side.
   // They are seen through Fresnel reflection off the convex surface.
@@ -192,25 +184,28 @@ static inline V rainSky(V d,int depth){
               lerp(rainTexel(base+2400),rainTexel(base+2403),fract(x)),fract(y));
 }
 static inline float rainIOR(int m){
-  return m<0?1:m==1?cauchyIndex(rainData()[0],rainData()[1]):spectralGlass(1.52f);
+  return m<0||m==3?1:m==1?cauchyIndex(rainData()[0],rainData()[1]):spectralGlass(1.52f);
 }
-// Integrator coordinates stay in metres, even through submillimetre
-// layers. A miss on the camera side can escape into the district without
-// consuming a scattering event. Keep a distinct tag for that case.
-#define RAIN_MISS (-3)
-static inline Event rainExit(V d){
-  if(!liveRain())return finishPath(rainRoom(d));
-  Event e=finishPath(uni(0));e.medium=RAIN_MISS;return e;
-}
-static inline Event paneStep(V p,V d,int depth,int medium,int limit){
-  // -1 camera-side air, 1 liquid, 2 substrate, 3 air beyond the pane.
-  p=mul(p,1000);
-  float dt=(tm-in[38])*lo(1,.2f/hi(.00001f,shutter));
+// Exterior intersections must compete with the district before any Fresnel
+// draw. A live attachment spans the 128 mm cap chart. Its rim absorbs.
+static inline Skin paneAir(V p,V d,int medium,float dt){
   Skin h={RAIN_FAR,{0,0,-1},0};
+  if(medium<0)h=rainFront(p,d,dt);
+  if(medium==3&&d.z<0){
+    float t=(rainData()[5]-p.z)/d.z;
+    if(t>=RAIN_EPS)h.t=t;
+  }
+  if(liveRain()&&h.t<RAIN_FAR){
+    V a=mad(p,d,h.t);
+    if(fabsf(a.x)>64||fabsf(a.y)>64)h.t=RAIN_FAR;
+  }
+  return h;
+}
+static inline Event paneStep(V p,V d,int depth,int medium,int limit,Skin h,float dt){
   int next=-1;
-  if(medium<0){
-    h=rainFront(p,d,dt);
-    if(h.t>=RAIN_FAR)return rainExit(d);
+  if(medium==3){
+    next=2;
+  }else if(medium<0){
     next=h.cap||rainData()[6]>0?1:2;
     if(depth==0&&!liveRain()){
       rainShift=uni(0);
@@ -235,9 +230,10 @@ static inline Event paneStep(V p,V d,int depth,int medium,int limit){
       float offset=h.t>=RAIN_FAR?0:h.t;
       Skin cap=capRay(mad(p,d,offset),d,RAIN_FAR,1,dt);
       if(cap.cap){h=cap;h.t+=offset;}
-      if(h.t>=RAIN_FAR)return rainExit(d);
+      if(h.t>=RAIN_FAR)return finishPath(liveRain()?uni(0):rainRoom(d));
     }
   }else{
+    if(fabsf(d.z)<1.e-10f)return finishPath(uni(0));
     if(d.z>0){h.t=(rainData()[5]-p.z)/d.z;next=3;}
     else{
       h.t=-p.z/d.z;
@@ -246,6 +242,10 @@ static inline Event paneStep(V p,V d,int depth,int medium,int limit){
     }
   }
   V a=mad(p,d,h.t),n=h.n;
+  // Avoid cancellation at planar boundaries on metre-scale returns.
+  if(medium==3)a.z=rainData()[5];
+  if(medium<0&&next==2)a.z=0;
+  if(liveRain()&&(h.t<=0||fabsf(a.x)>64||fabsf(a.y)>64))return finishPath(uni(0));
   if(dot(n,d)>0)n=mul(n,-1);
   V weight=uni(1);
   if(medium==1)weight=transmission(read3(rainData()+2),h.t);
@@ -291,22 +291,70 @@ static inline V worldToPane(V a){
   float z=a.z*in[337]+a.x*in[338];
   return v(a.x*in[337]-a.z*in[338],a.y*in[339]+z*in[340],z*in[339]-a.y*in[340]);
 }
-static inline Event rainStep(V p,V d,int depth,int medium,int limit){
-  if(medium<3){
-    Event e=paneStep(p,d,depth,medium,limit);
-    if(e.medium!=RAIN_MISS)return e;
-    medium=3;
+static inline void rainPick(V origin,V d){
+  Skin h=paneAir(mul(origin,1000),d,-1,0);
+  float t=h.t*.001f;
+  int type=h.t>=RAIN_FAR?-1:h.cap?62:61;
+  if(liveRain()){
+    SurfaceHit hit=cityHit(add(IN(334),paneToWorld(origin)),paneToWorld(d),1,t);
+    if(hit.type>=0){t=hit.t;type=hit.type;h.n=worldToPane(hit.normal);}
   }
-  // Once clear of the lens attachment, tag the district's local depth and
-  // diffuse flag in the medium. Its first surface receives the same shadows,
-  // lamps and LOD as a direct photograph. Only the unspent bounces remain.
-  int localDepth=(medium-3)/2,material=(medium&1)?-1:-2;
+  V q=mad(origin,d,t);
+  out[0]=type<0?-2:-4;out[1]=t*dot(d,forward);
+  out[2]=q.x;out[3]=q.y;out[4]=q.z;out[5]=type;
+  out[6]=h.n.x;out[7]=h.n.y;out[8]=h.n.z;out[9]=0;
+}
+
+// Low two bits: front air (0), liquid (1), glass (2), rear air (3).
+// Preserve the district diffuse flag (bit 2) and local depth (bits 3+)
+// through any number of pane interactions. Global depth belongs to integrate.
+static inline Event rainStep(V p,V d,int depth,int tag,int limit){
+  int state=tag<0?0:tag,medium=state&3;
+  if(!medium)medium=-1;
+  V mm=mul(p,1000);
+  float dt=(tm-in[38])*lo(1,.2f/hi(.00001f,shutter));
+  // Rebase distant front hits just outside the swept wet layer. Only
+  // intersection math is local: visibility and fog use the full segment.
+  float skip=0;
+  if(liveRain()&&medium<0&&mm.z< -256&&d.z>1.e-5f){
+    float z=-16-rainGrid()[2];
+    skip=(z-mm.z)/d.z;
+    mm=mad(mm,d,skip);mm.z=z;
+  }
+  Skin h=paneAir(mm,d,medium,dt);
+  float distance=(skip+h.t)*.001f;
+  int air=medium<0||medium==3;
+  if(!liveRain()){
+    if(air&&h.t>=RAIN_FAR)return finishPath(rainRoom(d));
+    return paneStep(mm,d,depth,medium,limit,h,dt);
+  }
+  int localDepth=state>>3;
   V anchor=IN(334),q=add(anchor,paneToWorld(p)),r=paneToWorld(d);
-  Event e=streetStep(q,r,localDepth,material,limit-depth+localDepth);
-  if(vmax(e.weight)>0){
-    e.origin=worldToPane(sub(e.origin,anchor));
-    e.direction=worldToPane(e.direction);
-    e.medium=5+2*localDepth+(e.medium==-2);
+  if(air){
+    SurfaceHit hit=cityHit(q,r,localDepth==0,distance);
+    if(hit.type>=0||h.t>=RAIN_FAR){
+      Event e=streetStepHit(q,r,localDepth,state&4?-2:-1,limit-depth+localDepth,hit);
+      if(vmax(e.weight)>0){
+        e.origin=worldToPane(sub(e.origin,anchor));
+        // District offsets can be centimetres. Keep a close reflector's
+        // origin on the incident side instead of jumping through the slab.
+        V pos=mad(p,d,hit.t);
+        float gap=pos.z>0?pos.z-rainData()[5]*.001f:-pos.z;
+        float dz=fabsf(e.origin.z-pos.z);
+        if(gap>0&&dz>gap*.5f&&fabsf(pos.x)<.08f&&fabsf(pos.y)<.08f)
+          e.origin=lerp(pos,e.origin,.5f*gap/dz);
+        e.direction=worldToPane(e.direction);
+        e.medium=8*(localDepth+1)+4*(e.medium==-2)+(e.origin.z>rainData()[5]*.001f?3:0);
+      }
+      return e;
+    }
   }
+  Event e=paneStep(mm,d,depth,medium,limit,h,dt);
+  if(air){
+    V tr=streetTransmittance(distance,q.y,q.y+r.y*distance);
+    e.light=mul(mist,1-tr.x);
+    e.weight=prod(e.weight,tr);
+  }
+  e.medium=(state&~3)+(e.medium<0?0:e.medium);
   return e;
 }

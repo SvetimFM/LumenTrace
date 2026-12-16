@@ -164,6 +164,9 @@ fn leafHit(x:vec3f,d:vec3f,sz:vec3f,k:f32,kind:i32,age:f32,limit:f32)->LeafSampl
  return none;
 }
 fn find(p:vec3f,d:vec3f,shadow:bool,primary:bool)->Hit{
+ return closestBounded(p,d,shadow,primary,54000.);
+}
+fn closestBounded(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32)->Hit{
  let id=1./(d+vec3f(1e-12));
  var h=Hit(1200.,-1,vec3f(0,1,0),vec3f(0),vec4f(1),vec4f(0),vec2f(0));
  if(d.y< -.0001&&p.y>0.&&-p.y*id.y<1200.){h.kind=0;h.t=-p.y*id.y;}
@@ -171,6 +174,7 @@ fn find(p:vec3f,d:vec3f,shadow:bool,primary:bool)->Hit{
    if(h.kind<0||length(p.xz+h.t*d.xz)>278.){h.t=54000.;h.kind=-1;}
  }
  if(shadow){h.t=shadowLimit;h.kind=-1;}
+ else if(h.t>cutoff){h.t=cutoff;h.kind=-1;}
  for(var layer=0;layer<2;layer++){
    let dyn=layer==1;let base=select(0u,u32(scene[0].z)/4u,primary&&!dyn);let end=u32(load4(base,dyn).x);var j=0u;var best=0u;
    while(j<end){

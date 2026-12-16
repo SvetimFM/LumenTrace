@@ -1580,7 +1580,7 @@ async function end(e){
    if(mode!=='Liquid'||saveBusy)return;
    if(scene.dabs.length>=32)return notify('32 drops placed · Clear drops to start again');
    const px=hit[2]*1000,py=hit[3]*1000;
-   if(hit[0]===-2||!Number.isFinite(px+py)||Math.abs(px)>42||Math.abs(py)>34)return notify('Move closer to the centre of the pane');
+   if((hit[5]!==61&&hit[5]!==62)||hit[0]===-2||!Number.isFinite(px+py)||Math.abs(px)>42||Math.abs(py)>34)return notify('Move closer to the centre of the pane');
    log();scene.dabs.push([px,py,scene.dropRadius,scene.time]);
    $('clearDabs').hidden=false;paint();return
  }

@@ -20,7 +20,7 @@ const view=windowPreview(line,w,h,n,scene)
 const at=x=>view[3*(w*7+x)]/n
 assert(at(7)>.9&&at(45)>.95&&at(98)<.01&&at(99)>.99)
 assert.equal(windowPreview(line,w,h,n,{...scene,focus:999}),null)
-assert.equal(windowPreview(line,w,h,n,setup),null)
+for(const lightField of [0,1,2])assert.equal(windowPreview(line,w,h,n,{...setup,lightField}),null)
 assert.equal(windowPreview(line,w,h,48,scene),null)
 
 let total=0,prior=0

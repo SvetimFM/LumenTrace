@@ -1,5 +1,6 @@
 // Real WebGPU (Dawn with a Vulkan adapter, including SwiftShader) vs
 // the shipping WASM film. Run from the checkout with DAWN_MODULE set.
+import {returnFixture,redMean} from './return-fixture.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
 import {gpuPreview} from '../dist/gpu.js'
@@ -27,9 +28,10 @@ const canvas={getContext:()=>({configure(){},getCurrentTexture:()=>display})}
 const atlas=read('dist/type.bin'),errors=[]
 const camera=engine(new WebAssembly.Module(read('dist/lens.wasm')))
 const tracer=await gpuPreview(atlas,canvas,null,message=>errors.push(message))
-async function compare(name,scene,city,spectral=false){
+async function compare(name,scene,city,spectral=false,depth=0){
  if(process.argv.length>2&&!process.argv.slice(2).includes(name))return
- const {params,geometry,dynamic}=sceneFrame(scene,{city,aspect:w/h,spectral})
+ const frame=sceneFrame(scene,{city,aspect:w/h,spectral})
+ const {params,geometry,dynamic}=depth?returnFixture(frame,depth):frame
  camera.upload(geometry,dynamic,atlas)
  camera.set(params)
  const ref=camera.batch(w,h,0,h,0,n)
@@ -63,6 +65,15 @@ try{
    await compare('rain-'+key,{...rain,lightField:i+3})
  }
  await compare('rain-live-spectral',{...wine,lightField:5},undefined,true)
+ const red=[]
+ for(const depth of [3,5]){
+   const raw=await compare('rain-return',{...rain,lightField:5,lens:165,sheet:0,density:0,stop:22},undefined,false,depth)
+   if(raw)red.push(redMean(raw))
+ }
+ if(red.length){
+   console.log('WebGPU return fixture mean red, 3 and 5 bounces',red)
+   assert(red[1]-red[0]>1)
+ }
  // Compare a lamp on opposite sides of a single bead. Verify the
  // inversion on GPU independently of the aggregate CPU image error.
  attach('probe',{lat:47,lon:-122,green:[],buildings:[],roads:[],water:[]})

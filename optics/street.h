@@ -280,10 +280,11 @@ static int traverse(float *B,V p,V d,SurfaceHit *hit,int any){
  }
  return 0;
 }
-static inline SurfaceHit cityHit(V p,V d,int primary){
+static inline SurfaceHit cityHit(V p,V d,int primary,float cutoff){
  float dist=(d.y<-.00001f&&p.y>0)?lo(-p.y/d.y,1200):1200;
  SurfaceHit h={dist,dist<1200?0:-1,0,{0,1,0},{0,0,0}};
  if(city[3]>0&&(h.type<0||sq(p.x+h.t*d.x)+sq(p.z+h.t*d.z)>278*278)){h.t=54000;h.type=-1;}
+ if(h.t>cutoff){h.t=cutoff;h.type=-1;}
  traverse(city,p,d,&h,primary?2:0);traverse(moving,p,d,&h,0);return h;
 }
 static inline V neon(int j){
@@ -1298,5 +1299,5 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
  return finishPath(light);
 }
 static inline Event streetStep(V p,V d,int depth,int medium,int limit){
- return streetStepHit(p,d,depth,medium,limit,cityHit(p,d,depth==0));
+ return streetStepHit(p,d,depth,medium,limit,cityHit(p,d,depth==0,54000));
 }

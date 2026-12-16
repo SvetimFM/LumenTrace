@@ -737,7 +737,7 @@ static void pickRay(float x,float y,float w,float h){
    exposurePose(0);float t=r.y<-.00001f?lo(80,-origin.y/r.y):80;
    SurfaceHit h=subjectHit(origin,r,t,0);out[0]=h.type>=0?-4:t<80?-1:-2;out[1]=h.t*dot(r,forward);
    picked(h,origin,r);return;
-  }if(env>=7){SurfaceHit h=subjectHit(origin,r,30,0);out[0]=h.type<0?-2:-4;out[1]=h.t*dot(r,forward);picked(h,origin,r);return;}if(env==6){SurfaceHit h=cityHit(origin,r,1);out[0]=(h.type==18||h.type==19)?h.q[9]:h.type<0?-2:-4;out[1]=h.t*dot(r,forward);
+  }if(env>=7){SurfaceHit h=subjectHit(origin,r,30,0);out[0]=h.type<0?-2:-4;out[1]=h.t*dot(r,forward);picked(h,origin,r);return;}if(env==6){SurfaceHit h=cityHit(origin,r,1,54000);out[0]=(h.type==18||h.type==19)?h.q[9]:h.type<0?-2:-4;out[1]=h.t*dot(r,forward);
   picked(h,origin,r);return;}Hit hit=closest(origin,r,-1,0);
   V p=mad(cam,r,hit.t);
   out[0]=hit.id;out[1]=dot(r,forward)*hit.t;out[2]=p.x;out[3]=p.y;out[4]=p.z;out[5]=hit.id;out[6]=hit.n.x;out[7]=hit.n.y;out[8]=hit.n.z;out[9]=0;

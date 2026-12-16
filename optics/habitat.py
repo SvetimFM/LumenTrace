@@ -12,12 +12,6 @@ def shader(key):
     return Path('dist',key+'.wgsl').read_text().split('fn surfaceStep(')[0]
 
 city=shader('viewfinder')
-city=replace(city,'fn find(p:vec3f,d:vec3f,shadow:bool,primary:bool)->Hit{','''fn find(p:vec3f,d:vec3f,shadow:bool,primary:bool)->Hit{
- return closestBounded(p,d,shadow,primary,54000.);
-}
-fn closestBounded(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32)->Hit{''')
-city=replace(city,'if(shadow){h.t=shadowLimit;h.kind=-1;}','''if(shadow){h.t=shadowLimit;h.kind=-1;}
- else if(h.t>cutoff){h.t=cutoff;h.kind=-1;}''')
 city=replace(city,'let t=i32(v.w);var o=p-v.xyz;','''let t=i32(v.w);var o=p-v.xyz;
     if(t==9&&a.z>=83.&&a.z<=86.&&refinedAt(v.xz)){continue;}''')
 city=replace(city,'sunlight*sunFilter*cosine*cloudShadow(pos)','sunlight*sunFilter*plantFilter(pos+sun*.001,sun,270.)*cosine*cloudShadow(pos)')
