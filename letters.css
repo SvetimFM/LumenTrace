@@ -1,0 +1,85 @@
+body>header #letters,#earthFlight .efHead #orbitLetters{position:relative;color:#ffc69f;gap:8px;letter-spacing:-.015em}
+#letters svg,#orbitLetters svg,:is(#storyLink,#pairLink) svg{width:18px;height:18px}
+#earthFlight .efHead #orbitLetters{width:auto;padding:0 15px;margin-left:0;margin-right:auto;font-size:14px}
+#earthFlight .efHead:has(#orbitLetters) button.efExplore{margin-right:0}
+:is(#letters,#orbitLetters)[data-unread=true]:after{content:"";position:absolute;width:7px;height:7px;border-radius:50%;background:#ff905a;top:4px;right:4px;box-shadow:0 0 9px #ff8947}
+:is(#storyLink,#pairLink){display:flex;align-items:center;gap:10px;margin:12px 0;width:100%;padding:11px 15px;background:linear-gradient(95deg,#58311e99,transparent),#ffffff07;border:1px solid #ffba8930;color:#ffc69f}
+#photoTrips{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#photoTrips #pairLink{background:linear-gradient(95deg,#213b47aa,transparent),#ffffff08;border-color:#a5ebfc2e;color:#bfe4f0}
+#photoTrips #pairLink:hover{background-color:#ffffff17}
+#itinerary:not([data-group="0"]):not([data-group="1"]) #photoTrips,#itinerary[data-group="1"] #storyLink{display:none}
+#itinerary[data-group="1"] #photoTrips{grid-template-columns:1fr}
+@media(max-width:600px){
+ #photoTrips{gap:7px}
+ #photoTrips :is(#storyLink,#pairLink){padding:10px 5px;gap:4px;flex-direction:column;font-size:12px;margin:10px 0 0}
+ #photoTrips :is(#storyLink,#pairLink) svg{display:none}
+ #photoTrips :is(#storyLink,#pairLink) span{margin:0;font-size:10px}
+}
+:is(#storyLink,#pairLink) strong{font-weight:560}
+:is(#storyLink,#pairLink) span{margin-left:auto;font-size:12px}
+:is(#storyLink,#pairLink):hover{background-color:#ffffff17}
+#letterHint{pointer-events:auto;font-size:13px;font-weight:520;max-width:80vw;white-space:normal;text-align:left;padding:6px 10px;background:#15151adb;color:#ffcdac;border:1px solid #ffffff24}
+#letterHint[data-ready=true]{color:#b4f6d3}
+#hud:has(#letterHint:not([hidden])) #tip{display:none}
+#dialog:has(#lettersBook){padding:24px 26px 18px;max-width:min(95vw,990px);max-height:94dvh;background:linear-gradient(130deg,#242528,#15161a 65%);scrollbar-width:thin;overscroll-behavior:contain}
+#dialog:has(#lettersBook) .dialogTitle{margin:0 0 6px}
+#dialog:has(#lettersBook) h2{font-size:clamp(24px,3vw,35px);letter-spacing:-.055em}
+#dialog #lettersBook .letterIntro{margin:0 0 21px;max-width:68ch;text-wrap:pretty}
+.letterSpread{display:grid;grid-template-columns:1.15fr 1fr;background:#0e1014;border-radius:15px;overflow:hidden}
+.letterSpread figure{position:relative;margin:0;min-height:300px;background:#050608}
+.letterSpread figure img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.letterSpread figure:has(+section .letterDone) img{object-fit:contain}
+.letterSpread figcaption{position:absolute;inset:auto 0 0;padding:42px 20px 16px;background:linear-gradient(transparent,#000b);color:#fffc;font-size:12px}
+.letterSpread section{padding:28px;display:flex;flex-direction:column;align-items:flex-start}
+#lettersBook section small,.letterProofs small{color:#ffc298;font:600 11px Inter,system-ui;letter-spacing:.135em;text-transform:uppercase}
+#lettersBook h3{margin:10px 0 13px;font-weight:520;letter-spacing:-.045em;font-size:26px}
+#lettersBook blockquote{font-family:Georgia,serif;font-size:clamp(18px,1.6vw,22px);line-height:1.35;letter-spacing:-.012em;color:#fff4e9;margin:0;text-wrap:pretty}
+#dialog #lettersBook section p{font-size:13px;margin:16px 0 19px;line-height:1.45}
+#dialog #lettersBook .letterDone{color:#b4e1ce}
+.letterActions{display:flex;gap:7px;margin-top:auto;flex-wrap:wrap}
+#lettersBook .letterActions button{font-size:13px;padding:11px 14px;min-height:40px}
+.letterProofs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;margin-top:20px}
+.letterProofs button{position:relative;display:block;padding:0 0 10px;min-width:0;border-radius:10px;text-align:left;background:#ffffff08;border:1px solid #fff1;font-size:12px;color:#d8d8dc}
+.letterProofs button[aria-pressed=true]{border-color:#ffad77;color:#ffbf94;background:#ffad7712}
+.letterProofs img{display:block;width:100%;aspect-ratio:1.7;object-fit:cover;border-radius:9px 9px 0 0;opacity:.68}
+.letterProofs button:is(:hover,[aria-pressed=true]) img,.letterProofs button:has(b) img{opacity:1}
+.letterProofs small,.letterProofs b{position:absolute;left:6px;top:6px;padding:3px 6px;line-height:14px;border-radius:5px;font-size:10px;letter-spacing:.04em;color:#fff;background:#101014bd}
+.letterProofs b{left:auto;right:6px;color:#b6ffdd}
+.letterProofs span{margin:9px 8px 0;display:block;overflow:hidden;text-overflow:ellipsis}
+.letterFoot{display:flex;align-items:center;justify-content:space-between;margin-top:12px;gap:14px;color:#b9bbc4;font-size:12px;line-height:1.5}
+#resumeLetters{color:#ffbd93;min-height:34px;padding:0 6px}
+@media(max-width:930px){
+ #earthFlight .efHead:has(#orbitLetters) .efMeta{display:none}
+ body>header #letters span{display:none}
+}
+@media(max-width:720px){
+ #dialog:has(#lettersBook){padding:15px;max-width:96vw;max-height:95dvh}
+ #dialog #lettersBook .letterIntro{font-size:12px;margin-bottom:13px}
+ .letterSpread{grid-template-columns:1fr}
+ .letterSpread figure{height:clamp(100px,20vh,195px);min-height:0}
+ .letterSpread figcaption{font-size:11px;padding:25px 14px 10px}
+ .letterSpread section{padding:15px 16px}
+ #lettersBook h3{font-size:21px;margin:5px 0 7px}
+ #lettersBook blockquote{font-size:17px}
+ #dialog #lettersBook section p{font-size:12px;margin:10px 0 12px}
+ #lettersBook .letterActions button{font-size:12px;padding:9px 11px}
+ .letterProofs{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:12px}
+ .letterProofs img{height:clamp(34px,7vh,60px)}
+ .letterProofs button{font-size:11px;padding-bottom:6px}
+ .letterProofs span{margin-top:6px}
+ .letterFoot{font-size:11px;margin-top:6px}
+ #letterHint{font-size:11px;padding:4px 8px}
+}
+@media(max-width:560px){
+ #earthFlight .efHead #orbitLetters{padding:0 9px;font-size:12px}
+ #earthFlight .efHead .efBrand{font-size:0;gap:0}
+ #earthFlight .efHead #orbitLetters svg{display:none}
+ #earthFlight .efHead #orbitLetters[data-unread=true]:after{right:1px;top:0}
+ body>header #letters{padding-inline:5px}
+}
+@media(max-width:369px){
+ #earthFlight .efHead .efBrand{display:none}
+ #earthFlight .efHead #orbitLetters{font-size:11px}
+}
+.letterProofs b{display:grid;place-items:center;width:20px;height:20px;padding:0}
+.letterProofs b:after{content:"";display:block;width:8px;height:4px;margin-top:-2px;border:solid currentColor;border-width:0 0 2px 2px;transform:rotate(-45deg)}

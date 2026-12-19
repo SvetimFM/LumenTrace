@@ -1,21 +1,29 @@
-import {snapshotOrbit,orbitShot} from './earth-record.js?v=fdc4f12ad3e6'
-import {planetCamera} from './earth-film.js?v=fdc4f12ad3e6'
-import {deviceProfile} from './device.js?v=fdc4f12ad3e6'
-import {FilmBudget} from './transport.js?v=fdc4f12ad3e6'
+import {snapshotOrbit,orbitShot} from './earth-record.js?v=404052f204e8'
+import {planetCamera,planetBand} from './earth-film.js?v=404052f204e8'
+import {deviceProfile} from './device.js?v=404052f204e8'
+import {FilmBudget} from './transport.js?v=404052f204e8'
 
-// One film and one WASM worker for every pose, including while dragging.
+// One film coordinator for every pose, including while dragging.
 // Keep at most one motion frame in flight and one newer pose. Cancelling
 // on every pointer event can starve a slow device of visible feedback.
 export function earthCamera(surface,engine,settings,button,status,report,gallery=null,module=null){
  const ctx=surface.getContext('2d',{alpha:false})
  const title=button.title
- const {compact,tier,cores,constrained}=deviceProfile()
+ const {compact,tier,cores,constrained,workers}=deviceProfile()
  const balanced=tier==='balanced'
+ // One private lens heap per lane. Keep small devices at one and leave
+ // the main thread free to update the orbit even on a busy district.
+ const lanes=compact?1:Math.min(workers,balanced?2:5)
+ const ms=lanes>1?30:40
  // The preview responds to measured cost. Keep the historic capture grid
  // and four independent optical samples even on a high-DPI phone.
  const low=constrained||cores<4
- const globe=new FilmBudget({pixels:compact?18000:balanced?27000:39000,min:6400,max:160000,ms:40})
- const ground=new FilmBudget({pixels:compact?4800:balanced?6800:9200,min:1800,max:52000,ms:40})
+ const budgets={
+   globe:new FilmBudget({pixels:compact?18000:balanced?27000:39000,min:6400,max:160000,ms}),
+   region:new FilmBudget({pixels:compact?11000:balanced?16000:24000,min:3200,max:100000,ms}),
+   cloud:new FilmBudget({pixels:compact?5200:balanced?7800:11500,min:1800,max:60000,ms}),
+   ground:new FilmBudget({pixels:compact?4800:balanced?6800:9200,min:1800,max:52000,ms})
+ }
  const globeLimit=compact?400000:balanced?760000:1300000
  const groundLimit=compact?175000:balanced?280000:420000
  let worker,active=0,sent=false,disabled=false,saving=false,recipe,start
@@ -141,7 +149,7 @@ export function earthCamera(surface,engine,settings,button,status,report,gallery
      expose(save)
      if(save)show('Exposing · 0%')
      if(!worker){
-       worker=new Worker('./earth-worker.js?v=fdc4f12ad3e6',{type:'module'})
+       worker=new Worker('./earth-worker.js?v=404052f204e8',{type:'module'})
        worker.onerror=e=>failed(e.message)
        worker.onmessage=receive
        // Start a private instance from the already compiled lens while
@@ -159,12 +167,12 @@ export function earthCamera(surface,engine,settings,button,status,report,gallery
      // Browsers without a worker canvas can rasterize this one small
      // texture on the page. Orbit and masks need no canvas readback.
      if(chart?.map&&typeof OffscreenCanvas==='undefined'){
-       const {chartPixels}=await import('./earth-chart.js?v=fdc4f12ad3e6')
+       const {chartPixels}=await import('./earth-chart.js?v=404052f204e8')
        if(active!==id)return
        chart={pixels:chartPixels(chartSource)}
      }
      const {width:w,height:h}=view
-     const budget=job.budget=district?ground:globe
+     const budget=job.budget=budgets[planetBand(view.camera[3],district)]
      const limit=district?groundLimit:globeLimit
      const k=save?(low?1400:1920)/Math.max(w,h):Math.min(devicePixelRatio||1,Math.sqrt(limit/(w*h)))
      const round=save?Math.round:Math.floor
@@ -174,7 +182,7 @@ export function earthCamera(surface,engine,settings,button,status,report,gallery
      // Only the immutable map is shared by identity. Always pass the
      // current clock, edits and lighting, even when a tile stays loaded.
      const site=district&&{...district,map:district.map===sentMap?undefined:district.map}
-     worker.postMessage({pose,atlas,chart,site,width,height,samples,settings,id,save,motion},chart?.pixels?[chart.pixels.buffer]:[])
+     worker.postMessage({pose,atlas,chart,site,width,height,samples,settings,id,save,motion,lanes},chart?.pixels?[chart.pixels.buffer]:[])
      sent=true
      if(chartSource)sentChart=chartSource
      if(district||chart?.map)sentMap=district?.map||chart.map

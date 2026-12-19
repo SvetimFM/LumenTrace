@@ -1,16 +1,16 @@
-import {sceneFrame,primaryTree} from './scene-frame.js?v=fdc4f12ad3e6'
+import {sceneFrame,primaryTree} from './scene-frame.js?v=404052f204e8'
 // All combinations operate on ungraded floating point radiance. Motion and
 // focus changes occur before the ray generators sample each frame.
-import {previewParams} from './light-field.js?v=fdc4f12ad3e6'
-import {syncWorker} from './residency.js?v=fdc4f12ad3e6'
-import {clamp,develop} from './world.js?v=fdc4f12ad3e6'
-import {imageScale} from './zoom.js?v=fdc4f12ad3e6'
-import {frameBasis} from './stage.js?v=fdc4f12ad3e6'
-import {stepGarden,plants} from './garden.js?v=fdc4f12ad3e6'
-import {subjectBase} from './subjects.js?v=fdc4f12ad3e6'
-import {cloth,saveFrame,HZ} from './drape.js?v=fdc4f12ad3e6'
-import {moving,places} from './streets.js?v=fdc4f12ad3e6'
-import {resolution,dimensions,prepareGPU,cpu,recordSensor} from './exposure.js?v=fdc4f12ad3e6'
+import {previewParams} from './light-field.js?v=404052f204e8'
+import {syncWorker} from './residency.js?v=404052f204e8'
+import {clamp,develop} from './world.js?v=404052f204e8'
+import {imageScale} from './zoom.js?v=404052f204e8'
+import {frameBasis} from './stage.js?v=404052f204e8'
+import {stepGarden,plants} from './garden.js?v=404052f204e8'
+import {subjectBase} from './subjects.js?v=404052f204e8'
+import {cloth,saveFrame,HZ} from './drape.js?v=404052f204e8'
+import {moving,places} from './streets.js?v=404052f204e8'
+import {resolution,dimensions,prepareGPU,cpu,recordSensor} from './exposure.js?v=404052f204e8'
 
 const lerp=(a,b,t)=>a+(b-a)*t
 const power=x=>x>=999?0:1/x
@@ -301,7 +301,7 @@ const getURL=b=>new Promise((ok,no)=>{
 })
 // Independent optical previews leave the main viewfinder undisturbed.
 function finder(room,canvas,base){
- const worker=new Worker('./trace-worker.js?v=fdc4f12ad3e6',{type:'module'})
+ const worker=new Worker('./trace-worker.js?v=404052f204e8',{type:'module'})
  const {module,atlas,prints}=room.previewAssets
  worker.postMessage({module,atlas,texture:room.geometry?.art})
  if(prints)worker.postMessage({prints})

@@ -1,7 +1,7 @@
-import {lotSeed} from './architecture.js?v=fdc4f12ad3e6'
-import {rng} from './world.js?v=fdc4f12ad3e6'
-import {pedestrian,sidewalk,seedCar} from './junctions.js?v=fdc4f12ad3e6'
-import {laneOffset,planLane,drivePose} from './lanes.js?v=fdc4f12ad3e6'
+import {lotSeed} from './architecture.js?v=404052f204e8'
+import {rng} from './world.js?v=404052f204e8'
+import {pedestrian,sidewalk,seedCar} from './junctions.js?v=404052f204e8'
+import {laneOffset,planLane,drivePose} from './lanes.js?v=404052f204e8'
 
 const {sin,cos,floor,round,min,max,PI}=Math
 const sat=x=>min(1,max(0,x))

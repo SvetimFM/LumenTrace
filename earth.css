@@ -154,3 +154,6 @@
  #earthFlight .efFilm:has(button){top:max(95px,calc(env(safe-area-inset-top) + 77px));display:flex;align-items:center;max-width:88vw}
  #earthFlight .efFilm :is(.efDNG,.efReview){white-space:nowrap;margin-left:6px;padding:8px}
 }
+
+#earthFlight #efPicker button.efPairs{width:100%;margin-top:10px;min-height:39px;padding:8px 7px;background:#b8e4ff10;border-color:#b8e4ff36;color:#c7e6fa;font-size:13px;border-radius:10px;white-space:normal}
+#earthFlight #efPicker button.efPairs:hover{background:#b8e4ff24}

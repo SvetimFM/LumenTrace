@@ -1,46 +1,49 @@
-import {bloomCentre,districtEye,changeBed,nadir,macroPose} from './spatial.js?v=fdc4f12ad3e6'
-import {surfaceOf,escapeAction,recordStep} from './navigation.js?v=fdc4f12ad3e6'
-import {attachSite,siteLights,leaveBed,enterBed,returnToSite,districtSample} from './light-field.js?v=fdc4f12ad3e6'
-import {structureParams,previewStructure,commitStructure} from './structures.js?v=fdc4f12ad3e6'
-import {universe,here,descend,sampleWorld,surfaceAddress,decodeWorld,bindWorld,seattle,garden,beeWing,pier,revisit,sameLocation} from './continuum.js?v=fdc4f12ad3e6'
-import {waterfront,findHabitat,nearbyHabitat,hasWorker,habitatView,seedBlooms} from './seasons.js?v=fdc4f12ad3e6'
-import {orbitTitle,orbitData} from './earth-record.js?v=fdc4f12ad3e6'
-import {flightPose} from './earth-flight.js?v=fdc4f12ad3e6'
-import {chartAt,chartRadius,flyoverView} from './earth-navigation.js?v=fdc4f12ad3e6'
-import {locationFrame,habitatFrame,macroSite,carrySky,groundPoint,compass,visiblePatch} from './roam.js?v=fdc4f12ad3e6'
-import {pollinatorPose} from './garden.js?v=fdc4f12ad3e6'
-import {calendarLabel,seasonPanel,playYear} from './calendar.js?v=fdc4f12ad3e6';
-import {gateways,isGate,gateAt,crossedGate,portalPose,validSeed,grove,groveSpot,seasonStop,worldDate,worldID} from './journey.js?v=fdc4f12ad3e6';
-import {identify,followCell,families} from './drop.js?v=fdc4f12ad3e6';
-import {viewpoints,frameAt} from './viewpoints.js?v=fdc4f12ad3e6';
-import {chooseWorld} from './itinerary.js?v=fdc4f12ad3e6';
-import {overlooks} from './overlooks.js?v=fdc4f12ad3e6';
-import {minimumFocus,atFocal,focalAt,focalMarks,focalSteps,limitZoom} from './zoom.js?v=fdc4f12ad3e6';
-import {TEXT_FORM,TEXT_LIMIT,textLabel,sculpture} from './lettering.js?v=fdc4f12ad3e6';
-import {instants,finishes,shapes,sunAt,aimSun,sunXY,stageDefaults,halfSizes,setFinish,depthOf,moveDepth,moveOnScreen,place} from './stage.js?v=fdc4f12ad3e6';
-import {subjectBase} from './subjects.js?v=fdc4f12ad3e6';
-import {stepGarden,grabBloom,plants} from './garden.js?v=fdc4f12ad3e6';
-import {afterRain} from './after-rain.js?v=fdc4f12ad3e6';
-import {route,linkTo,restoreLink} from './share.js?v=fdc4f12ad3e6';
-import {silks,skies,styles,cloth,saveFrame,HZ} from './drape.js?v=fdc4f12ad3e6';
-import {frameSilk,touchSilk,instrument,makePrint,loadPrint} from './nocturne.js?v=fdc4f12ad3e6';
-import {rig,rigs,gels,papers} from './lighting.js?v=fdc4f12ad3e6';
-import {cafeView,cafeRange} from './cafe.js?v=fdc4f12ad3e6'
-import {wingLighting,surface,microscope,samples,zoomLabel,readSlide} from './matter.js?v=fdc4f12ad3e6';
-import {dailyCamera} from './daily.js?v=fdc4f12ad3e6';
-import {kitHTML,wireKit} from './kit.js?v=fdc4f12ad3e6';
-import {helios,profileSpec,parseProfile} from './profiles.js?v=fdc4f12ad3e6';
-import {walker} from './walk.js?v=fdc4f12ad3e6';
-import {quality} from './quality.js?v=fdc4f12ad3e6';
-import {pavilionMap,pavilion,exposePrints,nearGate,PHOTO,catalog} from './pavilion.js?v=fdc4f12ad3e6';
-import {fields} from './field.js?v=fdc4f12ad3e6';
-import {windowFields,hereWindow,mountWindow,prepareWindow} from './window-frame.js?v=fdc4f12ad3e6'
-import {warm,pinDestination,terrainDestination,fieldDestination,overlookDestination,advance,scheduled} from './stream.js?v=fdc4f12ad3e6';
-import {atlas,destination} from './atlas.js?v=fdc4f12ad3e6';
-import {street,places,attach,wander} from './streets.js?v=fdc4f12ad3e6';
-import {spots,timeLabel,sunlight,inside} from './mapdata.js?v=fdc4f12ad3e6';
-import {formats,glass,filmScale,worlds,forms,materials,changeMaterial,generate,startSeed,clamp,object,exposure} from './world.js?v=fdc4f12ad3e6';
-import {Darkroom} from './darkroom.js?v=fdc4f12ad3e6';
+import {cityPairs,pairsUI} from './city-pairs.js?v=404052f204e8'
+import {installation,witness} from './field-letters.js?v=404052f204e8'
+import {lettersUI} from './letters-ui.js?v=404052f204e8'
+import {bloomCentre,districtEye,changeBed,nadir,macroPose} from './spatial.js?v=404052f204e8'
+import {surfaceOf,escapeAction,recordStep} from './navigation.js?v=404052f204e8'
+import {attachSite,siteLights,leaveBed,enterBed,returnToSite,districtSample} from './light-field.js?v=404052f204e8'
+import {structureParams,previewStructure,commitStructure} from './structures.js?v=404052f204e8'
+import {universe,here,descend,sampleWorld,surfaceAddress,decodeWorld,bindWorld,seattle,garden,beeWing,pier,revisit,sameLocation} from './continuum.js?v=404052f204e8'
+import {waterfront,findHabitat,nearbyHabitat,hasWorker,habitatView,seedBlooms} from './seasons.js?v=404052f204e8'
+import {orbitTitle,orbitData} from './earth-record.js?v=404052f204e8'
+import {flightPose} from './earth-flight.js?v=404052f204e8'
+import {chartAt,chartRadius,flyoverView} from './earth-navigation.js?v=404052f204e8'
+import {locationFrame,habitatFrame,macroSite,carrySky,groundPoint,compass,visiblePatch} from './roam.js?v=404052f204e8'
+import {pollinatorPose} from './garden.js?v=404052f204e8'
+import {calendarLabel,seasonPanel,playYear} from './calendar.js?v=404052f204e8';
+import {gateways,isGate,gateAt,crossedGate,portalPose,validSeed,grove,groveSpot,seasonStop,worldDate,worldID} from './journey.js?v=404052f204e8';
+import {identify,followCell,families} from './drop.js?v=404052f204e8';
+import {viewpoints,frameAt} from './viewpoints.js?v=404052f204e8';
+import {chooseWorld} from './itinerary.js?v=404052f204e8';
+import {overlooks} from './overlooks.js?v=404052f204e8';
+import {minimumFocus,atFocal,focalAt,focalMarks,focalSteps,limitZoom} from './zoom.js?v=404052f204e8';
+import {TEXT_FORM,TEXT_LIMIT,textLabel,sculpture} from './lettering.js?v=404052f204e8';
+import {instants,finishes,shapes,sunAt,aimSun,sunXY,stageDefaults,halfSizes,setFinish,depthOf,moveDepth,moveOnScreen,place} from './stage.js?v=404052f204e8';
+import {subjectBase} from './subjects.js?v=404052f204e8';
+import {stepGarden,grabBloom,plants} from './garden.js?v=404052f204e8';
+import {afterRain} from './after-rain.js?v=404052f204e8';
+import {route,linkTo,restoreLink} from './share.js?v=404052f204e8';
+import {silks,skies,styles,cloth,saveFrame,HZ} from './drape.js?v=404052f204e8';
+import {frameSilk,touchSilk,instrument,makePrint,loadPrint} from './nocturne.js?v=404052f204e8';
+import {rig,rigs,gels,papers} from './lighting.js?v=404052f204e8';
+import {cafeView,cafeRange} from './cafe.js?v=404052f204e8'
+import {wingLighting,surface,microscope,samples,zoomLabel,readSlide} from './matter.js?v=404052f204e8';
+import {dailyCamera} from './daily.js?v=404052f204e8';
+import {kitHTML,wireKit} from './kit.js?v=404052f204e8';
+import {helios,profileSpec,parseProfile} from './profiles.js?v=404052f204e8';
+import {walker} from './walk.js?v=404052f204e8';
+import {quality} from './quality.js?v=404052f204e8';
+import {pavilionMap,pavilion,exposePrints,nearGate,PHOTO,catalog} from './pavilion.js?v=404052f204e8';
+import {fields} from './field.js?v=404052f204e8';
+import {windowFields,hereWindow,mountWindow,prepareWindow} from './window-frame.js?v=404052f204e8'
+import {warm,pinDestination,terrainDestination,fieldDestination,overlookDestination,advance,scheduled} from './stream.js?v=404052f204e8';
+import {atlas,destination} from './atlas.js?v=404052f204e8';
+import {street,places,attach,wander} from './streets.js?v=404052f204e8';
+import {spots,timeLabel,sunlight,inside} from './mapdata.js?v=404052f204e8';
+import {formats,glass,filmScale,worlds,forms,materials,changeMaterial,generate,startSeed,clamp,object,exposure} from './world.js?v=404052f204e8';
+import {Darkroom} from './darkroom.js?v=404052f204e8';
 const $=q=>document.getElementById(q),$$=q=>Array.from(document.querySelectorAll(q)),pic=$('screen'),ctx=pic.getContext('2d');
 const room=new Darkroom(pic,feedback);
 const qualityPanel=quality(room,(title,body)=>dialog(title,body,false,true),notify);
@@ -66,7 +69,8 @@ const daily=dailyCamera(dialog,notify,()=>roll);
 const query=new URLSearchParams(location.search)
 const cafeAngles=[['entrance','Front door',11],['window','Window seat',18],['bee','Through the glass',1050]]
 const cafeStart=cafeAngles.find(([name])=>name===query.get('cafe'))?.[0]
-const landing=!daily&&document.body.dataset.scene==='streets'&&(query.has('continuum')||(!location.search&&!location.hash))
+const letterStart=query.get('story')==='june'
+const landing=!daily&&document.body.dataset.scene==='streets'&&(letterStart||query.has('continuum')||(!location.search&&!location.hash))
 const initial=route(location.search,document.body.dataset.scene),firstType=daily?6:initial.type;
 let custom=[];
 try{custom=JSON.parse(localStorage.lumenLenses||'[]').slice(0,8).map(x=>parseProfile(JSON.stringify(x)))}catch{}
@@ -82,6 +86,16 @@ const hasRoads=()=>urban()&&!scene.field&&!scene.overlook||['quay','estuary'].in
 const offEarth=()=>urban()&&['orbit','pavilion','drop'].includes(scene.field)
 const inHall=()=>urban()&&scene.field==='pavilion';
 const journeys=[]
+const book=daily?null:lettersUI({dialog,travel:visitLetter,roll:()=>roll,openPhoto:showShot,exhibiting:()=>inHall()&&scene.juneShow})
+if(book){
+ $('dialog').addEventListener('close',guideLetter)
+ book.button.onclick=book.tip.onclick=()=>{
+   if(surfaceState()==='camera')book.open()
+ }
+}
+function guideLetter(){
+ if(book?.tracking)book.guide(scene,pic.clientWidth,pic.clientHeight)
+}
 // Keep recently edited locations independently from the navigation stack.
 // Full coordinates and scene snapshots stay local to this browser session.
 const locations=new Map()
@@ -374,7 +388,7 @@ function notify(t,ms=2100){
 }
 let yearRun
 function feedback(status,n,max){
-  if(status==='present'){yearRun?.present();presented++;fieldBar()}
+  if(status==='present'){yearRun?.present();presented++;fieldBar();guideLetter()}
   if(status==='meter'){if(slider('hist'))histogram();return}
   if(status==='device'){qualityPanel.label();return}
   if(status==='frames'){$('fps').textContent=Math.round(n)+' fps · '+max+'p';return}
@@ -383,7 +397,9 @@ function feedback(status,n,max){
   if(status==='error'){startup('Renderer interrupted. Please retry.',0);return}
   if(!loaded&&status==='present'){
     loaded=true;$('passage').disabled=false;startup('',5);performance.mark('lumen-first-frame');
-    requestAnimationFrame(()=>setTimeout(()=>{coverWithSlide();readRoll();daily?.ready();if(landing&&!cafeStart)flyEarth(undefined,null,null,flyoverView(query))},0))
+    requestAnimationFrame(()=>setTimeout(()=>{coverWithSlide();readRoll();daily?.ready();if(landing&&!cafeStart)flyEarth(undefined,null,null,flyoverView(query)).then(()=>{
+      if(letterStart&&!$('dialog').open)$('orbitLetters')?.click()
+    })},0))
   }
   const text=saveBusy?'Exposing':status==='ready'?'Ready':(silk()||wetPane())&&!playing&&status==='render'&&max?'Tracing '+n+'/'+max:'Live';
   $('status').querySelector('span').textContent=text;$('status').classList.toggle('busy',saveBusy);
@@ -453,6 +469,7 @@ function paint(quick=false,post=false){
  markSun();
  if(!post)reticleOff();
  kitLabel()
+ if(!quick)guideLetter()
  if(!animated)room.update(scene,quick||playing,post)
  meter()
  if(post&&slider('hist'))histogram();
@@ -1254,7 +1271,7 @@ const pinchZoom=k=>{
 // The six local prints are never added to share links or the daily contact sheet.
 const stockTypes={glass:0,flowers:7,portrait:8,macro:9,nocturne:10,'rain-glass':13};
 async function prepareHall(saved=null){
- const selection=roll.slice(0,6),identity=selection.map(x=>x.id).join('/');
+ const selection=saved?.juneShow&&book?.prints()||roll.slice(0,6),identity=selection.map(x=>x.id).join('/');
  if(identity!==hallPhotos){
    const {bytes,recent}=await exposePrints(selection);
    room.setPrints(bytes);localFrames=recent;hallPhotos=identity
@@ -1384,7 +1401,8 @@ function enterPrint(i){
  })
 }
 function browsePrints(){
- dialog('The Pavilion','<p>Choose a print or walk through its frame. Press J to retrace your steps.</p><div id="picker"><div class="tiles" id="printGrid"></div></div><p>The last six photographs from this browser hang on the far side of the pool.</p>',true);
+ const show=scene.juneShow&&book?.prints()
+ dialog('The Pavilion','<p>Choose a print or walk through its frame. Press J to retrace your steps.</p><div id="picker"><div class="tiles" id="printGrid"></div></div><p>'+(show?'June’s six prints hang across the pool.':'The last six photographs from this browser hang on the far side of the pool.')+'</p>',true);
  const entries=catalog.map(([slug,name])=>[name,'cards/'+slug+'.jpg']).concat(localFrames.map(item=>[shotName(item),item.url]));
  for(const [i,[name,url]] of entries.entries()){
    const button=document.createElement('button'),img=new Image(),label=document.createElement('strong');
@@ -1778,6 +1796,7 @@ function resumeView(index){
  },index)
 }
 function journeyTo(id,seed=null,throughGate=false,address=null){
+ if(id==='bells'||id==='eclipse')return visitLetter({destination:id==='bells'?'alpine':'canyon'},seed)
  if(id==='rain-glass')id=13
  if(id==='cafe')return travel(async()=>{
    const w=universe(seed||scene.worldSeed||scene.seed,here(scene))
@@ -1870,7 +1889,52 @@ function surfaceState(){
  return surfaceOf({ready:loaded,busy:crossing||saveBusy||qualityPanel.busy,
    sheet:$('dialog').open,scope:$('matter')?.open,orbit:inFlight})
 }
-function explore(start=0,leave=null){
+async function visitLetter({destination:id},seed=null){
+ if(document.body.classList.contains('clean'))$('clean').click()
+ if(id==='reunion')return travel(async()=>{
+   const s=await arrival(universe(scene.worldSeed||8322,{date:'2026-06-18',hour:20.78,weather:.25,rain:.38}))
+   Object.assign(s,cafeView(s,'window'))
+   visit(s,false)
+   notify('Thursday · Pier Café · 20:47',5000)
+ })
+ if(id==='exhibition'){
+   if(!book.prints())return
+   return travel(async()=>{
+     attach('pavilion',pavilionMap(6))
+     const hall=pavilion(street('pavilion','The Pavilion','2026-06-14',20.84,null,false))
+     Object.assign(hall,{target:[0,1.76,0],yaw:8*Math.PI/9,pitch:-.01,lens:17,focus:12,juneShow:true})
+     hall.start=[...hall.target,hall.yaw,hall.pitch,hall.lens,hall.focus]
+     visit(await prepareHall(hall),false)
+     notify('Six frames for June · Open Story for her last letter',6000)
+   })
+ }
+ if(id==='alpine'||id==='canyon'){
+   return travel(async()=>{
+     const s=await fieldDestination(id,seed,'2026-06-14',id==='alpine'?20.45:18.92)
+     if(validSeed(seed))s.worldSeed=seed
+     visit(installation(s),false)
+     notify(id==='alpine'?'Find a second light in the lake':'Step left to make an eclipse',3200)
+   })
+ }
+ if(id===13)return travel(async()=>{
+   const pane=generate(13,defaults[13])
+   if(urban()&&!inHall()&&!underWater())mountWindow(pane,scene,room.city)
+   else {pane.lightField=3;await prepareWindow(pane)}
+   visit(pane,false)
+ })
+ return journeyTo(id)
+}
+function pairs(exit=null,fly=null){
+ const jump=callback=>async arg=>{
+   if(exit)await exit()
+   if(document.body.classList.contains('clean'))$('clean').click()
+   await callback(arg)
+ }
+ pairsUI({roll:()=>roll,dialog,review:jump(showShot),
+   fly:fly||jump(city=>flyEarth(undefined,null,null,flyoverView(new URLSearchParams({flyover:city,altitude:520})))),
+   visit:jump(city=>journeyTo(city))})
+}
+function explore(start=0,leave=null,recenter=null,fly=null){
  const layer=surfaceState()
  if(daily||layer==='locked'||layer==='sheet'||(layer!=='camera'&&!leave))return
  let committed=false
@@ -1882,6 +1946,17 @@ function explore(start=0,leave=null){
    if(document.body.classList.contains('clean'))$('clean').click()
    return journeyTo(id,seed)
  },journeys,start,layer)
+ book.insert({exit:leave,recenter})
+ const assignments=document.createElement('div')
+ assignments.id='photoTrips'
+ $('storyLink').before(assignments)
+ assignments.append($('storyLink'))
+ const count=[...cityPairs(roll).values()].filter(p=>p.air&&p.street).length
+ const pairLink=document.createElement('button')
+ pairLink.id='pairLink'
+ pairLink.innerHTML=icon('layers')+'<strong>Above and below</strong><span>'+count+' / 6</span>'
+ pairLink.onclick=()=>pairs(leave,fly)
+ assignments.append(pairLink)
 }
 $('world').onclick=()=>explore()
 $('micro').onclick=()=>explore(2)
@@ -1949,6 +2024,7 @@ function readRoll(){
  }catch{}
 }
 function rollUI(){
+ book?.update()
  $('gallery').querySelector('b').hidden=!roll.length;$('gallery').querySelector('b').textContent=roll.length;
  $('last').style.backgroundImage=roll[0]?'url('+roll[0].url+')':'none';$('last').innerHTML=roll[0]?'':icon('gallery')
 }
@@ -2016,15 +2092,25 @@ async function take(){
  $('flash').classList.remove('go');void $('flash').offsetWidth;$('flash').classList.add('go');
  feedback('render',0,1);
  try{
-   const {url,stats,raw}=await qualityPanel.shoot();
+   // Queue the optional visibility test before the exposure reuses the
+   // worker. A dropped pick must never prevent a shutter press or Escape.
+   const proof=book?witness(scene,pic.clientWidth,pic.clientHeight,(x,y)=>room.pick(x,y,1300)).catch(()=>null):null
+   const {url,stats,raw}=await qualityPanel.shoot()
+   const result=await proof
    const item={id:Date.now(),url,stats,raw,daily:daily?.day(),scene:saveFrame(scene),geo:savedMap()};
+   if(result?.ok)item.letter=result.id
    roll.unshift(item);rollUI();const stored=await idbPut(item);
    if(daily){daily.review(item);return}
+   const letter=book.saved(item)
+   if(letter||result&&book.tracking){
+     guideLetter()
+     return notify((stored?'Saved':'Session only')+' · '+(letter||result.tip),4100)
+   }
    notify(stored?(stats.fallback?'GPU interrupted · ':'')+stats.backend+' · '+stats.w+' × '+stats.h+(raw?' · JPEG + DNG':'')+' · Saved to Gallery':'Saved for this session · download from Gallery',2700)
  }catch(error){notify(error.name==='AbortError'?'Exposure cancelled':'Exposure interrupted · try a smaller size')}
  finally{
    saveBusy=false;$('shoot').disabled=false;
-   if(inHall()&&hallPhotos!==roll.slice(0,6).map(x=>x.id).join('/'))refreshHall();document.body.classList.remove('saving');
+   if(inHall()&&!(scene.juneShow&&book?.prints())&&hallPhotos!==roll.slice(0,6).map(x=>x.id).join('/'))refreshHall();document.body.classList.remove('saving');
    feedback(room.busy?'render':'ready');if(room.aspect!==pic.clientWidth/pic.clientHeight)paint()
  }
 }
@@ -2048,6 +2134,7 @@ document.onkeydown=e=>{
  const k=e.key.toLowerCase();
  if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();undo(!e.shiftKey);return}
  if(e.ctrlKey||e.metaKey||e.altKey)return;
+ if(k==='k'&&book&&!e.repeat)return book.open()
  if(k==='x'&&!daily&&!e.repeat)return explore()
  if(k===' '){e.preventDefault();if(!e.repeat)take();return}
  if(k==='t'&&urban()&&!daily&&!e.repeat&&!e.target.matches('input')){e.preventDefault();propSheet(true);return}
@@ -2121,6 +2208,7 @@ async function openCamera(){
  frameSilk(scene,pic.clientWidth,pic.clientHeight);
  if(!daily){
    if(groveSpot(spot))grove(scene,spot);
+   if(query.get('installation')==='june'&&!scene.ox&&!scene.oz&&['alpine','canyon'].includes(scene.field)&&!scene.objects.length)installation(scene)
    const frame=new URLSearchParams(location.search).get('viewpoint')
    if(/^[0-5]$/.test(frame))frameAt(scene,+frame)
    const locationModel=decodeWorld(query.get('at'))
@@ -2176,7 +2264,7 @@ sequenceButton.onclick=async()=>{
  if(daily||!loaded||saveBusy||crossing||qualityPanel.busy)return
  const original=scene
  try{
-   const {openBracket}=await import('./bracket.js?v=fdc4f12ad3e6')
+   const {openBracket}=await import('./bracket.js?v=404052f204e8')
    if(original!==scene||saveBusy||crossing)return
    openBracket({room,scene,dialog,near:nearLimit(),save:async item=>{
      roll.unshift(item);rollUI();const ok=await idbPut(item);if(inHall())refreshHall();return ok
@@ -2247,7 +2335,7 @@ async function landed(pin){
        s=await pinDestination(lat,lon,date,hour,false,true)
        if(s.target[1]===42&&places.get(s.key).wild)s.target[1]=1.62
      }catch{
-       const {biomeAt}=await import('./pin-terrain.js?v=fdc4f12ad3e6')
+       const {biomeAt}=await import('./pin-terrain.js?v=404052f204e8')
        const home={lat,lon,biome:await biomeAt(lat,lon)}
        s=await terrainDestination(home,w.seed,date,hour)
      }
@@ -2297,7 +2385,7 @@ async function flyEarth(seed,departure=null,restore=null,initialState=null){
  let resumeFilm=room.cover()
  const close=()=>{inFlight=false;resumeFilm()}
  try{
-   const {earthFlight}=await import('./earth.js?v=fdc4f12ad3e6')
+   const {earthFlight}=await import('./earth.js?v=404052f204e8')
    let origin=pier
    if(urban()&&!offEarth()&&!scene.field){
      origin=scene.originCity==='seattle'&&!scene.ox&&!scene.oz&&Math.hypot(scene.target[0]-scene.start[0],scene.target[2]-scene.start[2])<.01&&!scene.privatePin?pier:groundPoint(scene)
@@ -2306,9 +2394,10 @@ async function flyEarth(seed,departure=null,restore=null,initialState=null){
    if(departure)origin=groundPoint(scene)
    await earthFlight({module:room.previewAssets.module,initialState,districts:orbitalEdits(w.root),raw:room.raw,coating:room.coating,departure,yaw:urban()?scene.yaw:0,film:scene.film,wb:scene.wb,iso:scene.iso,sensor:scene.sensor,ev:scene.ev,seed:w.root,date:w.date,hour:w.hour,weather:w.weather,time:w.time,wind:w.wind,rain:w.rain,lat:origin.lat,lon:origin.lon,onClose:close,
      ...(restore?{...restore.source,...restore.settings,districts:restore.districts,initialState:restore.state}:{}),
-     onExplore:leave=>explore(0,leave),onReview:showShot,
+     onExplore:(exit,recenter,fly)=>explore(0,exit,recenter,fly),onReview:showShot,onPairs:pairs,
+     onStory:(exit,recenter)=>book.open({exit,recenter}),onStoryReady:book.update,
      onSave:async item=>{
-       roll.unshift(item);rollUI()
+       roll.unshift(item);rollUI();book.saved(item)
        const ok=await idbPut(item)
        if(inHall())refreshHall()
        return ok

@@ -1,9 +1,9 @@
-import {fields} from './field.js?v=fdc4f12ad3e6'
-import {spots} from './mapdata.js?v=fdc4f12ad3e6'
-import {worlds} from './world.js?v=fdc4f12ad3e6'
-import {freshSeed,validSeed,worldID} from './journey.js?v=fdc4f12ad3e6'
-import {overlooks} from './overlooks.js?v=fdc4f12ad3e6'
-import {samples} from './matter.js?v=fdc4f12ad3e6'
+import {fields} from './field.js?v=404052f204e8'
+import {spots} from './mapdata.js?v=404052f204e8'
+import {worlds} from './world.js?v=404052f204e8'
+import {freshSeed,validSeed,worldID} from './journey.js?v=404052f204e8'
+import {overlooks} from './overlooks.js?v=404052f204e8'
+import {samples} from './matter.js?v=404052f204e8'
 const $=id=>document.getElementById(id)
 const studies=['Flowers','Portrait','Macro','Nocturne']
 const regions=['Tokyo','Seattle','New York','Paris','London','Venice']
@@ -14,6 +14,8 @@ const sites=[
  ['earth','Earth','cards/earth','Orbit and explore'],drop,...locations.filter(f=>f!==drop),
  ['grove','Maple grove','grove','Through the seasons'],
  ['blossom','Cherry blossom','blossom','Spring at the lake'],
+ ['bells','The second bell','june-lake','Mirror Lake · Installation'],
+ ['eclipse','A private eclipse','june-canyon','Red Narrows · Installation'],
  ['pavilion','The Pavilion','pavilion','Your prints in orbit']
 ]
 const cities=spots.map(([name,key],i)=>[key,name,'city'+i,regions[i]])

@@ -1,16 +1,16 @@
-import {deviceProfile,cpuFilm,stripHeight} from './device.js?v=fdc4f12ad3e6'
-import {loadLens} from './lens-module.js?v=fdc4f12ad3e6'
-import {sceneFrame,primaryTree} from './scene-frame.js?v=fdc4f12ad3e6'
-import {dimensions,FilmBudget,passes} from './transport.js?v=fdc4f12ad3e6'
-import {develop,engine,formats} from './world.js?v=fdc4f12ad3e6';
-import {buildCity,moving,cameraTree,places,detailView} from './streets.js?v=fdc4f12ad3e6';
-import {mesh,takeMesh,geometryID} from './stream.js?v=fdc4f12ad3e6';
-import {loadPortrait} from './subjects.js?v=fdc4f12ad3e6';
-import {geometryKey} from './stage.js?v=fdc4f12ad3e6';
-import {edgeAA,resolveChecker} from './antialias.js?v=fdc4f12ad3e6';
-import {History} from './temporal.js?v=fdc4f12ad3e6';
-import {gpuPreview} from './gpu.js?v=fdc4f12ad3e6';
-import {syncWorker} from './residency.js?v=fdc4f12ad3e6';
+import {deviceProfile,cpuFilm,stripHeight} from './device.js?v=404052f204e8'
+import {loadLens} from './lens-module.js?v=404052f204e8'
+import {sceneFrame,primaryTree} from './scene-frame.js?v=404052f204e8'
+import {dimensions,FilmBudget,passes} from './transport.js?v=404052f204e8'
+import {develop,engine,formats} from './world.js?v=404052f204e8';
+import {buildCity,moving,cameraTree,places,detailView} from './streets.js?v=404052f204e8';
+import {mesh,takeMesh,geometryID} from './stream.js?v=404052f204e8';
+import {loadPortrait} from './subjects.js?v=404052f204e8';
+import {geometryKey} from './stage.js?v=404052f204e8';
+import {edgeAA,resolveChecker} from './antialias.js?v=404052f204e8';
+import {History} from './temporal.js?v=404052f204e8';
+import {gpuPreview} from './gpu.js?v=404052f204e8';
+import {syncWorker} from './residency.js?v=404052f204e8';
 // Do not enqueue more still samples while a mobile browser is in the
 // background. The active revision is checked again on resuming.
 function foreground(){
@@ -60,7 +60,7 @@ export class Darkroom{
   async init(head=false){
     const [wasm,atlas]=await Promise.all([
       loadLens(),
-      fetch('./type.bin?v=fdc4f12ad3e6').then(r=>r.arrayBuffer()).then(x=>new Uint8Array(x)),
+      fetch('./type.bin?v=404052f204e8').then(r=>r.arrayBuffer()).then(x=>new Uint8Array(x)),
       head?this.portrait():null
     ]);
     this.live=document.getElementById('liveGPU');
@@ -92,9 +92,12 @@ export class Darkroom{
     if(!count||this.team.length>=count)return;
     const {module,atlas,prints}=this.previewAssets;
     while(this.team.length<count){
-      const w=new Worker('./trace-worker.js?v=fdc4f12ad3e6',{type:'module'});
+      const w=new Worker('./trace-worker.js?v=404052f204e8',{type:'module'});
       w.onmessage=({data})=>this.complete(w,data);
-      w.onerror=()=>{if(w.request){w.request.reject(Error('Worker stopped'));w.request=null}else this.feedback('error')};
+      w.onerror=()=>{
+        if(w===this.team[0])this.pickResolve?.(null)
+        if(w.request){w.request.reject(Error('Worker stopped'));w.request=null}else this.feedback('error')
+      };
       w.postMessage({module,atlas});
       if(prints)w.postMessage({prints});
       this.team.push(w)
@@ -115,17 +118,21 @@ export class Darkroom{
     if(this.gpu&&!this.gpu.lost)this.gpu.setPrints(bytes);
     for(const w of this.team)w.postMessage({prints:bytes})
   }
-  pick(x,y){
+  pick(x,y,deadline=0){
     if(this.next?.deferred)this.prepareFrame(this.next.scene,true);
     let w=this.team[0];if(!this.packed||!w)return Promise.resolve(null);
     if(this.pickResolve)this.pickResolve(null);
     return new Promise(resolve=>{
       const patches=this.geometry?.patches
+      let timer
       this.pickResolve=(hit,bed)=>{
+        clearTimeout(timer)
+        this.pickResolve=null
         if(hit&&patches?.[bed])hit.patch=patches[bed]
         else if(hit&&patches&&bed===-1)hit.district=true
         resolve(hit)
       };
+      if(deadline)timer=setTimeout(this.pickResolve,deadline,null)
       this.syncWorld(w,this.geometry,this.dynamic);w.postMessage({pick:++this.pendingPick,rev:this.rev,pack:this.packed,at:[x,y,this.canvas.clientWidth,this.canvas.clientHeight]});
       w.rev=this.rev
     })
@@ -193,6 +200,14 @@ export class Darkroom{
   prepareFrame(scene,quick,post=false){
     const started=performance.now();
     const changed=this.scene?.type!==scene.type;
+    // A new destination can arrive before the previous draft finishes.
+    // Discard the remaining strips at the first worker response. A turn
+    // within the same world must still finish, even under continuous input.
+    const destination=[scene.type,scene.key,scene.seed,scene.lightField,scene.paneSite?.key].join('/');
+    if(this.destination!==destination){
+      this.destination=destination;this.output=null;
+      if(this.busy&&this.running?.id===this.id)this.running.obsolete=true
+    }
     this.scene=scene;
     if(changed){this.histogramBins=null;this.gpuSpeed=null;this.photoFailed=false;this.frame=null;this.feedback('device')}
     if(!this.live.hidden||this.renderer()?.canPresent)post=false;
@@ -306,9 +321,10 @@ export class Darkroom{
     this.photoSide=this.full;
     const plan=cpuFilm(this.profile,fast);
     if(!native)this.full=Math.min(this.full,nativeSide(W,H,devicePixelRatio||1,plan.area));
-    const stage=[this.scene.type,this.detail,this.target,side,ar].join('/');
+    const stage=[this.destination,this.detail,this.target,side,ar].join('/');
     if(this.workerStage!==stage){
       this.workerStage=stage;this.stripCost=[];
+      this.checker=false;this.headroom=0;
       const area=n=>Math.max(1,Math.floor(Math.min(n,this.full)**2/Math.max(ar,1/ar)));
       this.workerBudgetGrid=new FilmBudget({pixels:area(plan.initial),
         min:area(plan.floor),max:area(street?1280:864),ms:820/(this.target||60)});
@@ -333,7 +349,26 @@ export class Darkroom{
     if(this.detail==='native')return;
     if(!gpu){
       const [w,h]=dimensions(this.aspect,size);
-      this.workerBudgetGrid.record(w*h,ms);return
+      const grid=this.workerBudgetGrid;
+      grid.record(w*h,ms);
+      if(this.geometry&&this.profile.tier==='desktop'&&this.detail!=='fast'){
+        // At the floor a dense frame can cost twice as much as the next
+        // checker frame. Switching on pixel count alone alternates the two
+        // every frame. Return only once the measured ray budget can sustain
+        // a dense grid, with some margin for the next turn.
+        if(!this.checker)this.checker=grid.pixels===grid.min&&ms>grid.ms*1.1;
+        else{
+          const ample=grid.pixels>=2.4*grid.min&&ms<grid.ms*1.1;
+          // A small viewport can reach its maximum before this threshold.
+          const capped=grid.pixels===grid.max&&ms<grid.ms*.4;
+          this.headroom=ample||capped?this.headroom+1:0;
+          if(this.headroom>=4){
+            this.checker=false;this.headroom=0;
+            grid.pixels=Math.max(grid.min,Math.round(.5*grid.pixels))
+          }
+        }
+      }
+      return
     }
     if(this.reconstruct){
       // Hysteresis prevents resize churn and ignores the first shader compile.
@@ -388,8 +423,11 @@ export class Darkroom{
         params.set(this.optics,560);params.set(this.chief,1064)
       }
       params[1083]=this.edge===2?1.35:this.edge;
-      const [w,h]=dimensions(ar,size),out=this.reconstruct?dimensions(ar,this.displaySide):null;
-      if(out){params.set([w,h],1020);this.history.write(params,this.scene,...out,device)}
+      const grid=dimensions(ar,size),out=this.reconstruct?dimensions(ar,this.displaySide):null;
+      // Jitter follows the central density. The viewfinder and Test walk
+      // report the physical dispatch size, including peripheral savings.
+      if(out){params.set(grid,1020);this.history.write(params,this.scene,...out,device)}
+      const [w,h]=out&&device.motionGrid?device.motionGrid(params,grid,out,this.detail):grid;
       const pipelined=this.quick;
       const complete=(submitted,service)=>{
         if(!this.quick||this.exporting||this.device!==device||this.scene.type!==sceneType)return;
@@ -470,8 +508,10 @@ export class Darkroom{
       this.pendingFrame={w,h,n:0,rev:this.rev,quality,sum:reuse?.sum||new Float32Array(w*h*3),image:reuse?.image||new ImageData(w,h)};
     }
     this.passPack=this.packed;this.running=m;
-    const interlace=!quality&&this.quick&&this.geometry&&this.scene.type>=6&&w>4&&
-      (this.detail==='fast'||this.detail!=='native'&&(this.profile.tier!=='desktop'||this.workerBudgetGrid.pixels<=this.workerBudgetGrid.min));
+    // The initial draft is disposable too. Its sums never enter the
+    // progressive sequence, which starts from a fresh full-density film.
+    const interlace=!quality&&this.detail!=='native'&&this.geometry&&this.scene.type>=6&&w>4&&
+      (!this.quick||this.detail==='fast'||this.profile.tier!=='desktop'||this.checker);
     if(interlace)m.quality=-1;
     const block=stripHeight(w,h,this.team.length,this.stripCost[m.quality+1],interlace);
     this.tasks.length=0;this.remaining=0;
@@ -504,7 +544,7 @@ export class Darkroom{
       const cost=m.ms*3/m.pixels.length,old=this.stripCost[slot];
       this.stripCost[slot]=old ? .85*old+.15*cost : cost
     }
-    if(this.next&&(r.quality>0||!this.quick&&this.next.quick)){f.pass=null;this.busy=false;this.begin();return}
+    if(this.next&&(r.obsolete||r.quality>0||!this.quick&&this.next.quick)){f.pass=null;this.busy=false;this.begin();return}
     let p=m.pixels;
     if(!r.sample)f.sum.set(p,m.y*r.w*3);
     else{

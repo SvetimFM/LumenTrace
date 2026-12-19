@@ -1,5 +1,5 @@
-import {ceiling,flightHeight} from './earth-flight.js?v=fdc4f12ad3e6'
-import {moveThroughTraffic} from './traffic.js?v=fdc4f12ad3e6'
+import {ceiling,flightHeight} from './earth-flight.js?v=404052f204e8'
+import {moveThroughTraffic} from './traffic.js?v=404052f204e8'
 // Index the actual oriented boxes used for walls, including simplified distant buildings.
 const cell=12, radius=.34;
 const key=(x,z)=>Math.floor(x/cell)*10000+Math.floor(z/cell);

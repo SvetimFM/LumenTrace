@@ -1,16 +1,17 @@
-import {hereWindow} from './window-frame.js?v=fdc4f12ad3e6'
-import {encodeWorld,here} from './continuum.js?v=fdc4f12ad3e6'
-import {gateways,isGate,validSeed,groveSpot} from './journey.js?v=fdc4f12ad3e6';
+import {hereWindow} from './window-frame.js?v=404052f204e8'
+import {encodeWorld,here} from './continuum.js?v=404052f204e8'
+import {gateways,isGate,validSeed,groveSpot} from './journey.js?v=404052f204e8';
 // Links contain a bounded numeric recipe. Never serialize Gallery data, user
 // images, file names, imported optical prescriptions or custom map coordinates.
-import {WIDE,LONG,limitZoom,minimumFocus} from './zoom.js?v=fdc4f12ad3e6';
-import {overlooks} from './overlooks.js?v=fdc4f12ad3e6';
-import {fields} from './field.js?v=fdc4f12ad3e6';
-import {spots,sunlight} from './mapdata.js?v=fdc4f12ad3e6';
-import {TEXT_FORM,TEXT_LIMIT,textLabel} from './lettering.js?v=fdc4f12ad3e6';
-import {structural,restoreStructure,structureRecipe} from './structure-geometry.js?v=fdc4f12ad3e6';
-import {instants,finishes,shapes,stageDefaults,setFinish} from './stage.js?v=fdc4f12ad3e6';
-import {glass,clamp,object,materials} from './world.js?v=fdc4f12ad3e6';
+import {WIDE,LONG,limitZoom,minimumFocus} from './zoom.js?v=404052f204e8';
+import {overlooks} from './overlooks.js?v=404052f204e8';
+import {fields} from './field.js?v=404052f204e8';
+import {spots,sunlight} from './mapdata.js?v=404052f204e8';
+import {TEXT_FORM,TEXT_LIMIT,textLabel} from './lettering.js?v=404052f204e8';
+import {structural,restoreStructure,structureRecipe} from './structure-geometry.js?v=404052f204e8';
+import {instants,finishes,shapes,stageDefaults,setFinish} from './stage.js?v=404052f204e8';
+import {glass,clamp,object,materials} from './world.js?v=404052f204e8';
+const letterParts=['bell','sun','ring']
 const names={0:'glass',7:'flowers',8:'portrait',9:'macro',10:'nocturne',13:'rain-glass'};
 const finite=(n,a,b)=>Number.isFinite(n)&&n>=a&&n<=b;
 const knownDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&finite(Date.parse(d),-2208988800000,7258118400000);
@@ -33,6 +34,7 @@ export function linkTo(s,base,{includeText=false}={}){
  if(s.type===6){
    if(fields.some(f=>f.id===s.field)){
      q.set('field',s.field);q.set('seed',s.seed)
+     if(s.objects.some(o=>o.letterPart))q.set('installation','june')
      if(s.field==='alpine'&&groveSpot(s.spot))q.set('spot',s.spot)
      if(s.ox)q.set('east',s.ox);if(s.oz)q.set('north',s.oz)
    }else if(overlooks.some(p=>s.overlook===p.id&&s.lat===p.lat&&s.lon===p.lon))q.set('view',s.overlook);
@@ -59,6 +61,7 @@ export function linkTo(s,base,{includeText=false}={}){
      if(label)e.push(Array.from(label,c=>c.charCodeAt(0)))
      if(isGate(o)){e[11]??=0;e[12]=null;e[13]=o.gate}
      if(structural(o.form)){e[11]??=0;e[12]=structureRecipe(o)}
+     if(letterParts.includes(o.letterPart))e[14]=letterParts.indexOf(o.letterPart)
    }
    return e
  });
@@ -134,11 +137,12 @@ export function restoreLink(s,hash){
    }
    if(s.type<=6&&Array.isArray(items)&&items.length<=(city?24:30)&&(city||items.length)){
      const list=city?finishes:Object.keys(materials);
-     copy.objects=items.map(([x,y,z,r,shape,index,a,rough,ior,gel,energy,glow,label,gate])=>{
+     copy.objects=items.map(([x,y,z,r,shape,index,a,rough,ior,gel,energy,glow,label,gate,part])=>{
        if(!finite(y,-550,550)||![x,z].every(v=>city&&s.field?finite(v,-2000550,2000550):finite(v,-550,550))||!finite(r,.009,city?4:.5)||!Number.isInteger(shape)||!finite(shape,0,city?shapes.length-1:3)||!finite(a,-200,200)||!Number.isInteger(index)||!list[index])throw Error();
        const o=object(x,y,z,r,shape,'Chrome',a);setFinish(o,list[index]);
        if(finite(ior,1,2.5))o.ior=ior;if(finite(rough,0,.45))o.rough=rough;
        if(city){
+         if(Number.isInteger(part)&&letterParts[part])o.letterPart=letterParts[part]
          o.glowPower=finite(glow,0,10)?glow:0;
          if(structural(shape))restoreStructure(o,label);
          if(shape===7&&Number.isInteger(gate)&&gateways[gate])o.gate=gate;
