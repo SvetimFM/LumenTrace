@@ -49,9 +49,8 @@ static inline float mfield(float x,float y){
  }
  return h;
 }
-// The three channels describe relief, local pigment and glow. New layers
-// are generated in local cells and cross-faded at fourfold scale changes.
-// They are illustrated structures, not measured specimens.
+// The three channels describe relief, local pigment and glow. The host
+// keeps the illustrated specimen registered as the field narrows.
 static inline float mperiod(float x){return x-224.f*floorf(x/224.f);}
 static inline float mspot(float x,float y){
  float a=fract(x+.5f)-.5f,b=fract(y+.5f)-.5f;

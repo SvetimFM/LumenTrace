@@ -2,9 +2,43 @@
 
 An interactive photography simulator for the browser. Walk a mapped city or a generated landscape, build a tabletop scene, light a portrait or pluck a sheet of silk over a lake. Lumen simulates camera optics, exposure, reflections and moving subjects.
 
-[Open LumenTrace](https://svetimfm.github.io/LumenTrace/?continuum=1&v=217fbe275e73) · [Play Nocturne](https://svetimfm.github.io/LumenTrace/nocturne.html) · [Rendering notes](https://svetimfm.github.io/LumenTrace/research.html)
+[Open LumenTrace](https://svetimfm.github.io/LumenTrace/?continuum=1&v=a2675409e454) · [Play Nocturne](https://svetimfm.github.io/LumenTrace/nocturne.html) · [Rendering notes](https://svetimfm.github.io/LumenTrace/research.html)
 
-## [Into the bark](https://svetimfm.github.io/LumenTrace/?field=alpine&spot=grove&seed=8322&v=217fbe275e73) · v25
+## [From a leaf to a proton](https://svetimfm.github.io/LumenTrace/drop.html?slide=6&seed=8322&scale=molecule&v=a2675409e454) · v26
+
+Start in [Maple grove](https://svetimfm.github.io/LumenTrace/?field=alpine&spot=grove&seed=8322&v=a2675409e454). Double-click the trunk just left of centre, choose **Micro**, then scroll or pinch. Follow a strand of cellulose down to a single carbon site. Keep going through the glowing centre of the atom. Inside the nucleus, the gold proton marks the rest of the trip.
+
+| Cellulose fibres · 180 nm | Cellulose chain · 2.4 nm | Carbon orbital · 310 pm |
+| --- | --- | --- |
+| [![Bundles of cellulose](docs/depth/nano.jpg)](https://svetimfm.github.io/LumenTrace/drop.html?slide=6&seed=8322&scale=nano&v=a2675409e454) | [![The selected carbon in a sugar ring](docs/depth/molecule.jpg)](https://svetimfm.github.io/LumenTrace/drop.html?slide=6&seed=8322&scale=molecule&v=a2675409e454) | [![Section through a selected orbital](docs/depth/atom.jpg)](https://svetimfm.github.io/LumenTrace/drop.html?slide=6&seed=8322&scale=atom&v=a2675409e454) |
+| **Carbon-12 nucleus · 13 fm** | **Proton · 2.6 fm** | **Quarks and gluons · 0.65 fm** |
+| [![Nucleus with the selected proton highlighted](docs/depth/nucleus.jpg)](https://svetimfm.github.io/LumenTrace/drop.html?slide=6&seed=8322&scale=nucleus&v=a2675409e454) | [![Proton cutaway](docs/depth/proton.jpg)](https://svetimfm.github.io/LumenTrace/drop.html?slide=6&seed=8322&scale=proton&v=a2675409e454) | [![Two amber and one blue valence markers](docs/depth/quarks.jpg)](https://svetimfm.github.io/LumenTrace/drop.html?slide=6&seed=8322&scale=quarks&v=a2675409e454) |
+
+Click any frame to open that view. These six renders follow one [leaf slide](https://svetimfm.github.io/LumenTrace/drop.html?slide=6&seed=8322&v=a2675409e454) through the shipping WASM renderer. Each printed distance is the modelled width along the long edge. Try [water and oxygen](https://svetimfm.github.io/LumenTrace/drop.html?slide=4&seed=8322&scale=molecule&v=a2675409e454), [silica and silicon](https://svetimfm.github.io/LumenTrace/drop.html?slide=2&seed=8322&scale=molecule&v=a2675409e454), [chitin](https://svetimfm.github.io/LumenTrace/drop.html?slide=8&seed=8322&scale=nano&v=a2675409e454), [silk](https://svetimfm.github.io/LumenTrace/drop.html?slide=1&seed=8322&scale=molecule&v=a2675409e454) or a [gold lattice](https://svetimfm.github.io/LumenTrace/drop.html?slide=2&material=5&seed=8322&scale=molecule&v=a2675409e454).
+
+- Scroll, pinch, use **+ / −** or drag the scale slider. Select a named stop to centre its subject. **End** goes to the last field, **Home** resets the slide and **Esc** returns to the camera.
+- The slide keeps its original structure as it enlarges. The surface address seeds a representative model for that material. Below optical resolution, drag to reframe the model. The slide underneath stays put. **Share** preserves both positions. **Capture** saves a 1,920-pixel long edge to Gallery, including the local return camera when available.
+- Optical relief uses the microscope path tracer. The deeper illustrations use procedural relief, ray intersections, orbital functions and analytical cutaways. They share the worker, lamp controls, progressive linear film and export pipeline. Only overlapping scales render two representations. The last stop holds its frame instead of generating another layer.
+
+### How to read the illustrations
+
+These are false-colour models with nominal scales. The selected material and site determine which representation appears. The smaller structures are illustrative examples, without a measured chemical map of the larger object. Atom radii and bond thicknesses are chosen for legibility. The molecular drawings omit bond order and most hydrogens. Water includes its hydrogens.
+
+Brightness in the atomic view represents slices through selected screened orbitals, with an enlarged marker for the unresolved nucleus. The curved tracks show classical positive probes at two illustrative energies. Each isotope uses its own proton and neutron counts. Their packing is schematic. Inside the proton, two amber markers and one blue marker stand for the net up, up and down valence content. The surrounding patterns suggest gluons and quark–antiquark pairs. Their shapes and positions carry no quantitative meaning. The **0.65 fm** endpoint is a framing choice. It gives no estimate of a quark’s size.
+
+Background reading includes [orbital probability](https://openstax.org/books/university-physics-volume-3/pages/8-1-the-hydrogen-atom), [Rutherford scattering](https://www.ub.edu/hcub/hfq/sites/default/files/RUTH1911.pdf#page=4), [isotopes](https://www.ciaaw.org/isotopic-abundances.htm), [nuclei](https://www.energy.gov/science/doe-explainsnuclei) and [quarks and gluons](https://www.energy.gov/science/doe-explainsquarks-and-gluons).
+
+### Reproduce the scale checks
+
+Run from the repository root. Pass an existing directory to the first command to write the six 640 × 380 RGBA frames above. The browser test uses Playwright and Chromium.
+
+```sh
+node tests/depth.mjs
+node tests/slide-links.mjs && node tests/micro-progression.mjs
+python tests/depth-browser.py
+```
+
+## [Into the bark](https://svetimfm.github.io/LumenTrace/?field=alpine&spot=grove&seed=8322&v=a2675409e454) · v25
 
 Try the trunk just left of centre in Maple grove. Double-click or double-tap, or choose **Macro** and tap the bark. The readout gives the field size along the long edge at the selected point. Scroll, pinch or tap **+** to look closer. **Back** or **Esc** restores the camera you came from.
 
@@ -34,9 +68,9 @@ node tests/device-parity.mjs pin-macro pin-forest pin-night pin-road pin-window 
 
 ## [WebMCP camera](docs/webmcp.md)
 
-An agent can scout [Glass Tide](https://svetimfm.github.io/LumenTrace/glass.html?v=217fbe275e73), stage lights and props, pull focus, or film a descent from orbit. Ten browser tools expose the camera, clean preview frames, JPEG, PNG, DNG and silent WebM or MP4 capture. The renderer samples a fixed timeline even when frames take seconds to develop. [Try a four-second tracking shot](docs/webmcp.md#a-reproducible-camera-move) or [connect a desktop MCP client](tools/README.md).
+An agent can scout [Glass Tide](https://svetimfm.github.io/LumenTrace/glass.html?v=a2675409e454), stage lights and props, pull focus, or film a descent from orbit. Ten browser tools expose the camera, clean preview frames, JPEG, PNG, DNG and silent WebM or MP4 capture. The renderer samples a fixed timeline even when frames take seconds to develop. [Try a four-second tracking shot](docs/webmcp.md#a-reproducible-camera-move) or [connect a desktop MCP client](tools/README.md).
 
-## [Earth at eye level](https://svetimfm.github.io/LumenTrace/?continuum=1&v=217fbe275e73) · v24
+## [Earth at eye level](https://svetimfm.github.io/LumenTrace/?continuum=1&v=a2675409e454) · v24
 
 Pick a point on Earth, descend and press **V** to land from the aerial camera. On undeveloped ground, **Shuffle** scouts nearby positions. It tests sightlines against the slopes and trees, looking for side light, a visible shore, a grove or a reflection on the sea. It keeps your lens and the landscape. Use **Undo** to return to the last composition. Press **K** to pick up June’s letters at any time.
 
@@ -65,13 +99,13 @@ git archive 86eeace dist | tar x -C "$baseline"
 node tests/ground-bvh-benchmark.mjs "$baseline/dist"
 ```
 
-## [Six frames for June](https://svetimfm.github.io/LumenTrace/?story=june&v=217fbe275e73) · v23
+## [Six frames for June](https://svetimfm.github.io/LumenTrace/?story=june&v=a2675409e454) · v23
 
 Your sister has been living at a lunar observatory for eleven years. This morning she sent six requests. One asks you to photograph a bell that your father insisted was at the bottom of a lake.
 
 Open **Story** or press **K** from Earth or the camera. Visit in any order, follow the light, and take a photograph. A matching frame unlocks June’s reply. You can hide the hints, leave the story or come across the installations on your own under **Explore → Worlds**. Choose your favourite of the six to hang in the centre of the Pavilion. Walk through a print to step back into that moment.
 
-| [The second bell · Mirror Lake](https://svetimfm.github.io/LumenTrace/alpine.html?field=alpine&seed=8322&installation=june&date=2026-06-14&hour=20.45&v=217fbe275e73) | [A private eclipse · Red Narrows](https://svetimfm.github.io/LumenTrace/canyon.html?field=canyon&seed=7396&installation=june&date=2026-06-14&hour=18.92&v=217fbe275e73) |
+| [The second bell · Mirror Lake](https://svetimfm.github.io/LumenTrace/alpine.html?field=alpine&seed=8322&installation=june&date=2026-06-14&hour=20.45&v=a2675409e454) | [A private eclipse · Red Narrows](https://svetimfm.github.io/LumenTrace/canyon.html?field=canyon&seed=7396&installation=june&date=2026-06-14&hour=18.92&v=a2675409e454) |
 | --- | --- |
 | ![Three lamps reflected in rippled water](dist/june-lake.jpg) | ![A lamp seen through a brass ring](dist/june-canyon.jpg) |
 
@@ -113,9 +147,9 @@ JUNE=1 TUNE='{"hour":20.45,"pitch":0.1}' node optics/expedition.mjs alpine 0 720
 JUNE=1 TUNE='{"hour":18.92,"target":[0,1.62,-3],"yaw":0}' node optics/expedition.mjs canyon 0 720 432 12
 ```
 
-## [Scene controls and city weather](https://svetimfm.github.io/LumenTrace/quay.html?v=217fbe275e73)
+## [Scene controls and city weather](https://svetimfm.github.io/LumenTrace/quay.html?v=a2675409e454)
 
-At [Glass Quay](https://svetimfm.github.io/LumenTrace/quay.html?v=217fbe275e73), try **World → Weather → Snow**. Add a light in **Objects** and drag it along the street. Open **Explore → Studio → Rain Glass** to photograph the scene through a wet window. Press **J** to return.
+At [Glass Quay](https://svetimfm.github.io/LumenTrace/quay.html?v=a2675409e454), try **World → Weather → Snow**. Add a light in **Objects** and drag it along the street. Open **Explore → Studio → Rain Glass** to photograph the scene through a wet window. Press **J** to return.
 
 Both WebAssembly and WebGPU now follow reflections back through the pane, trace a finite solar disk in district stills, and resolve overlapping drops as connected liquid. Direct sunlight focused by curved drops remains a separate native experiment.
 
@@ -135,16 +169,16 @@ Each pair below uses the same district and direction. Select a photograph to ope
 
 | District camera | Rain Glass |
 | --- | --- |
-| [![Red Narrows](dist/cards/canyon.jpg)](https://svetimfm.github.io/LumenTrace/canyon.html?v=217fbe275e73) | [![Red Narrows through wet glass](dist/cards/rain-glass.jpg)](https://svetimfm.github.io/LumenTrace/rain-glass.html?through=canyon&v=217fbe275e73) |
-| [![Glass Quay](dist/cards/quay.jpg)](https://svetimfm.github.io/LumenTrace/quay.html?v=217fbe275e73) | [![Glass Quay through wet glass](docs/windows/quay.jpg)](https://svetimfm.github.io/LumenTrace/rain-glass.html?through=quay&v=217fbe275e73) |
-| [![Mirror Lake](dist/cards/alpine.jpg)](https://svetimfm.github.io/LumenTrace/alpine.html?v=217fbe275e73) | [![Mirror Lake through wet glass](docs/windows/alpine.jpg)](https://svetimfm.github.io/LumenTrace/rain-glass.html?through=alpine&v=217fbe275e73) |
-| [![Tidal City](dist/cards/estuary.jpg)](https://svetimfm.github.io/LumenTrace/estuary.html?v=217fbe275e73) | [![Tidal City through wet glass](docs/windows/estuary.jpg)](https://svetimfm.github.io/LumenTrace/rain-glass.html?through=estuary&v=217fbe275e73) |
+| [![Red Narrows](dist/cards/canyon.jpg)](https://svetimfm.github.io/LumenTrace/canyon.html?v=a2675409e454) | [![Red Narrows through wet glass](dist/cards/rain-glass.jpg)](https://svetimfm.github.io/LumenTrace/rain-glass.html?through=canyon&v=a2675409e454) |
+| [![Glass Quay](dist/cards/quay.jpg)](https://svetimfm.github.io/LumenTrace/quay.html?v=a2675409e454) | [![Glass Quay through wet glass](docs/windows/quay.jpg)](https://svetimfm.github.io/LumenTrace/rain-glass.html?through=quay&v=a2675409e454) |
+| [![Mirror Lake](dist/cards/alpine.jpg)](https://svetimfm.github.io/LumenTrace/alpine.html?v=a2675409e454) | [![Mirror Lake through wet glass](docs/windows/alpine.jpg)](https://svetimfm.github.io/LumenTrace/rain-glass.html?through=alpine&v=a2675409e454) |
+| [![Tidal City](dist/cards/estuary.jpg)](https://svetimfm.github.io/LumenTrace/estuary.html?v=a2675409e454) | [![Tidal City through wet glass](docs/windows/estuary.jpg)](https://svetimfm.github.io/LumenTrace/rain-glass.html?through=estuary&v=a2675409e454) |
 
 ### Where to look
 
 - **Red Narrows and Mirror Lake.** Follow the broken ledges, drainage channels and rock layers across the canyon. At the lake, compare scree, reeds and layered trees along the near shore with the ridges across the water. Terrain detail follows the viewing direction. Imported height samples remain intact.
 - **Glass Quay and Tidal City.** Walk a side street toward the water. The seed shapes blocks, canal crossings, docks and moorings. Look up for rooflines, balcony rails and sunshades, then down for the reflection of a street lamp in uneven water on the road. The façade and lighting changes also apply to mapped streets.
-- **Rain Glass.** Under **Light → View**, choose **Here** for the location you entered from, or try one of the four generated views. A direct [Rain Glass](https://svetimfm.github.io/LumenTrace/rain-glass.html?v=217fbe275e73) start looks into Red Narrows. Blue hour, Sunrise and Studio retain the v21 angular light maps for controlled comparisons.
+- **Rain Glass.** Under **Light → View**, choose **Here** for the location you entered from, or try one of the four generated views. A direct [Rain Glass](https://svetimfm.github.io/LumenTrace/rain-glass.html?v=a2675409e454) start looks into Red Narrows. Blue hour, Sunrise and Studio retain the v21 angular light maps for controlled comparisons.
 
 ### Photograph a bead
 
@@ -249,13 +283,13 @@ Run `node tests/navigation.mjs` for state checks and `python tests/navigation.py
 
 ## Field Light · v18
 
-[Start in orbit](https://svetimfm.github.io/LumenTrace/?continuum=1&v=217fbe275e73) · [Fly over Seattle](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=seattle&altitude=420&heading=32&v=217fbe275e73) · [Walk into Pier Café](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=entrance&v=217fbe275e73) · [Photograph the bee](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=bee&v=217fbe275e73)
+[Start in orbit](https://svetimfm.github.io/LumenTrace/?continuum=1&v=a2675409e454) · [Fly over Seattle](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=seattle&altitude=420&heading=32&v=a2675409e454) · [Walk into Pier Café](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=entrance&v=a2675409e454) · [Photograph the bee](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=bee&v=a2675409e454)
 
 | Seattle waterfront from 420 m | The wing seen from the café |
 | --- | --- |
 | ![Aerial photograph of the Seattle waterfront in LumenTrace](docs/field-light/seattle.jpg) | ![The surface of a worker bee's left forewing under the simulated microscope](docs/field-light/wing.jpg) |
 
-Hold **Q** to descend and **E** to climb. Try a low pass over [Paris](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=paris&altitude=430&heading=35&v=217fbe275e73) or [Tokyo](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=tokyo&altitude=480&heading=80&v=217fbe275e73). At low altitude, orbital photographs can see the same roofs, traffic and placed objects as the street camera. The Earth shutter downloads a JPEG and saves the frame in the local Gallery. **Reopen** recovers the pin, eye, clock, weather, heading and altitude. Private coordinates stay in the local recipe. Neither downloaded image contains the pin.
+Hold **Q** to descend and **E** to climb. Try a low pass over [Paris](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=paris&altitude=430&heading=35&v=a2675409e454) or [Tokyo](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=tokyo&altitude=480&heading=80&v=a2675409e454). At low altitude, orbital photographs can see the same roofs, traffic and placed objects as the street camera. The Earth shutter downloads a JPEG and saves the frame in the local Gallery. **Reopen** recovers the pin, eye, clock, weather, heading and altitude. Private coordinates stay in the local recipe. Neither downloaded image contains the pin.
 
 ### What changed at each scale
 
@@ -304,7 +338,7 @@ Run `node tests/instances.mjs`, `python tests/ground-shadow.py` and `python test
 
 ![Seattle under the clouds in LumenTrace](docs/convergence/orbit.jpg)
 
-**[Open the globe](https://svetimfm.github.io/LumenTrace/?continuum=1&v=217fbe275e73)** and choose your own starting point. Drag to rotate, scroll or pinch to change altitude, and tap to pin a location. **Earth map** lists Seattle, Tokyo, New York, Paris, London and Venice and accepts coordinates up to 85° north or south. Hold **Q** or scroll to descend from orbit. Use **E** to climb. **Land here** goes straight to the ground camera.
+**[Open the globe](https://svetimfm.github.io/LumenTrace/?continuum=1&v=a2675409e454)** and choose your own starting point. Drag to rotate, scroll or pinch to change altitude, and tap to pin a location. **Earth map** lists Seattle, Tokyo, New York, Paris, London and Venice and accepts coordinates up to 85° north or south. Hold **Q** or scroll to descend from orbit. Use **E** to climb. **Land here** goes straight to the ground camera.
 
 | Action | Camera controls |
 | --- | --- |
@@ -382,7 +416,7 @@ Run `node tests/pavilion.mjs` for print picking, orientation, atlas and gate che
 - [Daily frame](https://lumen-raylab-7pa.sorason.chatgpt.site/?daily=1) gives everyone the same starting scene, time and weather. The UTC day sets the assignment. Shoot privately, then sign in and choose one image to publish. One slot per account per UTC day. Withdrawing during the day clears the image and leaves the slot closed. Shared links remain public until removal. Only the resized frame, thumbnail and four exposure settings are shown. Browser storage is origin-specific. A Pages gallery stays on Pages.
 - [Tidal City](https://svetimfm.github.io/LumenTrace/estuary.html) combines neighbourhood, block and parcel seeds. V switches between ground and aerial views. Walk for the next district. [Far Meridian](https://svetimfm.github.io/LumenTrace/orbit.html) is an invented lunar station with a ray-intersected ring system. The sky is artistic. Mapped city facades, roof details, street life and lighting are procedural approximations.
 - Open the camera badge for a preview through each sensor and lens, including the Helios-44M family model. The preview is a smaller independent exposure of the same scene.
-- Z arms a surface pick in free shoot. Choose a visible point, zoom with the wheel, pinch or +/−, and drag the material to pan. Capture saves an image and its exact position. Under the lens is an artistic extension of surface data with relative magnification, not a measurement or scientific microscope. Each octave blends two new scales. BigInt retains the high bits of the pan coordinate.
+- Z arms a surface pick in free shoot. Choose a visible point, zoom with the wheel, pinch or +/−, and drag the material to pan. Capture saves an image and its exact position. The simulated slide leads to six more scales of illustration. At the quark and gluon view, zoom stops. BigInt retains the high bits of the slide position.
 - Startup shows a previous frame of the scene until the first real preview arrives. A worker prepares bundled districts. The camera defers Gallery reads until after that first frame.
 
 ### Compatibility checks

@@ -23,3 +23,5 @@
 -Wl,--export=getFlux
 -Wl,--export=getWave
 -Wl,--export=getSky
+-Wl,--export=depthPrepare
+-Wl,--export=depthFilm

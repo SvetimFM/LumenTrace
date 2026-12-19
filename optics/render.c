@@ -691,6 +691,7 @@ static V ray(float x,float y,float w,float h){
 }
 #include "matter.h"
 #include "micro-path.h"
+#include "depth.h"
 #include "planet-path.h"
 static inline Event surfaceStep(V p,V d,int depth,int medium,int limit){
   if((env==6||env==7)&&in[1084]>0)return linkedStep(p,d,depth,medium,limit);
