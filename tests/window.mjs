@@ -1,6 +1,10 @@
 // Prove optical coupling with a geometric emitter. The only object in the
 // district is a movable lamp. A bare slab preserves orientation, the same
 // ray bundle crossing a cap must see a laterally inverted lamp.
+import {checkCapLight} from './window-cap-light.mjs'
+import {sunSetup,sunFixture,checkSun} from './sun-fixture.mjs'
+import {lampSetup,lampFixture,checkLamp} from './lamp-fixture.mjs'
+import {returnFixture,redMean} from './return-fixture.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
 import {engine,generate,object} from '../dist/world.js'
@@ -84,4 +88,45 @@ for(const key of ['canyon','quay','alpine','estuary']){
  assert.equal(copy.lightField,pane.lightField)
  assert.equal(linkTo({...pane,paneSite:{...ground,privatePin:true}},link.href),null)
  console.log(key,'live SIMD/scalar spectral MAE',mae)
+}
+
+for(const e of [simd,scalar]){
+ const red=[3,5].map(depth=>{
+   const {geometry,dynamic,params}=returnFixture(sceneFrame({...camera,lightField:5}),depth)
+   e.upload(geometry,dynamic,blocks)
+   e.set(params)
+   return redMean(e.batch(48,32,0,32,0,4))
+ })
+ console.log('Return fixture mean red, 3 and 5 bounces',red)
+ assert(red[1]-red[0]>1)
+}
+
+for(const e of [simd,scalar]){
+ const scene={...generate(13,13130),...lampSetup}
+ for(const spectral of [false,true])await checkLamp((...args)=>{
+   const {geometry,dynamic,params}=lampFixture(sceneFrame(scene,{spectral}),...args)
+   e.upload(geometry,dynamic,blocks)
+   e.set(params)
+   return e.batch(48,32,0,32,0,4)
+ })
+}
+
+for(const e of [simd,scalar]){
+ const scene={...generate(13,13130),...sunSetup}
+ for(const spectral of [false,true])await checkSun((...args)=>{
+   const {geometry,dynamic,params}=sunFixture(sceneFrame(scene,{spectral,aspect:1.5}),...args)
+   e.upload(geometry,dynamic,blocks)
+   e.set(params)
+   return e.batch(48,32,0,32,0,4)
+ })
+}
+
+for(const e of [simd,scalar]){
+ for(const spectral of [false,true])await checkCapLight(spectral,(setup,fixture,n=4)=>{
+   const scene={...generate(13,13130),...setup}
+   const {geometry,dynamic,params}=fixture(sceneFrame(scene,{spectral,aspect:1.5}))
+   e.upload(geometry,dynamic,blocks)
+   e.set(params)
+   return e.batch(48,32,0,32,0,n)
+ })
 }

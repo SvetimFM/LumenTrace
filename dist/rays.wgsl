@@ -6,6 +6,19 @@ var<private> motionGuide:vec4f;
 const tau=6.28318530718;
 var<private> state:u32;
 var<private> sun:vec3f;
+var<private> directBeam:vec4f;
+// Match sampleSun in street.h. Shift the two progressive dimensions
+// without advancing the RNG used for Fresnel and path continuation.
+fn sampleSun(key:u32,i:u32)->vec4f{
+ if(quick||u[1098]<=0.){return vec4f(sun,1.);}
+ let radial=f32((hash32(key+93479u)+i*794729475u)>>8u)/16777216.;
+ let a=f32((hash32(key+719333u)+i*2447445414u)>>8u)*(tau/16777216.);
+ let r=u[1098]*sqrt(radial);
+ let mu=sqrt(1.-r*r);
+ let x=vec3f(cos(u[3]),0.,-sin(u[3]));
+ let y=cross(sun,x);
+ return vec4f(sun*mu+x*(r*cos(a))+y*(r*sin(a)),mu);
+}
 var<private> axis:vec3f;
 var<private> tm:f32;
 var<private> shutterPhase:f32;
@@ -341,6 +354,7 @@ fn radiance(origin:vec3f,dir:vec3f)->vec3f{
 fn sampleFilm(xy:vec2u,i:u32,size:vec2f)->vec3f{
  let spectral:bool=!quick&&u[1099]>.5;
  let key:u32=xy.x+xy.y*u32(size.x)+u32(u[0]);
+ directBeam=sampleSun(key,i);
  let red:f32=610.+25.*f32((i+hash32(key))&3u);
  var signal:vec3f=vec3f(0.);
  // Dynamic upper bound keeps shader compilers from triplicating the

@@ -84,7 +84,16 @@ if(!isMainThread){
    checkImage()
    room.backend='auto'
    room.gpu={label:'fake',canPresent:true,splitBVH:true,async live(){},setPrints(){}}
+   // A cold GPU pipeline must not block the initial worker preview.
+   const compile=Promise.withResolvers()
+   room.gpu.compiling=()=>compile.promise
    await frame(scene,true)
+   assert.equal(room.device,null)
+   assert.equal(room.team.length,2)
+   room.gpu.compiling=()=>null
+   compile.resolve()
+   await new Promise(resolve=>setTimeout(resolve,10))
+   assert.equal(room.device,room.gpu)
    assert.equal(room.team.length,1);assert.equal(retired,1)
    assert(!room.camera)
    const hit=await room.pick(48,32)

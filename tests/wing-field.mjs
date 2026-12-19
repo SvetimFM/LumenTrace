@@ -58,6 +58,8 @@ function sample(source,m){
 }
 for(const {source,m,hit} of gather.values()){
  const r=sample(source,m)
+ a.render(8,8,0,8,2,1)
+ assert.deepEqual(sample({...source},m),r)
  const x=r[0]+.026,z=r[2],c=packed[1088],b=packed[1089]
  const xyz=[packed[1085]+x*c+z*b,packed[1086]+r[1]-.008,packed[1087]+z*c-x*b]
  // A pick on a raised rib can lie above its membrane.

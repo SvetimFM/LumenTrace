@@ -15,8 +15,8 @@ const letterParts=['bell','sun','ring']
 const names={0:'glass',7:'flowers',8:'portrait',9:'macro',10:'nocturne',13:'rain-glass'};
 const finite=(n,a,b)=>Number.isFinite(n)&&n>=a&&n<=b;
 const knownDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&finite(Date.parse(d),-2208988800000,7258118400000);
-const ranges={lens:[WIDE,LONG],stop:[1,32],focus:[.06,1000],shutter:[1/8000,4],iso:[50,12800],wb:[2500,9000],ev:[-3,3],polar:[-1,180],blades:[0,16],yaw:[-200,200],pitch:[-Math.PI/2,Math.PI/2],distance:[0,50],sensor:[0,5],optic:[0,5],film:[0,3],wind:[0,2.5],az:[-6.29,6.29],alt:[-1.58,1.58],power:[0,5],rain:[0,1],weather:[0,1],people:[0,1.5],traffic:[0,1.5],time:[0,2800],sunMode:[0,instants.length-1],neon:[0,4],fill:[0,4],finish:[0,4],skyMode:[0,3],pin:[0,2],echo:[0,2],gravity:[0,2],waves:[0,2],glow:[0,3],speed:[.1,2],backdrop:[0,5],rig:[-1,4],poolDepth:[.04,.62],water:[-.12,.28],liquid:[1.01,2.5],disp:[0,3],stiffness:[.3,2.5],damping:[1,10],wildlife:[0,1],rate:[.125,4]};
-const ids=new Set(['sensor','optic','film','blades','sunMode','finish','skyMode','pin','echo','backdrop','rig']);
+const ranges={lens:[WIDE,LONG],stop:[1,32],focus:[.06,1000],shutter:[1/8000,4],iso:[50,12800],wb:[2500,9000],ev:[-3,3],polar:[-1,180],blades:[0,16],yaw:[-200,200],pitch:[-Math.PI/2,Math.PI/2],distance:[0,50],sensor:[0,5],optic:[0,5],film:[0,3],wind:[0,2.5],az:[-6.29,6.29],alt:[-1.58,1.58],power:[0,5],rain:[0,1],weather:[0,1],people:[0,1.5],traffic:[0,1.5],time:[0,2800],sunMode:[0,instants.length-1],neon:[0,4],fill:[0,4],finish:[0,4],skyMode:[0,3],pin:[0,2],echo:[0,2],gravity:[0,2],waves:[0,2],glow:[0,3],speed:[.1,2],backdrop:[0,5],rig:[-1,4],poolDepth:[.04,.62],water:[-.12,.28],liquid:[1.01,2.5],disp:[0,3],stiffness:[.3,2.5],damping:[1,10],wildlife:[0,1],rate:[.125,4],forecast:[0,4],weatherStrength:[0,1]};
+const ids=new Set(['forecast','sensor','optic','film','blades','sunMode','finish','skyMode','pin','echo','backdrop','rig']);
 const fixed=a=>a.map(x=>typeof x==='number'?+x.toFixed(6):null);
 export function route(search,original){
  const q=new URLSearchParams(search),slug=q.get('scene')||original;

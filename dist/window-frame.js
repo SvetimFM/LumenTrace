@@ -58,7 +58,7 @@ export function windowFrame(s,quick,side){
    remember(ground,map,ready?.view.key===view.key?ready:buildCity(ground,view,map))
  }
  const key=[time,s.shutter,side,quick,ground.target,ground.people,ground.traffic,
-   ground.wind,ground.weather,ground.rain,ground.wildlife,ground.alt,ground.lens,ground.sensor,
+   ground.forecast,ground.weatherStrength,ground.wind,ground.weather,ground.rain,ground.wildlife,ground.alt,ground.lens,ground.sensor,
    JSON.stringify(ground.objects)].join('/')
  if(last.key!==key){
    last.actors=moving(ground,last.city,quick,side)

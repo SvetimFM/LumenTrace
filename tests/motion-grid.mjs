@@ -8,6 +8,7 @@ import {History} from '../dist/temporal.js'
 import {Darkroom} from '../dist/darkroom.js'
 import {attach,buildCity,street} from '../dist/streets.js'
 import {generateField,frameField,fields} from '../dist/field.js'
+import {mountWindow} from '../dist/window-frame.js'
 import {sceneFrame} from '../dist/scene-frame.js'
 import {generate,engine} from '../dist/world.js'
 
@@ -128,7 +129,28 @@ async function verifyGPU(){
        const samples=(await stop?.())?.readings.map(x=>x.traceMs).sort((a,b)=>a-b)||[]
        return {grid,ms:samples[samples.length>>1],pixels:await snapshot()}
      }
+     // The pane reuses the same district and GPU film buffers. Neither
+     // the compressed grid nor its history may enter a full exposure.
+     async function throughGlass(){
+       const pane=mountWindow(generate(13,13130),scene,city)
+       const {geometry,dynamic,params}=sceneFrame(pane,{aspect:1.5,spectral:true})
+       lens.upload(geometry,dynamic)
+       lens.set(params)
+       const photo=await camera.photo(lens.prepare(),geometry,dynamic)
+       try{
+         const rgb=await photo.band(48,32,0,32,4,()=>{},()=>{})
+         assert(rgb.every(Number.isFinite)&&rgb.some(x=>x>0))
+         return rgb
+       }finally{photo.dispose()}
+     }
+     const reference=full&&city?await throughGlass():null
      const a=await run('uniform'),b=await run('weighted')
+     if(reference){
+       assert(camera.memory().historyBytes>0)
+       assert.deepEqual(await throughGlass(),reference)
+       assert.equal(camera.memory().historyBytes,0)
+       console.log(name,'identical spectral pane exposure before and after motion')
+     }
      if(full){
        const native=await run('native')
        const error=f=>f.pixels.reduce((sum,v,i)=>sum+Math.abs(v-native.pixels[i]),0)/(3*width*height*255)

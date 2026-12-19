@@ -1,3 +1,4 @@
+import {conditions} from './weather.js'
 import {pollinatorStudy} from './seasons.js'
 import {wildlife} from './ecology.js'
 import {structural} from './structure-geometry.js'
@@ -58,7 +59,7 @@ function hierarchy(groups,n,exposure){
  return buf
 }
 export function actors(s,side=1440,live=false,city=null){
- const groups=[],queue=[];
+ const groups=[],queue=[],sky=conditions(s);
  const [cx,cy,cz]=s.target,scale=side*s.lens/[36,23.5,17.3,13.2,43.8,36][s.sensor||0];
  let count=0,x,z,dx,dz,k,vx,vz,code,ground=0;
  function start(X,Z,angle,seed,velocity,id=0){
@@ -95,7 +96,7 @@ export function actors(s,side=1440,live=false,city=null){
    const pace=a.route?.pace||a.cruise||1.45;
    const phase=s.time*pace*5.4+seed*71,step=sin(phase)*min(1,speed/1.24);
    ground=a.route?.bridge?.071:a.route?.crossing?.045:.003;
-   const bob=abs(step)*.019,rain=(seed*13%1)<s.rain*.69;
+   const bob=abs(step)*.019,rain=(seed*13%1)<sky.wet*.69;
    start(x,z,angle,seed,speed,style);vx=a.vx??vx;vz=a.vz??vz;
    function p(u,y,v,w,h,l,c,pitch=0,t=14){part(u*H,(y+bob)*H,v*H,w*H,h*H,l*H,t,c,pitch)}
    // A recognizable silhouette even below 18 projected pixels.
@@ -177,7 +178,7 @@ export function actors(s,side=1440,live=false,city=null){
    ground=a.bridge?.04:0;
    const turn=a.route?.drive?.corner,brake=speed<.7*(a.route?.cruise||0);
    const indicating=turn&&a.travel>turn.enter-16&&a.travel<turn.exit&&((s.time*1.45+seed)%1)<.5;
-   const lamps=s.alt<.25||s.rain>.43||s.weather>.67;
+   const lamps=s.alt<.25||sky.wet>.43||sky.haze>.67;
    part(0,(hood+.254)/2,0,w,(hood-.254)/2,l,10);
    part(0,(hood+h)*.5-.02,-.23,w*.934,(h-hood)*.5+.039,roof,11);
    part(0,h,-.27,w*.86,.042,roof-.338,10);

@@ -3,6 +3,7 @@
 // samples of the replacement film against the original full-density kernel.
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
+import {sceneFrame} from '../dist/scene-frame.js'
 import {Darkroom} from '../dist/darkroom.js'
 import {FilmBudget} from '../dist/transport.js'
 import {engine,generate} from '../dist/world.js'
@@ -51,6 +52,30 @@ drain()
 assert.deepEqual(presented.map(([,q])=>q),[0,1,1])
 assert.deepEqual(room.output.sum,expected)
 
+// Swap the district while a checkerboard draft is in flight. The first
+// settled wet film must match an independent renderer with no prior view.
+room.detail='fast'
+for(const lightField of [3,4]){
+  const scene={...generate(13,13130),lightField}
+  presented.length=0
+  room.update({...scene,lightField:lightField===3?4:3},true)
+  const stale=room.running.id,prior=room.geometry.window
+  assert.equal(room.running.quality,-1)
+  room.update(scene)
+  drain()
+  assert(presented.every(([id])=>id>stale))
+  assert.deepEqual(presented.map(([,q])=>q),[-1,1,1])
+  const {geometry,dynamic,params}=sceneFrame(scene,{side:room.lodSide,aspect:width/height})
+  assert.notEqual(prior,geometry.window)
+  assert.equal(room.geometry.window,geometry.window)
+  const clean=engine(module)
+  clean.upload(geometry,dynamic,atlas)
+  clean.set(params)
+  assert.deepEqual(room.output.sum,clean.batch(width,height,0,height,0,2))
+}
+console.log('Wet Quay and Alpine films matched cold starts after interrupted drafts.')
+
+room.detail='native'
 // A dense frame costs 20 ms at the floor, a checker frame costs 10 ms.
 // This previously switched between the two sampling patterns each frame.
 Object.assign(room,{detail:'detail',profile:{tier:'desktop'},aspect:1})

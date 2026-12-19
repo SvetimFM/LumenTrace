@@ -332,7 +332,10 @@ void planetFilm(int w,int h,int y,int rows,int first,int samples,int limit){
    for(int k=0;k<samples;k++){
      uint32_t index=(uint32_t)first+k;
      rng=hash(1619u*key+3266489917u*index)|1;
-     if(orbitalSite)primaryPaneSample=fract(hsh(key+219)+index*.618033989f);
+     if(orbitalSite){
+       primaryPaneSample=fract(hsh(key+219)+index*.618033989f);
+       sampleSun(key,index,in[1098]);
+     }
      float jx=filmShift(points[k].x,key),jy=filmShift(points[k].y,key+757u);
      float u=x+jx-orbit[12],a=h-row-jy-orbit[13];
      V origin=v(0,0,orbit[15]),dir=norm(v(u*orbit[28]+a*orbit[27],a*orbit[28]-u*orbit[27],-orbit[14]));

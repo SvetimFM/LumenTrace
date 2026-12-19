@@ -1,5 +1,11 @@
+import {wingFixture,sampled,wingError} from './wing-silhouette.mjs'
+import {diskFixture,diskSetup} from './disk-fixture.mjs'
 // Real WebGPU (Dawn with a Vulkan adapter, including SwiftShader) vs
 // the shipping WASM film. Run from the checkout with DAWN_MODULE set.
+import {checkCapLight} from './window-cap-light.mjs'
+import {sunSetup,sunFixture,checkSun} from './sun-fixture.mjs'
+import {lampSetup,lampFixture,checkLamp} from './lamp-fixture.mjs'
+import {returnFixture,redMean} from './return-fixture.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
 import {gpuPreview} from '../dist/gpu.js'
@@ -27,9 +33,10 @@ const canvas={getContext:()=>({configure(){},getCurrentTexture:()=>display})}
 const atlas=read('dist/type.bin'),errors=[]
 const camera=engine(new WebAssembly.Module(read('dist/lens.wasm')))
 const tracer=await gpuPreview(atlas,canvas,null,message=>errors.push(message))
-async function compare(name,scene,city,spectral=false){
+async function compare(name,scene,city,spectral=false,fixture=null,n=4){
  if(process.argv.length>2&&!process.argv.slice(2).includes(name))return
- const {params,geometry,dynamic}=sceneFrame(scene,{city,aspect:w/h,spectral})
+ const frame=sceneFrame(scene,{city,aspect:w/h,spectral})
+ const {params,geometry,dynamic}=fixture?fixture(frame):frame
  camera.upload(geometry,dynamic,atlas)
  camera.set(params)
  const ref=camera.batch(w,h,0,h,0,n)
@@ -63,6 +70,38 @@ try{
    await compare('rain-'+key,{...rain,lightField:i+3})
  }
  await compare('rain-live-spectral',{...wine,lightField:5},undefined,true)
+ if(process.argv.length===2||process.argv.includes('rain-disk')){
+   const centre=[]
+   for(const [depth,point] of [[4,false],[5,true],[5,false]]){
+     const film=await compare('rain-disk',{...rain,...diskSetup},undefined,false,frame=>diskFixture(frame,depth,point))
+     let sum=0
+     for(let y=h/2-2;y<h/2+2;y++)for(let x=w/2-2;x<w/2+2;x++)sum+=film[3*(y*w+x)]
+     centre.push(sum/(16*n))
+   }
+   console.log('WebGPU short, collimated and finite sun',centre)
+   assert(centre[2]>1&&centre[2]>Math.max(centre[0],centre[1])+.6)
+ }
+ const red=[]
+ for(const depth of [3,5]){
+   const raw=await compare('rain-return',{...rain,lightField:5,lens:165,sheet:0,density:0,stop:22},undefined,false,frame=>returnFixture(frame,depth))
+   if(raw)red.push(redMean(raw))
+ }
+ if(red.length){
+   console.log('WebGPU return fixture mean red, 3 and 5 bounces',red)
+   assert(red[1]-red[0]>1)
+ }
+ if(process.argv.length===2||process.argv.includes('rain-lamp')){
+   for(const spectral of [false,true])await checkLamp((...args)=>compare('rain-lamp',{...rain,...lampSetup},undefined,spectral,
+     frame=>lampFixture(frame,...args)))
+ }
+ if(process.argv.length===2||process.argv.includes('rain-sun')){
+   for(const spectral of [false,true])await checkSun((...args)=>compare('rain-sun',{...rain,...sunSetup},undefined,spectral,
+     frame=>sunFixture(frame,...args)))
+ }
+ if(process.argv.length===2||process.argv.includes('rain-cap-light')){
+   for(const spectral of [false,true])await checkCapLight(spectral,(setup,fixture,count)=>
+     compare('rain-cap-light',{...rain,...setup},undefined,spectral,fixture,count))
+ }
  // Compare a lamp on opposite sides of a single bead. Verify the
  // inversion on GPU independently of the aggregate CPU image error.
  attach('probe',{lat:47,lon:-122,green:[],buildings:[],roads:[],water:[]})
@@ -94,7 +133,19 @@ try{
  attach('seattle',JSON.parse(read('dist/locations/seattle.json')))
  const region=seattle(universe(8322)),s=bindWorld(street('seattle','Seattle'),region)
  s.seed=region.seed;sunlight(s)
- await compare('district',s,buildCity(s))
+ const district=buildCity(s)
+ await compare('district',s,district)
+ if(process.argv.length===2||process.argv.includes('wing-distance')){
+   for(const speed of [0,4]){
+     const film=await compare('wing-distance',s,district,false,frame=>wingFixture(frame,speed))
+     const error=wingError(film,n,sampled(speed,n))
+     console.log('WebGPU wing coverage MAE at',speed,'m/s against matched double rays',error)
+     assert(error<.0005)
+   }
+ }
+ for(const forecast of [2,3,4]){
+   await compare('weather',{...s,forecast,weatherStrength:.94,time:19.21,wind:1.2},district)
+ }
  Object.assign(s,waterfront(s,'flower'))
  const city=buildCity(s)
  assert(sceneFrame(s,{city}).geometry.detail)

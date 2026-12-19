@@ -163,7 +163,7 @@ static V sunFilter;
 static int focusThroughPane;
 static float primaryPaneSample;
 #include "slabs.h"
-static int traverse(float *B,V p,V d,SurfaceHit *hit,int any){
+static int districtQuery(float *B,V p,V d,SurfaceHit *hit,int any,int lamp,const float *receiver){
  V id=inv(d);
  float delta=tm-in[38];
  float *base=B;if(any==2)B+=(int)B[2];
@@ -185,6 +185,10 @@ static int traverse(float *B,V p,V d,SurfaceHit *hit,int any){
 #endif
    j++;if(!f[7])continue;
    float *q=base+(int)f[7];int type=q[3];
+   // The finite source is the endpoint, even if its rounded intersection
+   // lies slightly before the radius cutoff. Never exclude other objects.
+   if(lamp&&(((type==18||type==19)&&q[9]==in[lamp+7])||
+             (type==8&&q[11]<=-9&&q[11]==in[lamp+7])))continue;
    if(in[1084]>0&&type==9&&q[10]>=83&&q[10]<=86){
      int replaced=sq(q[0]-in[1085])+sq(q[2]-in[1087])<.1225f;
      for(int k=1;!replaced&&2*k<=(int)in[1090];k++)
@@ -194,6 +198,9 @@ static int traverse(float *B,V p,V d,SurfaceHit *hit,int any){
    V o=sub(p,read3(q)),n,l;
    float t;
    if(type==20){
+     // A flat triangle cannot intersect its own outgoing ray again.
+     // At kilometre ranges the reconstructed hit can be below the plane.
+     if(q==receiver)continue;
      V ab=sub(read3(q+4),read3(q)),ac=sub(v(q[8],q[12],q[13]),read3(q));
      V r1=topoCross(d,ac),r2=topoCross(o,ab);
      float det=dot(ab,r1);if(fabsf(det)<.000001f)continue;
@@ -231,16 +238,25 @@ static int traverse(float *B,V p,V d,SurfaceHit *hit,int any){
        }
        if(tilt)n=v(n.x,q[15]*n.y-q[14]*n.z,q[15]*n.z+q[14]*n.y);
      }else if(type==9||type==14||type==15||type==12||type==18){
-       V ie=inv(ext),k=prod(r,ie),m=prod(dir,ie);
-       float u=dot(m,m),w=dot(k,m),disc=w*w-u*(dot(k,k)-1);
-       if(disc<0)continue;
-       t=(-w-sqrtf(disc))/u;
-       if(type==15&&r.y+t*dir.y<0){
-         t=(-w+sqrtf(disc))/u;if(r.y+t*dir.y<0)continue;
+       // Rebase near the object before scaling. A distant thin wing can
+       // lose the entire chord to cancellation in the quadratic discriminant.
+       float shift=-dot(r,dir);
+       V ie=inv(ext),k=prod(mad(r,dir,shift),ie),m=prod(dir,ie);
+       float u=dot(m,m),mid=-dot(k,m)/u;
+       V nearest=mad(k,m,mid);
+       float span=1-dot(nearest,nearest);
+       if(span<0)continue;
+       float halfChord=sqrtf(span/u);
+       V unit=mad(nearest,m,-halfChord);
+       t=shift+(mid-halfChord);
+       if((type==15&&unit.y<0)||(type==18&&t<=.001f)){
+         unit=mad(nearest,m,halfChord);
+         t=shift+(mid+halfChord);
+         if(type==15&&unit.y<0)continue;
        }
-       if(type==18&&t<=.001f)t=(-w+sqrtf(disc))/u;
        if(t<=.001f||(t>hit->t||(t==hit->t&&(any!=2||!hit->q||q>=hit->q))))continue;
-       l=mad(r,dir,t);n=norm(prod(prod(l,ie),ie));
+       // Reuse the local contact for the gradient and texture coordinates.
+       l=prod(unit,ext);n=norm(prod(unit,ie));
        if(tilt)n=v(n.x,q[15]*n.y-q[14]*n.z,q[15]*n.z+q[14]*n.y);
        if(type==15&&dot(n,dir)>0)n=mul(n,-1);
      }else{
@@ -280,10 +296,14 @@ static int traverse(float *B,V p,V d,SurfaceHit *hit,int any){
  }
  return 0;
 }
-static inline SurfaceHit cityHit(V p,V d,int primary){
+static inline int traverse(float *B,V p,V d,SurfaceHit *hit,int any){
+ return districtQuery(B,p,d,hit,any,0,0);
+}
+static inline SurfaceHit cityHit(V p,V d,int primary,float cutoff){
  float dist=(d.y<-.00001f&&p.y>0)?lo(-p.y/d.y,1200):1200;
  SurfaceHit h={dist,dist<1200?0:-1,0,{0,1,0},{0,0,0}};
  if(city[3]>0&&(h.type<0||sq(p.x+h.t*d.x)+sq(p.z+h.t*d.z)>278*278)){h.t=54000;h.type=-1;}
+ if(h.t>cutoff){h.t=cutoff;h.type=-1;}
  traverse(city,p,d,&h,primary?2:0);traverse(moving,p,d,&h,0);return h;
 }
 static inline V neon(int j){
@@ -723,7 +743,28 @@ static inline float unsampledLamp(float id,V origin,int depth){
  }
  return 1;
 }
-static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h){
+// One uniform-radiance solar disc sample per camera path. The R2
+// sequence advances in uint32 with independent random pixel shifts.
+// Use (1/g - 1/g², 1/g²) for the plastic ratio g. The basic
+// 1/g radial step is close to 3/4 and clusters each spectral phase.
+// It consumes no scattering draws and is shared by spectral lanes.
+// Projected solid angle has density mu / (pi sin² radius), so divide
+// the lighting cosine by mu to preserve normal irradiance.
+static V solarOffset;
+static float solarMu=1;
+static inline void sampleSun(uint32_t key,uint32_t i,float radius){
+ if(radius<=0){solarOffset=uni(0);solarMu=1;return;}
+ float u=((hash(key+93479u)+i*794729475u)>>8)*(1.f/16777216);
+ float a=((hash(key+719333u)+i*2447445414u)>>8)*(TAU/16777216);
+ float r=radius*sqrtf(u);
+ solarMu=sqrtf(1-r*r);
+ V x=v(cosf(az),0,-sinf(az)),y=crossPath(sun,x);
+ solarOffset=mad(mad(mul(sun,solarMu-1),x,r*cosf(a)),y,r*sinf(a));
+}
+static inline V districtSun(void){return add(sun,solarOffset);}
+static int paneSun(V pos,int budget,float reach,const float *receiver);
+static float paneLamp(V pos,V ray,int lamp,int budget,V *wi);
+static Event districtSurface(V p,V d,int bounce,int medium,int limit,SurfaceHit h){
  int indirect=medium==-2;
  if(h.type<0)return finishPath(backdrop(p,d,bounce,indirect));
  V pos=mad(p,d,h.t),n=h.normal,uv=h.uv,emission=uni(0),albedo=uni(.16f);
@@ -805,14 +846,21 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
      }
    }
    V bumped=rockNormal(n,mul(relief,(1-.7f*snow)*(.41f+.74f*faceSlope)));
-   float incidence=sat(dot(bumped,sun))*smooth(-.12f,.08f,dot(n,sun));
-   if(sun.y>0&&incidence>.001f&&!bounce&&quality){
+   V wi=districtSun();
+   float incidence=sat(dot(bumped,wi))*smooth(-.12f,.08f,dot(n,wi));
+   if(wi.y<=0)incidence=0;
+   V solar=sunColor;
+   if(incidence>0&&quality){
      SurfaceHit shad={54000,-1,0,{0},{0}};
      sunFilter=uni(1);
-     if(traverse(city,add(pos,v(0,.56f,0)),sun,&shad,1))incidence=0;
-     else incidence*=vmax(sunFilter);
+     int pane=env==13?paneSun(pos,limit-bounce,shad.t,q):0;
+     if(pane)solar=pane>0?prod(solar,sunFilter):uni(0);
+     else if(!bounce&&incidence>.001f){
+       if(traverse(city,add(pos,v(0,.56f,0)),wi,&shad,1))incidence=0;
+       else incidence*=vmax(sunFilter);
+     }
    }
-   V light=mad(mul(v(.073f,.096f,.135f),(.17f+day*1.8f)*in[51]*(.84f+.21f*bumped.y+.28f*bumped.x+.16f*bumped.z)),sunColor,incidence*cloudShadow(pos));
+   V light=mad(mul(v(.073f,.096f,.135f),(.17f+day*1.8f)*in[51]*(.84f+.21f*bumped.y+.28f*bumped.x+.16f*bumped.z)),solar,incidence/solarMu*cloudShadow(pos));
    // Warm diffusely reflected light from the opposite wall. Alpine sky
    // fill cools with altitude and gathers above the forested valley floor.
    if(q[11]==2)light=mad(light,v(.174f,.076f,.031f),day*(1-.66f*incidence)*(.37f+.63f*faceSlope)*in[51]);
@@ -989,6 +1037,14 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
  else if(type==2){
    albedo=mul(lerp(v(.122f,.126f,.139f),v(.36f,.338f,.304f),k),.81f+.31f*noise(pos.x*1.9f,pos.z*1.9f,4096));
    if(h.t<210&&lo(fract(pos.x*.28f),fract(pos.z*.28f))<.014f)albedo=mul(albedo,.61f);
+   // Cast paving. Joint bevels and aggregate share the shading footprint.
+   float px=streetFootprint(h.t)/hi(.2f,fabsf(d.y));
+   V grit=reliefNoise((pos.x+in[55])*114,(pos.z+in[56])*114,114*px);
+   float x=fract(pos.x*.28f)-.007f,z=fract(pos.z*.28f)-.007f;
+   float edge=.43f*(1-smooth(.005f,.04f,px));
+   n=norm(v(edge*x*186*sat(1-156*fabsf(x))-.18f*grit.y,1,
+            edge*z*186*sat(1-156*fabsf(z))-.18f*grit.z));
+   albedo=mul(albedo,1+.29f*(grit.x-.5f));
    gloss=.044f*rain;
  }else if(type==7){
    albedo=uni(.073f);
@@ -1022,6 +1078,11 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
      float grain=noise(3*along+31*k,across*41+1.2f*sinf(2*along),512);
      float pores=noise(31*along,across*258+grain*7,512);
      albedo=mul(lerp(v(.163f,.056f,.022f),v(.62f,.326f,.116f),k),.72f+.41f*grain+.19f*(pores-.5f)*(1-smooth(.002f,.028f,streetFootprint(h.t))));
+     float px=streetFootprint(h.t)/hi(.2f,fabsf(dot(n,d)));
+     V fibre=reliefNoise(17*along+31*k,across*192+grain*3,px*192);
+     V g=q[4]>q[6]?v(.021f*fibre.y,.15f*fibre.z,.15f*fibre.z):v(.15f*fibre.z,.15f*fibre.z,.021f*fibre.y);
+     g=local(g,q[7],-q[8]);
+     n=norm(sub(mad(n,n,dot(g,n)),g));
      gloss=.034f;
    }
    if(theme==98)albedo=lerp(v(.012f,.048f,.04f),v(.087f,.245f,.148f),k);
@@ -1153,6 +1214,10 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
      float u=ring*hi(.043f,q[4]);
      float warp=noise(u*11,y*3,512);
      float px=streetFootprint(h.t)/hi(.33f,fabsf(dot(n,d)));
+     // Large, broken plates survive beyond the fine fissures. Birch has
+     // horizontal lenticels instead of the deep longitudinal seams.
+     V ridge=reliefNoise(17*u+warp,y*3.7f,px*17);
+     V cleft=seamRelief(ridge,px*17);
      V plate=reliefNoise(137*u+warp*3.1f,y*32.1f,px*128);
      V grain=reliefNoise(u*574,y*192,px*568);
      V groove=reliefNoise(56*u+warp*2.4f+.611f*plate.x,y*7.4f+grain.x*.21f,px*45);
@@ -1161,14 +1226,22 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
      float depth=(.612f+.54f*warp+.29f*groove.x)*(1+.56f*(flake.x-.5f)+.38f*(grain.x-.5f)+.48f*(plate.x-.5f)+crack.x);
      albedo=lerp(v(.112f,.059f,.031f),v(.211f,.159f,.103f),k);
      if(theme==127)albedo=lerp(v(.061f,.035f,.017f),v(.238f,.097f,.039f),warp);
-     if(theme==128)albedo=mul(v(.712f,.63f,.529f),1-.859f*smooth(.659f,.824f,noise(u*13,y*95,512)));
+     if(theme==128){
+       V pore=reliefNoise(u*13,y*95,px*95);
+       albedo=mul(v(.712f,.63f,.529f),1-.859f*smooth(.659f,.824f,pore.x));
+       depth=.84f+.32f*plate.x;
+       cleft=v(0,.056f*pore.y,.86f*pore.z);
+     }else depth*=1+.75f*cleft.x+.26f*(ridge.x-.5f);
      if(q[4]>.046f){
        float moss=smooth(.528f,.788f,warp+.23f*n.z-.16f*pos.y+.12f*flake.x);
        albedo=lerp(albedo,v(.103f,.154f,.041f),moss);
      }
      albedo=mul(albedo,hi(.12f,depth));
-     V tangent=v(n.z,0,-n.x);
+     // The normal map follows the branch even on horizontal limbs.
+     V axis=v(q[8]*q[14],q[14]?q[15]:1,q[7]*q[14]);
+     V tangent=topoCross(axis,n);
      V gradients=mad(mad(mad(mul(plate,.19f),flake,.18f),grain,.14f),crack,.71f);
+     gradients=mad(mul(gradients,theme==128?.21f:1),cleft,.68f);
      n=norm(mad(mad(n,tangent,gradients.y),topoCross(n,tangent),gradients.z*.28f));
    }
    if(theme==86){
@@ -1230,10 +1303,11 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
  V diffuse=mul(ambient,.46f+.27f*n.y+.14f*n.x);
  int lamina=type==9&&theme>=120&&theme<=125;
  float depth=lamina?laminaDepth(uv.x,uv.y,uv.z):0;
- float cosSun=dot(n,sun);
+ V wiSun=districtSun();
+ float cosSun=dot(n,wiSun);
  if(lamina){
    diffuse=mad(mul(diffuse,.84f+.2f*fabsf(n.y)),ambient,.175f*(1-n.y));
-   float gleam=powf(sat(2*dot(n,d)*cosSun-dot(d,sun)),34);
+   float gleam=powf(sat(2*dot(n,d)*cosSun-dot(d,wiSun)),34);
    float through=expf(-.45f*depth/hi(.35f,fabsf(cosSun)));
    cosSun=hi(0,cosSun)+through*hi(0,-cosSun)+(.34f+.41f*rain)*gleam;
  }
@@ -1249,10 +1323,13 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
    if(rnd()<probability)share=.36f/probability;
  }
  diffuse=mul(diffuse,1-share);
- if(day>.045f&&cosSun>0&&sun.y>0){
-   SurfaceHit shad={city[3]>0?54000:270,-1,0,{0},{0}};V start=lamina?mad(pos,sun,.002f):mad(pos,n,type==9?.003f:.035f);
+ if(day>.045f&&cosSun>0&&wiSun.y>0){
+   SurfaceHit shad={city[3]>0?54000:270,-1,0,{0},{0}};V start=lamina?mad(pos,wiSun,.002f):mad(pos,n,type==9?.003f:.035f);
    sunFilter=uni(1);
-   if(!quality||(bounce&&!indirect)||(!traverse(city,start,sun,&shad,1)&&!traverse(moving,start,sun,&shad,1)))diffuse=mad(diffuse,prod(sunColor,prod(sunFilter,plantFilter(mad(pos,sun,.001f),sun,270))),cosSun*cloudShadow(pos));
+   int pane=quality&&env==13?paneSun(pos,limit-bounce,shad.t,0):0;
+   if(pane>0||(!pane&&(!quality||(bounce&&!indirect)||
+       (!traverse(city,start,wiSun,&shad,1)&&!traverse(moving,start,wiSun,&shad,1)))))
+     diffuse=mad(diffuse,prod(sunColor,prod(sunFilter,plantFilter(mad(pos,wiSun,.001f),wiSun,270))),cosSun/solarMu*cloudShadow(pos));
  }
  if(in[54]>=0&&night>.01f&&pos.y<12){
    float color=noise((pos.x+in[55])*.083f,(pos.z+in[56])*.078f,2048);
@@ -1266,14 +1343,16 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
    V ray=sub(IN(j),pos);float r=in[j+3],l2=dot(ray,ray);
    if(l2>625||l2<.0001f)continue;
    float dist=sqrtf(l2);V l=mul(ray,1/dist);
-   float nl=dot(n,l);if(lamina&&nl<0)nl*=-expf(-.45f*depth/hi(.35f,-nl));if(nl<=0)continue;
    sunFilter=uni(1);
-   if(quality&&(!bounce||indirect)){
+   float area=quality&&env==13?paneLamp(pos,ray,j,limit-bounce,&l):0;
+   if(area<0)continue;
+   float nl=dot(n,l);if(lamina&&nl<0)nl*=-expf(-.45f*depth/hi(.35f,-nl));if(nl<=0)continue;
+   if(area==0&&quality&&(!bounce||indirect)){
      SurfaceHit b={dist-r-.04f,-1,0,{0},{0}};V start=lamina?mad(pos,l,.002f):mad(pos,n,.014f);
      if(traverse(city,start,l,&b,1)||traverse(moving,start,l,&b,1))continue;
      sunFilter=prod(sunFilter,plantFilter(mad(pos,l,.001f),l,dist-r));
    }
-   float flux=nl*8*sq(r)/(l2+sq(r));
+   float flux=nl*8*sq(r)/((area>0?area:l2)+sq(r));
    diffuse=mad(diffuse,prod(IN(j+4),sunFilter),flux*(1-smooth(324,625,l2)));
  }
  if(in[54]<0)diffuse=prod(diffuse,v(.54f,.71f,.79f));
@@ -1297,6 +1376,49 @@ static Event streetStepHit(V p,V d,int bounce,int medium,int limit,SurfaceHit h)
  }
  return finishPath(light);
 }
+// Intersect two families of world-space precipitation sheets. Cells are
+// advected in metres. The camera shutter samples tm, including through glass.
+// Stop at the first surface, and conserve subpixel coverage as the film shrinks.
+static float precipitation(V p,V d,float reach){
+ int snow=in[60]<0;
+ float drift=in[62]+(tm-in[38])*in[61];
+ float cover=0;
+ for(int j=0;j<2;j++){
+   float start=j?p.x+in[55]+drift:p.z+in[56]-.36f*drift,dir=j?d.x:d.z;
+   if(fabsf(dir)<.001f)continue;
+   float sign=dir>0?1:-1;
+   float plane=floorf(start)+(dir>0);
+   for(int i=0;i<9;i++,plane+=sign){
+     float t=(plane-start)/dir;
+     if(t>=reach||t>=10)break;
+     if(t<.23f)continue;
+     uint32_t id=(uint32_t)(int)plane*1640531513u+seed+317u*j;
+     float velocity=(snow?.83f:6.2f)*(.74f+.56f*hsh(id));
+     float x=(j?p.z+in[56]-.36f*drift:p.x+in[55]+drift)+t*(j?d.z:d.x);
+     if(snow)x+=.087f*sinf(tm*1.83f+6*hsh(id));
+     float X=x*4,Y=(p.y+t*d.y+velocity*tm)*2;
+     uint32_t k=id+(uint32_t)(int)floorf(X)*70423u+(uint32_t)(int)floorf(Y)*83839u;
+     if(hsh(k)>.69f*fabsf(in[60]))continue;
+     float dx=.25f*(fract(X)-.13f-.74f*hsh(k+1)),dy=.5f*(fract(Y)-.19f-.62f*hsh(k+2));
+     float radius=(snow?.013f:.0032f)*(.6f+.8f*hsh(k+3));
+     float py=hi(0,fabsf(dy)-(snow?0:.015f));
+     dx+=dy*in[61]*(j?-.36f:1)/velocity;
+     float width=hi(radius,.62f*streetFootprint(t));
+     float mask=sat(1-(dx*dx+py*py)/(width*width));
+     cover+=mask*(radius/width)*(snow?radius/width:1)*smooth(.23f,.7f,t)*(1-smooth(6,10,t));
+   }
+ }
+ return lo(.93f,cover*(snow?.95f:.66f));
+}
+static Event streetStepHit(V p,V d,int depth,int medium,int limit,SurfaceHit h){
+ Event e=districtSurface(p,d,depth,medium,limit,h);
+ if(!depth&&in[60]!=0){
+   float f=precipitation(p,d,h.t);
+   e.light=lerp(e.light,mad(mist,uni(1),.19f+.29f*day),f);
+   e.weight=mul(e.weight,1-f);
+ }
+ return e;
+}
 static inline Event streetStep(V p,V d,int depth,int medium,int limit){
- return streetStepHit(p,d,depth,medium,limit,cityHit(p,d,depth==0));
+ return streetStepHit(p,d,depth,medium,limit,cityHit(p,d,depth==0,54000));
 }

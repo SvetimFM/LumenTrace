@@ -3,7 +3,7 @@
 @group(0) @binding(0) var<storage,read> scene:array<vec4f>;
 @group(0) @binding(1) var<storage,read> actors:array<vec4f>;
 @group(0) @binding(4) var<storage,read> glyph:array<u32>;
-struct Hit{t:f32,kind:i32,n:vec3f,uv:vec3f,sz:vec4f,prop:vec4f,velocity:vec2f}
+struct Hit{t:f32,kind:i32,n:vec3f,uv:vec3f,sz:vec4f,prop:vec4f,velocity:vec2f,triangle:u32,tilt:vec2f}
 fn load4(j:u32,which:bool)->vec4f{
  if(which){return actors[j];}return scene[j];
 }
@@ -166,13 +166,20 @@ fn leafHit(x:vec3f,d:vec3f,sz:vec3f,k:f32,kind:i32,age:f32,limit:f32)->LeafSampl
  return none;
 }
 fn find(p:vec3f,d:vec3f,shadow:bool,primary:bool)->Hit{
+ return closestBounded(p,d,shadow,primary,54000.);
+}
+fn closestBounded(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32)->Hit{
+ return districtQuery(p,d,shadow,primary,cutoff,0u,0u);
+}
+fn districtQuery(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32,lamp:u32,receiver:u32)->Hit{
  let id=1./(d+vec3f(1e-12));
- var h=Hit(1200.,-1,vec3f(0,1,0),vec3f(0),vec4f(1),vec4f(0),vec2f(0));
+ var h=Hit(1200.,-1,vec3f(0,1,0),vec3f(0),vec4f(1),vec4f(0),vec2f(0),0u,vec2f(0,1));
  if(d.y< -.0001&&p.y>0.&&-p.y*id.y<1200.){h.kind=0;h.t=-p.y*id.y;}
  if(scene[0].w>0.){
    if(h.kind<0||length(p.xz+h.t*d.xz)>278.){h.t=54000.;h.kind=-1;}
  }
  if(shadow){h.t=shadowLimit;h.kind=-1;}
+ else if(h.t>cutoff){h.t=cutoff;h.kind=-1;}
  for(var layer=0;layer<2;layer++){
    let dyn=layer==1;let base=select(0u,u32(scene[0].z)/4u,primary&&!dyn);let end=u32(load4(base,dyn).x);var j=0u;var best=0u;
    while(j<end){
@@ -182,8 +189,11 @@ fn find(p:vec3f,d:vec3f,shadow:bool,primary:bool)->Hit{
     j++;if(b.w==0.){continue;}
     let k=u32(b.w)/4u;let v=load4(k,dyn);let z=load4(k+1u,dyn);let a=load4(k+2u,dyn);
     let t=i32(v.w);var o=p-v.xyz;
+    if(lamp!=0u&&(((t==18||t==19)&&a.y==u[lamp+7u])||
+       (t==8&&a.w<= -9.&&a.w==u[lamp+7u]))){continue;}
     if(dyn&&!quick){let vel=load4(k+3u,true).xy;o-=vec3f(vel.x,0,vel.y)*(tm-u[38]);}
     if(t==20){
+      if(!dyn&&k==receiver){continue;}
       let extra:vec4f=load4(k+3u,false);
       let ab:vec3f=z.xyz-v.xyz;
       let ac:vec3f=vec3f(a.x,extra.x,extra.y)-v.xyz;
@@ -194,13 +204,13 @@ fn find(p:vec3f,d:vec3f,shadow:bool,primary:bool)->Hit{
       let bary:vec3f=vec3f(dot(o,r1),dot(d,r2),dot(ac,r2))/detT;
       if(bary.x< -.000004||bary.y< -.000004||bary.x+bary.y>1.000004||bary.z<.001||bary.z>=h.t){continue;}
       let smoothN:vec3f=normalize((1.-bary.x-bary.y)*topoNormal(z.w)+bary.x*topoNormal(extra.z)+bary.y*topoNormal(extra.w));
-      h=Hit(bary.z,t,smoothN,o,z,a,vec2f(0));best=k;if(shadow){return h;}
+      h=Hit(bary.z,t,smoothN,o,z,a,vec2f(0),k,vec2f(0,1));best=k;if(shadow){return h;}
     }else if(t==2||t==4||t==5){
       let dist=-o.y*id.y;if(dist<.001||dist>h.t||(dist==h.t&&k>=best)){continue;}
       let m=z.xy-v.xz;let n=vec2f(z.z,a.x)-v.xz;let w=o.xz+dist*d.xz;
       let det=m.x*n.y-m.y*n.x;
       let x=(w.x*n.y-w.y*n.x)/det;let y=(m.x*w.y-m.y*w.x)/det;
-      if(x>=0.&&y>=0.&&x+y<=1.){h=Hit(dist,t,vec3f(0,1,0),o,z,a,vec2f(0));best=k;if(shadow){return h;}}
+      if(x>=0.&&y>=0.&&x+y<=1.){h=Hit(dist,t,vec3f(0,1,0),o,z,a,vec2f(0),0u,vec2f(0,1));best=k;if(shadow){return h;}}
     }else{
       var x=turn(o,z.w,a.x);var y=turn(d,z.w,a.x);
       var tilt=vec2f(0,1);
@@ -211,29 +221,41 @@ fn find(p:vec3f,d:vec3f,shadow:bool,primary:bool)->Hit{
         y=vec3f(y.x,tilt.y*y.y+tilt.x*y.z,tilt.y*y.z-tilt.x*y.y);
       }
       var normal=vec3f(0);var dist=0.;
-      var leafCoord:vec3f=vec3f(0.);
+      var coord:vec3f=vec3f(0.);
       let isTree:bool=t==9&&a.z>=120.&&a.z<=128.;
       if(isTree){
        if(a.z>=126.){
          let wood:vec4f=woodHit(x,y,z.xyz,a.w);
-         dist=wood.w;normal=wood.xyz;
+         dist=wood.w;normal=wood.xyz;coord=x+y*dist;
        }else{
          let leaf:LeafSample=leafHit(x,y,z.xyz,a.y,i32(a.z),a.w,h.t);
-         dist=leaf.tn.w;normal=leaf.tn.xyz;leafCoord=leaf.coord;
+         dist=leaf.tn.w;normal=leaf.tn.xyz;coord=leaf.coord;
        }
        if(dist>=h.t){continue;}
        if(shadow&&a.z<126.){
-         let path:f32=laminaDepth(leafCoord.x,leafCoord.y,leafCoord.z)/max(.43,abs(dot(normal,y)));
+         let path:f32=laminaDepth(coord.x,coord.y,coord.z)/max(.43,abs(dot(normal,y)));
          sunFilter*=select(vec3f(.114,.294,.068),vec3f(.36,.157,.041),fract(a.w)>.56)*exp(.69*(1.-path));
          if(most(sunFilter)>.05){continue;}
        }
        normal=vec3f(normal.x,tilt.y*normal.y-tilt.x*normal.z,tilt.y*normal.z+tilt.x*normal.y);
       }else if(t==9||t==14||t==15||t==12||t==18){
-       let s=x/z.xyz;let f=y/z.xyz;let g=dot(s,f);let r2=dot(f,f);
-       let disc=g*g-(dot(s,s)-1.)*r2;if(disc<0.){continue;}
-       dist=(-g-sqrt(disc))/r2;
-       if(t==15&&x.y+dist*y.y<0.){dist=(-g+sqrt(disc))/r2;if(x.y+dist*y.y<0.){continue;}}
-       if(t==18&&dist<=.001){dist=(-g+sqrt(disc))/r2;}normal=normalize((x+dist*y)/(z.xyz*z.xyz));
+       // Match street.h. Solve for the chord around the nearest point
+       // in unit-sphere space, with the ray first shifted near the object.
+       let shift=-dot(x,y);
+       let k0=(x+shift*y)/z.xyz;let m=y/z.xyz;
+       let u2=dot(m,m);let mid=-dot(k0,m)/u2;
+       let nearest=k0+mid*m;
+       let span=1.-dot(nearest,nearest);if(span<0.){continue;}
+       let halfChord=sqrt(span/u2);
+       var unit=nearest-halfChord*m;
+       dist=shift+(mid-halfChord);
+       if((t==15&&unit.y<0.)||(t==18&&dist<=.001)){
+         unit=nearest+halfChord*m;
+         dist=shift+(mid+halfChord);
+         if(t==15&&unit.y<0.){continue;}
+       }
+       coord=unit*z.xyz;
+       normal=normalize(unit/z.xyz);
        if(t==14||(t==9&&tilt.x!=0.)){normal=vec3f(normal.x,tilt.y*normal.y-tilt.x*normal.z,tilt.y*normal.z+tilt.x*normal.y);}
        if(t==15&&dot(normal,y)>0.){normal=-normal;}
       }else{
@@ -256,13 +278,14 @@ fn find(p:vec3f,d:vec3f,shadow:bool,primary:bool)->Hit{
          if(dist>exitDist){continue;}
        }
        if(t==19&&dist<=.001){dist=least(max(lo,hi));normal=select(vec3f(0),sign(y),max(lo,hi)==vec3f(dist));}
+       coord=x+y*dist;
       }
       if((t==7||t==19)&&tilt.x!=0.){normal=vec3f(normal.x,tilt.y*normal.y-tilt.x*normal.z,tilt.y*normal.z+tilt.x*normal.y);}
       if(shadow&&t==7&&a.z==96.&&dist>.001&&dist<h.t){
         sunFilter*=vec3f(.976,.997,.986)*(1.-paneReflect(-dot(y,normal)));
         continue;
       }
-      if(dist>.001&&(dist<h.t||(dist==h.t&&k<best))){h=Hit(dist,t,turn(normal,z.w,-a.x),select(x+y*dist,leafCoord,isTree&&a.z<126.),z,a,vec2f(0));best=k;if(shadow){return h;}}
+      if(dist>.001&&(dist<h.t||(dist==h.t&&k<best))){h=Hit(dist,t,turn(normal,z.w,-a.x),coord,z,a,vec2f(0),0u,tilt);best=k;if(shadow){return h;}}
     }
    }
    if(dyn&&primary&&quick&&best>0u&&u[1033]>.5){h.velocity=load4(best+3u,true).xy;}
@@ -1127,7 +1150,8 @@ fn wetFresnel(mu:f32,polar:f32)->f32{
  return mix(w.rp,w.rs,sq(cos(polar)));
 }
 // End analytic panes
-fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,more:bool,wetMirror:bool)->vec3f{
+fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bool)->vec3f{
+ let more=budget>0;
  mirror=0.;nextDiffuse=vec3f(0.);let t=h.kind;if(t<0){return sky(p,d,indirect);}
  var e=vec3f(0);var a=vec3f(.16);let k=h.prop.y;let c=i32(h.prop.z);
  let pos=p+d*h.t;var n=h.n;let angle=1.-clamp(-dot(d,n),0.,1.);var gloss=0.;
@@ -1205,15 +1229,22 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,more:bool,wetMirror:boo
      }
    }
    let bumped:vec3f=rockNormal(n,relief*(1.-.7*snow)*(.41+.74*faceSlope));
-   var incidence:f32=clamp(dot(bumped,sun),0.,1.)*smoothstep(-.12,.08,dot(n,sun));
-   if(sun.y>0.&&incidence>.001&&!bounce&&(!quick||u[1031]>.5)){
-     shadowLimit=54000.;
+   let wi=directBeam.xyz;
+   var incidence:f32=clamp(dot(bumped,wi),0.,1.)*smoothstep(-.12,.08,dot(n,wi));
+   if(wi.y<=0.){incidence=0.;}
+   var solar=sunlight;
+   if(incidence>0.&&(!quick||u[1031]>.5)){
      sunFilter=vec3f(1.);
-     if(find(pos+vec3f(0.,.56,0.),sun,true,false).kind>=0){incidence=0.;}
-     else{incidence*=most(sunFilter);}
-     shadowLimit=270.;
+     let pane=paneSun(pos,budget,54000.,h.triangle);
+     if(pane!=0){solar=select(vec3f(0.),solar*sunFilter,pane>0);}
+     else if(!bounce&&incidence>.001){
+       shadowLimit=54000.;
+       if(find(pos+vec3f(0.,.56,0.),wi,true,false).kind>=0){incidence=0.;}
+       else{incidence*=most(sunFilter);}
+       shadowLimit=270.;
+     }
    }
-   var lighting:vec3f=vec3f(.073,.096,.135)*(.17+day*1.8)*u[51]*(.84+.21*bumped.y+.28*bumped.x+.16*bumped.z)+sunlight*incidence*cloudShadow(pos);
+   var lighting:vec3f=vec3f(.073,.096,.135)*(.17+day*1.8)*u[51]*(.84+.21*bumped.y+.28*bumped.x+.16*bumped.z)+solar*(incidence/directBeam.w)*cloudShadow(pos);
    if(h.prop.w==2.){lighting+=vec3f(.174,.076,.031)*day*(1.-.66*incidence)*(.37+.63*faceSlope)*u[51];}
    else if(h.prop.w!=3.){
      lighting+=vec3f(.042,.063,.099)*day*u[51];
@@ -1380,6 +1411,13 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,more:bool,wetMirror:boo
  else if(t==2){
    a=mix(vec3f(.122,.126,.139),vec3f(.36,.338,.304),k)*(.81+.31*noise(pos.xz*1.9,4096u));
    if(h.t<210.&&min(fract(pos.x*.28),fract(pos.z*.28))<.014){a*=.61;}
+   let px=streetFootprint(h.t)/max(.2,abs(d.y));
+   let grit=reliefNoise((pos.xz+vec2f(u[55],u[56]))*114.,114.*px);
+   let joint=fract(pos.xz*.28)-vec2f(.007);
+   let edge=.43*(1.-smoothstep(.005,.04,px));
+   let slope=edge*joint*186.*saturate(vec2f(1.)-156.*abs(joint))-.18*grit.yz;
+   n=normalize(vec3f(slope.x,1.,slope.y));
+   a*=1.+.29*(grit.x-.5);
    gloss=.044*u[48];
  }else if(t==7){
    a=vec3f(.073);
@@ -1401,6 +1439,11 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,more:bool,wetMirror:boo
      let grain:f32=noise(vec2f(3.*along+31.*k,across*41.+1.2*sin(2.*along)),512u);
      let pores:f32=noise(vec2f(31.*along,across*258.+grain*7.),512u);
      a=mix(vec3f(.163,.056,.022),vec3f(.62,.326,.116),k)*(.72+.41*grain+.19*(pores-.5)*(1.-smoothstep(.002,.028,streetFootprint(h.t))));
+     let px=streetFootprint(h.t)/max(.2,abs(dot(n,d)));
+     let fibre=reliefNoise(vec2f(17.*along+31.*k,across*192.+grain*3.),px*192.);
+     let localG=vec3f(.021*fibre.y,.15*fibre.z,.15*fibre.z);
+     let g=turn(select(localG.zyx,localG,h.sz.x>h.sz.z),h.sz.w,-h.prop.x);
+     n=normalize(n+n*dot(g,n)-g);
      gloss=.034;
    }
    if(c==98){a=mix(vec3f(.012,.048,.04),vec3f(.087,.245,.148),k);}
@@ -1536,22 +1579,30 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,more:bool,wetMirror:boo
        let U:f32=ring*max(.043,h.sz.x);
        let warp:f32=noise(vec2f(U*11.,y*3.),512u);
        let px:f32=pixel/max(.33,abs(dot(n,d)));
+       let ridge=reliefNoise(vec2f(17.*U+warp,y*3.7),px*17.);
+       var cleft=seamRelief(ridge,px*17.);
        let plate:vec3f=reliefNoise(vec2f(137.*U+warp*3.1,y*32.1),px*128.);
        let grain:vec3f=reliefNoise(vec2f(U*574.,y*192.),px*568.);
        let groove:vec3f=reliefNoise(vec2f(56.*U+warp*2.4+.611*plate.x,y*7.4+grain.x*.21),px*45.);
        let flake:vec3f=reliefNoise(vec2f(U*257.+grain.x,y*82.+warp),px*240.);
        let crack:vec3f=seamRelief(groove,px*45.);
-       let depth:f32=(.612+.54*warp+.29*groove.x)*(1.+.56*(flake.x-.5)+.38*(grain.x-.5)+.48*(plate.x-.5)+crack.x);
+       var depth:f32=(.612+.54*warp+.29*groove.x)*(1.+.56*(flake.x-.5)+.38*(grain.x-.5)+.48*(plate.x-.5)+crack.x);
        a=mix(vec3f(.112,.059,.031),vec3f(.211,.159,.103),k);
        if(c==127){a=mix(vec3f(.061,.035,.017),vec3f(.238,.097,.039),warp);}
-       if(c==128){a=vec3f(.712,.63,.529)*(1.-.859*smoothstep(.659,.824,noise(vec2f(U*13.,y*95.),512u)));}
+       if(c==128){
+         let pore=reliefNoise(vec2f(U*13.,y*95.),px*95.);
+         a=vec3f(.712,.63,.529)*(1.-.859*smoothstep(.659,.824,pore.x));
+         depth=.84+.32*plate.x;
+         cleft=vec3f(0.,.056*pore.y,.86*pore.z);
+       }else{depth*=1.+.75*cleft.x+.26*(ridge.x-.5);}
        if(h.sz.x>.046){
          let moss:f32=smoothstep(.528,.788,warp+.23*n.z-.16*pos.y+.12*flake.x);
          a=mix(a,vec3f(.103,.154,.041),moss);
        }
        a*=max(.12,depth);
-       let tangent:vec3f=vec3f(n.z,0.,-n.x);
-       let gradients:vec3f=.19*plate+.18*flake+.14*grain+.71*crack;
+       let limb=vec3f(h.prop.x*h.tilt.x,h.tilt.y,h.sz.w*h.tilt.x);
+       let tangent=cross(limb,n);
+       let gradients=(.19*plate+.18*flake+.14*grain+.71*crack)*select(1.,.21,c==128)+.68*cleft;
        n=normalize(n+tangent*gradients.y+cross(n,tangent)*gradients.z*.28);
      }
    }
@@ -1615,11 +1666,12 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,more:bool,wetMirror:boo
  var l=mix(vec3f(.084,.10,.172),vec3f(.63,.75,.94),day)*u[51]*(.46+.27*n.y+.14*n.x);
  let lamina:bool=t==9&&c>=120&&c<=125;
  var leafDepth:f32=0.;
- var cosine=dot(n,sun);
+ let wiSun=directBeam.xyz;
+ var cosine=dot(n,wiSun);
  if(lamina){
    l*=.84+.2*abs(n.y);
    l+=mix(vec3f(.084,.10,.172),vec3f(.63,.75,.94),day)*u[51]*.175*(1.-n.y);
-   let gleam:f32=pow(saturate(2.*dot(n,d)*cosine-dot(d,sun)),34.);
+   let gleam:f32=pow(saturate(2.*dot(n,d)*cosine-dot(d,wiSun)),34.);
    leafDepth=laminaDepth(h.uv.x,h.uv.y,h.uv.z);
    let through:f32=exp(-.45*leafDepth/max(.35,abs(cosine)));
    cosine=max(0.,cosine)+through*max(0.,-cosine)+(.34+.41*u[48])*gleam;
@@ -1636,10 +1688,12 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,more:bool,wetMirror:boo
      l*=1.-share;
    }
  }
- if(day>.045&&cosine>0.&&sun.y>0.){
+ if(day>.045&&cosine>0.&&wiSun.y>0.){
    if(scene[0].w>0.){shadowLimit=54000.;}
    sunFilter=vec3f(1.);
-   if((bounce&&!indirect)||(quick&&u[1031]<.5)||find(pos+select(n*select(.035,.003,t==9),sun*.002,lamina),sun,true,false).kind<0){l+=sunlight*sunFilter*cosine*cloudShadow(pos);}
+   let pane=paneSun(pos,budget,shadowLimit,0u);
+   if(pane>0||(pane==0&&((bounce&&!indirect)||(quick&&u[1031]<.5)||
+      find(pos+select(n*select(.035,.003,t==9),wiSun*.002,lamina),wiSun,true,false).kind<0))){l+=sunlight*sunFilter*(cosine/directBeam.w)*cloudShadow(pos);}
    shadowLimit=270.;
  }
  if(u[54]>=0.&&night>.01&&pos.y<12.){
@@ -1652,14 +1706,17 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,more:bool,wetMirror:boo
      if(t>=18&&k==u[j+7u]){continue;}
      let ray=rgb(j)-pos;let r=u[j+3u];let l2=dot(ray,ray);
      if(l2>625.||l2<.0001){continue;}
-     let dist=sqrt(l2);let wi=ray/dist;var nl=dot(n,wi);if(lamina&&nl<0.){nl*=-exp(-.45*leafDepth/max(.35,-nl));}if(nl<=0.){continue;}
      sunFilter=vec3f(1.);
-     if((!quick||u[1031]>.5)&&(!bounce||indirect)){
+     let connection=paneLamp(pos,ray,j,budget);
+     if(connection.w<0.){continue;}
+     let dist=sqrt(l2);let wi=select(ray/dist,connection.xyz,connection.w>0.);
+     var nl=dot(n,wi);if(lamina&&nl<0.){nl*=-exp(-.45*leafDepth/max(.35,-nl));}if(nl<=0.){continue;}
+     if(connection.w==0.&&(!quick||u[1031]>.5)&&(!bounce||indirect)){
        shadowLimit=dist-r-.04;
        let blocked=find(pos+select(n*.014,wi*.002,lamina),wi,true,false).kind>=0;
        shadowLimit=270.;if(blocked){continue;}
      }
-     l+=rgb(j+4u)*sunFilter*nl*8.*r*r/(l2+r*r)*(1.-smoothstep(324.,625.,l2));
+     l+=rgb(j+4u)*sunFilter*nl*8.*r*r/(select(l2,connection.w,connection.w>0.)+r*r)*(1.-smoothstep(324.,625.,l2));
    }
  }
  if(quick&&gloss>0.&&(u[1031]<.5||h.t>55.||bounce)){e+=gloss*sky(pos,reflect(d,n),false);}else{mirror=gloss;}
@@ -1674,7 +1731,8 @@ fn streetLighting()->f32{
  return 0.;
 }
 // One segment only. The shared integrator owns throughput and continuation.
-fn streetStepHit(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32,h:Hit)->Event{
+
+fn districtSurface(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32,h:Hit)->Event{
  pathDepth=depth;
  let more:bool=depth<limit;
  let indirect:bool=medium== -2;
@@ -1735,7 +1793,7 @@ fn streetStepHit(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32,h:Hit)->Event{
    }
  }
  let wet:bool=(h.kind==0||h.kind==3||h.kind==4||h.kind==16)&&(u[48]>.015||h.kind==4);
- let light:vec3f=shade(p,d,h,depth>0,indirect,more,wet);
+ let light:vec3f=shade(p,d,h,depth>0,indirect,limit-depth,wet);
  if(!more||h.kind<0){return finishPath(light);}
  let weight:vec3f=streetTransmittance(h.t,p.y,p.y+d.y*h.t);
  if(wet){
@@ -1755,9 +1813,55 @@ fn streetStepHit(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32,h:Hit)->Event{
  }
  return finishPath(light);
 }
+// Advected precipitation, matched to optics/street.h.
+fn precipitation(p:vec3f,d:vec3f,reach:f32)->f32{
+ let snow=u[60]<0.;
+ let drift=u[62]+(tm-u[38])*u[61];
+ var cover=0.;
+ for(var j=0u;j<2u;j++){
+   let side=j==1u;
+   let origin=p.xz+vec2f(u[55],u[56])+vec2f(1.,-.36)*drift;
+   let start=select(origin.y,origin.x,side);
+   let dir=select(d.z,d.x,side);
+   if(abs(dir)<.001){continue;}
+   var plane=floor(start)+select(0.,1.,dir>0.);
+   for(var i=0;i<9;i++){
+     let t=(plane-start)/dir;
+     if(t>=reach||t>=10.){break;}
+     let id=u32(i32(plane))*1640531513u+u32(u[0])+317u*j;
+     plane+=sign(dir);
+     if(t<.23){continue;}
+     let velocity=select(6.2,.83,snow)*(.74+.56*unit(id));
+     var x=select(origin.x,origin.y,side)+t*select(d.x,d.z,side);
+     if(snow){x+=.087*sin(tm*1.83+6.*unit(id));}
+     let X=x*4.;
+     let Y=(p.y+t*d.y+velocity*tm)*2.;
+     let k=id+u32(i32(floor(X)))*70423u+u32(i32(floor(Y)))*83839u;
+     if(unit(k)>.69*abs(u[60])){continue;}
+     var dx=.25*(fract(X)-.13-.74*unit(k+1u));
+     let dy=.5*(fract(Y)-.19-.62*unit(k+2u));
+     let radius=select(.0032,.013,snow)*(.6+.8*unit(k+3u));
+     let py=max(0.,abs(dy)-select(.015,0.,snow));
+     dx+=dy*u[61]*select(1.,-.36,side)/velocity;
+     let width=max(radius,.62*streetFootprint(t));
+     let mask=saturate(1.-(dx*dx+py*py)/(width*width));
+     cover+=mask*(radius/width)*select(1.,radius/width,snow)*smoothstep(.23,.7,t)*(1.-smoothstep(6.,10.,t));
+   }
+ }
+ return min(.93,cover*select(.66,.95,snow));
+}
+fn streetStepHit(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32,h:Hit)->Event{
+ var e=districtSurface(p,d,depth,medium,limit,h);
+ if(depth==0&&u[60]!=0.){
+   let f=precipitation(p,d,h.t);
+   e.light=mix(e.light,mist+vec3f(.19+.29*day),f);
+   e.weight*=1.-f;
+ }
+ return e;
+}
 @group(0) @binding(6) var<storage,read> moving:array<f32>;
 struct Skin{t:f32,n:vec3f,cap:bool}
-const RAIN_FAR=100000.;
+const RAIN_FAR=1e9;
 const RAIN_EPS=.00004;
 const FRONT=vec3f(0,0,-1);
 
@@ -1770,14 +1874,54 @@ fn bentCap(q:vec3f,a:f32,b:f32,R:f32)->vec4f{
  return vec4f(dx,y+2.*b*q.y*dx,q.z,sq(x)+sq(y)+sq(q.z)-sq(R));
 }
 
+// Conservative chord enclosure of both successive shears. Match capOverlap
+// in rain-glass.h. Unresolved contact cannot certify a dry connection.
+fn capOverlap(o:vec3f,r:vec3f,limit:f32,k:i32)->bool{
+ let a=moving[k+10];let b=moving[k+11];let R=moving[k+5];
+ let height=R-moving[k+4];
+ let radius=sqrt(max(0.,height*(R+moving[k+4])));
+ let y=radius+abs(a)*sq(radius);let x=radius+abs(b)*sq(y);
+ let invLength2=1./dot(r,r);
+ let mid= -dot(o+vec3f(0.,0.,moving[k+4]),r)*invLength2;
+ let span=dot(vec3f(x,y,height),abs(r))*invLength2+RAIN_EPS;
+ var start=max(0.,mid-span);let endT=min(limit,mid+span);
+ if(start>endT){return false;}
+ var step=endT-start;
+ var l=o+r*start;
+ l.x+=b*sq(l.y);l.y+=a*sq(l.x);
+ if(dot(l,l)<=sq(R+RAIN_EPS)){return true;}
+ for(var i=0;i<48;i++){
+   let t=min(endT,start+step);
+   var h=o+r*t;
+   h.x+=b*sq(h.y);h.y+=a*sq(h.x);
+   let chord=h-l;
+   let ex=.25*abs(b)*sq(r.y*(t-start));
+   let ey=abs(a)*(.25*sq(chord.x)+ex*(2.*max(abs(h.x),abs(l.x))+ex));
+   let error=ex+ey;
+   let p=l+chord*clamp(-dot(l,chord)/max(1e-20,dot(chord,chord)),0.,1.);
+   let d2=dot(p,p);
+   if(d2>sq(R+RAIN_EPS+error)){
+     if(t>=endT){return false;}
+     start=t;l=h;step*=2.;
+   }else{
+     if(error<=RAIN_EPS||dot(h,h)<=sq(R+RAIN_EPS)||
+        (error<R&&d2<sq(R-error))){return true;}
+     step*=.5;
+   }
+ }
+ return true;
+}
+
 // Traverse the projected ray through the CSR of swept footprints. In
-// liquid we seek the exit of the cap containing the starting point.
-fn capRay(p:vec3f,d:vec3f,limit:f32,inside:bool,dt:f32)->Skin{
+// liquid extend the connected interval through each buried exit.
+fn capQuery(p:vec3f,d:vec3f,limit:f32,inside:bool,dt:f32,shadow:bool)->Skin{
  var hit=Skin(limit,FRONT,false);
  if(moving[3]==0.){return hit;}
  let n=i32(moving[0]);
  let scale=moving[1];
- let invD=1./(d+vec3f(1e-18));
+ // Parallel components on upper boundaries must point into the box.
+ let negative=(d<vec3f(0))|((d==vec3f(0))&(p==vec3f(64,64,0)));
+ let invD=1./(d+select(vec3f(1e-18),vec3f(-1e-18),negative));
  let a=(vec3f(-64.,-64.,-moving[2])-p)*invD;
  let b=(vec3f(64,64,0)-p)*invD;
  let low=min(a,b);let high=max(a,b);
@@ -1788,10 +1932,11 @@ fn capRay(p:vec3f,d:vec3f,limit:f32,inside:bool,dt:f32)->Skin{
  // distance from the optical centre to the pane.
  let q=p+d*nearT;
  var tile=clamp(vec2i((q.xy+64.)*scale),vec2i(0),vec2i(n-1));
- let delta=select(vec2i(1),vec2i(-1),d.xy<vec2f(0));
+ let delta=select(vec2i(1),vec2i(-1),negative.xy);
  var edge=((vec2f(tile)+select(vec2f(0),vec2f(1),delta>vec2i(0)))/scale-64.-q.xy)*invD.xy;
  let stepT=abs(invD.xy)/scale;
- for(var i=0;i<128;i++){
+ var reach=0.;
+ for(var i=0;i<select(128,i32(moving[3]),inside);i++){
    let cell=4+tile.y*n+tile.x;
    let end=i32(moving[cell+1]);
    for(var j=i32(moving[cell]);j<end;j++){
@@ -1802,6 +1947,19 @@ fn capRay(p:vec3f,d:vec3f,limit:f32,inside:bool,dt:f32)->Skin{
      let velocity=vec2f(moving[k+8],moving[k+9]);
      let o=vec3f((q.xy+q.z*skew-centre-dt*velocity)*axes,q.z-moving[k+4]);
      let r=vec3f((d.xy+d.z*skew)*axes,d.z);
+     if(shadow){
+       if(capOverlap(o,r,farT-nearT,k)){return Skin(0.,FRONT,true);}
+       continue;
+     }
+     let base=inside&&p.z==0.&&d.z<0.;
+     if(inside){
+       let atEnd=bentCap(o+r*reach,moving[k+10],moving[k+11],moving[k+5]).w;
+       if(atEnd>=0.){continue;}
+       if(d.z>0.&&bentCap(o+r*(limit-nearT),moving[k+10],moving[k+11],moving[k+5]).w<=0.){
+         return Skin(limit,FRONT,false);
+       }
+     }
+     if(base&&limit==0.){return Skin(0.,FRONT,true);}
      let f=1./dot(r,r);let t=-dot(o,r)*f;
      let offset=o+r*t;
      let disc=(sq(moving[k+5])-dot(offset,offset))*f;
@@ -1812,7 +1970,6 @@ fn capRay(p:vec3f,d:vec3f,limit:f32,inside:bool,dt:f32)->Skin{
        if(disc<=0.){continue;}
        let span=sqrt(disc);
        root=select(t-span,t+span,inside);
-       if(inside&&t-span>RAIN_EPS){continue;}
        g=offset+r*(root-t);
      }else{
        // Enter the conservative bounding shell, then solve the warped
@@ -1821,31 +1978,46 @@ fn capRay(p:vec3f,d:vec3f,limit:f32,inside:bool,dt:f32)->Skin{
        let shell=disc+f*(1.31*r2);
        if(shell<=0.){continue;}
        let span=sqrt(shell);let left=max(0.,t-span);let right=min(farT-nearT,t+span);
-       if(left>right||nearT+left>hit.t){continue;}
-       if(inside&&bentCap(o,aWarp,bWarp,R).w>2.*RAIN_EPS*R){continue;}
+       if(left>right||(!inside&&nearT+left>hit.t)){continue;}
        root=select(left,right,inside);
        var valid=false;
-       for(var iteration=0;iteration<9;iteration++){
+       for(var iteration=0;iteration<select(9,16,inside);iteration++){
          let value=bentCap(o+r*root,aWarp,bWarp,R);
          g=value.xyz;
          let slope=2.*dot(g,r);
          if((inside&&slope<=0.)||(!inside&&slope>=0.)){break;}
-         if(abs(value.w)<.000006*R){valid=true;break;}
+         // Also refine in ray distance at grazing liquid exits.
+         if(abs(value.w)<.000006*R&&
+            (!inside||abs(value.w)<.000002*slope||iteration==15)){valid=true;break;}
          root-=value.w/slope;
          if(root<left-.000005||root>right+.000005){break;}
        }
        if(!valid){continue;}
      }
-     if(root+nearT<RAIN_EPS||root+nearT>=hit.t||root+nearT>farT){continue;}
+     if(select(root+nearT<RAIN_EPS,root+nearT<=0.,base)||root+nearT>farT){continue;}
+     if(select(root+nearT>=hit.t,hit.cap&&root+nearT<=hit.t,inside)){continue;}
      let normal=vec3f(g.xy*axes,g.z+dot(g.xy*axes,skew));
      hit=Skin(root+nearT,normalize(normal),true);
    }
-   if(inside||nearT+min(edge.x,edge.y)>min(hit.t,farT)){break;}
+   if(inside){
+     if(!hit.cap||hit.t-nearT<=reach){break;}
+     reach=hit.t-nearT;
+     tile=clamp(vec2i((p.xy+d.xy*hit.t+64.)*scale),vec2i(0),vec2i(n-1));
+     continue;
+   }
+   if(nearT+min(edge.x,edge.y)>min(hit.t,farT)){break;}
    if(edge.x<edge.y){tile.x+=delta.x;edge.x+=stepT.x;}
    else{tile.y+=delta.y;edge.y+=stepT.y;}
    if(any(tile<vec2i(0))||any(tile>=vec2i(n))){break;}
  }
  return hit;
+}
+
+fn capRay(p:vec3f,d:vec3f,limit:f32,inside:bool,dt:f32)->Skin{
+ return capQuery(p,d,limit,inside,dt,false);
+}
+fn rainTimeOffset()->f32{
+ return (tm-u[38])*min(1.,.2/max(.00001,u[36]));
 }
 
 // Cardinal quadratic B-spline on the residual track grid. Differentiate
@@ -1915,17 +2087,30 @@ fn rainIOR(m:i32)->f32{
  if(m==1){return cauchyIndex(u[320],u[321]);}
  return spectralGlass(1.52);
 }
-fn paneStep(origin:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
- // -1 camera-side air, 1 liquid, 2 substrate, 3 air beyond the pane.
- let p=origin*1000.;
- let dt=(tm-u[38])*min(1.,.2/max(.00001,u[36]));
+fn paneAir(p:vec3f,d:vec3f,medium:i32,dt:f32,live:bool)->Skin{
  var h=Skin(RAIN_FAR,FRONT,false);
+ if(medium<0){h=rainFront(p,d,dt);}
+ if(medium==3&&d.z<0.){
+   let t=(u[325]-p.z)/d.z;
+   if(t>=RAIN_EPS){h.t=t;}
+ }
+ if(live&&h.t<RAIN_FAR&&any(abs(p.xy+d.xy*h.t)>vec2f(64))){h.t=RAIN_FAR;}
+ return h;
+}
+// Match the deterministic interface query in optics/rain-glass.h.
+struct PaneInterface{
+ position:vec3f,normal:vec3f,attenuation:vec3f,wave:Dielectric,
+ next:i32,cap:bool,valid:bool,escaped:bool
+}
+fn paneInterface(p:vec3f,d:vec3f,medium:i32,skin:Skin,dt:f32,live:bool)->PaneInterface{
+ var miss:PaneInterface;
+ if((medium<0||medium==3)&&skin.t>=RAIN_FAR){miss.escaped=true;return miss;}
+ var h=skin;
  var next=-1;
- if(medium<0){
-   h=rainFront(p,d,dt);
-   if(h.t>=RAIN_FAR){return rainExit(d);}
+ if(medium==3){
+   next=2;
+ }else if(medium<0){
    next=select(2,1,h.cap||u[326]>0.);
-   if(depth==0){rainChief(p,d,h.cap);}
  }else if(medium==1){
    if(d.z>0.){
      let base=-p.z/d.z;
@@ -1940,38 +2125,50 @@ fn paneStep(origin:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
      let offset=select(h.t,0.,h.t>=RAIN_FAR);
      let cap=capRay(p+d*offset,d,RAIN_FAR,true,dt);
      if(cap.cap){h=cap;h.t+=offset;}
-     if(h.t>=RAIN_FAR){return rainExit(d);}
+     if(h.t>=RAIN_FAR){miss.escaped=true;return miss;}
    }
  }else{
+   if(abs(d.z)<1e-10){return miss;}
    if(d.z>0.){h.t=(u[325]-p.z)/d.z;next=3;}
    else{
      h.t=-p.z/d.z;
      let q=vec3f(p.xy+d.xy*h.t,0.);
-     if(u[326]>0.||capRay(q,d,RAIN_FAR,true,dt).cap){next=1;}
+     if(u[326]>0.||capRay(q,d,0.,true,dt).cap){next=1;}
    }
  }
- let a=p+d*h.t;
+ var a=p+d*h.t;
+ if(medium==3){a.z=u[325];}
+ if((medium<0&&next==2)||(u[326]==0.&&((medium==1&&next==2)||(medium==2&&d.z<0.)))){a.z=0.;}
+ if(live&&(h.t<=0.||any(abs(a.xy)>vec2f(64)))){return miss;}
  let n=select(h.n,-h.n,dot(h.n,d)>0.);
  var weight=vec3f(1);
  if(medium==1){weight=exp(-h.t*bandValue(rgb(322u)));}
  if(medium==2){weight=exp(-h.t*bandValue(vec3f(.0018,.00072,.0011)));}
  let w=dielectric(rainIOR(medium),rainIOR(next),-dot(d,n));
+ return PaneInterface(a,n,weight,w,next,h.cap,true,false);
+}
+fn paneStart(a:vec3f,n:vec3f,destination:i32,transmit:bool)->vec3f{
+ var eps=RAIN_EPS;
+ if(destination==1&&u[326]==0.){eps=min(eps,.5*abs(a.z));}
+ return a+n*select(eps,-eps,transmit);
+}
+fn paneStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32,skin:Skin,dt:f32,live:bool)->Event{
+ let face=paneInterface(p,d,medium,skin,dt,live);
+ if(face.escaped){return rainExit(d);}
+ if(!face.valid){return finishPath(vec3f(0));}
+ if(medium<0&&depth==0){rainChief(p,d,face.cap);}
+ let n=face.normal;let w=face.wave;
  var F=unpolarized(w);
  if(depth==0&&u[43]>=0.){
    let s=cross(d,n);
    F=mix(w.rp,w.rs,sq(dot(axis,s))/max(1e-22,dot(s,s)));
  }
- return rainBoundary(a,n,reflect(d,n),transmitRay(w,d,n),weight,F,medium,next,h.cap,dt,depth,limit);
+ return rainBoundary(face.position,n,reflect(d,n),transmitRay(w,d,n),face.attenuation,F,medium,face.next,face.cap,dt,depth,limit);
 }
 
 // Replace the angular studio lights with real geometry. Even reflected
 // exits can see buildings, sky and traffic on the photographer's side.
-const RAIN_MISS=-3;
-fn rainExit(d:vec3f)->Event{
- var e=finishPath(vec3f(0));
- e.medium=RAIN_MISS;
- return e;
-}
+fn rainExit(d:vec3f)->Event{return finishPath(vec3f(0));}
 fn rainChief(p:vec3f,d:vec3f,cap:bool){}
 fn rainBoundary(a:vec3f,n:vec3f,rd:vec3f,td:vec3f,attenuation:vec3f,F:f32,
                 medium:i32,next:i32,cap:bool,dt:f32,depth:i32,limit:i32)->Event{
@@ -1981,7 +2178,7 @@ fn rainBoundary(a:vec3f,n:vec3f,rd:vec3f,td:vec3f,attenuation:vec3f,F:f32,
  var transmit=F<.5;
  if(!quick&&F<1.){transmit=random()>=F;}
  let weight=attenuation*select(1.,select(F,1.-F,transmit),quick);
- let start=a+n*select(RAIN_EPS,-RAIN_EPS,transmit);
+ let start=paneStart(a,n,select(medium,next,transmit),transmit);
  return scatterPath(vec3f(0),weight,start*.001,select(rd,td,transmit),select(medium,next,transmit));
 }
 fn paneToWorld(a:vec3f)->vec3f{
@@ -1992,27 +2189,138 @@ fn worldToPane(a:vec3f)->vec3f{
  let z=a.z*u[337]+a.x*u[338];
  return vec3f(a.x*u[337]-a.z*u[338],a.y*u[339]+z*u[340],z*u[339]-a.y*u[340]);
 }
-fn surfaceStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
- var tag=medium;
- if(tag<3){
-   let wet=paneStep(p,d,depth,medium,limit);
-   if(wet.medium!=RAIN_MISS){return wet;}
-   tag=3;
+fn wetLeg(contact:vec2f,d:vec3f,distance:f32)->bool{
+ if(moving[3]==0.){return false;}
+ return capQuery(vec3f(contact*1000.,0.),d,distance*1000.,false,rainTimeOffset(),true).cap;
+}
+fn slabVisible(pos:vec3f,wi:vec3f,exitPoint:vec3f,first:f32,last:f32,lamp:u32,w:Dielectric,receiver:u32)->bool{
+ for(var leg=0;leg<2;leg++){
+   let origin=select(pos,exitPoint-wi*.001,leg==1);
+   shadowLimit=select(first,last+.001,leg==1);
+   let hidden=shadowLimit>.001&&districtQuery(origin,wi,true,false,54000.,select(0u,lamp,leg==1),select(receiver,0u,leg==1)).kind>=0;
+   shadowLimit=270.;
+   if(hidden){return false;}
  }
- // First exterior hit has full detail and lighting. The shared depth
- // limit, metre-space path length and throughput remain uninterrupted.
- let localDepth=(tag-3)/2;
- let material=select(-2,-1,(tag&1)==1);
+ let beer=exp(-bandValue(vec3f(.0018,.00072,.0011))*(u[325]/w.ct));
+ sunFilter*=beer*(.5*(sq(1.-w.rs)+sq(1.-w.rp)));
+ return true;
+}
+fn slabInterval(p:f32,d:f32,low:f32,high:f32,span:vec2f)->vec2f{
+ if(abs(d)<1e-12){return select(vec2f(1.,0.),span,p>=low&&p<=high);}
+ let a=(low-p)/d;let b=(high-p)/d;
+ return vec2f(max(span.x,min(a,b)),min(span.y,max(a,b)));
+}
+// Match paneSun in rain-glass.h. The emergent ray is parallel to the sun.
+fn paneSun(pos:vec3f,budget:i32,reach:f32,receiver:u32)->i32{
+ if(quick||u[326]>0.){return 0;}
+ let a=worldToPane(pos-rgb(334u));let d=worldToPane(directBeam.xyz);
+ let h=.001*u[325];
+ if(h<=0.||(a.z<=0.&&d.z<=0.)||(a.z>=h&&d.z>=0.)){return 0;}
+ let z=slabInterval(a.z,d.z,0.,h,vec2f(0.,reach));
+ let x=slabInterval(a.x,d.x,-.064,.064,z);
+ let span=slabInterval(a.y,d.y,-.064,.064,x);
+ if(span.x>span.y){return 0;}
+ if((a.z>0.&&a.z<h)||span.x>z.x||abs(d.z)<1e-12||budget<2){return -1;}
+ let w=dielectric(1.,rainIOR(2),abs(d.z));
+ let entry=a.xy+d.xy*z.x;
+ let xy=entry+d.xy*(h*w.eta/w.ct);
+ if(any(abs(xy)>vec2f(.064))){return -1;}
+ let fromFront=d.z>0.;
+ if(wetLeg(select(xy,entry,fromFront),select(d,-d,fromFront),select(reach-z.x,z.x,fromFront))){return -1;}
+ let exitPoint=rgb(334u)+paneToWorld(vec3f(xy,select(0.,h,d.z>0.)));
+ return select(-1,1,slabVisible(pos,directBeam.xyz,exitPoint,z.x,reach-z.x,0u,w,receiver));
+}
+// Match paneLamp in rain-glass.h. xyz is the air direction and w is
+// projected area per steradian. Zero keeps district visibility, -1 blocks.
+fn paneLamp(pos:vec3f,ray:vec3f,lamp:u32,budget:i32)->vec4f{
+ if(quick||u[326]>0.){return vec4f(0);}
+ let a=worldToPane(pos-rgb(334u));
+ let delta=worldToPane(ray);
+ let h=.001*u[325];
+ let side=select(-1.,1.,delta.z>0.);
+ let first=select(a.z-h,-a.z,side>0.);
+ let last=abs(delta.z)-h-first;
+ if(first<=0.||last<=0.||h<=0.){return vec4f(0);}
+ let slope=delta.xy/abs(delta.z);
+ let entry=a.xy+slope*first;
+ let invSlope=1./(slope+vec2f(1e-16));
+ let l=(-vec2f(.064)-entry)*invSlope;
+ let b=(vec2f(.064)-entry)*invSlope;
+ let low=min(l,b);let high=max(l,b);
+ if(max(0.,max(low.x,low.y))>min(h,min(high.x,high.y))){return vec4f(0);}
+ if(budget<2){return vec4f(-1);}
+ let air=first+last;
+ let n2=sq(rainIOR(2));
+ let rho=length(delta.xy);
+ var t=rho/(air+h/sqrt(n2));
+ var B=0.;var D=0.;
+ for(var k=0;k<8;k++){
+   let K=sqrt(n2+(n2-1.)*t*t);
+   B=air+h/K;D=air+h*n2/(K*K*K);
+   let err=t*B-rho;
+   if(abs(err)<=4e-7*rho){break;}
+   if(k==7){return vec4f(-1);}
+   t-=err/D;
+ }
+ let tangent=delta.xy/B;
+ let front=a.xy+tangent*first;
+ let back=a.xy+delta.xy-tangent*last;
+ if(any(max(abs(front),abs(back))>vec2f(.064))){return vec4f(-1);}
+ let sec=sqrt(1.+dot(tangent,tangent));
+ let dir=vec3f(tangent,side)/sec;
+ let fromFront=side>0.;
+ if(wetLeg(select(back,front,fromFront),select(dir,-dir,fromFront),
+           select(last*sec-u[lamp+3u],first*sec,fromFront))){return vec4f(-1);}
+ let wi=paneToWorld(dir);
+ let exitPoint=pos+ray-wi*(last*sec);
+ if(!slabVisible(pos,wi,exitPoint,first*sec,last*sec-u[lamp+3u],lamp,dielectric(1.,rainIOR(2),1./sec),0u)){return vec4f(-1);}
+ return vec4f(wi,B*D*sec*sec);
+}
+// Same packed continuation as rainStep: medium, diffuse bit, district depth.
+fn surfaceStep(p:vec3f,d:vec3f,depth:i32,tag:i32,limit:i32)->Event{
+ let state=max(0,tag);
+ let medium=select(state&3,-1,(state&3)==0);
+ var mm=p*1000.;
+ var skip=0.;
+ if(medium<0&&mm.z< -256.&&d.z>1e-5){
+   let z=-16.-moving[2];
+   skip=(z-mm.z)/d.z;
+   mm=vec3f(mm.xy+d.xy*skip,z);
+ }
+ let dt=rainTimeOffset();
+ let h=paneAir(mm,d,medium,dt,true);
+ let segment=(skip+h.t)*.001;
+ let air=medium<0||medium==3;
+ let localDepth=state/8;
  let anchor=rgb(334u);
  let q=anchor+paneToWorld(p);
  let r=paneToWorld(d);
- let hit=find(q,r,false,localDepth==0);
- var e=streetStepHit(q,r,localDepth,material,limit-depth+localDepth,hit);
- if(most(e.weight)>0.){
-   e.origin=worldToPane(e.origin-anchor);
-   e.direction=worldToPane(e.direction);
-   e.medium=5+2*localDepth+select(0,1,e.medium== -2);
+ if(air){
+   let hit=closestBounded(q,r,false,localDepth==0,segment);
+   if(hit.kind>=0||h.t>=RAIN_FAR){
+     let material=select(-1,-2,(state&4)!=0);
+     var e=streetStepHit(q,r,localDepth,material,limit-depth+localDepth,hit);
+     if(most(e.weight)>0.){
+       e.origin=worldToPane(e.origin-anchor);
+       let pos=p+d*hit.t;
+       let gap=select(-pos.z,pos.z-u[325]*.001,pos.z>0.);
+       let dz=abs(e.origin.z-pos.z);
+       if(gap>0.&&dz>gap*.5&&all(abs(pos.xy)<vec2f(.08))){
+         e.origin=mix(pos,e.origin,.5*gap/dz);
+       }
+       e.direction=worldToPane(e.direction);
+       e.medium=8*(localDepth+1)+select(0,4,e.medium== -2)+select(0,3,e.origin.z>u[325]*.001);
+     }
+     return e;
+   }
  }
+ var e=paneStep(mm,d,depth,medium,limit,h,dt,true);
+ if(air){
+   let tr=streetTransmittance(segment,q.y,q.y+r.y*segment);
+   e.light=mist*(1.-tr.x);
+   e.weight*=tr;
+ }
+ e.medium=(state& ~3)+max(0,e.medium);
  return e;
 }
 fn splitChannels()->bool{return false;}

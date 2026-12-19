@@ -185,6 +185,9 @@ export function pack(s){
   a.set([...formats[s.sensor||0].slice(1,3),s.optic||0],45);
   a.set(directions,1164);
   a[1032]=s.bounces??10;
+  // Projected radius of the district sun, matching the sky disc.
+  // A zero radius retains a collimated source for optical checks.
+  if(s.type===6||s.type===7||s.type===13)a[1098]=Math.sin(.00465);
   if(s.optic>=5){
     const p=s.optic===5?helios:s.profile;
     a[47]=5;a[1080]=p.surfaces.length;a[1081]=p.fStop;

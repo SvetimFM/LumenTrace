@@ -899,7 +899,7 @@ body>header :is(#dailyLink,#passage:not(.return),#new,#mapBtn):hover{color:var(-
 #annualStop:after{content:"";position:absolute;bottom:0;left:0;height:3px;background:var(--accent);width:var(--progress);transition:width .2s ease}
 
 /* The camera and both optical instruments share the same destination browser. */
-body:not(.daily)>header :is(#dailyLink,#new,#micro,#guide){display:none}
+body:not(.daily)>header :is(#dailyLink,#micro,#guide){display:none}
 body:not(.daily)>header #world strong,#earthFlight .efHead button.efExplore,#matter .scopeHead button.scopeExplore{color:#ffb389;font-weight:600;font-size:14px}
 body:not(.daily)>header #world{padding-inline:14px;border-radius:20px;gap:9px}
 body:not(.daily)>header #world .thumb{display:none}
@@ -988,4 +988,20 @@ body:has(#tabs [data-mode=Liquid]:not([hidden])) #deck .param[data-key=focus]{mi
 }
 @media(max-width:374px){
  .chips[data-swatches=fluid] .swatch{display:none}
+}
+
+#axes{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;filter:drop-shadow(0 1px 3px #000b)}
+#axes text{font:700 12px Inter,sans-serif;fill:#101318}
+.clean #axes{visibility:hidden}
+.crossing #load{background:#090b10cb;backdrop-filter:blur(9px)}
+.crossing #load:before{display:none}
+.crossing #load .finder strong{font-size:26px}
+.crossing #load .finder img{width:32px;animation-duration:1.8s}
+@media(max-width:540px){
+ body:not(.daily)>header #worldName{max-width:16vw}
+ body:not(.daily)>header #new{width:30px;padding:0}
+}
+@media(max-width:410px){
+ body:not(.daily)>header #worldName{max-width:18vw}
+ body:not(.daily)>header:has(.return) #worldName{display:none}
 }

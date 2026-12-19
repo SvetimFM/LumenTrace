@@ -174,13 +174,13 @@ export class Darkroom{
   // Only the active instrument spends samples. Retain the last visible
   // image, geometry and picking worker while a slide or orbit covers it.
   // The returned function is idempotent across landing, close and error.
-  cover(){
+  cover(keepWorkers=false){
     if(this.exporting)return ()=>{};
     const token={};this.covers.add(token);
     this.deferred=this.next?.scene||this.deferred||((this.busy||this.quick)&&this.scene);
     this.id++;this.tasks.length=0;this.next=this.pendingFrame=this.sequence=null;
-    this.busy=false;this.history.clear();this.releaseWorkers();this.spare=null;
-    this.device?.releaseFilm?.();
+    this.busy=false;this.history.clear();if(!keepWorkers)this.releaseWorkers();this.spare=null;
+    if(!keepWorkers)this.device?.releaseFilm?.();
     return (redraw=true)=>{
       if(!this.covers.delete(token)||this.covers.size||!this.deferred)return;
       const scene=this.deferred;this.deferred=null;
@@ -231,7 +231,7 @@ export class Darkroom{
        const key=this.cityKey;
        // LOD tracks the output, not the adaptive tracing grid. Movement is
        // sampled at every displayed frame, even on high refresh rate screens.
-       const rev=[key,geometryKey(scene),scene.people,scene.traffic,scene.wildlife??1,scene.shutter,scene.time,quick,scene.rain,scene.weather,scene.alt,scene.wind,scene.date,scene.lens,scene.sensor,side,...scene.target.map(v=>quick?Math.round(v*5):v)].join('/');
+       const rev=[key,geometryKey(scene),scene.people,scene.traffic,scene.wildlife??1,scene.shutter,scene.time,quick,scene.forecast,scene.weatherStrength,scene.rain,scene.weather,scene.alt,scene.wind,scene.date,scene.lens,scene.sensor,side,...scene.target.map(v=>quick?Math.round(v*5):v)].join('/');
        if(rev!==this.actorsKey){this.actorsKey=rev;this.actors=moving(scene,this.city,quick,side)}
     }else{this.actorsKey=this.actors=null}
     const frame=sceneFrame(scene,{city:this.city,actors:this.actors,quick,portrait:this.portraitMap,
@@ -241,6 +241,29 @@ export class Darkroom{
     this.rev++;this.packed=frame.params;
     this.next={scene,quick,cpu:performance.now()-started};if(!quick||!this.quick)this.feedback(quick?'move':'preview');
     if(!this.busy)this.begin()
+  }
+  previewDevice(){
+    const device=this.renderer()
+    const pending=device?.canPresent&&device.compiling?.(this.geometry,this.packed)
+    if(!pending){this.warming=null;return device}
+    if(this.warming!==pending){
+      this.warming=pending
+      const type=this.scene.type
+      pending.then(()=>{
+        if(this.warming!==pending)return
+        this.warming=null
+        if(this.renderer()===device&&!this.exporting&&!this.covers.size)
+          this.update(this.scene,this.next?.quick??this.quick)
+      },error=>{
+        if(this.warming!==pending)return
+        this.warming=null
+        this.reason=String(error.message).slice(0,180)
+        device.failed??=new Set()
+        device.failed.add(type)
+        this.feedback('device')
+      })
+    }
+    return null
   }
   begin(){
     if(this.next.deferred){
@@ -254,7 +277,7 @@ export class Darkroom{
     if(!(W>1&&H>1)){this.busy=false;this.next={quick};return}
     this.aspect=ar;
     const previous=this.device;
-    this.device=this.renderer();
+    this.device=this.previewDevice();
     if(previous&&previous!==this.device)previous.releaseFilm?.();
     this.physicalSide=nativeSide(W,H,devicePixelRatio||1,this.device?.capacity);
     this.displaySide=this.detail==='native'||!this.device?.previewCapacity?this.physicalSide:
@@ -333,7 +356,7 @@ export class Darkroom{
     const draft=Math.min(this.full,plan.draft);
     this.frameCost=cpu+performance.now()-beginTime;
     this.autoSamples=native?Infinity:plan.samples;
-    this.start(quick?(native?side:Math.max(...grid)):draft,0,0)
+    this.start(quick?(native?side:Math.max(...grid)):this.arriving?Math.min(320,draft):draft,0,0)
   }
   syncWorld(w,geometry,dynamic){syncWorker(w,geometry,dynamic)}
   fps(height){

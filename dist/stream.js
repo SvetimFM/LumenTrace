@@ -46,7 +46,9 @@ export function takeMesh(s){
 }
 export async function warm(s,g=places.get(s.key)){
  const side=Math.min(3840,Math.max(960,Math.max(globalThis.innerWidth||1440,globalThis.innerHeight||0)*(globalThis.devicePixelRatio||1)))
- const id=geometryID(s),city=await mesh(s,g,detailView(s,side))
+ const id=geometryID(s),view=detailView(s,side),ready=prepared.get(g)
+ if(ready?.id===id&&ready.city.view.key===view.key)return s
+ const city=await mesh(s,g,view)
  prepared.set(g,{id,city})
  return s
 }
