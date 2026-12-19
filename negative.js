@@ -1,8 +1,8 @@
 // Camera response for final photographs. The tracer supplies scene-linear RGB.
 // One simulated native photosite is sampled per output position. The field of
 // view, not the marketing megapixel count, determines diffraction on export.
-import {formats,exposure} from './world.js?v=f8db8ccbd5dd'
-import {imageScale} from './zoom.js?v=f8db8ccbd5dd'
+import {formats,exposure} from './world.js?v=a7e1d00edb8c'
+import {imageScale} from './zoom.js?v=a7e1d00edb8c'
 
 export const blackLevel=512,whiteLevel=16383
 const range=whiteLevel-blackLevel

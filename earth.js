@@ -1,9 +1,10 @@
-import {ceiling,transition,orbitProgress} from './earth-flight.js?v=f8db8ccbd5dd'
-import {earthCamera} from './earth-camera.js?v=f8db8ccbd5dd'
-import {earthScene,surface} from './earth-render.js?v=f8db8ccbd5dd'
-import {chartAt,chartRadius,instant,landing,localClock,orbitView,panEarth,pickEarth,pinAt,pins,projectPin} from './earth-navigation.js?v=f8db8ccbd5dd'
-import {timeLabel} from './mapdata.js?v=f8db8ccbd5dd'
-import {universe} from './continuum.js?v=f8db8ccbd5dd'
+import {ceiling,transition,orbitProgress} from './earth-flight.js?v=a7e1d00edb8c'
+import {earthCamera} from './earth-camera.js?v=a7e1d00edb8c'
+import {earthAgent} from './earth-agent.js?v=a7e1d00edb8c'
+import {earthScene,surface} from './earth-render.js?v=a7e1d00edb8c'
+import {chartAt,chartRadius,instant,landing,localClock,orbitView,panEarth,pickEarth,pinAt,pins,projectPin} from './earth-navigation.js?v=a7e1d00edb8c'
+import {timeLabel} from './mapdata.js?v=a7e1d00edb8c'
+import {universe} from './continuum.js?v=a7e1d00edb8c'
 
 const svg=d=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>'
 const arrow=svg('M12 3v17m-7-7 7 7 7-7'),close=svg('M6 6l12 12M6 18 18 6')
@@ -12,14 +13,14 @@ const decimal=new Intl.NumberFormat('en-US',{maximumFractionDigits:1})
 export function heightLabel(h){
  return h<1?Math.round(h*1000)+' m':decimal.format(h>=20?Math.round(h):h)+' km'
 }
-const sheet=new URL('./earth.css?v=f8db8ccbd5dd',import.meta.url).href
+const sheet=new URL('./earth.css?v=a7e1d00edb8c',import.meta.url).href
 const defaults=universe()
 let current
 export async function earthFlight({
  seed=defaults.root,date=defaults.date,hour=defaults.hour,weather=defaults.weather,
  time=defaults.time,wind=defaults.wind,rain=defaults.rain,lat=surface.lat,lon=surface.lon,
  film=0,wb=5400,iso=100,sensor=0,ev=0,raw=1,coating=0,
- module=null,yaw=0,departure=null,localSite=null,districts=null,initialState=null,onSave=null,onReview=null,onExplore=null,onStory=null,onStoryReady=null,onPairs=null,onLand=()=>{},onClose=()=>{}
+ module=null,yaw=0,departure=null,localSite=null,districts=null,initialState=null,onSave=null,onReview=null,onExplore=null,onStory=null,onStoryReady=null,onPairs=null,onLand=()=>{},onClose=()=>{},onAgent=null
 }={}){
  if(current?.isConnected)return
  if(!document.querySelector('link[data-earth]')){
@@ -114,6 +115,7 @@ export async function earthFlight({
    if(closed)return
    closed=true;stopLift();abort.abort();cancelAnimationFrame(raf);clearTimeout(idle);clearTimeout(timer)
    exposure?.dispose()
+   onAgent?.(null)
    engine=null
    if(current===box)current=null
    box.close();box.remove()
@@ -209,7 +211,7 @@ export async function earthFlight({
    if(!next){msg('Choose a point between 85° S and 85° N.',true);return}
    if(!picker.hidden)places(false)
    if(exposure?.saving)exposure.clear()
-   selected=true;pin=next;state.lat=pin.lat;state.lon=pin.lon;state.eye=null
+   selected=true;pin=next;state.lat=pin.lat;state.lon=pin.lon;state.eye=null;state.manualHeading=false
    label();msg('');request()
  }
  function draw(){
@@ -278,7 +280,7 @@ export async function earthFlight({
  slider.oninput=()=>manual(Math.min(transition,+slider.value/1000))
  slider.onchange=()=>{if(state.progress>=transition)manual(1,false,true)}
  slider.max=Math.ceil(transition*1000)
- $('.efReset').onclick=()=>manual(0,true)
+ $('.efReset').onclick=()=>{state.manualHeading=false;manual(0,true)}
  $('.efCoords').onclick=()=>manual(state.progress,true)
  for(const button of box.querySelectorAll('[data-zoom]'))button.onclick=()=>manual(+button.dataset.zoom,true)
  $('.efPhoto').onclick=()=>{
@@ -373,6 +375,25 @@ export async function earthFlight({
    }
    canvas.onlostpointercapture=canvas.onpointercancel=e=>{points.delete(e.pointerId);tap=null}
    draw()
+   onAgent?.(earthAgent({
+     source:{...source,localSite},settings,state,signal:abort.signal,exposure,onSave,
+     busy:()=>closed||landingNow||exposure.saving||points.size>0,
+     apply(next){
+       stopLift()
+       if(!picker.hidden)places(false)
+       if(pin.lat!==next.lat||pin.lon!==next.lon)selected=false
+       pin=pinAt(next.lat,next.lon)
+       Object.assign(state,next)
+       label();msg('');request()
+     },
+     exit:cleanup,
+     async land(){
+       stopLift()
+       if(!picker.hidden)places(false)
+       await land(pin)
+       if(!closed)throw Error('Could not land at this pin.')
+     }
+   }))
    if(departure&&!matchMedia('(prefers-reduced-motion: reduce)').matches)box.animate([{opacity:0},{opacity:1}],{duration:240})
    engage()
    $('.efPhoto').disabled=!!(landingNow||engine.loadingChart)

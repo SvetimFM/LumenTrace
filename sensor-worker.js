@@ -1,6 +1,6 @@
-import {develop} from './world.js?v=f8db8ccbd5dd'
-import {negative} from './negative.js?v=f8db8ccbd5dd'
-import {dng} from './dng.js?v=f8db8ccbd5dd'
+import {develop} from './world.js?v=a7e1d00edb8c'
+import {negative} from './negative.js?v=a7e1d00edb8c'
+import {dng} from './dng.js?v=a7e1d00edb8c'
 
 // The main thread remains free to draw progress and cancel a 4K exposure.
 // Transfer the sensor image back for a sequence grade, or a finished print.

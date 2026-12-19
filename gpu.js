@@ -1,8 +1,8 @@
-import {deviceProfile} from './device.js?v=f8db8ccbd5dd';
-import {passes} from './transport.js?v=f8db8ccbd5dd'
-import {gpuTiming} from './gpu-timing.js?v=f8db8ccbd5dd';
-import {points} from './sampling.js?v=f8db8ccbd5dd';
-import {exposure} from './world.js?v=f8db8ccbd5dd';
+import {deviceProfile} from './device.js?v=a7e1d00edb8c';
+import {passes} from './transport.js?v=a7e1d00edb8c'
+import {gpuTiming} from './gpu-timing.js?v=a7e1d00edb8c';
+import {points} from './sampling.js?v=a7e1d00edb8c';
+import {exposure} from './world.js?v=a7e1d00edb8c';
 // The motion controller budgets a uniform grid. Keep its central samples
 // exactly aligned (including parity), then space rays progressively farther
 // apart towards the edges. Only the temporal pass can undo this transform.
@@ -19,7 +19,7 @@ export function motionGrid(params,[w,h],[ow,oh],detail){
   return [x,y]
 }
 async function shader(file){
-  const r=await fetch('./'+file+'.wgsl?v=f8db8ccbd5dd');
+  const r=await fetch('./'+file+'.wgsl?v=a7e1d00edb8c');
   if(!r.ok)throw Error(`Failed to load ${file}.wgsl (HTTP ${r.status})`);
   return r.text()
 }

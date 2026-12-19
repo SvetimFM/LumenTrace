@@ -1,16 +1,16 @@
-import {deviceProfile,cpuFilm,stripHeight} from './device.js?v=f8db8ccbd5dd'
-import {loadLens} from './lens-module.js?v=f8db8ccbd5dd'
-import {sceneFrame,primaryTree} from './scene-frame.js?v=f8db8ccbd5dd'
-import {dimensions,FilmBudget,passes} from './transport.js?v=f8db8ccbd5dd'
-import {develop,engine,formats} from './world.js?v=f8db8ccbd5dd';
-import {buildCity,moving,cameraTree,places,detailView} from './streets.js?v=f8db8ccbd5dd';
-import {mesh,takeMesh,geometryID} from './stream.js?v=f8db8ccbd5dd';
-import {loadPortrait} from './subjects.js?v=f8db8ccbd5dd';
-import {geometryKey} from './stage.js?v=f8db8ccbd5dd';
-import {edgeAA,resolveChecker} from './antialias.js?v=f8db8ccbd5dd';
-import {History} from './temporal.js?v=f8db8ccbd5dd';
-import {gpuPreview} from './gpu.js?v=f8db8ccbd5dd';
-import {syncWorker} from './residency.js?v=f8db8ccbd5dd';
+import {deviceProfile,cpuFilm,stripHeight} from './device.js?v=a7e1d00edb8c'
+import {loadLens} from './lens-module.js?v=a7e1d00edb8c'
+import {sceneFrame,primaryTree} from './scene-frame.js?v=a7e1d00edb8c'
+import {dimensions,FilmBudget,passes} from './transport.js?v=a7e1d00edb8c'
+import {develop,engine,formats} from './world.js?v=a7e1d00edb8c';
+import {buildCity,moving,cameraTree,places,detailView} from './streets.js?v=a7e1d00edb8c';
+import {mesh,takeMesh,geometryID} from './stream.js?v=a7e1d00edb8c';
+import {loadPortrait} from './subjects.js?v=a7e1d00edb8c';
+import {geometryKey} from './stage.js?v=a7e1d00edb8c';
+import {edgeAA,resolveChecker} from './antialias.js?v=a7e1d00edb8c';
+import {History} from './temporal.js?v=a7e1d00edb8c';
+import {gpuPreview} from './gpu.js?v=a7e1d00edb8c';
+import {syncWorker} from './residency.js?v=a7e1d00edb8c';
 // Do not enqueue more still samples while a mobile browser is in the
 // background. The active revision is checked again on resuming.
 function foreground(){
@@ -60,7 +60,7 @@ export class Darkroom{
   async init(head=false){
     const [wasm,atlas]=await Promise.all([
       loadLens(),
-      fetch('./type.bin?v=f8db8ccbd5dd').then(r=>r.arrayBuffer()).then(x=>new Uint8Array(x)),
+      fetch('./type.bin?v=a7e1d00edb8c').then(r=>r.arrayBuffer()).then(x=>new Uint8Array(x)),
       head?this.portrait():null
     ]);
     this.live=document.getElementById('liveGPU');
@@ -92,7 +92,7 @@ export class Darkroom{
     if(!count||this.team.length>=count)return;
     const {module,atlas,prints}=this.previewAssets;
     while(this.team.length<count){
-      const w=new Worker('./trace-worker.js?v=f8db8ccbd5dd',{type:'module'});
+      const w=new Worker('./trace-worker.js?v=a7e1d00edb8c',{type:'module'});
       w.onmessage=({data})=>this.complete(w,data);
       w.onerror=()=>{
         if(w===this.team[0])this.pickResolve?.(null)

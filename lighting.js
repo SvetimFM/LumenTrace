@@ -1,5 +1,5 @@
-import {rainSettings,packRain} from './rain-glass.js?v=f8db8ccbd5dd'
-import {stageSettings,packStage} from './drape.js?v=f8db8ccbd5dd';
+import {rainSettings,packRain} from './rain-glass.js?v=a7e1d00edb8c'
+import {stageSettings,packStage} from './drape.js?v=a7e1d00edb8c';
 export const gels=['Daylight','Tungsten','Straw','Ice','Cyan','Rose','Violet'];
 const filters=[[1,.958,.915],[1,.50,.22],[1,.73,.36],[.42,.65,1],[.035,.73,1],[1,.075,.19],[.52,.16,1]];
 export const papers=['Slate','Ink','Linen','Oxblood','Marine','Orchid'];

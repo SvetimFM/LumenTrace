@@ -1,10 +1,10 @@
-import {instant,localClock,sunlightVector,pins,chartAt,chartRadius,pinAt,chartOffset} from './earth-navigation.js?v=f8db8ccbd5dd'
-export {orbitView,sunlightVector} from './earth-navigation.js?v=f8db8ccbd5dd'
-export {pier as surface} from './continuum.js?v=f8db8ccbd5dd'
-import {coasts} from './earth-coast.js?v=f8db8ccbd5dd'
-import {universe} from './continuum.js?v=f8db8ccbd5dd'
-import {locationFrame} from './roam.js?v=f8db8ccbd5dd'
-import {rng} from './world.js?v=f8db8ccbd5dd'
+import {instant,localClock,sunlightVector,pins,chartAt,chartRadius,pinAt,chartOffset} from './earth-navigation.js?v=a7e1d00edb8c'
+export {orbitView,sunlightVector} from './earth-navigation.js?v=a7e1d00edb8c'
+export {pier as surface} from './continuum.js?v=a7e1d00edb8c'
+import {coasts} from './earth-coast.js?v=a7e1d00edb8c'
+import {universe} from './continuum.js?v=a7e1d00edb8c'
+import {locationFrame} from './roam.js?v=a7e1d00edb8c'
+import {rng} from './world.js?v=a7e1d00edb8c'
 
 const {hypot,max,min}=Math
 const clamp=(x,a=0,b=1)=>min(b,max(a,x))
@@ -23,7 +23,7 @@ export async function earthScene(source,signal,redraw=()=>{},resolve){
  const atlas=await coasts()
  signal.throwIfAborted()
  const cache=new Map(),utc=instant(s)
- let pending,active,failed,lastView
+ let pending,active,failed,lastView,loading
  function returning(pin){
    return localSite?.map&&Math.abs(pin.lat-s.lat)<1e-7&&Math.abs(pin.lon-s.lon)<1e-7
  }
@@ -54,13 +54,13 @@ export async function earthScene(source,signal,redraw=()=>{},resolve){
        // Start the map job first. While the district worker waits for
        // network I/O it can build the provisional terrain. Cached maps
        // win immediately and bypass the provisional build entirely.
-       const {resolvePin,resolveTerrain,cachedPin}=await import('./stream.js?v=f8db8ccbd5dd')
+       const {resolvePin,resolveTerrain,cachedPin}=await import('./stream.js?v=a7e1d00edb8c')
        if(!valid())return
        const lookup=remote?resolve||resolvePin:cachedPin
        const upgrade=lookup(pin.lat,pin.lon)?.then(map=>{
          if(map)install(map)
        },()=>{})
-       const {biomeAt}=await import('./pin-terrain.js?v=f8db8ccbd5dd')
+       const {biomeAt}=await import('./pin-terrain.js?v=a7e1d00edb8c')
        if(!valid())return
        const home={...pin,biome:await biomeAt(pin.lat,pin.lon)}
        if(!valid())return
@@ -103,6 +103,24 @@ export async function earthScene(source,signal,redraw=()=>{},resolve){
    }
    return {view:lastView,chartState,district,assets:ready?active.assets:{atlas},sun:sunlightVector(s),clouds:clouds(s),key:rng(s.seed)()*119}
  },
+ // A shot cannot use yesterday's chart while its own map is loading.
+ // Offline camera paths may reuse cached tiles, but never initiate a
+ // separate map-provider request for every point along a flight.
+ async filmAt(view,stop){
+   stop.throwIfAborted()
+   this.prepare(view,false)
+   if(pending){
+     let cancel
+     try{
+       await Promise.race([loading,new Promise((_,reject)=>{
+         cancel=()=>reject(stop.reason)
+         stop.addEventListener('abort',cancel,{once:true})
+       })])
+     }finally{stop.removeEventListener('abort',cancel)}
+   }
+   stop.throwIfAborted()
+   return this.film()
+ },
  prepare(view,selected=false){
    const {camera:[,,f,h],width,height,pin,eye}=view
    if(h<2&&!pinAt(pin.lat,pin.lon)?.city&&chartAt(pin.lat,pin.lon).distance>=chartRadius){
@@ -122,7 +140,7 @@ export async function earthScene(source,signal,redraw=()=>{},resolve){
      if(sameSite(pending,active))active=null
      pending=null
    }
-   if(chart&&near&&!sameSite(active,view)&&!pending&&!sameSite(failed,view))load({chart,pin,remote:view.remote})
+   if(chart&&near&&!sameSite(active,view)&&!pending&&!sameSite(failed,view))loading=load({chart,pin,remote:view.remote})
    return !custom&&near&&sameSite(active,view)?chart:null
  }}
 }

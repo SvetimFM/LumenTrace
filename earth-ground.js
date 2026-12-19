@@ -1,10 +1,10 @@
 // One sampled surface serves flight, the ground camera, walking, plants,
 // rain-glass and the shutter. Keep the high-resolution centre on a fixed
 // lattice so neighbouring extracts overlap on the same 16 m vertices.
-import {packSlope,seasonalRelief} from './relief.js?v=f8db8ccbd5dd'
-import {half,n,step} from './ground.js?v=f8db8ccbd5dd'
-import {lotSeed} from './architecture.js?v=f8db8ccbd5dd'
-import {enrichCover,settlement,coverAt} from './land-cover.js?v=f8db8ccbd5dd'
+import {packSlope,seasonalRelief} from './relief.js?v=a7e1d00edb8c'
+import {half,n,step} from './ground.js?v=a7e1d00edb8c'
+import {lotSeed} from './architecture.js?v=a7e1d00edb8c'
+import {enrichCover,settlement,coverAt} from './land-cover.js?v=a7e1d00edb8c'
 const {max,min,abs,floor,ceil,hypot,sin,cos,atan2,PI}=Math
 const clamp=t=>max(0,min(1,t)),smooth=t=>clamp(t)**2*(3-2*clamp(t))
 const span=n-1,around=4*span

@@ -1,13 +1,13 @@
 // The installation is part of the editable scene. Both transports see the
 // same solids, lights and shadows. Each trip starts with a fresh field, so a
 // visit never consumes slots or changes the photographer's existing edits.
-import {object,filmScale} from './world.js?v=f8db8ccbd5dd'
-import {frameBasis,lensCentre} from './spatial.js?v=f8db8ccbd5dd'
-import {pier} from './continuum.js?v=f8db8ccbd5dd'
-import {pierUV,shop} from './pier-site.js?v=f8db8ccbd5dd'
-import {lakeEdge} from './field.js?v=f8db8ccbd5dd'
-import {inside} from './mapdata.js?v=f8db8ccbd5dd'
-import {orbitHeight} from './earth-flight.js?v=f8db8ccbd5dd'
+import {object,filmScale} from './world.js?v=a7e1d00edb8c'
+import {frameBasis,lensCentre} from './spatial.js?v=a7e1d00edb8c'
+import {pier} from './continuum.js?v=a7e1d00edb8c'
+import {pierUV,shop} from './pier-site.js?v=a7e1d00edb8c'
+import {lakeEdge} from './field.js?v=a7e1d00edb8c'
+import {inside} from './mapdata.js?v=a7e1d00edb8c'
+import {orbitHeight} from './earth-flight.js?v=a7e1d00edb8c'
 
 export const letters=[
  {id:'blue',place:'Earth orbit',name:'A blue edge',image:'cards/earth',destination:'earth',

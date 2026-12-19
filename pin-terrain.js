@@ -1,9 +1,9 @@
 // Clearly labelled synthetic landscapes keep a selected location walkable
 // without tile providers. Never infer streets, buildings or addresses.
-import {shifted,invented} from './relief.js?v=f8db8ccbd5dd'
-import {prepareLand} from './earth-ground.js?v=f8db8ccbd5dd'
-import {inside} from './mapdata.js?v=f8db8ccbd5dd'
-import {coastalLand} from './earth-coast.js?v=f8db8ccbd5dd'
+import {shifted,invented} from './relief.js?v=a7e1d00edb8c'
+import {prepareLand} from './earth-ground.js?v=a7e1d00edb8c'
+import {inside} from './mapdata.js?v=a7e1d00edb8c'
+import {coastalLand} from './earth-coast.js?v=a7e1d00edb8c'
 const {abs}=Math
 function climate(lat,lon){
  if(abs(lat)>65)return 'tundra'

@@ -1,10 +1,10 @@
 // The chart is an input texture for the same optical worker. Rasterize it
 // there on demand, and discard the scratch surfaces before tracing.
-import {flightLots} from './earth-buildings.js?v=f8db8ccbd5dd'
-import {sunlight} from './mapdata.js?v=f8db8ccbd5dd'
-import {chartAt} from './earth-navigation.js?v=f8db8ccbd5dd'
-import {make,path} from './earth-coast.js?v=f8db8ccbd5dd'
-import {rng} from './world.js?v=f8db8ccbd5dd'
+import {flightLots} from './earth-buildings.js?v=a7e1d00edb8c'
+import {sunlight} from './mapdata.js?v=a7e1d00edb8c'
+import {chartAt} from './earth-navigation.js?v=a7e1d00edb8c'
+import {make,path} from './earth-coast.js?v=a7e1d00edb8c'
+import {rng} from './world.js?v=a7e1d00edb8c'
 
 const {sin,cos,atan2,min}=Math
 function soil(g){

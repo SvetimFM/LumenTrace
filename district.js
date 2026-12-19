@@ -1,10 +1,10 @@
-import {overlooks} from './overlooks.js?v=f8db8ccbd5dd'
-import {extract} from './mapdata.js?v=f8db8ccbd5dd'
-import {reliefAt} from './relief.js?v=f8db8ccbd5dd'
-import {generateField} from './field.js?v=f8db8ccbd5dd'
-import {prepareLand} from './earth-ground.js?v=f8db8ccbd5dd'
-import {mappedBiome,syntheticTile} from './pin-terrain.js?v=f8db8ccbd5dd'
-import {buildCity} from './streets.js?v=f8db8ccbd5dd'
+import {overlooks} from './overlooks.js?v=a7e1d00edb8c'
+import {extract} from './mapdata.js?v=a7e1d00edb8c'
+import {reliefAt} from './relief.js?v=a7e1d00edb8c'
+import {generateField} from './field.js?v=a7e1d00edb8c'
+import {prepareLand} from './earth-ground.js?v=a7e1d00edb8c'
+import {mappedBiome,syntheticTile} from './pin-terrain.js?v=a7e1d00edb8c'
+import {buildCity} from './streets.js?v=a7e1d00edb8c'
 
 // The vector streets and the height field have independent coverage and caches.
 // A missing source must never silently substitute a fictional city.

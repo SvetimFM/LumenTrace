@@ -1,7 +1,7 @@
-import {snapshotOrbit,orbitShot} from './earth-record.js?v=f8db8ccbd5dd'
-import {planetCamera,planetBand} from './earth-film.js?v=f8db8ccbd5dd'
-import {deviceProfile} from './device.js?v=f8db8ccbd5dd'
-import {FilmBudget} from './transport.js?v=f8db8ccbd5dd'
+import {snapshotOrbit,orbitShot} from './earth-record.js?v=a7e1d00edb8c'
+import {planetCamera,planetBand} from './earth-film.js?v=a7e1d00edb8c'
+import {deviceProfile} from './device.js?v=a7e1d00edb8c'
+import {FilmBudget} from './transport.js?v=a7e1d00edb8c'
 
 // One film coordinator for every pose, including while dragging.
 // Keep at most one motion frame in flight and one newer pose. Cancelling
@@ -40,16 +40,19 @@ export function earthCamera(surface,engine,settings,button,status,report,gallery
    button.setAttribute('aria-label',button.title)
  }
  function clear(){
+   running?.capture?.cancel()
    if(worker)worker.postMessage({id:++active})
    pending=running=null
    show('');expose(false)
  }
  function invalidate(){
+   if(running?.capture)return
    if(!running?.motion)clear()
    else pending=null
    surface.classList.remove('efNegative')
  }
  function dispose(){
+   running?.capture?.cancel()
    worker?.terminate();worker=null
    active++;pending=running=null;sent=false;sentMap=sentChart=null
  }
@@ -83,6 +86,14 @@ export function earthCamera(surface,engine,settings,button,status,report,gallery
  }
  function receive({data}){
    if(data.id!==active)return
+   if(running?.capture){
+     const {capture}=running
+     if(data.progress){capture.progress?.(data.progress/100);return}
+     if(data.error)capture.reject(Error(data.error))
+     else capture.resolve(data)
+     advance()
+     return
+   }
    if(data.error){failed(data.error);return}
    if(data.progress){show('Exposing · '+data.progress+'%');return}
    const {width:w,height:h,samples}=data
@@ -133,23 +144,44 @@ export function earthCamera(surface,engine,settings,button,status,report,gallery
    if(disabled||saving)return
    const job={...engine.film(),motion,save}
    job.chart=job.assets.chart
+   if(running?.capture&&!save){pending=job;return}
    if(running?.motion&&!save){pending=job;return}
    if(running)clear()
    run(job)
  }
+ // Route an exact-size offscreen exposure through the same worker and
+ // strip pool as the shutter. Its result belongs to the caller, never to
+ // the live canvas, the download UI or an automatic Gallery insertion.
+ async function capture(film,{width,height,samples,signal,raw,progress}){
+   signal.throwIfAborted()
+   if(disabled||saving||running?.capture)throw Error('Earth camera is unavailable or busy.')
+   if(running)clear()
+   const cancel=()=>clear()
+   signal.addEventListener('abort',cancel,{once:true})
+   try{
+     return await new Promise((resolve,reject)=>{
+       run({...film,chart:film.assets.chart,save:true,motion:false,capture:{
+         width,height,samples,raw,progress,resolve,reject,
+         cancel:()=>reject(signal.reason||new DOMException('Exposure interrupted','AbortError'))
+       }})
+     })
+   }finally{signal.removeEventListener('abort',cancel)}
+ }
  async function run(job){
    pending=null;running=job
    const id=++active
-   const {view,key,sun,clouds,chartState,assets,district,save,motion}=job
+   const {view,key,sun,clouds,chartState,assets,district,save,motion,capture}=job
    try{
-     if(save&&gallery?.onSave){
+     if(save&&!capture&&gallery?.onSave){
        recipe=snapshotOrbit(gallery.source,gallery.state,settings)
        start=performance.now()
      }
-     expose(save)
-     if(save)show('Exposing · 0%')
+     if(!capture){
+       expose(save)
+       if(save)show('Exposing · 0%')
+     }
      if(!worker){
-       worker=new Worker('./earth-worker.js?v=f8db8ccbd5dd',{type:'module'})
+       worker=new Worker('./earth-worker.js?v=a7e1d00edb8c',{type:'module'})
        worker.onerror=e=>failed(e.message)
        worker.onmessage=receive
        // Start a private instance from the already compiled lens while
@@ -167,7 +199,7 @@ export function earthCamera(surface,engine,settings,button,status,report,gallery
      // Browsers without a worker canvas can rasterize this one small
      // texture on the page. Orbit and masks need no canvas readback.
      if(chart?.map&&typeof OffscreenCanvas==='undefined'){
-       const {chartPixels}=await import('./earth-chart.js?v=f8db8ccbd5dd')
+       const {chartPixels}=await import('./earth-chart.js?v=a7e1d00edb8c')
        if(active!==id)return
        chart={pixels:chartPixels(chartSource)}
      }
@@ -176,17 +208,22 @@ export function earthCamera(surface,engine,settings,button,status,report,gallery
      const limit=district?groundLimit:globeLimit
      const k=save?(low?1400:1920)/Math.max(w,h):Math.min(devicePixelRatio||1,Math.sqrt(limit/(w*h)))
      const round=save?Math.round:Math.floor
-     const [width,height]=motion?budget.grid(w,h):[Math.max(1,round(w*k)),Math.max(1,round(h*k))]
+     const [width,height]=capture?[capture.width,capture.height]:motion?budget.grid(w,h):[Math.max(1,round(w*k)),Math.max(1,round(h*k))]
      const pose=planetCamera(view,sun,clouds,key,settings.seed,chartState,width,height)
-     const samples=motion?1:save?4:compact||low||district?2:3
+     const samples=capture?capture.samples:motion?1:save?4:compact||low||district?2:3
      // Only the immutable map is shared by identity. Always pass the
      // current clock, edits and lighting, even when a tile stays loaded.
      const site=district&&{...district,map:district.map===sentMap?undefined:district.map}
-     worker.postMessage({pose,atlas,chart,site,width,height,samples,settings,id,save,motion,lanes},chart?.pixels?[chart.pixels.buffer]:[])
+     const options=capture?{...settings,raw:+!!capture.raw}:settings
+     worker.postMessage({pose,atlas,chart,site,width,height,samples,settings:options,id,save,motion,lanes},chart?.pixels?[chart.pixels.buffer]:[])
      sent=true
      if(chartSource)sentChart=chartSource
      if(district||chart?.map)sentMap=district?.map||chart.map
-   }catch(e){if(id===active)failed(e)}
+   }catch(e){
+     if(id!==active)return
+     if(capture){capture.reject(e);advance()}
+     else failed(e)
+   }
  }
- return {trace,clear,invalidate,dispose,get saving(){return saving},get failed(){return disabled}}
+ return {trace,capture,clear,invalidate,dispose,get saving(){return saving},get failed(){return disabled}}
 }

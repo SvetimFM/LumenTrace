@@ -1,16 +1,16 @@
-import {sceneFrame,primaryTree} from './scene-frame.js?v=f8db8ccbd5dd'
+import {sceneFrame,primaryTree} from './scene-frame.js?v=a7e1d00edb8c'
 // All combinations operate on ungraded floating point radiance. Motion and
 // focus changes occur before the ray generators sample each frame.
-import {previewParams} from './light-field.js?v=f8db8ccbd5dd'
-import {syncWorker} from './residency.js?v=f8db8ccbd5dd'
-import {clamp,develop} from './world.js?v=f8db8ccbd5dd'
-import {imageScale} from './zoom.js?v=f8db8ccbd5dd'
-import {frameBasis} from './stage.js?v=f8db8ccbd5dd'
-import {stepGarden,plants} from './garden.js?v=f8db8ccbd5dd'
-import {subjectBase} from './subjects.js?v=f8db8ccbd5dd'
-import {cloth,saveFrame,HZ} from './drape.js?v=f8db8ccbd5dd'
-import {moving,places} from './streets.js?v=f8db8ccbd5dd'
-import {resolution,dimensions,prepareGPU,cpu,recordSensor} from './exposure.js?v=f8db8ccbd5dd'
+import {previewParams} from './light-field.js?v=a7e1d00edb8c'
+import {syncWorker} from './residency.js?v=a7e1d00edb8c'
+import {clamp,develop} from './world.js?v=a7e1d00edb8c'
+import {imageScale} from './zoom.js?v=a7e1d00edb8c'
+import {frameBasis} from './stage.js?v=a7e1d00edb8c'
+import {stepGarden,plants} from './garden.js?v=a7e1d00edb8c'
+import {subjectBase} from './subjects.js?v=a7e1d00edb8c'
+import {cloth,saveFrame,HZ} from './drape.js?v=a7e1d00edb8c'
+import {moving,places} from './streets.js?v=a7e1d00edb8c'
+import {resolution,dimensions,prepareGPU,cpu,recordSensor} from './exposure.js?v=a7e1d00edb8c'
 
 const lerp=(a,b,t)=>a+(b-a)*t
 const power=x=>x>=999?0:1/x
@@ -138,7 +138,7 @@ export class Accumulator{
 
 // Advance a private snapshot. Never move the user's camera, physics state,
 // traffic queues or simulation clock as a side effect of making a print.
-function setFrame(s,base,frame,city,side){
+export function setFrame(s,base,frame,city,side){
  const time=base.time+frame.at
  const {at,...settings}=frame
  Object.assign(s,settings)
@@ -301,7 +301,7 @@ const getURL=b=>new Promise((ok,no)=>{
 })
 // Independent optical previews leave the main viewfinder undisturbed.
 function finder(room,canvas,base){
- const worker=new Worker('./trace-worker.js?v=f8db8ccbd5dd',{type:'module'})
+ const worker=new Worker('./trace-worker.js?v=a7e1d00edb8c',{type:'module'})
  const {module,atlas,prints}=room.previewAssets
  worker.postMessage({module,atlas,texture:room.geometry?.art})
  if(prints)worker.postMessage({prints})

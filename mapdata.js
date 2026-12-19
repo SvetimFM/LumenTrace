@@ -1,4 +1,4 @@
-import {VectorTile,PbfReader,tz} from './geo.js?v=f8db8ccbd5dd'
+import {VectorTile,PbfReader,tz} from './geo.js?v=a7e1d00edb8c'
 export const spots=[
  ['Shibuya','tokyo',35.65952,139.70033,20.5],
  ['Pike Place','seattle',47.60970,-122.34060,20.5],

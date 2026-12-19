@@ -1,9 +1,9 @@
 // Local Gallery recipe. Keep the source of the world clock separate from
 // the pin and the moving eye. They can be in three different time zones.
 // None of these coordinates enter the image encoder or a setup link.
-import {instant,localClock,pinAt,pins} from './earth-navigation.js?v=f8db8ccbd5dd'
-import {orbitHeight} from './earth-flight.js?v=f8db8ccbd5dd'
-import {timeLabel} from './mapdata.js?v=f8db8ccbd5dd'
+import {instant,localClock,pinAt,pins} from './earth-navigation.js?v=a7e1d00edb8c'
+import {orbitHeight} from './earth-flight.js?v=a7e1d00edb8c'
+import {timeLabel} from './mapdata.js?v=a7e1d00edb8c'
 
 export function snapshotOrbit(source,state,settings){
  const {date,hour,time,weather,wind,rain,lat,lon,seed}=source
@@ -13,6 +13,7 @@ export function snapshotOrbit(source,state,settings){
    settings:{film,wb,iso,sensor,ev,raw,coating},
    // Using the displayed yaw would apply the north-up rotation twice.
    state:{lat:state.lat,lon:state.lon,yaw:state.yaw,progress:state.progress,
+          ...(state.manualHeading?{manualHeading:true}:{}),
           eye:state.eye?{lat:state.eye.lat,lon:state.eye.lon}:null}
  }
 }
