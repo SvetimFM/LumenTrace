@@ -15,7 +15,7 @@ export const glass=[
  ['Helios-44M',58,2,.5,'6 elements · 8 blades']
 ];
 export function filmScale(s,w,h){
- const [,a,b]=formats[s.sensor||0];return Math.max(Math.max(w,h)/a,Math.min(w,h)/b)*s.lens*imageScale(s)
+ const [,a,b]=formats[s.sensor||0];return Math.max(Math.max(w,h)/a,Math.min(w,h)/b)*s.lens*imageScale(s)*(s.type===6&&s.inspect?.ratio||1)
 }
 export const palettes=[
   // zenith, clouds, horizon, key, underwater scatter
@@ -183,6 +183,11 @@ export function pack(s){
   a[43]=!(s.polar>=0)?-1:s.polar*Math.PI/180;
   a[44]=s.poolDepth??.27;
   a.set([...formats[s.sensor||0].slice(1,3),s.optic||0],45);
+  if(s.type===6&&s.inspect){
+    // Use one projection for picks, previews, motion reprojection and film.
+    a[45]/=s.inspect.ratio;a[46]/=s.inspect.ratio
+    if(s.inspect.deep)a[34]=1e9
+  }
   a.set(directions,1164);
   a[1032]=s.bounces??10;
   // Projected radius of the district sun, matching the sky disc.
@@ -202,7 +207,7 @@ export function pack(s){
 export {engine} from './lens-module.js'
 export function exposure(s){
   const bias=Math.log2(s.shutter*250*s.iso/100*16/(s.stop*s.stop));
-  return (s.auto?0:bias-(s.polar>=0?1:0))+s.ev
+  return (s.auto?(s.inspect?.meter||0):bias-(s.polar>=0?1:0))+s.ev
 }
 const lut=Uint8Array.from({length:8192},(_,i)=>{
   const v=i/1024,y=v*(2.51*v+.03)/(v*(2.43*v+.59)+.14);

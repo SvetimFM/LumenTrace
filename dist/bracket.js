@@ -346,6 +346,9 @@ function finder(room,canvas,base){
 
 export function openBracket({room,scene,dialog,near,save}){
  const unit=scene.field==='drop'?'u':'m'
+ const inspect=scene.type===6&&scene.optic===0&&scene.inspect
+ const pinhole=!!inspect?.deep
+ const optics=(pinhole?'Pinhole':'ƒ/'+scene.stop)+(inspect?' · '+fixed(inspect.ratio)+'× inspection':'')
  // Center an odd bracket on the selected focal plane in optical power.
  const center=scene.focus,spread=scene.type===13?.006:scene.type===9?.028:scene.type===7?(scene.lens>=150?.025:.06):.22
  const low=Math.max(near,+fixed(center>=999?scene.lens*.3:center/(1+spread)))
@@ -412,6 +415,11 @@ export function openBracket({room,scene,dialog,near,save}){
  const box=$('dialog'),root=$('bracket'),form=$('sqProgram'),f=form.elements
  const canvas=$('sqPrint'),ctx=canvas.getContext('2d',{alpha:false}),strip=$('sqFrames'),seek=$('sqSeek')
  const tabs=[...root.querySelectorAll('[data-sequence]')]
+ if(pinhole){
+   const stack=tabs.find(b=>b.dataset.sequence==='stack')
+   stack.disabled=true
+   stack.title='Focus stacking requires a finite aperture.'
+ }
  const status=str=>{$('sqStatus').textContent=str},badge=str=>{$('sqBadge').textContent=str}
  const base=saveFrame(scene)
  if(scene.type===10)cloth(base).texture=cloth(scene).texture
@@ -435,7 +443,7 @@ export function openBracket({room,scene,dialog,near,save}){
    if(!form.checkValidity()){status('Check the marked settings before exposing.');return}
    let sample
    try{sample=sequence(base,p)[+seek.value]}catch(e){status(e.message);return}
-   status(dimensions(room.aspect,p.side).join(' × ')+' · '+p.count+' frames · '+base.lens+' mm · ƒ/'+base.stop)
+   status(dimensions(room.aspect,p.side).join(' × ')+' · '+p.count+' frames · '+base.lens+' mm · '+optics)
    $('sqPosition').textContent=frameLabel(sample)
    $('sqLabel').textContent=mode==='long'?'Exposure intervals':'Preview · '+(+seek.value+1)+' / '+p.count
    badge(mode==='long'?'Starting view':mode==='stack'?'Focus preview':'Pose preview')
@@ -452,11 +460,12 @@ export function openBracket({room,scene,dialog,near,save}){
    for(const b of tabs)b.setAttribute('aria-pressed',String(b.dataset.sequence===id))
    for(const [el,show] of [['sqStack',id==='stack'],['sqTiming',id!=='stack'],['sqEase',id==='motion'],['sqPath',id==='motion']]){
      $(el).hidden=!show
-     for(const inp of $(el).querySelectorAll('input,select'))inp.disabled=!show
+     for(const inp of $(el).querySelectorAll('input,select'))inp.disabled=!show||pinhole&&inp.name.endsWith('focus')
    }
    seek.max=+f.count.value-1;seek.value=id==='stack'?Math.floor(+f.count.value/2):0;seek.disabled=id==='long'
    $('sqScrub').hidden=id==='long'
    $('sqHint').textContent=desc[id]+(id==='stack'?(base.optic?' Lens breathing may shift edges.':'')+' Set 999 for infinity.':id==='motion'?' Push moves along the starting axis. The preview holds time still.':base.auto?' Auto compensates brightness.':' Manual exposure uses the full duration.')
+   if(pinhole)$('sqHint').textContent+=' Pinhole inspection keeps every distance in focus.'
    update()
  }
  for(const b of tabs)b.onclick=()=>choose(b.dataset.sequence)
@@ -530,6 +539,8 @@ export function openBracket({room,scene,dialog,near,save}){
  $('sqFramesZip').onclick=async()=>{
    const copy=photos,name=stamp
    const meta={...plan,coating:room.coating,spectral:!!room.spectral,lens:base.lens,stop:base.stop,iso:base.iso,initialFocus:base.focus,unit,shutter:base.shutter,wb:base.wb,ev:base.ev,film:stocks[base.film],auto:base.auto}
+   if(inspect)meta.inspection={ratio:inspect.ratio,projection:pinhole?'pinhole':'lens'}
+   if(pinhole){delete meta.stop;delete meta.coating}
    const files=await Promise.all(copy.map(async(blob,i)=>['frame-'+String(i+1).padStart(3,'0')+'.jpg',new Uint8Array(await blob.arrayBuffer())]))
    files.push(['sequence.json',new TextEncoder().encode(JSON.stringify(meta,null,2))])
    download(archive(files),name+'-frames.zip')
@@ -551,7 +562,7 @@ export function openBracket({room,scene,dialog,near,save}){
    clear()
    $('sqReview').hidden=$('sqDevelop').hidden=strip.hidden=true
    form.hidden=false
-   for(const b of tabs)b.disabled=false
+   for(const b of tabs)b.disabled=pinhole&&b.dataset.sequence==='stack'
    choose(mode)
  }
  $('sqBack').onclick=edit

@@ -53,9 +53,12 @@ async ({format,frames,fps,forceVP8})=>{
           video.onerror=()=>reject(Error(video.error.message))
           video.currentTime=video.duration*t
         })
+        // Chromium can deliver seeked before its compositor replaces the
+        // previous AVC frame. Allow a paint before sampling the seek result.
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
         ctx.drawImage(video,0,0)
         const [r,,b]=ctx.getImageData(35,50,1,1).data
-        if((t<.5)!==(r>b))throw Error('Wrong sought frame')
+        if((t<.5)!==(r>b))throw Error('Wrong sought frame '+format+' at '+t+' RGB endpoints '+r+', '+b)
       }
     }finally{URL.revokeObjectURL(url)}
     const data=new Uint8Array(await blob.arrayBuffer())

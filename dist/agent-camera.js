@@ -71,6 +71,7 @@ export function describeCamera(s){
    yaw:round(s.yaw/rad),pitch:round(-s.pitch/rad),lens:s.lens,focus:s.focus,aperture:s.stop,shutter:s.shutter,
    iso:s.iso,wb:s.wb,ev:s.ev,auto:!!s.auto,optic:optics[s.optic||0]||'custom',film:stocks[s.film||0],
    sensor:sensors[s.sensor||0],sensorMM:formats[s.sensor||0].slice(1,3),time:s.time,wind:s.wind,blades:s.blades,polarizer:s.polar,
+   ...(s.inspect?{macro:{subject:s.inspect.name,deepFocus:s.inspect.deep,relay:s.inspect.ratio,spotEV:s.inspect.meter||0}}:{}),
    ...(s.type<=6?{sunAzimuth:round(s.az/rad),sunElevation:round(s.alt/rad)}:{}),
    ...(s.type<6?{water:s.water,dispersion:s.disp}:{}),
    ...(city?{hour:s.hour,date:s.date,
@@ -138,6 +139,10 @@ export function cameraPatch(s,p){
    if(Math.abs(pitch)>Math.PI/2+1e-8)throw Error('Elevation must stay within ±90 degrees.')
    const forward=frameBasis({yaw,pitch})[0]
    Object.assign(out,{yaw,pitch,target:pos.map((v,i)=>v+forward[i]*s.distance)})
+ }
+ if(s.inspect){
+   if(optic)out.inspect=undefined
+   else if(p.focus!==undefined||p.aperture!==undefined)out.inspect={...s.inspect,deep:false}
  }
  const near=optic?spec[3]:minimumFocus(s)
  if(out.focus!=null||out.optic!=null)out.focus=Math.max(near,out.focus??s.focus)

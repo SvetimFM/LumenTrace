@@ -17,7 +17,23 @@ const finite=(n,a,b)=>Number.isFinite(n)&&n>=a&&n<=b;
 const knownDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&finite(Date.parse(d),-2208988800000,7258118400000);
 const ranges={lens:[WIDE,LONG],stop:[1,32],focus:[.06,1000],shutter:[1/8000,4],iso:[50,12800],wb:[2500,9000],ev:[-3,3],polar:[-1,180],blades:[0,16],yaw:[-200,200],pitch:[-Math.PI/2,Math.PI/2],distance:[0,50],sensor:[0,5],optic:[0,5],film:[0,3],wind:[0,2.5],az:[-6.29,6.29],alt:[-1.58,1.58],power:[0,5],rain:[0,1],weather:[0,1],people:[0,1.5],traffic:[0,1.5],time:[0,2800],sunMode:[0,instants.length-1],neon:[0,4],fill:[0,4],finish:[0,4],skyMode:[0,3],pin:[0,2],echo:[0,2],gravity:[0,2],waves:[0,2],glow:[0,3],speed:[.1,2],backdrop:[0,5],rig:[-1,4],poolDepth:[.04,.62],water:[-.12,.28],liquid:[1.01,2.5],disp:[0,3],stiffness:[.3,2.5],damping:[1,10],wildlife:[0,1],rate:[.125,4],forecast:[0,4],weatherStrength:[0,1]};
 const ids=new Set(['forecast','sensor','optic','film','blades','sunMode','finish','skyMode','pin','echo','backdrop','rig']);
-const fixed=a=>a.map(x=>typeof x==='number'?+x.toFixed(6):null);
+const fixed=(a,exact=false)=>a.map(x=>typeof x==='number'?(exact?x:+x.toFixed(6)):null);
+const keys=Object.keys(ranges);
+const localXYZ=(p,limit)=>Array.isArray(p)&&p.length===3&&p.every(x=>finite(x,-limit,limit));
+// Optional v1 extension. Keep the picked point in the same signed, local
+// coordinate frame as the eye. Never put the return pose or hit payload in a URL.
+function inspection(s,p,a){
+ if(s.type!==6||s.privatePin||!Array.isArray(a)||!(a.length===6||a.length===7&&finite(a[6],-1.5,3)))return null;
+ const param=k=>p[keys.indexOf(k)];
+ if(param('optic')!==0||param('distance')!==0||!finite(param('focus'),.002,1000)||
+   !Number.isInteger(param('sensor'))||!finite(param('sensor'),...ranges.sensor)||
+   !['lens','stop','pitch','yaw'].every(k=>finite(param(k),...ranges[k])))return null;
+ const point=a.slice(0,3),[,,,ratio,name,deep]=a;
+ if(!localXYZ(point,550)||Math.hypot(...point.map((v,i)=>v-s.target[i]))<.002||
+   !finite(ratio,1,100000)||typeof name!=='string'||
+   !/^[A-Za-z][A-Za-z -]{0,27}$/.test(name)||(deep!==0&&deep!==1))return null;
+ return {point,ratio,name,deep:!!deep,...(a.length===7?{meter:a[6]}:{})}
+}
 export function route(search,original){
  const q=new URLSearchParams(search),slug=q.get('scene')||original;
  const named=Object.keys(names).find(k=>names[k]===slug);
@@ -50,11 +66,20 @@ export function linkTo(s,base,{includeText=false}={}){
    const address=encodeWorld(here(s))
    if(address)q.set('at',address)
  }
- const params=Object.keys(ranges).map(k=>k==='time'&&s.type===10?null:s[k]);
- if(s.optic>=6)params[Object.keys(ranges).indexOf('optic')]=0;
+ const params=keys.map(k=>k==='time'&&s.type===10?null:s[k]);
+ if(s.optic>=6)params[keys.indexOf('optic')]=0;
+ const close=s.type===6&&s.inspect;
+ let detail;
+ if(close){
+   if(s.optic!==0||!localXYZ(s.target,550)||!localXYZ(close.point,550)||typeof close.deep!=='boolean')return null;
+   detail=[...close.point,close.ratio,close.name,+close.deep];
+   if(close.meter!==undefined)detail.push(close.meter)
+   params[keys.indexOf('sensor')]??=0;
+   if(!inspection(s,params,detail))return null;
+ }
  const list=s.type===6?finishes:Object.keys(materials);
  const entries=s.objects.map(o=>{
-   const e=fixed([o.x,o.y,o.z,o.r,o.form,list.indexOf(o.material),o.angle,o.rough,o.ior,o.gel,o.energy]);
+   const e=fixed([o.x,o.y,o.z,o.r,o.form,list.indexOf(o.material),o.angle,o.rough,o.ior,o.gel,o.energy],close);
    if(s.type===6){
      const label=includeText&&o.form===TEXT_FORM?textLabel(o.text):null;
      if(o.glowPower||label)e.push(+clamp(o.glowPower||0,0,10).toFixed(6));
@@ -88,9 +113,11 @@ export function linkTo(s,base,{includeText=false}={}){
      if(site)q.set('site',site)
    }
  }
- const snapshot=[1,fixed(params),fixed(s.target),entries,lamps,+!!s.auto,garden]
+ // Six-decimal rounding can displace a prop by many pixels at macro scales.
+ const snapshot=[1,fixed(params,close),fixed(s.target,close),entries,lamps,+!!s.auto,garden]
  if(district)snapshot.push(new URL(district).hash)
  if(s.type===13)snapshot[8]=[s.fluid,s.density,s.tilt,s.wetting,s.sheet,s.lightField,s.glassMM,s.time,s.dabs,s.dropRadius,s.samplePupil,mounted?ground.signs:null]
+ if(detail)snapshot[9]=detail
  const recipe=JSON.stringify(snapshot);
  url.hash='v='+btoa(recipe).replace(/=+$/,'').replaceAll('+','-').replaceAll('/','_');
  return url.href
@@ -98,10 +125,16 @@ export function linkTo(s,base,{includeText=false}={}){
 export function restoreLink(s,hash){
  if(!hash.startsWith('#v=')||hash.length>16500)return s;
  try{
-   const [version,p,xyz,items,lamps,auto,garden,district,liquid]=JSON.parse(atob(hash.slice(3).replaceAll('-','+').replaceAll('_','/')));
-   if(version!==1||!Array.isArray(p)||!Array.isArray(xyz)||xyz.length!==3||!xyz.every(x=>finite(x,-500,500)))return s;
+   const [version,p,xyz,items,lamps,auto,garden,district,liquid,detail]=JSON.parse(atob(hash.slice(3).replaceAll('-','+').replaceAll('_','/')));
+   if(version!==1||!Array.isArray(p)||!localXYZ(xyz,detail==null?500:550))return s;
    const copy={...s,target:xyz,auto:!!auto};
+   delete copy.inspect;
+   if(detail!=null){
+     copy.inspect=inspection(copy,p,detail);
+     if(!copy.inspect)return s;
+   }
    Object.entries(ranges).forEach(([k,[min,max]],i)=>{
+     if(copy.inspect&&k==='focus')min=minimumFocus(copy);
      if(finite(p[i],min,max)&&(!ids.has(k)||Number.isInteger(p[i])))copy[k]=p[i]
    });
    if(copy.optic){copy.lens=glass[copy.optic][1];copy.focus=Math.max(copy.focus,glass[copy.optic][3]);copy.stop=Math.max(copy.stop,glass[copy.optic][2])}

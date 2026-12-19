@@ -91,6 +91,10 @@ fn bladeRoots(side:f32,height:f32,across:f32,rise:f32,scale:f32)->vec2f{
  let j:f32=c/q;
  return vec2f(min(i,j),max(i,j));
 }
+fn leafPitch(extent:f32,kind:i32)->f32{
+ if(kind==125){return .121;}
+ return clamp(.177*extent,select(.139,.122,kind==122),select(.17,.128,kind==122));
+}
 fn leafHit(x:vec3f,d:vec3f,sz:vec3f,k:f32,kind:i32,age:f32,limit:f32)->LeafSample{
  let none:LeafSample=LeafSample(vec4f(0.,1.,0.,1e8),vec3f(0.));
  let dir:vec3f=d/sz;
@@ -104,8 +108,10 @@ fn leafHit(x:vec3f,d:vec3f,sz:vec3f,k:f32,kind:i32,age:f32,limit:f32)->LeafSampl
  var t:f32=max(.0011,mid-span);
  let last:f32=min(limit,mid+span);
  if(t>=last){return none;}
- let pitch:f32=select(max(select(.139,.122,kind==122),.177*most(sz)),.121,kind==125);
+ let pitch:f32=leafPitch(most(sz),kind);
  let density:f32=.01*floor(age);
+ let pine=kind==122&&sz.y>1.25&&sz.y>1.23*max(sz.x,sz.z);
+ let leader=smoothstep(1.86,2.31,sz.y/sz.x);
  let first:vec3f=(x+d*t)/pitch;
  var cell:vec3f=floor(first+.5);
  let stepDir:vec3f=sign(d+vec3f(1e-16));
@@ -115,7 +121,12 @@ fn leafHit(x:vec3f,d:vec3f,sz:vec3f,k:f32,kind:i32,age:f32,limit:f32)->LeafSampl
  for(var j:i32=0;j<21&&t<last;j++){
    let bits:u32=hash32(u32(i32(cell.x))*15391u+u32(i32(cell.y))*26393u+u32(i32(cell.z))*86561u+key);
    let seedling:f32=f32(bits&255u)/256.;
-   if(seedling<density){
+   var cover=density;
+   if(pine&&seedling<density){
+     let tip=cell*pitch/sz;
+     cover*=pineCover(tip.x,tip.y,tip.z,k,leader);
+   }
+   if(seedling<cover){
      let horizontal:vec2f=normalize(vec2f(f32((bits>>8u)&255u),f32((bits>>16u)&255u))-127.25);
      var lean:f32=select((f32(bits>>24u)/255.-.39)*1.85,.061,kind==125);
      // A common gust drives each crown. The smaller flutter has a phase
@@ -151,6 +162,10 @@ fn leafHit(x:vec3f,d:vec3f,sz:vec3f,k:f32,kind:i32,age:f32,limit:f32)->LeafSampl
          if(px<.089){
            let ridges:vec3f=leafNetwork(U,W,seedling);
            blade+=(fold*ridges.y+axis*ridges.z)*(1.-smoothstep(.007,.089,px));
+         }
+         if(px*pitch<.00086){
+           let lace=leafLace(U*pitch/freq,W*pitch/2.107,px*pitch);
+           blade-=fold*lace.y+axis*lace.z;
          }
          let normal:vec3f=normalize(blade);
          return LeafSample(vec4f(select(normal,-normal,dot(normal,d)>0.),tLeaf),vec3f(U,W,seedling));
@@ -767,6 +782,9 @@ fn rockNormal(n:vec3f,bump:vec3f)->vec3f{
  let g:vec3f=vec3f(bump.y,.47*bump.y-.74*bump.z,bump.z);
  return normalize(n*(1.+dot(g,n))-g);
 }
+fn cellSeed(i:f32,j:f32)->f32{
+ return unit(u32(i32(i))*70423u+u32(i32(j))*106013u+u32(u[0]));
+}
 // Start analytic panes
 fn fieldValue(x:f32,y:f32)->f32{return noise(vec2f(x,y),4096u);}
 // A civil day runs from 03:00 to the next 03:00. Shift workers, apartments
@@ -1196,6 +1214,104 @@ fn landPalette(red:f32,green:f32,blue:f32,up:f32,height:f32,region:f32,settled:f
  let ice:f32=snow*(.81+.19*fleck);
  return vec3f(r*dry+.84*ice,g*dry+.91*ice,b*dry+.98*ice);
 }
+
+// Macro relief in surface coordinates. X is a change in reflectance and
+// YZ are slopes. The two closest seeds define a bisector. Measure distance
+// to that line rather than to a seed so the gaps have a consistent width.
+// Widen the profile and fade unresolved features with the ray footprint.
+fn cellPlate(x:f32,y:f32,px:f32)->vec3f{
+ if(px>=.62){return vec3f(0.,0.,0.);}
+ let u0:f32=fract(x);
+ let v0:f32=fract(y);
+ var best:f32=9.;
+ var next:f32=9.;
+ var ax:f32=0.;
+ var ay:f32=0.;
+ var bx:f32=0.;
+ var by:f32=0.;
+ var shadeSeed:f32=0.;
+ for(var j:i32=-1;j<=1;j++){
+   for(var i:i32=-1;i<=1;i++){
+     let r:f32=cellSeed(floor(x)+f32(i),floor(y)+f32(j));
+     let dx:f32=u0-f32(i)-.17-.66*r;
+     let dy:f32=v0-f32(j)-.17-.66*fract(r*173.1);
+     let dist:f32=dx*dx+dy*dy;
+     if(dist<best){
+       next=best; bx=ax; by=ay;
+       best=dist; ax=dx; ay=dy; shadeSeed=r;
+     }else if(dist<next){
+       next=dist; bx=dx; by=dy;
+     }
+   }
+ }
+ let invLen:f32=1./sqrt(sq(bx-ax)+sq(by-ay)+.000001);
+ let t:f32=(next-best)*.5*invLen/(.047+.41*px);
+ let seam:f32=1./(1.+t*t);
+ let resolved:f32=1.-smoothstep(.12,.62,px);
+ let slope:f32=resolved*3.6*t*seam*seam*invLen;
+ let dye:f32=.53*(fract(23.*shadeSeed)-.5)*(1.-seam)-.58*seam;
+ return vec3f(resolved*dye,slope*(bx-ax),slope*(by-ay));
+}
+
+// Raised veinlets surround small patches of mesophyll. The finer pattern
+// appears only when individual epidermal cells (roughly 60 um) resolve.
+fn leafLace(x:f32,y:f32,px:f32)->vec3f{
+ if(px>=.00086){return vec3f(0.,0.,0.);}
+ let warp:f32=fieldValue(410.*x,528.*y);
+ let curl:f32=fieldValue(x*1470.,y*1180.)*(1.-smoothstep(.0001,.00055,px));
+ let veins:vec3f=cellPlate(730.*x+.65*warp+.17*curl,510.*y-.42*warp+.086*curl,px*730.);
+ let cells:vec3f=cellPlate(16200.*x+warp,13800.*y+warp,px*16200.);
+ return vec3f(-.46*veins.x+.37*cells.x,-.18*veins.y+.092*cells.y,-.13*veins.z+.081*cells.z);
+}
+
+// Bark has broken scales, finer longitudinal fibres and small pores. On
+// birch the scales open across the limb. Moss obscures the bark below it.
+fn barkScale(x:f32,y:f32,px:f32,warp:f32,birch:bool,moss:f32)->vec3f{
+ if(px>=.0087){return vec3f(0.,0.,0.);}
+ let uScale:f32=select(72.,32.,birch);
+ let vScale:f32=select(23.,121.,birch);
+ let bend:f32=fieldValue(x*108.,y*49.);
+ let split:f32=fieldValue(x*343.,y*167.)*(1.-smoothstep(.0005,.0029,px));
+ let plates:vec3f=cellPlate(x*uScale+2.*warp+.63*bend+.19*split,y*vScale-.58*bend+.14*split,px*max(uScale,vScale));
+ let exposed:f32=1.-.88*moss;
+ var tint:f32=exposed*plates.x*select(.82,.46,birch);
+ var sx:f32=exposed*plates.y*select(.49,.11,birch);
+ var sy:f32=exposed*plates.z*select(.16,.39,birch);
+ if(moss>.001&&px<.0013){
+   let mat:vec3f=cellPlate(x*512.+bend,y*473.-.46*bend,px*512.);
+   tint+=moss*(1.19*mat.x+.35*(bend-.5)*(1.-smoothstep(.0003,.0012,px)));
+   sx+=moss*.62*mat.y;
+   sy+=moss*.57*mat.z;
+ }
+ if(px<.0002){
+   let grain:f32=fieldValue(1830.*x,871.*y);
+   let fibre:vec3f=cellPlate(x*3200.+6.*bend+.42*grain,y*712.+2.*warp+.25*grain,px*3200.);
+   let pores:vec3f=cellPlate(x*17400.+grain,y*13200.+split,px*17400.);
+   tint+=exposed*.54*fibre.x+.49*pores.x;
+   sx+=exposed*.27*fibre.y+.15*pores.y;
+   sy+=exposed*.06*fibre.z+.12*pores.z;
+ }
+ return vec3f(tint,sx,sy);
+}
+
+fn mineralScale(x:f32,y:f32,px:f32)->vec3f{
+ let grit:f32=fieldValue(x*1720.,y*1460.)*(1.-smoothstep(.0001,.00053,px));
+ let sand:vec3f=cellPlate(x*1100.+.27*grit,y*980.-.16*grit,px*1100.);
+ let dust:vec3f=cellPlate(x*8700.+grit,y*9300.,px*9300.);
+ return vec3f(.82*sand.x+.41*dust.x,.34*sand.y+.17*dust.y,.3*sand.z+.18*dust.z);
+}
+
+// Keep sloping, discontinuous whorls on tall spruce and pine crowns. Only
+// the narrow upper volume tapers all the way to the leader. Sample at the
+// cell centre so that every ray sees exactly the same set of needles.
+fn pineCover(x:f32,y:f32,z:f32,k:f32,leader:f32)->f32{
+ let radius2:f32=x*x+z*z;
+ let tier:f32=fract(y*(4.61+k)+.79*radius2+.24*x-.34*z+7.*k);
+ let plume:f32=1.-abs(2.*tier-1.);
+ let reach:f32=.75-.4*y-leader*(.09+.25*y);
+ let rim:f32=reach*(.77+.47*plume);
+ return (1.-smoothstep(.76,1.12,radius2/(rim*rim+.0001)))*(.68+.32*plume);
+}
 // End analytic panes
 fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bool)->vec3f{
  let more=budget>0;
@@ -1531,6 +1647,11 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
      let chips:vec3f=seamRelief(pebble,12.*texel);
      a*=1.+.67*(sand.x-.5)+.82*gravel*chips.x;
      bump+=.21*sand+.41*gravel*chips;
+     if(texel<.00057){
+       let dust=mineralScale(uv.x,uv.y,texel);
+       a*=max(.16,1.+dust.x);
+       bump+=dust;
+     }
      if(!sandy){
        let broad:vec3f=grassStroke(8.*uv.x+5.*uv.y,8.*uv.y-5.*uv.x,9.434*texel);
        var slim:vec3f=grassStroke(23.*uv.x-17.*uv.y,23.*uv.y+17.*uv.x,28.6*texel);
@@ -1569,6 +1690,11 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
        let sand:vec3f=reliefNoise(ridge*412.,texel*412.);
        a*=1.+.89*fractures.x-.61*quartz.x+.57*(sand.x-.5);
        bump+=.63*fractures-.36*quartz+.19*sand;
+       if(texel<.00057){
+         let dust=mineralScale(h.uv.x+.47*h.uv.y,h.uv.z-.74*h.uv.y,texel);
+         a*=max(.16,1.+dust.x);
+         bump+=dust;
+       }
      }
      n=rockNormal(n,bump);
    }
@@ -1581,8 +1707,9 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
        let veins:vec3f=leafNetwork(U,W,k);
        let cells:vec3f=reliefNoise(vec2f(U*26.,W*71.),px*26.);
        let fade:f32=1.-smoothstep(.015,.13,px);
-       a*=.96+.35*(cells.x-.5)+fade*veins.x;
-       let slope:vec3f=turn(vec3f(veins.y+.1*cells.y,0.,veins.z+.1*cells.z),h.sz.w,-h.prop.x);
+       let lace=leafLace(h.uv.x,h.uv.z,streetFootprint(h.t));
+       a*=.96+.35*(cells.x-.5)+fade*veins.x+lace.x;
+       let slope:vec3f=turn(vec3f(veins.y+.1*cells.y-lace.y,0.,veins.z+.1*cells.z-lace.z),h.sz.w,-h.prop.x);
        n=normalize(n+fade*slope);
        gloss=.038+.082*u[48];
      }
@@ -1615,7 +1742,8 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
        a=mix(green,gold,smoothstep(.284,.745,pigment));
        if(c==123&&tintAge>.90){a=mix(vec3f(.91,.37,.47),vec3f(1.,.851,.776),h.uv.z);}
        if(c==125){a=mix(vec3f(.124,.052,.021),vec3f(.41,.132,.014),h.uv.z);}
-       let px:f32=pixel/max(.039,.061*most(h.sz.xyz));
+       let pitch=leafPitch(most(h.sz.xyz),c);
+       let px:f32=pixel/(.33*pitch);
        var blade:f32=.79+.36*h.uv.z+.134*h.uv.y;
        if(px<.29){
          let veins:vec3f=leafNetwork(h.uv.x,h.uv.y,h.uv.z);
@@ -1623,7 +1751,10 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
          let net:f32=noise(vec2f(h.uv.x*18.+h.uv.z*23.,h.uv.y*23.),1024u);
          blade+=(1.-smoothstep(.023,.29,px))*(veins.x+.21*(net-.5)+.37*(cells.x-.5));
        }
-       a*=blade;
+       if(pixel<.00086){
+         blade+=leafLace(h.uv.x*pitch/select(2.95,3.79,c==121),h.uv.y*pitch/2.107,pixel).x;
+       }
+       a*=max(.12,blade);
      }else{
        let ring:f32=atan2(h.uv.z,h.uv.x);
        let y:f32=h.uv.y+1.7*k;
@@ -1646,15 +1777,14 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
          depth=.84+.32*plate.x;
          cleft=vec3f(0.,.056*pore.y,.86*pore.z);
        }else{depth*=1.+.75*cleft.x+.26*(ridge.x-.5);}
-       if(h.sz.x>.046){
-         let moss:f32=smoothstep(.528,.788,warp+.23*n.z-.16*pos.y+.12*flake.x);
-         a=mix(a,vec3f(.103,.154,.041),moss);
-       }
-       a*=max(.12,depth);
+       let moss=smoothstep(.046,.11,h.sz.x)*smoothstep(.528,.788,warp+.23*n.z-.16*(h.uv.y+h.sz.y)+.12*flake.x);
+       a=mix(a,vec3f(.103,.154,.041),moss);
+       let scales=barkScale(U,y,px,warp,c==128,moss);
+       a*=max(.12,depth)*max(.21,1.+scales.x);
        let limb=vec3f(h.prop.x*h.tilt.x,h.tilt.y,h.sz.w*h.tilt.x);
        let tangent=cross(limb,n);
        let gradients=(.19*plate+.18*flake+.14*grain+.71*crack)*select(1.,.21,c==128)+.68*cleft;
-       n=normalize(n+tangent*gradients.y+cross(n,tangent)*gradients.z*.28);
+       n=normalize(n+tangent*(gradients.y+scales.y)+cross(n,tangent)*(gradients.z*.28-scales.z));
      }
    }
    if(c==86){

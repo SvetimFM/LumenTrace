@@ -10,8 +10,13 @@ const wavelengths=[.625,.55,.46] // µm
 export function response(s,w,h){
  const [,width,height,mp,read]=formats[s.sensor||0]
  const pitch=Math.sqrt(width*height/mp),mono=s.sensor===5
- const pixel=1000/Math.max(Math.max(w,h)/width,Math.min(w,h)/height)
- const aperture=s.stop*imageScale(s)
+ // A cropped ray field spans less of the same sensor. Finite-aperture
+ // diffraction grows in output pixels. Geometric pinhole inspection has
+ // no physical iris, diffraction kernel or lens surfaces.
+ const inspect=s.type===6&&s.optic===0&&s.inspect
+ const pinhole=!!inspect?.deep
+ const pixel=1000/Math.max(Math.max(w,h)/width,Math.min(w,h)/height)/(inspect?.ratio??1)
+ const aperture=pinhole?null:s.stop*imageScale(s)
  // Relative illumination follows Lumen's f/4, 1/250 s, ISO 100 calibration.
  // Manual ISO changes the amplifier gain. Auto holds rendered brightness
  // fixed, shortening virtual integration at high gain. EV is a digital trim.
@@ -21,8 +26,8 @@ export function response(s,w,h){
  const saturation=well/Math.max(1,gain)
  const quantization=saturation/range
  const noise=Math.hypot(read,quantization/Math.sqrt(12))
- return {pitch,pixel,mono,well,read,aperture,electrons,saturation,quantization,
-   stops:Math.log2(saturation/noise),airy:2.44*wavelengths[1]*aperture,
+ return {pitch,pixel,mono,well,read,aperture,pinhole,electrons,saturation,quantization,
+   stops:Math.log2(saturation/noise),airy:pinhole?0:2.44*wavelengths[1]*aperture,
    factor:2**(exposure(s)-s.ev)}
 }
 
@@ -136,6 +141,7 @@ function project(rgb,w,h,c,profile,s,options,scratch){
 }
 export function projectLens(rgb,w,h,s,options={}){
  const profile=response(s,w,h)
+ if(profile.pinhole)return rgb
  if(!s.optic&&!options.coating&&profile.aperture*wavelengths[0]<.154*profile.pixel)return rgb
  const scratch=new Float32Array(w*h)
  for(let c=0;c<3;c++)project(rgb,w,h,c,profile,s,options,scratch)

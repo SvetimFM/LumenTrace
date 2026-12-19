@@ -89,6 +89,14 @@ static inline V bladeRoots(float side,float height,float across,float rise,float
   float i=q/a,j=c/q;
   return v(lo(i,j),hi(i,j),0);
 }
+static inline V leafLace(float,float,float);
+static inline float pineCover(float,float,float,float,float);
+// Keep the leaf size physical even when a distant crown is batched into
+// one large volume. The same pitch sets geometry and its texture scale.
+static inline float leafPitch(float extent,int kind){
+ if(kind==125)return .121f;
+ return lo(kind==122?.128f:.17f,hi(kind==122?.122f:.139f,.177f*extent));
+}
 // A crown cluster bounds a sparse lattice of individual, curved leaf
 // blades. Walk only cells crossed by this ray. The same seeded laminae
 // intercept view, reflection, local-light and solar shadow rays.
@@ -100,8 +108,10 @@ static inline float leafHit(V x,V d,V size,float k,int kind,float state,float li
  if(r2<=0)return 1e8f;
  float span=sqrtf(r2),t=hi(.0011f,mid-span),end=lo(limit,mid+span);
  if(t>=end)return 1e8f;
- float pitch=kind==125?.121f:hi(kind==122?.122f:.139f,.177f*vmax(size));
+ float pitch=leafPitch(vmax(size),kind);
  float density=.01f*floorf(state);
+ int pine=kind==122&&size.y>1.25f&&size.y>1.23f*hi(size.x,size.z);
+ float leader=pine?smooth(1.86f,2.31f,size.y/size.x):0;
  V start=mad(mul(mad(x,d,t),1/pitch),uni(1),.5f);
  V cell=v(floorf(start.x),floorf(start.y),floorf(start.z));
  V step=v(d.x<0?-1:1,d.y<0?-1:1,d.z<0?-1:1);
@@ -111,7 +121,12 @@ static inline float leafHit(V x,V d,V size,float k,int kind,float state,float li
  for(int j=0;j<21&&t<end;j++){
    uint32_t bits=hash((int)cell.x*15391u+(int)cell.y*26393u+(int)cell.z*86561u+key);
    float seedling=(bits&255u)/256.f;
-   if(seedling<density){
+   float cover=density;
+   if(pine&&seedling<density){
+     V tip=prod(mul(cell,pitch),invSize);
+     cover*=pineCover(tip.x,tip.y,tip.z,k,leader);
+   }
+   if(seedling<cover){
      float sx=((bits>>8)&255u)-127.25f,sz=((bits>>16)&255u)-127.25f;
      float invLen=1/sqrtf(sx*sx+sz*sz);sx*=invLen;sz*=invLen;
      float lean=kind==125?.061f:((bits>>24)/255.f-.39f)*1.85f;
@@ -145,6 +160,10 @@ static inline float leafHit(V x,V d,V size,float k,int kind,float state,float li
          if(px<.089f){
            V ridges=leafNetwork(u,w,seedling);
            blade=mad(blade,mad(mul(fold,ridges.y),axis,ridges.z),1-smooth(.007f,.089f,px));
+         }
+         if(px*pitch<.00086f){
+           V lace=leafLace(u*pitch/freq,w*pitch/2.107f,px*pitch);
+           blade=mad(mad(blade,fold,-lace.y),axis,-lace.z);
          }
          *n=norm(blade);if(dot(*n,d)>0)*n=mul(*n,-1);
          *uv=v(u,w,seedling);return tLeaf;
@@ -673,6 +692,9 @@ static inline V enamel(float k){
  default:return v(0.051f,0.037f,0.062f);
  }
 }
+static inline float cellSeed(float i,float j){
+ return hsh((uint32_t)(int)i*70423u+(uint32_t)(int)j*106013u+seed);
+}
 #include "interior.h"
 // Value noise and its exact partial derivatives in lattice units. One
 // four-tap lookup supplies the colour and the microfacet normal. An estimate
@@ -1142,6 +1164,11 @@ static Event districtSurface(V p,V d,int bounce,int medium,int limit,SurfaceHit 
      V chips=seamRelief(pebble,12*texel);
      albedo=mul(albedo,1+.67f*(sand.x-.5f)+.82f*gravel*chips.x);
      bump=mad(mad(bump,sand,.21f),chips,.41f*gravel);
+     if(texel<.00057f){
+       V dust=mineralScale(x,z,texel);
+       albedo=mul(albedo,hi(.16f,1+dust.x));
+       bump=add(bump,dust);
+     }
      if(!sandy){
        V broad=grassStroke(8*x+5*z,8*z-5*x,9.434f*texel);
        V slim=grassStroke(23*x-17*z,23*z+17*x,28.6f*texel);
@@ -1181,6 +1208,11 @@ static Event districtSurface(V p,V d,int bounce,int medium,int limit,SurfaceHit 
        V sand=reliefNoise(x*412,z*412,texel*412);
        albedo=mul(albedo,1+.89f*fractures.x-.61f*quartz.x+.57f*(sand.x-.5f));
        bump=mad(mad(mad(bump,fractures,.63f),quartz,-.36f),sand,.19f);
+       if(texel<.00057f){
+         V dust=mineralScale(uv.x+.47f*uv.y,uv.z-.74f*uv.y,texel);
+         albedo=mul(albedo,hi(.16f,1+dust.x));
+         bump=add(bump,dust);
+       }
      }
      n=rockNormal(n,bump);
    }
@@ -1190,8 +1222,9 @@ static Event districtSurface(V p,V d,int bounce,int medium,int limit,SurfaceHit 
        float U=uv.x/q[4],W=uv.z/q[6],px=streetFootprint(h.t)/q[4];
        V veins=leafNetwork(U,W,k),cells=reliefNoise(U*26,W*71,px*26);
        float fade=1-smooth(.015f,.13f,px);
-       albedo=mul(albedo,.96f+.35f*(cells.x-.5f)+fade*veins.x);
-       V slope=local(v(veins.y+.1f*cells.y,0,veins.z+.1f*cells.z),q[7],-q[8]);
+       V lace=leafLace(uv.x,uv.z,streetFootprint(h.t));
+       albedo=mul(albedo,.96f+.35f*(cells.x-.5f)+fade*veins.x+lace.x);
+       V slope=local(v(veins.y+.1f*cells.y-lace.y,0,veins.z+.1f*cells.z-lace.z),q[7],-q[8]);
        n=norm(mad(n,slope,fade));
        gloss=.038f+.082f*rain;
      }
@@ -1221,7 +1254,8 @@ static Event districtSurface(V p,V d,int bounce,int medium,int limit,SurfaceHit 
      albedo=lerp(green,gold,smooth(.284f,.745f,pigment));
      if(theme==123&&tint>.90f)albedo=lerp(v(.91f,.37f,.47f),v(1,.851f,.776f),uv.z);
      if(theme==125)albedo=lerp(v(.124f,.052f,.021f),v(.41f,.132f,.014f),uv.z);
-     float px=streetFootprint(h.t)/hi(.039f,.061f*vmax(read3(q+4)));
+     float pitch=leafPitch(vmax(read3(q+4)),theme),pixel=streetFootprint(h.t);
+     float px=pixel/(.33f*pitch);
      float blade=.79f+.36f*uv.z+.134f*uv.y;
      if(px<.29f){
        V veins=leafNetwork(uv.x,uv.y,uv.z);
@@ -1229,7 +1263,8 @@ static Event districtSurface(V p,V d,int bounce,int medium,int limit,SurfaceHit 
        float net=noise(uv.x*18+uv.z*23,uv.y*23,1024);
        blade+=(1-smooth(.023f,.29f,px))*(veins.x+.21f*(net-.5f)+.37f*(cells.x-.5f));
      }
-     albedo=mul(albedo,blade);
+     if(pixel<.00086f)blade+=leafLace(uv.x*pitch/(theme==121?3.79f:2.95f),uv.y*pitch/2.107f,pixel).x;
+     albedo=mul(albedo,hi(.12f,blade));
    }else if(theme>=126&&theme<=128){
      // Longitudinal furrows in cylinder coordinates, crossed by horizontal
      // lenticels on pale birch bark. Filter by the projected footprint.
@@ -1255,17 +1290,17 @@ static Event districtSurface(V p,V d,int bounce,int medium,int limit,SurfaceHit 
        depth=.84f+.32f*plate.x;
        cleft=v(0,.056f*pore.y,.86f*pore.z);
      }else depth*=1+.75f*cleft.x+.26f*(ridge.x-.5f);
-     if(q[4]>.046f){
-       float moss=smooth(.528f,.788f,warp+.23f*n.z-.16f*pos.y+.12f*flake.x);
-       albedo=lerp(albedo,v(.103f,.154f,.041f),moss);
-     }
-     albedo=mul(albedo,hi(.12f,depth));
+     // Local height above the branch base, independent of terrain elevation.
+     float moss=smooth(.046f,.11f,q[4])*smooth(.528f,.788f,warp+.23f*n.z-.16f*(uv.y+q[5])+.12f*flake.x);
+     albedo=lerp(albedo,v(.103f,.154f,.041f),moss);
+     V scales=barkScale(u,y,px,warp,theme==128,moss);
+     albedo=mul(albedo,hi(.12f,depth)*hi(.21f,1+scales.x));
      // The normal map follows the branch even on horizontal limbs.
      V axis=v(q[8]*q[14],q[14]?q[15]:1,q[7]*q[14]);
      V tangent=topoCross(axis,n);
      V gradients=mad(mad(mad(mul(plate,.19f),flake,.18f),grain,.14f),crack,.71f);
      gradients=mad(mul(gradients,theme==128?.21f:1),cleft,.68f);
-     n=norm(mad(mad(n,tangent,gradients.y),topoCross(n,tangent),gradients.z*.28f));
+     n=norm(mad(mad(n,tangent,gradients.y+scales.y),topoCross(n,tangent),gradients.z*.28f-scales.z));
    }
    if(theme==86){
      albedo=lerp(v(.012f,.017f,.024f),v(.784f,.774f,.687f),k);

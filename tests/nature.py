@@ -1,4 +1,4 @@
-"""Compare four material probes through the actual WASM and WebGPU kernels."""
+"""Compare wide and macro material probes through the actual WASM and WebGPU kernels."""
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -16,7 +16,7 @@ pipe = device.create_compute_pipeline(layout="auto", compute=dict(module=module,
 usage = wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC | wgpu.BufferUsage.COPY_DST
 with TemporaryDirectory() as tmp:
     run(["node", "tests/nature.mjs"], env=dict(os.environ, NATURE_OUTPUT=tmp), check=True)
-    for name in ("turf", "bark", "granite", "canopy"):
+    for name in ("turf", "bark", "granite", "canopy", "macroBark", "macroBlade", "macroStone"):
         packet = [Path(tmp, f"{name}{i}.bin").read_bytes() for i in range(5)]
         reference = np.frombuffer(packet[3], "f").reshape(h, w, 3) / samples
         packet[3] = bytes(w * h * 16)

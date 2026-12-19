@@ -11,7 +11,9 @@ const xyzToCamera=[3.2404542,-1.5371385,-.4985314,-.969266,1.8760108,.041556,.05
 export function dng({codes,w,h,profile,headroom},s,source='Simulated exposure'){
  if(!(codes instanceof Uint16Array)||codes.length!==w*h)throw RangeError('Missing raw photosites')
  const camera='LumenTrace '+formats[s.sensor||0][0]
- const lens=s.type===11?'Microscope objective':s.optic===6?s.profile.name:glass[s.optic||0][0]
+ const inspect=s.type===6&&s.optic===0&&s.inspect
+ const lens=inspect?.deep?'Pinhole inspection':s.type===11?'Microscope objective':s.optic===6?s.profile.name:glass[s.optic||0][0]
+ if(inspect)source+=' | '+(inspect.deep?'Pinhole inspection':'Lens inspection')+' | '+inspect.ratio+'x ray magnification'
  const mono=profile.mono
  const wb=(s.wb-5400)/3400
  const neutral=[1/(1+.34*wb),1,1/(1-.47*wb)]
@@ -38,7 +40,12 @@ export function dng({codes,w,h,profile,headroom},s,source='Simulated exposure'){
  ]
  // The microscope is parameterized by numerical aperture, without a
  // physical focal length, shutter or working f-number to place in EXIF.
- if(s.type!==11)exif.push([33434,RATIONAL,[s.shutter]],[33437,RATIONAL,[s.stop]],[37386,RATIONAL,[s.lens]])
+ if(s.type!==11){
+   exif.push([33434,RATIONAL,[s.shutter]],[37386,RATIONAL,[s.lens]])
+   if(!inspect?.deep)exif.push([33437,RATIONAL,[s.stop]])
+   // The inspection crop is separate from the physical focal length.
+   if(inspect)exif.push([41988,RATIONAL,[inspect.ratio]])
+ }
  const bytes=new Uint8Array(4096),v=new DataView(bytes.buffer)
  const u16=(p,n)=>v.setUint16(p,n,true),u32=(p,n)=>v.setUint32(p,n,true)
  u16(0,0x4949);u16(2,42);u32(4,8)
@@ -65,8 +72,11 @@ export function dng({codes,w,h,profile,headroom},s,source='Simulated exposure'){
        else if(type===SHORT)u16(k,value)
        else if(type===LONG)u32(k,value)
        else{
-         const divisor=1000000
-         v.setInt32(k,Math.round(value*divisor),true);u32(k+4,divisor)
+         // A 100,000x crop overflows a fixed millionths numerator.
+         const divisor=type===RATIONAL?Math.min(1000000,Math.floor(0xffffffff/Math.max(1,value))):1000000
+         if(type===RATIONAL)u32(k,Math.round(value*divisor))
+         else v.setInt32(k,Math.round(value*divisor),true)
+         u32(k+4,divisor)
        }
        k+=size[type]
      }

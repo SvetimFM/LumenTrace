@@ -20,7 +20,8 @@ export function deviceProfile(nav=globalThis.navigator||{},screen=globalThis.scr
 export function cpuFilm(profile,fast=false){
   const {constrained,compact,tier}=profile
   const balanced=tier==='balanced'
-  const area=constrained?320000:compact?420000:balanced?640000:1200000
+  const large=!fast&&tier==='desktop'&&profile.cores>=8&&profile.memory>=8
+  const area=constrained?320000:compact?420000:balanced?640000:large?1920*1080:1200000
   return {
     area:fast?Math.floor(area*.72):area,
     draft:compact?288:balanced?352:416,

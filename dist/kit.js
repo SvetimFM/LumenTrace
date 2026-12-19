@@ -4,10 +4,10 @@ import {helios,section,profileSpec} from './profiles.js'
 const round=(x,n=1)=>+x.toFixed(n)
 import {atFocal,focalAt,focalGroup,imageScale,objective,zoomSpec,limitZoom} from './zoom.js'
 const focalStops=[6,16,24,35,50,85,135,300,600,1200,2400]
-const angle=(s,w)=>360/Math.PI*Math.atan(w/(2*s.lens*imageScale(s)))
+const angle=(s,w)=>360/Math.PI*Math.atan(w/(2*s.lens*imageScale(s)*(s.inspect?.ratio||1)))
 export function opticalReadout(s){
  const [,w,h,mp]=formats[s.sensor||0],crop=Math.hypot(36,24)/Math.hypot(w,h)
- return {crop:round(crop,2),equivalent:round(s.lens*crop,0),pitch:round(Math.sqrt(w*h/mp),2),pupil:round(objective(s)/s.stop),angle:round(angle(s,w),2),relay:round(s.lens/objective(s),2)}
+ return {crop:round(crop,2),equivalent:round(s.lens*crop*(s.inspect?.ratio||1),0),pitch:round(Math.sqrt(w*h/mp),2),pupil:s.inspect?.deep?0:round(objective(s)/s.stop),angle:round(angle(s,w),2),relay:round((s.inspect?.ratio||1)*s.lens/objective(s),2)}
 }
 function bodyShape(k,w,h){
  // Sensor footprints share a common scale and sit inside the same mount.
@@ -34,7 +34,7 @@ function front(mm,index,n,f){
 export function kitReadout(s){
  const F=formats[s.sensor||0],R=opticalReadout(s),lens=s.optic===6?profileSpec(s.profile):glass[s.optic||0]
  return `<small>${F[0]} &nbsp; / &nbsp; ${lens[0]}</small>
-   <div><b>${round(s.lens,2)}</b> mm &nbsp; ƒ/${s.stop}</div>
+   <div><b>${round(s.lens,2)}</b> mm &nbsp; ${s.inspect?.deep?'Pinhole':'ƒ/'+s.stop}</div>
    <dl><dt>35 mm equivalent</dt><dd>${R.equivalent} mm</dd>
    <dt>${s.optic?'Min. focus':'Horizontal field'}</dt><dd>${s.optic?lens[3]+' m':R.angle+'°'}</dd>
    <dt>Sensor pitch</dt><dd>${R.pitch} μm</dd>
@@ -130,6 +130,7 @@ export function previewKit(room,s){
  const w=432,h=Math.round(w*formats[s.sensor||0][2]/formats[s.sensor||0][1])
  const {type,seed,iso,wb,film,shutter,auto,stop,polar,ev,sensor}=s
  const frame={id,w,h,params:previewParams(s,room),s:{type,seed,iso,wb,film,shutter,auto,stop,polar,ev,sensor}}
+ if(s.inspect)frame.s.inspect={meter:s.inspect.meter}
  const assets={...room.previewAssets,geo:room.geometry,dynamic:room.dynamic,art:room.geometry?.art}
  if(active&&!latest)worker.postMessage({cancel:id-1})
  latest=()=>{

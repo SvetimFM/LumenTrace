@@ -11,6 +11,9 @@ import {edgeAA,resolveChecker} from './antialias.js';
 import {History} from './temporal.js';
 import {gpuPreview} from './gpu.js';
 import {syncWorker} from './residency.js';
+// After the lens reaches its safe working distance the eye stays put,
+// while the inspection window and aperture can still change.
+const inspectionKey=s=>s.inspect?[s.inspect.ratio,+s.inspect.deep,...(s.inspect.point||[])].join(':'):'';
 // Do not enqueue more still samples while a mobile browser is in the
 // background. The active revision is checked again on resuming.
 function foreground(){
@@ -118,14 +121,15 @@ export class Darkroom{
     if(this.gpu&&!this.gpu.lost)this.gpu.setPrints(bytes);
     for(const w of this.team)w.postMessage({prints:bytes})
   }
-  pick(x,y,deadline=0){
+  pick(x,y,deadline=0,spot=false){
     if(this.next?.deferred)this.prepareFrame(this.next.scene,true);
     let w=this.team[0];if(!this.packed||!w)return Promise.resolve(null);
     if(this.pickResolve)this.pickResolve(null);
     return new Promise(resolve=>{
       const patches=this.geometry?.patches
       let timer
-      this.pickResolve=(hit,bed)=>{
+      this.pickResolve=(hit,bed,meter)=>{
+        if(hit&&spot)hit.meter=meter
         clearTimeout(timer)
         this.pickResolve=null
         if(hit&&patches?.[bed])hit.patch=patches[bed]
@@ -133,7 +137,7 @@ export class Darkroom{
         resolve(hit)
       };
       if(deadline)timer=setTimeout(this.pickResolve,deadline,null)
-      this.syncWorld(w,this.geometry,this.dynamic);w.postMessage({pick:++this.pendingPick,rev:this.rev,pack:this.packed,at:[x,y,this.canvas.clientWidth,this.canvas.clientHeight]});
+      this.syncWorld(w,this.geometry,this.dynamic);w.postMessage({pick:++this.pendingPick,spot,rev:this.rev,pack:this.packed,at:[x,y,this.canvas.clientWidth,this.canvas.clientHeight]});
       w.rev=this.rev
     })
   }
@@ -231,7 +235,7 @@ export class Darkroom{
        const key=this.cityKey;
        // LOD tracks the output, not the adaptive tracing grid. Movement is
        // sampled at every displayed frame, even on high refresh rate screens.
-       const rev=[key,geometryKey(scene),scene.people,scene.traffic,scene.wildlife??1,scene.shutter,scene.time,quick,scene.forecast,scene.weatherStrength,scene.rain,scene.weather,scene.alt,scene.wind,scene.date,scene.lens,scene.sensor,side,...scene.target.map(v=>quick?Math.round(v*5):v)].join('/');
+       const rev=[key,geometryKey(scene),scene.people,scene.traffic,scene.wildlife??1,scene.shutter,scene.time,quick,scene.forecast,scene.weatherStrength,scene.rain,scene.weather,scene.alt,scene.wind,scene.date,scene.lens,scene.sensor,inspectionKey(scene),side,...scene.target.map(v=>quick?Math.round(v*5):v)].join('/');
        if(rev!==this.actorsKey){this.actorsKey=rev;this.actors=moving(scene,this.city,quick,side)}
     }else{this.actorsKey=this.actors=null}
     const frame=sceneFrame(scene,{city:this.city,actors:this.actors,quick,portrait:this.portraitMap,
@@ -277,7 +281,9 @@ export class Darkroom{
     if(!(W>1&&H>1)){this.busy=false;this.next={quick};return}
     this.aspect=ar;
     const previous=this.device;
-    this.device=this.previewDevice();
+    // While the shutter is waiting on a cold GPU, existing worker jobs
+    // can finish, but the GPU belongs to the upcoming exposure.
+    this.device=this.exporting?null:this.previewDevice();
     if(previous&&previous!==this.device)previous.releaseFilm?.();
     this.physicalSide=nativeSide(W,H,devicePixelRatio||1,this.device?.capacity);
     this.displaySide=this.detail==='native'||!this.device?.previewCapacity?this.physicalSide:
@@ -293,12 +299,12 @@ export class Darkroom{
       if(!quick){
         // Curved lenses disable frustum culling. Only the eye position
         // affects traversal order, so refocusing or turning can reuse it.
-        const optics=s.optic?['full']:[s.yaw,s.pitch,s.lens,s.focus,s.stop,s.sensor];
+        const optics=s.optic?['full']:[s.yaw,s.pitch,s.lens,s.focus,s.stop,s.sensor,inspectionKey(s)];
         const key=[this.cityKey,split,...s.target,...optics].join('/');
         if(this.primaryKey!==key){this.primaryKey=key;this.primary=primaryTree(s,this.geometry,split)}
         this.passGeo=this.primary
       }else if(!s.optic){
-        const key=[this.cityKey,split,s.lens,s.sensor,s.stop,s.focus].join('/');
+        const key=[this.cityKey,split,s.lens,s.sensor,s.stop,s.focus,inspectionKey(s)].join('/');
         const c=this.cone;
         if(!c||c.key!==key||Math.abs(s.yaw-c.yaw)+Math.abs(s.pitch-c.pitch)>.15||
           Math.hypot(...s.target.map((x,j)=>x-c.origin[j]))>4){
@@ -343,6 +349,9 @@ export class Darkroom{
     else this.full=Math.min(side,this.full);
     this.photoSide=this.full;
     const plan=cpuFilm(this.profile,fast);
+    // Let the CPU pixel budget determine settled desktop detail in the
+    // forest and studio too. Keep photo defaults and motion independent.
+    if(!native&&!fast&&this.geometry&&this.profile.tier==='desktop')this.full=Math.min(side,2560);
     if(!native)this.full=Math.min(this.full,nativeSide(W,H,devicePixelRatio||1,plan.area));
     const stage=[this.destination,this.detail,this.target,side,ar].join('/');
     if(this.workerStage!==stage){
@@ -512,7 +521,8 @@ export class Darkroom{
       w.request={resolve,reject};w.postMessage({...message,special:true})
     })
   }
-  lock(){
+  lock(keepPreview=false){
+    if(keepPreview&&!this.device){this.exporting=true;return}
     this.history.clear();this.id++;this.tasks.length=0;this.next=null;this.exporting=true;this.busy=true;
     this.pendingFrame=null;this.output=null;this.spare=null
   }
@@ -539,7 +549,41 @@ export class Darkroom{
     const block=stripHeight(w,h,this.team.length,this.stripCost[m.quality+1],interlace);
     this.tasks.length=0;this.remaining=0;
     for(let y=0;y<h;y+=block){this.tasks.push({...m,y,rows:Math.min(block,h-y)});this.remaining++}
+    // Deliver the centre of the first dense pass as it arrives. Partial
+    // rows are display-only. Picking, metering and exports keep using the
+    // last complete frame. Never blend drafts into the linear film.
+    const draft=this.output;
+    if(quality>0&&!sample&&!this.quick&&draft?.rev===this.rev&&draft.quality===0&&
+       draft.w*draft.h*3<w*h&&this.remaining>=8&&this.ctx.drawImage&&globalThis.document?.createElement){
+      this.tasks.sort((a,b)=>Math.abs(a.y*2+a.rows-h)-Math.abs(b.y*2+b.rows-h));
+      const mid=h>>1;
+      this.pendingFrame.scan={draft,ready:new Uint8Array(h),top:mid,bottom:mid,first:mid,last:mid,stamp:this.startTime}
+    }
     for(let w of this.team)this.send(w)
+  }
+  reveal(f,y,rows){
+    const {w,h,scan}=f;
+    scan.ready.fill(1,y,y+rows);
+    while(scan.top&&scan.ready[scan.top-1])scan.top--;
+    while(scan.bottom<h&&scan.ready[scan.bottom])scan.bottom++;
+    const now=performance.now();
+    if(now-scan.stamp<50||scan.first-scan.top+scan.bottom-scan.last<Math.max(8,h/32)||document.hidden)return;
+    if(scan.first===scan.last){
+      // Preserve the small backing image across the one canvas resize.
+      const tmp=document.createElement('canvas'),d=scan.draft;
+      tmp.width=d.w;tmp.height=d.h;
+      tmp.getContext('2d',{alpha:false}).putImageData(d.image,0,0);
+      this.canvas.width=w;this.canvas.height=h;
+      this.ctx.drawImage(tmp,0,0,w,h);tmp.width=tmp.height=1;
+      this.frame='WASM · refining';this.feedback('device')
+    }
+    const band=(y,end)=>{
+      if(y>=end)return;
+      develop(f.image.data.subarray(y*w*4,end*w*4),f.sum.subarray(y*w*3,end*w*3),w,end-y,1,this.scene,y,h,true,true);
+      this.ctx.putImageData(f.image,0,0,0,y,w,end-y)
+    };
+    band(scan.top,scan.first);band(scan.last,scan.bottom);
+    scan.first=scan.top;scan.last=scan.bottom;scan.stamp=now
   }
   send(w){
     if(w.occupied||!this.tasks.length)return;
@@ -556,7 +600,7 @@ export class Darkroom{
       if(m.error)r.reject(Error(m.error));else r.resolve(m);return
     }
     if(m.pick){
-      if(m.pick===this.pendingPick&&this.pickResolve){this.pickResolve(m.result,m.bed);this.pickResolve=null}
+      if(m.pick===this.pendingPick&&this.pickResolve){this.pickResolve(m.result,m.bed,m.meter);this.pickResolve=null}
       return
     }
     w.occupied=false;w.buffer=m.pixels.buffer;
@@ -575,8 +619,14 @@ export class Darkroom{
       f.pass??=new Float32Array(f.sum.length);
       f.pass.set(p,m.y*r.w*3)
     }
+    // send() may transfer and detach the completed strip's buffer.
+    const rows=p.length/(r.w*3);
     this.send(w);
-    if(--this.remaining)return;
+    if(--this.remaining){
+      if(f.scan&&!this.next)this.reveal(f,m.y,rows);
+      return
+    }
+    f.scan=null;
     if(r.quality<0)resolveChecker(f.sum,f.w,f.h);
     if(r.sample)for(let j=0;j<f.sum.length;j++)f.sum[j]+=f.pass[j];
     if(this.quick&&this.output?.quality===0&&this.output!==f&&f.w===this.output.w&&f.h===this.output.h)this.spare=this.output;
@@ -610,11 +660,14 @@ export class Darkroom{
   }
   draw(f,scratch=null){
     this.histogramBins=null;
+    // A white balance or exposure edit just repainted the entire draft.
+    const scan=this.pendingFrame?.scan;
+    if(scan?.draft===f)scan.first=scan.last=this.pendingFrame.h>>1;
     if(this.canvas.width!==f.w||this.canvas.height!==f.h){this.canvas.width=f.w;this.canvas.height=f.h}
     develop(f.image.data,f.sum,f.w,f.h,f.n,this.scene,0,f.h,false,this.quick&&!!this.passGeo,scratch);
     const strength=(this.edge===2?1.35:this.edge)*Math.max(0,(8-f.n)/7);
     if(strength)this.aaRows=edgeAA(f.image.data,f.w,f.h,strength,this.aaRows);
     this.ctx.putImageData(f.image,0,0);this.live.hidden=true;
-    this.resolved('WASM',f.w,f.h);this.feedback('present');
+    this.resolved(!this.quick&&f.quality===0?'WASM draft':'WASM',f.w,f.h);this.feedback('present');
   }
 }

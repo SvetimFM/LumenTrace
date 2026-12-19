@@ -20,6 +20,8 @@ import {sceneFrame} from '../dist/scene-frame.js'
 import {waterfront} from '../dist/seasons.js'
 import {universe,seattle,bindWorld} from '../dist/continuum.js'
 import {sunlight} from '../dist/mapdata.js'
+import {forestProbe,inspectFrame} from './inspection-fixture.mjs'
+import {startDetail,detailZoom,detailLimits} from '../dist/inspection.js'
 const {create,globals}=await import(process.env.DAWN_MODULE||'webgpu')
 const w=48,h=32,n=4
 Object.assign(globalThis,globals,{isSecureContext:true,innerWidth:w,innerHeight:h,screen:{width:w,height:h},devicePixelRatio:1})
@@ -62,6 +64,14 @@ async function compare(name,scene,city,spectral=false,fixture=null,n=4){
 // Exercise real pin extraction, including a vector tile without elevations.
 // Precipitation and terrain must survive packing together, even behind glass.
 async function pinParity(rain){
+ if(process.argv.length===2||process.argv.includes('pin-macro')){
+   const forest=await forestProbe(),s=forest('Bark')
+   const {chosen}=inspectFrame(camera,atlas,s)
+   assert.equal(chosen.name,'Bark')
+   startDetail(s,chosen)
+   detailZoom(s,detailLimits(s).life)
+   await compare('pin-macro',s,buildCity(s,detailView(s)))
+ }
  const road=await loadDistrict({kind:'map',lat:46.43,lon:-121.8},async()=>({
    roads:[[6,[32,-500,32,500]]],water:[],buildings:[],green:[]
  }))

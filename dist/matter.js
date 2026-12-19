@@ -185,7 +185,7 @@ const glyphs={
 }
 const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+glyphs[k]+'"/></svg>'
 
-export function microscope(m,module,save,journey,swim,{underwater=false,detector=null,onExplore=null,room=null}={}){
+export function microscope(m,module,save,journey,swim,{underwater=false,linked=false,detector=null,onExplore=null,room=null}={}){
  if(document.getElementById('matter'))return
  const box=document.createElement('dialog')
  box.id='matter'
@@ -452,6 +452,7 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
  }
  function refresh(dz=0,x=0,y=0,dx=0,dy=0){
    if(record||!alive)return
+   if(linked&&m.z===0&&dz<0)return box.close()
    if(dz||dx||dy){
      if(m.mode===8){
        const {local}=wingFrame(c.clientWidth,c.clientHeight)

@@ -15,7 +15,7 @@ Call `lumen_inspect` first. Use the returned destination IDs, allowed inputs in 
 | `lumen_inspect` | Read the pose, lens, available scenes, stage, video formats, viewfinder size and recent jobs. Use `detail: "camera"` for a shorter response. |
 | `lumen_open` | Open a destination with an optional seed. Use `earth` then `land` for ground level, `drop` for a 3D microscopic scene, or `orbit` for Far Meridian. The last two take a viewpoint from 0 to 5. Other actions include `shuffle`, `return` and `nearby-flower`. |
 | `lumen_camera` | Set the pose, optics, exposure, film, sun or scene-specific settings. Omitted controls keep their current values. Inspect the response for lens limits. |
-| `lumen_pick` | Trace a ray in the live viewfinder. Probe depth, focus at a point, place a water bead on Rain Glass, or enter a flower bed. |
+| `lumen_pick` | Trace a ray in the live viewfinder. Probe depth, focus at a point, use `action="macro"` on a ground camera surface, place a water bead on Rain Glass, or enter a flower bed. In macro, set focus or aperture to restore optical depth of field. Use `lumen_open` with `destination="return"` to leave. |
 | `lumen_edit` | Add, change or remove a prop. Set a lamp, finish, architectural recipe, or glowing text. Inspect the stage for supported values. Stage a city before opening `rain-glass` to photograph it through a wet pane. |
 | `lumen_preview` | Trace a JPEG with a 16-bin luminance histogram and fractions near black and white. The image is a data URL in `preview`. The local bridge returns a native MCP image. |
 | `lumen_photo` | Render JPEG or PNG. Set `raw: true` for a DNG alongside it, `gallery: false` to skip saving in the photo Gallery, or `wait: false` for a background job. |

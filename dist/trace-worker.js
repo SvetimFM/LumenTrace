@@ -1,3 +1,4 @@
+import {spotMeter} from './spot-meter.js'
 import {engine} from './lens-module.js';
 let e,portrait,revision=-1;
 onmessage=({data:m})=>{
@@ -24,7 +25,11 @@ onmessage=({data:m})=>{
     }catch(error){postMessage({special:true,error:error.message})}
     return
   }
-  if(m.pick){postMessage({pick:m.pick,result:e.pick(...m.at),bed:e.pixels[12]});return}
+  if(m.pick){
+    const result=e.pick(...m.at),bed=e.pixels[12]
+    const meter=m.spot?spotMeter(e,m.pack,result):0
+    postMessage({pick:m.pick,result,bed,meter});return
+  }
   const start=performance.now();
   e.render(m.w,m.h,m.y,m.rows,m.sample,m.quality);
   const ms=performance.now()-start,n=m.w*m.rows*3;

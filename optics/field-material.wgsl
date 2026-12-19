@@ -95,3 +95,101 @@ fn landPalette(red:f32,green:f32,blue:f32,up:f32,height:f32,region:f32,settled:f
  let ice:f32=snow*(.81+.19*fleck);
  return vec3f(r*dry+.84*ice,g*dry+.91*ice,b*dry+.98*ice);
 }
+
+// Macro relief in surface coordinates. X is a change in reflectance and
+// YZ are slopes. The two closest seeds define a bisector. Measure distance
+// to that line rather than to a seed so the gaps have a consistent width.
+// Widen the profile and fade unresolved features with the ray footprint.
+fn cellPlate(x:f32,y:f32,px:f32)->vec3f{
+ if(px>=.62){return vec3f(0.,0.,0.);}
+ let u0:f32=fract(x);
+ let v0:f32=fract(y);
+ var best:f32=9.;
+ var next:f32=9.;
+ var ax:f32=0.;
+ var ay:f32=0.;
+ var bx:f32=0.;
+ var by:f32=0.;
+ var shadeSeed:f32=0.;
+ for(var j:i32=-1;j<=1;j++){
+   for(var i:i32=-1;i<=1;i++){
+     let r:f32=cellSeed(floor(x)+f32(i),floor(y)+f32(j));
+     let dx:f32=u0-f32(i)-.17-.66*r;
+     let dy:f32=v0-f32(j)-.17-.66*fract(r*173.1);
+     let dist:f32=dx*dx+dy*dy;
+     if(dist<best){
+       next=best; bx=ax; by=ay;
+       best=dist; ax=dx; ay=dy; shadeSeed=r;
+     }else if(dist<next){
+       next=dist; bx=dx; by=dy;
+     }
+   }
+ }
+ let invLen:f32=1./sqrt(sq(bx-ax)+sq(by-ay)+.000001);
+ let t:f32=(next-best)*.5*invLen/(.047+.41*px);
+ let seam:f32=1./(1.+t*t);
+ let resolved:f32=1.-smoothstep(.12,.62,px);
+ let slope:f32=resolved*3.6*t*seam*seam*invLen;
+ let dye:f32=.53*(fract(23.*shadeSeed)-.5)*(1.-seam)-.58*seam;
+ return vec3f(resolved*dye,slope*(bx-ax),slope*(by-ay));
+}
+
+// Raised veinlets surround small patches of mesophyll. The finer pattern
+// appears only when individual epidermal cells (roughly 60 um) resolve.
+fn leafLace(x:f32,y:f32,px:f32)->vec3f{
+ if(px>=.00086){return vec3f(0.,0.,0.);}
+ let warp:f32=fieldValue(410.*x,528.*y);
+ let curl:f32=fieldValue(x*1470.,y*1180.)*(1.-smoothstep(.0001,.00055,px));
+ let veins:vec3f=cellPlate(730.*x+.65*warp+.17*curl,510.*y-.42*warp+.086*curl,px*730.);
+ let cells:vec3f=cellPlate(16200.*x+warp,13800.*y+warp,px*16200.);
+ return vec3f(-.46*veins.x+.37*cells.x,-.18*veins.y+.092*cells.y,-.13*veins.z+.081*cells.z);
+}
+
+// Bark has broken scales, finer longitudinal fibres and small pores. On
+// birch the scales open across the limb. Moss obscures the bark below it.
+fn barkScale(x:f32,y:f32,px:f32,warp:f32,birch:bool,moss:f32)->vec3f{
+ if(px>=.0087){return vec3f(0.,0.,0.);}
+ let uScale:f32=select(72.,32.,birch);
+ let vScale:f32=select(23.,121.,birch);
+ let bend:f32=fieldValue(x*108.,y*49.);
+ let split:f32=fieldValue(x*343.,y*167.)*(1.-smoothstep(.0005,.0029,px));
+ let plates:vec3f=cellPlate(x*uScale+2.*warp+.63*bend+.19*split,y*vScale-.58*bend+.14*split,px*max(uScale,vScale));
+ let exposed:f32=1.-.88*moss;
+ var tint:f32=exposed*plates.x*select(.82,.46,birch);
+ var sx:f32=exposed*plates.y*select(.49,.11,birch);
+ var sy:f32=exposed*plates.z*select(.16,.39,birch);
+ if(moss>.001&&px<.0013){
+   let mat:vec3f=cellPlate(x*512.+bend,y*473.-.46*bend,px*512.);
+   tint+=moss*(1.19*mat.x+.35*(bend-.5)*(1.-smoothstep(.0003,.0012,px)));
+   sx+=moss*.62*mat.y;
+   sy+=moss*.57*mat.z;
+ }
+ if(px<.0002){
+   let grain:f32=fieldValue(1830.*x,871.*y);
+   let fibre:vec3f=cellPlate(x*3200.+6.*bend+.42*grain,y*712.+2.*warp+.25*grain,px*3200.);
+   let pores:vec3f=cellPlate(x*17400.+grain,y*13200.+split,px*17400.);
+   tint+=exposed*.54*fibre.x+.49*pores.x;
+   sx+=exposed*.27*fibre.y+.15*pores.y;
+   sy+=exposed*.06*fibre.z+.12*pores.z;
+ }
+ return vec3f(tint,sx,sy);
+}
+
+fn mineralScale(x:f32,y:f32,px:f32)->vec3f{
+ let grit:f32=fieldValue(x*1720.,y*1460.)*(1.-smoothstep(.0001,.00053,px));
+ let sand:vec3f=cellPlate(x*1100.+.27*grit,y*980.-.16*grit,px*1100.);
+ let dust:vec3f=cellPlate(x*8700.+grit,y*9300.,px*9300.);
+ return vec3f(.82*sand.x+.41*dust.x,.34*sand.y+.17*dust.y,.3*sand.z+.18*dust.z);
+}
+
+// Keep sloping, discontinuous whorls on tall spruce and pine crowns. Only
+// the narrow upper volume tapers all the way to the leader. Sample at the
+// cell centre so that every ray sees exactly the same set of needles.
+fn pineCover(x:f32,y:f32,z:f32,k:f32,leader:f32)->f32{
+ let radius2:f32=x*x+z*z;
+ let tier:f32=fract(y*(4.61+k)+.79*radius2+.24*x-.34*z+7.*k);
+ let plume:f32=1.-abs(2.*tier-1.);
+ let reach:f32=.75-.4*y-leader*(.09+.25*y);
+ let rim:f32=reach*(.77+.47*plume);
+ return (1.-smoothstep(.76,1.12,radius2/(rim*rim+.0001)))*(.68+.32*plume);
+}

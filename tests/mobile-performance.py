@@ -47,15 +47,17 @@ PROBE = """
  },true)
  const post=Worker.prototype.postMessage
  Worker.prototype.postMessage=function(m,...args){
-   if(m?.quality!=null&&m.y===0&&m.w&&m.h){
-     pass={quality:m.quality,at:performance.now(),w:m.w,h:m.h,sample:m.sample}
+   // A dense pass can start at the centre instead of row zero.
+   if(m?.quality!=null&&m.id!==pass?.id&&m.w&&m.h){
+     pass={id:m.id,quality:m.quality,at:performance.now(),w:m.w,h:m.h,sample:m.sample}
    }
    return post.call(this,m,...args)
  }
  const put=CanvasRenderingContext2D.prototype.putImageData
  CanvasRenderingContext2D.prototype.putImageData=function(image,...args){
    put.call(this,image,...args)
-   if(this.canvas.id!=='screen'||!pass)return
+   // Skip provisional rows from dirty-rectangle updates.
+   if(this.canvas.id!=='screen'||!pass||args.length>2)return
    const end=performance.now(),{width:w,height:h,data}=image
    if(w!==pass.w||h!==pass.h)return
    let sum=0,sq=0,n=0,signature=0

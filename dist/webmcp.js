@@ -32,7 +32,7 @@ const openSchema=obj({
 },['destination'])
 const pickSchema=obj({
  x:num(0,1,'Fraction from left of the live viewfinder.'),y:num(0,1,'Fraction from top.'),
- action:choice(['probe','focus','drop','flower'],'Default probe. Focus at the hit, add a droplet, or enter a picked flower patch.'),
+ action:choice(['probe','focus','macro','drop','flower'],'Default probe. Focus, frame a surface in macro, add a droplet, or enter a flower patch. Use lumen_open return to exit macro.'),
  radius:num(.2,3,'Drop radius in mm.')
 },['x','y'])
 function definitions(host,media){
@@ -68,7 +68,7 @@ function definitions(host,media){
      obj({detail:choice(['all','stage','camera'],'Default all. Stage omits the destination list.')}),describe,{read:true,parallel:true}),
    lumen_open:tool('Open a destination, return, shuffle or land on Earth. Use rain-glass after a city to mount a wet pane there. Custom Earth pins can request map and elevation tiles.',openSchema,open,{open:true}),
    lumen_camera:tool('Compose a shot. Set only the controls you want to change. Angles in degrees, distances in metres. Earth takes lat, lon, altitude and yaw. Inspect the resulting pose for optical limits.',cameraSchema,change),
-   lumen_pick:tool('Ray-pick the live scene using normalized viewfinder coordinates. Return depth and world point, optionally autofocus, place a Rain Glass bead or enter a flower.',pickSchema,async p=>({...await host.pick(p),...state()})),
+   lumen_pick:tool('Ray-pick the live scene using normalized viewfinder coordinates. Return depth and world point, optionally autofocus, enter macro, place a Rain Glass bead or enter a flower.',pickSchema,async p=>({...await host.pick(p),...state()})),
    lumen_edit:tool('Stage a subject or light. Inspect the stage first for supported objects, materials, lamp IDs and gels. Screen coordinates refer to the live viewfinder.',stageSchema,edit),
    lumen_preview:tool('Trace a clean scouting frame with luminance histogram and inline JPEG data URL. No Gallery entry. Use the final aspect ratio to evaluate composition.',previewSchema,(p,signal)=>media.start('preview',p,signal)),
    lumen_photo:tool('Render a clean JPEG or PNG with optional raw DNG. Returns file IDs and thumbnail. Defaults to local Gallery save, no download. Use wait:false for slow renders.',photoSchema,(p,signal)=>media.start('photo',p,signal)),

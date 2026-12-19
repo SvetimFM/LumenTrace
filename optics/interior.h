@@ -428,3 +428,101 @@ static inline V landPalette(float red, float green, float blue, float up, float 
  float ice=snow*(.81f+.19f*fleck);
  return v(r*dry+.84f*ice,g*dry+.91f*ice,b*dry+.98f*ice);
 }
+
+// Macro relief in surface coordinates. X is a change in reflectance and
+// YZ are slopes. The two closest seeds define a bisector. Measure distance
+// to that line rather than to a seed so the gaps have a consistent width.
+// Widen the profile and fade unresolved features with the ray footprint.
+static inline V cellPlate(float x, float y, float px){
+ if(px>=.62f){return v(0.f,0.f,0.f);}
+ float u0=fract(x);
+ float v0=fract(y);
+ float best=9.f;
+ float next=9.f;
+ float ax=0.f;
+ float ay=0.f;
+ float bx=0.f;
+ float by=0.f;
+ float shadeSeed=0.f;
+ for(int j=-1;j<=1;j++){
+   for(int i=-1;i<=1;i++){
+     float r=cellSeed(floorf(x)+(float)(i),floorf(y)+(float)(j));
+     float dx=u0-(float)(i)-.17f-.66f*r;
+     float dy=v0-(float)(j)-.17f-.66f*fract(r*173.1f);
+     float dist=dx*dx+dy*dy;
+     if(dist<best){
+       next=best; bx=ax; by=ay;
+       best=dist; ax=dx; ay=dy; shadeSeed=r;
+     }else if(dist<next){
+       next=dist; bx=dx; by=dy;
+     }
+   }
+ }
+ float invLen=1.f/sqrtf(sq(bx-ax)+sq(by-ay)+.000001f);
+ float t=(next-best)*.5f*invLen/(.047f+.41f*px);
+ float seam=1.f/(1.f+t*t);
+ float resolved=1.f-smooth(.12f,.62f,px);
+ float slope=resolved*3.6f*t*seam*seam*invLen;
+ float dye=.53f*(fract(23.f*shadeSeed)-.5f)*(1.f-seam)-.58f*seam;
+ return v(resolved*dye,slope*(bx-ax),slope*(by-ay));
+}
+
+// Raised veinlets surround small patches of mesophyll. The finer pattern
+// appears only when individual epidermal cells (roughly 60 um) resolve.
+static inline V leafLace(float x, float y, float px){
+ if(px>=.00086f){return v(0.f,0.f,0.f);}
+ float warp=fieldValue(410.f*x,528.f*y);
+ float curl=fieldValue(x*1470.f,y*1180.f)*(1.f-smooth(.0001f,.00055f,px));
+ V veins=cellPlate(730.f*x+.65f*warp+.17f*curl,510.f*y-.42f*warp+.086f*curl,px*730.f);
+ V cells=cellPlate(16200.f*x+warp,13800.f*y+warp,px*16200.f);
+ return v(-.46f*veins.x+.37f*cells.x,-.18f*veins.y+.092f*cells.y,-.13f*veins.z+.081f*cells.z);
+}
+
+// Bark has broken scales, finer longitudinal fibres and small pores. On
+// birch the scales open across the limb. Moss obscures the bark below it.
+static inline V barkScale(float x, float y, float px, float warp, int birch, float moss){
+ if(px>=.0087f){return v(0.f,0.f,0.f);}
+ float uScale=panesel(72.f,32.f,birch);
+ float vScale=panesel(23.f,121.f,birch);
+ float bend=fieldValue(x*108.f,y*49.f);
+ float split=fieldValue(x*343.f,y*167.f)*(1.f-smooth(.0005f,.0029f,px));
+ V plates=cellPlate(x*uScale+2.f*warp+.63f*bend+.19f*split,y*vScale-.58f*bend+.14f*split,px*hi(uScale,vScale));
+ float exposed=1.f-.88f*moss;
+ float tint=exposed*plates.x*panesel(.82f,.46f,birch);
+ float sx=exposed*plates.y*panesel(.49f,.11f,birch);
+ float sy=exposed*plates.z*panesel(.16f,.39f,birch);
+ if(moss>.001f&&px<.0013f){
+   V mat=cellPlate(x*512.f+bend,y*473.f-.46f*bend,px*512.f);
+   tint+=moss*(1.19f*mat.x+.35f*(bend-.5f)*(1.f-smooth(.0003f,.0012f,px)));
+   sx+=moss*.62f*mat.y;
+   sy+=moss*.57f*mat.z;
+ }
+ if(px<.0002f){
+   float grain=fieldValue(1830.f*x,871.f*y);
+   V fibre=cellPlate(x*3200.f+6.f*bend+.42f*grain,y*712.f+2.f*warp+.25f*grain,px*3200.f);
+   V pores=cellPlate(x*17400.f+grain,y*13200.f+split,px*17400.f);
+   tint+=exposed*.54f*fibre.x+.49f*pores.x;
+   sx+=exposed*.27f*fibre.y+.15f*pores.y;
+   sy+=exposed*.06f*fibre.z+.12f*pores.z;
+ }
+ return v(tint,sx,sy);
+}
+
+static inline V mineralScale(float x, float y, float px){
+ float grit=fieldValue(x*1720.f,y*1460.f)*(1.f-smooth(.0001f,.00053f,px));
+ V sand=cellPlate(x*1100.f+.27f*grit,y*980.f-.16f*grit,px*1100.f);
+ V dust=cellPlate(x*8700.f+grit,y*9300.f,px*9300.f);
+ return v(.82f*sand.x+.41f*dust.x,.34f*sand.y+.17f*dust.y,.3f*sand.z+.18f*dust.z);
+}
+
+// Keep sloping, discontinuous whorls on tall spruce and pine crowns. Only
+// the narrow upper volume tapers all the way to the leader. Sample at the
+// cell centre so that every ray sees exactly the same set of needles.
+static inline float pineCover(float x, float y, float z, float k, float leader){
+ float radius2=x*x+z*z;
+ float tier=fract(y*(4.61f+k)+.79f*radius2+.24f*x-.34f*z+7.f*k);
+ float plume=1.f-fabsf(2.f*tier-1.f);
+ float reach=.75f-.4f*y-leader*(.09f+.25f*y);
+ float rim=reach*(.77f+.47f*plume);
+ return (1.f-smooth(.76f,1.12f,radius2/(rim*rim+.0001f)))*(.68f+.32f*plume);
+}

@@ -115,6 +115,12 @@ def exercise(page, url, native=True):
     call('edit', action='add', shape='Text', text='LUMEN', material='Light', gel='Cyan',
          screenX=.5, screenY=.4, depth=5, power=4)
     call('preview', **small)
+    before = call('inspect')['camera']
+    detail = call('pick', action='macro', x=.5, y=.8)['camera']
+    assert detail['macro']['deepFocus']
+    assert not call('camera', aperture=8)['camera']['macro']['deepFocus']
+    call('preview', **small)
+    assert call('open', destination='return')['camera'] == before
     call('open', destination='rain-glass')
     assert call('camera', density=.6, sheet=.2)['camera']['density'] == .6
     jpeg = call('photo', gallery=False, **small)
