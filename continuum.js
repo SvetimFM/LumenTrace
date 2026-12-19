@@ -1,4 +1,4 @@
-import {gardenOffset,worldPoint} from './spatial.js?v=404052f204e8'
+import {gardenOffset,worldPoint} from './spatial.js?v=2a28f8b87145'
 // A scene is a projection of one addressed world at a particular instant.
 // Positions are sparse sums of signed dyadic offsets, in east/up/north order.
 // Never add a microscopic offset to an Earth-sized floating-point coordinate.

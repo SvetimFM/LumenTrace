@@ -1,14 +1,14 @@
-import {streetLights} from './stage.js?v=404052f204e8'
+import {streetLights} from './stage.js?v=2a28f8b87145'
 // A wet pane is local to its camera. The outer scene keeps the exact same
 // map, material seed, solar direction, clock, props and actor acceleration
 // structure as a normal district exposure. Only the cap index lives in the
 // local-detail buffer. No light probe or image of the scene is baked here.
-import {wetSurface} from './rain-glass.js?v=404052f204e8'
-import {pack} from './world.js?v=404052f204e8'
-import {buildCity,detailView,moving,places,street,attach} from './streets.js?v=404052f204e8'
-import {fields,frameField,generateField} from './field.js?v=404052f204e8'
-import {fieldDestination,takeMesh,geometryID} from './stream.js?v=404052f204e8'
-import {frameBasis,lensCentre} from './spatial.js?v=404052f204e8'
+import {wetSurface} from './rain-glass.js?v=2a28f8b87145'
+import {pack} from './world.js?v=2a28f8b87145'
+import {buildCity,detailView,moving,places,street,attach} from './streets.js?v=2a28f8b87145'
+import {fields,frameField,generateField} from './field.js?v=2a28f8b87145'
+import {fieldDestination,takeMesh,geometryID} from './stream.js?v=2a28f8b87145'
+import {frameBasis,lensCentre} from './spatial.js?v=2a28f8b87145'
 
 export const windowFields=['quay','alpine','canyon','estuary']
 export const hereWindow=3+windowFields.length

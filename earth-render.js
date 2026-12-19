@@ -1,10 +1,10 @@
-import {instant,localClock,sunlightVector,pins,chartAt,chartRadius,pinAt,chartOffset} from './earth-navigation.js?v=404052f204e8'
-export {orbitView,sunlightVector} from './earth-navigation.js?v=404052f204e8'
-export {pier as surface} from './continuum.js?v=404052f204e8'
-import {coasts} from './earth-coast.js?v=404052f204e8'
-import {universe} from './continuum.js?v=404052f204e8'
-import {locationFrame} from './roam.js?v=404052f204e8'
-import {rng} from './world.js?v=404052f204e8'
+import {instant,localClock,sunlightVector,pins,chartAt,chartRadius,pinAt,chartOffset} from './earth-navigation.js?v=2a28f8b87145'
+export {orbitView,sunlightVector} from './earth-navigation.js?v=2a28f8b87145'
+export {pier as surface} from './continuum.js?v=2a28f8b87145'
+import {coasts} from './earth-coast.js?v=2a28f8b87145'
+import {universe} from './continuum.js?v=2a28f8b87145'
+import {locationFrame} from './roam.js?v=2a28f8b87145'
+import {rng} from './world.js?v=2a28f8b87145'
 
 const {hypot,max,min}=Math
 const clamp=(x,a=0,b=1)=>min(b,max(a,x))
@@ -25,7 +25,7 @@ export async function earthScene(s,signal,redraw=()=>{}){
    loading=city
    try{
      if(point){
-       const {biomeAt,syntheticTile}=await import('./pin-terrain.js?v=404052f204e8')
+       const {biomeAt,syntheticTile}=await import('./pin-terrain.js?v=2a28f8b87145')
        const {lat,lon}=point
        const biome=await biomeAt(lat,lon)
        if(signal.aborted||loading!==city)return

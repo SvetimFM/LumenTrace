@@ -1,5 +1,5 @@
 // Motion, refinement and capture use the same relief and optical integrator.
-import {microscopeRenderer} from './micro-pass.js?v=404052f204e8'
+import {microscopeRenderer} from './micro-pass.js?v=2a28f8b87145'
 
 let expose,cancelled=false,checkpoint
 // A posted task services input between strips without chaining clamped

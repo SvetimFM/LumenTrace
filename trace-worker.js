@@ -1,4 +1,4 @@
-import {engine} from './lens-module.js?v=404052f204e8';
+import {engine} from './lens-module.js?v=2a28f8b87145';
 let e,portrait,revision=-1;
 onmessage=({data:m})=>{
   if(m.module){e=engine(m.module);portrait=m.texture;e.upload(null,null,m.atlas,portrait);return}

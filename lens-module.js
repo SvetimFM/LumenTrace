@@ -12,14 +12,14 @@ async function load(path){
 export async function loadLens(){
  if(WebAssembly.validate(probe)){
    try{
-     const module=await load('./lens.wasm?v=404052f204e8')
+     const module=await load('./lens.wasm?v=2a28f8b87145')
      accelerated.add(module)
      return module
    }catch(error){
      if(!(error instanceof WebAssembly.CompileError))throw error
    }
  }
- return load('./lens-scalar.wasm?v=404052f204e8')
+ return load('./lens-scalar.wasm?v=2a28f8b87145')
 }
 
 // Keep this binding dependency-free. Trace workers need the compiled lens

@@ -1,6 +1,6 @@
 // Far Meridian. All spans are in metres. The tangential supports, struts and
 // panels have finite thickness for silhouettes, reflections and grazing shadows.
-import {rng} from './world.js?v=404052f204e8'
+import {rng} from './world.js?v=2a28f8b87145'
 const {sin,cos,hypot,atan2,PI,abs,max,min,floor}=Math
 const TAU=2*PI
 

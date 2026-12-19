@@ -1,11 +1,11 @@
-import {frameBasis} from './spatial.js?v=404052f204e8'
+import {frameBasis} from './spatial.js?v=2a28f8b87145'
 export {frameBasis}
 // City editing is expressed in world metres. Camera motion leaves props in place.
-import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=404052f204e8';
-import {sculpture,textLabel,TEXT_FORM} from './lettering.js?v=404052f204e8';
-import {structural,structureNames,structureRecipe} from './structure-geometry.js?v=404052f204e8';
-import {shopLights} from './pier-site.js?v=404052f204e8'
-import {sunlight} from './mapdata.js?v=404052f204e8';
+import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=2a28f8b87145';
+import {sculpture,textLabel,TEXT_FORM} from './lettering.js?v=2a28f8b87145';
+import {structural,structureNames,structureRecipe} from './structure-geometry.js?v=2a28f8b87145';
+import {shopLights} from './pier-site.js?v=2a28f8b87145'
+import {sunlight} from './mapdata.js?v=2a28f8b87145';
 const {cos,sin,tan,atan2,hypot,PI}=Math,rad=PI/180;
 export const instants=['Clock','Sunrise','Noon','Golden hour','Blue hour','Night','Manual'];
 export const finishes=['Light','Chrome','Crystal','Gold','Amber','Lagoon','Porcelain','Obsidian'];
