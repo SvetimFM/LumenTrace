@@ -1,20 +1,23 @@
-import {districtEye,nadir} from './spatial.js?v=40ca1b4d972e'
+import {districtEye,nadir} from './spatial.js?v=f8db8ccbd5dd'
 // Rebuild the district on the orbital worker. Pass only map features and
 // the small local recipe from the camera. Sky and ground use the same
 // root, calendar, clock and user edits. Never sample the viewfinder.
-import {attach,buildCity,detailView,street} from './streets.js?v=40ca1b4d972e'
-import {bindWorld} from './continuum.js?v=40ca1b4d972e'
-import {sunlight} from './mapdata.js?v=40ca1b4d972e'
-import {filmScale} from './world.js?v=40ca1b4d972e'
-import {sceneFrame} from './scene-frame.js?v=40ca1b4d972e'
-import {stageDefaults} from './stage.js?v=40ca1b4d972e'
+import {attach,buildCity,detailView,street} from './streets.js?v=f8db8ccbd5dd'
+import {bindWorld} from './continuum.js?v=f8db8ccbd5dd'
+import {sunlight} from './mapdata.js?v=f8db8ccbd5dd'
+import {filmScale} from './world.js?v=f8db8ccbd5dd'
+import {sceneFrame} from './scene-frame.js?v=f8db8ccbd5dd'
+import {stageDefaults} from './stage.js?v=f8db8ccbd5dd'
 
 function baseScene(site,pose){
  const {key,map,world,edits,home}=site
  attach(key,map)
  const s=bindWorld(street(key,key,world.date,world.hour,Math.atan2(pose[27],pose[28]),false),world)
  s.seed=world.seed
- s.originCity=home?undefined:key
+ if(key==='terrain'){
+   s.privatePin=true;s.relief=!!map.relief
+   s.ox=map.ox||0;s.oz=map.oz||0
+ }else s.originCity=key
  if(home)Object.assign(s,{home,people:0,traffic:0,signs:0})
  if(edits){
    const {objects,ox,oz,fill,neon,traffic,people,signs,wildlife,power}=edits

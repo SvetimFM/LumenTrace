@@ -42,7 +42,7 @@ export function unpackMasks(input,atlas=new Uint8Array(maskBytes)){
 }
 let masks,decoded
 export function coasts(){
- return masks??=fetch(new URL('./earth-masks.bin?v=40ca1b4d972e',import.meta.url)).then(async response=>{
+ return masks??=fetch(new URL('./earth-masks.bin?v=f8db8ccbd5dd',import.meta.url)).then(async response=>{
    if(!response.ok)throw Error('Earth masks unavailable')
    return new Uint8Array(await response.arrayBuffer())
  }).catch(e=>{masks=null;throw e})

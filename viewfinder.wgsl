@@ -172,9 +172,22 @@ fn closestBounded(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32)->Hit{
 fn districtQuery(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32,lamp:u32,receiver:u32)->Hit{
  let id=1./(d+vec3f(1e-12));
  var h=Hit(1200.,-1,vec3f(0,1,0),vec3f(0),vec4f(1),vec4f(0),vec2f(0),0u,vec2f(0,1));
- if(d.y< -.0001&&p.y>0.&&-p.y*id.y<1200.){h.kind=0;h.t=-p.y*id.y;}
- if(scene[0].w>0.){
-   if(h.kind<0||length(p.xz+h.t*d.xz)>278.){h.t=54000.;h.kind=-1;}
+ if(u[63]>0.){
+   // Signed terrain is the first opaque surface. Only open water gets
+   // an analytic boundary, with the same curvature as the CPU picker.
+   h.t=54000.;
+   if(u[63]==4.&&!shadow){
+     let range=oceanRange(p.x,p.y,p.z,d.x,d.y,d.z);
+     if(range>=.001&&range<h.t){
+       h.t=range;h.kind=4;
+       h.n=normalize(vec3f(p.x+range*d.x,6371000.,p.z+range*d.z));
+     }
+   }
+ }else{
+   if(d.y< -.0001&&p.y>0.&&-p.y*id.y<1200.){h.kind=0;h.t=-p.y*id.y;}
+   if(scene[0].w>0.){
+     if(h.kind<0||length(p.xz+h.t*d.xz)>278.){h.t=54000.;h.kind=-1;}
+   }
  }
  if(shadow){h.t=shadowLimit;h.kind=-1;}
  else if(h.t>cutoff){h.t=cutoff;h.kind=-1;}
@@ -675,7 +688,7 @@ fn streetTransmittance(t:f32,y0:f32,y1:f32)->vec3f{
    return vec3f(red,.96+.04*red,1.)*water;
  }
  // Match the analytic surface layer integral in street.h.
- if(scene[0].w>0.){return vec3f(exp(-t*(.000066+u[49]*.0011+u[48]*.0003)));}
+ if(scene[0].w>0.||u[63]>0.){return vec3f(exp(-t*(.000066+u[49]*.0011+u[48]*.0003)));}
  var density:f32=.0025+u[49]*.013+u[48]*.00145;
  let ceilingY:f32=max(y0,y1)-3.;
  if(ceilingY>0.&&u[54]==0.){
@@ -1147,10 +1160,47 @@ fn wetFresnel(mu:f32,polar:f32)->f32{
  if(polar<0.){return .5*(w.rs+w.rp);}
  return mix(w.rp,w.rs,sq(cos(polar)));
 }
+
+// Each pin has its own tangent frame. Solve the near root of the local
+// sea surface y = -(x*x+z*z)/(2R) without subtracting similar numbers.
+fn oceanRange(x:f32,y:f32,z:f32,dx:f32,dy:f32,dz:f32)->f32{
+ let a:f32=dx*dx+dz*dz;
+ let b:f32=6371000.*dy+x*dx+z*dz;
+ let c:f32=12742000.*y+x*x+z*z;
+ let disc:f32=b*b-a*c;
+ if(b>=0.||c<=0.||disc<0.){return -1.;}
+ return c/(sqrt(disc)-b);
+}
+// Two crossing long-wave trains. Frequencies follow sqrt(g |k|), and
+// each band loses contrast independently as its footprint grows.
+fn oceanSwell(x:f32,z:f32,t:f32,px:f32,wind:f32,weather:f32)->vec3f{
+ let strength:f32=.055+.043*min(wind,2.5)+.063*weather;
+ let longWave:f32=strength*cos(.307*x+.08*z-1.764*t)*(1.-smoothstep(1.5,7.,px));
+ let crossWave:f32=strength*.62*cos(-.23*x+.79*z-2.841*t)*(1.-smoothstep(.6,2.8,px));
+ return vec3f(.968*longWave-.28*crossWave,0.,.252*longWave+.96*crossWave);
+}
+// Work in one continuous noise field across the local terrain. Land cover
+// modulates the grain, while slope and the seasonal snow line are local.
+fn landPalette(red:f32,green:f32,blue:f32,up:f32,height:f32,region:f32,settled:f32,bank:f32,fleck:f32,turf:f32,wet:f32)->vec3f{
+ let grain:f32=.39+.47*fleck+.24*turf+.31*bank;
+ let lichen:f32=select(0.,.65,region==3.);
+ let stone:f32=1.-smoothstep(.49,.91,up+.17*(fleck-.5));
+ let packed:f32=.29*settled*smoothstep(.24,.73,bank+.31*(fleck-.5));
+ let mineral:f32=grain*(stone+packed*(1.-stone));
+ let snow:f32=smoothstep(-66.,59.,height+138.*(bank-.5)+57.*(turf-.5)+24.*(fleck-.5))*smoothstep(.38,.81,up);
+ let soil:f32=(1.-stone)*(1.-packed);
+ let dry:f32=(1.-.24*wet)*(1.-snow);
+ let r:f32=mix(red,.226*grain,lichen)*soil+.245*mineral;
+ let g:f32=mix(green,.204*grain,lichen)*soil+.198*mineral;
+ let b:f32=mix(blue,.119*grain,lichen)*soil+.157*mineral;
+ let ice:f32=snow*(.81+.19*fleck);
+ return vec3f(r*dry+.84*ice,g*dry+.91*ice,b*dry+.98*ice);
+}
 // End analytic panes
 fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bool)->vec3f{
  let more=budget>0;
- mirror=0.;nextDiffuse=vec3f(0.);let t=h.kind;if(t<0){return sky(p,d,indirect);}
+ let substrate=select(0.,h.prop.w,h.kind==20&&h.prop.w>=4.&&h.prop.w<=7.);
+ mirror=0.;nextDiffuse=vec3f(0.);let t=select(h.kind,5,substrate>0.);if(t<0){return sky(p,d,indirect);}
  var e=vec3f(0);var a=vec3f(.16);let k=h.prop.y;let c=i32(h.prop.z);
  let pos=p+d*h.t;var n=h.n;let angle=1.-clamp(-dot(d,n),0.,1.);var gloss=0.;
  if(u[54]<0.&&t==9&&c>=140){
@@ -1354,13 +1404,13 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
    if(t==3){paint=(abs(h.uv.x)>h.sz.x-.285&&abs(h.uv.x)<h.sz.x-.14)||(h.prop.w>=0.&&h.prop.z>5.&&abs(h.uv.x)<.065&&fract(h.uv.z*.147)<.46);}
    a=select(vec3f(.159,.17,.18),vec3f(.07,.085,.104),t==3);
    if(paint){a=vec3f(.65);}
-   if(t==4){a=select(vec3f(.021,.135,.169),vec3f(.011,.043,.048),scene[0].w>0.);}
+   if(t==4){a=select(vec3f(.021,.135,.169),vec3f(.011,.043,.048),scene[0].w>0.||u[63]==4.);}
    if(t==0&&u[54]>0.){
      let dust:vec3f=reliefNoise(.78*q,.78*texel);
      a=vec3f(.213,.168,.146)*(.38+.82*noise(q*.09,4096u)+.48*dust.x);
      n=rockNormal(n,dust*.23+grain*.19+fine*.14);
    }
-   if(t==0&&u[54]==0.&&(fract(q.x)>.974||fract(q.y)>.974)){a*=.51;}
+   if(t==0&&u[54]==0.&&u[63]==0.&&(fract(q.x)>.974||fract(q.y)>.974)){a*=.51;}
    a*=.47+.58*fine.x+.32*grain.x;
    // Millimetre-scale aggregate and pores. Attenuate both with the ray
    // footprint and let pooled water flatten the apparent roughness.
@@ -1377,13 +1427,14 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
        m=vec3f(film.x,1.,film.y);cover=film.z;
        a*=1.-.39*u[48];
      }else{
-       let wave=select(.044,.010,scene[0].w>0.);
+       let wave=select(.044,.010,scene[0].w>0.&&u[63]!=4.);
        m=vec3f((grain.x-.5)*wave,1.,(reliefNoise(q*vec2f(5,16)+vec2f(0,tm*1.7),texel*16.).x-.5)*wave*1.7);
        let trainA:f32=cos(dot(q,vec2f(2.3,1.6))-5.24*tm)*(1.-smoothstep(.34,1.11,texel));
        let trainB:f32=cos(dot(q,vec2f(-5.7,9.1))-10.26*tm)*(1.-smoothstep(.092,.31,texel));
        let trainC:f32=cos(dot(q,vec2f(21.,18.))-16.47*tm)*(1.-smoothstep(.038,.12,texel));
        m.x+=wave*(.341*trainA-.266*trainB+.39*trainC);
        m.z+=wave*(.24*trainA+.43*trainB+.337*trainC);
+       if(u[63]==4.){m+=vec3f(n.x,0.,n.z)+oceanSwell(q.x,q.y,tm,texel,u[7],u[49]);}
      }
      m=normalize(m);
      wetRay=reflect(d,m);wetRay.y=abs(wetRay.y);
@@ -1453,8 +1504,9 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
    }
  }
  else if(t==5){
+   let sandy=select(k>1.,substrate==5.||(substrate==7.&&u[63]==2.),substrate>0.);
    let uv:vec2f=pos.xz+vec2f(u[55],u[56]);
-   let texel:f32=streetFootprint(h.t)/sqrt(max(.17,abs(d.y)));
+   let texel:f32=streetFootprint(h.t)/sqrt(max(.17,abs(select(d.y,dot(d,n),substrate>0.))));
    let turf:vec3f=reliefNoise(uv*.163,texel*.163);
    let fleck:vec3f=reliefNoise(uv*2.1,texel*2.1);
    let pebble:vec3f=reliefNoise(uv*12.,texel*12.);
@@ -1463,7 +1515,7 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
    let bank:f32=noise(uv*vec2f(.054,.033),4096u);
    let coverage:f32=smoothstep(.19,.82,turf.x*.5+.26*fleck.x+.24*bank);
    a=mix(vec3f(.022,.064,.028),vec3f(.2,.228,.062),coverage);
-   if(k>1.){
+   if(sandy){
      let ripple:f32=fieldValue(uv.x*2.8+1.23*uv.y+1.85*turf.x,.23*uv.y+fleck.x*.52)-.5;
      a=mix(vec3f(.204,.058,.023),vec3f(.75,.393,.171),.43*coverage+.35*fleck.x+.22*bank);
      a*=1.+.13*ripple*(1.-smoothstep(.042,.211,texel));
@@ -1479,7 +1531,7 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
      let chips:vec3f=seamRelief(pebble,12.*texel);
      a*=1.+.67*(sand.x-.5)+.82*gravel*chips.x;
      bump+=.21*sand+.41*gravel*chips;
-     if(k<=1.){
+     if(!sandy){
        let broad:vec3f=grassStroke(8.*uv.x+5.*uv.y,8.*uv.y-5.*uv.x,9.434*texel);
        var slim:vec3f=grassStroke(23.*uv.x-17.*uv.y,23.*uv.y+17.*uv.x,28.6*texel);
        if(texel<.007){
@@ -1494,6 +1546,7 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
        bump.z+=leaves*(.53*broad.y+.85*broad.z-.59*slim.y+.8*slim.z);
      }
    }
+   if(substrate>0.){a=landPalette(a.x,a.y,a.z,n.y,pos.y+h.prop.z,u[63],k,bank,fleck.x,turf.x,u[48]);}
    n=rockNormal(n,bump);
  }
  else if(t==9){
@@ -1687,14 +1740,14 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
    }
  }
  if(day>.045&&cosine>0.&&wiSun.y>0.){
-   if(scene[0].w>0.){shadowLimit=54000.;}
+   if(scene[0].w>0.||u[63]>0.){shadowLimit=54000.;}
    sunFilter=vec3f(1.);
    let pane=paneSun(pos,budget,shadowLimit,0u);
    if(pane>0||(pane==0&&((bounce&&!indirect)||(quick&&u[1031]<.5)||
       find(pos+select(n*select(.035,.003,t==9),wiSun*.002,lamina),wiSun,true,false).kind<0))){l+=sunlight*sunFilter*(cosine/directBeam.w)*cloudShadow(pos);}
    shadowLimit=270.;
  }
- if(u[54]>=0.&&night>.01&&pos.y<12.){
+ if(u[63]==0.&&u[54]>=0.&&night>.01&&pos.y<12.){
    let color=noise((pos.xz+vec2f(u[55],u[56]))*vec2f(.083,.078),2048u);
    l+=mix(vec3f(.04,.57,1.45),vec3f(1.19,.12,.1),smoothstep(.34,.74,color))*night*(.14+.71*n.x*n.x)*(1.-.068*pos.y);
  }
@@ -1797,7 +1850,7 @@ fn districtSurface(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32,h:Hit)->Event{
  let weight:vec3f=streetTransmittance(h.t,p.y,p.y+d.y*h.t);
  if(wet){
    var start=p+h.t*d+h.n*.018;
-   if(h.kind!=4){start.y=max(start.y,.105);}
+   if(h.kind!=4&&u[63]==0.){start.y=max(start.y,.105);}
    return scatterPath(light,weight*wetGain,start,wetRay,-1);
  }
  let point:vec3f=p+d*h.t;

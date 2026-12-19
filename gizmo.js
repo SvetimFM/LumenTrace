@@ -1,5 +1,5 @@
-import {frameBasis,halfSizes} from './stage.js?v=40ca1b4d972e'
-import {filmScale,clamp} from './world.js?v=40ca1b4d972e'
+import {frameBasis,propFloor} from './stage.js?v=f8db8ccbd5dd'
+import {filmScale,clamp} from './world.js?v=f8db8ccbd5dd'
 
 const keys=['x','y','z'],colors=['#ff7065','#76ed99','#66baff']
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2]
@@ -54,10 +54,11 @@ export function hitHandle(axes,p){
 export function translate(s,o,base,t,dx,dy){
  const {key,units,depth,forward}=t
  const delta=(dx*t.dx+dy*t.dy)*units
- const bounds=s.type===6?(key==='y'?[halfSizes(o)[1]+.01,500]:[-500,500]):
+ const bounds=s.type===6?(key==='y'?[propFloor(s,o),500]:[-500,500]):
    {x:[-1.6,1.6],y:[-.17,1.55],z:[-1.4,1.4]}[key]
  const safe=depth+delta*forward<.02?(.02-depth)/forward:delta
  o[key]=clamp(base[key]+safe,...bounds)
+ if(s.ground&&key!=='y')o.y=Math.max(base.y,propFloor(s,o))
 }
 
 export function gizmo(canvas){

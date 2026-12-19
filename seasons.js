@@ -1,12 +1,12 @@
 // A generated field study in the bundled Seattle east/up/north coordinate frame.
 // The tracked blooms share the close-up garden's first three rosette offsets,
 // face directions and 3.6 s feeding cycle. All distances here are metres.
-import {onCafeLot} from './pier-site.js?v=40ca1b4d972e'
-import {pier,digest} from './continuum.js?v=40ca1b4d972e'
-import {beds,waterfrontBed,landingBed} from './beds.js?v=40ca1b4d972e'
-import {lotSeed} from './architecture.js?v=40ca1b4d972e'
-import {rng} from './world.js?v=40ca1b4d972e'
-import {pollinatorFlight,wingAngle} from './bee.js?v=40ca1b4d972e'
+import {onCafeLot} from './pier-site.js?v=f8db8ccbd5dd'
+import {pier,digest} from './continuum.js?v=f8db8ccbd5dd'
+import {beds,waterfrontBed,landingBed} from './beds.js?v=f8db8ccbd5dd'
+import {lotSeed} from './architecture.js?v=f8db8ccbd5dd'
+import {rng} from './world.js?v=f8db8ccbd5dd'
+import {pollinatorFlight,wingAngle} from './bee.js?v=f8db8ccbd5dd'
 
 const {cos,sin,hypot,atan2,min,max,floor,PI}=Math
 const clamp=x=>min(1,max(0,x))
@@ -16,7 +16,7 @@ const flowers=[
  [.138,.958,.093,.061,.51,-.62,.08],
  [-.127,.916,.04,.071,.73,.17,.8]
 ]
-const origin=(s,u,y,v)=>[X+u*C+v*S-(s.ox||0),y,Z-u*S+v*C-(s.oz||0)]
+const origin=(s,u,y,v)=>[X+u*C+v*S-(s.ox||0),y+(s.bedLift||0),Z-u*S+v*C-(s.oz||0)]
 const add=(p,v,d)=>[p[0]+v[0]*d,p[1]+v[1]*d,p[2]+v[2]*d]
 function axis(a,elevation){return [sin(a)*cos(elevation),sin(elevation),cos(a)*cos(elevation)]}
 function pose(s,i,t){
@@ -67,9 +67,11 @@ export function seedBlooms(s,base,patch){
 }
 function localBed(s,patch){
  if(!patch||patch.waterfront)return s
- const [x,,z]=patch.anchor
+ // Static flowers, their worker and the two cameras use one local frame.
+ // The anchor marks the first flower head, one metre above its roots.
+ const [x,y,z]=patch.anchor
  return {ox:(s.ox||0)+X-x,oz:(s.oz||0)+Z-z,time:s.time,wind:0,target:s.target,
-   seed:patch.id,wildlife:s.wildlife}
+   bedLift:y-Y,seed:patch.id,wildlife:s.wildlife}
 }
 export const bloomPoint=(s,i=0,patch)=>pose(localBed(s,patch),i,s.time||0).p
 function flight(s,t){
@@ -208,7 +210,8 @@ export function pollinatorStudy(s,scale,budget,begin,part,finish,habitat){
  }
 }
 function renderStudy(s,scale,budget,begin,part,finish,layer){
- const d=hypot(s.target[0]-X+(s.ox||0),s.target[1]-Y,s.target[2]-Z+(s.oz||0))
+ const soil=s.bedLift||0
+ const d=hypot(s.target[0]-X+(s.ox||0),s.target[1]-Y-soil,s.target[2]-Z+(s.oz||0))
  if(d>115)return
  const t=s.time||0,detail=scale/max(.1,d),close=detail>350&&budget>325
  const r=rng(lotSeed(s.continuum?.root||s.seed,83,81,7))
@@ -231,7 +234,7 @@ function renderStudy(s,scale,budget,begin,part,finish,layer){
  if(layer!=='worker')for(let i=0;i<3;i++){
    const {base,p,n,up,right,r:R,tone,a}=pose(s,i,t),next=pose(s,i,t+delta).p
    const phase=r()*PI
-   const stem=(f,pt=p)=>[base[0]+(pt[0]-base[0])*f*f,pt[1]*f,base[2]+(pt[2]-base[2])*f*f]
+   const stem=(f,pt=p)=>[base[0]+(pt[0]-base[0])*f*f,soil+(pt[1]-soil)*f,base[2]+(pt[2]-base[2])*f*f]
    for(let j=0;j<6;j++){
      velocity(stem((j+.5)/6),stem((j+.5)/6,next))
      segment(stem(j/6),stem((j+1)/6),.0042,.5,83)
@@ -294,14 +297,15 @@ export function plantBeds(A,box,g,s,view,limit,active){
  const frame={ox:g.ox,oz:g.oz,target:[view.x,1,view.z],time:0}
  for(const bed of beds(A,g,s,view,avoid)){
    if(out.length>=14||limit-A.length<68)break
-   const {anchor:[x,,z],d,id,planter}=bed
+   const {anchor:[x,y,z],d,id,planter}=bed
    const local=localBed(frame,bed)
+   local.target=[view.x,y,view.z]
    const u=x-(g.ox||0),v=z-(g.oz||0)
    if(planter){
      const k=(id%997)/997
-     box(A,u,.146,v,7,.316,.146,.257,heading,k,91)
-     box(A,u,.286,v,7,.34,.023,.28,heading,k,93)
-     box(A,u,.312,v,7,.315,.009,.257,heading,.12)
+     box(A,u,local.bedLift+.146,v,7,.316,.146,.257,heading,k,91)
+     box(A,u,local.bedLift+.286,v,7,.34,.023,.28,heading,k,93)
+     box(A,u,local.bedLift+.312,v,7,.315,.009,.257,heading,.12)
    }
    let px=0,pz=0,yaw=0
    function begin(x,z,a){px=x;pz=z;yaw=a}

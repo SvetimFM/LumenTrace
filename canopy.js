@@ -1,10 +1,12 @@
 // Tree local axes: +Y along each branch, X/Z along its cross section.
 // The existing oriented-ellipsoid BVH bounds also bound tapered wood and leaf
 // volumes. The ray kernel resolves individual leaves *inside* each volume.
-import {onWalk} from './seasons.js?v=40ca1b4d972e'
-import {lotSeed} from './architecture.js?v=40ca1b4d972e'
-import {inside} from './mapdata.js?v=40ca1b4d972e'
-import {rng} from './world.js?v=40ca1b4d972e'
+import {heightAt} from './ground.js?v=f8db8ccbd5dd'
+import {settlement,coverAt} from './land-cover.js?v=f8db8ccbd5dd'
+import {onWalk} from './seasons.js?v=f8db8ccbd5dd'
+import {lotSeed} from './architecture.js?v=f8db8ccbd5dd'
+import {inside} from './mapdata.js?v=f8db8ccbd5dd'
+import {rng} from './world.js?v=f8db8ccbd5dd'
 const {PI,sin,cos,atan2,abs,min,max,hypot,round,floor}=Math
 const smooth=(a,b,v)=>{const t=max(0,min(1,(v-a)/(b-a)));return t*t*(3-2*t)}
 // A climatological approximation, not an observed weather record. Opposite
@@ -210,7 +212,7 @@ function covered(polygons,x,z){
  return polygons.some(o=>x>=o.x&&x<=o.X&&z>=o.z&&z<=o.Z&&inside(x,z,o.p))
 }
 export function plantCanopy(A,g,s,view,paths,limit,stats){
- if(g.field==='orbit'||g.gates)return
+ if(g.field==='orbit'||g.gates||g.biome==='sea'||g.ground?.code===4)return
  const aerial=view.altitude>=32&&!g.field
  const candidates=[],lake=g.field==='alpine',arid=g.field==='canyon'||g.biome==='arid',ox=g.ox||0,oz=g.oz||0
  const lat=g.lat??45,water=outlines(g.water),buildings=outlines(g.buildings)
@@ -244,8 +246,8 @@ export function plantCanopy(A,g,s,view,paths,limit,stats){
    // A mixed stand framing the original inlet, with an open path to shore.
    for(const [x,z,h,k] of [[-5.8,1.15,8.6,0],[8.9,2.6,10,1],[-12.1,-1.4,12.8,2],[-12.7,-8.3,6.7,3],[13,-3,15,2]])add(x-ox,z-oz,h,k)
  }
- for(const [x,z,h,v] of g.trees||[])add(x,z,h,arid?4:v<.76?2:v<.92?1:0)
- if(arid){
+ for(const [x,z,h,v,species] of g.trees||[])add(x,z,h,species??(arid?4:v<.76?2:v<.92?1:0))
+ if(arid&&!g.ground){
    // Dry washes support scatterings of low shrubs and widely separated
    // nurse plants. A fixed grid keeps their root systems on the same land.
    const cx=round((view.x+ox)/13),cz=round((view.z+oz)/13)
@@ -266,7 +268,7 @@ export function plantCanopy(A,g,s,view,paths,limit,stats){
  if(!lake&&!arid&&!g.synthetic){
    // Low door mats (968) reserve the same clear approach as a tall prop.
    const furniture=A.filter(q=>q[3]===7&&q[1]-q[5]<1.7&&(q[1]+q[5]>.12||q[11]===968))
-   const parks=outlines(g.green.filter(([k])=>k!=='sand'))
+   const parks=g.ground?[]:outlines(g.green.filter(([k])=>k!=='sand'))
    function eligible(x,z,margin){
      if(covered(water,x,z)||covered(buildings,x,z))return false
      if(furniture.some(q=>{
@@ -301,6 +303,7 @@ export function plantCanopy(A,g,s,view,paths,limit,stats){
      for(let j=8+((-phase%pitch)+pitch)%pitch;j<l-6;j+=pitch){
        const dir=round((j+phase-8)/pitch)%2?1:-1,side=dir*(w*.56+.76)
        const X=x+sin(a)*j+cos(a)*side,Z=z+cos(a)*j-sin(a)*side
+       if(g.ground&&(settlement(g,X,Z)<=.2||coverAt(g,X,Z)))continue
        const r=rng(lotSeed(s.seed,round(X+ox),round(Z+oz),917))
        if(r()>(s.region===2?.74:g.field?.59:.43)||hypot(X-view.x,Z-view.z)>(aerial?410:164)||!eligible(X,Z,1.38))continue
        // Related species down a block, individually seeded branching.
@@ -338,6 +341,9 @@ export function plantCanopy(A,g,s,view,paths,limit,stats){
    if(tree.species===4)tier=px>=66?3:px>=26?2:px>=10?1:0
    while(tier>0&&cost(tree.species,tier)>budget-reserve)tier--
    const parts=growTree(tree,s.date,lat,tier)
+   // Translate every part by the height of its root. Sampling each twig
+   // independently would shear a crown across even a modest gradient.
+   const lift=g.ground?heightAt(g.ground,tree.x,tree.z):0
    budget-=cost(tree.species,tier)
    if(tier>=3)fine++
    for(const part of parts){
@@ -348,6 +354,7 @@ export function plantCanopy(A,g,s,view,paths,limit,stats){
        const density=floor(part[11]),tint=part[11]-density
        part[11]=max(1,round(density*(1-.26*stress)))+min(.99,tint+.12*stress)
      }
+     if(lift)part[1]+=lift
      A.push(part);if(part[10]>=126)wood++;else clusters++
    }
    count++

@@ -1,17 +1,20 @@
-import {onWalk,shoreline,plantBeds} from './seasons.js?v=40ca1b4d972e'
-import {lotSeed} from './architecture.js?v=40ca1b4d972e'
-import {inside} from './mapdata.js?v=40ca1b4d972e'
-import {rng} from './world.js?v=40ca1b4d972e'
-import {urbanHabitat,pairBlooms} from './habitat.js?v=40ca1b4d972e'
-import {phenology} from './canopy.js?v=40ca1b4d972e'
+import {onWalk,shoreline,plantBeds} from './seasons.js?v=f8db8ccbd5dd'
+import {lotSeed} from './architecture.js?v=f8db8ccbd5dd'
+import {inside} from './mapdata.js?v=f8db8ccbd5dd'
+import {rng} from './world.js?v=f8db8ccbd5dd'
+import {urbanHabitat,pairBlooms} from './habitat.js?v=f8db8ccbd5dd'
+import {phenology} from './canopy.js?v=f8db8ccbd5dd'
+import {heightAt} from './ground.js?v=f8db8ccbd5dd'
+import {coverAt,settlement} from './land-cover.js?v=f8db8ccbd5dd'
 
 const {PI,cos,sin,max,min,round,hypot,abs,atan2}=Math, TAU=2*PI
 // Vegetation is generated on the district worker. It never takes space
 // reserved for roads, buildings, terrain or the dynamic object editor.
 export function createHabitat(A,box,g,s,view,limit,stats){
- if(g.field==='orbit'||g.gates||g.biome==='sea')return null
+ if(g.field==='orbit'||g.gates||g.biome==='sea'||g.ground?.code===4)return null
  const {ox=0,oz=0,field}=g,desert=field==='canyon'||g.biome==='arid',lake=field==='alpine'
- const wild=lake||desert||!!g.wild||!!g.synthetic,shore=!!g.water.length
+ const wild=g.ground?settlement(g,view.x,view.z)<=.2:lake||desert||!!g.wild||!!g.synthetic
+ const shore=!!g.water.length
  const start=A.length,end=min(start+2400,limit)
  const patches=[],nectar=[],flocks=[]
  const {leaf:leafAmount,bloom,fall}=phenology(s.date,g.lat)
@@ -27,12 +30,17 @@ export function createHabitat(A,box,g,s,view,limit,stats){
  function patch(x,z,planter=false,scale=1,angle=0,bank=false){
    const d=hypot(x-camX,z-camZ,view.altitude||0)
    if(barren||d>126||px/d*scale<5)return
+   if(g.ground&&!planter){
+     const soil=coverAt(g,x-ox,z-oz,.35)
+     if(soil==='water'||soil==='building'||soil==='road'||soil==='sand'||soil==='farmland')return
+     if(!soil&&settlement(g,x-ox,z-oz)>.2)return
+   }
    if(s.key==='seattle'&&s.continuum&&onWalk(x,z,2.1))return
    if(gardens.some(({anchor:p})=>(x-p[0])**2+(z-p[2])**2<1.8))return
    const key=lotSeed(s.seed,round(10*x),round(10*z),45)
    patches.push({x:x-ox,z:z-oz,d,key,planter,scale,angle,bank})
  }
- if(!wild)urbanHabitat(A,g,s,view,patch,flocks)
+ if(g.ground?g.settlements:!wild)urbanHabitat(A,g,s,view,patch,flocks)
  // Low riparian plants grow in interrupted bands of shallow soil, including
  // the water's edge after a seasonal change. Test a fixed grid of root
  // locations against the current shoreline instead of following the camera.
@@ -46,10 +54,10 @@ export function createHabitat(A,box,g,s,view,limit,stats){
      patch(x,z,false,.84+.53*r(),0,true)
    }
  }
- if(wild){
+ if(wild||g.ground){
    for(let i=round(camX/5)-9;i<=round(camX/5)+9;i++)for(let j=round(camZ/5)-9;j<=round(camZ/5)+9;j++){
      const r=rng(lotSeed(s.seed,i,j,56)),x=(i+.8*r())*5,z=(j+.8*r())*5
-     if(hypot(x,z)<1.8||wet(x-ox,z-oz)||r()<(desert?.74:.23))continue
+     if(hypot(x,z)<1.8||!g.ground&&wet(x-ox,z-oz)||r()<(desert?.74:.23))continue
      patch(x,z,false,.52+.51*r())
    }
  }else if(g.green.length){
@@ -65,14 +73,14 @@ export function createHabitat(A,box,g,s,view,limit,stats){
  for(const p of patches){
    const {x,z,d,key,planter,scale,angle,bank}=p
    if(A.length+9>end)break
-   const density=px*scale/max(.5,d),r=rng(key),base=planter?.59:.003
+   const density=px*scale/max(.5,d),r=rng(key),lift=heightAt(g.ground,x,z),base=lift+(planter?.59:.003)
    const near=density>57,medium=density>24,parts=[],sites=[]
    if(planter){
-     box(parts,x,.276,z,7,.47,.276,.56,angle,.24)
-     box(parts,x,.559,z,7,.486,.028,.576,angle,.21,95)
-     box(parts,x,.58,z,7,.449,.015,.531,angle,.13)
+     box(parts,x,lift+.276,z,7,.47,.276,.56,angle,.24)
+     box(parts,x,lift+.559,z,7,.486,.028,.576,angle,.21,95)
+     box(parts,x,lift+.58,z,7,.449,.015,.531,angle,.13)
      if(near)for(let i=0;i<6;i++)
-       box(parts,x,.081+.078*i,z,7,.48,.036,.57,angle,.21,key%3?93:91)
+       box(parts,x,lift+.081+.078*i,z,7,.48,.036,.57,angle,.21,key%3?93:91)
    }
    function leaf(u,y,v,w,h,l,a,tone,tilt=0,type=83){
      box(parts,x+scale*u,base+scale*y,z+scale*v,9,scale*w,scale*h,scale*l,a,tone,type)
@@ -179,7 +187,7 @@ export function createHabitat(A,box,g,s,view,limit,stats){
  function lane(x,z,rx,rz,y,marine){
    const seed=lotSeed(s.seed,round(x),round(z),177)
    x-=ox;z-=oz
-   if(!wild)for(const [h,p] of g.buildings){
+   if(!wild||g.ground)for(const [h,p] of g.buildings){
      let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity
      for(let i=0;i<p.length;i+=2){minX=min(minX,p[i]);maxX=max(maxX,p[i]);minZ=min(minZ,p[i+1]);maxZ=max(maxZ,p[i+1])}
      if(minX<=x+rx+8&&maxX>=x-rx-8&&minZ<=z+rz+8&&maxZ>=z-rz-8)y=max(y,h+24)
@@ -194,6 +202,16 @@ export function createHabitat(A,box,g,s,view,limit,stats){
    lane(u,v+49,39,27,desert?22:12,lake)
    lane(u-42,v-46,22,26,29,false)
  }else lane(ox,oz+43,32,27,wild?30:26,shore)
+ // Birds fly a fixed orbit. Clear the highest mesh vertex beneath the
+ // entire formation so birds never track the ground up and down midflight.
+ if(g.ground?.y)for(const f of flocks){
+   const reach=max(f.rx,f.rz)+8,{step}=g.ground
+   let highest=-Infinity
+   for(let i=Math.floor((f.x-reach)/step);i<=Math.ceil((f.x+reach)/step);i++)
+     for(let j=Math.floor((f.z-reach)/step);j<=Math.ceil((f.z+reach)/step);j++)
+       highest=max(highest,heightAt(g.ground,i*step,j*step))
+   f.y+=highest
+ }
  stats.plants=A.length-start
  return {nectar,links:pairBlooms(nectar),flocks,wild,desert,warm,patches:gardens}
 }

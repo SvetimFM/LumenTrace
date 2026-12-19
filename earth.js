@@ -1,9 +1,9 @@
-import {ceiling,transition,orbitProgress} from './earth-flight.js?v=40ca1b4d972e'
-import {earthCamera} from './earth-camera.js?v=40ca1b4d972e'
-import {earthScene,surface} from './earth-render.js?v=40ca1b4d972e'
-import {chartAt,chartRadius,instant,landing,localClock,orbitView,panEarth,pickEarth,pinAt,pins,projectPin} from './earth-navigation.js?v=40ca1b4d972e'
-import {timeLabel} from './mapdata.js?v=40ca1b4d972e'
-import {universe} from './continuum.js?v=40ca1b4d972e'
+import {ceiling,transition,orbitProgress} from './earth-flight.js?v=f8db8ccbd5dd'
+import {earthCamera} from './earth-camera.js?v=f8db8ccbd5dd'
+import {earthScene,surface} from './earth-render.js?v=f8db8ccbd5dd'
+import {chartAt,chartRadius,instant,landing,localClock,orbitView,panEarth,pickEarth,pinAt,pins,projectPin} from './earth-navigation.js?v=f8db8ccbd5dd'
+import {timeLabel} from './mapdata.js?v=f8db8ccbd5dd'
+import {universe} from './continuum.js?v=f8db8ccbd5dd'
 
 const svg=d=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>'
 const arrow=svg('M12 3v17m-7-7 7 7 7-7'),close=svg('M6 6l12 12M6 18 18 6')
@@ -12,14 +12,14 @@ const decimal=new Intl.NumberFormat('en-US',{maximumFractionDigits:1})
 export function heightLabel(h){
  return h<1?Math.round(h*1000)+' m':decimal.format(h>=20?Math.round(h):h)+' km'
 }
-const sheet=new URL('./earth.css?v=40ca1b4d972e',import.meta.url).href
+const sheet=new URL('./earth.css?v=f8db8ccbd5dd',import.meta.url).href
 const defaults=universe()
 let current
 export async function earthFlight({
  seed=defaults.root,date=defaults.date,hour=defaults.hour,weather=defaults.weather,
  time=defaults.time,wind=defaults.wind,rain=defaults.rain,lat=surface.lat,lon=surface.lon,
  film=0,wb=5400,iso=100,sensor=0,ev=0,raw=1,coating=0,
- module=null,yaw=0,departure=null,districts=null,initialState=null,onSave=null,onReview=null,onExplore=null,onStory=null,onStoryReady=null,onPairs=null,onLand=()=>{},onClose=()=>{}
+ module=null,yaw=0,departure=null,localSite=null,districts=null,initialState=null,onSave=null,onReview=null,onExplore=null,onStory=null,onStoryReady=null,onPairs=null,onLand=()=>{},onClose=()=>{}
 }={}){
  if(current?.isConnected)return
  if(!document.querySelector('link[data-earth]')){
@@ -52,7 +52,7 @@ export async function earthFlight({
    if(engine&&!lift&&moving()&&!landingNow){last=performance.now();lift=requestAnimationFrame(fly)}
  }
  const abort=new AbortController()
- let engine,canvas,exposure,raf,idle,timer,landingNow=false,closed=false
+ let engine,canvas,exposure,raf,idle,timer,landingNow=false,closed=false,selected=false
  box.innerHTML=`
   <canvas aria-label="Earth. Drag to orbit, tap to place a pin, scroll or pinch to change altitude."></canvas>
   <div class="efShade"></div>
@@ -96,7 +96,7 @@ export async function earthFlight({
        <label>Longitude<input aria-label="Longitude" type="number" step="any" required min="-180" max="180"></label>
        <button type="submit">Set pin</button>
       </form>
-      <p>Tap the globe or enter coordinates between 85° S and 85° N. The six city maps are bundled. Elsewhere the orbital terrain is simulated. Landing requests map tiles for the selected area.</p>
+      <p>Tap the globe or enter coordinates between 85° S and 85° N. The six city maps are bundled. For other pins, landing or flying below 2 km requests regional map and elevation tiles from OpenFreeMap and AWS. When unavailable, Lumen generates terrain.</p>
     </section>
   </div>`
  const go=$('.efGo'),slider=$('[type=range]'),status=$('.efStatus'),marker=$('.efMark'),picker=$('.efBackdrop')
@@ -199,7 +199,7 @@ export async function earthFlight({
    $('.efMark span').textContent=name
    $('.efCoords').textContent=Math.abs(lat).toFixed(5)+'° '+(lat<0?'S':'N')+'   '+Math.abs(lon).toFixed(5)+'° '+(lon<0?'W':'E')
    const mapped=chartAt(lat,lon).distance<chartRadius
-   $('.efHint').textContent=pin.city||mapped?(pin.place||'Bundled map')+' · '+(matchMedia('(pointer:coarse)').matches?'Drag to orbit, pinch to descend':'Drag to orbit · Scroll or hold Q to descend'):'Simulated terrain · Descent requests local map tiles'
+   $('.efHint').textContent=pin.city||mapped?(pin.place||'Bundled map')+' · '+(matchMedia('(pointer:coarse)').matches?'Drag to orbit, pinch to descend':'Drag to orbit · Scroll or hold Q to descend'):selected?'Below 2 km, Lumen requests local map tiles':'Set a pin to request local tiles below 2 km'
    const {date,hour}=localClock(utc,pin)
    $('.efMeta').textContent=new Date(date+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})+'  ·  '+timeLabel(hour)+' local'
  }
@@ -209,7 +209,7 @@ export async function earthFlight({
    if(!next){msg('Choose a point between 85° S and 85° N.',true);return}
    if(!picker.hidden)places(false)
    if(exposure?.saving)exposure.clear()
-   pin=next;state.lat=pin.lat;state.lon=pin.lon;state.eye=null
+   selected=true;pin=next;state.lat=pin.lat;state.lon=pin.lon;state.eye=null
    label();msg('');request()
  }
  function draw(){
@@ -219,13 +219,15 @@ export async function earthFlight({
    // Project markers and picks in CSS pixels. Only the film grid changes
    // during motion, so an adaptive resolution never moves the optical axis.
    const view=orbitView(state,w,h)
-   const active=engine.prepare(view)
+   // A Gallery restore or an automatic ascent is local. Only selecting
+   // a point enables external tile requests for that pin, never for a pan.
+   const active=engine.prepare(view,selected)
    $('.efPhoto').disabled=!!(exposure?.failed||engine.loadingChart)
    const H=view.camera[3],alt=heightLabel(H)
    slider.value=Math.round(state.progress*1000)
    slider.setAttribute('aria-valuetext',alt+' above Earth')
    $('output').textContent=alt
-   const zone=H>=160?'Altitude':active&&view.distance<.48?'City map':'Simulated'
+   const zone=H>=160?'Altitude':active&&view.distance<.48?'City map':engine.localCoverage||'Simulated'
    if($('.efZone').textContent!==zone)$('.efZone').textContent=zone
    const [x,y]=view.marker||[-1,-1],u=x/w,v=y/h
    marker.hidden=u<.015||u>.985||v<.04||v>.96
@@ -265,7 +267,8 @@ export async function earthFlight({
      cancelAnimationFrame(raf);raf=null;clearTimeout(idle)
      draw()
      const view=frame()
-     land(point,{height:ceiling,yaw:view.yaw,scale:view.camera[2]})
+     const centre=engine?.landingOffset
+     land(centre?pin:point,{height:ceiling,yaw:view.yaw,scale:view.camera[2],centre})
      return
    }
    state.progress=clamp(progress)
@@ -324,7 +327,7 @@ export async function earthFlight({
    request()
  },{signal:abort.signal})
  try{
-   engine=await earthScene(source,abort.signal,request)
+   engine=await earthScene({...source,localSite},abort.signal,request)
    if(closed){engine=null;return}
    canvas=$('canvas')
    const settings={seed,type:12,film,wb,iso,sensor,ev,raw,coating,auto:true,stop:8,shutter:1/250}

@@ -1,8 +1,8 @@
 // Each half is a reference to the newest surviving Gallery shot. No new
 // persistence or public link, even when a map was selected beforehand.
-import {pins,pinAt,chartOffset} from './earth-navigation.js?v=40ca1b4d972e'
-import {orbitHeight,ceiling} from './earth-flight.js?v=40ca1b4d972e'
-import {path} from './earth-coast.js?v=40ca1b4d972e'
+import {pins,pinAt,chartOffset} from './earth-navigation.js?v=f8db8ccbd5dd'
+import {orbitHeight,ceiling} from './earth-flight.js?v=f8db8ccbd5dd'
+import {path} from './earth-coast.js?v=f8db8ccbd5dd'
 
 const prompts={
  seattle:'Follow the line of the piers. Find its echo in a railing.',

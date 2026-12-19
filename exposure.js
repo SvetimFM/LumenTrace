@@ -1,8 +1,8 @@
-import {sceneFrame,primaryTree} from './scene-frame.js?v=40ca1b4d972e'
-import {dimensions,passes} from './transport.js?v=40ca1b4d972e'
-import {reconstruct} from './world.js?v=40ca1b4d972e'
-import {detailView,places} from './streets.js?v=40ca1b4d972e'
-import {mesh} from './stream.js?v=40ca1b4d972e';
+import {sceneFrame,primaryTree} from './scene-frame.js?v=f8db8ccbd5dd'
+import {dimensions,passes} from './transport.js?v=f8db8ccbd5dd'
+import {reconstruct} from './world.js?v=f8db8ccbd5dd'
+import {detailView,places} from './streets.js?v=f8db8ccbd5dd'
+import {mesh} from './stream.js?v=f8db8ccbd5dd';
 
 export {dimensions}
 export function resolution(room,spec){
@@ -55,7 +55,7 @@ export function recordSensor(rgb,w,h,scene,choice,signal,composite=''){
  const options={spectral:!!choice.spectral,coating:choice.coating||0,raw:choice.raw??1}
  return new Promise((resolve,reject)=>{
    signal.throwIfAborted()
-   const worker=new Worker('./sensor-worker.js?v=40ca1b4d972e',{type:'module'})
+   const worker=new Worker('./sensor-worker.js?v=f8db8ccbd5dd',{type:'module'})
    const abort=()=>finish(signal.reason)
    function finish(error,data){
      signal.removeEventListener('abort',abort)

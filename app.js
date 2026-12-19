@@ -1,6 +1,6 @@
-import {C,TAU,clamp,rad,dir,dist,polar,lineFoot,corners,contains,prepare,world,emit,palettes,buildingAt} from './engine.js?v=40ca1b4d972e';
-import {view,resize,screen,worldPos,aimPoint,drawMap,drawLight,drawInk,fade,shot,mini} from './render.js?v=40ca1b4d972e';
-import {cities,levels,level} from './puzzles.js?v=40ca1b4d972e';
+import {C,TAU,clamp,rad,dir,dist,polar,lineFoot,corners,contains,prepare,world,emit,palettes,buildingAt} from './engine.js?v=f8db8ccbd5dd';
+import {view,resize,screen,worldPos,aimPoint,drawMap,drawLight,drawInk,fade,shot,mini} from './render.js?v=f8db8ccbd5dd';
+import {cities,levels,level} from './puzzles.js?v=f8db8ccbd5dd';
 const $=id=>document.getElementById(id),all=q=>Array.from(document.querySelectorAll(q));
 const list=$('cityList'),modal=$('modal'),canvas=$('ink'),mobile=()=>innerWidth<=640,small=()=>innerWidth<850||innerHeight<620;
 const clone=o=>JSON.parse(JSON.stringify(o)),deg=a=>(a*180/Math.PI%360+360)%360;

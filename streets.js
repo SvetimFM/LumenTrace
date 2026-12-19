@@ -1,24 +1,28 @@
-import {quayside} from './harbour.js?v=40ca1b4d972e'
-import {buildingRegion,lotStyle} from './earth-buildings.js?v=40ca1b4d972e'
-import {shopPlan,fitShop} from './storefront.js?v=40ca1b4d972e'
-import {pierCafe} from './cafe.js?v=40ca1b4d972e'
-import {seasonalLandscape} from './seasons.js?v=40ca1b4d972e'
-import {sediment,plankton} from './drop.js?v=40ca1b4d972e'
-import {outcrops} from './scree.js?v=40ca1b4d972e'
-import {plantCanopy} from './canopy.js?v=40ca1b4d972e'
-import {createHabitat} from './ecology.js?v=40ca1b4d972e'
-import {network,junctions,paintJunctions} from './junctions.js?v=40ca1b4d972e';
-import {circulate} from './circulation.js?v=40ca1b4d972e';
-import {hang} from './pavilion.js?v=40ca1b4d972e';
-import {bridgeKit,roofKit,roofPlan,lotSeed} from './architecture.js?v=40ca1b4d972e';
-import {facade,outward} from './envelope.js?v=40ca1b4d972e'
-import {observatory,clearPlatform} from './observatory.js?v=40ca1b4d972e';
-import {mountains,seasonalRelief} from './relief.js?v=40ca1b4d972e';
-import {actors} from './actors.js?v=40ca1b4d972e';
-import {halfSizes,stageDefaults} from './stage.js?v=40ca1b4d972e';
-import {earcut} from './geo.js?v=40ca1b4d972e'
-import {sunlight,inside} from './mapdata.js?v=40ca1b4d972e'
-import {rng,clamp,generate} from './world.js?v=40ca1b4d972e'
+import {scout} from './scout.js?v=f8db8ccbd5dd'
+import {heightAt} from './ground.js?v=f8db8ccbd5dd'
+import {groundMesh} from './earth-ground.js?v=f8db8ccbd5dd'
+import {settlement} from './land-cover.js?v=f8db8ccbd5dd'
+import {quayside} from './harbour.js?v=f8db8ccbd5dd'
+import {buildingRegion,lotStyle} from './earth-buildings.js?v=f8db8ccbd5dd'
+import {shopPlan,fitShop} from './storefront.js?v=f8db8ccbd5dd'
+import {pierCafe} from './cafe.js?v=f8db8ccbd5dd'
+import {seasonalLandscape} from './seasons.js?v=f8db8ccbd5dd'
+import {sediment,plankton} from './drop.js?v=f8db8ccbd5dd'
+import {outcrops} from './scree.js?v=f8db8ccbd5dd'
+import {plantCanopy} from './canopy.js?v=f8db8ccbd5dd'
+import {createHabitat} from './ecology.js?v=f8db8ccbd5dd'
+import {network,junctions,paintJunctions} from './junctions.js?v=f8db8ccbd5dd';
+import {circulate} from './circulation.js?v=f8db8ccbd5dd';
+import {hang} from './pavilion.js?v=f8db8ccbd5dd';
+import {bridgeKit,roofKit,roofPlan,lotSeed} from './architecture.js?v=f8db8ccbd5dd';
+import {facade,outward} from './envelope.js?v=f8db8ccbd5dd'
+import {observatory,clearPlatform} from './observatory.js?v=f8db8ccbd5dd';
+import {mountains,seasonalRelief} from './relief.js?v=f8db8ccbd5dd';
+import {actors} from './actors.js?v=f8db8ccbd5dd';
+import {halfSizes,stageDefaults} from './stage.js?v=f8db8ccbd5dd';
+import {earcut} from './geo.js?v=f8db8ccbd5dd'
+import {sunlight,inside} from './mapdata.js?v=f8db8ccbd5dd'
+import {rng,clamp,generate} from './world.js?v=f8db8ccbd5dd'
 export const places=new Map();
 export function attach(key,data){
  places.delete(key);places.set(key,data)
@@ -61,8 +65,12 @@ export function street(key,name,date='2026-06-14',hour=19.25,heading=null,snap=t
  if(key==='london'){s.rain=.47;s.signs=.18}
  const roofs=g.buildings.filter(([,p])=>inside(s.target[0],s.target[2],p));
  if(roofs.length)s.target[1]=max(...roofs.map(([h])=>h),25)+12;
- if(!g.roads.length&&key!=='venice')s.target[1]=42;
+ if(!g.ground&&!g.roads.length&&key!=='venice')s.target[1]=42;
  if(s.target[1]>6)s.pitch=.34;
+ if(g.ground){
+   s.ground=g.ground
+   s.target[1]+=heightAt(s.ground,s.target[0],s.target[2])
+ }
  if(key==='venice'&&snap){s.target=[12,5,-6];s.lens=25;s.yaw=-2.27;s.pitch=.04}
  if(key==='paris'){s.lens=25;s.pitch=-.27}
  s.start=[...s.target,s.yaw,s.pitch,s.lens,s.focus];
@@ -72,6 +80,7 @@ export function street(key,name,date='2026-06-14',hour=19.25,heading=null,snap=t
 // Select a repeatable walk within the loaded blocks. Keep the optical settings.
 export function wander(previous,seed){
  const s={...previous},random=rng(seed),g=places.get(s.key);
+ delete s.scouted
  const roads=lines(g.roads).filter(p=>p.best<120&&p.d>26&&p.w>=4);
  s.time=Math.round(random()*560)/10;
  s.rain=.05+Math.round(random()*95)*.01;
@@ -87,12 +96,21 @@ export function wander(previous,seed){
    const along=clamp(u.along+(random()-.5)*50,0,u.l);
    const [x,z,a]=sample(path,u.d+along,(random()-.5)*path.w*.84);
    if(g.buildings.some(([,p])=>inside(x,z,p)))continue;
-   s.target=[x,.55+random()*1.65,z];
+   s.target=[x,heightAt(g.ground,x,z)+.55+random()*1.65,z];
    s.yaw=a+(along>u.l/2?PI:0)+(random()-.5)*.28;
    s.pitch=(random()-.68)*.26;break
  }
- s.start=[...s.target,s.yaw,s.pitch,s.optic?previous.start[5]:s.lens,s.focus];
- stageDefaults(s);s.sunMode=0;sunlight(s);return s
+ stageDefaults(s);s.sunMode=0;sunlight(s)
+ if(g.ground){
+   delete s.landing
+   const pose=g.wild&&scout(g,s,seed)
+   if(pose){
+     const {name,...camera}=pose
+     Object.assign(s,camera,{scouted:name})
+   }
+ }
+ s.start=[...s.target,s.yaw,s.pitch,s.optic?previous.start[5]:s.lens,s.focus]
+ return s
 }
 // Threaded BVH. Each node packs bounds plus skip index and primitive offset.
 function bounds(a,shutter){
@@ -131,50 +149,87 @@ export function tree(items,shutter=0,stationary=false,track=null){
  let next=0,leaf=offset;
  if(track){track.tree=a;track.order=new Int32Array(2*n-1);track.age=0}
  const nodes=items.map((o,index)=>({o,index,b:bounds(o,shutter)}));
- function split(nodes){
-   let j=4+8*next++,b=nodes[0].b.slice();
-   for(let i=1;i<nodes.length;i++){let q=nodes[i].b;for(let k=0;k<3;k++){b[k]=min(b[k],q[k]);b[k+3]=max(b[k+3],q[k+3])}}
-   a.set([b[0],b[1],b[2],0,b[3],b[4],b[5],0],j);
-   if(nodes.length===1){if(track)track.order[next-1]=nodes[0].index;a[j+7]=leaf;a.set(nodes[0].o,leaf);leaf+=16}
-   else{
-     let L=[],R=[];
-     // Surface-area heuristic for tall facades, roads and other overlapping objects.
-     if(stationary&&nodes.length>=5){
-       let cost=Infinity,axis=-1,cut=0;
-       const area=b=>{let x=b[3]-b[0],y=b[4]-b[1],z=b[5]-b[2];return x*y+x*z+y*z};
-       const merge=(a,b)=>{for(let j=0;j<3;j++){a[j]=min(a[j],b[j]);a[j+3]=max(a[j+3],b[j+3])}};
-       const box=()=>[1e8,1e8,1e8,-1e8,-1e8,-1e8];
+ // One split finishes partitioning before either child needs the bins.
+ // Reuse the workspace through the whole build, including the stable
+ // partition buffer. Stable order keeps equal-distance picks reproducible.
+ const N=10,counts=new Int32Array(N),rhs=new Float64Array(N)
+ const reset=b=>{b[0]=b[1]=b[2]=1e8;b[3]=b[4]=b[5]=-1e8}
+ const merge=(a,b)=>{
+   a[0]=min(a[0],b[0]);a[1]=min(a[1],b[1]);a[2]=min(a[2],b[2])
+   a[3]=max(a[3],b[3]);a[4]=max(a[4],b[4]);a[5]=max(a[5],b[5])
+ }
+ const area=b=>{const x=b[3]-b[0],y=b[4]-b[1],z=b[5]-b[2];return x*y+x*z+y*z}
+ const bins=Array.from({length:N},()=>new Float64Array(6)),A=new Float64Array(6),B=new Float64Array(6)
+ const temp=new Array(n),b=new Float64Array(6)
+ function partition(from,to,axis,cut){
+   let left=from,right=to
+   for(let i=from;i<to;i++){
+     const node=nodes[i],bounds=node.b
+     if(bounds[axis]+bounds[axis+3]<cut)nodes[left++]=node
+     else temp[--right]=node
+   }
+   for(let j=left;j<to;j++)nodes[j]=temp[to-1-(j-left)]
+   return left
+ }
+ function distance(from,to){
+   let v=Infinity
+   for(let i=from;i<to;i++){
+     const box=nodes[i].b,x=box[0]+box[3],z=box[2]+box[5]
+     v=min(v,x*x+z*z)
+   }
+   return v
+ }
+ function split(from,to){
+   const j=4+8*next++,length=to-from
+   b.set(nodes[from].b)
+   for(let i=from+1;i<to;i++)merge(b,nodes[i].b)
+   a[j]=b[0];a[j+1]=b[1];a[j+2]=b[2]
+   a[j+4]=b[3];a[j+5]=b[4];a[j+6]=b[5]
+   if(length===1){
+     if(track)track.order[next-1]=nodes[from].index
+     a[j+7]=leaf;a.set(nodes[from].o,leaf);leaf+=16
+   }else{
+     let middle=from
+     if(stationary&&length>=5){
+       let cost=Infinity,axis=-1,cut=0
        for(let k=0;k<3;k++){
-         let lo=Infinity,hi=-Infinity;
-         for(let {b} of nodes){const v=b[k]+b[k+3];lo=min(lo,v);hi=max(hi,v)}
-         if(hi-lo<.001)continue;
-         const N=10,scale=N/(hi-lo+.00001),bins=Array.from({length:N},box),counts=new Int32Array(N);
-         for(let {b}of nodes){let i=min(N-1,floor((b[k]+b[k+3]-lo)*scale));counts[i]++;merge(bins[i],b)}
-         const A=box(),B=box(),rhs=[];let n=0;
-         for(let i=N-1;i>=1;i--){n+=counts[i];merge(B,bins[i]);rhs[i]=n*area(B)}
-         n=0;
+         let lo=Infinity,hi=-Infinity
+         for(let i=from;i<to;i++){
+           const q=nodes[i].b,v=q[k]+q[k+3]
+           lo=min(lo,v);hi=max(hi,v)
+         }
+         if(hi-lo<.001)continue
+         const scale=N/(hi-lo+.00001)
+         counts.fill(0)
+         for(let i=0;i<N;i++)reset(bins[i])
+         for(let i=from;i<to;i++){
+           const q=nodes[i].b,index=min(N-1,floor((q[k]+q[k+3]-lo)*scale))
+           counts[index]++;merge(bins[index],q)
+         }
+         reset(A);reset(B)
+         let count=0
+         for(let i=N-1;i>=1;i--){count+=counts[i];merge(B,bins[i]);rhs[i]=count*area(B)}
+         count=0
          for(let i=0;i<N-1;i++){
-           n+=counts[i];merge(A,bins[i]);const v=n*area(A)+rhs[i+1];
-           if(v<cost&&n>0&&n<nodes.length){cost=v;axis=k;cut=lo+(i+1)/scale}
+           count+=counts[i];merge(A,bins[i])
+           const v=count*area(A)+rhs[i+1]
+           if(v<cost&&count>0&&count<length){cost=v;axis=k;cut=lo+(i+1)/scale}
          }
        }
-       if(axis!==-1)for(let node of nodes)(node.b[axis]+node.b[axis+3]<cut?L:R).push(node)
+       if(axis!==-1)middle=partition(from,to,axis,cut)
      }
-     if(!L.length||!R.length){
-       const axis=b[3]-b[0]>b[5]-b[2]?0:2;
-       const mid=b[axis]+b[axis+3];L=[];R=[];
-       for(let node of nodes)(node.b[axis]+node.b[axis+3]<mid?L:R).push(node);
-       if(!L.length||!R.length){const half=nodes.length>>1;L=nodes.slice(0,half);R=nodes.slice(half)}
+     if(middle===from||middle===to){
+       const axis=b[3]-b[0]>b[5]-b[2]?0:2
+       middle=partition(from,to,axis,b[axis]+b[axis+3])
+       if(middle===from||middle===to)middle=from+(length>>1)
      }
-     if(stationary){
-       const distance=arr=>{let v=Infinity;for(let {b} of arr){const x=b[0]+b[3],z=b[2]+b[5];v=min(v,x*x+z*z)}return v};
-       if(distance(L)>distance(R)){const temp=L;L=R;R=temp}
-     }
-     split(L);split(R)
+     if(stationary&&distance(from,middle)>distance(middle,to)){
+       split(middle,to);split(from,middle)
+     }else{split(from,middle);split(middle,to)}
    }
    a[j+3]=next
  }
- split(nodes);return a
+ split(0,n);return a
 }
 function box(A,x,y,z,t,w,h,l,angle=0,k=0,hue=0,code=0,vx=0,vz=0){
  A.push([x,y,z,t,w,h,l,cos(angle),sin(angle),k,hue,code,vx,vz,0,1])
@@ -192,8 +247,9 @@ export function detailView(s,side=1440){
  const px=side*s.lens/([36,23.5,17.3,13.2,43.8,36][s.sensor||0])
  const level=clamp(Math.round(Math.log2(Math.max(1,px)/1024)), -1,2)
  const x=Math.round(s.target[0]/48)*48,z=Math.round(s.target[2]/48)*48
- const altitude=s.target[1]>28?Math.round(s.target[1]/32)*32:0
- const terrain=s.relief||s.field==='alpine'||s.field==='canyon'||s.field==='orbit'
+ const h=s.target[1]-heightAt(s.ground,s.target[0],s.target[2])
+ const altitude=h>28?Math.round(h/32)*32:0
+ const terrain=s.relief&&!s.ground||s.field==='alpine'||s.field==='canyon'||s.field==='orbit'
  const sector=terrain&&level>=0?(Math.round(s.yaw*12/PI)%24+24)%24:null
  return {x,z,altitude,sector,pixels:1024*2**level,key:[level,x,z,altitude,sector].join(':')}
 }
@@ -208,14 +264,14 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
  const focus=(x,z)=>hypot(x-view.x,z-view.z);
  const fineRelief=g.buildings.length<1150&&view.pixels>512;
  const terrainLimit=g.hoops?(fineRelief?18000:9900):g.buildings.length>250?fineRelief?15500:5200:view.pixels>1024?21600:view.pixels>512?18600:10300;
- const hills=mountains(seasonalRelief(g.relief,s.date,g.lat),fineRelief?1:0,view,terrainLimit);
+ const hills=g.ground?groundMesh(g,s.date,min(terrainLimit,fineRelief?15000:8000)):mountains(seasonalRelief(g.relief,s.date,g.lat),fineRelief?1:0,view,terrainLimit);
  const maxCity=30000-hills.length;
 
  const lamps=[]
  const A=[];let random=rng(s.seed);const r=(a,b)=>a+(b-a)*random(),paths=lines(g.roads),region=s.region;
- for(let [k,p]of g.water)triangles(A,p,.004,4,0);
- for(let [k,p]of g.green)triangles(A,p,.002,5,k==='sand'?1.5:random());
- if(g.wild)triangles(A,[-302,-302,302,-302,302,302,-302,302],.001,5,.17);
+ if(g.ground?.code!==4)for(let [k,p]of g.water)triangles(A,p,.004,4,0);
+ if(!g.ground)for(let [k,p]of g.green)triangles(A,p,.002,5,k==='sand'?1.5:random());
+ if(g.wild&&!g.ground)triangles(A,[-302,-302,302,-302,302,302,-302,302],.001,5,.17);
  if(g.gates)hang(A,box,g)
  if(g.hoops)stats.instruments=observatory(A,box,g,view,maxCity-2700)
  if(g.hoops&&g.trees)for(let [x,z,h,v] of g.trees){
@@ -240,7 +296,7 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
    if(!bridge&&focus(x+along*dx,z+along*dz)<140&&l>15&&w>=5)
    for(let j=2+((4-offset)%22+22)%22;j<l-2;j+=22){
      let side=(((j+offset)%44+44)%44>20?1:-1)*(w*.56+.62),mx=x+dx*j+dz*side,mz=z+dz*j-dx*side;
-     if(focus(mx,mz)>166||A.length>=maxCity-3200)continue
+     if(g.ground&&settlement(g,mx,mz)<.065||focus(mx,mz)>166||A.length>=maxCity-3200)continue
      const arm=side<0?1:-1,lx=mx+dz*arm*.86,lz=mz-dx*arm*.86
      const id=-9-lamps.length
      box(A,mx,3.2,mz,7,.065,3.2,.065,a)
@@ -347,9 +403,10 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
  // zone when supplied and an explicit fallback for bundled districts.
  const left=s.key==='tokyo'||s.key==='london'||/^(?:Australia\/|Asia\/(?:Tokyo|Kolkata|Calcutta|Bangkok|Singapore|Hong_Kong|Jakarta|Kuala_Lumpur)$|Europe\/(?:London|Dublin)$|Pacific\/Auckland$|Africa\/Johannesburg$)/.test(s.zone||'')
  const crosses=paintJunctions(A,box,sample,routes,maxCity-55,left,view)
- for(let t of routes)if(!stats.junctions&&A.length+31<maxCity&&!t.ring&&!t.tx.some(t=>t.bridge)&&t.w>=5&&t.d>20&&t.best<53&&crosses.length<4){
+ for(let t of routes)if(!g.wild&&!stats.junctions&&A.length+31<maxCity&&!t.ring&&!t.tx.some(t=>t.bridge)&&t.w>=5&&t.d>20&&t.best<53&&crosses.length<4){
      let u=t.tx.reduce((a,b)=>a.near<b.near?a:b),q=u.d+u.along;q=q+10<t.d?q+10:max(2,q-10);
-     let [x,z,a]=sample(t,q);if(crosses.some(b=>hypot(x-b.x,z-b.z)<14))continue;
+     let [x,z,a]=sample(t,q);if(g.ground&&settlement(g,x,z)<.065)continue
+     if(crosses.some(b=>hypot(x-b.x,z-b.z)<14))continue;
      crosses.push({x,z,a,w:t.w});t.cross=q;
      for(let b=-t.w*.52;b<t.w*.52;b+=.92)box(A,x+b*cos(a),.046,z-b*sin(a),16,.238,.004,2.03,a,random());
      for(let m of [-1,1]){
@@ -368,7 +425,7 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
  plantCanopy(A,g,s,view,paths,maxCity,stats)
  const geometry=tree(A.slice(0,30000-hills.length).concat(hills),0,true);
  geometry[3]=hills.length;
- return {key:s.key,region,left,water,static:geometry,lamps,habitat,routes,crosses,view,stats,shops}
+ return {key:s.key,ground:g.ground,region,left,water,static:geometry,lamps,habitat,routes,crosses,view,stats,shops}
 }
 export function moving(s,city,live=false,side=1440){
  const {item,walker,car,build}=actors(s,side,live,city);

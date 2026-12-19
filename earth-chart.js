@@ -1,26 +1,45 @@
 // The chart is an input texture for the same optical worker. Rasterize it
 // there on demand, and discard the scratch surfaces before tracing.
-import {flightLots} from './earth-buildings.js?v=40ca1b4d972e'
-import {sunlight} from './mapdata.js?v=40ca1b4d972e'
-import {chartAt} from './earth-navigation.js?v=40ca1b4d972e'
-import {make,path} from './earth-coast.js?v=40ca1b4d972e'
-import {universe} from './continuum.js?v=40ca1b4d972e'
-import {locationFrame} from './roam.js?v=40ca1b4d972e'
-import {rng} from './world.js?v=40ca1b4d972e'
+import {flightLots} from './earth-buildings.js?v=f8db8ccbd5dd'
+import {sunlight} from './mapdata.js?v=f8db8ccbd5dd'
+import {chartAt} from './earth-navigation.js?v=f8db8ccbd5dd'
+import {make,path} from './earth-coast.js?v=f8db8ccbd5dd'
+import {rng} from './world.js?v=f8db8ccbd5dd'
 
 const {sin,cos,atan2,min}=Math
-function district(g,s){
- const c=make(2048),next=rng(s.seed)
+function soil(g){
+ return g.biome==='sea'?'#0a3456':g.biome==='arid'?'#bb8350':g.biome==='tundra'?'#bfcdd6':'#445b3c'
+}
+// Tint only built areas using the same roof-coverage samples as the
+// ground mesh. A road across a forest must not turn the tile to asphalt.
+function town(c,field){
+ const side=Math.sqrt(field.length),d=960/(side-1)
+ const mask=make(side),rgba=mask.createImageData(side,side)
+ for(let i=0;i<field.length;i++){
+   const j=i*4
+   rgba.data[j]=82;rgba.data[j+1]=89;rgba.data[j+2]=83
+   rgba.data[j+3]=min(255,field[i]*2)
+ }
+ mask.putImageData(rgba,0,0)
+ c.drawImage(mask.canvas,-480-d/2,-480-d/2,960+d,960+d)
+ mask.canvas.width=mask.canvas.height=1
+}
+const cover={sand:'#bb8350',grass:'#577343',farmland:'#807745',wetland:'#345951',scrub:'#55603c'}
+function district(g,s,custom){
+ const c=make(2048),next=rng(s.rootSeed??s.seed)
  c.setTransform(2048/960,0,0,-2048/960,1024,1024)
- c.fillStyle='#525953';c.fillRect(-480,-480,960,960)
+ c.fillStyle=custom?soil(g):'#525953';c.fillRect(-480,-480,960,960)
+ if(custom&&g.settlements)town(c,g.settlements)
  for(const [,p] of g.water)path(c,p,'#09304a')
- for(const [,p] of g.green)path(c,p,'#233f2c')
+ for(const [kind,p] of g.green)path(c,p,custom&&cover[kind]||'#233f2c')
+ if(custom&&g.trees?.length)crowns(c,g,s)
  for(const [w,p] of g.roads){
    path(c,p,'#888880',w+2)
    path(c,p,'#353941',w)
    if(w>=5.5)path(c,p,'#a08862',.23)
  }
- for(const [,p] of g.green){
+ // Custom sites already have persistent, individually placed crowns.
+ if(!custom)for(const [,p] of g.green){
    const xs=p.filter((_,i)=>!(i%2)),ys=p.filter((_,i)=>i%2)
    const x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y
    c.save();path(c,p,'#31523f');c.clip()
@@ -34,9 +53,8 @@ function district(g,s){
  const t={...s}
  sunlight(t)
  const shadow=t.alt>0?min(4,1/Math.tan(t.alt)):0
- const city=chartAt(s.lat,s.lon).chart
- const seed=locationFrame(universe(s.seed,s),city,s.lat,s.lon).seed
- const buildings=flightLots(g.buildings,seed,city)
+ const city=custom?'terrain':chartAt(s.lat,s.lon).chart
+ const buildings=flightLots(g.buildings,s.seed,city,g.lon,g.ox,g.oz)
  const shift=[-shadow*sin(t.az),-shadow*cos(t.az)]
  // Union projected silhouettes before attenuating the streets. A dozen
  // overlapping roofs block the same sun once, including elevated sections.
@@ -72,12 +90,15 @@ function district(g,s){
  return c.canvas
 }
 function wilderness(g,s){
- const c=make(1024),next=rng(s.seed)
+ const c=make(1024)
  c.setTransform(1024/960,0,0,-1024/960,512,512)
- const sea=g.biome==='sea',arid=g.biome==='arid',snow=g.biome==='tundra'
- c.fillStyle=sea?'#0a3456':arid?'#bb8350':snow?'#bfcdd6':'#445b3c'
+ c.fillStyle=soil(g)
  c.fillRect(-480,-480,960,960)
- if(sea)return c.canvas
+ if(g.biome!=='sea')crowns(c,g,s)
+ return c.canvas
+}
+function crowns(c,g,settings){
+ const s={...settings},snow=g.biome==='tundra',arid=g.biome==='arid',next=rng(s.seed)
  sunlight(s)
  const dx=-sin(s.az),dy=-cos(s.az)
  const shadow=s.alt>0?Math.min(4,1/Math.tan(s.alt)):.4
@@ -102,11 +123,10 @@ function wilderness(g,s){
      c.fill()
    }
  }
- return c.canvas
 }
 
-export function chartPixels({map,settings,synthetic}){
- const chart=synthetic?wilderness(map,settings):district(map,settings)
+export function chartPixels({map,settings,synthetic,custom}){
+ const chart=synthetic?wilderness(map,settings):district(map,settings,custom)
  const c=synthetic?chart.getContext('2d'):make(1024)
  if(!synthetic){
    c.drawImage(chart,0,0,1024,1024)

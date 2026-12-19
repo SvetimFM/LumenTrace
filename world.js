@@ -1,8 +1,8 @@
-import {imageScale,zoomSpec} from './zoom.js?v=40ca1b4d972e';
-import {packStreet} from './stage.js?v=40ca1b4d972e';
-import {directions} from './sampling.js?v=40ca1b4d972e';
-import {helios} from './profiles.js?v=40ca1b4d972e';
-import {subjectSettings,packLights} from './lighting.js?v=40ca1b4d972e';
+import {imageScale,zoomSpec} from './zoom.js?v=f8db8ccbd5dd';
+import {packStreet} from './stage.js?v=f8db8ccbd5dd';
+import {directions} from './sampling.js?v=f8db8ccbd5dd';
+import {helios} from './profiles.js?v=f8db8ccbd5dd';
+import {subjectSettings,packLights} from './lighting.js?v=f8db8ccbd5dd';
 export const formats=[
   ['Full frame',36,24,24,2.1],['APS-C',23.5,15.6,26,2.3],['Micro 4/3',17.3,13,20,2.6],['1-inch',13.2,8.8,20,3.2],['Medium format',43.8,32.9,50,2.0],['Monochrome',36,24,40,1.4]
 ];
@@ -199,7 +199,7 @@ export function pack(s){
   s.objects.forEach((o,i)=>{const [mat,,,tint,spread]=materials[o.material];a.set([o.x,o.y,o.z,o.r,o.form,mat,o.ior,o.rough,...tint,o.angle,spread],48+i*16)});
   return a
 }
-export {engine} from './lens-module.js?v=40ca1b4d972e'
+export {engine} from './lens-module.js?v=f8db8ccbd5dd'
 export function exposure(s){
   const bias=Math.log2(s.shutter*250*s.iso/100*16/(s.stop*s.stop));
   return (s.auto?0:bias-(s.polar>=0?1:0))+s.ev

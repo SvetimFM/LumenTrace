@@ -1,8 +1,8 @@
-import {spots,project,unproject,meters,features,roadWidth,zone,vector,timeLabel} from './mapdata.js?v=40ca1b4d972e'
-import {street,places,attach} from './streets.js?v=40ca1b4d972e'
-import {clamp} from './world.js?v=40ca1b4d972e'
-import {pinDestination,warm} from './stream.js?v=40ca1b4d972e'
-import {overlooks} from './overlooks.js?v=40ca1b4d972e'
+import {spots,project,unproject,meters,features,roadWidth,zone,vector,timeLabel} from './mapdata.js?v=f8db8ccbd5dd'
+import {street,places,attach} from './streets.js?v=f8db8ccbd5dd'
+import {clamp} from './world.js?v=f8db8ccbd5dd'
+import {pinDestination,warm} from './stream.js?v=f8db8ccbd5dd'
+import {overlooks} from './overlooks.js?v=f8db8ccbd5dd'
 export async function destination(i,date,hour){
  const [name,key,,,h]=spots[i];
  if(!places.has(key))attach(key,await fetch('./locations/'+key+'.json').then(r=>r.json()));
@@ -31,7 +31,7 @@ export function atlas(s,modal,visit){
  <div id="mapInfo"><span id="zone"></span><label><input type="checkbox" id="relief" checked> Elevation</label><label><input type="checkbox" id="snap"> Nearest street</label></div>
  <div id="mapError" role="status"></div>
  <button id="travel" class="primary">${icon('camera')} Open viewfinder</button>
- <small>Custom pins and extended walks load OpenFreeMap streets and optional AWS elevation. The foreground is level. The six city starts and three mountain height fields are bundled. <a href="./credits.txt" target="_blank" rel="noopener">Terrain credits</a></small>
+ <small>Custom pins and extended walks load OpenFreeMap streets and optional AWS elevation. Custom terrain uses estimated slopes and vegetation. The six city starts and three mountain height fields are bundled. <a href="./credits.txt" target="_blank" rel="noopener">Terrain credits</a></small>
  </div>`,true);
  const box=$('dialog'),canvas=$('basemap'),ctx=canvas.getContext('2d');
  z=clamp(localZoom(),14,18);

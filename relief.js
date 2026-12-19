@@ -1,6 +1,7 @@
 // Elevation in metres, east and north in a local tangent frame. Data stays
 // in the map worker. Only a stitched, bounded vertex lattice crosses threads.
-import {project,meters,unproject,wrap} from './mapdata.js?v=40ca1b4d972e'
+import {half,n,step} from './ground.js?v=f8db8ccbd5dd'
+import {project,meters,unproject,wrap} from './mapdata.js?v=f8db8ccbd5dd'
 const {sin,cos,abs,max,min,floor,hypot,PI}=Math
 const clip=(x,a,b)=>min(b,max(a,x)), mix=(a,b,k)=>a+(b-a)*k
 function fade(a,b,x){const t=clip((x-a)/(b-a),0,1);return t*t*(3-2*t)}
@@ -84,7 +85,10 @@ export async function reliefAt(lat,lon,read=readTile){
    return max(0,h)-base
  }
  const snow=clip(4400-abs(lat)*43,1050,4800)
- return lattice(height,base,0,snow)
+ const land=lattice(height,base,0,snow)
+ // Preserve the actual near-field samples. No extra tile fetches.
+ land.local=Float32Array.from({length:n*n},(_,i)=>height((i%n-half)*step,(floor(i/n)-half)*step))
+ return land
 }
 // A stable, ridged landscape for the offline practice locations. Samples
 // use global coordinates, so moving the origin preserves the same ridgelines.
@@ -196,7 +200,7 @@ export function invented(kind,seed,ox=0,oz=0){
 }
 const N=144,R=48
 function surfacePoint(h,r,kind){
- const stage=fade(290,kind===3?560:kind?490:770,r)
+ const stage=kind?fade(290,kind===3?560:490,r):1
  return -.16+stage*(h-r*r/(kind===3?3664000:12742000))
 }
 function lattice(height,base,kind,snow){

@@ -1,15 +1,17 @@
 // Coarse stones and gravel are geometric up to the point at which a
 // footprint-filtered relief normal can stand in for the individual stones.
-import {lotSeed} from './architecture.js?v=40ca1b4d972e'
-import {rng} from './world.js?v=40ca1b4d972e'
-import {inside} from './mapdata.js?v=40ca1b4d972e'
-import {packSlope} from './relief.js?v=40ca1b4d972e'
+import {lotSeed} from './architecture.js?v=f8db8ccbd5dd'
+import {rng} from './world.js?v=f8db8ccbd5dd'
+import {inside} from './mapdata.js?v=f8db8ccbd5dd'
+import {heightAt} from './ground.js?v=f8db8ccbd5dd'
+import {coverAt,settlement} from './land-cover.js?v=f8db8ccbd5dd'
+import {packSlope} from './relief.js?v=f8db8ccbd5dd'
 const {sin,cos,hypot,round,min,max,PI}=Math
 
 // Fractured sandstone. A tilted cap shades the steeper shoulders.
 // Keep part of each face normal across the seam to give a chipped edge.
 // The ring at the foot is buried just below the sand.
-function remnant(A,x,z,r,key,close){
+function remnant(A,x,z,r,key,close,ground){
  const layerRand=rng(key^0x9372893),rand=rng(key),strike=.52+.67*rand(),u=cos(strike),v=sin(strike)
  const depth=r*(.32+.41*rand()),rise=min(1.14,r*(.29+.25*rand()))
  const cap=[],skirt=[],lip=[],foot=[],top=[x,rise,z]
@@ -55,9 +57,14 @@ function remnant(A,x,z,r,key,close){
    const a=normals.get(p),f=2/hypot(...a)
    return packSlope(n[0]+a[0]*f,n[1]+a[1]*f,n[2]+a[2]*f)
  }
+ if(ground){
+   const base=heightAt(ground,x,z)
+   for(const p of normals.keys())p[1]+=p[1]<0?Math.min(base,heightAt(ground,p[0],p[2])):base
+ }
  for(const [a,b,c,n] of faces)A.push([...a,20,...b,normal(a,n),c[0],2,-1250,2,c[1],c[2],normal(b,n),normal(c,n)])
 }
 export function outcrops(A,box,g,s,view,limit){
+ if(g.ground?.code===4)return 0
  const dry=g.field==='canyon'||g.biome==='arid',lake=g.field==='alpine'
  if(!(dry||lake||g.wild||g.synthetic&&g.biome!=='sea'))return 0
  const start=A.length,cap=min(limit,start+(dry?1410:lake?480:380))
@@ -67,6 +74,7 @@ export function outcrops(A,box,g,s,view,limit){
    const d=hypot(x-X,z-Z,view.altitude||0)
    if(hypot(x-ox,z-oz)>275||d>230||r*view.pixels/max(1,d)<1.4)return
    if(hypot(x,z)<3.5||(!bank&&g.water.some(([,p])=>inside(x-ox,z-oz,p))))return
+   if(g.ground&&(settlement(g,x-ox,z-oz)>.14||['road','building','water','farmland'].includes(coverAt(g,x-ox,z-oz,Math.min(3,r)))))return
    anchors.push({x:x-ox,z:z-oz,r,d,k})
  }
  // The lake rises around fixed blocks in the moraine. Keep their positions
@@ -120,12 +128,13 @@ export function outcrops(A,box,g,s,view,limit){
      if(R*view.pixels/max(1,d)<.88)continue
      if(!j&&dry&&R>.55&&facets<750&&A.length+21<=cap){
        const close=R*view.pixels/max(1,d)>98&&A.length+49<=cap
-       remnant(A,x,z,R,k,close)
+       remnant(A,x,z,R,k,close,g.ground)
        facets+=close?49:21
        continue
      }
      const tilt=(tint-.5)*min(.87,.58/R)
-     box(A,x+cos(angle)*rad,.11*height,z+sin(angle)*rad,9,R,height,depth,angle,tint,82,dry?2:1)
+     const a=x+cos(angle)*rad,b=z+sin(angle)*rad
+     box(A,a,heightAt(g.ground,a,b)+.11*height,b,9,R,height,depth,angle,tint,82,dry?2:1)
      const stone=A.at(-1)
      stone[14]=sin(tilt);stone[15]=cos(tilt)
    }

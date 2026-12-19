@@ -1,7 +1,8 @@
 // An aperture is spatial, not a screen-space link. Plane intersections use
 // the same yaw and scale as the model in lettering.js. Destinations are an
 // append-only table. Shared photographs contain an index, never a URL.
-import {frameBasis,pointRay} from './stage.js?v=40ca1b4d972e'
+import {heightAt} from './ground.js?v=f8db8ccbd5dd'
+import {frameBasis,pointRay} from './stage.js?v=f8db8ccbd5dd'
 export const gateways=[
  ['orbit','Far Meridian'],['alpine','Mirror Lake'],['estuary','Tidal City'],
  ['quay','Glass Quay'],['canyon','Red Narrows'],['grove','Maple grove'],
@@ -44,7 +45,7 @@ export function crossedGate(s,from){
 export function portalPose(s,o){
  const [f]=frameBasis(s),d=Math.min(8,Math.max(3.4,s.lens*.147))
  o.x=s.target[0]+f[0]*d;o.z=s.target[2]+f[2]*d
- o.r=1.18;o.y=Math.max(o.r*1.5+.012,s.target[1]+f[1]*d)
+ o.r=1.18;o.y=Math.max(heightAt(s.ground,o.x,o.z)+o.r*1.5+.012,s.target[1]+f[1]*d)
  o.angle=s.yaw
 }
 export const validSeed=n=>Number.isInteger(n)&&n>=1&&n<=16000000

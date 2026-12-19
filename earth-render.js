@@ -1,10 +1,10 @@
-import {instant,localClock,sunlightVector,pins,chartAt,chartRadius,pinAt,chartOffset} from './earth-navigation.js?v=40ca1b4d972e'
-export {orbitView,sunlightVector} from './earth-navigation.js?v=40ca1b4d972e'
-export {pier as surface} from './continuum.js?v=40ca1b4d972e'
-import {coasts} from './earth-coast.js?v=40ca1b4d972e'
-import {universe} from './continuum.js?v=40ca1b4d972e'
-import {locationFrame} from './roam.js?v=40ca1b4d972e'
-import {rng} from './world.js?v=40ca1b4d972e'
+import {instant,localClock,sunlightVector,pins,chartAt,chartRadius,pinAt,chartOffset} from './earth-navigation.js?v=f8db8ccbd5dd'
+export {orbitView,sunlightVector} from './earth-navigation.js?v=f8db8ccbd5dd'
+export {pier as surface} from './continuum.js?v=f8db8ccbd5dd'
+import {coasts} from './earth-coast.js?v=f8db8ccbd5dd'
+import {universe} from './continuum.js?v=f8db8ccbd5dd'
+import {locationFrame} from './roam.js?v=f8db8ccbd5dd'
+import {rng} from './world.js?v=f8db8ccbd5dd'
 
 const {hypot,max,min}=Math
 const clamp=(x,a=0,b=1)=>min(b,max(a,x))
@@ -12,78 +12,117 @@ export function clouds(s){
  const drift=((s.time||0)*(.05+(s.wind||0))*.0008)%512
  return {time:s.time,wind:s.wind,weather:s.weather,phase:rng(s.seed)()*300+(instant(s)/864e5%32)*.7+drift,amount:clamp(s.weather+.12*(s.rain||0))}
 }
-// Only request a local OSM patch when it is in view. Obsolete loads can
-// finish in any order but only the latest active district may update the map.
-export async function earthScene(s,signal,redraw=()=>{}){
+// Low altitude and landing share the same in-memory map request. Keep
+// identifiers passed to the film workers independent of private coordinates.
+function sameSite(a,b){
+ return a&&b&&a.chart===b.chart&&(a.chart!=='terrain'||
+   a.pin.lat===b.pin.lat&&a.pin.lon===b.pin.lon&&a.remote===b.remote)
+}
+export async function earthScene(source,signal,redraw=()=>{},resolve){
+ const {localSite,...s}=source
  const atlas=await coasts()
  signal.throwIfAborted()
- const assets={atlas,chart:null}
- const cache=new Map()
- const utc=instant(s)
- let loading=null,active=null,failed=null,lastView,sourceMap,home,clock
- async function load(city,point){
-   loading=city
-   try{
-     if(point){
-       const {biomeAt,syntheticTile}=await import('./pin-terrain.js?v=40ca1b4d972e')
-       const {lat,lon}=point
-       const biome=await biomeAt(lat,lon)
-       if(signal.aborted||loading!==city)return
-       const seed=locationFrame(universe(s.seed,s),null,lat,lon).seed
-       const g=syntheticTile({home:{...point,biome},seed})
-       sourceMap=g;home={...point,biome};clock=localClock(utc,point)
-       assets.chart={map:g,synthetic:true,settings:{...point,...clock,seed}}
-     }else{
-       if(!cache.has(city)){
-         const asset=new URL('./locations/'+city+'.json',import.meta.url)
-         cache.set(city,fetch(asset,{signal}).then(r=>r.json()))
-       }
-       const g=await cache.get(city)
-       if(signal.aborted||loading!==city)return
-       const pin=pins.find(p=>p.city===city)
-       sourceMap=g;home=null;clock=localClock(utc,pin)
-       assets.chart={map:g,settings:{...s,districts:undefined,lat:pin.lat,lon:pin.lon,...clock}}
-     }
-     active=city
-   }catch(e){
-     if(signal.aborted||loading!==city)return
-     console.warn('Local chart unavailable',city,e);failed=city
+ const cache=new Map(),utc=instant(s)
+ let pending,active,failed,lastView
+ function returning(pin){
+   return localSite?.map&&Math.abs(pin.lat-s.lat)<1e-7&&Math.abs(pin.lon-s.lon)<1e-7
+ }
+ async function load(request){
+   pending=request
+   const {chart,pin,remote}=request,custom=chart==='terrain'
+   const valid=()=>!signal.aborted&&pending===request
+   const point=custom?pin:pins.find(p=>p.city===chart)
+   const clock=localClock(utc,point)
+   const world=locationFrame(universe(s.seed,{...s,...clock}),custom?null:chart,point.lat,point.lon)
+   function install(map,home=null,preview=false){
+     if(!valid())return
+     const settings={lat:point.lat,lon:point.lon,...clock,seed:world.seed,rootSeed:custom?world.seed:s.seed}
+     const assets={atlas,chart:{map,settings,custom,synthetic:!!home}}
+     active={...request,map,home,world,assets}
+     if(!preview)pending=null
+     redraw()
    }
-   loading=null;redraw()
+   try{
+     if(custom){
+       // On ascent the mapped tile may be rebased. Keep its own datum,
+       // its procedural seed and every surveyed feature, even offline.
+       if(returning(pin)){
+         world.seed=localSite.seed
+         install(localSite.map,localSite.home)
+         return
+       }
+       // Start the map job first. While the district worker waits for
+       // network I/O it can build the provisional terrain. Cached maps
+       // win immediately and bypass the provisional build entirely.
+       const {resolvePin,resolveTerrain,cachedPin}=await import('./stream.js?v=f8db8ccbd5dd')
+       if(!valid())return
+       const lookup=remote?resolve||resolvePin:cachedPin
+       const upgrade=lookup(pin.lat,pin.lon)?.then(map=>{
+         if(map)install(map)
+       },()=>{})
+       const {biomeAt}=await import('./pin-terrain.js?v=f8db8ccbd5dd')
+       if(!valid())return
+       const home={...pin,biome:await biomeAt(pin.lat,pin.lon)}
+       if(!valid())return
+       install(await resolveTerrain(home,world.seed),home,!!upgrade)
+       await upgrade
+       if(valid())pending=null
+     }else{
+       if(!cache.has(chart)){
+         const asset=new URL('./locations/'+chart+'.json',import.meta.url)
+         cache.set(chart,fetch(asset,{signal}).then(r=>r.json()))
+       }
+       install(await cache.get(chart))
+     }
+   }catch(e){
+     if(!valid())return
+     failed=request;pending=null
+     if(!custom)console.warn('Local chart unavailable',chart,e)
+     redraw()
+   }
  }
  return {
- get loadingChart(){return !!loading},
+ get loadingChart(){return !!pending&&!sameSite(pending,active)},
+ get localCoverage(){
+   if(lastView?.chart!=='terrain'||!sameSite(active,lastView))return null
+   return active.home?'Simulated':active.map.noMap?'Elevation':'Local map'
+ },
+ // Preserve the optical axis after a short pan. Beyond the safe central
+ // part of this tile the eye itself becomes the next landing point.
+ get landingOffset(){
+   return lastView?.chart==='terrain'&&lastView.distance<.13?lastView.centre:null
+ },
  film(){
-   const {chart,synthetic}=lastView
-   const chartState=!chart?0:chart===active?(synthetic?3:2):synthetic?0:1
+   const {chart}=lastView,custom=chart==='terrain',ready=sameSite(active,lastView)
+   const chartState=!chart?0:ready?(custom?3:2):custom?0:1
    let district=null
    const [, ,f,h]=lastView.camera
-   if(chartState>=2&&h<4&&lastView.distance<.68+h*Math.hypot(lastView.width,lastView.height)/(2*f)){
-     const point=home||pins.find(p=>p.city===chart)
-     const props={...s,...clock}
-     const world=locationFrame(universe(s.seed,props),home?null:chart,point.lat,point.lon)
-     const key=home?'terrain':chart
-     district={key,map:sourceMap,home,world,edits:home?null:s.districts?.[key]}
+   if(ready&&h<4&&lastView.distance<.68+h*hypot(lastView.width,lastView.height)/(2*f)){
+     const {map,home,world}=active
+     district={key:chart,map,home,world,edits:custom?null:s.districts?.[chart]}
    }
-   return {view:lastView,chartState,district,assets,sun:sunlightVector(s),clouds:clouds(s),key:rng(s.seed)()*119}
+   return {view:lastView,chartState,district,assets:ready?active.assets:{atlas},sun:sunlightVector(s),clouds:clouds(s),key:rng(s.seed)()*119}
  },
- prepare(view){
+ prepare(view,selected=false){
    const {camera:[,,f,h],width,height,pin,eye}=view
    if(h<2&&!pinAt(pin.lat,pin.lon)?.city&&chartAt(pin.lat,pin.lon).distance>=chartRadius){
-     const [dx,dy]=chartOffset(pin.lat,pin.lon,eye.lat,eye.lon)
-     const distance=hypot(dx,dy)
-     if(distance<.62+h*Math.max(width,height)/f){
-       view={...view,synthetic:true,chart:'terrain-'+pin.lat+','+pin.lon,centre:[dx,dy],distance}
-     }
+     const origin=returning(pin)?localSite.map:pin
+     const centre=chartOffset(origin.lat,origin.lon,eye.lat,eye.lon)
+     const distance=hypot(...centre)
+     if(distance<.62+h*max(width,height)/f)view={...view,chart:'terrain',centre,distance,remote:selected&&!returning(pin)}
    }
-   const {chart,distance,synthetic}=view
+   const {chart,distance}=view,custom=chart==='terrain'
    if(chart&&distance<8&&h<18){
-     view.groundSeed=locationFrame(universe(s.seed,s),synthetic?null:chart,pin.lat,pin.lon).seed
+     view.groundSeed=custom&&returning(pin)?localSite.seed:locationFrame(universe(s.seed,s),custom?null:chart,pin.lat,pin.lon).seed
    }
-   const near=h<4&&distance<1+h*Math.max(width,height)/f
-   if(chart&&near&&active!==chart&&failed!==chart){if(loading!==chart)load(chart,synthetic?pin:null)}
-   else loading=null
    lastView=view
-   return !synthetic&&active&&chart===active&&near?active:null
+   const near=h<4&&distance<1+h*max(width,height)/f
+   if(pending&&(!chart||!near||!sameSite(pending,view))){
+     // Do not strand an unfinished preview after a brief zoom out.
+     if(sameSite(pending,active))active=null
+     pending=null
+   }
+   if(chart&&near&&!sameSite(active,view)&&!pending&&!sameSite(failed,view))load({chart,pin,remote:view.remote})
+   return !custom&&near&&sameSite(active,view)?chart:null
  }}
 }

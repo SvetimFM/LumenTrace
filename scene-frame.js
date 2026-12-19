@@ -1,12 +1,12 @@
-import {streetLights} from './stage.js?v=40ca1b4d972e'
+import {streetLights} from './stage.js?v=f8db8ccbd5dd'
 // Resolve the world once, before choosing device, film grid or traversal.
 // Keep geometry unculled here so secondary rays, picks and light probes can
 // see exactly the same objects. Only primary rays get a camera-specific tree.
-import {windowFrame} from './window-frame.js?v=40ca1b4d972e'
-import {frameFor} from './light-field.js?v=40ca1b4d972e'
-import {buildSubject} from './subjects.js?v=40ca1b4d972e'
-import {moving,cameraTree} from './streets.js?v=40ca1b4d972e'
-import {pack,formats} from './world.js?v=40ca1b4d972e'
+import {windowFrame} from './window-frame.js?v=f8db8ccbd5dd'
+import {frameFor} from './light-field.js?v=f8db8ccbd5dd'
+import {buildSubject} from './subjects.js?v=f8db8ccbd5dd'
+import {moving,cameraTree} from './streets.js?v=f8db8ccbd5dd'
+import {pack,formats} from './world.js?v=f8db8ccbd5dd'
 
 export function sceneFrame(s,{city,actors,portrait,quick=false,side=1440,aspect=1.5,bounces=10,spectral=false}={}){
   if(s.type===6)actors??=moving(s,city,quick,side)
