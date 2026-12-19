@@ -11,6 +11,14 @@ export const fields=[
  {id:'canyon',name:'Red Narrows',lat:36.13,lon:-112.11,hour:17.84,seed:7396},
  {id:'drop',name:'Living Drop',lat:18,lon:0,hour:10.8,seed:6739}
 ]
+export function lakeEdge(ox=0,oz=0){
+ const edge=[]
+ for(let i=0;i<88;i++){
+   const a=i*Math.PI/44
+   edge.push(199*Math.sin(a)+7*Math.sin(7*a)-ox,137-133*Math.cos(a)+5*Math.sin(4*a)-oz)
+ }
+ return edge
+}
 export function generateField(id,seed,ox=0,oz=0){
  const home=fields.find(f=>f.id===id)
  if(!home)throw Error('Unknown landscape')
@@ -28,14 +36,7 @@ export function generateField(id,seed,ox=0,oz=0){
    const lake=id==='alpine'
    g.relief=invented(id,seed,ox,oz)
    g.green.push([lake?'grass':'sand',polygon(ox,oz,306,306)])
-   if(lake){
-     const edge=[]
-     for(let i=0;i<88;i++){
-       const a=i*Math.PI/44
-       edge.push(199*Math.sin(a)+7*Math.sin(7*a)-ox,137-133*Math.cos(a)+5*Math.sin(4*a)-oz)
-     }
-     g.water.push(['lake',edge])
-   }
+   if(lake)g.water.push(['lake',lakeEdge(ox,oz)])
    for(let i=Math.floor(ox/40)-8;i<=Math.floor(ox/40)+8;i++)for(let j=Math.floor(oz/40)-8;j<=Math.floor(oz/40)+8;j++){
      let r=rng((Math.imul(i,193307)^Math.imul(j,1640531513)^seed)>>>0)
      r()

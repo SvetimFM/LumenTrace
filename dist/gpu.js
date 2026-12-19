@@ -3,6 +3,21 @@ import {passes} from './transport.js'
 import {gpuTiming} from './gpu-timing.js';
 import {points} from './sampling.js';
 import {exposure} from './world.js';
+// The motion controller budgets a uniform grid. Keep its central samples
+// exactly aligned (including parity), then space rays progressively farther
+// apart towards the edges. Only the temporal pass can undo this transform.
+// Nominal size and the two coefficients occupy 1092–1095 in the GPU packet.
+export function motionGrid(params,[w,h],[ow,oh],detail){
+  params.fill(0,1092,1096);
+  if(detail==='native'||w>=ow||h>=oh||Math.min(w,h)<64)return [w,h];
+  // Fade in as the camera falls below native. At the strongest setting
+  // the outermost ray density is at least 60% on each axis.
+  const reduction=Math.min(detail==='fast' ? .15 : .12,.48*(1-Math.max(w/ow,h/oh)));
+  const x=w-2*Math.floor(w*reduction*.5),y=h-2*Math.floor(h*reduction*.5);
+  // At the rim, t - bend * (t - .25)^2 must equal the actual grid ratio.
+  if(x<w||y<h)params.set([w,h,(1-x/w)/.5625,(1-y/h)/.5625],1092);
+  return [x,y]
+}
 async function shader(file){
   const r=await fetch('./'+file+'.wgsl');
   if(!r.ok)throw Error(`Failed to load ${file}.wgsl (HTTP ${r.status})`);
@@ -313,7 +328,10 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
    const turn=++generation;
    const temporal=params[1033]===1&&first<0;
    const ow=temporal?params[1036]:w,oh=temporal?params[1037]:h;
-   params.set([w,h,0,h,Math.max(0,first),1,+(first<0),2**exposure(scene),(scene.wb-5400)/3400,scene.film,+(scene.sensor===5),+(Math.max(w,h)>=800)],1020);
+   // Preserve the existing threshold for tracing direct sun visibility.
+   // Packing the periphery must not turn off shadows in the center.
+   const side=temporal?Math.max(w,h,params[1092],params[1093]):Math.max(w,h);
+   params.set([w,h,0,h,Math.max(0,first),1,+(first<0),2**exposure(scene),(scene.wb-5400)/3400,scene.film,+(scene.sensor===5),+(side>=800)],1020);
    const data=tables||{params},kernels=kernel(world,data);
    const pending=temporal?motionPasses():null;
    const pipe=await kernels;
@@ -400,5 +418,5 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
    const filmBytes=(boxes[3]?.size||0)+(guide?.size||0);
    return {bufferBytes:allocated,filmBytes,historyBytes,totalBytes:allocated+historyBytes}
  }
- return {name,capacity,previewCapacity,releaseFilm,memory,timeWalk,label:"WebGPU",live,photo,setPrints,adaptiveStill:true,splitBVH:true,canPresent:!!ctx,get liveCaustics(){return !lightFailed},get lost(){return lost}}
+ return {name,capacity,previewCapacity,releaseFilm,memory,timeWalk,motionGrid,label:"WebGPU",live,photo,setPrints,adaptiveStill:true,splitBVH:true,canPresent:!!ctx,get liveCaustics(){return !lightFailed},get lost(){return lost}}
 }

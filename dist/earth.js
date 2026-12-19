@@ -1,4 +1,4 @@
-import {ceiling,transition} from './earth-flight.js'
+import {ceiling,transition,orbitProgress} from './earth-flight.js'
 import {earthCamera} from './earth-camera.js'
 import {earthScene,surface} from './earth-render.js'
 import {chartAt,chartRadius,instant,landing,localClock,orbitView,panEarth,pickEarth,pinAt,pins,projectPin} from './earth-navigation.js'
@@ -19,7 +19,7 @@ export async function earthFlight({
  seed=defaults.root,date=defaults.date,hour=defaults.hour,weather=defaults.weather,
  time=defaults.time,wind=defaults.wind,rain=defaults.rain,lat=surface.lat,lon=surface.lon,
  film=0,wb=5400,iso=100,sensor=0,ev=0,raw=1,coating=0,
- module=null,yaw=0,departure=null,districts=null,initialState=null,onSave=null,onReview=null,onExplore=null,onLand=()=>{},onClose=()=>{}
+ module=null,yaw=0,departure=null,districts=null,initialState=null,onSave=null,onReview=null,onExplore=null,onStory=null,onStoryReady=null,onPairs=null,onLand=()=>{},onClose=()=>{}
 }={}){
  if(current?.isConnected)return
  if(!document.querySelector('link[data-earth]')){
@@ -61,6 +61,7 @@ export async function earthFlight({
   <div class="efHead">
     <span class="efBrand"><img src="iris.svg" alt="">Lumen <i></i><b>Earth</b></span>
     <button class="efExplore" type="button" ${onExplore?'':'hidden'}>Explore</button>
+    <button id="orbitLetters" type="button" aria-haspopup="dialog" aria-label="Six frames for June" title="Six frames for June (K)" ${onStory?'':'hidden'}>${svg('M2 5h20v14H2zM2 6l10 7 10-7')}<span>Story</span></button>
     <span class="efMeta"></span>
     <button type="button" class="efReset" title="Return to orbit above the pin" aria-label="Return to orbit">${svg('M4 11a8 8 0 1 1 3 7M4 4v7h7')}</button>
     <button type="button" class="efPhoto" title="Save orbital view" aria-label="Save orbital view" disabled>${svg('M4 7h3l2-3h6l2 3h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2m12 6a4 4 0 1 1-8 0 4 4 0 1 1 8 0')}</button>
@@ -89,6 +90,7 @@ export async function earthFlight({
     <section id="efPicker" aria-label="Places">
       <div><h2>Places</h2><button type="button" class="efDismiss" aria-label="Close places">${close}</button></div>
       <div class="efCities">${pins.map(p=>'<button type="button" data-city="'+p.city+'"><img alt="" src="city'+p.i+'.jpg"><span>'+p.name+'<small>'+p.place+'</small></span><time>'+timeLabel(localClock(utc,p).hour)+'</time></button>').join('')}</div>
+      <button type="button" class="efPairs" ${onPairs?'':'hidden'}>Above and below · Photograph a city pair</button>
       <form>
        <label>Latitude<input aria-label="Latitude" type="number" step="any" required min="-85" max="85"></label>
        <label>Longitude<input aria-label="Longitude" type="number" step="any" required min="-180" max="180"></label>
@@ -107,6 +109,7 @@ export async function earthFlight({
  }
  document.body.append(box)
  box.showModal()
+ onStoryReady?.()
  function cleanup(){
    if(closed)return
    closed=true;stopLift();abort.abort();cancelAnimationFrame(raf);clearTimeout(idle);clearTimeout(timer)
@@ -119,7 +122,12 @@ export async function earthFlight({
  $('.efExplore').onclick=()=>{
    if(landingNow||exposure?.saving)return
    stopLift()
-   onExplore(cleanup)
+   onExplore(cleanup,()=>manual(0,true),frameCity)
+ }
+ $('#orbitLetters').onclick=()=>{
+   if(landingNow||exposure?.saving||!onStory)return
+   stopLift()
+   onStory(cleanup,()=>manual(0,true))
  }
  box.onclose=cleanup
  box.oncancel=e=>{e.preventDefault();if(!landingNow)picker.hidden?cleanup():places(false)}
@@ -164,6 +172,17 @@ export async function earthFlight({
      cityRows.forEach(row=>row.setAttribute('aria-pressed',String(row.dataset.city===pin.city)))
      $('.efDismiss').focus()
    }else $('.efPlaces').focus()
+ }
+ function frameCity(city){
+   if(closed||landingNow)return
+   state.progress=orbitProgress(520)
+   state.yaw=0
+   choose(pins.find(p=>p.city===city))
+ }
+ $('.efPairs').onclick=()=>{
+   if(exposure?.saving||landingNow)return
+   places(false)
+   onPairs(cleanup,frameCity)
  }
  $('.efPlaces').onclick=()=>places(true)
  $('.efDismiss').onclick=()=>places(false)
@@ -278,6 +297,7 @@ export async function earthFlight({
    e.stopPropagation()
    if(landingNow||!picker.hidden||e.altKey||e.metaKey||e.ctrlKey)return
    const key=e.key.toLowerCase()
+   if(key==='k'&&!e.repeat&&onStory)return $('#orbitLetters').click()
    if(key==='x'&&!e.repeat&&onExplore)return $('.efExplore').click()
    if(key==='q'||key==='e'){
      e.preventDefault()

@@ -1,0 +1,72 @@
+// Drive the real worker kernel with a single controlled message queue.
+// Change destinations while an old strip is in flight, then check all RGB
+// samples of the replacement film against the original full-density kernel.
+import assert from 'node:assert/strict'
+import {readFileSync as read} from 'node:fs'
+import {Darkroom} from '../dist/darkroom.js'
+import {FilmBudget} from '../dist/transport.js'
+import {engine,generate} from '../dist/world.js'
+
+globalThis.devicePixelRatio=1
+globalThis.ImageData=class{constructor(w,h){this.data=new Uint8ClampedArray(w*h*4)}}
+globalThis.onmessage=null
+await import('../dist/trace-worker.js')
+const queue=[],presented=[],passes=[]
+const worker={postMessage(m,transfer=[]){queue.push(structuredClone(m,{transfer}))}}
+const width=97,height=63
+const canvas={clientWidth:width,clientHeight:height,getContext:()=>({putImageData(){
+  presented.push([room.running.id,room.running.quality,room.running.sample])
+}})}
+const room=Object.assign(new Darkroom(canvas,()=>{}),{
+  detail:'detail',live:{hidden:true},backend:'cpu',team:[worker],workerBudget:1,still:2,target:60
+})
+globalThis.postMessage=data=>room.complete(worker,data)
+function drain(){
+  while(queue.length){
+    const data=queue.shift()
+    if(data.quality!=null)passes.push(data)
+    onmessage({data})
+  }
+  assert(!room.busy)
+}
+const module=new WebAssembly.Module(read('dist/lens.wasm')),atlas=read('dist/type.bin')
+worker.postMessage({module,atlas})
+room.update(generate(7,7707))
+const old=room.running.id
+assert(room.tasks.length>0)
+room.update(generate(9,9909))
+drain()
+assert.equal(passes.filter(p=>p.id===old).length,1,'Only the in-flight strip should finish')
+assert(presented.every(([id])=>id>old))
+assert.deepEqual(presented.map(([,q,i])=>[q,i]),[[-1,0],[1,0],[1,1]])
+const ref=engine(module)
+ref.upload(room.geometry,room.dynamic,atlas)
+ref.set(room.packed)
+const expected=ref.batch(width,height,0,height,0,2)
+assert.deepEqual(room.output.sum,expected)
+room.detail='native'
+presented.length=0
+room.update(room.scene)
+drain()
+assert.deepEqual(presented.map(([,q])=>q),[0,1,1])
+assert.deepEqual(room.output.sum,expected)
+
+// A dense frame costs 20 ms at the floor, a checker frame costs 10 ms.
+// This previously switched between the two sampling patterns each frame.
+Object.assign(room,{detail:'detail',profile:{tier:'desktop'},aspect:1})
+const budget=room.workerBudgetGrid=new FilmBudget({pixels:10000,min:10000,max:90000,ms:14})
+room.adjust(100,20,false)
+for(let i=0;i<20;i++){
+  assert(room.checker)
+  const size=Math.floor(Math.sqrt(budget.pixels))
+  room.adjust(size,size**2/1000,false)
+}
+assert(budget.pixels>budget.min)
+for(let i=0;i<10&&room.checker;i++)room.adjust(Math.floor(Math.sqrt(budget.pixels)),5,false)
+assert(!room.checker&&budget.pixels>=budget.min&&budget.pixels<=budget.max/2)
+budget.max=budget.pixels=budget.min
+room.adjust(100,20,false)
+assert(room.checker)
+for(let i=0;i<4;i++)room.adjust(100,3,false)
+assert(!room.checker&&budget.pixels===budget.min)
+console.log('Superseded drafts, checkerboard recovery, Native and full-density WASM film equality passed.')

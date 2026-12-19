@@ -1,3 +1,4 @@
+import {installation} from '../dist/field-letters.js'
 import {sceneFrame} from '../dist/scene-frame.js'
 // Expose a reproducible landscape with the same optics as the in-browser camera.
 import fs from 'node:fs'
@@ -20,6 +21,7 @@ if(landmark){
  s=frameField(street(id,spec.name,'2026-06-14',spec.hour,null,false),id)
  s.seed=seed
 }
+if(process.env.JUNE==='1')installation(s)
 Object.assign(s,JSON.parse(process.env.TUNE||'{}'));sunlight(s)
 console.time('geometry')
 const city=buildCity(s),dyn=moving(s,city)

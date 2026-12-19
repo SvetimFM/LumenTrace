@@ -14,6 +14,8 @@ const sites=[
  ['earth','Earth','cards/earth','Orbit and explore'],drop,...locations.filter(f=>f!==drop),
  ['grove','Maple grove','grove','Through the seasons'],
  ['blossom','Cherry blossom','blossom','Spring at the lake'],
+ ['bells','The second bell','june-lake','Mirror Lake · Installation'],
+ ['eclipse','A private eclipse','june-canyon','Red Narrows · Installation'],
  ['pavilion','The Pavilion','pavilion','Your prints in orbit']
 ]
 const cities=spots.map(([name,key],i)=>[key,name,'city'+i,regions[i]])
