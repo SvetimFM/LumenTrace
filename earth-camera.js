@@ -1,7 +1,7 @@
-import {snapshotOrbit,orbitShot} from './earth-record.js?v=217fbe275e73'
-import {planetCamera,planetBand} from './earth-film.js?v=217fbe275e73'
-import {deviceProfile} from './device.js?v=217fbe275e73'
-import {FilmBudget} from './transport.js?v=217fbe275e73'
+import {snapshotOrbit,orbitShot} from './earth-record.js?v=a2675409e454'
+import {planetCamera,planetBand} from './earth-film.js?v=a2675409e454'
+import {deviceProfile} from './device.js?v=a2675409e454'
+import {FilmBudget} from './transport.js?v=a2675409e454'
 
 // One film coordinator for every pose, including while dragging.
 // Keep at most one motion frame in flight and one newer pose. Cancelling
@@ -181,7 +181,7 @@ export function earthCamera(surface,engine,settings,button,status,report,gallery
        if(save)show('Exposing · 0%')
      }
      if(!worker){
-       worker=new Worker('./earth-worker.js?v=217fbe275e73',{type:'module'})
+       worker=new Worker('./earth-worker.js?v=a2675409e454',{type:'module'})
        worker.onerror=e=>failed(e.message)
        worker.onmessage=receive
        // Start a private instance from the already compiled lens while
@@ -199,7 +199,7 @@ export function earthCamera(surface,engine,settings,button,status,report,gallery
      // Browsers without a worker canvas can rasterize this one small
      // texture on the page. Orbit and masks need no canvas readback.
      if(chart?.map&&typeof OffscreenCanvas==='undefined'){
-       const {chartPixels}=await import('./earth-chart.js?v=217fbe275e73')
+       const {chartPixels}=await import('./earth-chart.js?v=a2675409e454')
        if(active!==id)return
        chart={pixels:chartPixels(chartSource)}
      }

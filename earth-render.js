@@ -1,10 +1,10 @@
-import {instant,localClock,sunlightVector,pins,chartAt,chartRadius,pinAt,chartOffset} from './earth-navigation.js?v=217fbe275e73'
-export {orbitView,sunlightVector} from './earth-navigation.js?v=217fbe275e73'
-export {pier as surface} from './continuum.js?v=217fbe275e73'
-import {coasts} from './earth-coast.js?v=217fbe275e73'
-import {universe} from './continuum.js?v=217fbe275e73'
-import {locationFrame} from './roam.js?v=217fbe275e73'
-import {rng} from './world.js?v=217fbe275e73'
+import {instant,localClock,sunlightVector,pins,chartAt,chartRadius,pinAt,chartOffset} from './earth-navigation.js?v=a2675409e454'
+export {orbitView,sunlightVector} from './earth-navigation.js?v=a2675409e454'
+export {pier as surface} from './continuum.js?v=a2675409e454'
+import {coasts} from './earth-coast.js?v=a2675409e454'
+import {universe} from './continuum.js?v=a2675409e454'
+import {locationFrame} from './roam.js?v=a2675409e454'
+import {rng} from './world.js?v=a2675409e454'
 
 const {hypot,max,min}=Math
 const clamp=(x,a=0,b=1)=>min(b,max(a,x))
@@ -54,13 +54,13 @@ export async function earthScene(source,signal,redraw=()=>{},resolve){
        // Start the map job first. While the district worker waits for
        // network I/O it can build the provisional terrain. Cached maps
        // win immediately and bypass the provisional build entirely.
-       const {resolvePin,resolveTerrain,cachedPin}=await import('./stream.js?v=217fbe275e73')
+       const {resolvePin,resolveTerrain,cachedPin}=await import('./stream.js?v=a2675409e454')
        if(!valid())return
        const lookup=remote?resolve||resolvePin:cachedPin
        const upgrade=lookup(pin.lat,pin.lon)?.then(map=>{
          if(map)install(map)
        },()=>{})
-       const {biomeAt}=await import('./pin-terrain.js?v=217fbe275e73')
+       const {biomeAt}=await import('./pin-terrain.js?v=a2675409e454')
        if(!valid())return
        const home={...pin,biome:await biomeAt(pin.lat,pin.lon)}
        if(!valid())return

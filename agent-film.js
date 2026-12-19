@@ -1,6 +1,6 @@
-import {setFrame} from './bracket.js?v=217fbe275e73'
-import {cloth} from './drape.js?v=217fbe275e73'
-import {exposeFrame,resolution} from './exposure.js?v=217fbe275e73'
+import {setFrame} from './bracket.js?v=a2675409e454'
+import {cloth} from './drape.js?v=a2675409e454'
+import {exposeFrame,resolution} from './exposure.js?v=a2675409e454'
 
 // A take owns a simulation snapshot and holds a single shutter lock. Its
 // timeline depends on the frame index, never the renderer or encoder speed.

@@ -1,8 +1,8 @@
 // Every scale down to the microscope uses the same district, material and
 // camera projection. Store one chief ray in district metres. Reconstruct
 // from it on each gesture to avoid incremental drift through the surface.
-import {filmScale,formats} from './world.js?v=217fbe275e73'
-import {frameBasis,lensCentre,nadir} from './spatial.js?v=217fbe275e73'
+import {filmScale,formats} from './world.js?v=a2675409e454'
+import {frameBasis,lensCentre,nadir} from './spatial.js?v=a2675409e454'
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 const delta=a=>Math.atan2(Math.sin(a),Math.cos(a))

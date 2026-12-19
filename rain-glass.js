@@ -1,6 +1,6 @@
 // The camera and pick API use metres. The local surface chart uses mm.
-import {beads,tracks} from './meniscus.js?v=217fbe275e73'
-import {rainPupil,rainLight} from './rain-light.js?v=217fbe275e73'
+import {beads,tracks} from './meniscus.js?v=a2675409e454'
+import {rainPupil,rainLight} from './rain-light.js?v=a2675409e454'
 
 export function rainSettings(seed){
  return {type:13,seed,style:0,objects:[],target:[0,0,0],yaw:0,pitch:0,distance:.21,

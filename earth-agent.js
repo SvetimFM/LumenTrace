@@ -1,7 +1,7 @@
-import {ceiling,orbitHeight,orbitProgress,viewHeading} from './earth-flight.js?v=217fbe275e73'
-import {orbitView,pinAt} from './earth-navigation.js?v=217fbe275e73'
-import {snapshotOrbit,orbitShot} from './earth-record.js?v=217fbe275e73'
-import {earthScene} from './earth-render.js?v=217fbe275e73'
+import {ceiling,orbitHeight,orbitProgress,viewHeading} from './earth-flight.js?v=a2675409e454'
+import {orbitView,pinAt} from './earth-navigation.js?v=a2675409e454'
+import {snapshotOrbit,orbitShot} from './earth-record.js?v=a2675409e454'
+import {earthScene} from './earth-render.js?v=a2675409e454'
 
 const rad=Math.PI/180
 function poseAt(state,pose={}){

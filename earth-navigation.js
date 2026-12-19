@@ -1,6 +1,6 @@
-import {rad,spots,sunlight,wrap,zone,project,meters} from './mapdata.js?v=217fbe275e73'
-import {orbitHeight,viewHeading,orbitProgress,ceiling} from './earth-flight.js?v=217fbe275e73'
-import {pier} from './continuum.js?v=217fbe275e73'
+import {rad,spots,sunlight,wrap,zone,project,meters} from './mapdata.js?v=a2675409e454'
+import {orbitHeight,viewHeading,orbitProgress,ceiling} from './earth-flight.js?v=a2675409e454'
+import {pier} from './continuum.js?v=a2675409e454'
 
 const {sin,cos,asin,atan2,hypot,max,min,sqrt}=Math
 const R=6371

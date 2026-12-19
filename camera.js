@@ -1,53 +1,54 @@
-import {selection,anchorLens,snapshot,startDetail,leaveDetail,detailZoom,detailLimits,detailSpan} from './inspection.js?v=217fbe275e73'
-import {cityPairs,pairsUI} from './city-pairs.js?v=217fbe275e73'
-import {installation,witness} from './field-letters.js?v=217fbe275e73'
-import {lettersUI} from './letters-ui.js?v=217fbe275e73'
-import {skies as weatherModes} from './weather.js?v=217fbe275e73'
-import {gizmo,translate} from './gizmo.js?v=217fbe275e73'
-import {bloomCentre,districtEye,changeBed,nadir,macroPose} from './spatial.js?v=217fbe275e73'
-import {surfaceOf,escapeAction,recordStep} from './navigation.js?v=217fbe275e73'
-import {attachSite,siteLights,leaveBed,enterBed,returnToSite,districtSample} from './light-field.js?v=217fbe275e73'
-import {structureParams,previewStructure,commitStructure} from './structures.js?v=217fbe275e73'
-import {universe,here,descend,sampleWorld,surfaceAddress,decodeWorld,bindWorld,seattle,garden,beeWing,pier,revisit,sameLocation} from './continuum.js?v=217fbe275e73'
-import {waterfront,findHabitat,nearbyHabitat,hasWorker,habitatView,seedBlooms} from './seasons.js?v=217fbe275e73'
-import {orbitTitle,orbitData} from './earth-record.js?v=217fbe275e73'
-import {heightAt} from './ground.js?v=217fbe275e73'
-import {flightPose,clearance} from './earth-flight.js?v=217fbe275e73'
-import {chartAt,chartRadius,flyoverView} from './earth-navigation.js?v=217fbe275e73'
-import {locationFrame,habitatFrame,macroSite,carrySky,groundPoint,compass,visiblePatch} from './roam.js?v=217fbe275e73'
-import {pollinatorPose} from './garden.js?v=217fbe275e73'
-import {calendarLabel,seasonPanel,playYear} from './calendar.js?v=217fbe275e73';
-import {gateways,isGate,gateAt,crossedGate,portalPose,validSeed,grove,groveSpot,seasonStop,worldDate,worldID} from './journey.js?v=217fbe275e73';
-import {identify,followCell,families} from './drop.js?v=217fbe275e73';
-import {viewpoints,frameAt} from './viewpoints.js?v=217fbe275e73';
-import {chooseWorld} from './itinerary.js?v=217fbe275e73';
-import {overlooks} from './overlooks.js?v=217fbe275e73';
-import {minimumFocus,atFocal,focalAt,focalMarks,focalSteps,limitZoom} from './zoom.js?v=217fbe275e73';
-import {TEXT_FORM,TEXT_LIMIT,textLabel,sculpture} from './lettering.js?v=217fbe275e73';
-import {instants,finishes,shapes,sunAt,aimSun,sunXY,stageDefaults,halfSizes,propFloor,setFinish,depthOf,moveDepth,moveOnScreen,place} from './stage.js?v=217fbe275e73';
-import {subjectBase} from './subjects.js?v=217fbe275e73';
-import {stepGarden,grabBloom,plants} from './garden.js?v=217fbe275e73';
-import {afterRain} from './after-rain.js?v=217fbe275e73';
-import {route,linkTo,restoreLink} from './share.js?v=217fbe275e73';
-import {silks,skies,styles,cloth,saveFrame,HZ} from './drape.js?v=217fbe275e73';
-import {frameSilk,touchSilk,instrument,makePrint,loadPrint} from './nocturne.js?v=217fbe275e73';
-import {rig,rigs,gels,papers} from './lighting.js?v=217fbe275e73';
-import {cafeView,cafeRange} from './cafe.js?v=217fbe275e73'
-import {wingLighting,surface,microscope,samples,zoomLabel,readSlide} from './matter.js?v=217fbe275e73';
-import {dailyCamera} from './daily.js?v=217fbe275e73';
-import {kitHTML,wireKit} from './kit.js?v=217fbe275e73';
-import {helios,profileSpec,parseProfile} from './profiles.js?v=217fbe275e73';
-import {walker} from './walk.js?v=217fbe275e73';
-import {quality} from './quality.js?v=217fbe275e73';
-import {pavilionMap,pavilion,exposePrints,nearGate,PHOTO,catalog} from './pavilion.js?v=217fbe275e73';
-import {fields} from './field.js?v=217fbe275e73';
-import {windowFields,hereWindow,mountWindow,prepareWindow} from './window-frame.js?v=217fbe275e73'
-import {geometryID,warm,pinCamera,terrainCamera,fieldDestination,overlookDestination,advance,scheduled} from './stream.js?v=217fbe275e73';
-import {atlas,destination} from './atlas.js?v=217fbe275e73';
-import {street,places,attach,wander} from './streets.js?v=217fbe275e73';
-import {spots,timeLabel,sunlight,inside} from './mapdata.js?v=217fbe275e73';
-import {formats,glass,filmScale,worlds,forms,materials,changeMaterial,generate,startSeed,clamp,object,exposure} from './world.js?v=217fbe275e73';
-import {Darkroom} from './darkroom.js?v=217fbe275e73';
+import {fieldOf,describeDepth,unitLabel,totalZoom} from './matter-depth.js?v=a2675409e454'
+import {selection,anchorLens,snapshot,startDetail,leaveDetail,detailZoom,detailLimits,detailSpan} from './inspection.js?v=a2675409e454'
+import {cityPairs,pairsUI} from './city-pairs.js?v=a2675409e454'
+import {installation,witness} from './field-letters.js?v=a2675409e454'
+import {lettersUI} from './letters-ui.js?v=a2675409e454'
+import {skies as weatherModes} from './weather.js?v=a2675409e454'
+import {gizmo,translate} from './gizmo.js?v=a2675409e454'
+import {bloomCentre,districtEye,changeBed,nadir,macroPose} from './spatial.js?v=a2675409e454'
+import {surfaceOf,escapeAction,recordStep} from './navigation.js?v=a2675409e454'
+import {attachSite,siteLights,leaveBed,enterBed,returnToSite,districtSample} from './light-field.js?v=a2675409e454'
+import {structureParams,previewStructure,commitStructure} from './structures.js?v=a2675409e454'
+import {universe,here,descend,sampleWorld,surfaceAddress,decodeWorld,bindWorld,seattle,garden,beeWing,pier,revisit,sameLocation} from './continuum.js?v=a2675409e454'
+import {waterfront,findHabitat,nearbyHabitat,hasWorker,habitatView,seedBlooms} from './seasons.js?v=a2675409e454'
+import {orbitTitle,orbitData} from './earth-record.js?v=a2675409e454'
+import {heightAt} from './ground.js?v=a2675409e454'
+import {flightPose,clearance} from './earth-flight.js?v=a2675409e454'
+import {chartAt,chartRadius,flyoverView} from './earth-navigation.js?v=a2675409e454'
+import {locationFrame,habitatFrame,macroSite,carrySky,groundPoint,compass,visiblePatch} from './roam.js?v=a2675409e454'
+import {pollinatorPose} from './garden.js?v=a2675409e454'
+import {calendarLabel,seasonPanel,playYear} from './calendar.js?v=a2675409e454';
+import {gateways,isGate,gateAt,crossedGate,portalPose,validSeed,grove,groveSpot,seasonStop,worldDate,worldID} from './journey.js?v=a2675409e454';
+import {identify,followCell,families} from './drop.js?v=a2675409e454';
+import {viewpoints,frameAt} from './viewpoints.js?v=a2675409e454';
+import {chooseWorld} from './itinerary.js?v=a2675409e454';
+import {overlooks} from './overlooks.js?v=a2675409e454';
+import {minimumFocus,atFocal,focalAt,focalMarks,focalSteps,limitZoom} from './zoom.js?v=a2675409e454';
+import {TEXT_FORM,TEXT_LIMIT,textLabel,sculpture} from './lettering.js?v=a2675409e454';
+import {instants,finishes,shapes,sunAt,aimSun,sunXY,stageDefaults,halfSizes,propFloor,setFinish,depthOf,moveDepth,moveOnScreen,place} from './stage.js?v=a2675409e454';
+import {subjectBase} from './subjects.js?v=a2675409e454';
+import {stepGarden,grabBloom,plants} from './garden.js?v=a2675409e454';
+import {afterRain} from './after-rain.js?v=a2675409e454';
+import {route,linkTo,restoreLink} from './share.js?v=a2675409e454';
+import {silks,skies,styles,cloth,saveFrame,HZ} from './drape.js?v=a2675409e454';
+import {frameSilk,touchSilk,instrument,makePrint,loadPrint} from './nocturne.js?v=a2675409e454';
+import {rig,rigs,gels,papers} from './lighting.js?v=a2675409e454';
+import {cafeView,cafeRange} from './cafe.js?v=a2675409e454'
+import {wingLighting,surface,microscope,samples,zoomLabel,readSlide} from './matter.js?v=a2675409e454';
+import {dailyCamera} from './daily.js?v=a2675409e454';
+import {kitHTML,wireKit} from './kit.js?v=a2675409e454';
+import {helios,profileSpec,parseProfile} from './profiles.js?v=a2675409e454';
+import {walker} from './walk.js?v=a2675409e454';
+import {quality} from './quality.js?v=a2675409e454';
+import {pavilionMap,pavilion,exposePrints,nearGate,PHOTO,catalog} from './pavilion.js?v=a2675409e454';
+import {fields} from './field.js?v=a2675409e454';
+import {windowFields,hereWindow,mountWindow,prepareWindow} from './window-frame.js?v=a2675409e454'
+import {geometryID,warm,pinCamera,terrainCamera,fieldDestination,overlookDestination,advance,scheduled} from './stream.js?v=a2675409e454';
+import {atlas,destination} from './atlas.js?v=a2675409e454';
+import {street,places,attach,wander} from './streets.js?v=a2675409e454';
+import {spots,timeLabel,sunlight,inside} from './mapdata.js?v=a2675409e454';
+import {formats,glass,filmScale,worlds,forms,materials,changeMaterial,generate,startSeed,clamp,object,exposure} from './world.js?v=a2675409e454';
+import {Darkroom} from './darkroom.js?v=a2675409e454';
 const $=q=>document.getElementById(q),$$=q=>Array.from(document.querySelectorAll(q)),pic=$('screen'),ctx=pic.getContext('2d');
 const axes=gizmo(pic)
 const room=new Darkroom(pic,feedback);
@@ -115,8 +116,8 @@ function previousVisit(w){
  if(!w)return
  return locations.get(JSON.stringify([w.root,w.path]))
 }
-const shotName=item=>item.orbit?orbitTitle(item.orbit):item.matter?samples[item.matter.mode]+' · '+zoomLabel(item.matter.z):nameOf(item.scene)
-const shotData=item=>item.orbit?orbitData(item.scene):item.matter?['Microscope','Light '+Math.round(item.matter.angle)+'°','Seed '+item.matter.seed]:exif(item.sequence?.mode==='long'?{...item.scene,shutter:item.sequence.duration}:item.scene)
+const shotName=item=>item.orbit?orbitTitle(item.orbit):item.matter?item.matter.deep?describeDepth(item.matter).title+' · '+unitLabel(fieldOf(item.matter)):samples[item.matter.mode]+' · '+zoomLabel(item.matter.z):nameOf(item.scene)
+const shotData=item=>item.orbit?orbitData(item.scene):item.matter?[...(item.matter.deep?['Illustrative model',describeDepth(item.matter).atom,zoomLabel(totalZoom(item.matter))]:['Microscope']),'Light '+Math.round(item.matter.angle)+'°','Seed '+item.matter.seed]:exif(item.sequence?.mode==='long'?{...item.scene,shutter:item.sequence.duration}:item.scene)
 const organism=['Centric diatom','Pennate diatom','Radiolarian','Ciliate','Green alga','Cell projection','Amber colony','Rose colony','Suspended particle','Filament','Sediment','Frond','Stalk']
 
 let crossing=false,localFrames=[],hallPhotos=null,entryBlock=false;
@@ -2204,7 +2205,7 @@ $('guide').onclick=()=>{
  <details ${underWater()?'open':''}><summary>Microscopic world</summary><p>Choose Micro for Living Drop and nine microscope slides. Select Swim, then steer with the left thumbstick and drag to look. Use the vertical arrows or Q and E to change height. Tap a specimen to focus. Track follows the selected point through the current and refocuses as it moves. Drag to look away, or use Slide to see a living-water study. Play sets the current in motion. Views takes you straight to the diatom disc, a silica shell and the floor of the drop.</p><p>Press Z or tap the microscope on the side to sample a surface. A slide is a procedural interpretation of the material. Swim in 3D takes you into the water. The scale is relative and the optics use apparent scene distances.</p></details>
  <details ${inHall()?'open':''}><summary>Through the print · J</summary><p>Press X to explore. Choose The Pavilion in Discover to visit your prints. Touch a print or walk through it to visit its world. J retraces each trip, with the camera right where you left it. Head to the far side for your six newest photographs. The gallery lives in this browser.</p><p>Use the microscope or press Z and tap any surface to find a new pattern. Magnify, change the light, capture a photograph or follow the material into a related scene. Tap the sky in this mode to visit Far Meridian. These transitions and microscopic views are artistic interpretations of scale. In Objects, use + and choose Portal to connect two places. Select a destination, switch to Camera, and walk through or tap the opening. Use Return to retrace your journey.</p></details>
  <details ${silk()?'open':''}><summary>Nocturne · photographing time</summary><p>In Silk, pull a fold and let go. Touch the sky for wind or tap the lake to set off a ripple. Press Play or Freeze (P), or send a Gust (B). Switch on Sound (S) to pluck the fabric. Higher notes live on the right edge of the weave. A brighter print brings out higher harmonics.</p><p>Freeze and drag Rewind to travel back up to four seconds. Play branches from that moment. Continuous integrates the shutter interval, Strobe samples five instants and Trichrome exposes red, green and blue in sequence. Start at ½ second. Motion previews show the latest instant. Hold still or take a photo to see the full exposure.</p><p>Print wraps a local image, sample or Gallery shot around the cloth. Photograph the result and print it again. Reopen restores the recorded exposure and its sampled poses. Use Camera to orbit, focus or change lenses and Light to move the three lamps.</p><p>The cloth uses position constraints with two moving anchors and contact with a flat water surface. Water ripples perturb reflection normals. The sky and silk sheen are stylized. At rest, the path tracer samples area lights, diffuse interreflection and reflected paths across up to 13 poses per shutter interval.</p></details>
- <details ${silk()||wetPane()?'':'open'}><summary>Street photography</summary><p>Press O or tap the compass to choose a location on Earth. Drag the globe, scroll or pinch to change altitude, and tap to set a pin. Earth map also accepts coordinates. Land here opens the ground camera. Drag the view to look around. Tap Walk and steer with the left thumbstick. Drag the view to turn. On a keyboard use WASD, Shift to run and the arrow keys to look. E and Q change height. V switches between street and aerial views. Double-tap a surface or choose Macro and tap to frame it close up. Scroll or pinch to follow the picked ray from telephoto into macro. Deep focus uses an ideal pinhole. Lens DOF restores the aperture. Keep zooming to open a procedural microscope slide based on the centre ray. Back or Escape restores your camera. Flowers appears beside the compass near a planting. Track bee follows a visiting worker. Wing opens the forewing. In Seattle, Views offers three compositions at Pier Café, including a view through its glass. Freeze street holds the moment while you move. Escape exits walking. In Street, set local time, camera height, wetness, crowds and traffic. Use Play for movement. Tap the date badge to move through the year, or choose Maple grove under Worlds. A seasonal growth model responds to latitude and date. Link seed reuses one number across generated destinations. Try a one-second shutter as cars pass.</p><p>Keep walking to load nearby blocks. The six city starts are bundled. Custom pins and extended walks request tiles for the area from OpenFreeMap and optionally elevation from AWS. If Earth cannot load map or height data, it marks the landscape as generated. Custom pins follow sampled terrain with inferred ground cover and locally level roads and foundations. The surrounding terrain extends about 36 km. Zoom in to resolve finer architecture. Generated worlds work locally and New changes the seed. Heights are partly estimated. Lighting follows the selected date and local clock. Architecture, crowds, weather and traffic are simulated, including for dates in the past. Rural views may be sparse.</p></details>
+ <details ${silk()||wetPane()?'':'open'}><summary>Street photography</summary><p>Press O or tap the compass to choose a location on Earth. Drag the globe, scroll or pinch to change altitude, and tap to set a pin. Earth map also accepts coordinates. Land here opens the ground camera. Drag the view to look around. Tap Walk and steer with the left thumbstick. Drag the view to turn. On a keyboard use WASD, Shift to run and the arrow keys to look. E and Q change height. V switches between street and aerial views. Double-tap a surface or choose Macro and tap to frame it close up. Scroll or pinch to follow the picked ray from telephoto into macro. Deep focus uses an ideal pinhole. Lens DOF restores the aperture. Keep zooming to open a procedural microscope slide based on the centre ray. Below the optical range, follow a material through its molecular structure, electron density, nucleus and a model of the proton. Use the scale bar to jump to any depth, or press End to reach the quark and gluon view. Back or Escape restores your camera. Flowers appears beside the compass near a planting. Track bee follows a visiting worker. Wing opens the forewing. In Seattle, Views offers three compositions at Pier Café, including a view through its glass. Freeze street holds the moment while you move. Escape exits walking. In Street, set local time, camera height, wetness, crowds and traffic. Use Play for movement. Tap the date badge to move through the year, or choose Maple grove under Worlds. A seasonal growth model responds to latitude and date. Link seed reuses one number across generated destinations. Try a one-second shutter as cars pass.</p><p>Keep walking to load nearby blocks. The six city starts are bundled. Custom pins and extended walks request tiles for the area from OpenFreeMap and optionally elevation from AWS. If Earth cannot load map or height data, it marks the landscape as generated. Custom pins follow sampled terrain with inferred ground cover and locally level roads and foundations. The surrounding terrain extends about 36 km. Zoom in to resolve finer architecture. Generated worlds work locally and New changes the seed. Heights are partly estimated. Lighting follows the selected date and local clock. Architecture, crowds, weather and traffic are simulated, including for dates in the past. Rural views may be sparse.</p></details>
  <details><summary>Exploring Earth</summary><p>Press O or use the compass to open Earth. The Earth shutter downloads a JPEG and saves a local Gallery copy. Reopen restores the altitude, heading, pin, weather and clock. Location data stays out of downloaded images. Drag to orbit. Scroll, pinch or hold Q to descend under the camera. Land here jumps to the selected pin. Use WASD to move, Shift to speed up, E to rise back into orbit and Q to descend. While flying, scroll to change height. Use Shift and scroll on the ground to regain altitude. V switches to an aerial camera and lands where you have moved. On a phone use Walk and the arrows. Local city maps are bundled. Custom pins request map and terrain data. If providers are unavailable, the place is labeled as generated.</p><p>Look for flowers along paths and open ground. Select a flower with the lens or tap Macro when a flower bed is in view. A worker bee may be visiting. Track it or touch its wing to study the membrane. Use Pupal cells to compare an illustrated earlier stage of wing development. Return restores the previous camera.</p></details>
  <details><summary>Sequences</summary><p>Select the layers beside the camera badge to stack focus, integrate motion over time, or program three camera poses. Develop the linear image before saving. PFM retains the simulated radiance. Reopen in Gallery returns to the starting camera.</p></details>
  <details><summary>Sunlight and street objects</summary><p>Tap the time badge to set the date or play a year from the same tripod. Stop on a month to take a photograph. Light uses the map date and location for sunrise, solar noon, warm evening light and twilight. Front, Side and Backlight aim a manual sun relative to the camera. Tap the image to reposition it or choose Clock to restore the calculated direction. Sky fill lifts shadows. City lights changes the signs and windows.</p><p>Choose Lamp or Objects to add local lights, glass and metal. Tap the frame to place or select, drag to move across it and set Distance to push a prop farther away. The crosshair focuses on a prop. Use the stack icon to duplicate. Objects remain in place when you walk. You can place up to 24 objects, including eight lamps. Use + to add a sculpture. Press T to create a sign or edit selected text. Choose Light to tint the lettering, or adjust Glow to make glass, metal or porcelain emit light. Nearby road users respond to solid props.</p></details>
@@ -2487,7 +2488,7 @@ sequenceButton.onclick=async()=>{
  if(daily||!loaded||saveBusy||crossing||qualityPanel.busy)return
  const original=scene
  try{
-   const {openBracket}=await import('./bracket.js?v=217fbe275e73')
+   const {openBracket}=await import('./bracket.js?v=a2675409e454')
    if(original!==scene||saveBusy||crossing)return
    openBracket({room,scene,dialog,near:nearLimit(),save:async item=>{
      roll.unshift(item);rollUI();const ok=await idbPut(item);if(inHall())refreshHall();return ok
@@ -2556,7 +2557,7 @@ async function landed(pin){
      try{
        s=await pinCamera(lat,lon,date,hour,false,true)
      }catch{
-       const {biomeAt}=await import('./pin-terrain.js?v=217fbe275e73')
+       const {biomeAt}=await import('./pin-terrain.js?v=a2675409e454')
        const home={lat,lon,biome:await biomeAt(lat,lon)}
        s=await terrainCamera(home,w.seed,date,hour)
      }
@@ -2607,7 +2608,7 @@ async function flyEarth(seed,departure=null,restore=null,initialState=null){
  let resumeFilm=room.cover()
  const close=()=>{agentEarth=null;inFlight=false;resumeFilm()}
  try{
-   const {earthFlight}=await import('./earth.js?v=217fbe275e73')
+   const {earthFlight}=await import('./earth.js?v=a2675409e454')
    let origin=pier
    if(urban()&&!offEarth()&&!scene.field){
      origin=scene.originCity==='seattle'&&!scene.ox&&!scene.oz&&Math.hypot(scene.target[0]-scene.start[0],scene.target[2]-scene.start[2])<.01&&!scene.privatePin?pier:groundPoint(scene)
@@ -2886,7 +2887,7 @@ function agentHost(){
  return {scene:()=>scene,snapshot:()=>saveFrame(scene),earth,modify,open,pick,size,ready,blocked,privateView,lock,archive,room}
 }
 if(!daily&&window.top===window){
- const registration=import('./webmcp.js?v=217fbe275e73').then(({installWebMCP})=>installWebMCP(agentHost()))
+ const registration=import('./webmcp.js?v=a2675409e454').then(({installWebMCP})=>installWebMCP(agentHost()))
    .catch(error=>console.warn('Lumen agent controls unavailable',error))
  const registry=window.toolManager||document.modelContext
  try{registry?.waitForToolsUntil?.(registration)}

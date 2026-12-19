@@ -1,8 +1,8 @@
 // Registration is per top-level document. This is the only boundary shared
 // by native WebMCP, the local stdio adapter and automated camera tests.
-import {obj,num,int,choice,cameraSchema,cameraPatch,globePose,catalog,destinations,describeCamera,earthPins} from './agent-camera.js?v=217fbe275e73'
-import {stageSchema,describeStage,editStage} from './agent-stage.js?v=217fbe275e73'
-import {captures,previewSchema,photoSchema,videoSchema,jobSchema,mediaSchema} from './agent-captures.js?v=217fbe275e73'
+import {obj,num,int,choice,cameraSchema,cameraPatch,globePose,catalog,destinations,describeCamera,earthPins} from './agent-camera.js?v=a2675409e454'
+import {stageSchema,describeStage,editStage} from './agent-stage.js?v=a2675409e454'
+import {captures,previewSchema,photoSchema,videoSchema,jobSchema,mediaSchema} from './agent-captures.js?v=a2675409e454'
 
 // Check the same small JSON Schema vocabulary on every invocation. Hosts
 // differ on whether they check schemas, particularly nested keyframes.

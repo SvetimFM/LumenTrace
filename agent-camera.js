@@ -1,15 +1,15 @@
 // The tool surface uses degrees, positive elevation, a right-handed camera
 // basis and local scene coordinates. The tracer uses radians and downward pitch.
-import {glass,formats} from './world.js?v=217fbe275e73'
-import {lensCentre,frameBasis} from './spatial.js?v=217fbe275e73'
-import {sunlight} from './mapdata.js?v=217fbe275e73'
-import {limitZoom,minimumFocus} from './zoom.js?v=217fbe275e73'
-import {helios,profileSpec} from './profiles.js?v=217fbe275e73'
-import {worldID} from './journey.js?v=217fbe275e73'
-import {shelves} from './itinerary.js?v=217fbe275e73'
-import {skies} from './weather.js?v=217fbe275e73'
-import {viewpoints} from './viewpoints.js?v=217fbe275e73'
-import {pins} from './earth-navigation.js?v=217fbe275e73'
+import {glass,formats} from './world.js?v=a2675409e454'
+import {lensCentre,frameBasis} from './spatial.js?v=a2675409e454'
+import {sunlight} from './mapdata.js?v=a2675409e454'
+import {limitZoom,minimumFocus} from './zoom.js?v=a2675409e454'
+import {helios,profileSpec} from './profiles.js?v=a2675409e454'
+import {worldID} from './journey.js?v=a2675409e454'
+import {shelves} from './itinerary.js?v=a2675409e454'
+import {skies} from './weather.js?v=a2675409e454'
+import {viewpoints} from './viewpoints.js?v=a2675409e454'
+import {pins} from './earth-navigation.js?v=a2675409e454'
 
 const rad=Math.PI/180
 const stocks=['natural','warm','monochrome','cross-process']
