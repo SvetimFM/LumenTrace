@@ -1,6 +1,6 @@
 // Lots are addressed by block and parcel. Lay the same plans out on uneven
 // streets, keeping walkways, cross-street endpoints and bank edges in metres.
-import {estuary,quayBlock,lotSeed} from './architecture.js?v=2a28f8b87145'
+import {estuary,quayBlock,lotSeed} from './architecture.js?v=40ca1b4d972e'
 const {abs,round,floor,min,max,hypot,PI,sin,cos,atan2}=Math
 
 // Keep the surveyed axis through the origin. All other street positions

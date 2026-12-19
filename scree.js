@@ -1,9 +1,9 @@
 // Coarse stones and gravel are geometric up to the point at which a
 // footprint-filtered relief normal can stand in for the individual stones.
-import {lotSeed} from './architecture.js?v=2a28f8b87145'
-import {rng} from './world.js?v=2a28f8b87145'
-import {inside} from './mapdata.js?v=2a28f8b87145'
-import {packSlope} from './relief.js?v=2a28f8b87145'
+import {lotSeed} from './architecture.js?v=40ca1b4d972e'
+import {rng} from './world.js?v=40ca1b4d972e'
+import {inside} from './mapdata.js?v=40ca1b4d972e'
+import {packSlope} from './relief.js?v=40ca1b4d972e'
 const {sin,cos,hypot,round,min,max,PI}=Math
 
 // Fractured sandstone. A tilted cap shades the steeper shoulders.

@@ -1,11 +1,12 @@
-import {frameBasis} from './spatial.js?v=2a28f8b87145'
+import {conditions} from './weather.js?v=40ca1b4d972e'
+import {frameBasis} from './spatial.js?v=40ca1b4d972e'
 export {frameBasis}
 // City editing is expressed in world metres. Camera motion leaves props in place.
-import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=2a28f8b87145';
-import {sculpture,textLabel,TEXT_FORM} from './lettering.js?v=2a28f8b87145';
-import {structural,structureNames,structureRecipe} from './structure-geometry.js?v=2a28f8b87145';
-import {shopLights} from './pier-site.js?v=2a28f8b87145'
-import {sunlight} from './mapdata.js?v=2a28f8b87145';
+import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=40ca1b4d972e';
+import {sculpture,textLabel,TEXT_FORM} from './lettering.js?v=40ca1b4d972e';
+import {structural,structureNames,structureRecipe} from './structure-geometry.js?v=40ca1b4d972e';
+import {shopLights} from './pier-site.js?v=40ca1b4d972e'
+import {sunlight} from './mapdata.js?v=40ca1b4d972e';
 const {cos,sin,tan,atan2,hypot,PI}=Math,rad=PI/180;
 export const instants=['Clock','Sunrise','Noon','Golden hour','Blue hour','Night','Manual'];
 export const finishes=['Light','Chrome','Crystal','Gold','Amber','Lagoon','Porcelain','Obsidian'];
@@ -13,7 +14,7 @@ export const shapes=['Sphere','Box','Panel','Column','Text','Arch','Ring','Porta
 export const lampColors=[[1,.958,.915],[1,.395,.13],[1,.72,.25],[.39,.65,1],[.018,.76,1],[1,.056,.24],[.48,.075,1]];
 export function stageDefaults(s){
  if(s.type!==6)return;
- s.sunMode??=0;s.fill??=1;s.neon??=1;s.objects??=[];
+ s.forecast??=0;s.weatherStrength??=.8;s.sunMode??=0;s.fill??=1;s.neon??=1;s.objects??=[];
  for(let o of s.objects){o.gel??=4;o.energy??=2.5;o.glowPower??=0}
 }
 export function sunAt(s,mode){
@@ -116,7 +117,9 @@ export function streetLights(s,a,city){
  return a
 }
 export function packStreet(s,a){
- a.set([s.rain,s.weather,s.region||0,s.fill??1,s.neon??1,0],48);
+ const sky=conditions(s)
+ a.set([sky.fall,sky.drift,sky.offset],60)
+ a.set([sky.wet,sky.haze,s.region||0,s.fill??1,s.neon??1,0],48);
  let count=0;
  for(const [j,o] of s.objects.entries()){
    const [kind,,,color]=o.material==='Light'?[3,0,0,lampColors[o.gel]]:materials[o.material];

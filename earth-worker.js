@@ -1,10 +1,10 @@
-import {passes} from './transport.js?v=2a28f8b87145'
-import {loadLens} from './lens-module.js?v=2a28f8b87145'
-import {installPlanet,planetLens} from './earth-film.js?v=2a28f8b87145'
-import {planetPool} from './earth-pool.js?v=2a28f8b87145'
-import {develop,reconstruct} from './world.js?v=2a28f8b87145'
-import {negative,response} from './negative.js?v=2a28f8b87145'
-import {dng} from './dng.js?v=2a28f8b87145'
+import {passes} from './transport.js?v=40ca1b4d972e'
+import {loadLens} from './lens-module.js?v=40ca1b4d972e'
+import {installPlanet,planetLens} from './earth-film.js?v=40ca1b4d972e'
+import {planetPool} from './earth-pool.js?v=40ca1b4d972e'
+import {develop,reconstruct} from './world.js?v=40ca1b4d972e'
+import {negative,response} from './negative.js?v=40ca1b4d972e'
+import {dng} from './dng.js?v=40ca1b4d972e'
 
 // This worker owns a private instance of the camera module. In particular,
 // weather changes and chart reads cannot change the street under the dialog.
@@ -22,7 +22,7 @@ async function expose({id,lanes=1,atlas,chart,site,pose,settings,width:w,height:
  if(id!==epoch)return
  if(!packed)throw Error('Missing planetary masks')
  if(pose[19]>=2&&pendingChart){
-   const {chartPixels}=await import('./earth-chart.js?v=2a28f8b87145')
+   const {chartPixels}=await import('./earth-chart.js?v=40ca1b4d972e')
    if(id!==epoch)return
    const bytes=pendingChart.pixels||chartPixels(pendingChart)
    if(lanes>1)chartBytes=bytes
@@ -32,8 +32,8 @@ async function expose({id,lanes=1,atlas,chart,site,pose,settings,width:w,height:
  let district=site&&{...site,map:residentMap}
  if(district){
    try{
-     siteModule??=import('./orbit-site.js?v=2a28f8b87145')
-     font??=fetch('./type.bin?v=2a28f8b87145').then(r=>r.arrayBuffer())
+     siteModule??=import('./orbit-site.js?v=40ca1b4d972e')
+     font??=fetch('./type.bin?v=40ca1b4d972e').then(r=>r.arrayBuffer())
      const [bridge,bytes]=await Promise.all([siteModule,font])
      if(epoch!==id)return
      if(!letters){letters=new Uint8Array(bytes);new Uint8Array(api.memory.buffer,api.letters(),98304).set(letters)}

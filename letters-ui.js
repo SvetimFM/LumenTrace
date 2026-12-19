@@ -1,4 +1,4 @@
-import {letters,composition,contactSheet,letterOf} from './field-letters.js?v=2a28f8b87145'
+import {letters,composition,contactSheet,letterOf} from './field-letters.js?v=40ca1b4d972e'
 
 const $=id=>document.getElementById(id)
 const mark='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="m3 6 9 7 9-7M3 18l6-6m12 6-6-6"/></svg>'

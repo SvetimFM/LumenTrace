@@ -1,16 +1,16 @@
-import {district} from './district.js?v=2a28f8b87145'
-import {places,attach,street,detailView} from './streets.js?v=2a28f8b87145'
-import {shifted} from './relief.js?v=2a28f8b87145'
-import {sunlight,spots} from './mapdata.js?v=2a28f8b87145'
-import {overlooks} from './overlooks.js?v=2a28f8b87145'
-import {fields,frameField} from './field.js?v=2a28f8b87145'
+import {district} from './district.js?v=40ca1b4d972e'
+import {places,attach,street,detailView} from './streets.js?v=40ca1b4d972e'
+import {shifted} from './relief.js?v=40ca1b4d972e'
+import {sunlight,spots} from './mapdata.js?v=40ca1b4d972e'
+import {overlooks} from './overlooks.js?v=40ca1b4d972e'
+import {fields,frameField} from './field.js?v=40ca1b4d972e'
 
 const pending=new Map(),prepared=new WeakMap(),queue=new WeakMap()
 let worker,seq=0,local=typeof Worker==='undefined'
 function run(job){
  if(!worker&&!local){
    try{
-     worker=new Worker('./district-worker.js?v=2a28f8b87145',{type:'module'})
+     worker=new Worker('./district-worker.js?v=40ca1b4d972e',{type:'module'})
      worker.onmessage=({data:{id,value,error}})=>{
        const entry=pending.get(id)
        if(!entry)return
@@ -46,7 +46,9 @@ export function takeMesh(s){
 }
 export async function warm(s,g=places.get(s.key)){
  const side=Math.min(3840,Math.max(960,Math.max(globalThis.innerWidth||1440,globalThis.innerHeight||0)*(globalThis.devicePixelRatio||1)))
- const id=geometryID(s),city=await mesh(s,g,detailView(s,side))
+ const id=geometryID(s),view=detailView(s,side),ready=prepared.get(g)
+ if(ready?.id===id&&ready.city.view.key===view.key)return s
+ const city=await mesh(s,g,view)
  prepared.set(g,{id,city})
  return s
 }

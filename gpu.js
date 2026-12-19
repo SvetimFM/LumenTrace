@@ -1,8 +1,8 @@
-import {deviceProfile} from './device.js?v=2a28f8b87145';
-import {passes} from './transport.js?v=2a28f8b87145'
-import {gpuTiming} from './gpu-timing.js?v=2a28f8b87145';
-import {points} from './sampling.js?v=2a28f8b87145';
-import {exposure} from './world.js?v=2a28f8b87145';
+import {deviceProfile} from './device.js?v=40ca1b4d972e';
+import {passes} from './transport.js?v=40ca1b4d972e'
+import {gpuTiming} from './gpu-timing.js?v=40ca1b4d972e';
+import {points} from './sampling.js?v=40ca1b4d972e';
+import {exposure} from './world.js?v=40ca1b4d972e';
 // The motion controller budgets a uniform grid. Keep its central samples
 // exactly aligned (including parity), then space rays progressively farther
 // apart towards the edges. Only the temporal pass can undo this transform.
@@ -19,7 +19,7 @@ export function motionGrid(params,[w,h],[ow,oh],detail){
   return [x,y]
 }
 async function shader(file){
-  const r=await fetch('./'+file+'.wgsl?v=2a28f8b87145');
+  const r=await fetch('./'+file+'.wgsl?v=40ca1b4d972e');
   if(!r.ok)throw Error(`Failed to load ${file}.wgsl (HTTP ${r.status})`);
   return r.text()
 }
@@ -78,7 +78,7 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
    const module=await compile(file,true);
    return d.createComputePipelineAsync({label:'Lumen · '+file+' / '+entryPoint,layout:'auto',compute:{module,entryPoint}})
  }
- const pipelines=new Map();
+ const pipelines=new Map(),ready=new WeakSet();
  let lost=false;
  const ctx=canvas.getContext('webgpu'),format=navigator.gpu.getPreferredCanvasFormat();
  ctx?.configure({device:d,format,alphaMode:'opaque'});
@@ -312,8 +312,17 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
  // and immutable tables. The shutter only changes the film stripe and samples.
  function kernel(world,data){
    const file=!world?'studio':world.window?'rain-district':data.params[1]===13?'rain-glass':world.detail?'habitat':data.params[1]>=7?'subject':'viewfinder';
-   if(!pipelines.has(file))pipelines.set(file,pipeline(file));
+   if(!pipelines.has(file)){
+     const pending=pipeline(file)
+     pipelines.set(file,pending)
+     pending.then(()=>ready.add(pending),()=>pipelines.delete(file))
+   }
    return pipelines.get(file)
+ }
+ // Let the camera trace with its worker pool while a new kernel compiles.
+ function compiling(world,params){
+   const promise=kernel(world,{params})
+   return ready.has(promise)?null:promise
  }
  function sceneGroup(pipe,world,moving,data){
    if(!world)return optical(pipe,data);
@@ -418,5 +427,5 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
    const filmBytes=(boxes[3]?.size||0)+(guide?.size||0);
    return {bufferBytes:allocated,filmBytes,historyBytes,totalBytes:allocated+historyBytes}
  }
- return {name,capacity,previewCapacity,releaseFilm,memory,timeWalk,motionGrid,label:"WebGPU",live,photo,setPrints,adaptiveStill:true,splitBVH:true,canPresent:!!ctx,get liveCaustics(){return !lightFailed},get lost(){return lost}}
+ return {name,capacity,previewCapacity,releaseFilm,compiling,memory,timeWalk,motionGrid,label:"WebGPU",live,photo,setPrints,adaptiveStill:true,splitBVH:true,canPresent:!!ctx,get liveCaustics(){return !lightFailed},get lost(){return lost}}
 }

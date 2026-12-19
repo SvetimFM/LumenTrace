@@ -1,8 +1,8 @@
-import {previewParams} from './light-field.js?v=2a28f8b87145'
-import {formats,glass} from './world.js?v=2a28f8b87145'
-import {helios,section,profileSpec} from './profiles.js?v=2a28f8b87145'
+import {previewParams} from './light-field.js?v=40ca1b4d972e'
+import {formats,glass} from './world.js?v=40ca1b4d972e'
+import {helios,section,profileSpec} from './profiles.js?v=40ca1b4d972e'
 const round=(x,n=1)=>+x.toFixed(n)
-import {atFocal,focalAt,focalGroup,imageScale,objective,zoomSpec,limitZoom} from './zoom.js?v=2a28f8b87145'
+import {atFocal,focalAt,focalGroup,imageScale,objective,zoomSpec,limitZoom} from './zoom.js?v=40ca1b4d972e'
 const focalStops=[6,16,24,35,50,85,135,300,600,1200,2400]
 const angle=(s,w)=>360/Math.PI*Math.atan(w/(2*s.lens*imageScale(s)))
 export function opticalReadout(s){
@@ -122,7 +122,7 @@ export function previewKit(room,s){
  const canvas=document.getElementById('kitFrame'),note=document.getElementById('kitWait')
  const fail=()=>{note.textContent='Preview unavailable';close()}
  if(!worker){
-   try{worker=new Worker('./kit-worker.js?v=2a28f8b87145',{type:'module'})}catch{return fail()}
+   try{worker=new Worker('./kit-worker.js?v=40ca1b4d972e',{type:'module'})}catch{return fail()}
    worker.onerror=()=>{close();const el=document.getElementById('kitWait');if(el)el.textContent='Preview unavailable'}
    document.getElementById('dialog').addEventListener('close',close,{once:true})
  }

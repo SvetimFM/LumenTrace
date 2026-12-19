@@ -1,13 +1,13 @@
-import {deviceProfile} from './device.js?v=2a28f8b87145'
-import {FilmBudget,dimensions} from './transport.js?v=2a28f8b87145'
-import {wingSource} from './wing-field.js?v=2a28f8b87145'
-import {microscopeRenderer} from './micro-pass.js?v=2a28f8b87145'
-import {encodeWorld,decodeWorld,wingHit} from './continuum.js?v=2a28f8b87145'
-import {pollinatorPose} from './garden.js?v=2a28f8b87145'
-import {subjectBase} from './subjects.js?v=2a28f8b87145'
-import {packLights} from './lighting.js?v=2a28f8b87145'
-import {focusWing,wingFrame,wingNotes,wingLayer,constrainWing,wingLimit,wingLabel,wingAxes,objective,apertures} from './wing.js?v=2a28f8b87145'
-import {lotSeed} from './architecture.js?v=2a28f8b87145'
+import {deviceProfile} from './device.js?v=40ca1b4d972e'
+import {FilmBudget,dimensions} from './transport.js?v=40ca1b4d972e'
+import {wingSource} from './wing-field.js?v=40ca1b4d972e'
+import {microscopeRenderer} from './micro-pass.js?v=40ca1b4d972e'
+import {encodeWorld,decodeWorld,wingHit} from './continuum.js?v=40ca1b4d972e'
+import {pollinatorPose} from './garden.js?v=40ca1b4d972e'
+import {subjectBase} from './subjects.js?v=40ca1b4d972e'
+import {packLights} from './lighting.js?v=40ca1b4d972e'
+import {focusWing,wingFrame,wingNotes,wingLayer,constrainWing,wingLimit,wingLabel,wingAxes,objective,apertures} from './wing.js?v=40ca1b4d972e'
+import {lotSeed} from './architecture.js?v=40ca1b4d972e'
 export const samples=['Cell walls','Woven threads','Mineral strata','Thin film','Living water','Wing scales','Leaf pores','Pollen','Bee wing']
 // Project the garden key onto the moving, unrolled wing. The angle can
 // subsequently be changed at the microscope without moving the specimen.
@@ -326,7 +326,7 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
    }catch{if(worker)fallback();else fail()}
  }
  try{
-   worker=new Worker('./matter-worker.js?v=2a28f8b87145',{type:'module'})
+   worker=new Worker('./matter-worker.js?v=40ca1b4d972e',{type:'module'})
    worker.onerror=e=>{e.preventDefault();fallback()}
    worker.onmessageerror=fallback
    worker.onmessage=({data})=>{if(alive&&worker)receive(data)}

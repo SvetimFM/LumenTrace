@@ -1,8 +1,8 @@
-import {cpuFilm} from './device.js?v=2a28f8b87145'
-import {setBedBudget} from './instances.js?v=2a28f8b87145'
-import {profile3070,walkTest} from './walk-test.js?v=2a28f8b87145'
-import {response} from './negative.js?v=2a28f8b87145'
-import {capture,resolution,dimensions} from './exposure.js?v=2a28f8b87145'
+import {cpuFilm} from './device.js?v=40ca1b4d972e'
+import {setBedBudget} from './instances.js?v=40ca1b4d972e'
+import {profile3070,walkTest} from './walk-test.js?v=40ca1b4d972e'
+import {response} from './negative.js?v=40ca1b4d972e'
+import {capture,resolution,dimensions} from './exposure.js?v=40ca1b4d972e'
 const $=id=>document.getElementById(id);
 const stillLevels=[0,4,16,32,64,128,512,4096];
 const sizes=[0,1280,1920,2560,3840],samples=[0,4,8,16,32,64,128,256,512,1024,2048,4096],bounces=[0,1,2,3,4,6,8,10,12,16,24,32];

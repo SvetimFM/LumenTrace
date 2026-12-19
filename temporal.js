@@ -1,5 +1,5 @@
-import {frameBasis,geometryKey} from './stage.js?v=2a28f8b87145'
-import {filmScale} from './world.js?v=2a28f8b87145'
+import {frameBasis,geometryKey} from './stage.js?v=40ca1b4d972e'
+import {filmScale} from './world.js?v=40ca1b4d972e'
 
 // One sample per frame. Both axes have zero mean over a full cycle.
 const sequence=[[-3,1],[5,-5],[1,7],[-7,-3],[7,3],[-1,-7],[-5,5],[3,-1]];
@@ -14,12 +14,12 @@ export class History {
    const old=this.last,delta=eye.map((v,i)=>old?(v-old.eye[i])+(origin[i]-old.origin[i]):0);
    // The exposure and film transform are applied after the HDR history.
    const scale=filmScale(s,w,h);
-   const sceneParams=s.type===6?[...u.subarray(48,54),...u.subarray(64,64+s.objects.length*8)]:
+   const sceneParams=s.type===6?[...u.subarray(48,54),u[60],...u.subarray(64,64+s.objects.length*8)]:
      s.type>=7?[...u.subarray(48,94)]:[...u.subarray(39,48+s.objects.length*16)];
    const key=[w,h,s.type,s.optic,s.profile?JSON.stringify(s.profile):null,field||s.key,s.continuum?.root,s.date,s.signs,s.seed,s.sensor,s.lens,s.stop,s.focus,s.shutter,s.people,s.traffic,s.wildlife??1,
      ...u.subarray(1084,1092),...(u[1084]?[...u.subarray(320,344)]:[]),...u.subarray(2,12),u[43],u[1032],geometryKey(s),...sceneParams].join('|');
    const dt=old?s.time-old.time:0;
-   const reuse=!!old&&old.device===device&&key===old.key&&now-old.now<400&&Math.abs(dt)<.28&&
+   const reuse=!!old&&!(s.type===6&&u[60]&&dt)&&old.device===device&&key===old.key&&now-old.now<400&&Math.abs(dt)<.28&&
       Math.hypot(...delta)<(s.type===6?1.75:Math.max(.012,s.distance*.35))&&axes[0].reduce((v,x,i)=>v+x*old.axes[0][i],0)>.958;
    const index=reuse?(old.index+1)%sequence.length:0;
    const prev=reuse?old.axes:axes;

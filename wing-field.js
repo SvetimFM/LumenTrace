@@ -1,7 +1,7 @@
 // Resolve ancestry before taking any geometry. A Gallery replay, an unlinked
 // slide or a wing from another seed must never borrow the active district.
-import {sameLocation,beeWing,here,wingId,wingStrip} from './continuum.js?v=2a28f8b87145'
-import {habitatFrame} from './roam.js?v=2a28f8b87145'
+import {sameLocation,beeWing,here,wingId,wingStrip} from './continuum.js?v=40ca1b4d972e'
+import {habitatFrame} from './roam.js?v=40ca1b4d972e'
 
 export function wingSource(room,m){
  if(!room?.packed||m.mode!==8||m.continuum?.kind!=='wing')return null

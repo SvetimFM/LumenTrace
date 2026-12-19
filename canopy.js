@@ -1,10 +1,10 @@
 // Tree local axes: +Y along each branch, X/Z along its cross section.
 // The existing oriented-ellipsoid BVH bounds also bound tapered wood and leaf
 // volumes. The ray kernel resolves individual leaves *inside* each volume.
-import {onWalk} from './seasons.js?v=2a28f8b87145'
-import {lotSeed} from './architecture.js?v=2a28f8b87145'
-import {inside} from './mapdata.js?v=2a28f8b87145'
-import {rng} from './world.js?v=2a28f8b87145'
+import {onWalk} from './seasons.js?v=40ca1b4d972e'
+import {lotSeed} from './architecture.js?v=40ca1b4d972e'
+import {inside} from './mapdata.js?v=40ca1b4d972e'
+import {rng} from './world.js?v=40ca1b4d972e'
 const {PI,sin,cos,atan2,abs,min,max,hypot,round,floor}=Math
 const smooth=(a,b,v)=>{const t=max(0,min(1,(v-a)/(b-a)));return t*t*(3-2*t)}
 // A climatological approximation, not an observed weather record. Opposite
@@ -95,7 +95,12 @@ export function growTree({x,z,h,key,species,street=false},date,lat,tier){
    }else if(pine){
      tuft(spine(.38),width*1.1,.29*h,width,phase,-.07,.24+.65*variation)
      tuft(spine(.706),width*.65,.303*h,width*.58,phase,.034,.81-.54*variation)
-   }else tuft(spine(street?.707:.65),width,h*(street?.29:.34),width*.88,phase,0,variation)
+   }else{
+     // Two unequal, overlapping lobes fit the existing three-part budget.
+     const y=street?.71:.65,depth=h*(street?.28:.33)
+     tuft(plus(spine(y),phase,width*.19,depth*.14),width*.87,depth*.94,width*.76,phase,.19,variation)
+     tuft(plus(spine(y),phase+PI,width*.48,-depth*.17),width*.64,depth*.69,width*.63,phase,-.31,1-variation)
+   }
    return out
  }
  if(tier>=3){
@@ -113,7 +118,8 @@ export function growTree({x,z,h,key,species,street=false},date,lat,tier){
    const count=pine?4:6
    for(let j=0;j<count;j++){
      const P=j/count,Q=(j+1)/count
-     axis(spine(.933*P),spine(.933*Q),girth*(1-.88*P),max(.1,(1-.88*Q)/(1-.88*P)))
+     const taper=f=>1-.88*f+.41*Math.exp(-23*f)
+     axis(spine(.933*P),spine(.933*Q),girth*taper(P),taper(Q)/taper(P))
    }
  }
  const count=tier===1?(pine?6:5):(pine?23:birch?13:11)
@@ -123,8 +129,11 @@ export function growTree({x,z,h,key,species,street=false},date,lat,tier){
    // lower, birches keep a narrow central leader with drooping side shoots.
    const start=street?max(.365,2.58/h):pine?.183:birch?.327:cherry?.241:.286
    const f=start+(.875-start)*t,root=spine(f)
-   const a=phase+j*2.399963+(r()-.5)*.42
-   const light=1+.15*cos(a-lean)*sin(2.9*t)
+   // An independent bud stream varies internodes without changing leaf
+   // density or moving the scaffold as the seasons turn.
+   const budRng=rng(lotSeed(key,j,10,621))
+   const a=phase+j*2.399963+(r()-.5)*.78
+   const light=1+.19*cos(a-lean)*sin(2.9*t)+.12*sin(3*a+phase)
    const stretch=width*(.77+.2*r())*(pine?1-.79*t:.91+.16*sin(5*t)-.39*t)*light
    const rise=pine?(.039-.094*r()+.081*t)*h:h*(.162+.186*r())*(1-.72*t)*(birch?1.18:cherry?1.09:1)
    const sag=pine?-.22:birch?.36:cherry?.19:.049
@@ -145,7 +154,10 @@ export function growTree({x,z,h,key,species,street=false},date,lat,tier){
    // Each extension bifurcates. Fan-like conifer sprays hang below their
    // parent while broadleaf shoots grow toward the top of the crown.
    for(let i=0;i<4;i++){
-     const lateral=i%2?-1:1,at=i>=2?tip:elbow
+     const lateral=i%2?-1:1
+     const from=i>=2?elbow:root,to=i>=2?tip:elbow
+     const attachment=i%2?1:.54+.33*budRng()
+     const at=from.map((v,k)=>v+(to[k]-v)*attachment)
      const dir=a+lateral*(i>=2?.77:1.32)+.45*(r()-.5)
      const ray=w*(.51+.36*r()),lift=w*(pine?-.26+.34*r():birch&&i>=2?-.56-.31*r():.32+.57*r())
      const target=plus(at,dir,ray,lift)
@@ -156,15 +168,17 @@ export function growTree({x,z,h,key,species,street=false},date,lat,tier){
      tuft(target,spread*.81,spread*(pine?.55:hanging?1.43:1.03),spread*1.27,dir,pine?.43:hanging?.28:-.29,k)
      if(tier>=4){
        for(const side of [-1,1]){
-         const tip=plus(target,dir+side*.72,spread*(hanging?.42:.76),spread*(pine?-.23:hanging?-1.09:.57))
+         const fork=dir+side*(.39+.66*budRng())
+         const span=spread*(.72+.52*budRng())
+         const tip=plus(target,fork,span*(hanging?.42:.76),span*(pine?-.23:hanging?-1.09:.57))
          axis(target,tip,radius*.119,.26)
          if(!pine){
            // Split the last leaf-bearing shoot into a short terminal pair.
-           const a1=dir+side*.72+.86*cos(i+j*1.45)
+           const a1=fork+.86*cos(i+j*1.45)
            axis(tip,plus(tip,a1,spread*.32,spread*(hanging?-.38:.31)),radius*.045,.089)
            axis(tip,plus(tip,a1-.93,spread*.25,spread*(hanging?-.52:.42)),radius*.04,.093)
          }
-         tuft(tip,spread*.42,spread*.4,spread*.55,dir+side*.72,pine?.19:-.4,.5+.5*k)
+         tuft(tip,span*.42,span*.4,span*.55,fork,pine?.19:-.4,.5+.5*k)
        }
      }
    }

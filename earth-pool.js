@@ -1,10 +1,10 @@
-import {planetBand} from './earth-film.js?v=2a28f8b87145'
+import {planetBand} from './earth-film.js?v=40ca1b4d972e'
 
 // Each lane owns at most one outstanding strip. Never queue work for an
 // entire exposure. A cancelled frame may finish its current strips, but
 // new poses have exclusive ownership of the film and the WASM buffers.
 function lane(module,atlas){
- const worker=new Worker(new URL('./earth-strip-worker.js?v=2a28f8b87145',import.meta.url),{type:'module'})
+ const worker=new Worker(new URL('./earth-strip-worker.js?v=40ca1b4d972e',import.meta.url),{type:'module'})
  const slot={worker}
  function retire(){
    worker.terminate()
