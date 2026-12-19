@@ -1,16 +1,16 @@
-import {sceneFrame,primaryTree} from './scene-frame.js?v=a2675409e454'
+import {sceneFrame,primaryTree} from './scene-frame.js?v=85795f56c66f'
 // All combinations operate on ungraded floating point radiance. Motion and
 // focus changes occur before the ray generators sample each frame.
-import {previewParams} from './light-field.js?v=a2675409e454'
-import {syncWorker} from './residency.js?v=a2675409e454'
-import {clamp,develop} from './world.js?v=a2675409e454'
-import {imageScale} from './zoom.js?v=a2675409e454'
-import {frameBasis} from './stage.js?v=a2675409e454'
-import {stepGarden,plants} from './garden.js?v=a2675409e454'
-import {subjectBase} from './subjects.js?v=a2675409e454'
-import {cloth,saveFrame,HZ} from './drape.js?v=a2675409e454'
-import {moving,places} from './streets.js?v=a2675409e454'
-import {resolution,dimensions,prepareGPU,cpu,recordSensor} from './exposure.js?v=a2675409e454'
+import {previewParams} from './light-field.js?v=85795f56c66f'
+import {syncWorker} from './residency.js?v=85795f56c66f'
+import {clamp,develop} from './world.js?v=85795f56c66f'
+import {imageScale} from './zoom.js?v=85795f56c66f'
+import {frameBasis} from './stage.js?v=85795f56c66f'
+import {stepGarden,plants} from './garden.js?v=85795f56c66f'
+import {subjectBase} from './subjects.js?v=85795f56c66f'
+import {cloth,saveFrame,HZ} from './drape.js?v=85795f56c66f'
+import {moving,places} from './streets.js?v=85795f56c66f'
+import {resolution,dimensions,prepareGPU,cpu,recordSensor} from './exposure.js?v=85795f56c66f'
 
 const lerp=(a,b,t)=>a+(b-a)*t
 const power=x=>x>=999?0:1/x
@@ -301,7 +301,7 @@ const getURL=b=>new Promise((ok,no)=>{
 })
 // Independent optical previews leave the main viewfinder undisturbed.
 function finder(room,canvas,base){
- const worker=new Worker('./trace-worker.js?v=a2675409e454',{type:'module'})
+ const worker=new Worker('./trace-worker.js?v=85795f56c66f',{type:'module'})
  const {module,atlas,prints}=room.previewAssets
  worker.postMessage({module,atlas,texture:room.geometry?.art})
  if(prints)worker.postMessage({prints})
@@ -344,9 +344,9 @@ function finder(room,canvas,base){
  }
 }
 
-export function openBracket({room,scene,dialog,near,save}){
+export function openBracket({room,scene,dialog,near,save,scale}){
  const unit=scene.field==='drop'?'u':'m'
- const inspect=scene.type===6&&scene.optic===0&&scene.inspect
+ const inspect=scene.optic===0&&scene.inspect
  const pinhole=!!inspect?.deep
  const optics=(pinhole?'Pinhole':'ƒ/'+scene.stop)+(inspect?' · '+fixed(inspect.ratio)+'× inspection':'')
  // Center an odd bracket on the selected focal plane in optical power.
@@ -359,7 +359,7 @@ export function openBracket({room,scene,dialog,near,save}){
  const tab=(id,title)=>'<button type="button" data-sequence="'+id+'">'+title+'</button>'
  dialog('Sequences',`
  <div id="bracket">
-   <div class="sqTabs">${Object.entries(modes).map(([k,v])=>tab(k,v)).join('')}</div>
+   <div class="sqTabs">${Object.entries(modes).map(([k,v])=>tab(k,v)).join('')}${scale?'<button id="sqScale" type="button" title="Film a zoom through the subject at the centre">Scale film</button>':''}</div>
    <div class="sqGrid">
      <div class="sqLeft">
        <div class="sqViewer">
@@ -419,6 +419,12 @@ export function openBracket({room,scene,dialog,near,save}){
    const stack=tabs.find(b=>b.dataset.sequence==='stack')
    stack.disabled=true
    stack.title='Focus stacking requires a finite aperture.'
+ }
+ if(scale)$('sqScale').onclick=()=>{
+   if(job)return
+   stopPreview()
+   box.addEventListener('close',scale,{once:true})
+   box.close()
  }
  const status=str=>{$('sqStatus').textContent=str},badge=str=>{$('sqBadge').textContent=str}
  const base=saveFrame(scene)

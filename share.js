@@ -1,16 +1,17 @@
-import {hereWindow} from './window-frame.js?v=a2675409e454'
-import {encodeWorld,here} from './continuum.js?v=a2675409e454'
-import {gateways,isGate,validSeed,groveSpot} from './journey.js?v=a2675409e454';
+import {hereWindow} from './window-frame.js?v=85795f56c66f'
+import {encodeWorld,here} from './continuum.js?v=85795f56c66f'
+import {gateways,isGate,validSeed,groveSpot} from './journey.js?v=85795f56c66f';
 // Links contain a bounded numeric recipe. Never serialize Gallery data, user
 // images, file names, imported optical prescriptions or custom map coordinates.
-import {WIDE,LONG,limitZoom,minimumFocus} from './zoom.js?v=a2675409e454';
-import {overlooks} from './overlooks.js?v=a2675409e454';
-import {fields} from './field.js?v=a2675409e454';
-import {spots,sunlight} from './mapdata.js?v=a2675409e454';
-import {TEXT_FORM,TEXT_LIMIT,textLabel} from './lettering.js?v=a2675409e454';
-import {structural,restoreStructure,structureRecipe} from './structure-geometry.js?v=a2675409e454';
-import {instants,finishes,shapes,stageDefaults,setFinish} from './stage.js?v=a2675409e454';
-import {glass,clamp,object,materials} from './world.js?v=a2675409e454';
+import {WIDE,LONG,limitZoom,minimumFocus,inspectionNear,inspectionRange} from './zoom.js?v=85795f56c66f';
+import {snapshot} from './inspection.js?v=85795f56c66f';
+import {overlooks} from './overlooks.js?v=85795f56c66f';
+import {fields} from './field.js?v=85795f56c66f';
+import {spots,sunlight} from './mapdata.js?v=85795f56c66f';
+import {TEXT_FORM,TEXT_LIMIT,textLabel} from './lettering.js?v=85795f56c66f';
+import {structural,restoreStructure,structureRecipe} from './structure-geometry.js?v=85795f56c66f';
+import {instants,finishes,shapes,stageDefaults,setFinish} from './stage.js?v=85795f56c66f';
+import {glass,clamp,object,materials} from './world.js?v=85795f56c66f';
 const letterParts=['bell','sun','ring']
 const names={0:'glass',7:'flowers',8:'portrait',9:'macro',10:'nocturne',13:'rain-glass'};
 const finite=(n,a,b)=>Number.isFinite(n)&&n>=a&&n<=b;
@@ -23,16 +24,23 @@ const localXYZ=(p,limit)=>Array.isArray(p)&&p.length===3&&p.every(x=>finite(x,-l
 // Optional v1 extension. Keep the picked point in the same signed, local
 // coordinate frame as the eye. Never put the return pose or hit payload in a URL.
 function inspection(s,p,a){
- if(s.type!==6||s.privatePin||!Array.isArray(a)||!(a.length===6||a.length===7&&finite(a[6],-1.5,3)))return null;
+ if(s.privatePin||!Array.isArray(a))return null;
+ // Legacy six/seven-element records always belong to a local district.
+ // Other cameras and remote picks carry an explicit scene type.
+ if(s.type===6){
+   if(a.length!==6&&a.length!==7&&!(a.length===8&&a[7]===6))return null;
+ }else if(a.length!==8||a[7]!==s.type||![0,1,2,3,4,5,7,8,9,10,13].includes(s.type))return null;
+ if(a.length>=7&&!finite(a[6],-1.5,3))return null;
  const param=k=>p[keys.indexOf(k)];
- if(param('optic')!==0||param('distance')!==0||!finite(param('focus'),.002,1000)||
+ if(param('optic')!==0||param('distance')!==0||!finite(param('focus'),inspectionNear(s),1000)||
    !Number.isInteger(param('sensor'))||!finite(param('sensor'),...ranges.sensor)||
    !['lens','stop','pitch','yaw'].every(k=>finite(param(k),...ranges[k])))return null;
  const point=a.slice(0,3),[,,,ratio,name,deep]=a;
- if(!localXYZ(point,550)||Math.hypot(...point.map((v,i)=>v-s.target[i]))<.002||
+ const range=Math.hypot(...point.map((v,i)=>v-s.target[i]));
+ if(!localXYZ(point,a.length===8?inspectionRange+550:550)||!finite(range,inspectionNear(s),inspectionRange)||
    !finite(ratio,1,100000)||typeof name!=='string'||
    !/^[A-Za-z][A-Za-z -]{0,27}$/.test(name)||(deep!==0&&deep!==1))return null;
- return {point,ratio,name,deep:!!deep,...(a.length===7?{meter:a[6]}:{})}
+ return {point,ratio,name,deep:!!deep,...(a.length>=7?{meter:a[6]}:{})}
 }
 export function route(search,original){
  const q=new URLSearchParams(search),slug=q.get('scene')||original;
@@ -68,12 +76,13 @@ export function linkTo(s,base,{includeText=false}={}){
  }
  const params=keys.map(k=>k==='time'&&s.type===10?null:s[k]);
  if(s.optic>=6)params[keys.indexOf('optic')]=0;
- const close=s.type===6&&s.inspect;
+ const close=s.inspect;
  let detail;
  if(close){
-   if(s.optic!==0||!localXYZ(s.target,550)||!localXYZ(close.point,550)||typeof close.deep!=='boolean')return null;
+   if(s.optic!==0||!localXYZ(s.target,550)||!localXYZ(close.point,inspectionRange+550)||typeof close.deep!=='boolean')return null;
    detail=[...close.point,close.ratio,close.name,+close.deep];
-   if(close.meter!==undefined)detail.push(close.meter)
+   if(s.type!==6||!localXYZ(close.point,550))detail.push(close.meter??0,s.type)
+   else if(close.meter!==undefined)detail.push(close.meter)
    params[keys.indexOf('sensor')]??=0;
    if(!inspection(s,params,detail))return null;
  }
@@ -132,6 +141,9 @@ export function restoreLink(s,hash){
    if(detail!=null){
      copy.inspect=inspection(copy,p,detail);
      if(!copy.inspect)return s;
+     // Recreate a local orbit for Back. No prior camera or lens prescription
+     // travels in the URL.
+     if(s.type!==6)copy.inspect.home=s.inspect?.home||snapshot(s)
    }
    Object.entries(ranges).forEach(([k,[min,max]],i)=>{
      if(copy.inspect&&k==='focus')min=minimumFocus(copy);
@@ -141,7 +153,7 @@ export function restoreLink(s,hash){
    else {copy.lens=copy.type===6?clamp(copy.lens,WIDE,LONG):limitZoom(copy.lens);copy.focus=Math.max(copy.focus,minimumFocus(copy))}
    const city=s.type===6;
    if(city){copy.distance=0;stageDefaults(copy);if(copy.sunMode!==6)sunlight(copy)}
-   else if(copy.distance<=.05)return s;
+   else if(copy.distance<=.05&&!copy.inspect)return s;
    if(s.type===10)copy.time=0;
    if(s.type===13){
      const [fluid,density,tilt,wetting,sheet,lightField,glassMM,time,dabs,dropRadius,samplePupil]=liquid

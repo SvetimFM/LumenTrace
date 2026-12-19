@@ -1,8 +1,8 @@
 // Registration is per top-level document. This is the only boundary shared
 // by native WebMCP, the local stdio adapter and automated camera tests.
-import {obj,num,int,choice,cameraSchema,cameraPatch,globePose,catalog,destinations,describeCamera,earthPins} from './agent-camera.js?v=a2675409e454'
-import {stageSchema,describeStage,editStage} from './agent-stage.js?v=a2675409e454'
-import {captures,previewSchema,photoSchema,videoSchema,jobSchema,mediaSchema} from './agent-captures.js?v=a2675409e454'
+import {obj,num,int,choice,cameraSchema,cameraPatch,globePose,catalog,destinations,describeCamera,earthPins} from './agent-camera.js?v=85795f56c66f'
+import {stageSchema,describeStage,editStage} from './agent-stage.js?v=85795f56c66f'
+import {captures,previewSchema,photoSchema,videoSchema,jobSchema,mediaSchema,scaleStopsFor} from './agent-captures.js?v=85795f56c66f'
 
 // Check the same small JSON Schema vocabulary on every invocation. Hosts
 // differ on whether they check schemas, particularly nested keyframes.
@@ -41,7 +41,7 @@ function definitions(host,media){
    if(earth)return {viewfinder,camera:{id:'earth',...earth.state()},pins:earthPins}
    const s=host.scene()
    if(host.privateView())return {viewfinder,camera:{id:'private'},hint:'Open a public scene to compose a shot.'}
-   return {viewfinder,camera:describeCamera(s),...stage&&{stage:describeStage(s,viewfinder)}}
+   return {viewfinder,camera:describeCamera(s),scaleStops:scaleStopsFor(s),...stage&&{stage:describeStage(s,viewfinder)}}
  }
  const describe=async({detail='all'})=>({
    ...state(detail!=='camera'),...detail==='all'&&{destinations:catalog(),videoFormats:await media.supported()},
@@ -59,7 +59,11 @@ function definitions(host,media){
    return state()
  }
  function edit(p){
-   host.modify(s=>editStage(s,p,host.size()),p.action==='add')
+   host.modify(s=>{
+     const edited=editStage(s,p,host.size())
+     if(edited.inspect)delete edited.inspect.site
+     return edited
+   },p.action==='add')
    return state(true)
  }
  const tool=(description,inputSchema,call,options={})=>({description,inputSchema,call,...options})
@@ -72,7 +76,7 @@ function definitions(host,media){
    lumen_edit:tool('Stage a subject or light. Inspect the stage first for supported objects, materials, lamp IDs and gels. Screen coordinates refer to the live viewfinder.',stageSchema,edit),
    lumen_preview:tool('Trace a clean scouting frame with luminance histogram and inline JPEG data URL. No Gallery entry. Use the final aspect ratio to evaluate composition.',previewSchema,(p,signal)=>media.start('preview',p,signal)),
    lumen_photo:tool('Render a clean JPEG or PNG with optional raw DNG. Returns file IDs and thumbnail. Defaults to local Gallery save, no download. Use wait:false for slow renders.',photoSchema,(p,signal)=>media.start('photo',p,signal)),
-   lumen_video:tool('Film a silent, frame-accurate WebM or MP4 with optional camera keyframes. Scene motion advances independently of render time. Returns a job ID immediately unless wait:true. Poll lumen_job for files.',videoSchema,(p,signal)=>media.start('video',p,signal)),
+   lumen_video:tool('Film a silent, frame-accurate WebM or MP4. Use keyframes for a moving scene or scale for a reversible zoom through a selected surface, from Earth down to quarks. Returns a job ID immediately unless wait:true. Poll lumen_job for files.',videoSchema,(p,signal)=>media.start('video',p,signal)),
    lumen_job:tool('Poll a capture by id, cancel a running job, or release a finished job and its temporary files. Release leaves Gallery photos alone.',jobSchema,media.job,{parallel:true}),
    lumen_media:tool('Read a capture file by ID in base64 chunks, or request a browser download. Only agent-created outputs from this tab are available. Use nextOffset until eof.',mediaSchema,media.media,{parallel:true})
  }
@@ -84,8 +88,8 @@ function outputSchema(name){
  const str={type:'string'},number={type:'number'},record={type:'object'}
  const rows={type:'array',items:record}
  const image={...str,description:'JPEG data URL. Decode and display as an image.'}
- const exposure={id:str,status:str,progress:number,width:number,height:number,files:rows,thumbnail:image}
- const state={camera:record,stage:record,viewfinder:record,pins:rows}
+ const exposure={id:str,status:str,progress:number,width:number,height:number,files:rows,thumbnail:image,scale:record,stage:str}
+ const state={camera:record,stage:record,viewfinder:record,pins:rows,scaleStops:{type:'array',items:str}}
  const outputs={
    lumen_inspect:{...state,destinations:rows,jobs:rows,videoFormats:{type:'array',items:str}},
    lumen_pick:{...state,hit:record},

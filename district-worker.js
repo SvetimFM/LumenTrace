@@ -1,4 +1,4 @@
-import {district} from './district.js?v=a2675409e454'
+import {district} from './district.js?v=85795f56c66f'
 self.onmessage=async({data:{id,job}})=>{
  try{
    const value=await district(job)

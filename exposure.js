@@ -1,8 +1,8 @@
-import {sceneFrame,primaryTree} from './scene-frame.js?v=a2675409e454'
-import {dimensions,passes} from './transport.js?v=a2675409e454'
-import {reconstruct} from './world.js?v=a2675409e454'
-import {detailView,places} from './streets.js?v=a2675409e454'
-import {mesh} from './stream.js?v=a2675409e454';
+import {sceneFrame,primaryTree} from './scene-frame.js?v=85795f56c66f'
+import {dimensions,passes} from './transport.js?v=85795f56c66f'
+import {reconstruct} from './world.js?v=85795f56c66f'
+import {detailView,places} from './streets.js?v=85795f56c66f'
+import {mesh} from './stream.js?v=85795f56c66f';
 
 export {dimensions}
 export function resolution(room,spec){
@@ -52,11 +52,11 @@ function cpu(room,params,geo,dynamic){
 export function recordSensor(rgb,w,h,scene,choice,signal,composite='',reusable=null){
  const s={}
  for(const key of ['type','seed','auto','ev','iso','sensor','lens','optic','stop','shutter','focus','polar','film','wb','alt','profile'])s[key]=scene[key]
- if(scene.type===6&&scene.optic===0&&scene.inspect)s.inspect={deep:scene.inspect.deep,ratio:scene.inspect.ratio,...(scene.inspect.meter===undefined?{}:{meter:scene.inspect.meter})}
+ if(scene.optic===0&&scene.inspect)s.inspect={deep:scene.inspect.deep,ratio:scene.inspect.ratio,...(scene.inspect.meter===undefined?{}:{meter:scene.inspect.meter})}
  const options={spectral:!!choice.spectral,coating:choice.coating||0,raw:choice.raw??1}
  return new Promise((resolve,reject)=>{
    signal.throwIfAborted()
-   const worker=reusable?.worker||new Worker('./sensor-worker.js?v=a2675409e454',{type:'module'})
+   const worker=reusable?.worker||new Worker('./sensor-worker.js?v=85795f56c66f',{type:'module'})
    if(reusable)reusable.worker=worker
    const abort=()=>finish(signal.reason)
    function finish(error,data){

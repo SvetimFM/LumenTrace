@@ -1,14 +1,15 @@
-import {snapshotOrbit,orbitShot} from './earth-record.js?v=a2675409e454'
-import {planetCamera,planetBand} from './earth-film.js?v=a2675409e454'
-import {deviceProfile} from './device.js?v=a2675409e454'
-import {FilmBudget} from './transport.js?v=a2675409e454'
+import {snapshotOrbit,orbitShot} from './earth-record.js?v=85795f56c66f'
+import {planetCamera,planetBand} from './earth-film.js?v=85795f56c66f'
+import {deviceProfile} from './device.js?v=85795f56c66f'
+import {FilmBudget} from './transport.js?v=85795f56c66f'
 
 // One film coordinator for every pose, including while dragging.
 // Keep at most one motion frame in flight and one newer pose. Cancelling
 // on every pointer event can starve a slow device of visible feedback.
 export function earthCamera(surface,engine,settings,button,status,report,gallery=null,module=null){
- const ctx=surface.getContext('2d',{alpha:false})
- const title=button.title
+ // A video take opens only the offscreen capture path, without live controls.
+ const ctx=surface?.getContext('2d',{alpha:false})
+ const title=button?.title
  const {compact,tier,cores,constrained,workers}=deviceProfile()
  const balanced=tier==='balanced'
  // One private lens heap per lane. Keep small devices at one and leave
@@ -29,6 +30,7 @@ export function earthCamera(surface,engine,settings,button,status,report,gallery
  let worker,active=0,sent=false,disabled=false,saving=false,recipe,start
  let sentChart,sentMap,running,pending,presented=false
  function show(text){
+   if(!status)return
    status.textContent=text
    status.hidden=!text
  }
@@ -59,7 +61,7 @@ export function earthCamera(surface,engine,settings,button,status,report,gallery
  function failed(error){
    if(disabled)return
    console.warn('Earth camera unavailable',error)
-   clear();dispose();disabled=true;button.disabled=true
+   clear();dispose();disabled=true;if(button)button.disabled=true
    report('Earth camera unavailable. Choose a destination in Earth map.')
  }
  // Use the exact same JPEG bytes for Gallery and the download. No
@@ -181,7 +183,7 @@ export function earthCamera(surface,engine,settings,button,status,report,gallery
        if(save)show('Exposing · 0%')
      }
      if(!worker){
-       worker=new Worker('./earth-worker.js?v=a2675409e454',{type:'module'})
+       worker=new Worker('./earth-worker.js?v=85795f56c66f',{type:'module'})
        worker.onerror=e=>failed(e.message)
        worker.onmessage=receive
        // Start a private instance from the already compiled lens while
@@ -199,7 +201,7 @@ export function earthCamera(surface,engine,settings,button,status,report,gallery
      // Browsers without a worker canvas can rasterize this one small
      // texture on the page. Orbit and masks need no canvas readback.
      if(chart?.map&&typeof OffscreenCanvas==='undefined'){
-       const {chartPixels}=await import('./earth-chart.js?v=a2675409e454')
+       const {chartPixels}=await import('./earth-chart.js?v=85795f56c66f')
        if(active!==id)return
        chart={pixels:chartPixels(chartSource)}
      }

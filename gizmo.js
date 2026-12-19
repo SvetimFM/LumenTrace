@@ -1,5 +1,5 @@
-import {frameBasis,propFloor} from './stage.js?v=a2675409e454'
-import {filmScale,clamp} from './world.js?v=a2675409e454'
+import {frameBasis,propFloor} from './stage.js?v=85795f56c66f'
+import {filmScale,clamp} from './world.js?v=85795f56c66f'
 
 const keys=['x','y','z'],colors=['#ff7065','#76ed99','#66baff']
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2]

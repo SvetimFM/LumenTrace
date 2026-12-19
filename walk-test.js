@@ -1,5 +1,5 @@
-import {linkTo} from './share.js?v=a2675409e454'
-import {barriers,move} from './walk.js?v=a2675409e454'
+import {linkTo} from './share.js?v=85795f56c66f'
+import {barriers,move} from './walk.js?v=85795f56c66f'
 const percentile=(a,p)=>a.slice().sort((x,y)=>x-y)[Math.ceil(a.length*p)-1]
 export function summarize(frames){
  if(frames.length<3)throw Error('Too few completed frames for a measurement.');

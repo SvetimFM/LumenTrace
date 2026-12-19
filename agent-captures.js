@@ -1,6 +1,8 @@
-import {bool,choice,int,num,obj,motionKeys,pathFor} from './agent-camera.js?v=a2675409e454'
-import {createVideo,videoFormats} from './agent-video.js?v=a2675409e454'
-import {createTray} from './agent-tray.js?v=a2675409e454'
+import {bool,choice,int,num,obj,motionKeys,pathFor} from './agent-camera.js?v=85795f56c66f'
+import {createVideo,videoFormats} from './agent-video.js?v=85795f56c66f'
+import {createTray} from './agent-tray.js?v=85795f56c66f'
+import {scaleStops} from './scale-path.js?v=85795f56c66f'
+import {canOpenEarth} from './earth-zoom.js?v=85795f56c66f'
 
 const shape=(side,maxSamples)=>({
  width:int(32,side,'Output pixels. Supply both dimensions for an exact frame.'),
@@ -16,11 +18,21 @@ const output={
 export const previewSchema=obj(shape(960,32))
 export const photoSchema=obj({...shape(4096,1024),...output,format:choice(['jpeg','png']),
  raw:bool('Also return a DNG negative.'),gallery:bool('Save in the local photo Gallery. Default true.')})
+export const scaleStopsFor=s=>canOpenEarth(s)&&(!s.inspect||s.inspect.home)?[...scaleStops]:scaleStops.slice(1)
+const scaleSchema=obj({
+ from:choice(scaleStops,'First scale. Check scaleStops in lumen_inspect. Earth requires a geolocated ground camera.'),
+ to:choice(scaleStops,'Last scale. Choose a different stop in either direction.'),
+ roundTrip:bool('Return to the starting scale within the same duration. Requires at least three frames.'),
+ loop:bool('Artistic match from a quark back to Earth. Only for earth to quarks. Requires at least 12 frames. Omit roundTrip.'),
+ x:num(0,1,'Surface point from the left of the live viewfinder. Defaults to 0.5.'),
+ y:num(0,1,'Surface point from the top of the live viewfinder. Defaults to 0.5.')
+},['from','to'])
 export const videoSchema=obj({...shape(4096,256),...output,format:choice(['webm','mp4'],'Use a supported WebCodecs format from lumen_inspect. No audio.'),
  duration:num(.05,600,'Seconds. Duration × fps is rounded to a whole frame count, from 2 to 36000.'),
  fps:num(1,120,'Frames per second, default 24. Both dimensions must be even.'),
- speed:num(0,8,'Simulation seconds per second. Zero freezes the subject while moving the camera. Default 1.'),
+ speed:num(0,8,'Simulation seconds per second. Default 1 for regular movies. Scale moves freeze the subject.'),
  easing:choice(['smooth','linear','hold'],'Interpolation along each track. Smooth is the default.'),
+ scale:{...scaleSchema,description:'Trace one fixed surface across scales. Start in a camera scene. Up to 1920 pixels per side. Omit keyframes, easing, speed, bounces and spectral. Microscopic and subatomic views are representative models.'},
  keyframes:{type:'array',maxItems:120,description:'Increasing times in seconds. Each property moves independently from the starting pose. Relative moves are always relative to that initial camera. Earth takes only lat/lon/altitude/yaw.',
    items:obj({at:num(0,600),...motionKeys},['at'])}
 },['duration'])
@@ -107,19 +119,36 @@ export function captures(host){
  }
  async function start(kind,p,signal){
    const preview=kind==='preview',video=kind==='video',wait=p.wait??!video
-   const earth=host.earth(),base=earth?earth.state():host.snapshot()
+   const earth=host.earth()
    const {width,height}=dimensions(p,kind,host.size())
    const samples=p.samples??(preview||video?2:8),fps=p.fps??24,frames=video?Math.round(fps*p.duration):1
    if(video&&(frames<2||frames>36000))throw Error('A movie needs 2–36000 frames. Adjust duration or fps.')
+   // Pick once under the capture lock. Scale takes supply their own camera
+   // path and hold the subject at a single instant in either direction.
+   const scale=video&&p.scale?{x:.5,y:.5,...p.scale}:null
+   if(scale){
+     if(earth)throw Error('Land or open a camera scene first. Use scale.from or scale.to to include Earth.')
+     if([scale.from,scale.to].includes('earth')&&!scaleStopsFor(host.scene()).includes('earth'))
+       throw Error('Start from a geolocated ground camera to include Earth. Check scaleStops in lumen_inspect.')
+     if(scale.from===scale.to)throw Error('Choose two different scales.')
+     if(scale.loop&&(scale.from!=='earth'||scale.to!=='quarks'||scale.roundTrip))
+       throw Error('Loop requires earth to quarks without roundTrip.')
+     if(scale.loop&&frames<12)throw Error('A loop needs at least 12 frames.')
+     if(scale.roundTrip&&frames<3)throw Error('A return trip needs at least three frames.')
+     if(Math.max(width,height)>1920)throw Error('Scale films support up to 1920 pixels per side.')
+     if(p.keyframes||p.easing||p.speed||p.bounces||p.spectral)
+       throw Error('Scale films freeze scene time. Omit keyframes, easing, speed, bounces and spectral.')
+   }
    if(earth&&(p.spectral||p.bounces!=null||p.speed!=null))throw Error('Earth uses fixed lighting depth, color and time. Omit spectral, bounces and speed.')
-   const pose=video?pathFor(base,earth,p,frames):()=>({})
+   const base=scale?null:earth?earth.state():host.snapshot()
+   const pose=video&&!scale?pathFor(base,earth,p,frames):()=>({})
    const format=video?p.format??(await supported())[0]:p.format??'jpeg'
    if(video&&!(await supported()).includes(format))throw Error('No compatible encoder. Check videoFormats in lumen_inspect. WebCodecs requires HTTPS or localhost.')
    signal?.throwIfAborted()
    const id=crypto.randomUUID(),abort=new AbortController()
    const name=p.name?.replace(/[^\p{L}\p{N}_-]+/gu,'-').replace(/^-+|-+$/g,'')||'Lumen-'+id.slice(0,8)
    const j={id,name,kind,abort,status:'running',fraction:0,files:[],
-     summary:{width,height,samples,format,...video&&{frames,fps,duration:frames/fps}}}
+     summary:{width,height,samples,format,...video&&{frames,fps,duration:frames/fps},...scale&&{scale:{...scale}}}}
    const stop=()=>abort.abort(),esc=e=>{
      if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();stop()}
    }
@@ -133,15 +162,20 @@ export function captures(host){
    async function run(){
      let encoder,last=0,first=performance.now(),still
      const progress=(fraction,backend)=>{
-       if(backend)j.summary.backend=backend
+       if(backend)j.summary[scale?'stage':'backend']=backend
        j.fraction=Math.min(.999,Math.max(fraction,j.fraction))
        if(!preview&&(!last||performance.now()-last>110)){
          last=performance.now()
          const label=video?'Frame '+Math.min(frames,1+Math.floor(fraction*frames))+' / '+frames:backend||'Developing'
-         tray.progress({id,kind,fraction:j.fraction,label})
+         tray.progress({id,kind,fraction:j.fraction,label:scale&&backend?backend+' · '+label:label})
        }
      }
      const token=abort.signal
+     async function receiveCanvas(canvas,index){
+       token.throwIfAborted()
+       if(!index||index===Math.floor(frames/2))j.thumbnail=thumb(canvas)
+       if(video)await encoder.add(canvas)
+     }
      async function receive(frame,index){
        token.throwIfAborted()
        const {canvas,stats,raw}=frame
@@ -151,8 +185,8 @@ export function captures(host){
          j.summary.luminance=analyze(canvas)
          return
        }
-       if(!index||index===Math.floor(frames/2))j.thumbnail=thumb(canvas)
-       if(video)return encoder.add(canvas)
+       await receiveCanvas(canvas,index)
+       if(video)return
        still={frame,blob:await imageBlob(canvas,'image/'+format)}
        if(p.raw&&!raw)throw Error('The renderer did not return a DNG negative.')
      }
@@ -161,14 +195,16 @@ export function captures(host){
        progress(0)
        if(video)encoder=await createVideo({width,height,fps,frames,format,signal:token})
        const settings={width,height,samples,raw:!!p.raw,signal:token}
-       if(earth){
+       if(scale){
+         await host.scaleFilm({...scale,width,height,frames,fps,samples,signal:token,progress,onFrame:receiveCanvas})
+       }else if(earth){
          for(let i=0;i<frames;i++){
            token.throwIfAborted()
            const frame=await earth.render({...settings,pose:pose(i),progress:f=>progress((i+f)/frames,'WASM')})
            await receive(frame,i)
          }
        }else{
-         const {renderFilm}=await import('./agent-film.js?v=a2675409e454')
+         const {renderFilm}=await import('./agent-film.js?v=85795f56c66f')
          await renderFilm({...settings,base,room:host.room,frames,fps,progress,onFrame:receive,
            spectral:p.spectral,bounces:p.bounces,poseAt:i=>({...pose(i),time:base.time+i*(p.speed??1)/fps})})
        }

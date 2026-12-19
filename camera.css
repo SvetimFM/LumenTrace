@@ -1,7 +1,7 @@
-@import url('./continuum.css?v=a2675409e454');
-@import url('./city-pairs.css?v=a2675409e454');
-@import url('./letters.css?v=a2675409e454');
-@import url('./bracket.css?v=a2675409e454');
+@import url('./continuum.css?v=85795f56c66f');
+@import url('./city-pairs.css?v=85795f56c66f');
+@import url('./letters.css?v=85795f56c66f');
+@import url('./bracket.css?v=85795f56c66f');
 @font-face{font-family:Inter;src:url(inter.woff2) format('woff2');font-weight:100 900;font-display:swap}
 :root{--line:#ffffff19;--muted:#a7a8ad;--ink:#f6f6f7;--accent:#ff814b;--panel:#131416;--rail:5vw;color-scheme:dark;color:var(--ink);font:14px Inter,system-ui,sans-serif;letter-spacing:-.018em;background:#101113}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1038,4 +1038,19 @@ body:has(#tabs [data-mode=Liquid]:not([hidden])) #deck .param[data-key=focus]{mi
 @media(max-width:760px){
  #view:has(#sceneTools.inspecting) #fieldBar{display:none}
  #sceneTools:not(.inspecting):has(#surfaceTool:not([hidden])) #fps{position:absolute;top:39px;left:142px;white-space:nowrap}
+}
+
+#surfaceTools #surfaceFilm{color:#ffbc91}
+@media(max-width:540px){
+ #surfaceTools{grid-template-columns:auto minmax(0,1fr) auto auto auto}
+ #surfaceWidth{grid-column:2/4;min-width:0;overflow:hidden;text-overflow:ellipsis}
+ #surfaceDepth{grid-column:1/3}
+ #surfaceFilm{grid-column:3/4}
+ #surfaceMicro{grid-column:4/6}
+ #surfaceTools #surfaceFilm svg{display:none}
+ #surfaceTools #surfaceMicro{padding:0 4px}
+}
+@media(max-width:365px){
+ #surfaceTools #surfaceBack{width:28px;padding:0}
+ #surfaceTools #surfaceMicro svg{display:none}
 }

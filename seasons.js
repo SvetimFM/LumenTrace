@@ -1,12 +1,12 @@
 // A generated field study in the bundled Seattle east/up/north coordinate frame.
 // The tracked blooms share the close-up garden's first three rosette offsets,
 // face directions and 3.6 s feeding cycle. All distances here are metres.
-import {onCafeLot} from './pier-site.js?v=a2675409e454'
-import {pier,digest} from './continuum.js?v=a2675409e454'
-import {beds,waterfrontBed,landingBed} from './beds.js?v=a2675409e454'
-import {lotSeed} from './architecture.js?v=a2675409e454'
-import {rng} from './world.js?v=a2675409e454'
-import {pollinatorFlight,wingAngle} from './bee.js?v=a2675409e454'
+import {onCafeLot} from './pier-site.js?v=85795f56c66f'
+import {pier,digest} from './continuum.js?v=85795f56c66f'
+import {beds,waterfrontBed,landingBed} from './beds.js?v=85795f56c66f'
+import {lotSeed} from './architecture.js?v=85795f56c66f'
+import {rng} from './world.js?v=85795f56c66f'
+import {pollinatorFlight,wingAngle} from './bee.js?v=85795f56c66f'
 
 const {cos,sin,hypot,atan2,min,max,floor,PI}=Math
 const clamp=x=>min(1,max(0,x))
@@ -100,7 +100,7 @@ export function nearbyHabitat(s,city,maxDistance=24,accept=null){
  return closest?{...closest,distance:maxDistance}:null
 }
 export function findHabitat(s,city,hit){
- if(!hit||hit[5]!==9||![83,84,85,86].includes(hit[9]))return null
+ if(!hit||hit[5]!==9||![83,84,85,86,87].includes(hit[9]))return null
  if(hit.patch)return hit.patch
  const target=[hit[2],hit[3],hit[4]]
  for(const p of city?.habitat?.patches||[]){
@@ -112,7 +112,7 @@ export function habitatView(s,patch,mode='flower'){
  return waterfront(localBed(s,patch),mode)
 }
 export function bloomHit(s,hit){
- if(!s.continuum||s.key!=='seattle'||!hit||hit[5]!==9||![83,84,85,86].includes(hit[9]))return false
+ if(!s.continuum||s.key!=='seattle'||!hit||hit[5]!==9||![83,84,85,86,87].includes(hit[9]))return false
  return hypot(hit[2]-X,hit[3]-Y,hit[4]-Z)<.54
 }
 export function waterfront(s,mode='walk'){

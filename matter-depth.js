@@ -1,7 +1,7 @@
 // Field widths are in nm along the long edge. Only the wing has an
 // anatomical calibration. Other slides and the lower scales are models.
 // Keep the optical address separate, including the exact source pan.
-import {wingLimit,wingPitch,wingFrame,hindwing} from './wing.js?v=a2675409e454'
+import {wingLimit,wingPitch,wingFrame,hindwing} from './wing.js?v=85795f56c66f'
 
 export const minimumField=.65e-6
 // At these zooms the resolved structure fills the frame. Hand off before
@@ -11,11 +11,13 @@ const entrance=[24000,24000,24000,12000,12000,24000,12000,12000]
 const materialBySlide=[0,1,2,3,3,4,0,0,4]
 const materials=[
  ['Cellulose','Carbon',6,12,'Bundled fibres form a plant cell wall. Follow the fine ridges into a chain of sugar rings.','Linked sugar rings form cellulose. The highlighted site leads to a carbon atom.'],
- ['Protein','Carbon',6,12,'A woven fibre resolves into bundles of protein strands.','A peptide chain represents the protein in a silk fibre. Follow one carbon site along its backbone.'],
+ ['Protein','Carbon',6,12,'A fibre resolves into bundles of protein strands.','A peptide chain represents a protein strand. Follow one carbon site along its backbone.'],
  ['Silica','Silicon',14,28,'Fine fractures cross the surface of this silica model. The ridges resolve into grains.','Oxygen links neighbouring silicon sites. Follow a central silicon atom into its electron cloud.'],
  ['Water','Oxygen',8,16,'A suspended vesicle brings water and a lipid surface into contact.','Two hydrogens meet an oxygen at an angle. Follow the oxygen of one water molecule.'],
  ['Chitin','Carbon',6,12,'Layers of chitin fibrils reinforce the insect cuticle.','Chitin contains repeating sugar derivatives. Follow a carbon atom in the chain.'],
- ['Gold','Gold',79,197,'Gold forms stepped terraces. Follow the edges to the underlying crystal.','These are neighbouring atoms in a metal lattice. There are no separate gold molecules in this crystal.']
+ ['Gold','Gold',79,197,'Gold forms stepped terraces. Follow the edges to the underlying crystal.','These are neighbouring atoms in a metal lattice. There are no separate gold molecules in this crystal.'],
+ ['Chromium','Chromium',24,52,'A stepped metallic surface models a grain in a chrome finish.','The model shows the square faces of a body-centred cubic lattice. Atoms in the next layer sit below the centres of the squares.'],
+ ['Iron','Iron',26,56,'This model uses a grain of pure iron to represent a metal structure.','Two staggered planes reveal the body-centred cubic structure of alpha iron. The model omits alloying elements.']
 ]
 export const edgeOf=m=>bounds[m.mode]
 export const materialOf=m=>m.material??materialBySlide[m.mode]
@@ -30,7 +32,7 @@ export const maxDepth=(m,w,h)=>edgeOf(m)+Math.log2(entryField(m,w,h)/minimumFiel
 export const stops=['slide','nano','molecule','atom','nucleus','proton','quarks']
 export const stopLabels=['Slide','Nano','Molecule','Atom','Nucleus','Proton','Quarks']
 export function landmark(m,key){
- const widthFm=[13,13,16,14,13,29][materialOf(m)]
+ const widthFm=[13,13,16,14,13,29,19,19][materialOf(m)]
  return [0,180,2.4,.31,widthFm*1e-6,2.6e-6,minimumField][stops.indexOf(key)]
 }
 export function phase(m){
@@ -71,7 +73,7 @@ export function describeDepth(m){
  const [title,note]=({
    slide:[name,''],
    nano:[name==='Water'?'Water interface':name,nano],
-   molecule:[['Cellulose chain','Protein backbone','Silica network','Water molecules','Chitin chain','Gold lattice'][materialOf(m)],molecule],
+   molecule:[['Cellulose chain','Protein backbone','Silica network','Water molecules','Chitin chain','Gold lattice','Chromium lattice','Iron lattice'][materialOf(m)],molecule],
    atom:nm<.008?['Inside the atom','The nucleus repels positive test charges. The curves show how a more energetic probe can approach closer.']:
      [element+' atom',nm<.055?'The innermost electron shell surrounds the tiny nucleus. Keep going to see how a charged probe would scatter.':'Brightness shows a slice through selected electron orbitals. The nucleus is enlarged for visibility.'],
    nucleus:[atom,Z+' protons and '+(A-Z)+' neutrons form this nucleus. Copper marks protons, teal marks neutrons. Follow the gold proton.'],
@@ -83,7 +85,7 @@ export function describeDepth(m){
 export function restoreDepth(m,q){
  for(const k of ['material','scale','depth'])if(q.getAll(k).length>1)return false
  if(q.has('material')){
-   if(!/^[0-5]$/.test(q.get('material')))return false
+   if(!/^[0-7]$/.test(q.get('material')))return false
    m.material=Number(q.get('material'))
  }
  if(q.has('scale')){

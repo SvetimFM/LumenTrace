@@ -1,8 +1,8 @@
 // DNG 1.4. A single uncompressed little-endian TIFF strip preserves each
 // simulated 14-bit ADC code exactly, including values below black. No JPEG,
 // demosaicing, private metadata, geographic coordinates or browser APIs here.
-import {blackLevel,whiteLevel} from './negative.js?v=a2675409e454'
-import {formats,glass} from './world.js?v=a2675409e454'
+import {blackLevel,whiteLevel} from './negative.js?v=85795f56c66f'
+import {formats,glass} from './world.js?v=85795f56c66f'
 
 const BYTE=1,ASCII=2,SHORT=3,LONG=4,RATIONAL=5,SRATIONAL=10
 const size={[BYTE]:1,[ASCII]:1,[SHORT]:2,[LONG]:4,[RATIONAL]:8,[SRATIONAL]:8}
@@ -11,7 +11,7 @@ const xyzToCamera=[3.2404542,-1.5371385,-.4985314,-.969266,1.8760108,.041556,.05
 export function dng({codes,w,h,profile,headroom},s,source='Simulated exposure'){
  if(!(codes instanceof Uint16Array)||codes.length!==w*h)throw RangeError('Missing raw photosites')
  const camera='LumenTrace '+formats[s.sensor||0][0]
- const inspect=s.type===6&&s.optic===0&&s.inspect
+ const inspect=s.optic===0&&s.inspect
  const lens=s.scienceModel?'Illustrative model':inspect?.deep?'Pinhole inspection':s.type===11?'Microscope objective':s.optic===6?s.profile.name:glass[s.optic||0][0]
  if(inspect)source+=' | '+(inspect.deep?'Pinhole inspection':'Lens inspection')+' | '+inspect.ratio+'x ray magnification'
  const mono=profile.mono

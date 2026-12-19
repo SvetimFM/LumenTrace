@@ -1,6 +1,6 @@
 // A tracing lane only needs the compiled lens and the packed view. The
 // coordinator owns map construction, accumulation, development and export.
-import {planetLens,installPlanet} from './earth-film.js?v=a2675409e454'
+import {planetLens,installPlanet} from './earth-film.js?v=85795f56c66f'
 let api,raw,blocksChart=false
 onmessage=({data})=>{
  const {module,atlas,frame,w,h,y,rows,pass,buffer}=data

@@ -202,3 +202,29 @@
  #matter .scopeRuler{bottom:calc(var(--b) + 125px)}
  #matter .scopeToast,#matter .scopeCopy{bottom:calc(var(--b) + 130px)}
 }
+
+#matter #scopeEntrance{pointer-events:none;width:100%;height:100%}
+#matter #scopeFilm{color:var(--orange)}
+@media(max-width:990px),(max-height:510px){
+ #matter #scopeFilm span{display:none}
+ #matter .scopeHead #scopeFilm{min-width:34px;padding:0 7px}
+}
+@media(max-width:730px){
+ #matter .scopeHead strong,#matter .scopeShare span{display:none}
+}
+@media(max-width:410px){
+ #matter .scopeHead .scopeSwim{font-size:11px;padding:0 6px}
+ #matter .scopeHead .scopeExplore{padding:0 7px}
+ #matter .scopeHead #exitLayer,#matter .scopeHead .scopeShare{padding:0 6px}
+}
+#matter #scopeLoop{display:flex;align-items:center;justify-content:center;position:absolute;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid #ffbd8f66;min-height:34px;color:#ffccb0;white-space:nowrap;font-size:13px}
+#matter #scopeLoop:hover{background:#443326}
+@media(max-height:510px){#matter #scopeLoop{bottom:calc(100% - 3px);min-height:28px}}
+
+#matter:has(#scopeLoop:not([hidden])) :is(.scopeToast,.scopeCopy){bottom:calc(var(--b) + 210px)}
+@media(max-width:700px){
+ #matter:has(#scopeLoop:not([hidden])) :is(.scopeToast,.scopeCopy){bottom:calc(var(--b) + 250px)}
+}
+@media(max-height:510px) and (orientation:landscape){
+ #matter:has(#scopeLoop:not([hidden])) :is(.scopeToast,.scopeCopy){bottom:calc(var(--b) + 154px)}
+}

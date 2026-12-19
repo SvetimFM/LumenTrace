@@ -1,13 +1,13 @@
-import {heightAt} from './ground.js?v=a2675409e454'
-import {conditions} from './weather.js?v=a2675409e454'
-import {frameBasis} from './spatial.js?v=a2675409e454'
+import {heightAt} from './ground.js?v=85795f56c66f'
+import {conditions} from './weather.js?v=85795f56c66f'
+import {frameBasis} from './spatial.js?v=85795f56c66f'
 export {frameBasis}
 // City editing is expressed in world metres. Camera motion leaves props in place.
-import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=a2675409e454';
-import {sculpture,textLabel,TEXT_FORM} from './lettering.js?v=a2675409e454';
-import {structural,structureNames,structureRecipe} from './structure-geometry.js?v=a2675409e454';
-import {shopLights} from './pier-site.js?v=a2675409e454'
-import {sunlight} from './mapdata.js?v=a2675409e454';
+import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=85795f56c66f';
+import {sculpture,textLabel,TEXT_FORM} from './lettering.js?v=85795f56c66f';
+import {structural,structureNames,structureRecipe} from './structure-geometry.js?v=85795f56c66f';
+import {shopLights} from './pier-site.js?v=85795f56c66f'
+import {sunlight} from './mapdata.js?v=85795f56c66f';
 const {cos,sin,tan,atan2,hypot,PI}=Math,rad=PI/180;
 export const instants=['Clock','Sunrise','Noon','Golden hour','Blue hour','Night','Manual'];
 export const finishes=['Light','Chrome','Crystal','Gold','Amber','Lagoon','Porcelain','Obsidian'];
