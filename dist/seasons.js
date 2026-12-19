@@ -100,7 +100,7 @@ export function nearbyHabitat(s,city,maxDistance=24,accept=null){
  return closest?{...closest,distance:maxDistance}:null
 }
 export function findHabitat(s,city,hit){
- if(!hit||hit[5]!==9||![83,84,85,86].includes(hit[9]))return null
+ if(!hit||hit[5]!==9||![83,84,85,86,87].includes(hit[9]))return null
  if(hit.patch)return hit.patch
  const target=[hit[2],hit[3],hit[4]]
  for(const p of city?.habitat?.patches||[]){
@@ -112,7 +112,7 @@ export function habitatView(s,patch,mode='flower'){
  return waterfront(localBed(s,patch),mode)
 }
 export function bloomHit(s,hit){
- if(!s.continuum||s.key!=='seattle'||!hit||hit[5]!==9||![83,84,85,86].includes(hit[9]))return false
+ if(!s.continuum||s.key!=='seattle'||!hit||hit[5]!==9||![83,84,85,86,87].includes(hit[9]))return false
  return hypot(hit[2]-X,hit[3]-Y,hit[4]-Z)<.54
 }
 export function waterfront(s,mode='walk'){

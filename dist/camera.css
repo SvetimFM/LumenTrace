@@ -1039,3 +1039,18 @@ body:has(#tabs [data-mode=Liquid]:not([hidden])) #deck .param[data-key=focus]{mi
  #view:has(#sceneTools.inspecting) #fieldBar{display:none}
  #sceneTools:not(.inspecting):has(#surfaceTool:not([hidden])) #fps{position:absolute;top:39px;left:142px;white-space:nowrap}
 }
+
+#surfaceTools #surfaceFilm{color:#ffbc91}
+@media(max-width:540px){
+ #surfaceTools{grid-template-columns:auto minmax(0,1fr) auto auto auto}
+ #surfaceWidth{grid-column:2/4;min-width:0;overflow:hidden;text-overflow:ellipsis}
+ #surfaceDepth{grid-column:1/3}
+ #surfaceFilm{grid-column:3/4}
+ #surfaceMicro{grid-column:4/6}
+ #surfaceTools #surfaceFilm svg{display:none}
+ #surfaceTools #surfaceMicro{padding:0 4px}
+}
+@media(max-width:365px){
+ #surfaceTools #surfaceBack{width:28px;padding:0}
+ #surfaceTools #surfaceMicro svg{display:none}
+}

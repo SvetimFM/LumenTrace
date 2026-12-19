@@ -344,9 +344,9 @@ function finder(room,canvas,base){
  }
 }
 
-export function openBracket({room,scene,dialog,near,save}){
+export function openBracket({room,scene,dialog,near,save,scale}){
  const unit=scene.field==='drop'?'u':'m'
- const inspect=scene.type===6&&scene.optic===0&&scene.inspect
+ const inspect=scene.optic===0&&scene.inspect
  const pinhole=!!inspect?.deep
  const optics=(pinhole?'Pinhole':'ƒ/'+scene.stop)+(inspect?' · '+fixed(inspect.ratio)+'× inspection':'')
  // Center an odd bracket on the selected focal plane in optical power.
@@ -359,7 +359,7 @@ export function openBracket({room,scene,dialog,near,save}){
  const tab=(id,title)=>'<button type="button" data-sequence="'+id+'">'+title+'</button>'
  dialog('Sequences',`
  <div id="bracket">
-   <div class="sqTabs">${Object.entries(modes).map(([k,v])=>tab(k,v)).join('')}</div>
+   <div class="sqTabs">${Object.entries(modes).map(([k,v])=>tab(k,v)).join('')}${scale?'<button id="sqScale" type="button" title="Film a zoom through the subject at the centre">Scale film</button>':''}</div>
    <div class="sqGrid">
      <div class="sqLeft">
        <div class="sqViewer">
@@ -419,6 +419,12 @@ export function openBracket({room,scene,dialog,near,save}){
    const stack=tabs.find(b=>b.dataset.sequence==='stack')
    stack.disabled=true
    stack.title='Focus stacking requires a finite aperture.'
+ }
+ if(scale)$('sqScale').onclick=()=>{
+   if(job)return
+   stopPreview()
+   box.addEventListener('close',scale,{once:true})
+   box.close()
  }
  const status=str=>{$('sqStatus').textContent=str},badge=str=>{$('sqBadge').textContent=str}
  const base=saveFrame(scene)

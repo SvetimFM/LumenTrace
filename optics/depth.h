@@ -14,8 +14,8 @@ static struct {
 } depthView;
 
 int depthPrepare(int w,int h,uint32_t key,int material,float nm,float dx,float dy,float lx,float ly){
- if(w<1||h<1||w>1920||h>1920||material<0||material>5||nm<.00000064f||nm>1e6f)return 0;
- static const int elements[]={6,6,14,8,6,79};
+ if(w<1||h<1||w>1920||h>1920||material<0||material>7||nm<.00000064f||nm>1e6f)return 0;
+ static const int elements[]={6,6,14,8,6,79,24,26};
  depthView.w=w;depthView.h=h;depthView.span=1.f/hi(w,h);
  scopeDim=hi(w,h);
  depthView.key=key;depthView.material=material;depthView.Z=elements[material];

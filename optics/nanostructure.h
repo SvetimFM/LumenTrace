@@ -128,7 +128,11 @@ static inline V nanoStrands(float x,float y,float px,int mat,uint32_t key,V l){
  light=mad(light,v(1,.96f,.86f),.49f*sq(hl)+.095f*hl);
  return mad(v(.007f,.009f,.015f),light,amount);
 }
-static inline V nanoRock(float x,float y,float px,int gold,uint32_t key,V l){
+// Conventional bcc cells, in nm. Values rounded from the elemental
+// lattice table at https://www.gisaxs.com/index.php/Lattice%3ABCC .
+static inline float bccPitch(int mat){return mat==6?.2884f:.2866f;}
+static inline V nanoRock(float x,float y,float px,int mat,uint32_t key,V l){
+ int gold=mat==5;
  float m=nanoField(x*.0031f,y*.0031f,key);
  float t=nanoField(x*.037f,y*.037f,key+31);
  float u=x+57*m+3.7f*t,w=y+42*nanoField(x*.0021f,y*.0021f,key+92)+t*5;
@@ -139,7 +143,7 @@ static inline V nanoRock(float x,float y,float px,int gold,uint32_t key,V l){
  float cut=smooth(.003f,.04f,g.b)*.8f+.2f;
  float shine;
  V col,n;
- if(gold){
+ if(mat>=5){
    float slope=1.57f+g.k*3.49f;
    float a=cosf(slope),b=sinf(slope);
    float k=x*a+y*b,j=y*a-x*b;
@@ -156,9 +160,11 @@ static inline V nanoRock(float x,float y,float px,int gold,uint32_t key,V l){
      n.x+=.36f*grain;n.y+=.23f*grain;
    }
    if(px<.2f){
-     // A close-packed plane. Its in-plane spacing is about 0.29 nm.
-     float Y=j/.25f+.5f*floorf(h),J=floorf(Y+.5f);
-     float X=fract(k/.289f+.5f*(J+1))-.5f;
+     // Triangular Au (111) or square Cr/Fe (001) terraces. A step
+     // shifts the exposed bcc plane by half a cell in both axes.
+     float shift=.5f*floorf(h);
+     float Y=j/(gold?.25f:bccPitch(mat))+shift,J=floorf(Y+.5f);
+     float X=gold?fract(k/.289f+.5f*(J+1))-.5f:fract(k/bccPitch(mat)+shift+.5f)-.5f;
      float d=Y-J,fade=1-smooth(.035f,.18f,px);
      n=mad(n,v(a*X-b*d,b*X+a*d,0),1.16f*fade);
      grain+=fade*(.54f-2.1f*(X*X+d*d));
@@ -167,8 +173,15 @@ static inline V nanoRock(float x,float y,float px,int gold,uint32_t key,V l){
    shine=nanoShine(n,l);
    float band=hi(.16f,.32f+.32f*q.k+.16f*m+.56f*grain+.22f*riser-.37f*step);
    float glint=sat(1.02f*dot(n,l));
-   col=mul(v(1,.431f,.072f),band*(.15f+.90f*sq(glint))+.10f*shine);
-   col=mad(col,v(1,.83f,.52f),.54f*sq(shine));
+   V tint=gold?v(1,.431f,.072f):mat==6?v(.39f,.68f,.91f):v(.56f,.48f,.42f);
+   col=mul(tint,band*(.15f+.90f*sq(glint))+.10f*shine);
+   col=mad(col,gold?v(1,.83f,.52f):v(.84f,.96f,1),.54f*sq(shine));
+   if(!gold){
+     // Keep a raking highlight on the metal steps, even when the
+     // specular lobe of the entire grain falls outside the objective.
+     float bevel=1-smooth(.02f,.12f,1-riser);
+     col=mad(mul(col,1+.48f*riser),tint,(.09f+.17f*glint)*bevel*(1-smooth(1.4f,5,px)));
+   }
  }else{
    float tilt=TAU*g.k;
    n=mad(v(.36f*sinf(tilt),.36f*cosf(tilt),1),g.normal,lip);
@@ -250,7 +263,7 @@ static inline V nanoPlate(float x,float y,float nm,int material,uint32_t key,V l
  a*=r;b*=r;
  float u=a*x+b*y,w=a*y-b*x;
  V l=v(a*lamp.x+b*lamp.y,a*lamp.y-b*lamp.x,lamp.z);
- V c=material==2||material==5?nanoRock(u,w,px,material==5,key,l):
+ V c=material==2||material>=5?nanoRock(u,w,px,material,key,l):
    material==3?nanoVesicles(u,w,px,key,l):nanoStrands(u,w,px,material,key,l);
  return v(sat(c.x),sat(c.y),sat(c.z));
 }

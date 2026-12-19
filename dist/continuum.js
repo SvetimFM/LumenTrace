@@ -105,10 +105,24 @@ export function waterfrontOffset(point){
 }
 export function surfaceAddress(s,hit,mode){
  if(s.continuum?.kind==='flower'&&hit[5]===38)return beeWing(here(s),wingHit(hit[10],hit[11])?.id)
+ const tag=[mode,hit[5],hit[9]||0]
+ // Keep the original landscape and anatomical paths. Where different
+ // props or media occupy the same location, add their identity to the
+ // address. Author text, photos and raw scene records never enter a link.
+ const objects=s.type===13?s.paneSite?.objects:s.type===7?s.surround?.ground?.objects:s.objects
+ const prop=hit[0]>=0&&objects?.[hit[0]]
+ if(prop)tag.push('prop',hit[0],prop.form??0,prop.material)
+ if(s.type===13&&(hit[5]===62||hit[5]===61&&s.sheet>0))tag.push('liquid',s.fluid)
+ // Silk owns a single unwrapped chart. Use material coordinates on the
+ // undeformed cloth so a moving fold carries its own weave with it.
+ if(s.type===10&&hit[5]===38&&Number.isFinite(hit[10])&&Number.isFinite(hit[11])){
+   return descend(here(s),'slide',[...tag,'weave'],cell([3.65*hit[10],1.74*hit[11],0],13))
+ }
  const local=[hit[2],hit[3],hit[4]]
  const point=s.continuum?.kind==='flower'
    ?gardenOffset(local,s.surround?.patch?.heading??pier.heading):worldPoint(s,local)
- return descend(here(s),'slide',[mode,hit[5],hit[9]||0],cell(point,s.type===9||s.type===13?18:s.type===7?15:9))
+ const bits=s.type===9||s.type===13?18:s.type===7?15:s.type===6?9:13
+ return descend(here(s),'slide',tag,cell(point,bits))
 }
 export function sampleWorld(s,m,kind='drop'){
  const parent=m.continuum||here(s)

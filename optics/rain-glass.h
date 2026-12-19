@@ -507,16 +507,19 @@ static float paneLamp(V pos,V ray,int lamp,int budget,V *wi){
 
 static inline void rainPick(V origin,V d){
   Skin h=paneAir(mul(origin,1000),d,-1,0);
-  float t=h.t*.001f;
-  int type=h.t>=RAIN_FAR?-1:h.cap?62:61;
+  float t=h.t*.001f,theme=0;
+  int type=h.t>=RAIN_FAR?-1:h.cap?62:61,id=-4;
   if(liveRain()){
     SurfaceHit hit=cityHit(add(IN(334),paneToWorld(origin)),paneToWorld(d),1,t);
-    if(hit.type>=0){t=hit.t;type=hit.type;h.n=worldToPane(hit.normal);}
+    if(hit.type>=0){
+      t=hit.t;type=hit.type;theme=pickTheme(hit);h.n=worldToPane(hit.normal);
+      if(type==18||type==19)id=hit.q[9];
+    }
   }
   V q=mad(origin,d,t);
-  out[0]=type<0?-2:-4;out[1]=t*dot(d,forward);
+  out[0]=type<0?-2:id;out[1]=t*dot(d,forward);
   out[2]=q.x;out[3]=q.y;out[4]=q.z;out[5]=type;
-  out[6]=h.n.x;out[7]=h.n.y;out[8]=h.n.z;out[9]=0;
+  out[6]=h.n.x;out[7]=h.n.y;out[8]=h.n.z;out[9]=theme;
 }
 
 // A short camera-to-pane ray would otherwise descend two district BVHs

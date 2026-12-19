@@ -651,6 +651,9 @@ static inline V plantFilter(V p,V d,float limit);
 #include "subjects.h"
 #include "linked.h"
 #include "nocturne.h"
+static inline float pickTheme(SurfaceHit h){
+  return h.q&&(h.type==7||h.type==9||h.type==12||h.type==14)?h.q[10]:0;
+}
 #include "rain-glass.h"
 // Match pathBudget in rays.wgsl. Motion cost is controlled at the camera,
 // never by an individual geometry adapter halfway through a linked path.
@@ -704,14 +707,24 @@ static inline Event surfaceStep(V p,V d,int depth,int medium,int limit){
   return studioStep(p,d,depth,medium,limit);
 }
 static void picked(SurfaceHit h,V origin,V r){
- out[10]=h.type==38?h.uv.x:0;out[11]=h.type==38?h.uv.y:0;
+ // Subject meshes keep their material coordinates while they deform.
+ // Attribute 15 belongs to the owning flower (>0), pollinator (-1) or grass (-2).
+ int subject=h.q&&h.type>=30&&h.type<=39;
+ out[10]=subject?h.uv.x:0;out[11]=subject?h.uv.y:0;
  V q=mad(origin,r,h.t);out[2]=q.x;out[3]=q.y;out[4]=q.z;out[5]=h.type;
  V n=h.type<0?v(0,1,0):h.normal;
- out[6]=n.x;out[7]=n.y;out[8]=n.z;out[9]=h.q&&(h.type==7||h.type==9)?h.q[10]:0;
+ out[6]=n.x;out[7]=n.y;out[8]=n.z;out[9]=pickTheme(h);
+ if(subject&&h.type==32&&h.q[15]==-1)out[9]=85;
 }
 static void pickRay(float x,float y,float w,float h){
   out[12]=-1;out[10]=out[11]=0;pathLength=diffuseCone=0;streetPixel=1/(pxScale(w,h)*in[33]);
-  tm=in[38];V r=ray(x,y,w,h),origin=cam; if(lensID)lensRay(x,y,w,h,0,&origin,&r);if((env==6||env==7)&&in[1084]>0){
+  tm=in[38];V r=ray(x,y,w,h),origin=cam;
+  if(lensID&&!lensRay(x,y,w,h,0,&origin,&r)){
+    // A vignetted pixel has no chief ray. Do not accidentally select an
+    // invisible surface with the fallback ideal projection.
+    out[0]=-2;out[1]=0;picked((SurfaceHit){0,-1,0},origin,r);return;
+  }
+  if((env==6||env==7)&&in[1084]>0){
    V start=origin,dir=r;
    SurfaceHit local=subjectHit(start,dir,30,0);
    SurfaceHit world=districtHit(districtPoint(start),toDistrict(dir),local.type<0?54000:local.t);
@@ -719,7 +732,8 @@ static void pickRay(float x,float y,float w,float h){
    SurfaceHit hit=small?local:world;
    if(small&&env==6)hit.normal=toDistrict(hit.normal);
    if(!small&&env==7)hit.normal=toGarden(hit.normal);
-   out[0]=hit.type<0?-2:env==6&&(hit.type==18||hit.type==19)?hit.q[9]:-4;
+   // A district prop seen between petals keeps its editor identity.
+   out[0]=hit.type<0?-2:!small&&(hit.type==18||hit.type==19)?hit.q[9]:-4;
    out[1]=hit.t*dot(r,forward);picked(hit,origin,r);
    if(env==6){
      V worldPoint=districtPoint(mad(origin,r,hit.t));
@@ -732,7 +746,11 @@ static void pickRay(float x,float y,float w,float h){
      while(k<(int)in[1090]/2 && hit.q>=fineNodes+(int)in[368+8*(k+1)+3])++k;
      out[12]=k;
    }
-   if(small&&env==6){out[5]=9;out[9]=hit.type==38?86:84;}
+   if(small&&env==6){
+     out[5]=9;
+     out[9]=hit.type==38?86:out[9]==85||hit.type==36?85:
+            hit.type==32?87:hit.type==33||hit.type==39?83:84;
+   }
    return;
   }if(env==13){rainPick(origin,r);return;}if(env==10){
    exposurePose(0);float t=r.y<-.00001f?lo(80,-origin.y/r.y):80;
@@ -740,7 +758,7 @@ static void pickRay(float x,float y,float w,float h){
    picked(h,origin,r);return;
   }if(env>=7){SurfaceHit h=subjectHit(origin,r,30,0);out[0]=h.type<0?-2:-4;out[1]=h.t*dot(r,forward);picked(h,origin,r);return;}if(env==6){SurfaceHit h=cityHit(origin,r,1,54000);out[0]=(h.type==18||h.type==19)?h.q[9]:h.type<0?-2:-4;out[1]=h.t*dot(r,forward);
   picked(h,origin,r);return;}Hit hit=closest(origin,r,-1,0);
-  V p=mad(cam,r,hit.t);
+  V p=mad(origin,r,hit.t);
   out[0]=hit.id;out[1]=dot(r,forward)*hit.t;out[2]=p.x;out[3]=p.y;out[4]=p.z;out[5]=hit.id;out[6]=hit.n.x;out[7]=hit.n.y;out[8]=hit.n.z;out[9]=0;
 }
 void pick(float x,float y,float w,float h){

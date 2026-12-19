@@ -1,9 +1,11 @@
 import {entryField,edgeOf,totalZoom,maxDepth,minimumField,stops,stopLabels,fieldOf,landmark,phase,describeDepth,unitLabel,restoreDepth,writeDepth,shiftDepth,materialOf} from './matter-depth.js'
+import {mesoBridge} from './meso.js'
 import {deviceProfile} from './device.js'
 import {FilmBudget,dimensions} from './transport.js'
 import {wingSource} from './wing-field.js'
 import {microscopeRenderer} from './micro-pass.js'
-import {encodeWorld,decodeWorld,wingHit} from './continuum.js'
+import {encodeWorld,decodeWorld,wingHit,surfaceAddress} from './continuum.js'
+import {specimen,siteInfo} from './specimen.js'
 import {pollinatorPose} from './garden.js'
 import {subjectBase} from './subjects.js'
 import {packLights} from './lighting.js'
@@ -27,23 +29,17 @@ export function wingLighting(scene,id=1){
  const angle=(360+Math.round(180/Math.PI*Math.atan2(-dy*span-dx*b,dx*span-dy*b)))%360
  return {angle,incident:[Math.max(-1,Math.min(1,normal)),...lights.slice(68,71)]}
 }
+export function specimenLabel(m){
+ const info=siteInfo(m)
+ if(!info)return 'Representative model'
+ const name=describeDepth(m).name
+ return (name===info.label?'':info.label+' · ')+name+(info.proxy?' proxy':' model')
+}
 export function surface(scene,hit){
- const [id,,x,y,z,t,nx,ny,nz,theme]=hit
- let mode=scene.type===10||t===14||t===15?1:scene.type===7||scene.type===8||t===9?0:scene.type===6&&![1,4,10,11].includes(t)?2:3
- if(scene.type===6&&t===9&&theme>=120&&theme<=124)mode=6
- if(scene.type===6&&t===4&&scene.field!=='orbit')mode=4
- if(scene.type<4&&id===-1&&Math.abs(scene.liquid-1.333)<.02)mode=4
- if(scene.type===7&&t===38)mode=scene.continuum?.kind==='flower'?8:5
- if(scene.type===7&&(t===39||t===33)||scene.type===9&&t===34)mode=6
- if(scene.type===7&&t===32)mode=7
- if(scene.type===9&&(t===35||t===36))mode=0
- if(scene.field==='drop'||scene.type===13&&scene.fluid===0&&(t===62||scene.sheet>0))mode=4
- const finish=id>=0?scene.objects?.[id]?.material:null
- if(scene.type===6&&theme===82||['Crystal','Porcelain','Obsidian','Gold'].includes(finish))mode=2
- const scale=scene.type===9||scene.type===13?10000:scene.type===7?1000:100
- const seed=lotSeed(scene.seed,Math.round((x+(scene.ox||0))*scale),Math.round((z+(scene.oz||0))*scale),Math.round(y*scale))
- const m={mode,seed,x:0n,y:0n,bits:48,z:0,angle:Math.round(Math.atan2(nz||0,nx??1)*180/Math.PI+180)%360}
- if(finish==='Gold')m.material=5
+ const {mode,site,material}=specimen(scene,hit)
+ const continuum=surfaceAddress(scene,hit,mode)
+ const m={mode,site,material,continuum,seed:continuum.seed,time:continuum.time,x:0n,y:0n,bits:48,z:0,
+   angle:Math.round(Math.atan2(hit[8]||0,hit[6]??1)*180/Math.PI+180)%360}
  if(mode!==8)return m
  Object.assign(m,wingLighting(scene,wingHit(hit[10],hit[11])?.id))
  return focusWing(m,hit[10],hit[11])
@@ -132,12 +128,21 @@ export function slideLink(m,base){
  url.searchParams.set('slide',m.mode)
  url.searchParams.set('seed',m.seed)
  writeDepth(m,url.searchParams)
+ if(siteInfo(m))url.searchParams.set('specimen',m.site)
  const lineage=encodeWorld(m.continuum)
  if(lineage)url.searchParams.set('lineage',lineage)
  const state=[m.mode===8?2:1,m.bits,m.z,m.angle,m.time??0,m.x.toString(16),m.y.toString(16)]
  if(m.mode===8)state.push(+!!m.pupal,m.na??'',m.offset??'',...(m.incident||[]))
  url.hash='scope='+state.join(',')
  return url.href
+}
+function restoreSpecimen(m,q){
+ if(!restoreDepth(m,q))return null
+ if(q.has('specimen')){
+   m.site=q.get('specimen')
+   if(q.getAll('specimen').length!==1||!siteInfo(m))return null
+ }
+ return m
 }
 export function readSlide(href){
  try{
@@ -151,7 +156,7 @@ export function readSlide(href){
      m.continuum=decodeWorld(q.get('lineage'))
      if(!m.continuum)return null
    }
-   if(!url.hash)return restoreDepth(m,q)?m:null
+   if(!url.hash)return restoreSpecimen(m,q)
    const wing=m.mode===8&&url.hash.startsWith('#scope=2,')
    if((!wing&&!url.hash.startsWith('#scope=1,'))||url.hash.length>8500)return null
    const xs=url.hash.slice(9).split(',')
@@ -190,7 +195,7 @@ export function readSlide(href){
      constrainWing(restored)
      if(restored.x!==x||restored.y!==y)return null
    }
-   return restoreDepth(restored,q)?restored:null
+   return restoreSpecimen(restored,q)
  }catch{return null}
 }
 const legends=[
@@ -204,6 +209,7 @@ const legends=[
  'Side lighting reveals the three furrows and spines on each pollen grain.'
 ]
 const glyphs={
+ film:'M3 5h12v14H3zM15 10l6-4v12l-6-4Z',
  back:'M15 5l-7 7 7 7',
  share:'M12 14V3m-4 4 4-4 4 4M7 10H4v11h16V10h-3',
  next:'M5 12h14m-6-6 6 6-6 6',
@@ -219,13 +225,14 @@ const glyphs={
 }
 const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+glyphs[k]+'"/></svg>'
 
-export function microscope(m,module,save,journey,swim,{underwater=false,linked=false,detector=null,onExplore=null,room=null}={}){
+export function microscope(m,module,save,journey,swim,{underwater=false,linked=false,detector=null,onExplore=null,room=null,film=null,entrance=null,onOrbit=null}={}){
  if(document.getElementById('matter'))return
  // Migrate old recursive zooms at the same address, bounded at the proton.
  if(!m.deep&&m.z>edgeOf(m)){
    const prior=m.z
    m.z=edgeOf(m);travelScale(m,prior-m.z)
  }
+ const original=m.mode
  const box=document.createElement('dialog')
  box.id='matter'
  box.setAttribute('aria-label','Microscope')
@@ -236,6 +243,7 @@ export function microscope(m,module,save,journey,swim,{underwater=false,linked=f
    <button class="scopeExplore" ${onExplore?'':'hidden'}>Explore</button><strong>Microscope</strong>
    <div class="scopeLinks">
      <button id="beyond" hidden></button>
+     <button id="scopeFilm" aria-label="Scale film" title="Scale film (F)" ${film?'':'hidden'}>${icon('film')}<span>Film</span></button>
      <button class="scopeShare" aria-label="Share slide" title="Share slide">${icon('share')}<span>Share</span></button>
      <button class="scopeSwim" ${swim?'':'hidden'}>${icon('cube')}${underwater?'Back to 3D':'Swim in 3D'}</button>
    </div>
@@ -261,6 +269,7 @@ export function microscope(m,module,save,journey,swim,{underwater=false,linked=f
  <div class="scopeCopy" hidden><input aria-label="Slide link" readonly><button>Done</button></div>
  <div class="depthTrack">
    <div class="depthReadout"><strong></strong><span></span></div>
+   <button id="scopeLoop" title="Artistic transition from the quark model back to orbit" hidden>Loop to Earth${icon('next')}</button>
    <div class="depthRail" role="group" aria-label="Scales of matter">
     ${stops.map((id,i)=>'<button data-level="'+id+'" aria-label="'+stopLabels[i]+'">'+stopLabels[i]+'</button>').join('')}
    </div>
@@ -291,6 +300,40 @@ export function microscope(m,module,save,journey,swim,{underwater=false,linked=f
  document.body.append(box)
  box.showModal()
  const $=s=>box.querySelector(s),c=$('canvas'),ctx=c.getContext('2d',{alpha:false})
+ // Retain only the rendered camera image for the brief optical handoff.
+ // The overlay never enters a capture or the fixed-point slide coordinates.
+ let transition,blend
+ if(entrance?.frame?.width&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+   const frame=entrance.frame,aspect=c.clientWidth/c.clientHeight
+   const outside=document.createElement('canvas')
+   outside.width=Math.max(1,Math.round(Math.min(960,960*aspect)))
+   outside.height=Math.max(1,Math.round(outside.width/aspect))
+   const context=outside.getContext('2d',{alpha:false})
+   context.drawImage(frame,0,0,outside.width,outside.height)
+   outside.id='scopeEntrance'
+   c.after(outside)
+   $('.scopeWait').hidden=true
+   transition=()=>{
+     const target=document.createElement('canvas')
+     target.width=c.width;target.height=c.height
+     target.getContext('2d').drawImage(c,0,0)
+     // Save the surface before drawing an intermediate field into outside.
+     const start=document.createElement('canvas')
+     start.width=outside.width;start.height=outside.height
+     start.getContext('2d').drawImage(outside,0,0)
+     const draw=mesoBridge(start,target,{material:materialOf(m),seed:m.seed,startNm:entrance.nm,
+       endNm:fieldOf(m,c.clientWidth,c.clientHeight),angle:m.angle})
+     let first
+     function step(now){
+       first??=now
+       const t=Math.min(1,(now-first)/420)
+       if(t===1||!alive||record){outside.remove();return}
+       draw(context,t*t*(3-2*t))
+       blend=requestAnimationFrame(step)
+     }
+     blend=requestAnimationFrame(step)
+   }
+ }
  const pick=$('select'),flow=$('#flow'),light=$('.scopeLight input'),capture=$('#exposeLayer'),fine=$('.scopeFine')
  const field=$('.scopeFine input'),value=$('.scopeValue'),toast=$('.scopeToast'),copy=$('.scopeCopy')
  const reset=$('[aria-label="Reset view"]'),minus=$('[aria-label="Zoom out"]'),plus=$('[aria-label="Zoom in"]')
@@ -433,6 +476,10 @@ export function microscope(m,module,save,journey,swim,{underwater=false,linked=f
      $('.scopeCaption small').textContent=atom+' · Illustrative model · '+(status==='Path traced'?'Settled':status)
      return
    }
+   if(m.site&&m.mode!==8){
+     $('.scopeCaption small').textContent=specimenLabel(m)+' · '+status
+     return
+   }
    $('.scopeCaption small').textContent=m.mode===8
      ?'Model · '+(field?'Scene radiance':m.incident?'Field key':'Bench lamp')+' · '+status
      :'Simulated slide · Illustrative scale · '+status
@@ -455,7 +502,9 @@ export function microscope(m,module,save,journey,swim,{underwater=false,linked=f
      ctx.putImageData(new ImageData(data.pixels,w,h),0,0)
      c.dataset.samples=data.spp
      c.dataset.phase=data.progress?'refining':quality===1?'motion':quality===2?'settled':'capture'
+     if(revision===version&&!record)$('#scopeLoop').disabled=false
      if(!shown)$('.scopeWait').hidden=true
+     if(transition){transition();transition=null}
      shown=performance.now()
    }
    if(data.progress){
@@ -497,11 +546,12 @@ export function microscope(m,module,save,journey,swim,{underwater=false,linked=f
  function scaleUI(){
    const {level,title,note}=describeDepth(m),wing=m.mode===8,model=!!m.deep
    const w=Math.max(1,c.clientWidth),h=Math.max(1,c.clientHeight),nm=fieldOf(m,w,h)
+   $('#scopeLoop').hidden=!onOrbit||m.deep?.nm!==minimumField
    const old=box.dataset.level
    box.dataset.level=level
    track.querySelector('strong').textContent=model?title:samples[m.mode]
    track.querySelector('.depthReadout span').textContent=(model?'Model · ':'')+unitLabel(nm)+' across'+(m.deep?.nm===minimumField?' · Limit':'')
-   rail[2].textContent=materialOf(m)===5?'Lattice':'Molecule'
+   rail[2].textContent=materialOf(m)>=5?'Lattice':'Molecule'
    rail[2].setAttribute('aria-label',rail[2].textContent)
    for(const b of rail)b.setAttribute('aria-pressed',String(b.dataset.level===level))
    axis.max=limit();axis.value=totalZoom(m)
@@ -549,7 +599,7 @@ export function microscope(m,module,save,journey,swim,{underwater=false,linked=f
      c.setAttribute('aria-label',step===2?'Developing pupal epithelium model · '+label:'Adult bee · '+label)
    }
    $('output').textContent=zoomLabel(totalZoom(m))
-   minus.disabled=totalZoom(m)===0;plus.disabled=totalZoom(m)>=limit()-1e-9
+   minus.disabled=totalZoom(m)===0&&(!linked||m.mode!==original);plus.disabled=totalZoom(m)>=limit()-1e-9
    light.value=m.angle
    $('.scopeLight span').textContent=m.angle+'°'
    light.setAttribute('aria-valuetext',m.angle+' degrees')
@@ -557,7 +607,7 @@ export function microscope(m,module,save,journey,swim,{underwater=false,linked=f
  }
  function refresh(dz=0,x=0,y=0,dx=0,dy=0){
    if(record||!alive)return
-   if(linked&&totalZoom(m)===0&&dz<0)return box.close()
+   if(linked&&m.mode===original&&totalZoom(m)===0&&dz<0)return box.close()
    if(dz>0&&totalZoom(m)>=limit()-1e-9&&!dx&&!dy)return
    if(dz||dx||dy)travelScale(m,dz,x,y,dx,dy,c.clientWidth,c.clientHeight)
    motionGrid=null
@@ -571,9 +621,11 @@ export function microscope(m,module,save,journey,swim,{underwater=false,linked=f
      specimen=current;shown=0
      ctx.clearRect(0,0,c.width,c.height)
      delete c.dataset.samples;delete c.dataset.phase
-     $('.scopeWait').hidden=false
+     $('.scopeWait').hidden=!!transition
    }
    version++;indicate()
+   // Never start an orbital match on an earlier scale that is still on screen.
+   $('#scopeLoop').disabled=true
    if(c.dataset.phase)c.dataset.phase='pending'
    draw(1);clearTimeout(settle);settle=setTimeout(()=>{if(!playing&&!record)draw(2)},180)
  }
@@ -657,7 +709,7 @@ export function microscope(m,module,save,journey,swim,{underwater=false,linked=f
  }
  pick.onchange=()=>{
    sessions.set(m.mode,{...m})
-   for(const key of ['pupal','na','offset','incident','continuum','material','deep'])delete m[key]
+   for(const key of ['pupal','na','offset','incident','continuum','material','site','deep'])delete m[key]
    Object.assign(m,sessions.get(+pick.value)||{...origin(+pick.value,m.seed),time:m.time||0})
    select()
  }
@@ -688,14 +740,32 @@ export function microscope(m,module,save,journey,swim,{underwater=false,linked=f
      box.close()
    }))
  }
+ $('#scopeLoop').onclick=()=>{
+   if(!onOrbit||record||!alive||m.deep?.nm!==minimumField)return
+   // The last field remains a finite physical illustration. A deliberate
+   // choice starts a fresh orbital approach with the same world clock.
+   const still=document.createElement('canvas')
+   still.width=c.width;still.height=c.height
+   still.getContext('2d').drawImage(c,0,0)
+   box.addEventListener('close',()=>onOrbit(still),{once:true})
+   box.close()
+ }
+ $('#scopeFilm').onclick=async()=>{
+   if(record||!film)return
+   setPlaying(false);pts.clear();hideFine()
+   await film(structuredClone(m),original===m.mode)
+   if(alive)c.focus({preventScroll:true})
+ }
  $('#exitLayer').onclick=()=>box.close()
  capture.onclick=()=>{if(record)return;pts.clear();setPlaying(false);clearTimeout(settle);recording(true);draw(3)}
  box.onkeydown=e=>{
    e.stopPropagation()
    if(e.key==='Escape'&&(!fine.hidden||!copy.hidden)){e.preventDefault();hideFine();copy.hidden=true;c.focus();return}
    if(record||['INPUT','SELECT'].includes(e.target.tagName)||e.metaKey||e.ctrlKey||e.altKey)return
+   if(e.key.toLowerCase()==='f'&&film&&!e.repeat){e.preventDefault();return $('#scopeFilm').click()}
    if(e.key.toLowerCase()==='x'&&!e.repeat)return $('.scopeExplore').click()
    if(e.key.toLowerCase()==='j'){e.preventDefault();box.close();return}
+   if(e.key.toLowerCase()==='o'&&!$('#scopeLoop').hidden&&!e.repeat)return $('#scopeLoop').click()
    if(e.key==='End'){e.preventDefault();visitLevel('quarks');return}
    if(e.key==='+'||e.key==='=')refresh(1)
    if(e.key==='-')refresh(-1)
@@ -715,7 +785,7 @@ export function microscope(m,module,save,journey,swim,{underwater=false,linked=f
  const resize=new ResizeObserver(resized);resize.observe(c)
  box.oncancel=e=>{if(record)e.preventDefault()}
  box.onclose=()=>{
-   alive=false;cancelAnimationFrame(frame);resize.disconnect();worker?.terminate()
+   alive=false;cancelAnimationFrame(blend);cancelAnimationFrame(frame);resize.disconnect();worker?.terminate()
    document.removeEventListener('visibilitychange',visibility)
    clearTimeout(timer);clearTimeout(settle);clearTimeout(watchdog);box.remove()
  }

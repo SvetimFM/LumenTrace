@@ -2,7 +2,7 @@
 // illustrative structural motifs. Atom and bond radii are display sizes.
 // Polymers omit hydrogen and bond order. Gold shows the close-packed face.
 // Direct camera and shadow rays use separate periodic, projected grids.
-enum {molC,molO,molH,molN,molSi,molAu,molBond,molBins=64};
+enum {molC,molO,molH,molN,molSi,molAu,molCr,molFe,molBond,molBins=64};
 typedef struct { V p,d;float r,invXY,d2;int kind; } MolPart;
 typedef struct {uint16_t index,next;} MolRef;
 typedef struct {
@@ -44,7 +44,7 @@ static void molAdd(V a,V b,float radius,int kind){
  molInsert(&mol.view,i,a.x+.5f*d.x,a.y+.5f*d.y,radius+.5f*fabsf(d.x),radius+.5f*fabsf(d.y));
 }
 static inline void molAtom(V p,int kind){
- static const float size[]={.056f,.052f,.030f,.055f,.071f,.143f};
+ static const float size[]={.056f,.052f,.030f,.055f,.071f,.143f,.124f,.123f};
  molAdd(p,p,size[kind],kind);
 }
 static inline void molStick(V a,V b){molAdd(a,b,.016f,molBond);}
@@ -157,11 +157,23 @@ static void molGold(void){
    molAtom(v(dx,dy,-.2355f*k),molAu);
  }
 }
+// Two staggered (001) planes of a body-centred cubic crystal.
+// The selected site is the topmost atom at x=y=0. A missing portion
+// of that plane reveals the body centres half a cell below it.
+static void molBCC(int material){
+ const float a=bccPitch(material);
+ mol.w=mol.h=a*20;
+ for(int k=1;k>=0;k--)for(int j=-10;j<10;j++)for(int i=-10;i<10;i++){
+   if(!k&&sinf(TAU*(i+.8f*sinf(TAU*j/20))/20)>.76f)continue;
+   molAtom(v(a*(i+.5f*k),a*(j+.5f*k),-.5f*a*k),material==6?molCr:molFe);
+ }
+}
 static inline void moleculePrepare(int material,uint32_t key,V lamp){
  if(!mol.ready||material!=mol.type||key!=mol.key){
    mol.ready=1;mol.key=key;mol.type=material;mol.count=0;mol.view.n=0;
    for(int i=0;i<molBins*molBins;i++)mol.view.head[i]=0;
-   if(material==5)molGold();
+   if(material>=6)molBCC(material);
+   else if(material==5)molGold();
    else if(material==3)molWater();
    else if(material==2)molSilica();
    else if(material==1)molPeptide();
@@ -233,7 +245,7 @@ static inline V moleculePlate(float x,float y,float nm,int material,uint32_t key
  }
  float r2=x*x+y*y;
  // The warm edge identifies the particular site used by the atomic view.
- float cue=1/(1+r2/(material==5?.023f:.0044f));
+ float cue=1/(1+r2/(material>=5?.023f:.0044f));
  V ground=mad(v(.003f,.008f,.018f),v(.112f,.052f,.019f),cue*cue);
  // Feather the illumination around the selected site rather than
  // changing the geometry or smearing the depth-of-field transitions.
@@ -241,7 +253,8 @@ static inline V moleculePlate(float x,float y,float nm,int material,uint32_t key
  if(kind<0)return mul(ground,.48f+.92f*spot);
  static const V pigments[]={
    {.081f,.254f,.282f},{.89f,.115f,.064f},{.84f,.88f,.89f},{.064f,.31f,.91f},
-   {.94f,.542f,.156f},{.94f,.48f,.087f},{.24f,.36f,.404f}
+   {.94f,.542f,.156f},{.94f,.48f,.087f},
+   {.44f,.71f,.925f},{.64f,.49f,.39f},{.24f,.36f,.404f}
  };
  V pigment=pigments[kind],l=mol.lamp;
  float ndl=dot(n,l),horizon=sq(1-n.z);
@@ -256,7 +269,7 @@ static inline V moleculePlate(float x,float y,float nm,int material,uint32_t key
  V s=mad(v(0,0,-1),n,2*n.z);
  float edge=smooth(.815f,.95f,-s.y)*(1-smooth(.43f,.79f,fabsf(s.x)));
  float strip=smooth(.56f,.89f,s.x-.32f*s.y);
- if(material==5){
+ if(material>=5){
    // Warm bounce along the terraces and two elongated studio sources
    // reflected by the metal. The step retains a darker, lower facet.
    float warm=smooth(.43f,.97f,s.x+.24f*s.y);
@@ -270,7 +283,7 @@ static inline V moleculePlate(float x,float y,float nm,int material,uint32_t key
  c=mad(c,v(.26f,.69f,.92f),.088f*rim+.17f*horizon);
  if(focus){
    float edgeGain=(1-n.z*n.z);
-   c=mad(c,v(1,.64f,.26f),(.025f+.72f*sq(sq(edgeGain)))*(material==5?.54f:1));
+   c=mad(c,v(1,.64f,.26f),(.025f+.72f*sq(sq(edgeGain)))*(material>=5?.54f:1));
  }
  float brightness=.18f+1.05f*spot;
  return lerp(ground,mul(c,cap*brightness),.11f+.89f*smooth(-.79f,.105f,top));

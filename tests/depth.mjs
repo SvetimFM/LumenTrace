@@ -9,8 +9,8 @@ import {microscopeRenderer} from '../dist/micro-pass.js'
 const base='https://localhost/drop.html'
 const slide=(mode,q='')=>readSlide(base+'?slide='+mode+'&seed=8322'+q)
 const link=m=>slideLink(m,base)
-const examples=[0,1,2,4,8,2]
-const atoms=['Carbon-12','Carbon-12','Silicon-28','Oxygen-16','Carbon-12','Gold-197']
+const examples=[0,1,2,4,8,2,2,2]
+const atoms=['Carbon-12','Carbon-12','Silicon-28','Oxygen-16','Carbon-12','Gold-197','Chromium-52','Iron-56']
 const pick=(theme,material)=>surface({type:6,seed:41,objects:[{material}]},[material?0:-1,1,.53,1,-4,9,0,.5,1,theme])
 for(const [theme,finish,index] of [[126,null,0],[82,null,2],[120,null,0],[0,'Gold',5],[0,'Crystal',2]]){
  const m=pick(theme,finish)
@@ -65,7 +65,7 @@ travelScale(leaf,6,.23,.11);travelScale(leaf,-6,.23,.11)
 assert.deepEqual(leaf.deep,offset)
 travelScale(leaf,-10)
 assert.equal(link(leaf),original)
-for(const invalid of ['&scale=bad','&scale=atom&scale=nano','&scale=atom&depth=22','&material=6','&material=-2','&material=1&material=2','&depth=6000,0,0,0'])assert.equal(slide(0,invalid),null)
+for(const invalid of ['&scale=bad','&scale=atom&scale=nano','&scale=atom&depth=22','&material=8','&material=-2','&material=1&material=2','&depth=6000,0,0,0'])assert.equal(slide(0,invalid),null)
 for(const invalid of ['24000,0,0,0','24000,2e-9,0,0','24000,2,Infinity,0','24000,2,0,0.241','24000,24000,0,0','0,2,0,0','24000,2,0,0,0']){
  const url=new URL(link(slide(0,'&scale=atom')))
  url.searchParams.set('depth',invalid)
@@ -79,7 +79,7 @@ for(const file of ['lens.wasm','lens-scalar.wasm']){
  const kinds=new Set()
  for(const [material,mode] of examples.entries()){
    for(const level of stops.slice(1)){
-     const m=slide(mode,'&scale='+level+(material===5?'&material=5':''))
+     const m=slide(mode,'&scale='+level+(material>=5?'&material='+material:''))
      assert.equal(phase(m),level)
      assert.equal(m.deep.nm,landmark(m,level))
      assert.equal(describeDepth(m).atom,atoms[material])
@@ -96,7 +96,7 @@ for(const file of ['lens.wasm','lens-scalar.wasm']){
      if(level==='molecule')kinds.add(Buffer.from(rgb).toString('base64'))
    }
  }
- assert.equal(kinds.size,6)
+ assert.equal(kinds.size,examples.length)
  const lit=slide(0,'&scale=molecule')
  const before=await expose(render(lit))
  lit.angle=17

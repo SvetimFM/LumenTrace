@@ -54,8 +54,8 @@ static float districtContact(V p,V d,V end,int depth,int limit,Event *event){
  traverse(city,q,r,&h,0);traverse(moving,q,r,&h,0);
  if(h.type<0)return 0;
  V spot=mad(q,r,h.t);
- float fade=1-smooth(354,465,hi(fabsf(spot.x),fabsf(spot.z)));
- fade*=1-smooth(3.6f,4.f,orbit[15]);
+ float fade=siteFeather(spot.x,spot.z);
+ fade*=1-smooth(.9f,4.f,orbit[15]);
  if(fade<=0)return 0;
  orbitalHits++;
  Event e=localSegment(q,r,depth,-1,limit,h);

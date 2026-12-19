@@ -21,7 +21,7 @@ import {waterfront} from '../dist/seasons.js'
 import {universe,seattle,bindWorld} from '../dist/continuum.js'
 import {sunlight} from '../dist/mapdata.js'
 import {forestProbe,inspectFrame} from './inspection-fixture.mjs'
-import {startDetail,detailZoom,detailLimits} from '../dist/inspection.js'
+import {selection,startDetail,detailZoom,detailLimits} from '../dist/inspection.js'
 const {create,globals}=await import(process.env.DAWN_MODULE||'webgpu')
 const w=48,h=32,n=4
 Object.assign(globalThis,globals,{isSecureContext:true,innerWidth:w,innerHeight:h,screen:{width:w,height:h},devicePixelRatio:1})
@@ -105,6 +105,18 @@ async function pinParity(rain){
  }
 }
 try{
+ for(const [name,type,x,y] of [['relay-glass',0,653,368],['relay-flower',7,653,368],
+   ['relay-macro',9,653,368],['relay-silk',10,640,380],['relay-rain',13,653,368]]){
+   if(process.argv.length>2&&!process.argv.slice(2).includes(name))continue
+   const s=generate(type,type===10?14032:48713)
+   if(type===13)Object.assign(s,{lightField:1,dabs:[[0,0,2,0]]})
+   const {geometry,dynamic,params}=sceneFrame(s,{quick:true})
+   camera.upload(geometry,dynamic,atlas)
+   camera.set(params)
+   assert(startDetail(s,selection(camera.pick(x,y,1280,720),s)))
+   detailZoom(s,detailLimits(s).max)
+   await compare(name,s)
+ }
  await compare('glass',generate(0,8322))
  await compare('cloth',generate(10,4242))
  const rain={...generate(13,13130),lightField:0}

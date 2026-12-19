@@ -1,3 +1,4 @@
+import {groundZoom,canOpenEarth} from './earth-zoom.js'
 import {fieldOf,describeDepth,unitLabel,totalZoom} from './matter-depth.js'
 import {selection,anchorLens,snapshot,startDetail,leaveDetail,detailZoom,detailLimits,detailSpan} from './inspection.js'
 import {cityPairs,pairsUI} from './city-pairs.js'
@@ -9,7 +10,7 @@ import {bloomCentre,districtEye,changeBed,nadir,macroPose} from './spatial.js'
 import {surfaceOf,escapeAction,recordStep} from './navigation.js'
 import {attachSite,siteLights,leaveBed,enterBed,returnToSite,districtSample} from './light-field.js'
 import {structureParams,previewStructure,commitStructure} from './structures.js'
-import {universe,here,descend,sampleWorld,surfaceAddress,decodeWorld,bindWorld,seattle,garden,beeWing,pier,revisit,sameLocation} from './continuum.js'
+import {universe,here,descend,sampleWorld,decodeWorld,bindWorld,seattle,garden,beeWing,pier,revisit,sameLocation} from './continuum.js'
 import {waterfront,findHabitat,nearbyHabitat,hasWorker,habitatView,seedBlooms} from './seasons.js'
 import {orbitTitle,orbitData} from './earth-record.js'
 import {heightAt} from './ground.js'
@@ -34,7 +35,7 @@ import {silks,skies,styles,cloth,saveFrame,HZ} from './drape.js';
 import {frameSilk,touchSilk,instrument,makePrint,loadPrint} from './nocturne.js';
 import {rig,rigs,gels,papers} from './lighting.js';
 import {cafeView,cafeRange} from './cafe.js'
-import {wingLighting,surface,microscope,samples,zoomLabel,readSlide} from './matter.js';
+import {wingLighting,surface,microscope,samples,zoomLabel,readSlide,slideLink,specimenLabel} from './matter.js';
 import {dailyCamera} from './daily.js';
 import {kitHTML,wireKit} from './kit.js';
 import {helios,profileSpec,parseProfile} from './profiles.js';
@@ -472,8 +473,8 @@ function paint(quick=false,post=false){
  }
  if(!opening)return;
  clearHint();
- if(!urban()&&!subject())scene.pitch=Math.max(scene.pitch,Math.asin(clamp((scene.water+.032-scene.target[1])/scene.distance,-1,1)));
- if(silk()){scene.pitch=Math.max(scene.pitch,Math.asin(clamp((.05-scene.target[1])/scene.distance,-1,1)));restorePrint()}
+ if(!scene.inspect&&!urban()&&!subject())scene.pitch=Math.max(scene.pitch,Math.asin(clamp((scene.water+.032-scene.target[1])/scene.distance,-1,1)));
+ if(silk()){if(!scene.inspect)scene.pitch=Math.max(scene.pitch,Math.asin(clamp((.05-scene.target[1])/scene.distance,-1,1)));restorePrint()}
  markSun();
  if(!post)reticleOff();
  kitLabel()
@@ -560,7 +561,7 @@ function buttons(){
   $('undoCam').disabled=$('mobileUndo').disabled=!history.length;
   $('redoCam').disabled=$('mobileRedo').disabled=!future.length;
   const lamps=$('lamps');
-  $('sceneTools').hidden=!urban()&&!subject()&&mode!=='Objects'&&mode!=='Water';
+  $('sceneTools').hidden=!canPickSurface()&&!urban()&&!subject()&&mode!=='Objects'&&mode!=='Water';
   document.body.classList.toggle('nocturne',silk());
   $('flowerTools').hidden=mode!=='Garden';
   if(wetPane()){scene.dropRadius??=1.9;scene.rate??=1}
@@ -646,7 +647,7 @@ function switchMode(m){
   if(!urban()||m==='Objects'||m==='Light')stopMotion();
   if(urban()&&(m==='Objects'||m==='Light'))walk.set(false,false);
   mode=m;active=underWater()&&m==='Street'?'wildlife':urban()&&m==='Light'?'sunMode':wetPane()&&m==='Light'?'lightField':subject()&&m==='Light'?'rig':keyStart[mode];reticleOff();sync();
-  const tip=(underWater()&&m==='Camera'?'Tap an organism to focus and track · Swim to explore · Micro opens slides':underWater()&&m==='Street'?'Drag to drift · Play to follow the current · Swim to change height':inHall()&&m==='Camera'?'Tap a print to enter · Walk through it · Drag to look':urban()&&m==='Light'?'Tap or drag to aim the sun · Clock restores local light':urban()&&m==='Objects'?'Drag X, Y or Z · Tap to place or select · T for text':wetPane()&&m==='Light'?'Choose a view · Drag to orbit · Tap to focus':subject()&&m==='Light'?'Choose Key, Fill or Rim · Drag the frame to move that light':subject()&&m==='Camera'&&scene.optic?'Tap to focus · Drag to orbit · Change lenses in Camera kit':canInspect()?'Tap to focus · Double-tap for macro · Pinch or scroll to zoom':urban()&&mode==='Camera'?'Tap to focus · Drag to look · Pinch or scroll to zoom':help[m]).replace('Double-tap',matchMedia('(pointer:coarse)').matches?'Double-tap':'Double-click').replace('Drag to look',slider('pan')?'Drag to walk':'Drag to look').replace('Drag to orbit',m==='Camera'&&slider('pan')?'Drag to pan':'Drag to orbit').replace('Pinch or scroll',matchMedia('(pointer:coarse), (max-width:680px)').matches?'Pinch':'Scroll');
+  const tip=(underWater()&&m==='Camera'?'Tap an organism to focus and track · Swim to explore · Micro opens slides':underWater()&&m==='Street'?'Drag to drift · Play to follow the current · Swim to change height':inHall()&&m==='Camera'?'Tap a print to enter · Walk through it · Drag to look':urban()&&m==='Light'?'Tap or drag to aim the sun · Clock restores local light':urban()&&m==='Objects'?'Drag X, Y or Z · Tap to place or select · T for text':wetPane()&&m==='Light'?'Choose a view · Drag to orbit · Tap to focus':subject()&&m==='Light'?'Choose Key, Fill or Rim · Drag the frame to move that light':canInspect()?'Double-tap for macro · Pinch or scroll to zoom · F to film':urban()&&mode==='Camera'?'Tap to focus · Drag to look · Pinch or scroll to zoom':help[m]).replace('Double-tap',matchMedia('(pointer:coarse)').matches?'Double-tap':'Double-click').replace('Drag to look',slider('pan')?'Drag to walk':'Drag to look').replace('Drag to orbit',m==='Camera'&&slider('pan')?'Drag to pan':'Drag to orbit').replace('Pinch or scroll',matchMedia('(pointer:coarse), (max-width:680px)').matches?'Pinch':'Scroll');
   $('tip').innerHTML=tip.split(' · ').join(' <span>·</span> ');
   if(m==='Objects')locateObject();markSun()
 }
@@ -665,7 +666,7 @@ function visit(s,keep=true){
     for(let k of ['sensor','optic','profile','film','blades','polar'])s[k]=scene[k];
     if(s.optic){s.lens=lensOf(s)[1];s.stop=Math.max(s.stop,lensOf(s)[2]);s.focus=Math.max(s.focus,lensOf(s)[3])}
   }
-  scene=s;obj=0;setOn($('pan'),false);switchMode(wetPane()?'Liquid':'Camera');paint();
+  scene=s;obj=0;setOn($('pan'),false);switchMode(wetPane()&&!scene.inspect?'Liquid':'Camera');paint();
   let g=places.get(s.key);
   if(inHall())notify('Touch a print or walk through it',3100);
   else if(underWater())notify('Swim through the drop · Tap an organism to focus',2600);
@@ -742,7 +743,7 @@ const stops=[1,1.2,1.4,1.8,2,2.4,2.8,3.5,4,4.5,5.6,6.3,8,9,11,13,16,18,22];
 const times=[8000,4000,2000,1000,500,250,125,60,30,15,8,4,2,1,.5,.25].map(n=>1/n);
 const lenses=focalSteps;
 const focusVals=[...seq(.2,1,.02),...seq(1.025,4,.025),...seq(4.1,7,.1),...seq(7.25,15,.25),...seq(15.5,30,.5),...seq(31,60,1),...seq(65,150,5),...seq(160,300,10),...seq(325,500,25),600,750,900,1000];
-const surfaceFocus=[...seq(.002,.0999,.0001)]
+const surfaceFocus=[...seq(.00025,.00195,.00005),...seq(.002,.0999,.0001)]
 const preciseFocus=[...seq(.1,.26,.0001),...seq(.261,1,.001),...focusVals.filter(v=>v>1)];
 surfaceFocus.push(...preciseFocus)
 const closeFocus=[...seq(.2,1.6,.002),...focusVals.filter(v=>v>1.6)];
@@ -1289,7 +1290,8 @@ $('auto').onclick=$('mobileAuto').onclick=()=>{
 // The surface tool and the ordinary zoom gesture share a single camera.
 // Picking uses the actual viewfinder projection, including a mounted prime.
 let armed=null,lastTap=null,wheelRun=null,zoomRun=null
-const canInspect=()=>!daily&&urban()&&!underWater()&&mode==='Camera'&&!scene.landing?.flight
+const canPickSurface=()=>!daily&&!scene.landing?.flight
+const canInspect=()=>canPickSurface()&&mode==='Camera'
 $('aerial').insertAdjacentHTML('afterend',`
  <button id="surfaceTool" aria-pressed="false" title="Choose a surface for macro photography">
   <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 8V4h5m8 0h5v4m0 8v4h-5m-8 0H3v-4"/><circle cx="12" cy="12" r="4"/></svg>Macro</button>
@@ -1298,20 +1300,21 @@ $('aerial').insertAdjacentHTML('afterend',`
   <output id="surfaceWidth" title="Field of view at the picked surface, along the long edge"></output>
   <button id="surfaceLess" aria-label="Zoom out">−</button><button id="surfaceMore" aria-label="Zoom in">+</button>
   <button id="surfaceDepth" title="Switch between pinhole and lens depth of field"></button>
+  <button id="surfaceFilm" aria-label="Scale film" title="Film this surface across scales (F)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 5h12v14H3zM15 10l6-4v12l-6-4Z"/></svg>Film</button>
   <button id="surfaceMicro" title="Open a procedural microscope slide from the centre ray">Micro <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 12 12 2M4 2h8v8"/></svg></button>
  </div>`)
 function surfaceUI(){
  const d=scene.inspect
  if(armed!==scene||!canInspect()||d)armed=null
- $('surfaceTool').hidden=!canInspect()||!!d
+ $('surfaceTool').hidden=!canPickSurface()||!!d
  setOn($('surfaceTool'),!!armed)
  pic.classList.toggle('aimSurface',!!armed)
  $('sceneTools').classList.toggle('inspecting',!!d)
  $('surfaceTools').hidden=!d
  if(!d)return
  const mm=detailSpan(scene,pic.clientWidth||1,pic.clientHeight||1)
- const label=mm<=0?'Off axis':mm>=1000?one(mm/1000,2)+' m':one(mm,1)+' mm'
- $('surfaceWidth').textContent=d.name+' · '+label
+ const label=mm<=0?'Off axis':underWater()?one(mm/1000,5)+' u':mm>=1000?one(mm/1000,2)+' m':one(mm,1)+' mm'
+ $('surfaceWidth').textContent=(d.title||d.name)+' · '+label
  $('surfaceDepth').textContent=d.deep?'Deep focus':'Lens DOF'
  $('surfaceDepth').setAttribute('aria-pressed',String(d.deep))
 }
@@ -1319,7 +1322,8 @@ function freezeDetail(){
  stopProbe();walk.set(false,false);stopMotion(false);releaseSubject()
 }
 $('surfaceTool').onclick=()=>{
- if(!canInspect()||surfaceState()!=='camera')return
+ if(!canPickSurface()||surfaceState()!=='camera')return
+ if(mode!=='Camera')switchMode('Camera')
  freezeDetail()
  armed=armed?null:scene;surfaceUI()
  if(armed)notify('Tap a surface to frame it at life size',1800)
@@ -1334,22 +1338,69 @@ $('surfaceDepth').onclick=()=>{
  if(!scene.inspect)return
  log();scene.inspect.deep=!scene.inspect.deep;refreshValues();paint()
 }
-async function detailSlide(){
- const s=scene
- if(!s.inspect||surfaceState()!=='camera')return
- zoomRun=wheelRun=null
- // Settle pending pose updates before asking the worker for the centre ray.
- paint()
- const hit=await room.pick(pic.clientWidth/2,pic.clientHeight/2,1500)
- if(scene!==s||!s.inspect||surfaceState()!=='camera')return
- if(!hit||hit[0]===-2)return notify('Aim the centre of the frame at a surface')
- exploreSurface(sampleAt(s,hit),s)
+// Store the portable optical address with the private inspection, before
+// changing LOD or camera. No BigInts in the scene's JSON undo/meter keys.
+function rememberSite(s,slide){
+ const d=s.inspect
+ d.site=slideLink(slide,'https://lumen.invalid/')
+ d.siteTime=s.time
+ d.title=specimenLabel(slide).split(' · ')[0].replace(/ (proxy|model)$/,'')
 }
-$('surfaceMicro').onclick=detailSlide
+function lockedSite(s){
+ const d=s.inspect
+ if(!d?.site||d.panX||d.panY||d.siteTime!==s.time)return
+ const slide=readSlide(d.site)
+ if(slide)return {slide,chosen:{point:d.point.slice(),name:d.name,meter:d.base?.meter||d.meter||0}}
+}
+// A pan, a moving subject or an off-centre WebMCP request needs a new
+// primary hit. A centred, locked subject keeps its original UV and object.
+async function pickedSite(x=.5,y=.5){
+ const s=scene
+ if(x===.5&&y===.5){
+   const locked=lockedSite(s)
+   if(locked)return locked
+ }
+ paint()
+ const hit=await room.pick(x*pic.clientWidth,y*pic.clientHeight,8000,s.auto)
+ if(s!==scene)throw Error('The scene changed while focusing.')
+ const chosen=selection(hit,s)
+ if(!chosen)throw Error('Aim at a surface, or choose Macro and tap a subject first.')
+ return {chosen,slide:sampleAt(s,hit)}
+}
+let openingScope=false
+async function detailSlide(continuous=false){
+ const s=scene
+ if(openingScope||!s.inspect||surfaceState()!=='camera')return
+ openingScope=true
+ zoomRun=wheelRun=null
+ try{
+   const site=await pickedSite()
+   if(scene!==s||!s.inspect||surfaceState()!=='camera')return
+   exploreSurface(site.slide,s,site.chosen,continuous)
+ }catch(error){notify(error.message)}
+ finally{openingScope=false}
+}
+$('surfaceMicro').onclick=()=>detailSlide()
+$('surfaceFilm').onclick=()=>filmSubject()
+async function filmSubject(sample=null,chosen=null){
+ if(daily||saveBusy||!loaded||crossing||room.exporting||$('scaleFilm'))return
+ const s=scene
+ try{
+   if(!sample&&mode!=='Camera')switchMode('Camera')
+   freezeDetail();zoomRun=wheelRun=null
+   const subject=sample?{slide:sample,chosen}:await pickedSite()
+   const [{openScaleFilm},{renderScaleVideo}]=await Promise.all([import('./scale-controls.js'),import('./scale-film.js')])
+   if(s!==scene||room.exporting||saveBusy||(sample?!$('matter')?.open:surfaceState()!=='camera'))return
+   const sceneCopy=subject.chosen?saveFrame(s):null
+   const options={...subject,room,scene:sceneCopy}
+   await openScaleFilm({...options,microscope:!!sample,earth:canOpenEarth(sceneCopy)&&(!sceneCopy.inspect||!!sceneCopy.inspect.home),
+     render:params=>renderScaleVideo({...options,...params})})
+ }catch(error){notify(error.message)}
+}
 function nudgeDetail(step){
  if(!scene.inspect)return
  const {amount,max}=detailLimits(scene)
- if(step>0&&amount>=max-1e-6)return detailSlide()
+ if(step>0&&amount>=max-1e-6)return detailSlide(true)
  log()
  if(amount+step<=0)return backFromDetail()
  detailZoom(scene,amount+step);refreshValues();paint()
@@ -1357,10 +1408,12 @@ function nudgeDetail(step){
 $('surfaceLess').onclick=()=>nudgeDetail(-1)
 $('surfaceMore').onclick=()=>nudgeDetail(1)
 function frameDetail(hit,home){
- const chosen=selection(hit)
- if(!chosen)return notify('Choose a nearby surface, up to 550 m from the district centre')
+ const chosen=selection(hit,scene)
+ if(!chosen)return notify('Choose a surface in the scene. Sky and distant backdrops have no nearby geometry.')
  log();freezeDetail()
+ const slide=sampleAt(scene,hit)
  if(!startDetail(scene,chosen,home))return
+ rememberSite(scene,slide)
  const {life}=detailLimits(scene)
  detailZoom(scene,Math.max(1.25,life))
  active='focus';sync();paint()
@@ -1368,12 +1421,15 @@ function frameDetail(hit,home){
 // Coalesce wheel ticks while the worker picks once. A scene change, a new
 // gesture or a manual setting invalidates the pending result.
 function beginZoom({x,y}){
- if(!canInspect()||scene.optic||walk.active||slider('dive'))return null
+ // Keep single-finger scene manipulations independent of a camera gesture.
+ // A mounted prime uses the relay directly, preserving its home prescription.
+ if(canPickSurface()&&mode!=='Camera'&&(scene.optic||scene.lens>=135))switchMode('Camera')
+ if(!canInspect()||walk.active||slider('dive'))return null
  const run=zoomRun={s:scene,home:snapshot(scene),lens:scene.lens,px:{x,y,w:pic.clientWidth,h:pic.clientHeight},stops:0,
    from:scene.inspect?detailLimits(scene):null}
  if(!run.from)room.pick(x,y,1200,scene.auto).then(hit=>{
    if(zoomRun!==run||scene!==run.s||!canInspect()||surfaceState()!=='camera'||walk.active)return
-   run.chosen=selection(hit);run.ready=true
+   run.chosen=selection(hit,scene);run.hit=hit;run.ready=true
    if(run.stops)applyZoom(run,run.stops)
  })
  return run
@@ -1385,27 +1441,33 @@ function applyZoom(run,stops){
    if(!scene.inspect)return
    const amount=run.from.amount+stops
    if(amount<=0)return backFromDetail()
-   if(stops>0&&run.from.amount>=run.from.max-1e-6){run.done=true;return detailSlide()}
+   if(stops>0&&amount>run.from.max+1e-6){detailZoom(scene,run.from.max);paint();run.done=true;return detailSlide(true)}
    detailZoom(scene,amount)
  }else{
    if(!run.ready)return
-   const f=run.lens*2**stops,threshold=Math.max(135,run.lens),enter=run.chosen&&f>threshold
+   const prime=run.home.optic
+   if(prime&&!scene.inspect&&(!run.chosen||stops<=0))return
+   const f=run.lens*2**stops,threshold=prime?run.lens:Math.max(135,run.lens),enter=run.chosen&&f>threshold
    const old=!!scene.inspect
    if(old&&!enter)leaveDetail(scene)
-   if(!old||!enter){
+   if(!prime&&(!old||!enter)){
      scene.lens=limitZoom(enter?threshold:f)
      if(run.chosen&&stops>0)anchorLens(scene,run.chosen.point,run.px)
      else if(stops<=0){
        const {yaw,pitch,focus}=run.home
-       Object.assign(scene,{yaw,pitch,focus})
+       Object.assign(scene,{yaw,pitch,focus,target:run.home.target.slice()})
      }
    }
    if(enter){
      if(!old){
        freezeDetail()
+       const slide=sampleAt(scene,run.hit)
        if(!startDetail(scene,run.chosen,run.home))return
+       rememberSite(scene,slide)
      }
-     detailZoom(scene,Math.log2(f/threshold))
+     const amount=Math.log2(f/threshold),{max}=detailLimits(scene)
+     detailZoom(scene,amount)
+     if(amount>max+1e-6){sync();paint();run.done=true;return detailSlide(true)}
    }
    if(old!==!!scene.inspect)sync()
  }
@@ -1544,7 +1606,7 @@ async function reopenShot(item){
  else if(item.geo)attach(mapKey(s),item.geo);
  $('dialog').close();walk.set(false,false);stopMotion(false);log();
  scene={polar:-1,...clone(s)};obj=0;setOn($('pan'),false);
- switchMode(wetPane()?'Liquid':silk()?'Silk':'Camera');paint();notify('Scene and camera restored')
+ switchMode(scene.inspect?'Camera':wetPane()?'Liquid':silk()?'Silk':'Camera');paint();notify('Scene and camera restored')
 }
 let hoverTimer,hoverKey=0;
 function clearHint(){
@@ -1614,6 +1676,16 @@ function specimenTrip(id,source,m){
  return journeyTo(id,address.seed,false,address)
 }
 function sampleAt(s,hit){
+ if(s.type===6&&hit[9]===86&&hit[11]<-1.6){
+   const patch=hit.patch||findHabitat(s,room.city,hit)
+   if(patch){
+     const w=habitatFrame(s,patch)
+     const flower=flowerCamera(bindWorld(generate(7,w.seed),w),s,patch)
+     attachSite(flower,s,patch,room.city);enterBed(flower,s,patch)
+     const point=hit.slice();point[5]=38
+     return surface(flower,point)
+   }
+ }
  if(s.type===7&&s.surround&&hit.district)[s,hit]=districtSample(s,hit)
  // A macro ray can reach a neighbour. The position and normal were
  // reported in the active lens frame, while the wing UVs already belong
@@ -1627,10 +1699,7 @@ function sampleAt(s,hit){
    attachSite(s,ground,patch)
    enterBed(s,ground,patch)
  }
- const m=surface(s,hit)
- const address=surfaceAddress(s,hit,m.mode)
- m.continuum=address;m.seed=address.seed;m.time=address.time
- return m
+ return surface(s,hit)
 }
 function connect(m,source){
  if(m.mode===8)return null
@@ -1647,7 +1716,7 @@ function coverWithSlide(){
    slide.addEventListener('close',room.cover(),{once:true})
  }
 }
-function exploreSurface(m,s){
+function exploreSurface(m,s,chosen=null,continuous=false){
  stopProbe()
  const source=saveFrame(s);
  releaseSubject();walk.set(false,false);stopMotion(false)
@@ -1656,7 +1725,10 @@ function exploreSurface(m,s){
    roll.unshift(item);rollUI();return idbPut(item)
  },daily?null:()=>connect(m,source),daily?null:sample=>{
     if(!underWater())specimenTrip('drop',source,sample)
- },{onExplore:daily?null:leave=>explore(2,leave),room:s===scene?room:null,linked:!!s.inspect,underwater:underWater(),detector:{sensor:s.sensor,iso:s.iso,wb:s.wb,raw:room.raw}})
+ },{onOrbit:daily?null:frame=>flyEarth(undefined,null,null,null,frame),
+   film:daily?null:(slide,original)=>filmSubject(slide,original?chosen:null),
+   entrance:continuous&&s.inspect?{frame:room.live.hidden?pic:room.live,nm:detailSpan(s,pic.clientWidth,pic.clientHeight)*1e6}:null,
+   onExplore:daily?null:leave=>explore(2,leave),room:s===scene?room:null,linked:!!s.inspect,underwater:underWater(),detector:{sensor:s.sensor,iso:s.iso,wb:s.wb,raw:room.raw}})
  if(loaded)coverWithSlide()
 }
 $('dive').onclick=()=>{
@@ -1677,21 +1749,20 @@ pic.onpointerdown=e=>{
      if(hit?.[0]===-2&&!daily){stopProbe();if(urban()&&!offEarth())flyEarth();else journeyTo(scene.field==='orbit'?'grove':'orbit',scene.worldSeed||scene.seed);return}
      if(!hit||hit[0]===-2){notify('Choose a solid surface or water');return}
      setOn($('dive'),false);pic.classList.remove('probing');const patch=urban()&&findHabitat(scene,room.city,hit)
-     if(patch&&hit[9]===86&&hit[11]<-1.6){
-       // The same barycentric coordinates survive a pick through a pane.
-       // Leave the original street camera exactly where the photographer stood.
-       const w=habitatFrame(scene,patch)
-       const flower=flowerCamera(bindWorld(generate(7,w.seed),w),scene,patch)
-       attachSite(flower,scene,patch,room.city);enterBed(flower,scene,patch)
-       const point=hit.slice();point[5]=38
-       exploreSurface(sampleAt(flower,point),scene)
-     }else if(patch)openFlower(patch)
-     else exploreSurface(sampleAt(scene,hit),scene)
+     if(patch&&!(hit[9]===86&&hit[11]<-1.6))openFlower(patch)
+     else exploreSurface(sampleAt(scene,hit),scene,selection(hit,scene))
    });return
  }
  if(silk()&&playing&&mode!=='Silk')stopMotion();
  pic.setPointerCapture(e.pointerId);let p=pos(e);pts.set(e.pointerId,p);
- if(pts.size===2){releaseHand(drag,true);const [a,b]=pts.values();gesture={gap:Math.max(1,stretch()),lens:scene.lens,run:beginZoom({x:(a.x+b.x)/2,y:(a.y+b.y)/2})};drag=null;log();return}
+ if(pts.size===2){
+   releaseHand(drag,true)
+   const [a,b]=pts.values(),gap=Math.max(1,stretch())
+   const flight=!daily&&urban()&&canOpenEarth(scene)&&!scene.inspect&&!inFlight&&!crossing&&
+     (scene.landing?.flight||mode==='Camera'&&!scene.optic&&scene.lens<=6)
+   gesture={gap,lastGap:gap,flight,lens:scene.lens,run:beginZoom({x:(a.x+b.x)/2,y:(a.y+b.y)/2})}
+   drag=null;log();return
+ }
  if(pts.size!==1)return;
  let d=drag={p,source:state(),moved:false,id:e.pointerId,pan:(mode==="Camera"&&slider("pan"))||e.shiftKey||e.button===2};
  if(mode==='Garden'&&!d.pan)d.bloom=grabBloom(scene,subjectBase(scene),p.x,p.y,pic.clientWidth,pic.clientHeight);
@@ -1709,7 +1780,34 @@ pic.oncontextmenu=e=>e.preventDefault();
 pic.onpointermove=e=>{
  if(!pts.has(e.pointerId))return;
  const p=pos(e);pts.set(e.pointerId,p);
- if(gesture&&pts.size===2){const ratio=stretch()/gesture.gap;if(gesture.run)applyZoom(gesture.run,Math.log2(ratio));else pinchZoom(gesture.lens*ratio);return}
+ if(gesture&&pts.size===2){
+   const gap=Math.max(1,stretch()),ratio=gap/gesture.gap
+   if(gesture.flight){
+     const step=Math.log(gap/gesture.lastGap)
+     gesture.lastGap=gap
+     const outcome=groundZoom(scene,step,walk,pic.clientWidth,pic.clientHeight)
+     if(outcome||gesture.airborne){
+       zoomRun=wheelRun=null
+       if(outcome==='orbit')return
+       gesture.airborne=true
+       if(outcome==='takeoff')buttons()
+       previewInput();return
+     }
+     gesture.flight=false
+   }
+   if(!gesture.run&&canPickSurface()&&mode!=='Camera'&&!walk.active&&gesture.lens*ratio>135){
+     // Continue from the current magnification when a pinch crosses the
+     // macro threshold in an editing tab. Keep the midpoint as the target.
+     const [a,b]=pts.values()
+     switchMode('Camera')
+     gesture.gap=gesture.gap*scene.lens/gesture.lens
+     gesture.lens=scene.lens
+     gesture.run=beginZoom({x:(a.x+b.x)/2,y:(a.y+b.y)/2})
+   }
+   if(gesture.run)applyZoom(gesture.run,Math.log2(gap/gesture.gap))
+   else pinchZoom(gesture.lens*ratio)
+   return
+ }
  if(!drag||drag.id!==e.pointerId)return;
  const dx=p.x-drag.p.x,dy=p.y-drag.p.y,old=drag.source.scene;
  if(drag.hand){
@@ -1727,7 +1825,11 @@ pic.onpointermove=e=>{
    drag.bloom.move(dx,dy);startGarden();return
  }
  const scale=filmScale(old,pic.clientWidth,pic.clientHeight),delta=old.distance/scale;
- if(urban()){
+ if(scene.inspect){
+   scene.yaw=old.yaw-dx/scale;scene.pitch=clamp(old.pitch-dy/scale,-nadir,nadir)
+   scene.inspect.panX=(old.inspect.panX||0)+scene.yaw-old.yaw
+   scene.inspect.panY=(old.inspect.panY||0)+scene.pitch-old.pitch
+ }else if(urban()){
    if(mode==='Light'){
      aimSun(scene,pic.clientWidth,pic.clientHeight,p.x,p.y)
    }else if(mode==='Objects'){
@@ -1743,10 +1845,6 @@ pic.onpointermove=e=>{
      if(!drag||crossing)return
    }else{
      scene.yaw=old.yaw-dx/scale;scene.pitch=clamp(old.pitch-dy/scale,-nadir,nadir)
-     if(scene.inspect){
-       scene.inspect.panX=(old.inspect.panX||0)+scene.yaw-old.yaw
-       scene.inspect.panY=(old.inspect.panY||0)+scene.pitch-old.pitch
-     }
    }
  }else if(wetPane()){
    if(mode==='Liquid'||drag.pan){
@@ -1819,8 +1917,8 @@ async function end(e){
    const patch=findHabitat(scene,room.city,hit)
    if(patch)return openFlower(patch)
  }
- if(inFlower()&&mode==='Camera'&&hit[5]===38)return exploreSurface(sampleAt(scene,hit),scene)
- if(inHall()&&mode==='Camera'&&hit[5]===7&&hit[9]>=PHOTO)return enterPrint(hit[9]-PHOTO);
+ if(inFlower()&&!scene.inspect&&mode==='Camera'&&hit[5]===38)return exploreSurface(sampleAt(scene,hit),scene,selection(hit,scene))
+ if(inHall()&&!scene.inspect&&mode==='Camera'&&hit[5]===7&&hit[9]>=PHOTO)return enterPrint(hit[9]-PHOTO);
  if(mode==='Objects'){
    if(hit[0]>=0){obj=hit[0];sync();locateObject()}else if(urban())placeInStreet(selected()?.material||'Light',x,y,hit);else notify('Tap a subject to edit its material or shape');
  }else if(mode==='Water'&&hit[0]===-1){
@@ -1838,9 +1936,13 @@ pic.onpointerup=pic.onpointercancel=pic.onlostpointercapture=end;
 let lastDescent=-Infinity
 pic.addEventListener('wheel',e=>{
   e.preventDefault();if(saveBusy||!loaded)return;
-  if(!daily&&urban()&&!scene.inspect&&!scene.field&&!crossing&&!inFlight&&(scene.landing?.flight||e.shiftKey)){
+  if(!daily&&urban()&&canOpenEarth(scene)&&!scene.inspect&&!crossing&&!inFlight&&
+     (scene.landing?.flight||e.shiftKey||mode==='Camera'&&!scene.optic&&scene.lens<=6&&e.deltaY>0)){
     if(!zoomTimer)log()
-    if(walk.altitude(scene.target[1]+clearance(scene)*Math.expm1(clamp((e.deltaY||e.deltaX)*(e.deltaMode?16:1)*.003,-.64,.64))))return
+    zoomRun=wheelRun=null
+    const outcome=groundZoom(scene,-clamp((e.deltaY||e.deltaX)*(e.deltaMode?16:1)*.003,-.64,.64),walk,pic.clientWidth,pic.clientHeight,e.shiftKey)
+    if(outcome==='orbit')return
+    if(outcome==='takeoff'){buttons();notify('Scroll or pinch in to land · Pull back for Earth')}
     previewInput()
     clearTimeout(zoomTimer);zoomTimer=setTimeout(()=>{zoomTimer=null;paint()},160)
     return
@@ -1848,12 +1950,17 @@ pic.addEventListener('wheel',e=>{
   if(performance.now()-lastDescent<320)return
   if(gesture||drag||crossing||inFlight)return
   lastTap=null
-  if(!zoomTimer||(!wheelRun&&canInspect()&&!scene.optic&&!walk.active&&!slider('dive'))){
+  if(!zoomTimer||(!wheelRun&&canInspect()&&!walk.active&&!slider('dive'))){
     log();wheelFocal=scene.lens;wheelRun=beginZoom(pos(e))
   }
   clearTimeout(zoomTimer);zoomTimer=setTimeout(()=>{zoomTimer=null;wheelRun=null;paint()},160)
   const tick=-clamp(e.deltaY*(e.deltaMode?20:1),-120,120)
   if(wheelRun)return applyZoom(wheelRun,wheelRun.stops+tick*(wheelRun.from ? .0038 : .0018)/Math.LN2)
+  if(canPickSurface()&&mode!=='Camera'&&wheelFocal*Math.exp(tick*.0018)>135&&!walk.active){
+    switchMode('Camera')
+    wheelRun=beginZoom(pos(e))
+    if(wheelRun)return applyZoom(wheelRun,tick*.0018/Math.LN2)
+  }
   wheelFocal=Math.min(lenses.at(-1),Math.max(lenses[0],wheelFocal*Math.exp(tick*.0018)));
   pinchZoom(wheelFocal);
 },{passive:false});
@@ -2105,7 +2212,7 @@ $('mapBtn').onclick=()=>atlas(scene,dialog,s=>{
 $('timePlace').onclick=openSeason
 function surfaceState(){
  return surfaceOf({ready:loaded,busy:crossing||saveBusy||qualityPanel.busy,
-   sheet:$('dialog').open,scope:$('matter')?.open,orbit:inFlight})
+   sheet:$('dialog').open||$('scaleFilm')?.open,scope:$('matter')?.open,orbit:inFlight})
 }
 async function visitLetter({destination:id},seed=null){
  if(document.body.classList.contains('clean'))$('clean').click()
@@ -2207,6 +2314,7 @@ $('guide').onclick=()=>{
  <details ${silk()?'open':''}><summary>Nocturne · photographing time</summary><p>In Silk, pull a fold and let go. Touch the sky for wind or tap the lake to set off a ripple. Press Play or Freeze (P), or send a Gust (B). Switch on Sound (S) to pluck the fabric. Higher notes live on the right edge of the weave. A brighter print brings out higher harmonics.</p><p>Freeze and drag Rewind to travel back up to four seconds. Play branches from that moment. Continuous integrates the shutter interval, Strobe samples five instants and Trichrome exposes red, green and blue in sequence. Start at ½ second. Motion previews show the latest instant. Hold still or take a photo to see the full exposure.</p><p>Print wraps a local image, sample or Gallery shot around the cloth. Photograph the result and print it again. Reopen restores the recorded exposure and its sampled poses. Use Camera to orbit, focus or change lenses and Light to move the three lamps.</p><p>The cloth uses position constraints with two moving anchors and contact with a flat water surface. Water ripples perturb reflection normals. The sky and silk sheen are stylized. At rest, the path tracer samples area lights, diffuse interreflection and reflected paths across up to 13 poses per shutter interval.</p></details>
  <details ${silk()||wetPane()?'':'open'}><summary>Street photography</summary><p>Press O or tap the compass to choose a location on Earth. Drag the globe, scroll or pinch to change altitude, and tap to set a pin. Earth map also accepts coordinates. Land here opens the ground camera. Drag the view to look around. Tap Walk and steer with the left thumbstick. Drag the view to turn. On a keyboard use WASD, Shift to run and the arrow keys to look. E and Q change height. V switches between street and aerial views. Double-tap a surface or choose Macro and tap to frame it close up. Scroll or pinch to follow the picked ray from telephoto into macro. Deep focus uses an ideal pinhole. Lens DOF restores the aperture. Keep zooming to open a procedural microscope slide based on the centre ray. Below the optical range, follow a material through its molecular structure, electron density, nucleus and a model of the proton. Use the scale bar to jump to any depth, or press End to reach the quark and gluon view. Back or Escape restores your camera. Flowers appears beside the compass near a planting. Track bee follows a visiting worker. Wing opens the forewing. In Seattle, Views offers three compositions at Pier Café, including a view through its glass. Freeze street holds the moment while you move. Escape exits walking. In Street, set local time, camera height, wetness, crowds and traffic. Use Play for movement. Tap the date badge to move through the year, or choose Maple grove under Worlds. A seasonal growth model responds to latitude and date. Link seed reuses one number across generated destinations. Try a one-second shutter as cars pass.</p><p>Keep walking to load nearby blocks. The six city starts are bundled. Custom pins and extended walks request tiles for the area from OpenFreeMap and optionally elevation from AWS. If Earth cannot load map or height data, it marks the landscape as generated. Custom pins follow sampled terrain with inferred ground cover and locally level roads and foundations. The surrounding terrain extends about 36 km. Zoom in to resolve finer architecture. Generated worlds work locally and New changes the seed. Heights are partly estimated. Lighting follows the selected date and local clock. Architecture, crowds, weather and traffic are simulated, including for dates in the past. Rural views may be sparse.</p></details>
  <details><summary>Exploring Earth</summary><p>Press O or use the compass to open Earth. The Earth shutter downloads a JPEG and saves a local Gallery copy. Reopen restores the altitude, heading, pin, weather and clock. Location data stays out of downloaded images. Drag to orbit. Scroll, pinch or hold Q to descend under the camera. Land here jumps to the selected pin. Use WASD to move, Shift to speed up, E to rise back into orbit and Q to descend. While flying, scroll to change height. Use Shift and scroll on the ground to regain altitude. V switches to an aerial camera and lands where you have moved. On a phone use Walk and the arrows. Local city maps are bundled. Custom pins request map and terrain data. If providers are unavailable, the place is labeled as generated.</p><p>Look for flowers along paths and open ground. Select a flower with the lens or tap Macro when a flower bed is in view. A worker bee may be visiting. Track it or touch its wing to study the membrane. Use Pupal cells to compare an illustrated earlier stage of wing development. Return restores the previous camera.</p></details>
+ <details><summary>Scale film</summary><p>Choose Macro and tap a subject, then Film. Press F to film the centre of the view. Pick the first and last scales and render a silent clip, forwards, backwards or there and back. Earth is available from a mapped landing. The scene holds its instant throughout. Select Loop to Earth on a full descent for a repeating film, or choose Return trip for an exact reverse path. Surface detail blends into a seeded representation of the material. Smaller fields show illustrative models, down to 0.65 fm.</p></details>
  <details><summary>Sequences</summary><p>Select the layers beside the camera badge to stack focus, integrate motion over time, or program three camera poses. Develop the linear image before saving. PFM retains the simulated radiance. Reopen in Gallery returns to the starting camera.</p></details>
  <details><summary>Sunlight and street objects</summary><p>Tap the time badge to set the date or play a year from the same tripod. Stop on a month to take a photograph. Light uses the map date and location for sunrise, solar noon, warm evening light and twilight. Front, Side and Backlight aim a manual sun relative to the camera. Tap the image to reposition it or choose Clock to restore the calculated direction. Sky fill lifts shadows. City lights changes the signs and windows.</p><p>Choose Lamp or Objects to add local lights, glass and metal. Tap the frame to place or select, drag to move across it and set Distance to push a prop farther away. The crosshair focuses on a prop. Use the stack icon to duplicate. Objects remain in place when you walk. You can place up to 24 objects, including eight lamps. Use + to add a sculpture. Press T to create a sign or edit selected text. Choose Light to tint the lettering, or adjust Glow to make glass, metal or porcelain emit light. Nearby road users respond to solid props.</p></details>
  <details><summary>Flowers, portraits and macro</summary><p>In Garden, pull a blossom, then release it. The stems bend, collide and settle. Breeze or P toggles playback. Gust or B sends a pulse through the bed. Freeze to hold an arrangement for the shutter. Reset restores the stems. Use Camera to orbit or Light to move a softbox.</p><p>Try Flowers at ƒ/2 with the Helios-44M, then stop down to ƒ/8. Tap a flower centre to refocus. In Macro, tap the beetle or a water bead and adjust Focus by 0.1 mm. The Ideal zoom models lens extension in Macro.</p><p>Open Studio lights. Choose a rig, select Key, Fill or Rim, then drag across the photograph to move that lamp. Try zero fill power and a large key. New scene varies the seed. Portrait uses Infinite, a 3D head scan by Lee Perry-Smith, under <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank">CC BY 3.0</a>.</p></details>
@@ -2358,6 +2466,8 @@ document.onkeydown=e=>{
  const k=e.key.toLowerCase();
  if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();undo(!e.shiftKey);return}
  if(e.ctrlKey||e.metaKey||e.altKey)return;
+ if(k==='f'&&canPickSurface()&&!e.repeat){e.preventDefault();return filmSubject()}
+ if(scene.inspect&&['+','=','-'].includes(k)){e.preventDefault();return nudgeDetail(k==='-'?-1:1)}
  if(k==='k'&&book&&!e.repeat)return book.open()
  if(k==='x'&&!daily&&!e.repeat)return explore()
  if(k===' '){e.preventDefault();if(!e.repeat)take();return}
@@ -2460,7 +2570,7 @@ async function openCamera(){
  }
  if(wetPane())await prepareWindow(scene)
  if(wingParent){Object.assign(scene,{distance:.33,optic:0,lens:205,pitch:.31,yaw:-.17,stop:16});aimAtBee()}
- switchMode(wetPane()?'Liquid':silk()?'Silk':flowers()&&!inFlower()?'Garden':scene.type===8?'Light':'Camera');
+ switchMode(scene.inspect?'Camera':wetPane()?'Liquid':silk()?'Silk':flowers()&&!inFlower()?'Garden':scene.type===8?'Light':'Camera');
  startup('Tracing the first frame…',4);
  await new Promise(requestAnimationFrame);
  opening=true;paint()
@@ -2490,7 +2600,7 @@ sequenceButton.onclick=async()=>{
  try{
    const {openBracket}=await import('./bracket.js')
    if(original!==scene||saveBusy||crossing)return
-   openBracket({room,scene,dialog,near:nearLimit(),save:async item=>{
+   openBracket({room,scene,dialog,near:nearLimit(),scale:scene.landing?.flight?null:()=>filmSubject(),save:async item=>{
      roll.unshift(item);rollUI();const ok=await idbPut(item);if(inHall())refreshHall();return ok
    }})
  }catch(e){console.error(e);notify('Could not load Sequences')}
@@ -2596,7 +2706,7 @@ function orbitalEdits(root){
  save(scene)
  return districts
 }
-async function flyEarth(seed,departure=null,restore=null,initialState=null){
+async function flyEarth(seed,departure=null,restore=null,initialState=null,loopFrame=null){
  if(inFlight||crossing||saveBusy||daily)return
  zoomRun=wheelRun=armed=lastTap=null;surfaceUI()
  stopProbe();inFlight=true;walk.set(false,false);stopMotion(false)
@@ -2616,7 +2726,7 @@ async function flyEarth(seed,departure=null,restore=null,initialState=null){
    }else if(inFlower())origin=scene.site||macroSite(w)
    if(departure)origin=groundPoint(scene)
    const localSite=!restore&&urban()&&scene.ground?{map:places.get(scene.key),home:scene.home,seed:scene.seed}:null
-   await earthFlight({onAgent:controller=>{agentEarth=controller},localSite,module:room.previewAssets.module,initialState,districts:orbitalEdits(w.root),raw:room.raw,coating:room.coating,departure,yaw:urban()?scene.yaw:0,film:scene.film,wb:scene.wb,iso:scene.iso,sensor:scene.sensor,ev:scene.ev,seed:w.root,date:w.date,hour:w.hour,weather:w.weather,time:w.time,wind:w.wind,rain:w.rain,lat:origin.lat,lon:origin.lon,onClose:close,
+   await earthFlight({loopFrame,onAgent:controller=>{agentEarth=controller},localSite,module:room.previewAssets.module,initialState,districts:orbitalEdits(w.root),raw:room.raw,coating:room.coating,departure,yaw:urban()?scene.yaw:0,film:scene.film,wb:scene.wb,iso:scene.iso,sensor:scene.sensor,ev:scene.ev,seed:w.root,date:w.date,hour:w.hour,weather:w.weather,time:w.time,wind:w.wind,rain:w.rain,lat:origin.lat,lon:origin.lon,onClose:close,
      ...(restore?{...restore.source,...restore.settings,districts:restore.districts,initialState:restore.state}:{}),
      onExplore:(exit,recenter,fly)=>explore(0,exit,recenter,fly),onReview:showShot,onPairs:pairs,
      onStory:(exit,recenter)=>book.open({exit,recenter}),onStoryReady:book.update,
@@ -2776,6 +2886,7 @@ function agentHost(){
  }
  function blocked(open=false){
    if(saveBusy||crossing||qualityPanel.busy||room.exporting||drag||gesture||yearRun||earth()?.state().busy)return 'The camera is in use. Finish the edit or exposure and retry.'
+   if($('scaleFilm')?.open)return 'Close Scale film first.'
    if($('matter')?.open)return 'Leave the microscope to use the camera. The drop destination offers 3D micro photography.'
    if($('dialog').open&&!(open&&$('lettersBook')))return 'Close the open camera dialog before continuing.'
    if($('agentTray')?.shadowRoot?.querySelector('dialog[open]'))return 'Close the capture review before continuing.'
@@ -2837,9 +2948,11 @@ function agentHost(){
    const point=sky?null:[hit[2],hit[3],hit[4]]
    const patch=urban()&&!sky&&findHabitat(scene,room.city,hit)
    if(action==='macro'){
-     if(!urban()||underWater()||scene.landing?.flight||!selection(hit))throw Error('Choose a nearby surface with the ground camera.')
+     if(scene.landing?.flight||!selection(hit,scene))throw Error('Land and choose a surface in the scene.')
+     const specimen=sampleAt(scene,hit)
      modify(s=>{
-       if(!startDetail(s,selection(hit)))throw Error('Surface is too close.')
+       if(!startDetail(s,selection(hit,s)))throw Error('Surface is too close.')
+       rememberSite(s,specimen)
        detailZoom(s,Math.max(1.25,detailLimits(s).life))
        return s
      })
@@ -2850,12 +2963,13 @@ function agentHost(){
      if(!wetPane()||sky||![61,62].includes(hit[5])||Math.abs(hit[2])>.042||Math.abs(hit[3])>.034)
        throw Error('Aim closer to the centre of the Rain Glass pane.')
      if(scene.dabs.length>=32)throw Error('This pane already holds 32 placed drops.')
-     modify(s=>{s.dabs.push([hit[2]*1000,hit[3]*1000,radius,s.time]);return s})
+     modify(s=>{if(s.inspect)delete s.inspect.site;s.dabs.push([hit[2]*1000,hit[3]*1000,radius,s.time]);return s})
    }else if(action==='flower'){
      if(!patch)throw Error('No flower bed at this point.')
      await openFlower(patch)
    }
-   return {hit:{point,depth:sky?null:hit[1],sky,flower:!!patch,object:hit[0]>=0?hit[0]:null}}
+   const specimen=selection(hit,original)?sampleAt(original,hit):null
+   return {hit:{point,...specimen&&{material:specimenLabel(specimen),atom:describeDepth(specimen).atom},depth:sky?null:hit[1],sky,flower:!!patch,object:hit[0]>=0?hit[0]:null}}
  }
  function lock(expectedEarth){
    const reason=blocked()
@@ -2884,7 +2998,13 @@ function agentHost(){
    roll.unshift(item);rollUI()
    return {id:item.id,stored:await idbPut(item)}
  }
- return {scene:()=>scene,snapshot:()=>saveFrame(scene),earth,modify,open,pick,size,ready,blocked,privateView,lock,archive,room}
+ async function scaleFilm(options){
+   const site=await pickedSite(options.x,options.y)
+   options.signal.throwIfAborted()
+   const {renderScaleFrames}=await import('./scale-film.js')
+   return renderScaleFrames({...options,...site,room,scene:saveFrame(scene)})
+ }
+ return {scene:()=>scene,snapshot:()=>saveFrame(scene),earth,modify,open,pick,size,ready,blocked,privateView,lock,archive,room,scaleFilm}
 }
 if(!daily&&window.top===window){
  const registration=import('./webmcp.js').then(({installWebMCP})=>installWebMCP(agentHost()))

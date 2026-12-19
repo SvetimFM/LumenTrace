@@ -52,7 +52,7 @@ function cpu(room,params,geo,dynamic){
 export function recordSensor(rgb,w,h,scene,choice,signal,composite='',reusable=null){
  const s={}
  for(const key of ['type','seed','auto','ev','iso','sensor','lens','optic','stop','shutter','focus','polar','film','wb','alt','profile'])s[key]=scene[key]
- if(scene.type===6&&scene.optic===0&&scene.inspect)s.inspect={deep:scene.inspect.deep,ratio:scene.inspect.ratio,...(scene.inspect.meter===undefined?{}:{meter:scene.inspect.meter})}
+ if(scene.optic===0&&scene.inspect)s.inspect={deep:scene.inspect.deep,ratio:scene.inspect.ratio,...(scene.inspect.meter===undefined?{}:{meter:scene.inspect.meter})}
  const options={spectral:!!choice.spectral,coating:choice.coating||0,raw:choice.raw??1}
  return new Promise((resolve,reject)=>{
    signal.throwIfAborted()

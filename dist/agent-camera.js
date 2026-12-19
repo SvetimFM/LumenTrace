@@ -44,7 +44,7 @@ const mobile={
  tilt:num(-180,180,'Degrees up relative to the starting pose.'),
  dolly:num(-1000,1000,'Move along the original viewing direction, metres.'),
  truck:num(-1000,1000,'Move right, metres.'),lift:num(-1000,1000,'Move up along the world Y axis, metres.'),
- lens:num(6,2400,'Focal length in mm. Selects ideal zoom.'),focus:num(.1,1000,'Focus distance in metres. 1000 = infinity.'),
+ lens:num(6,2400,'Focal length in mm. Selects ideal zoom.'),focus:num(.00025,1000,'Focus in metres. Clamped to the active lens and scene. 1000 = infinity.'),
  aperture:num(1,32,'f-number'),shutter:num(1/8000,4,'Exposure in seconds'),iso:num(50,12800),ev:num(-3,3),
  wb:num(2500,9000,'White balance in kelvin'),hour:num(0,23.99999,'Local clock hour in a district. Recalculates sun.'),
  sunAzimuth:num(-360,360,'Manual sun direction, degrees'),sunElevation:num(-90,90,'Manual sun height, degrees'),
@@ -142,7 +142,16 @@ export function cameraPatch(s,p){
  }
  if(s.inspect){
    if(optic)out.inspect=undefined
-   else if(p.focus!==undefined||p.aperture!==undefined)out.inspect={...s.inspect,deep:false}
+   else{
+     if(p.focus!==undefined||p.aperture!==undefined)out.inspect={...s.inspect,deep:false}
+     // A new chief ray or altered subject needs another pick. An aperture
+     // change on its own must retain the original material and wing UV.
+     if(s.inspect.site&&(out.target||any(p,['time','hour','date','wind','people','traffic','wildlife','water',
+        'density','fluid','wetting','glassMM','paneTilt','sheet']))){
+       out.inspect??={...s.inspect}
+       delete out.inspect.site
+     }
+   }
  }
  const near=optic?spec[3]:minimumFocus(s)
  if(out.focus!=null||out.optic!=null)out.focus=Math.max(near,out.focus??s.focus)

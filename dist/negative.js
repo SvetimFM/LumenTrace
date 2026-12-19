@@ -2,7 +2,7 @@
 // One simulated native photosite is sampled per output position. The field of
 // view, not the marketing megapixel count, determines diffraction on export.
 import {formats,exposure} from './world.js'
-import {imageScale} from './zoom.js'
+import {imageScale,relayScale} from './zoom.js'
 
 export const blackLevel=512,whiteLevel=16383
 const range=whiteLevel-blackLevel
@@ -13,9 +13,9 @@ export function response(s,w,h){
  // A cropped ray field spans less of the same sensor. Finite-aperture
  // diffraction grows in output pixels. Geometric pinhole inspection has
  // no physical iris, diffraction kernel or lens surfaces.
- const inspect=s.type===6&&s.optic===0&&s.inspect
+ const inspect=s.optic===0&&s.inspect
  const pinhole=!!inspect?.deep
- const pixel=1000/Math.max(Math.max(w,h)/width,Math.min(w,h)/height)/(inspect?.ratio??1)
+ const pixel=1000/Math.max(Math.max(w,h)/width,Math.min(w,h)/height)/(inspect?relayScale(s):1)
  const aperture=pinhole?null:s.stop*imageScale(s)
  // Relative illumination follows Lumen's f/4, 1/250 s, ISO 100 calibration.
  // Manual ISO changes the amplifier gain. Auto holds rendered brightness

@@ -38,8 +38,8 @@ static inline float nuWave(float phase){
  return sq(sq(1-s*s*(3-2*fabsf(s))));
 }
 static inline void nuclearPrepare(int Z,uint32_t key,V lamp){
- const int A=Z==79?197:Z==14?28:Z==8?16:12;
- nuExtent=A==197?7.f:A==28?3.65f:A==16?3.05f:2.75f;
+ const int A=Z==79?197:Z==26?56:Z==24?52:Z==14?28:Z==8?16:12;
+ nuExtent=nuclearRadius(Z);
  float nuPhase=hsh(key+23)*TAU;
  nuHalf=norm(add(lamp,v(0,0,1)));
  for(int i=0;i<4096;i++)nuTexture[i]=hsh(key+419u*i);

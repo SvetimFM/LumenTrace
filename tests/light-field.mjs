@@ -11,6 +11,7 @@ import {barriers} from '../dist/walk.js'
 import {frameFor,attachSite,resolveBed,previewParams,returnToSite,districtSample} from '../dist/light-field.js'
 import {sunlight} from '../dist/mapdata.js'
 import {linkTo,restoreLink} from '../dist/share.js'
+import {specimen} from '../dist/specimen.js'
 
 attach('seattle',JSON.parse(read('dist/locations/seattle.json')))
 const w=seattle(universe(8322)),g=bindWorld(street('seattle','Seattle waterfront'),w)
@@ -80,6 +81,13 @@ const native=e.pick(background.i,background.j,72,48)
 assert.deepEqual(surfaceAddress(parent,lifted,2),surfaceAddress(g,native,2))
 const edited=structuredClone(s)
 edited.surround.ground.objects=[object(x,1,z,.15,0,'Chrome')]
+const propFrame=frameFor(edited)
+e.upload(propFrame.geometry,propFrame.dynamic,letters)
+e.set(propFrame.params)
+const propHit=e.pick(36,24,72,48)
+assert.equal(propHit[0],0,'the garden relay must retain the district editor index')
+assert.equal(specimen(edited,propHit).site,'chrome')
+assert.equal(specimen(...districtSample(edited,propHit)).site,'chrome')
 const url=linkTo(edited,'https://example.test/',{includeText:true})
 const copy=restoreLink(s,new URL(url).hash)
 assert.equal(copy.surround.ground.objects[0].material,'Chrome')

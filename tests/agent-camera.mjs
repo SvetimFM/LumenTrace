@@ -50,6 +50,17 @@ const helios=cameraPatch(base,{optic:'helios-44m'})
 assert.deepEqual([helios.lens,helios.stop,helios.blades],[58,2,8])
 const zoom=cameraPatch({...base,...helios},{optic:'zoom'})
 assert.deepEqual([zoom.lens,zoom.blades],[base.lens,0])
+// A macro focus is valid only inside the inspection relay. Ordinary
+// cameras and the longer district ray retain their own clipping limits.
+close(cameraPatch(base,{focus:.00025}).focus,.2)
+const macro={...base,inspect:{deep:true,site:'original'}}
+const closeUp=cameraPatch(macro,{focus:.00025})
+close(closeUp.focus,.00025)
+assert.equal(closeUp.inspect.deep,false)
+assert.equal(closeUp.inspect.site,'original')
+assert.equal(cameraPatch(macro,{pan:15}).inspect.site,undefined)
+assert.equal(macro.inspect.site,'original')
+close(cameraPatch({...macro,type:6},{focus:.00025}).focus,.002)
 const sun=sample([{at:2,sunAzimuth:45,sunElevation:30}])
 close(sun(0).az,base.az)
 close(sun(2).alt,(base.alt+Math.PI/6)/2)

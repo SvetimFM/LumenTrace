@@ -12,14 +12,14 @@ Call `lumen_inspect` first. Use the returned destination IDs, allowed inputs in 
 
 | Tool | What it does |
 | --- | --- |
-| `lumen_inspect` | Read the pose, lens, available scenes, stage, video formats, viewfinder size and recent jobs. Use `detail: "camera"` for a shorter response. |
+| `lumen_inspect` | Read the pose, lens, available scenes, stage, video formats, viewfinder size, scale stops and recent jobs. Use `detail: "camera"` for a shorter response. |
 | `lumen_open` | Open a destination with an optional seed. Use `earth` then `land` for ground level, `drop` for a 3D microscopic scene, or `orbit` for Far Meridian. The last two take a viewpoint from 0 to 5. Other actions include `shuffle`, `return` and `nearby-flower`. |
 | `lumen_camera` | Set the pose, optics, exposure, film, sun or scene-specific settings. Omitted controls keep their current values. Inspect the response for lens limits. |
-| `lumen_pick` | Trace a ray in the live viewfinder. Probe depth, focus at a point, use `action="macro"` on a ground camera surface, place a water bead on Rain Glass, or enter a flower bed. In macro, set focus or aperture to restore optical depth of field. Use `lumen_open` with `destination="return"` to leave. |
+| `lumen_pick` | Trace a ray in the live viewfinder. Probe depth, focus at a point, use `action="macro"` on a surface, place a water bead on Rain Glass, or enter a flower bed. In macro, set focus or aperture to restore optical depth of field. Use `lumen_open` with `destination="return"` to leave. |
 | `lumen_edit` | Add, change or remove a prop. Set a lamp, finish, architectural recipe, or glowing text. Inspect the stage for supported values. Stage a city before opening `rain-glass` to photograph it through a wet pane. |
 | `lumen_preview` | Trace a JPEG with a 16-bin luminance histogram and fractions near black and white. The image is a data URL in `preview`. The local bridge returns a native MCP image. |
 | `lumen_photo` | Render JPEG or PNG. Set `raw: true` for a DNG alongside it, `gallery: false` to skip saving in the photo Gallery, or `wait: false` for a background job. |
-| `lumen_video` | Render a silent WebM or MP4. Supply `duration` in seconds and optional `keyframes`. Check `videoFormats` first. Available encoders depend on WebCodecs, frame size and device. |
+| `lumen_video` | Render a silent WebM or MP4. Supply `duration` in seconds and optionally either `keyframes` or a `scale` move. Check `videoFormats` first. Available encoders depend on WebCodecs, frame size and device. |
 | `lumen_job` | Use the job `id` and action `status`, `cancel` or `release`. Optional `waitMs` waits up to 30 seconds for completion. Terminal states are `done`, `failed` and `cancelled`. |
 | `lumen_media` | Use a completed job’s `files[].id` as `fileId`. Request `download` or `read` base64 chunks. For reads, decode each chunk separately, advancing the byte offset to `nextOffset` until `eof`. |
 
@@ -58,6 +58,56 @@ while (clip.status === "running") {
 }
 await call("media", {action: "download", fileId: clip.files[0].id})
 ```
+
+## Film one surface across scales
+
+Begin in the local scene that contains the subject. On the globe, land first. Aim the camera, then use the `call` helper above to probe the subject. The point uses the live viewfinder's coordinates, even when exporting at a different aspect ratio. Both coordinates default to the centre.
+
+```js
+const point = {x: 0.5, y: 0.6}
+const {hit, scaleStops} = await call("pick", {...point, action: "probe"})
+if (hit.sky) throw Error("Aim at a surface first.")
+let zoom = await call("video", {
+  width: 640, height: 360, duration: 12, fps: 24, samples: 2,
+  scale: {...point, from: scaleStops.includes("earth") ? "earth" : "camera",
+          to: "quarks", roundTrip: true}
+})
+while (zoom.status === "running") {
+  zoom = await call("job", {id: zoom.id, waitMs: 10000})
+}
+await call("media", {action: "download", fileId: zoom.files[0].id})
+```
+
+Choose two different entries from `scaleStops` in either order. A geolocated ground camera offers `earth` before `camera`, `macro`, `slide`, `nano`, `molecule`, `atom`, `nucleus`, `proton` and `quarks`. For metals, the molecular stop shows the lattice. Microscopic and deeper views are representative material models.
+
+The take freezes the scene at one instant. Omit `keyframes`, `easing`, `speed`, `bounces` and `spectral`. Use even dimensions up to 1920 pixels per side. With `roundTrip: true` the duration includes the return to the first stop, and the take needs at least three frames. The source camera stays in place.
+
+For a forward loop, use `scale: {from: "earth", to: "quarks", loop: true}` on a geolocated ground camera. The ending passes into a luminous quark and matches back to the opening planet. This artistic transition requires at least 12 frames and cannot be combined with `roundTrip`.
+
+<details>
+<summary>Recreate Seattle Gold, a 12-second descent into a gold sphere</summary>
+
+Start in a fresh Glass Tide tab with a landscape viewfinder. Use the `call` helper above. Changing the viewport can slightly shift the sampled point.
+
+```js
+await call("open", {destination: "seattle", seed: 8322})
+await call("camera", {
+  date: "2026-06-14", hour: 20.18, time: 3.64, wetness: .18, haze: .025, wind: 0,
+  lens: 34, aperture: 8, focus: 1.26, ev: .18
+})
+await call("edit", {
+  action: "add", shape: "Sphere", material: "Gold", depth: 1.42, radius: .16, screenY: .49
+})
+const gold = await call("video", {
+  name: "Lumen-Seattle-Gold", width: 800, height: 340,
+  duration: 12, fps: 24, samples: 2, wait: true,
+  format: (await call("inspect")).videoFormats.includes("mp4") ? "mp4" : "webm",
+  scale: {from: "earth", to: "quarks", x: .51, y: .48}
+})
+await call("media", {action: "download", fileId: gold.files[0].id})
+```
+
+</details>
 
 ## Framing and time
 

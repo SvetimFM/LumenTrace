@@ -32,7 +32,7 @@ async def exercise(output):
             assert path.parent == output and path.stat().st_size == file["bytes"]
             return path
 
-        await call("lumen_inspect")
+        assert "quarks" in (await call("lumen_inspect"))["scaleStops"]
         await call("lumen_camera", pan=4)
         preview = await client.call_tool("lumen_preview", {"width": 256, "height": 144})
         assert not preview.isError, preview.content[0].text
@@ -47,10 +47,14 @@ async def exercise(output):
         clip = await call("lumen_video", width=320, height=180, samples=1, fps=6, duration=1,
                           format="webm", keyframes=[{"at": 1, "pan": 5}], wait=True)
         assert (await export(clip["files"][0])).read_bytes().startswith(b"\x1aE\xdf\xa3")
+        zoom = await call("lumen_video", width=160, height=90, samples=1, fps=6, duration=1,
+                          format="webm", scale={"from": "macro", "to": "quarks"}, wait=True)
+        assert zoom["scale"]["to"] == "quarks" and zoom["frames"] == 6
+        assert (await export(zoom["files"][0])).read_bytes().startswith(b"\x1aE\xdf\xa3")
         for bad in ({"fileId": "../outside"}, {"fileId": image["id"], "path": "../outside"}):
             assert (await client.call_tool("lumen_save", bad)).isError
-        assert len(list(output.iterdir())) == 4
-        print(f"{len(tools)} MCP tools, image preview, JPEG, multi-chunk DNG, WebM and file isolation passed.")
+        assert len(list(output.iterdir())) == 5
+        print(f"{len(tools)} MCP tools, image preview, JPEG, multi-chunk DNG, keyframe and scale WebM, file isolation passed.")
 
 
 def test_stdio():

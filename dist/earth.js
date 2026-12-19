@@ -1,3 +1,4 @@
+import {enterOrbit} from './scale-loop.js'
 import {ceiling,transition,orbitProgress} from './earth-flight.js'
 import {earthCamera} from './earth-camera.js'
 import {earthAgent} from './earth-agent.js'
@@ -20,7 +21,7 @@ export async function earthFlight({
  seed=defaults.root,date=defaults.date,hour=defaults.hour,weather=defaults.weather,
  time=defaults.time,wind=defaults.wind,rain=defaults.rain,lat=surface.lat,lon=surface.lon,
  film=0,wb=5400,iso=100,sensor=0,ev=0,raw=1,coating=0,
- module=null,yaw=0,departure=null,localSite=null,districts=null,initialState=null,onSave=null,onReview=null,onExplore=null,onStory=null,onStoryReady=null,onPairs=null,onLand=()=>{},onClose=()=>{},onAgent=null
+ module=null,yaw=0,departure=null,loopFrame=null,localSite=null,districts=null,initialState=null,onSave=null,onReview=null,onExplore=null,onStory=null,onStoryReady=null,onPairs=null,onLand=()=>{},onClose=()=>{},onAgent=null
 }={}){
  if(current?.isConnected)return
  if(!document.querySelector('link[data-earth]')){
@@ -110,6 +111,7 @@ export async function earthFlight({
  }
  document.body.append(box)
  box.showModal()
+ const reveal=enterOrbit(box,loopFrame)
  onStoryReady?.()
  function cleanup(){
    if(closed)return
@@ -334,7 +336,7 @@ export async function earthFlight({
    canvas=$('canvas')
    const settings={seed,type:12,film,wb,iso,sensor,ev,raw,coating,auto:true,stop:8,shutter:1/250}
    exposure=earthCamera(canvas,engine,settings,$('.efPhoto'),$('.efFilm'),msg,{
-     onReady(){if(!landingNow&&status.textContent==='Mapping Earth…')msg('')},
+     onReady(){reveal?.(canvas);if(!landingNow&&status.textContent==='Mapping Earth…')msg('')},
      source,state,onSave,review:item=>{if(!closed&&!landingNow&&onReview){cleanup();onReview(item)}}
    },module)
    canvas.onwheel=e=>{

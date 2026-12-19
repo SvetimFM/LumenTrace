@@ -20,7 +20,7 @@ static inline float atomMarks(float u,float w,float pitch,float px,uint32_t key)
 }
 
 // Section through a chosen real orbital. Use the radial polynomials of
-// hydrogenic 2p, 3p and 5d, with illustrative screening and a separate 1s
+// hydrogenic 2p, 3p, 3d and 5d, with illustrative screening and a separate 1s
 // component. Panels have independent gains. Other occupied orbitals,
 // superposition, relativistic shifts and bonding are omitted.
 static inline V atomOrbital(float u,float w,float r,float px,int Z,uint32_t key,float lighting){
@@ -28,6 +28,11 @@ static inline V atomOrbital(float u,float w,float r,float px,int Z,uint32_t key,
  if(Z==79){
    rho=r*.074f;
    f=.081f*sq(rho)*(sq(rho)-14.f*rho+42.f);
+   angular=(u-w)*(u+w)/sq(r);
+ }else if(Z==24||Z==26){
+   // Selected hydrogenic 3d(x²-y²) component, no radial node.
+   rho=r*(Z==24?.071f:.078f);
+   f=.42f*sq(rho);
    angular=(u-w)*(u+w)/sq(r);
  }else if(Z==14){
    rho=r*.052f;
@@ -46,8 +51,8 @@ static inline V atomOrbital(float u,float w,float r,float px,int Z,uint32_t key,
  float scatter=mix(grain,fine,.81f*smooth(0.f,48.f,59.f-r))*.75f+.25f;
  float fibres=atomMarks(u,w,.032f,px,key+156u);
  float sky=smooth(-.9f,.4f,lighting);
- V hue=Z==79?v(1,.437f,.083f):Z==14?v(.37f,.275f,1):Z==8?v(1,.175f,.066f):v(.046f,.683f,1);
- V shadow=Z==79?v(.205f,.027f,.009f):Z==14?v(.067f,.023f,.196f):Z==8?v(.237f,.023f,.090f):v(.014f,.081f,.235f);
+ V hue=Z==24?v(.03f,.82f,.76f):Z==26?v(.98f,.21f,.09f):Z==79?v(1,.437f,.083f):Z==14?v(.37f,.275f,1):Z==8?v(1,.175f,.066f):v(.046f,.683f,1);
+ V shadow=Z==24?v(.013f,.105f,.134f):Z==26?v(.188f,.031f,.055f):Z==79?v(.205f,.027f,.009f):Z==14?v(.067f,.023f,.196f):Z==8?v(.237f,.023f,.090f):v(.014f,.081f,.235f);
  V light=lerp(shadow,hue,.19f+.69f*sky);
  V tone=mul(light,(.26f*vLight+.43f*density/(1.f+density))*(.26f+.74f*scatter));
  tone=mad(tone,shadow,.12f*veil+.07f*val/(.07f+density)*.02f);
@@ -94,6 +99,10 @@ static inline V atomProbes(float x,float y,float r,float a,float spacing,float p
  return field;
 }
 
+// Nominal contact scale in fm, about 1.2 times the cube root of A.
+static inline float nuclearRadius(int Z){
+ return Z==79?7:Z==26?4.59f:Z==24?4.48f:Z==14?3.65f:Z==8?3.02f:2.75f;
+}
 static inline V atomPlate(float x,float y,float pm,int Z,uint32_t key,V lamp){
  float px=pm/hi(1.f,scopeDim);
  float dx=pm*x,dy=pm*y,r=sqrtf(dx*dx+dy*dy+1e-18f);
@@ -121,7 +130,7 @@ static inline V atomPlate(float x,float y,float pm,int Z,uint32_t key,V lamp){
  }
  // Estimate radii in femtometres. Keep even a subpixel nucleus visible.
  float d=r*1000.f;
- float R=Z==79?7:Z==14?3.65f:Z==8?3.02f:2.75f;
+ float R=nuclearRadius(Z);
  float seen=hi(R,1.93f*px*1000.f);
  float hot=atomHalo(d/seen),flare=atomHalo(d/(seen*4.f));
  float glow=atomHalo(d/(seen*18.f));

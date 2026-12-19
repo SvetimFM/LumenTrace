@@ -7,8 +7,9 @@ import {FilmBudget} from './transport.js'
 // Keep at most one motion frame in flight and one newer pose. Cancelling
 // on every pointer event can starve a slow device of visible feedback.
 export function earthCamera(surface,engine,settings,button,status,report,gallery=null,module=null){
- const ctx=surface.getContext('2d',{alpha:false})
- const title=button.title
+ // A video take opens only the offscreen capture path, without live controls.
+ const ctx=surface?.getContext('2d',{alpha:false})
+ const title=button?.title
  const {compact,tier,cores,constrained,workers}=deviceProfile()
  const balanced=tier==='balanced'
  // One private lens heap per lane. Keep small devices at one and leave
@@ -29,6 +30,7 @@ export function earthCamera(surface,engine,settings,button,status,report,gallery
  let worker,active=0,sent=false,disabled=false,saving=false,recipe,start
  let sentChart,sentMap,running,pending,presented=false
  function show(text){
+   if(!status)return
    status.textContent=text
    status.hidden=!text
  }
@@ -59,7 +61,7 @@ export function earthCamera(surface,engine,settings,button,status,report,gallery
  function failed(error){
    if(disabled)return
    console.warn('Earth camera unavailable',error)
-   clear();dispose();disabled=true;button.disabled=true
+   clear();dispose();disabled=true;if(button)button.disabled=true
    report('Earth camera unavailable. Choose a destination in Earth map.')
  }
  // Use the exact same JPEG bytes for Gallery and the download. No

@@ -11,7 +11,7 @@ const xyzToCamera=[3.2404542,-1.5371385,-.4985314,-.969266,1.8760108,.041556,.05
 export function dng({codes,w,h,profile,headroom},s,source='Simulated exposure'){
  if(!(codes instanceof Uint16Array)||codes.length!==w*h)throw RangeError('Missing raw photosites')
  const camera='LumenTrace '+formats[s.sensor||0][0]
- const inspect=s.type===6&&s.optic===0&&s.inspect
+ const inspect=s.optic===0&&s.inspect
  const lens=s.scienceModel?'Illustrative model':inspect?.deep?'Pinhole inspection':s.type===11?'Microscope objective':s.optic===6?s.profile.name:glass[s.optic||0][0]
  if(inspect)source+=' | '+(inspect.deep?'Pinhole inspection':'Lens inspection')+' | '+inspect.ratio+'x ray magnification'
  const mono=profile.mono

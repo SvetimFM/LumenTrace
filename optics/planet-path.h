@@ -102,6 +102,16 @@ static float planetCover(V n,float radius,float footprint){
  float density=.45f*(cover/(a+b+c))+.25f*core+.18f*fine+.12f*fibre;
  return smooth(.57f-.185f*orbit[17],.82f-.16f*orbit[17],density);
 }
+// The chart and the geometric district cover the same 960 m patch.
+// Soften the corners in metres, widening the overlap as the map recedes.
+// Keep the entire core at street altitude, including the Seattle pier.
+static inline float siteFeather(float east,float north){
+ float x=fabsf(east),z=fabsf(north),edge=hi(x,z);
+ if(edge>=475)return 0;
+ float altitude=smooth(.35f,1.75f,orbit[15]);
+ float radius=hi(edge,sqrtf(x*x+z*z)*(.83f+.17f*altitude));
+ return 1-smooth(300-190*altitude,475,radius);
+}
 static V planetDiffuse(V p,V n,float *ocean,float *cities){
  V g=planetBasis(n);
  float x=atan2f(g.z,g.x)*180/PI,y=asinf(lo(1,hi(-1,g.y)))*180/PI;
@@ -141,7 +151,7 @@ static V planetDiffuse(V p,V n,float *ocean,float *cities){
    float sx=orbit[20]+p.x,sy=orbit[21]+p.y;
    float mapX=.5f+sx/.96f,mapY=.5f-sy/.96f;
    if(orbit[19]>1.5f){
-     float fill=planetInset(mapX,mapY)*(1-smooth(1.8f,3.5f,orbit[15]));
+     float fill=siteFeather(sx*1000,sy*1000)*(1-smooth(.9f,3.5f,orbit[15]));
      if(fill>0){
        int index=(int)(mapX*1024)+(int)(mapY*1024)*1024;
        const unsigned char *c=(const unsigned char*)(orbitalSite?fineVertices:city)+4*index;
@@ -259,22 +269,9 @@ static inline Event planetStep(V p,V d,int depth,int medium,int limit){
  V scatter=prod(sub(uni(1),tr),planetScatter(l));
  // Resolve actual roofs and moving objects before consulting flat map
  // albedo. A high cloud encounter above can feed this very same path.
- if(orbitalSite){
-   Event local;
-   float coverage=districtContact(p,d,ground,depth,limit,&local);
-   if(coverage>=1)return local;
-   if(coverage>0){
-     // At the outside of the bundled map, mix the two incident estimates
-     // in linear light. Keep the path through real geometry alive.
-     float wet,lights;
-     V coarse=planetDiffuse(ground,n,&wet,&lights);
-     V lamplight=mul(v(1,.46f,.10f),lights*2.4f*(1-smooth(-.17f,.1f,l)));
-     V low=add(scatter,prod(tr,mad(lamplight,coarse,.09f+1.5f*sat(l))));
-     local.light=lerp(low,local.light,coverage);
-     local.weight=mul(local.weight,coverage);
-     return local;
-   }
- }
+ Event local;
+ float coverage=orbitalSite?districtContact(p,d,ground,depth,limit,&local):0;
+ if(coverage>=1)return local;
  float ocean,urban;
  V albedo=planetDiffuse(ground,n,&ocean,&urban);
  V lamps=mul(v(1,.46f,.10f),urban*2.4f*(1-smooth(-.17f,.10f,l)));
@@ -308,7 +305,21 @@ static inline Event planetStep(V p,V d,int depth,int medium,int limit){
    V local=cloudLight(direct,mul(streetVector(p),1000),streetVector(d),distance*1000,0);
    direct=lerp(direct,local,1-smooth(5,16,orbit[15]));
  }
- return scatterPath(add(scatter,prod(tr,direct)),prod(tr,weight),ground,continuation,2);
+ Event global=scatterPath(add(scatter,prod(tr,direct)),prod(tr,weight),ground,continuation,2);
+ if(coverage<=0)return global;
+ // Both sides of the overlap traverse the same cloud deck. Blend direct
+ // radiance exactly, then select one continuation in proportion to its
+ // throughput. This avoids dropping the sky return at the edge of the tile.
+ V light=lerp(global.light,local.light,coverage);
+ float farFlux=(1-coverage)*vmax(global.weight),nearFlux=coverage*vmax(local.weight);
+ if(nearFlux>0&&(farFlux==0||rnd()*(farFlux+nearFlux)<nearFlux)){
+   local.light=light;
+   local.weight=mul(local.weight,(farFlux+nearFlux)/vmax(local.weight));
+   return local;
+ }
+ global.light=light;
+ if(farFlux>0)global.weight=mul(global.weight,(farFlux+nearFlux)/vmax(global.weight));
+ return global;
 }
 // One independent optical sample sequence per pixel. Strips can be cancelled,
 // reordered, or extended without changing any previously integrated paths.

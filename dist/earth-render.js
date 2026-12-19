@@ -33,16 +33,18 @@ export async function earthScene(source,signal,redraw=()=>{},resolve){
    const valid=()=>!signal.aborted&&pending===request
    const point=custom?pin:pins.find(p=>p.city===chart)
    const clock=localClock(utc,point)
-   const world=locationFrame(universe(s.seed,{...s,...clock}),custom?null:chart,point.lat,point.lon)
+   const match=returning(pin)&&localSite.match
+   const world=match?.world||locationFrame(universe(s.seed,{...s,...clock}),custom?null:chart,point.lat,point.lon)
    function install(map,home=null,preview=false){
      if(!valid())return
      const settings={lat:point.lat,lon:point.lon,...clock,seed:world.seed,rootSeed:custom?world.seed:s.seed}
      const assets={atlas,chart:{map,settings,custom,synthetic:!!home}}
-     active={...request,map,home,world,assets}
+     active={...request,map,home,world,assets,edits:match?.edits}
      if(!preview)pending=null
      redraw()
    }
    try{
+     if(match){install(localSite.map,localSite.home);return}
      if(custom){
        // On ascent the mapped tile may be rebased. Keep its own datum,
        // its procedural seed and every surveyed feature, even offline.
@@ -99,7 +101,7 @@ export async function earthScene(source,signal,redraw=()=>{},resolve){
    const [, ,f,h]=lastView.camera
    if(ready&&h<4&&lastView.distance<.68+h*hypot(lastView.width,lastView.height)/(2*f)){
      const {map,home,world}=active
-     district={key:chart,map,home,world,edits:custom?null:s.districts?.[chart]}
+     district={key:chart,map,home,world,edits:active.edits??(custom?null:s.districts?.[chart])}
    }
    return {view:lastView,chartState,district,assets:ready?active.assets:{atlas},sun:sunlightVector(s),clouds:clouds(s),key:rng(s.seed)()*119}
  },
@@ -123,7 +125,13 @@ export async function earthScene(source,signal,redraw=()=>{},resolve){
  },
  prepare(view,selected=false){
    const {camera:[,,f,h],width,height,pin,eye}=view
-   if(h<2&&!pinAt(pin.lat,pin.lon)?.city&&chartAt(pin.lat,pin.lon).distance>=chartRadius){
+   // A film can own an exact ground tile, including rebased custom pins.
+   // Keep its east/north origin at the handoff instead of resolving again.
+   const match=returning(pin)&&localSite.match
+   if(match&&h<4){
+     const {chart,centre}=match
+     view={...view,chart,centre,distance:hypot(...centre),remote:false}
+   }else if(h<2&&!pinAt(pin.lat,pin.lon)?.city&&chartAt(pin.lat,pin.lon).distance>=chartRadius){
      const origin=returning(pin)?localSite.map:pin
      const centre=chartOffset(origin.lat,origin.lon,eye.lat,eye.lon)
      const distance=hypot(...centre)
@@ -131,7 +139,7 @@ export async function earthScene(source,signal,redraw=()=>{},resolve){
    }
    const {chart,distance}=view,custom=chart==='terrain'
    if(chart&&distance<8&&h<18){
-     view.groundSeed=custom&&returning(pin)?localSite.seed:locationFrame(universe(s.seed,s),custom?null:chart,pin.lat,pin.lon).seed
+     view.groundSeed=match||custom&&returning(pin)?localSite.seed:locationFrame(universe(s.seed,s),custom?null:chart,pin.lat,pin.lon).seed
    }
    lastView=view
    const near=h<4&&distance<1+h*max(width,height)/f
