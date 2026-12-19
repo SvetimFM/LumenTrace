@@ -1,18 +1,18 @@
-import {heightAt} from './ground.js?v=a7e1d00edb8c'
-import {terrainWeight} from './earth-flight.js?v=a7e1d00edb8c'
-import {district} from './district.js?v=a7e1d00edb8c'
-import {places,attach,street,detailView} from './streets.js?v=a7e1d00edb8c'
-import {shifted} from './relief.js?v=a7e1d00edb8c'
-import {sunlight,spots} from './mapdata.js?v=a7e1d00edb8c'
-import {overlooks} from './overlooks.js?v=a7e1d00edb8c'
-import {fields,frameField} from './field.js?v=a7e1d00edb8c'
+import {heightAt} from './ground.js?v=217fbe275e73'
+import {terrainWeight} from './earth-flight.js?v=217fbe275e73'
+import {district} from './district.js?v=217fbe275e73'
+import {places,attach,street,detailView} from './streets.js?v=217fbe275e73'
+import {shifted} from './relief.js?v=217fbe275e73'
+import {sunlight,spots} from './mapdata.js?v=217fbe275e73'
+import {overlooks} from './overlooks.js?v=217fbe275e73'
+import {fields,frameField} from './field.js?v=217fbe275e73'
 
 const pending=new Map(),prepared=new WeakMap(),queue=new WeakMap()
 let worker,seq=0,local=typeof Worker==='undefined'
 function run(job){
  if(!worker&&!local){
    try{
-     worker=new Worker('./district-worker.js?v=a7e1d00edb8c',{type:'module'})
+     worker=new Worker('./district-worker.js?v=217fbe275e73',{type:'module'})
      worker.onmessage=({data:{id,value,error}})=>{
        const entry=pending.get(id)
        if(!entry)return

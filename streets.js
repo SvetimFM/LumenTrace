@@ -1,28 +1,28 @@
-import {scout} from './scout.js?v=a7e1d00edb8c'
-import {heightAt} from './ground.js?v=a7e1d00edb8c'
-import {groundMesh} from './earth-ground.js?v=a7e1d00edb8c'
-import {settlement} from './land-cover.js?v=a7e1d00edb8c'
-import {quayside} from './harbour.js?v=a7e1d00edb8c'
-import {buildingRegion,lotStyle} from './earth-buildings.js?v=a7e1d00edb8c'
-import {shopPlan,fitShop} from './storefront.js?v=a7e1d00edb8c'
-import {pierCafe} from './cafe.js?v=a7e1d00edb8c'
-import {seasonalLandscape} from './seasons.js?v=a7e1d00edb8c'
-import {sediment,plankton} from './drop.js?v=a7e1d00edb8c'
-import {outcrops} from './scree.js?v=a7e1d00edb8c'
-import {plantCanopy} from './canopy.js?v=a7e1d00edb8c'
-import {createHabitat} from './ecology.js?v=a7e1d00edb8c'
-import {network,junctions,paintJunctions} from './junctions.js?v=a7e1d00edb8c';
-import {circulate} from './circulation.js?v=a7e1d00edb8c';
-import {hang} from './pavilion.js?v=a7e1d00edb8c';
-import {bridgeKit,roofKit,roofPlan,lotSeed} from './architecture.js?v=a7e1d00edb8c';
-import {facade,outward} from './envelope.js?v=a7e1d00edb8c'
-import {observatory,clearPlatform} from './observatory.js?v=a7e1d00edb8c';
-import {mountains,seasonalRelief} from './relief.js?v=a7e1d00edb8c';
-import {actors} from './actors.js?v=a7e1d00edb8c';
-import {halfSizes,stageDefaults} from './stage.js?v=a7e1d00edb8c';
-import {earcut} from './geo.js?v=a7e1d00edb8c'
-import {sunlight,inside} from './mapdata.js?v=a7e1d00edb8c'
-import {rng,clamp,generate} from './world.js?v=a7e1d00edb8c'
+import {scout} from './scout.js?v=217fbe275e73'
+import {heightAt} from './ground.js?v=217fbe275e73'
+import {groundMesh} from './earth-ground.js?v=217fbe275e73'
+import {settlement} from './land-cover.js?v=217fbe275e73'
+import {quayside} from './harbour.js?v=217fbe275e73'
+import {buildingRegion,lotStyle} from './earth-buildings.js?v=217fbe275e73'
+import {shopPlan,fitShop} from './storefront.js?v=217fbe275e73'
+import {pierCafe} from './cafe.js?v=217fbe275e73'
+import {seasonalLandscape} from './seasons.js?v=217fbe275e73'
+import {sediment,plankton} from './drop.js?v=217fbe275e73'
+import {outcrops} from './scree.js?v=217fbe275e73'
+import {plantCanopy} from './canopy.js?v=217fbe275e73'
+import {createHabitat} from './ecology.js?v=217fbe275e73'
+import {network,junctions,paintJunctions} from './junctions.js?v=217fbe275e73';
+import {circulate} from './circulation.js?v=217fbe275e73';
+import {hang} from './pavilion.js?v=217fbe275e73';
+import {bridgeKit,roofKit,roofPlan,lotSeed} from './architecture.js?v=217fbe275e73';
+import {facade,outward} from './envelope.js?v=217fbe275e73'
+import {observatory,clearPlatform} from './observatory.js?v=217fbe275e73';
+import {mountains,seasonalRelief} from './relief.js?v=217fbe275e73';
+import {actors} from './actors.js?v=217fbe275e73';
+import {halfSizes,stageDefaults} from './stage.js?v=217fbe275e73';
+import {earcut} from './geo.js?v=217fbe275e73'
+import {sunlight,inside} from './mapdata.js?v=217fbe275e73'
+import {rng,clamp,generate} from './world.js?v=217fbe275e73'
 export const places=new Map();
 export function attach(key,data){
  places.delete(key);places.set(key,data)
@@ -80,6 +80,7 @@ export function street(key,name,date='2026-06-14',hour=19.25,heading=null,snap=t
 // Select a repeatable walk within the loaded blocks. Keep the optical settings.
 export function wander(previous,seed){
  const s={...previous},random=rng(seed),g=places.get(s.key);
+ delete s.inspect
  delete s.scouted
  const roads=lines(g.roads).filter(p=>p.best<120&&p.d>26&&p.w>=4);
  s.time=Math.round(random()*560)/10;
@@ -244,14 +245,15 @@ function triangles(A,p,y,type,k){
 // A cluster is one footprint and its attachments. Quantise camera cells
 // and pixel density so small changes never rebuild the entire district.
 export function detailView(s,side=1440){
- const px=side*s.lens/([36,23.5,17.3,13.2,43.8,36][s.sensor||0])
+ const inspect=s.inspect?.point,at=inspect||s.target
+ const px=side*s.lens*(s.inspect?.ratio||1)/([36,23.5,17.3,13.2,43.8,36][s.sensor||0])
  const level=clamp(Math.round(Math.log2(Math.max(1,px)/1024)), -1,2)
- const x=Math.round(s.target[0]/48)*48,z=Math.round(s.target[2]/48)*48
- const h=s.target[1]-heightAt(s.ground,s.target[0],s.target[2])
+ const x=Math.round(at[0]/48)*48,z=Math.round(at[2]/48)*48
+ const h=at[1]-heightAt(s.ground,at[0],at[2])
  const altitude=h>28?Math.round(h/32)*32:0
  const terrain=s.relief&&!s.ground||s.field==='alpine'||s.field==='canyon'||s.field==='orbit'
  const sector=terrain&&level>=0?(Math.round(s.yaw*12/PI)%24+24)%24:null
- return {x,z,altitude,sector,pixels:1024*2**level,key:[level,x,z,altitude,sector].join(':')}
+ return {x,z,altitude,sector,inspect,pixels:1024*2**level,key:[level,x,z,altitude,sector,...(inspect||[]).map(v=>Math.round(v*2))].join(':')}
 }
 export function buildCity(s,view=detailView(s),g=places.get(s.key)){
  const stats={roofs:0,bridges:0,distant:0,footprints:0,detailed:0,ornaments:0};

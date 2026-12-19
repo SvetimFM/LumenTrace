@@ -1,13 +1,13 @@
-import {deviceProfile} from './device.js?v=a7e1d00edb8c'
-import {FilmBudget,dimensions} from './transport.js?v=a7e1d00edb8c'
-import {wingSource} from './wing-field.js?v=a7e1d00edb8c'
-import {microscopeRenderer} from './micro-pass.js?v=a7e1d00edb8c'
-import {encodeWorld,decodeWorld,wingHit} from './continuum.js?v=a7e1d00edb8c'
-import {pollinatorPose} from './garden.js?v=a7e1d00edb8c'
-import {subjectBase} from './subjects.js?v=a7e1d00edb8c'
-import {packLights} from './lighting.js?v=a7e1d00edb8c'
-import {focusWing,wingFrame,wingNotes,wingLayer,constrainWing,wingLimit,wingLabel,wingAxes,objective,apertures} from './wing.js?v=a7e1d00edb8c'
-import {lotSeed} from './architecture.js?v=a7e1d00edb8c'
+import {deviceProfile} from './device.js?v=217fbe275e73'
+import {FilmBudget,dimensions} from './transport.js?v=217fbe275e73'
+import {wingSource} from './wing-field.js?v=217fbe275e73'
+import {microscopeRenderer} from './micro-pass.js?v=217fbe275e73'
+import {encodeWorld,decodeWorld,wingHit} from './continuum.js?v=217fbe275e73'
+import {pollinatorPose} from './garden.js?v=217fbe275e73'
+import {subjectBase} from './subjects.js?v=217fbe275e73'
+import {packLights} from './lighting.js?v=217fbe275e73'
+import {focusWing,wingFrame,wingNotes,wingLayer,constrainWing,wingLimit,wingLabel,wingAxes,objective,apertures} from './wing.js?v=217fbe275e73'
+import {lotSeed} from './architecture.js?v=217fbe275e73'
 export const samples=['Cell walls','Woven threads','Mineral strata','Thin film','Living water','Wing scales','Leaf pores','Pollen','Bee wing']
 // Project the garden key onto the moving, unrolled wing. The angle can
 // subsequently be changed at the microscope without moving the specimen.
@@ -185,7 +185,7 @@ const glyphs={
 }
 const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+glyphs[k]+'"/></svg>'
 
-export function microscope(m,module,save,journey,swim,{underwater=false,detector=null,onExplore=null,room=null}={}){
+export function microscope(m,module,save,journey,swim,{underwater=false,linked=false,detector=null,onExplore=null,room=null}={}){
  if(document.getElementById('matter'))return
  const box=document.createElement('dialog')
  box.id='matter'
@@ -326,7 +326,7 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
    }catch{if(worker)fallback();else fail()}
  }
  try{
-   worker=new Worker('./matter-worker.js?v=a7e1d00edb8c',{type:'module'})
+   worker=new Worker('./matter-worker.js?v=217fbe275e73',{type:'module'})
    worker.onerror=e=>{e.preventDefault();fallback()}
    worker.onmessageerror=fallback
    worker.onmessage=({data})=>{if(alive&&worker)receive(data)}
@@ -452,6 +452,7 @@ export function microscope(m,module,save,journey,swim,{underwater=false,detector
  }
  function refresh(dz=0,x=0,y=0,dx=0,dy=0){
    if(record||!alive)return
+   if(linked&&m.z===0&&dz<0)return box.close()
    if(dz||dx||dy){
      if(m.mode===8){
        const {local}=wingFrame(c.clientWidth,c.clientHeight)

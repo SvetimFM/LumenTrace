@@ -1,4 +1,5 @@
-import {engine} from './lens-module.js?v=a7e1d00edb8c';
+import {spotMeter} from './spot-meter.js?v=217fbe275e73'
+import {engine} from './lens-module.js?v=217fbe275e73';
 let e,portrait,revision=-1;
 onmessage=({data:m})=>{
   if(m.module){e=engine(m.module);portrait=m.texture;e.upload(null,null,m.atlas,portrait);return}
@@ -24,7 +25,11 @@ onmessage=({data:m})=>{
     }catch(error){postMessage({special:true,error:error.message})}
     return
   }
-  if(m.pick){postMessage({pick:m.pick,result:e.pick(...m.at),bed:e.pixels[12]});return}
+  if(m.pick){
+    const result=e.pick(...m.at),bed=e.pixels[12]
+    const meter=m.spot?spotMeter(e,m.pack,result):0
+    postMessage({pick:m.pick,result,bed,meter});return
+  }
   const start=performance.now();
   e.render(m.w,m.h,m.y,m.rows,m.sample,m.quality);
   const ms=performance.now()-start,n=m.w*m.rows*3;

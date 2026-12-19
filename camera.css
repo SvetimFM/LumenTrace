@@ -1,7 +1,7 @@
-@import url('./continuum.css?v=a7e1d00edb8c');
-@import url('./city-pairs.css?v=a7e1d00edb8c');
-@import url('./letters.css?v=a7e1d00edb8c');
-@import url('./bracket.css?v=a7e1d00edb8c');
+@import url('./continuum.css?v=217fbe275e73');
+@import url('./city-pairs.css?v=217fbe275e73');
+@import url('./letters.css?v=217fbe275e73');
+@import url('./bracket.css?v=217fbe275e73');
 @font-face{font-family:Inter;src:url(inter.woff2) format('woff2');font-weight:100 900;font-display:swap}
 :root{--line:#ffffff19;--muted:#a7a8ad;--ink:#f6f6f7;--accent:#ff814b;--panel:#131416;--rail:5vw;color-scheme:dark;color:var(--ink);font:14px Inter,system-ui,sans-serif;letter-spacing:-.018em;background:#101113}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1004,4 +1004,38 @@ body:has(#tabs [data-mode=Liquid]:not([hidden])) #deck .param[data-key=focus]{mi
 @media(max-width:410px){
  body:not(.daily)>header #worldName{max-width:18vw}
  body:not(.daily)>header:has(.return) #worldName{display:none}
+}
+
+/* Scale and aperture travel with the camera, clear of the capture strip. */
+#surfaceTool,#surfaceTools{display:flex;align-items:center;background:var(--glass);box-shadow:var(--rim);backdrop-filter:blur(18px);border:1px solid #ffffff29;border-radius:11px;font-size:13px;white-space:nowrap}
+#surfaceTool{gap:6px;height:36px;padding:0 11px}
+#surfaceTool.active{background:var(--accent);color:#201007}
+#screen.aimSurface{cursor:crosshair}
+#sceneTools.inspecting>:not(#surfaceTools){display:none}
+#surfaceTools{padding:2px;gap:1px}
+#surfaceTools button{padding:0 10px;height:32px;font:inherit;border-radius:8px;gap:5px}
+#surfaceTools button:hover,#surfaceTool:hover:not(.active){background:#ffffff21}
+#surfaceWidth{padding:0 10px;font-variant-numeric:tabular-nums;border-left:1px solid #fff3;color:#ffb98e}
+#surfaceTools :is(#surfaceLess,#surfaceMore){padding:0;width:32px;font-size:18px}
+#surfaceDepth[aria-pressed=true],#surfaceMicro{color:#ffc5a0;background:#ff9b6714}
+@media(max-width:720px),(max-height:540px){
+ #surfaceTool{height:30px;font-size:11.5px;padding:0 8px;gap:4px}
+ #surfaceTools{font-size:11.5px}
+ #surfaceTools button{padding:0 6px;height:30px}
+ #surfaceWidth{padding:0 6px}
+ #surfaceTools :is(#surfaceLess,#surfaceMore){width:29px}
+}
+@media(max-width:540px){
+ #sceneTools{flex-wrap:wrap;max-width:calc(100% - 64px)}
+ #sceneTools.inspecting{max-width:calc(100% - 54px)}
+ #surfaceTools{display:grid;grid-template-columns:auto 1fr auto auto;gap:2px}
+ #surfaceDepth{grid-column:1/3}
+ #surfaceMicro{grid-column:3/5}
+ #surfaceWidth{text-align:center;min-width:105px}
+ #surfaceTools button{justify-content:center}
+}
+@media(max-width:365px){#surfaceTool svg,#surfaceBack span{display:none}}
+@media(max-width:760px){
+ #view:has(#sceneTools.inspecting) #fieldBar{display:none}
+ #sceneTools:not(.inspecting):has(#surfaceTool:not([hidden])) #fps{position:absolute;top:39px;left:142px;white-space:nowrap}
 }

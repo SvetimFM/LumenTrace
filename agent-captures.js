@@ -1,6 +1,6 @@
-import {bool,choice,int,num,obj,motionKeys,pathFor} from './agent-camera.js?v=a7e1d00edb8c'
-import {createVideo,videoFormats} from './agent-video.js?v=a7e1d00edb8c'
-import {createTray} from './agent-tray.js?v=a7e1d00edb8c'
+import {bool,choice,int,num,obj,motionKeys,pathFor} from './agent-camera.js?v=217fbe275e73'
+import {createVideo,videoFormats} from './agent-video.js?v=217fbe275e73'
+import {createTray} from './agent-tray.js?v=217fbe275e73'
 
 const shape=(side,maxSamples)=>({
  width:int(32,side,'Output pixels. Supply both dimensions for an exact frame.'),
@@ -168,7 +168,7 @@ export function captures(host){
            await receive(frame,i)
          }
        }else{
-         const {renderFilm}=await import('./agent-film.js?v=a7e1d00edb8c')
+         const {renderFilm}=await import('./agent-film.js?v=217fbe275e73')
          await renderFilm({...settings,base,room:host.room,frames,fps,progress,onFrame:receive,
            spectral:p.spectral,bounces:p.bounces,poseAt:i=>({...pose(i),time:base.time+i*(p.speed??1)/fps})})
        }

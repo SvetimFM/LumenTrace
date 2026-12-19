@@ -1,8 +1,8 @@
-import {sceneFrame,primaryTree} from './scene-frame.js?v=a7e1d00edb8c'
-import {dimensions,passes} from './transport.js?v=a7e1d00edb8c'
-import {reconstruct} from './world.js?v=a7e1d00edb8c'
-import {detailView,places} from './streets.js?v=a7e1d00edb8c'
-import {mesh} from './stream.js?v=a7e1d00edb8c';
+import {sceneFrame,primaryTree} from './scene-frame.js?v=217fbe275e73'
+import {dimensions,passes} from './transport.js?v=217fbe275e73'
+import {reconstruct} from './world.js?v=217fbe275e73'
+import {detailView,places} from './streets.js?v=217fbe275e73'
+import {mesh} from './stream.js?v=217fbe275e73';
 
 export {dimensions}
 export function resolution(room,spec){
@@ -52,10 +52,11 @@ function cpu(room,params,geo,dynamic){
 export function recordSensor(rgb,w,h,scene,choice,signal,composite='',reusable=null){
  const s={}
  for(const key of ['type','seed','auto','ev','iso','sensor','lens','optic','stop','shutter','focus','polar','film','wb','alt','profile'])s[key]=scene[key]
+ if(scene.type===6&&scene.optic===0&&scene.inspect)s.inspect={deep:scene.inspect.deep,ratio:scene.inspect.ratio,...(scene.inspect.meter===undefined?{}:{meter:scene.inspect.meter})}
  const options={spectral:!!choice.spectral,coating:choice.coating||0,raw:choice.raw??1}
  return new Promise((resolve,reject)=>{
    signal.throwIfAborted()
-   const worker=reusable?.worker||new Worker('./sensor-worker.js?v=a7e1d00edb8c',{type:'module'})
+   const worker=reusable?.worker||new Worker('./sensor-worker.js?v=217fbe275e73',{type:'module'})
    if(reusable)reusable.worker=worker
    const abort=()=>finish(signal.reason)
    function finish(error,data){
@@ -74,9 +75,38 @@ export function recordSensor(rgb,w,h,scene,choice,signal,composite='',reusable=n
 }
 
 export async function capture(room,choice,signal,report,benchmark=false){
- room.lock();
+ const s=room.scene,spec=resolution(room,choice);
+
+ const check=()=>{if(signal.aborted)throw new DOMException('Stopped','AbortError')};
+ const ar=room.aspect;
+ // A cold pipeline can take much longer than the first WASM preview.
+ // Freeze input, but keep the worker queue advancing until the GPU can
+ // actually expose the photo. Cancellation must not wait on the driver.
+ check();
+ const pipeline=spec.gpu&&!benchmark&&!room.device&&room.packed&&spec.device.compiling?.(room.geometry,room.packed);
+ if(pipeline&&(room.next?.quick??room.quick))room.update(s);
+ room.lock(!!pipeline);
  try{
-   const result=await exposeFrame(room,choice,signal,report,{benchmark})
+  if(pipeline){
+    const [w,h]=dimensions(ar,spec.side);
+    let abort;
+    try{
+      report({status:'Compiling WebGPU',backend:'WebGPU',done:0,total:w*h*spec.n,n:spec.n,w,h,seconds:0});
+      check();
+      await Promise.race([pipeline,new Promise((_,reject)=>{
+        abort=()=>reject(new DOMException('Stopped','AbortError'));
+        signal.addEventListener('abort',abort,{once:true})
+      })])
+    }catch(error){
+      check();
+      spec.gpu=false;room.reason=String(error.message).slice(0,180);room.photoFailed=true;room.feedback('device')
+    }finally{
+      if(abort)signal.removeEventListener('abort',abort);
+      room.lock()
+    }
+    check()
+  }
+   const result=await exposeFrame(room,choice,signal,report,{benchmark,spec})
    if(benchmark)return result
    const {canvas:c,stats,raw}=result
    const url=await new Promise((ok,no)=>c.toBlob(blob=>{
@@ -122,6 +152,7 @@ export async function exposeFrame(room,choice,signal,report,film){
       if(force||t-last>80){last=t;report({status,backend,done,total,n,w,h,seconds:(t-start)/1000})}
     };
     send(attempt?'GPU interrupted · switching to WASM':'Preparing '+backend,true);
+    check();
     try{
       const stride=Math.max(1,Math.floor((gpu?196608:131072)/w)-2);
       // Test on one frozen frame. The baseline uses the complete centre-ordered tree.

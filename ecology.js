@@ -1,11 +1,11 @@
-import {onWalk,shoreline,plantBeds} from './seasons.js?v=a7e1d00edb8c'
-import {lotSeed} from './architecture.js?v=a7e1d00edb8c'
-import {inside} from './mapdata.js?v=a7e1d00edb8c'
-import {rng} from './world.js?v=a7e1d00edb8c'
-import {urbanHabitat,pairBlooms} from './habitat.js?v=a7e1d00edb8c'
-import {phenology} from './canopy.js?v=a7e1d00edb8c'
-import {heightAt} from './ground.js?v=a7e1d00edb8c'
-import {coverAt,settlement} from './land-cover.js?v=a7e1d00edb8c'
+import {onWalk,shoreline,plantBeds} from './seasons.js?v=217fbe275e73'
+import {lotSeed} from './architecture.js?v=217fbe275e73'
+import {inside} from './mapdata.js?v=217fbe275e73'
+import {rng} from './world.js?v=217fbe275e73'
+import {urbanHabitat,pairBlooms} from './habitat.js?v=217fbe275e73'
+import {phenology} from './canopy.js?v=217fbe275e73'
+import {heightAt} from './ground.js?v=217fbe275e73'
+import {coverAt,settlement} from './land-cover.js?v=217fbe275e73'
 
 const {PI,cos,sin,max,min,round,hypot,abs,atan2}=Math, TAU=2*PI
 // Vegetation is generated on the district worker. It never takes space

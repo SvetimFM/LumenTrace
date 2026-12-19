@@ -1,8 +1,8 @@
-import {cpuFilm} from './device.js?v=a7e1d00edb8c'
-import {setBedBudget} from './instances.js?v=a7e1d00edb8c'
-import {profile3070,walkTest} from './walk-test.js?v=a7e1d00edb8c'
-import {response} from './negative.js?v=a7e1d00edb8c'
-import {capture,resolution,dimensions} from './exposure.js?v=a7e1d00edb8c'
+import {cpuFilm} from './device.js?v=217fbe275e73'
+import {setBedBudget} from './instances.js?v=217fbe275e73'
+import {profile3070,walkTest} from './walk-test.js?v=217fbe275e73'
+import {response} from './negative.js?v=217fbe275e73'
+import {capture,resolution,dimensions} from './exposure.js?v=217fbe275e73'
 const $=id=>document.getElementById(id);
 const stillLevels=[0,4,16,32,64,128,512,4096];
 const sizes=[0,1280,1920,2560,3840],samples=[0,4,8,16,32,64,128,256,512,1024,2048,4096],bounces=[0,1,2,3,4,6,8,10,12,16,24,32];
@@ -103,14 +103,16 @@ export function quality(room,dialog,notify){
        'Viewfinder up to '+limit+' on this device. Native uses screen resolution. Photos have separate controls.'
    }
    const sensor=response(room.scene,w,h)
-   $('sensorReadout').textContent=sensor.stops.toFixed(1)+' stops at ISO '+room.scene.iso+' · '+sensor.airy.toFixed(1)+' µm diffraction disk at 550 nm · '+(sensor.airy/sensor.pixel).toFixed(2)+' output px'
+   $('sensorReadout').textContent=sensor.stops.toFixed(1)+' stops at ISO '+room.scene.iso+' · '+
+     (sensor.pinhole?'Pinhole inspection skips lens diffraction and coating reflections.':
+       sensor.airy.toFixed(1)+' µm diffraction disk at 550 nm · '+(sensor.airy/sensor.pixel).toFixed(2)+' output px')
    $('negativeInfo').textContent=settings.raw?'Keep a 14-bit '+(sensor.mono?'monochrome':'Bayer')+' negative in Gallery with each photo. About '+(w*h*2/1e6).toFixed(1)+' MB extra per shot.':'Keep only the developed image in Gallery.'
    $('frameInfo').textContent=w+' × '+h+'  ·  '+spec.n+' samples/pixel';
    $('rayInfo').textContent=amount(w*h*spec.n)+' camera samples · '+settings.bounces+' secondary bounces max';
    for(let b of $('qualityBody').querySelectorAll('[data-option]')){
      const k=b.dataset.option;
      b.setAttribute('aria-pressed',String(b.dataset.v===String(settings[k])));
-     b.disabled=!!testing||k==='temporal'&&!canReuse||k==='fps'&&settings.detail==='native'
+     b.disabled=!!testing||k==='temporal'&&!canReuse||k==='fps'&&settings.detail==='native'||k==='coating'&&sensor.pinhole
    }
    $('automaticInfo').textContent=!settings.n?'Auto picks samples for this renderer. Set the sample count and maximum bounces independently of image size.':(spec.n>=512?'Long exposure. Test speed before committing. ':'')+'Samples reduce noise. Bounces extend reflections and refraction. Opaque surfaces may stop early.';
    if(!testing){
@@ -225,6 +227,13 @@ export function quality(room,dialog,notify){
    active=new AbortController();$('cancelPhoto').textContent='Cancel';$('printing').hidden=false;
    try{
     return await capture(room,settings,active.signal,({status,backend,done,total,n,w,h,seconds})=>{
+      if(status==='Compiling WebGPU'){
+        $('progressName').textContent=status;
+        $('progressBar').removeAttribute('value');
+        $('printRate').textContent='Viewfinder remains active';
+        $('status').querySelector('span').textContent='Preparing';
+        return
+      }
       const pct=Math.min(100,100*done/total),rate=done/seconds;
       $('progressName').textContent=status==='Tracing'?backend+' · '+w+' × '+h+' · '+n+' spp':status;
       $('progressBar').value=pct;

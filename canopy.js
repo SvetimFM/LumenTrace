@@ -1,12 +1,12 @@
 // Tree local axes: +Y along each branch, X/Z along its cross section.
 // The existing oriented-ellipsoid BVH bounds also bound tapered wood and leaf
 // volumes. The ray kernel resolves individual leaves *inside* each volume.
-import {heightAt} from './ground.js?v=a7e1d00edb8c'
-import {settlement,coverAt} from './land-cover.js?v=a7e1d00edb8c'
-import {onWalk} from './seasons.js?v=a7e1d00edb8c'
-import {lotSeed} from './architecture.js?v=a7e1d00edb8c'
-import {inside} from './mapdata.js?v=a7e1d00edb8c'
-import {rng} from './world.js?v=a7e1d00edb8c'
+import {heightAt} from './ground.js?v=217fbe275e73'
+import {settlement,coverAt} from './land-cover.js?v=217fbe275e73'
+import {onWalk} from './seasons.js?v=217fbe275e73'
+import {lotSeed} from './architecture.js?v=217fbe275e73'
+import {inside} from './mapdata.js?v=217fbe275e73'
+import {rng} from './world.js?v=217fbe275e73'
 const {PI,sin,cos,atan2,abs,min,max,hypot,round,floor}=Math
 const smooth=(a,b,v)=>{const t=max(0,min(1,(v-a)/(b-a)));return t*t*(3-2*t)}
 // A climatological approximation, not an observed weather record. Opposite
@@ -28,6 +28,8 @@ export function phenology(date,lat=45,species=0,variation=.5){
  return {day,bud,leaf,bloom:bloom*climate,fall:species===2||species===4?0:fall*climate,drop:drop*climate}
 }
 
+const boughs=kind=>kind===2?23:kind===1?13:11
+const stride=kind=>kind===2?4:3
 // A separate seed per branch order preserves the trunk, scaffold and crown
 // locations through changes to season, shading, tessellation and viewport.
 export function growTree({x,z,h,key,species,street=false},date,lat,tier){
@@ -47,10 +49,9 @@ export function growTree({x,z,h,key,species,street=false},date,lat,tier){
      radius,length*.515+radius*.16,radius,cos(angle),sin(angle),variation,bark,ratio,0,0,horizontal/length,dy/length])
  }
  const plus=(p,a,l,y)=>[p[0]+l*sin(a),p[1]+y,p[2]+l*cos(a)]
- const spine=f=>{
-   const sway=h*(pine?.003:.017)*sin(6.82*f+phase)*sin(f*PI)
-   return plus(plus([x,h*f,z],lean,drift*f*f,0),lean+1.2,sway,0)
- }
+ // Use the same tapered shaft and attachment points even at the coarsest
+ // resolution. A hit on bark must survive rebuilding at macro distance.
+ const spine=f=>plus([x,h*f,z],lean,drift*f,0)
  function tuft(center,rx,ry,rz,a,tilt,k,kind=species,amount=leaf){
    // Dormant buds occupy the end of a twig. The branch stream is independent
    // of the leaf population so the trees don't regrow at a date boundary.
@@ -65,10 +66,8 @@ export function growTree({x,z,h,key,species,street=false},date,lat,tier){
  // Sage and creosote form separate shoots at the root collar. A mature
  // plant never acquires the vertical bole or hemispherical crown of a tree.
  if(scrub){
-   if(!tier){
-     tuft(spine(.415),width,h*.396,width*.74,phase,-.15,variation)
-     return out
-   }
+   tuft(spine(.415),width*.8,h*.36,width*.67,phase,-.15,variation,species,.64*leaf)
+   if(!tier)return out
    const n=tier===1?4:7
    for(let j=0;j<n;j++){
      const r=rng(lotSeed(key,j,8,716)),a=phase+j*2.399963
@@ -76,35 +75,39 @@ export function growTree({x,z,h,key,species,street=false},date,lat,tier){
      const heel=plus([x,0,z],a,.1*length,0)
      const fork=plus(heel,a,.49*length,.43*height)
      axis(heel,fork,.017*h,.47)
-     for(const sign of tier>1?[-1,1]:[1]){
+     for(const sign of tier>1?[1,-1]:[1]){
        const dir=a+sign*(.34+.52*r()),twig=plus(fork,dir,.44*length,height*(.36+.32*r()))
        axis(fork,twig,.008*h,.18)
-       const w=width*(tier===1?.49:.29)*(.75+.36*r())
-       tuft(twig,w*.81,w*.86,w*1.34,dir,-.34,r())
+       const w=width*.29*(.75+.36*r()),k=r()
+       // The first shoot carries the permanent inner spray above.
+       if(j||sign===-1)tuft(twig,w*.81,w*.86,w*1.34,dir,-.34,k)
        if(tier>=3){
          const elbow=plus(twig,dir-.94,w*.52,w*.81)
          axis(twig,elbow,.0036*h,.24)
-         tuft(elbow,.46*w,.53*w,.55*w,dir,.18,r())
+         tuft(elbow,.46*w,.53*w,.55*w,dir,.18,rng(lotSeed(key,j,sign,91))())
        }
      }
    }
    return out
  }
- if(tier===0){
-   axis(spine(0),spine(.81),girth,.26)
-   if(leaf<.2){
-     for(let j=0;j<2;j++)axis(spine(.35),plus(spine(.72),phase+j*PI,width*.7,0),girth*.52,.035)
-   }else if(pine){
-     tuft(spine(.38),width*1.1,.29*h,width,phase,-.07,.24+.65*variation)
-     tuft(spine(.706),width*.65,.303*h,width*.58,phase,.034,.81-.54*variation)
-   }else{
-     // Two unequal, overlapping lobes fit the existing three-part budget.
-     const y=street?.71:.65,depth=h*(street?.28:.33)
-     tuft(plus(spine(y),phase,width*.19,depth*.14),width*.87,depth*.94,width*.76,phase,.19,variation)
-     tuft(plus(spine(y),phase+PI,width*.48,-depth*.17),width*.64,depth*.69,width*.63,phase,-.31,1-variation)
+ axis(spine(0),spine(.933),girth,.12)
+ // Keep the same porous interior when refining a distant crown. Removing
+ // its volumes would also remove the leaves originally under the cursor.
+ if(pine){
+   tuft(spine(.41),width*.99,.295*h,width*.87,phase,-.07,.24+.65*variation,species,.67*leaf)
+   tuft(spine(.706),width*.59,.303*h,width*.55,phase,.034,.81-.54*variation,species,.72*leaf)
+ }else{
+   if(leaf>=.2){
+     const y=street?.71:.65,depth=h*(street?.28:.33),slope=.1+.37*variation
+     tuft(plus(spine(y),phase,width*.23,depth*.15),width*.81,depth*.94,width*.67,phase,slope,variation,species,.46*leaf)
+     tuft(plus(spine(y),phase+PI,width*.49,-depth*.13),width*.63,depth*.69,width*.57,phase,-.56+.26*variation,1-variation,species,.49*leaf)
    }
-   return out
+   if(tier||leaf<.2)for(let j=0;j<2;j++){
+     axis(spine(street?.4:.35),plus(spine(.72),phase+j*PI,width*.63,0),girth*.51,.035)
+   }
  }
+ if(!tier)return out
+ if(tier>=2)axis(spine(-.006),spine(.046),girth*1.4,.67)
  if(tier>=3){
    // Buttress roots join a flared collar below ground level.
    for(let i=0;i<6;i++){
@@ -114,18 +117,9 @@ export function growTree({x,z,h,key,species,street=false},date,lat,tier){
      axis(elbow,plus(spine(-.007),a+.22,girth*(3.1+base()*3),0),girth*.358,.084)
    }
  }
- if(tier===1){
-   axis(spine(0),spine(.9),girth,.14)
- }else{
-   const count=pine?4:6
-   for(let j=0;j<count;j++){
-     const P=j/count,Q=(j+1)/count
-     const taper=f=>1-.88*f+.41*Math.exp(-23*f)
-     axis(spine(.933*P),spine(.933*Q),girth*taper(P),taper(Q)/taper(P))
-   }
- }
- const count=tier===1?(pine?6:5):(pine?23:birch?13:11)
- for(let j=0;j<count;j++){
+ // Subsample the final spiral instead of generating a smaller, different one.
+ const count=boughs(species)
+ for(let j=0;j<count;j+=tier===1?stride(species):1){
    const r=rng(lotSeed(key,j,9,314)),t=(j+.28*r())/count
    // Lift the first street bough over the pavement. Wild cherries fork
    // lower, birches keep a narrow central leader with drooping side shoots.
@@ -142,17 +136,15 @@ export function growTree({x,z,h,key,species,street=false},date,lat,tier){
    const elbow=plus(root,a-.15,stretch*.47,rise*(.31+.163*sin(phase+j*14.5))+stretch*sag)
    const tip=plus(elbow,a+.124+.33*cos(phase+2*j),stretch*.53,root[1]+rise-elbow[1])
    const radius=girth*(pine?.21:.46)*(.7+.43*r())*(1-.57*t)
-   if(tier>=2){
-     axis(root,elbow,radius,.69)
-     axis(elbow,tip,.71*radius,.13)
-   }else axis(root,tip,radius,.12)
-   const w=width*(tier===1?.78:pine?.46:.388)*(pine?1-.65*t:1-.28*t)
+   axis(root,elbow,radius,.69)
+   if(tier>=2||!pine)axis(elbow,tip,.71*radius,.13)
+   // Shorter outer sprays leave space for sky and avoid repeatedly
+   // traversing overlapping blades now that the inner canopy persists.
+   const w=width*(pine?.386:.351)*(pine?1-.65*t:1-.28*t)
    const u=r()
-   if(tier<3){
-     const center=tier===1?elbow:pine?plus(elbow,a,.115*stretch,0):tip
-     tuft(center,w,w*(pine?.65:birch?1.43:1.05),w*(pine?1.54:1.16),a,pine?-.13:.24,u)
-     continue
-   }
+   const center=pine?plus(elbow,a,.115*stretch,0):tip
+   tuft(center,w,w*(pine?.65:birch?1.43:1.05),w*(pine?1.54:1.16),a,pine?-.13:.24,u)
+   if(tier<3)continue
    // Each extension bifurcates. Fan-like conifer sprays hang below their
    // parent while broadleaf shoots grow toward the top of the crown.
    for(let i=0;i<4;i++){
@@ -169,9 +161,10 @@ export function growTree({x,z,h,key,species,street=false},date,lat,tier){
      const hanging=birch&&i>=2
      tuft(target,spread*.81,spread*(pine?.55:hanging?1.43:1.03),spread*1.27,dir,pine?.43:hanging?.28:-.29,k)
      if(tier>=4){
+       const forkRng=rng(lotSeed(key,j,i,412))
        for(const side of [-1,1]){
-         const fork=dir+side*(.39+.66*budRng())
-         const span=spread*(.72+.52*budRng())
+         const fork=dir+side*(.39+.66*forkRng())
+         const span=spread*(.72+.52*forkRng())
          const tip=plus(target,fork,span*(hanging?.42:.76),span*(pine?-.23:hanging?-1.09:.57))
          axis(target,tip,radius*.119,.26)
          if(!pine){
@@ -185,7 +178,8 @@ export function growTree({x,z,h,key,species,street=false},date,lat,tier){
      }
    }
  }
- tuft(spine(.912),width*.35,h*.121,width*.35,phase,0,.58)
+ if(pine)tuft(spine(.852),width*.232,h*.135,width*.219,phase,0,.58)
+ else tuft(spine(.912),width*.35,h*.121,width*.35,phase,0,.58)
  const litter=drop*(1-smooth(315,366,day))
  if(tier>=3&&!pine&&litter>0){
    // A shallow, porous litter layer. Avoid creating more geometry than a
@@ -312,39 +306,65 @@ export function plantCanopy(A,g,s,view,paths,limit,stats){
      }
    }
  }
- // Reserve at least a coarse silhouette for the rest of the stand, then
- // refine close crowns first. Never let trees displace structures or actors.
- const start=A.length,cap=min(limit,start+(lake?10200:7300))
- // Stable tier reservations use the maximum cost across the annual cycle,
- // so a neighbouring crown never gains branches as the next one turns bare.
- let budget=cap-start
+ // Reserve the maximum cost over the year. Bare trees never free up extra
+ // branches for their neighbours and trees never displace actors or buildings.
+ let budget=min(limit-A.length,lake?10200:7300)
  function cost(kind,tier){
-   const pine=kind===2,n=pine?23:kind===1?13:11
+   if(tier<0)return 0
    if(kind===4)return [1,12,35,63,63][tier]
    if(tier===0)return 3
-   if(tier===1)return pine?14:12
-   if(tier===2)return (pine?5:7)+3*n
-   return (pine?17:26)+n*(tier===3?10:pine?26:42)
+   const pine=kind===2,n=boughs(kind),core=pine?4:6
+   if(tier===1)return core+(pine?2:3)*Math.ceil(n/stride(kind))
+   if(tier===2)return core+1+3*n
+   return core+13+(pine?0:7)+n*(tier===3?11:pine?27:43)
  }
- let count=0,wood=0,clusters=0,fine=0
- let remaining=candidates.reduce((total,t)=>total+cost(t.species,0),0)
- candidates.sort((a,b)=>a.d-b.d||a.key-b.key)
+ function refine(tree,level){
+   for(let t=min(level,tree.level);t>tree.tier;t--){
+     const extra=cost(tree.species,t)-cost(tree.species,tree.tier)
+     if(extra<=budget){
+       tree.tier=t
+       budget-=extra
+       break
+     }
+   }
+ }
+ // A picked tree may be on the other side of a clearing. Rank possible
+ // matching stems against the surface hit, including terrain elevation.
+ let subject=null,best=Infinity
  for(const tree of candidates){
-   const coarse=cost(tree.species,0)
-   if(budget<coarse)break
-   remaining-=coarse
-   const reserve=min(budget-coarse,remaining)
-   const px=view.pixels*tree.h/max(1,tree.d)
-   // Quantized 48 m cells imply the nearest tree can be up to 34 m from
-   // the cell centre. Refine every sufficiently tall candidate in this zone.
-   let tier=tree.d<15&&px>295?4:tree.d<37&&px>120?3:tree.d<74&&px>63?2:(tree.d<112&&px>32||aerial&&px>18)?1:0
-   if(tree.species===4)tier=px>=66?3:px>=26?2:px>=10?1:0
-   while(tier>0&&cost(tree.species,tier)>budget-reserve)tier--
+   const {x,z,d,h,species}=tree,px=view.pixels*h/max(1,d)
+   tree.tier=-1
+   tree.level=d<15&&px>295?4:d<37&&px>120?3:d<74&&px>63?2:(d<112&&px>32||aerial&&px>18)?1:0
+   if(species===4)tree.level=px>=66?3:px>=26?2:px>=10?1:0
+   if(view.inspect){
+     const [X,Y,Z]=view.inspect,radial=hypot(x-X,z-Z)
+     if(radial>.42+h*(species===4?1.4:species===2?.38:.77))continue
+     const y=Y-heightAt(g.ground,x,z)
+     if(y<-.4||y>h*1.35+.4)continue
+     const score=hypot(radial,max(0,y-h))
+     if(score<best){subject=tree;best=score}
+   }
+ }
+ candidates.sort((a,b)=>a.d-b.d||a.key-b.key)
+ if(subject){
+   subject.level=4
+   refine(subject,4)
+ }
+ // A camera can be 34 m from its quantised cell centre. Fill the whole
+ // walkable neighbourhood before spending the budget on terminal twigs.
+ for(const tree of candidates)refine(tree,0)
+ for(const tree of candidates)if(tree.d<74)refine(tree,1)
+ for(const tree of candidates)if(tree.d<35)refine(tree,2)
+ for(const tree of candidates)if(tree.d<20)refine(tree,3)
+ for(const tree of candidates)refine(tree,4)
+ let count=0,wood=0,clusters=0,fine=0
+ for(const tree of candidates){
+   const {tier}=tree
+   if(tier<0)continue
    const parts=growTree(tree,s.date,lat,tier)
    // Translate every part by the height of its root. Sampling each twig
    // independently would shear a crown across even a modest gradient.
    const lift=g.ground?heightAt(g.ground,tree.x,tree.z):0
-   budget-=cost(tree.species,tier)
    if(tier>=3)fine++
    for(const part of parts){
      // Keep branch architecture invariant. Drought reduces the projected

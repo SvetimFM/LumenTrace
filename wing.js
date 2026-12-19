@@ -3,7 +3,7 @@
 // fig. I). The developmental view illustrates the pupal epithelial stage
 // (PMCID PMC8532292). Distances and colours are illustrative.
 // The comparison represents two developmental stages of the same wing.
-import {wingHit,wingId} from './continuum.js?v=a7e1d00edb8c'
+import {wingHit,wingId} from './continuum.js?v=217fbe275e73'
 const {min,max,floor,sqrt,sin,cos,PI,round}=Math
 const clamp=(x,a,b)=>max(a,min(x,b))
 const TAU=2*PI
