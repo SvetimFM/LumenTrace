@@ -4,7 +4,7 @@ import {FIRST_STRUCTURE,structural,restoreStructure,structureRecipe} from './str
 import {cell,descend,here} from './continuum.js'
 import {sculpture} from './lettering.js'
 import {clamp,filmScale} from './world.js'
-import {halfSizes} from './stage.js'
+import {halfSizes,propFloor} from './stage.js'
 
 const seedValues=Array.from({length:4096},(_,i)=>i+1)
 const riseValues=Array.from({length:96},(_,i)=>i+65)
@@ -45,7 +45,7 @@ export function commitStructure(s,o,draft,w,h){
  const [x,,z]=s.target
  o.x=x+Math.sin(s.yaw)*reach
  o.z=z+Math.cos(s.yaw)*reach
- o.y=b+.01
+ o.y=propFloor(s,o)
 }
 
 function addControls(s,draft,refresh){

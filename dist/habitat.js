@@ -1,5 +1,6 @@
 // The vegetation and flight path planner runs once on the district worker.
 // Only a compact list of safe points and flight curves leaves the worker.
+import {coverAt,settlement} from './land-cover.js'
 import {lotSeed} from './architecture.js'
 import {inside} from './mapdata.js'
 import {rng} from './world.js'
@@ -20,6 +21,7 @@ function covered(polys,x,z,r){
  return false
 }
 export function urbanHabitat(A,g,s,view,patch,flocks){
+ if(g.biome==='sea'||g.ground?.code===4)return
  const {ox=0,oz=0}=g
  const walls=polyBounds(g.buildings),water=polyBounds(g.water)
  const near=A.filter(e=>[3,7,16].includes(e[3])&&e[1]-e[5]<2.2&&
@@ -31,6 +33,7 @@ export function urbanHabitat(A,g,s,view,patch,flocks){
  const used=[]
  function tryPlant(x,z,a,k){
    if(hypot(x-view.x,z-view.z)>78||hypot(x+ox,z+oz)<2.4||!free(x,z,.9))return
+   if(g.ground&&(settlement(g,x,z)<=.2||coverAt(g,x,z)))return
    if(covered(walls,x,z,1.05)||covered(water,x,z,.89)||used.some(p=>(p[0]-x)**2+(p[1]-z)**2<18))return
    used.push([x,z])
    patch(x+ox,z+oz,true,.84+.47*k,a)
@@ -54,7 +57,7 @@ export function urbanHabitat(A,g,s,view,patch,flocks){
      }
    }
  }
- if(!streets.length&&water.length&&!g.wild){
+ if(!streets.length&&water.length&&(g.ground||!g.wild)){
    // Canal towns can have no motor roads in the entire tile.
    for(let i=-8;i<=8;i++)for(let j=-8;j<=8;j++){
      const x=view.x+9*i,z=view.z+9*j

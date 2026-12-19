@@ -12,7 +12,9 @@ import {gpuPreview} from '../dist/gpu.js'
 import {mountWindow} from '../dist/window-frame.js'
 import {frameBasis,setFinish} from '../dist/stage.js'
 import {generate,engine,object} from '../dist/world.js'
-import {attach,street,buildCity} from '../dist/streets.js'
+import {attach,street,buildCity,detailView} from '../dist/streets.js'
+import {district as loadDistrict} from '../dist/district.js'
+import {syntheticTile} from '../dist/pin-terrain.js'
 import {generateField,fields,frameField} from '../dist/field.js'
 import {sceneFrame} from '../dist/scene-frame.js'
 import {waterfront} from '../dist/seasons.js'
@@ -57,10 +59,46 @@ async function compare(name,scene,city,spectral=false,fixture=null,n=4){
    return pix
  }finally{exposure.dispose()}
 }
+// Exercise real pin extraction, including a vector tile without elevations.
+// Precipitation and terrain must survive packing together, even behind glass.
+async function pinParity(rain){
+ const road=await loadDistrict({kind:'map',lat:46.43,lon:-121.8},async()=>({
+   roads:[[6,[32,-500,32,500]]],water:[],buildings:[],green:[]
+ }))
+ for(const [id,code,forecast] of [['road',1,0],['forest',1,2],['arid',2,0],['tundra',3,3],['sea',4,0]]){
+   const name='pin-'+id
+   const home={lat:43.25,lon:-121.4,biome:id}
+   attach(name,id==='road'?road:syntheticTile({home,seed:8322}))
+   const s=Object.assign(street(name,id,'2026-06-14',13,0,false),{
+     alt:.55,pitch:.35,wind:.55,weather:.19,rain:.13,people:0,traffic:0,wildlife:0,time:2.37,forecast
+   })
+   // A grazing telephoto view samples past the local water polygon.
+   if(id==='sea')Object.assign(s,{pitch:.0011,lens:2400,stop:22,focus:999})
+   const city=buildCity(s,detailView(s))
+   const check=frame=>{
+     assert.equal(frame.params[63],code)
+     assert.equal(Math.sign(frame.params[60]),forecast===3?-1:forecast===2?1:0)
+     return frame
+   }
+   const film=await compare(name,s,city,false,check,2)
+   if(film&&(id==='road'||id==='sea')){
+     const hit=camera.pick(w/2,h/2,w,h)
+     assert.equal(hit[5],id==='sea'?4:20)
+     if(id==='sea')assert(hit[1]>1200,'the ocean must extend beyond the old floor')
+     else assert(hit[3]<0,'a zero-height floor obscures this hollow')
+   }
+   if(id==='road')await compare('pin-night',{...s,alt:-.35,lens:6,pitch:0,rain:0},city,false,check,2)
+   if(id==='forest'){
+     const pane=mountWindow({...rain,lens:70,sheet:.35,focus:.32,density:.4},s,city)
+     await compare('pin-window',pane,undefined,false,check,2)
+   }
+ }
+}
 try{
  await compare('glass',generate(0,8322))
  await compare('cloth',generate(10,4242))
  const rain={...generate(13,13130),lightField:0}
+ if(process.argv.length===2||process.argv.slice(2).some(name=>name.startsWith('pin-')))await pinParity(rain)
  await compare('rain',rain)
  await compare('rain-defocus',{...rain,focus:.24,sheet:0,shutter:.5,time:1.1})
  const wine={...rain,time:1.25,fluid:3,shutter:1/30,sheet:.42,lightField:1,polar:60}

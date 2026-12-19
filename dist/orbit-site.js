@@ -14,7 +14,10 @@ function baseScene(site,pose){
  attach(key,map)
  const s=bindWorld(street(key,key,world.date,world.hour,Math.atan2(pose[27],pose[28]),false),world)
  s.seed=world.seed
- s.originCity=home?undefined:key
+ if(key==='terrain'){
+   s.privatePin=true;s.relief=!!map.relief
+   s.ox=map.ox||0;s.oz=map.oz||0
+ }else s.originCity=key
  if(home)Object.assign(s,{home,people:0,traffic:0,signs:0})
  if(edits){
    const {objects,ox,oz,fill,neon,traffic,people,signs,wildlife,power}=edits

@@ -392,3 +392,39 @@ static inline float wetFresnel(float mu, float polar){
  if(polar<0.f){return .5f*(w.rs+w.rp);}
  return mix(w.rp,w.rs,sq(cosf(polar)));
 }
+
+// Each pin has its own tangent frame. Solve the near root of the local
+// sea surface y = -(x*x+z*z)/(2R) without subtracting similar numbers.
+static inline float oceanRange(float x, float y, float z, float dx, float dy, float dz){
+ float a=dx*dx+dz*dz;
+ float b=6371000.f*dy+x*dx+z*dz;
+ float c=12742000.f*y+x*x+z*z;
+ float disc=b*b-a*c;
+ if(b>=0.f||c<=0.f||disc<0.f){return -1.f;}
+ return c/(sqrtf(disc)-b);
+}
+// Two crossing long-wave trains. Frequencies follow sqrtf(g |k|), and
+// each band loses contrast independently as its footprint grows.
+static inline V oceanSwell(float x, float z, float t, float px, float wind, float weather){
+ float strength=.055f+.043f*lo(wind,2.5f)+.063f*weather;
+ float longWave=strength*cosf(.307f*x+.08f*z-1.764f*t)*(1.f-smooth(1.5f,7.f,px));
+ float crossWave=strength*.62f*cosf(-.23f*x+.79f*z-2.841f*t)*(1.f-smooth(.6f,2.8f,px));
+ return v(.968f*longWave-.28f*crossWave,0.f,.252f*longWave+.96f*crossWave);
+}
+// Work in one continuous noise field across the local terrain. Land cover
+// modulates the grain, while slope and the seasonal snow line are local.
+static inline V landPalette(float red, float green, float blue, float up, float height, float region, float settled, float bank, float fleck, float turf, float wet){
+ float grain=.39f+.47f*fleck+.24f*turf+.31f*bank;
+ float lichen=panesel(0.f,.65f,region==3.f);
+ float stone=1.f-smooth(.49f,.91f,up+.17f*(fleck-.5f));
+ float packed=.29f*settled*smooth(.24f,.73f,bank+.31f*(fleck-.5f));
+ float mineral=grain*(stone+packed*(1.f-stone));
+ float snow=smooth(-66.f,59.f,height+138.f*(bank-.5f)+57.f*(turf-.5f)+24.f*(fleck-.5f))*smooth(.38f,.81f,up);
+ float soil=(1.f-stone)*(1.f-packed);
+ float dry=(1.f-.24f*wet)*(1.f-snow);
+ float r=mix(red,.226f*grain,lichen)*soil+.245f*mineral;
+ float g=mix(green,.204f*grain,lichen)*soil+.198f*mineral;
+ float b=mix(blue,.119f*grain,lichen)*soil+.157f*mineral;
+ float ice=snow*(.81f+.19f*fleck);
+ return v(r*dry+.84f*ice,g*dry+.91f*ice,b*dry+.98f*ice);
+}

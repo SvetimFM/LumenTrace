@@ -1,22 +1,25 @@
-import {ceiling,flightHeight} from './earth-flight.js'
+import {ceiling,flightHeight,clearance,terrainWeight} from './earth-flight.js'
+import {heightAt} from './ground.js'
 import {moveThroughTraffic} from './traffic.js'
 // Index the actual oriented boxes used for walls, including simplified distant buildings.
 const cell=12, radius=.34;
 const key=(x,z)=>Math.floor(x/cell)*10000+Math.floor(z/cell);
-export function barriers(tree){
+export function barriers(tree,ground){
   tree=tree?.source||tree;
   const grid=new Map();
   if(!tree?.[0])return grid;
   for(let i=tree[1];i<tree.length;i+=16){
     const type=tree[i+3],theme=tree[i+10]
     const trunk=type===9&&theme>=126&&theme<=128&&tree[i+4]>.045&&tree[i+15]>.93
+    if(type!==1&&type!==7&&!trunk)continue
+    const base=heightAt(ground,tree[i],tree[i+2])
     // Include low posts, railings and planters. Gallery photographs remain
     // traversable as gateways. Do not turn a flat deck into a wall.
-    const prop=type===7&&theme<101&&tree[i+1]+tree[i+5]>.36&&tree[i+1]-tree[i+5]<2.25&&Math.abs(tree[i+14])<.1
+    const prop=type===7&&theme<101&&tree[i+1]+tree[i+5]>base+.36&&tree[i+1]-tree[i+5]<base+2.25&&Math.abs(tree[i+14])<.1
     const slab=type===7&&tree[i+11]===967
     if(type!==1&&!prop&&!trunk&&!slab)continue;
     const [x,y,z,,w,h,l,c,s]=tree.subarray(i,i+9);
-    if(trunk&&y-h>2.4)continue
+    if(trunk&&y-h>base+2.4)continue
     const wall={x,y,z,w,h,l,c,s,trunk,prop,slab};
     const dx=Math.abs(w*c)+Math.abs(l*s)+radius,dz=Math.abs(w*s)+Math.abs(l*c)+radius;
     for(let a=Math.max(-320,x-dx);a<Math.min(320,x+dx)+cell;a+=cell){
@@ -30,13 +33,18 @@ export function barriers(tree){
   return grid
 }
 const clamp=(x,b)=>Math.min(b,Math.max(-b,x));
-export function move(grid,pos,vx,vz,city){
+export function move(grid,pos,vx,vz,city,ground=city?.ground){
   let [x,y,z]=pos;
+  const base=heightAt(ground,x,z),weight=ground?terrainWeight(base,y):0
   const steps=Math.max(1,Math.ceil(Math.hypot(vx,vz)/.16));
   for(let i=0;i<steps;i++){
     x+=vx/steps;z+=vz/steps;
+    const bed=heightAt(ground,x,z)
+    // Sample along the entire drag. A wall or trunk half way through a
+    // long uphill gesture must be tested at the eye height at that point.
+    y=pos[1]+(bed-base)*weight
     if(city?.bodies){
-      const point=[x,y,z];moveThroughTraffic(point,city);x=point[0];z=point[2]
+      const point=[x,y-bed,z];moveThroughTraffic(point,city);x=point[0];z=point[2]
     }
     const walls=grid.get(key(x,z));
     if(!walls)continue;
@@ -59,6 +67,7 @@ export function move(grid,pos,vx,vz,city){
     }
   }
   pos[0]=clamp(x,310);pos[2]=clamp(z,310);
+  if(weight)pos[1]+=(heightAt(ground,pos[0],pos[2])-base)*weight
   return x!==pos[0]||z!==pos[2]
 }
 // A roof can separate two walkable spaces. Keep the traveller on the
@@ -77,10 +86,14 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
   const $=k=>document.getElementById(k),pad=$('stick'),toggle=$('walk'),nub=pad.firstElementChild;
   let keys=new Set(),joyX=0,joyY=0,held=null,walking=false,speedX=0,speedZ=0,animation=0,stamp=0,moving=false;
   let grid,source,edge=false,up=0,lift=null,nextSteer=null;
+  function syncWalls(s){
+    const geometry=room.geometry?.source||room.geometry
+    if(!grid||source!==geometry){source=geometry;grid=barriers(source,s.ground)}
+  }
   function glide(dx,dz){
     const s=current()
-    if(source!==(room.geometry?.source||room.geometry)){source=room.geometry?.source||room.geometry;grid=barriers(source)}
-    return move(grid,s.target,dx,dz,room.city)
+    syncWalls(s)
+    return move(grid,s.target,dx,dz,room.city,s.ground)
   }
   function label(swim=current().field==='drop'){
     for(const id of ['ascend','descend']){
@@ -112,10 +125,16 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
   // The wheel, the touch rocker and E/Q all use the same collision test.
   function altitude(next,climb=false){
       const s=current(),swim=s.field==='drop'
-      if(source!==(room.geometry?.source||room.geometry)){source=room.geometry?.source||room.geometry;grid=barriers(source)}
-      let y=Math.min(swim?24:ceiling,Math.max(.3,next))
+      syncWalls(s)
+      const base=heightAt(s.ground,s.target[0],s.target[2])
+      let y=Math.min(swim?24:ceiling,Math.max(base+.3,next))
       if(!swim)y=constrainAltitude(grid,s.target,y)
-      if(!s.field&&y>s.target[1]&&y>8&&!s.landing?.flight)takeoff?.(s)
+      if(!s.field&&y>s.target[1]&&y>base+8&&!s.landing?.flight){
+        // Start the flight at the requested elevation. A large step from
+        // eye level would otherwise immediately trigger a landing.
+        s.target[1]=y
+        takeoff?.(s)
+      }
       if(flightHeight(s,y)){
         keys.delete('q');up=0;landed?.()
       }
@@ -126,19 +145,19 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
     animation=0;
     if(!enabled()||!room.geometry){settle(false);return}
     if(nextSteer){readStick(nextSteer);nextSteer=null}
-    if(source!==(room.geometry?.source||room.geometry)){source=room.geometry?.source||room.geometry;grid=barriers(source)}
     const s=current(),dt=Math.min(.08,Math.max(.001,(t-stamp)*.001));stamp=t;
     const swim=s.field==='drop'
     const vertical=s.field==='pavilion'?0:up+Number(keys.has('e'))-Number(keys.has('q'))
     const horizontal=joyX+Number(keys.has('d'))-Number(keys.has('a'));
     const forward=joyY+Number(keys.has('w'))-Number(keys.has('s'));
-    const air=swim?1:Math.min(9,1+Math.max(0,s.target[1]-3)*.088)
+    const height=clearance(s)
+    const air=swim?1:Math.min(9,1+Math.max(0,height-3)*.088)
     const speed=air*(keys.has('shift')?5.6:held!==null?3.15:2.25)/Math.max(1,Math.hypot(horizontal,forward,vertical));
     const a=Math.sin(s.yaw),b=Math.cos(s.yaw),blend=1-Math.exp(-18*dt);
     speedX+=(speed*(a*forward+b*horizontal)-speedX)*blend;
     speedZ+=(speed*(b*forward-a*horizontal)-speedZ)*blend;
     if(vertical){
-      const rate=!s.field?Math.max(speed,s.target[1]*(keys.has('shift')?2.7:1.14)):speed
+      const rate=!s.field?Math.max(speed,height*(keys.has('shift')?2.7:1.14)):speed
       if(altitude(s.target[1]+clamp(vertical,1)*rate*dt,keys.has('e')))return
     }
     const turn=Number(keys.has('arrowright'))-Number(keys.has('arrowleft'));

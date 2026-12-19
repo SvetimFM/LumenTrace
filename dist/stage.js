@@ -1,3 +1,4 @@
+import {heightAt} from './ground.js'
 import {conditions} from './weather.js'
 import {frameBasis} from './spatial.js'
 export {frameBasis}
@@ -63,6 +64,7 @@ export function halfSizes(o){
  if(o.form>=TEXT_FORM&&o.form<shapes.length)return sculpture(o).half.map(h=>h*r);
  return o.form===2?[r*1.5,r,.12*r]:o.form===3?[r*.34,r*1.9,r*.34]:[r,r,r]
 }
+export const propFloor=(s,o)=>heightAt(s.ground,o.x,o.z)+halfSizes(o)[1]+.01
 export function setFinish(o,name){
  if(name==='Light'){o.material=name;o.rough=0;o.ior=1}
  else changeMaterial(o,name)
@@ -79,12 +81,12 @@ export function moveDepth(s,o,dist){
    const factor=dist/t;
    [o.x,o.y,o.z]=[o.x,o.y,o.z].map((v,i)=>s.target[i]+(v-s.target[i])*factor)
  }
- o.y=Math.max(halfSizes(o)[1]+.01,o.y)
+ o.y=Math.max(propFloor(s,o),o.y)
 }
 export function moveOnScreen(s,o,base,dx,dy,w,h){
  const [,r,u]=frameBasis(s),scale=Math.max(.5,depthOf(s,base))/filmScale(s,w,h);
  [o.x,o.y,o.z]=[base.x,base.y,base.z].map((v,i)=>v+(dx*r[i]-dy*u[i])*scale);
- o.y=clamp(o.y,halfSizes(o)[1]+.01,500)
+ o.y=clamp(o.y,propFloor(s,o),500)
 }
 export function place(s,w,h,x=w/2,y=h/2,hit=null,material='Light'){
  if(s.objects.length>=24)return;
@@ -92,7 +94,7 @@ export function place(s,w,h,x=w/2,y=h/2,hit=null,material='Light'){
  const radius=clamp(4.8*36/s.lens*.067,.18,.75);
  const depth=clamp(Math.min(near-1.24*radius,hit?14:4.8),1.15,24);
  const v=s.target.map((a,j)=>a+depth*ray[j]);
- const o=object(v[0],Math.max(radius+.085,v[1]),v[2],radius,0,'Chrome',s.yaw);
+ const o=object(v[0],Math.max(heightAt(s.ground,v[0],v[2])+radius+.085,v[1]),v[2],radius,0,'Chrome',s.yaw);
  o.energy=2.5;o.glowPower=0;o.gel=[4,5,1,6,0][s.objects.length%5];setFinish(o,material);
  s.objects.push(o);return o
 }
@@ -118,7 +120,7 @@ export function streetLights(s,a,city){
 }
 export function packStreet(s,a){
  const sky=conditions(s)
- a.set([sky.fall,sky.drift,sky.offset],60)
+ a.set([sky.fall,sky.drift,sky.offset,s.ground?.code||0],60)
  a.set([sky.wet,sky.haze,s.region||0,s.fill??1,s.neon??1,0],48);
  let count=0;
  for(const [j,o] of s.objects.entries()){

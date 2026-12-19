@@ -28,7 +28,7 @@ static inline Event localSegment(V q,V r,int depth,int material,int limit,Surfac
 }
 static Event localBounce(V p,V d,int depth,int medium,int limit){
  V q=sitePoint(p),r=streetVector(d);
- SurfaceHit h=districtHit(q,r,1200);
+ SurfaceHit h=districtHit(q,r,in[63]>0?54000:1200);
  Event e=localSegment(q,r,depth,medium,limit,h);
  if(h.type<0&&d.z>.01f){
    // Reflections leaving a building see the same upper deck that the
@@ -41,7 +41,7 @@ static Event localBounce(V p,V d,int depth,int medium,int limit){
 }
 static float districtContact(V p,V d,V end,int depth,int limit,Event *event){
  V q=sitePoint(p),r=streetVector(d);
- if(r.y>=-.00001f||q.y<=0)return 0;
+ if(r.y>=-.00001f||(q.y<=0&&!in[63]))return 0;
  float t=-q.y/r.y;
  // Clip against the finite tile before touching its BVH. Elevated
  // silhouettes can project well beyond the footprint on the ground.
@@ -49,7 +49,8 @@ static float districtContact(V p,V d,V end,int depth,int limit,Event *event){
  float bound=480+hi(city[9],0)/hi(.001f,-r.y);
  if(hi(fabsf(target.x),fabsf(target.z))>bound)return 0;
  SurfaceHit h={t,0,0,{0,1,0},{0}};
- if(city[3]>0&&sq(target.x)+sq(target.z)>278*278){h.type=-1;h.t=t+54000;}
+ if(in[63]>0)h=streetBoundary(q,r,54000);
+ else if(city[3]>0&&sq(target.x)+sq(target.z)>278*278){h.type=-1;h.t=t+54000;}
  traverse(city,q,r,&h,0);traverse(moving,q,r,&h,0);
  if(h.type<0)return 0;
  V spot=mad(q,r,h.t);

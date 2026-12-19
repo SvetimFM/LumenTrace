@@ -59,3 +59,39 @@ fn wetFresnel(mu:f32,polar:f32)->f32{
  if(polar<0.){return .5*(w.rs+w.rp);}
  return mix(w.rp,w.rs,sq(cos(polar)));
 }
+
+// Each pin has its own tangent frame. Solve the near root of the local
+// sea surface y = -(x*x+z*z)/(2R) without subtracting similar numbers.
+fn oceanRange(x:f32,y:f32,z:f32,dx:f32,dy:f32,dz:f32)->f32{
+ let a:f32=dx*dx+dz*dz;
+ let b:f32=6371000.*dy+x*dx+z*dz;
+ let c:f32=12742000.*y+x*x+z*z;
+ let disc:f32=b*b-a*c;
+ if(b>=0.||c<=0.||disc<0.){return -1.;}
+ return c/(sqrt(disc)-b);
+}
+// Two crossing long-wave trains. Frequencies follow sqrt(g |k|), and
+// each band loses contrast independently as its footprint grows.
+fn oceanSwell(x:f32,z:f32,t:f32,px:f32,wind:f32,weather:f32)->vec3f{
+ let strength:f32=.055+.043*min(wind,2.5)+.063*weather;
+ let longWave:f32=strength*cos(.307*x+.08*z-1.764*t)*(1.-smoothstep(1.5,7.,px));
+ let crossWave:f32=strength*.62*cos(-.23*x+.79*z-2.841*t)*(1.-smoothstep(.6,2.8,px));
+ return vec3f(.968*longWave-.28*crossWave,0.,.252*longWave+.96*crossWave);
+}
+// Work in one continuous noise field across the local terrain. Land cover
+// modulates the grain, while slope and the seasonal snow line are local.
+fn landPalette(red:f32,green:f32,blue:f32,up:f32,height:f32,region:f32,settled:f32,bank:f32,fleck:f32,turf:f32,wet:f32)->vec3f{
+ let grain:f32=.39+.47*fleck+.24*turf+.31*bank;
+ let lichen:f32=select(0.,.65,region==3.);
+ let stone:f32=1.-smoothstep(.49,.91,up+.17*(fleck-.5));
+ let packed:f32=.29*settled*smoothstep(.24,.73,bank+.31*(fleck-.5));
+ let mineral:f32=grain*(stone+packed*(1.-stone));
+ let snow:f32=smoothstep(-66.,59.,height+138.*(bank-.5)+57.*(turf-.5)+24.*(fleck-.5))*smoothstep(.38,.81,up);
+ let soil:f32=(1.-stone)*(1.-packed);
+ let dry:f32=(1.-.24*wet)*(1.-snow);
+ let r:f32=mix(red,.226*grain,lichen)*soil+.245*mineral;
+ let g:f32=mix(green,.204*grain,lichen)*soil+.198*mineral;
+ let b:f32=mix(blue,.119*grain,lichen)*soil+.157*mineral;
+ let ice:f32=snow*(.81+.19*fleck);
+ return vec3f(r*dry+.84*ice,g*dry+.91*ice,b*dry+.98*ice);
+}

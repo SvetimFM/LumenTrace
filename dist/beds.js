@@ -2,6 +2,8 @@
 // worker, rejecting dry-land candidates under buildings or on carriageways.
 // The first planter of each bundled location is surveyed against its offline
 // footprint. It is fictional, like the other generated street furniture.
+import {coverAt,settlement} from './land-cover.js'
+import {heightAt} from './ground.js'
 import {inside} from './mapdata.js'
 import {lotSeed} from './architecture.js'
 import {pier} from './continuum.js'
@@ -28,14 +30,20 @@ function bounds(polygons,x,z){
 }
 export function beds(A,g,s,view,avoid){
  const {ox=0,oz=0,field}=g,cx=view.x+ox,cz=view.z+oz
- const wild=g.wild||g.synthetic||field==='alpine'||field==='canyon'
- if(view.altitude>80)return []
+ const wild=!g.ground&&(g.wild||g.synthetic||field==='alpine'||field==='canyon')
+ if(view.altitude>80||g.biome==='sea'||g.ground?.code===4)return []
  const out=[]
  function add(x,z,priority=false){
    const d=hypot(x-cx,z-cz)
    if(d>72)return
    const id=lotSeed(s.seed,round(x*16),round(z*16),927)
-   out.push({id,anchor:[x,1,z],heading:pier.heading,waterfront:false,priority,d,planter:!wild})
+   // Plant in soil outside developed parcels. A road crossing a field
+   // should not turn every cluster into a row of concrete planters.
+   const cover=g.ground?coverAt(g,x-ox,z-oz,.47):null
+   if(cover==='sand'||cover==='farmland'||cover==='water'||cover==='building'||cover==='road')return
+   const planter=g.ground?!cover&&settlement(g,x-ox,z-oz)>.2:!wild
+   const y=heightAt(g.ground,x-ox,z-oz)
+   out.push({id,anchor:[x,y+1,z],heading:pier.heading,waterfront:false,priority,d,planter})
  }
  const start=g.synthetic?[-.6875,3.1875]:starts[field||s.key]
  if(start)add(...start,true)

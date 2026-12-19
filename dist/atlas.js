@@ -31,7 +31,7 @@ export function atlas(s,modal,visit){
  <div id="mapInfo"><span id="zone"></span><label><input type="checkbox" id="relief" checked> Elevation</label><label><input type="checkbox" id="snap"> Nearest street</label></div>
  <div id="mapError" role="status"></div>
  <button id="travel" class="primary">${icon('camera')} Open viewfinder</button>
- <small>Custom pins and extended walks load OpenFreeMap streets and optional AWS elevation. The foreground is level. The six city starts and three mountain height fields are bundled. <a href="./credits.txt" target="_blank" rel="noopener">Terrain credits</a></small>
+ <small>Custom pins and extended walks load OpenFreeMap streets and optional AWS elevation. Custom terrain uses estimated slopes and vegetation. The six city starts and three mountain height fields are bundled. <a href="./credits.txt" target="_blank" rel="noopener">Terrain credits</a></small>
  </div>`,true);
  const box=$('dialog'),canvas=$('basemap'),ctx=canvas.getContext('2d');
  z=clamp(localZoom(),14,18);

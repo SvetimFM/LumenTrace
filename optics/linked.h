@@ -1,10 +1,7 @@
 // The winning primitive, not the camera mode, selects the scattering law.
 // Every continuation returns to this closest-hit operation.
 static inline SurfaceHit districtHit(V p,V d,float limit){
-  float far=city[3]>0?54000:1200;
-  float t=d.y<-.00001f&&p.y>0?-p.y/d.y:far;
-  if(city[3]>0&&sq(p.x+t*d.x)+sq(p.z+t*d.z)>278*278)t=far;
-  SurfaceHit h={lo(t,lo(far,limit)),t<far&&t<limit?0:-1,0,{0,1,0},{0}};
+  SurfaceHit h=streetBoundary(p,d,limit);
   traverse(city,p,d,&h,0);traverse(moving,p,d,&h,0);
   return h;
 }

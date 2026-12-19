@@ -2,15 +2,44 @@
 
 An interactive photography simulator for the browser. Walk a mapped city or a generated landscape, build a tabletop scene, light a portrait or pluck a sheet of silk over a lake. Lumen simulates camera optics, exposure, reflections and moving subjects.
 
-[Open LumenTrace](https://svetimfm.github.io/LumenTrace/?continuum=1&v=40ca1b4d972e) · [Play Nocturne](https://svetimfm.github.io/LumenTrace/nocturne.html) · [Rendering notes](https://svetimfm.github.io/LumenTrace/research.html)
+[Open LumenTrace](https://svetimfm.github.io/LumenTrace/?continuum=1&v=f8db8ccbd5dd) · [Play Nocturne](https://svetimfm.github.io/LumenTrace/nocturne.html) · [Rendering notes](https://svetimfm.github.io/LumenTrace/research.html)
 
-## [Six frames for June](https://svetimfm.github.io/LumenTrace/?story=june&v=40ca1b4d972e) · v23
+## [Earth at eye level](https://svetimfm.github.io/LumenTrace/?continuum=1&v=f8db8ccbd5dd) · v24
+
+Pick a point on Earth, descend and press **V** to land from the aerial camera. On undeveloped ground, **Shuffle** scouts nearby positions. It tests sightlines against the slopes and trees, looking for side light, a visible shore, a grove or a reflection on the sea. It keeps your lens and the landscape. Use **Undo** to return to the last composition. Press **K** to pick up June’s letters at any time.
+
+| Before | After |
+| --- | --- |
+| ![A distant track triggers a paved plaza with scattered planters](docs/earth-ground/track-before.jpg) | ![The same dawn light passes between trees over uneven soil](docs/earth-ground/track-after.jpg) |
+
+Both photographs use the built-in camera at 04:15 on 15 June, 6 mm, f/4, heading 069°, 1.62 m above the surface. This controlled test combines the bundled Lake Kawaguchi elevation field with a single invented 3 m track 400 m east of the camera. The trees are simulated. In the preceding release, 13,022 of 13,312 lower-frame test rays hit generic pavement and the scene contained 14 planters. In v24 the same rays hit terrain and vegetation, with zero planters. Removing the track gave the same counts.
+
+- **One surface.** [The terrain builder](dist/earth-ground.js) samples local elevation on a 16 m grid, then joins the perimeter to coarser rings reaching about 36 km. The grid spacing describes the mesh. Source elevation can be much coarser. Ground movement and autofocus use the same triangle diagonals. Roads, water and buildings keep local level foundations. The open ocean uses a curved surface and animated swell normals.
+- **One place.** Low flight and landing share an in-memory map request. The six city starts are bundled. For other selected pins, flying below 2 km or landing can send tile requests to OpenFreeMap and AWS. Elevation, vegetation and architecture can be inferred where coverage is partial. If both providers fail, a labelled generated landscape stays explorable. A private Gallery replay can reuse cached tiles. After a reload it can show generated terrain until you explicitly select the point again or land.
+- **One budget.** [Local cover](dist/land-cover.js) limits trees and street furniture to suitable patches. Custom pins keep their terrain when turning. The renderer reuses split buffers when building the ray traversal tree. With identical input primitives, an alternating Node benchmark on one host reduced median construction time from 119 to 81 ms on a 24,783-primitive landscape and from 50 to 38 ms on Seattle. The resulting trees were byte-identical. These timings exclude rendering and network requests.
+
+### Reproduce the ground checks
+
+Run from the repository root. Python browser checks need Playwright and Chromium. For CPU and GPU comparison, the `pin-` cases is in [device-parity.mjs](tests/device-parity.mjs).
+
+```sh
+node tests/earth-ground.mjs && node tests/land-cover.mjs
+node tests/scout.mjs && node tests/walk-ground.mjs && node tests/pin-flight.mjs
+python tests/pin-flight.py
+# With Dawn and a Vulkan adapter
+node tests/device-parity.mjs pin-road pin-night pin-forest pin-window pin-arid pin-tundra pin-sea
+baseline=$(mktemp -d)
+git archive 86eeace dist | tar x -C "$baseline"
+node tests/ground-bvh-benchmark.mjs "$baseline/dist"
+```
+
+## [Six frames for June](https://svetimfm.github.io/LumenTrace/?story=june&v=f8db8ccbd5dd) · v23
 
 Your sister has been living at a lunar observatory for eleven years. This morning she sent six requests. One asks you to photograph a bell that your father insisted was at the bottom of a lake.
 
 Open **Story** or press **K** from Earth or the camera. Visit in any order, follow the light, and take a photograph. A matching frame unlocks June’s reply. You can hide the hints, leave the story or come across the installations on your own under **Explore → Worlds**. Choose your favourite of the six to hang in the centre of the Pavilion. Walk through a print to step back into that moment.
 
-| [The second bell · Mirror Lake](https://svetimfm.github.io/LumenTrace/alpine.html?field=alpine&seed=8322&installation=june&date=2026-06-14&hour=20.45&v=40ca1b4d972e) | [A private eclipse · Red Narrows](https://svetimfm.github.io/LumenTrace/canyon.html?field=canyon&seed=7396&installation=june&date=2026-06-14&hour=18.92&v=40ca1b4d972e) |
+| [The second bell · Mirror Lake](https://svetimfm.github.io/LumenTrace/alpine.html?field=alpine&seed=8322&installation=june&date=2026-06-14&hour=20.45&v=f8db8ccbd5dd) | [A private eclipse · Red Narrows](https://svetimfm.github.io/LumenTrace/canyon.html?field=canyon&seed=7396&installation=june&date=2026-06-14&hour=18.92&v=f8db8ccbd5dd) |
 | --- | --- |
 | ![Three lamps reflected in rippled water](dist/june-lake.jpg) | ![A lamp seen through a brass ring](dist/june-canyon.jpg) |
 
@@ -52,9 +81,9 @@ JUNE=1 TUNE='{"hour":20.45,"pitch":0.1}' node optics/expedition.mjs alpine 0 720
 JUNE=1 TUNE='{"hour":18.92,"target":[0,1.62,-3],"yaw":0}' node optics/expedition.mjs canyon 0 720 432 12
 ```
 
-## [Scene controls and city weather](https://svetimfm.github.io/LumenTrace/quay.html?v=40ca1b4d972e)
+## [Scene controls and city weather](https://svetimfm.github.io/LumenTrace/quay.html?v=f8db8ccbd5dd)
 
-At [Glass Quay](https://svetimfm.github.io/LumenTrace/quay.html?v=40ca1b4d972e), try **World → Weather → Snow**. Add a light in **Objects** and drag it along the street. Open **Explore → Studio → Rain Glass** to photograph the scene through a wet window. Press **J** to return.
+At [Glass Quay](https://svetimfm.github.io/LumenTrace/quay.html?v=f8db8ccbd5dd), try **World → Weather → Snow**. Add a light in **Objects** and drag it along the street. Open **Explore → Studio → Rain Glass** to photograph the scene through a wet window. Press **J** to return.
 
 Both WebAssembly and WebGPU now follow reflections back through the pane, trace a finite solar disk in district stills, and resolve overlapping drops as connected liquid. Direct sunlight focused by curved drops remains a separate native experiment.
 
@@ -74,16 +103,16 @@ Each pair below uses the same district and direction. Select a photograph to ope
 
 | District camera | Rain Glass |
 | --- | --- |
-| [![Red Narrows](dist/cards/canyon.jpg)](https://svetimfm.github.io/LumenTrace/canyon.html?v=40ca1b4d972e) | [![Red Narrows through wet glass](dist/cards/rain-glass.jpg)](https://svetimfm.github.io/LumenTrace/rain-glass.html?through=canyon&v=40ca1b4d972e) |
-| [![Glass Quay](dist/cards/quay.jpg)](https://svetimfm.github.io/LumenTrace/quay.html?v=40ca1b4d972e) | [![Glass Quay through wet glass](docs/windows/quay.jpg)](https://svetimfm.github.io/LumenTrace/rain-glass.html?through=quay&v=40ca1b4d972e) |
-| [![Mirror Lake](dist/cards/alpine.jpg)](https://svetimfm.github.io/LumenTrace/alpine.html?v=40ca1b4d972e) | [![Mirror Lake through wet glass](docs/windows/alpine.jpg)](https://svetimfm.github.io/LumenTrace/rain-glass.html?through=alpine&v=40ca1b4d972e) |
-| [![Tidal City](dist/cards/estuary.jpg)](https://svetimfm.github.io/LumenTrace/estuary.html?v=40ca1b4d972e) | [![Tidal City through wet glass](docs/windows/estuary.jpg)](https://svetimfm.github.io/LumenTrace/rain-glass.html?through=estuary&v=40ca1b4d972e) |
+| [![Red Narrows](dist/cards/canyon.jpg)](https://svetimfm.github.io/LumenTrace/canyon.html?v=f8db8ccbd5dd) | [![Red Narrows through wet glass](dist/cards/rain-glass.jpg)](https://svetimfm.github.io/LumenTrace/rain-glass.html?through=canyon&v=f8db8ccbd5dd) |
+| [![Glass Quay](dist/cards/quay.jpg)](https://svetimfm.github.io/LumenTrace/quay.html?v=f8db8ccbd5dd) | [![Glass Quay through wet glass](docs/windows/quay.jpg)](https://svetimfm.github.io/LumenTrace/rain-glass.html?through=quay&v=f8db8ccbd5dd) |
+| [![Mirror Lake](dist/cards/alpine.jpg)](https://svetimfm.github.io/LumenTrace/alpine.html?v=f8db8ccbd5dd) | [![Mirror Lake through wet glass](docs/windows/alpine.jpg)](https://svetimfm.github.io/LumenTrace/rain-glass.html?through=alpine&v=f8db8ccbd5dd) |
+| [![Tidal City](dist/cards/estuary.jpg)](https://svetimfm.github.io/LumenTrace/estuary.html?v=f8db8ccbd5dd) | [![Tidal City through wet glass](docs/windows/estuary.jpg)](https://svetimfm.github.io/LumenTrace/rain-glass.html?through=estuary&v=f8db8ccbd5dd) |
 
 ### Where to look
 
 - **Red Narrows and Mirror Lake.** Follow the broken ledges, drainage channels and rock layers across the canyon. At the lake, compare scree, reeds and layered trees along the near shore with the ridges across the water. Terrain detail follows the viewing direction. Imported height samples remain intact.
 - **Glass Quay and Tidal City.** Walk a side street toward the water. The seed shapes blocks, canal crossings, docks and moorings. Look up for rooflines, balcony rails and sunshades, then down for the reflection of a street lamp in uneven water on the road. The façade and lighting changes also apply to mapped streets.
-- **Rain Glass.** Under **Light → View**, choose **Here** for the location you entered from, or try one of the four generated views. A direct [Rain Glass](https://svetimfm.github.io/LumenTrace/rain-glass.html?v=40ca1b4d972e) start looks into Red Narrows. Blue hour, Sunrise and Studio retain the v21 angular light maps for controlled comparisons.
+- **Rain Glass.** Under **Light → View**, choose **Here** for the location you entered from, or try one of the four generated views. A direct [Rain Glass](https://svetimfm.github.io/LumenTrace/rain-glass.html?v=f8db8ccbd5dd) start looks into Red Narrows. Blue hour, Sunrise and Studio retain the v21 angular light maps for controlled comparisons.
 
 ### Photograph a bead
 
@@ -104,7 +133,7 @@ District stills sample direct sunlight across a uniform disk with a 0.00465 radi
 
 With Wet film at zero, stills trace direct sunlight and lamp connections through the dry regions of the pane using Snell’s law. A sun ray emerges parallel to its original direction with a lateral shift. Lamps are sampled at their centres with a correction for the change in apparent size. Both connections check each air segment for blockers, account for Fresnel loss and absorption, and spend two interface events. These direct terms omit internal reflection orders. The renderer tests each connection against the swept bead geometry at the path’s shutter time. An isolated bead no longer changes illumination across the whole pane. A path touching a bead loses this dry contribution. Direct lighting through the curved liquid surface is still missing, so those regions can look too dark. During motion or with Wet film above zero, direct shadows still use district geometry alone.
 
-The moving preview follows the stronger Fresnel branch. Stationary rendering samples both outcomes across paths. City architecture and vegetation are procedural, the walkable foreground stays level and moored boats stay still. Atmospheric scattering, surface water and materials are approximations. A v21 seed can frame different scenery in v22.
+The moving preview follows the stronger Fresnel branch. Stationary rendering samples both outcomes across paths. City architecture and vegetation are procedural, the bundled city starts use level ground and moored boats stay still. Atmospheric scattering, surface water and materials are approximations. A v21 seed can frame different scenery in v22.
 
 ### Reproduce the checks
 
@@ -188,13 +217,13 @@ Run `node tests/navigation.mjs` for state checks and `python tests/navigation.py
 
 ## Field Light · v18
 
-[Start in orbit](https://svetimfm.github.io/LumenTrace/?continuum=1&v=40ca1b4d972e) · [Fly over Seattle](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=seattle&altitude=420&heading=32&v=40ca1b4d972e) · [Walk into Pier Café](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=entrance&v=40ca1b4d972e) · [Photograph the bee](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=bee&v=40ca1b4d972e)
+[Start in orbit](https://svetimfm.github.io/LumenTrace/?continuum=1&v=f8db8ccbd5dd) · [Fly over Seattle](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=seattle&altitude=420&heading=32&v=f8db8ccbd5dd) · [Walk into Pier Café](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=entrance&v=f8db8ccbd5dd) · [Photograph the bee](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=bee&v=f8db8ccbd5dd)
 
 | Seattle waterfront from 420 m | The wing seen from the café |
 | --- | --- |
 | ![Aerial photograph of the Seattle waterfront in LumenTrace](docs/field-light/seattle.jpg) | ![The surface of a worker bee's left forewing under the simulated microscope](docs/field-light/wing.jpg) |
 
-Hold **Q** to descend and **E** to climb. Try a low pass over [Paris](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=paris&altitude=430&heading=35&v=40ca1b4d972e) or [Tokyo](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=tokyo&altitude=480&heading=80&v=40ca1b4d972e). At low altitude, orbital photographs can see the same roofs, traffic and placed objects as the street camera. The Earth shutter downloads a JPEG and saves the frame in the local Gallery. **Reopen** recovers the pin, eye, clock, weather, heading and altitude. Private coordinates stay in the local recipe. Neither downloaded image contains the pin.
+Hold **Q** to descend and **E** to climb. Try a low pass over [Paris](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=paris&altitude=430&heading=35&v=f8db8ccbd5dd) or [Tokyo](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=tokyo&altitude=480&heading=80&v=f8db8ccbd5dd). At low altitude, orbital photographs can see the same roofs, traffic and placed objects as the street camera. The Earth shutter downloads a JPEG and saves the frame in the local Gallery. **Reopen** recovers the pin, eye, clock, weather, heading and altitude. Private coordinates stay in the local recipe. Neither downloaded image contains the pin.
 
 ### What changed at each scale
 
@@ -243,7 +272,7 @@ Run `node tests/instances.mjs`, `python tests/ground-shadow.py` and `python test
 
 ![Seattle under the clouds in LumenTrace](docs/convergence/orbit.jpg)
 
-**[Open the globe](https://svetimfm.github.io/LumenTrace/?continuum=1&v=40ca1b4d972e)** and choose your own starting point. Drag to rotate, scroll or pinch to change altitude, and tap to pin a location. **Earth map** lists Seattle, Tokyo, New York, Paris, London and Venice and accepts coordinates up to 85° north or south. Hold **Q** or scroll to descend from orbit. Use **E** to climb. **Land here** goes straight to the ground camera.
+**[Open the globe](https://svetimfm.github.io/LumenTrace/?continuum=1&v=f8db8ccbd5dd)** and choose your own starting point. Drag to rotate, scroll or pinch to change altitude, and tap to pin a location. **Earth map** lists Seattle, Tokyo, New York, Paris, London and Venice and accepts coordinates up to 85° north or south. Hold **Q** or scroll to descend from orbit. Use **E** to climb. **Land here** goes straight to the ground camera.
 
 | Action | Camera controls |
 | --- | --- |
@@ -263,7 +292,7 @@ Run `node tests/instances.mjs`, `python tests/ground-shadow.py` and `python test
 - **Location.** [World addresses](dist/continuum.js) combine a root seed with a path of local frames. A signed integer offset and a power of two describe each step. This preserves tiny displacements when the street renderer moves its origin. Generators derive local seeds from the address. A change to the weather leaves the address intact.
 - **Time and motion.** The views carry the date, hour, animation time, rain, wind and cloud setting. [Street flowers](dist/seasons.js) pass their positions and velocities to the 90 Hz [garden solver](dist/garden.js). The two views sample [one bee flight](dist/bee.js). The camera and detailed geometry follow the same moving subject. Returning keeps the current environment and restores the earlier camera.
 - **Scale.** Natural Earth coastlines and bundled city maps supply geographic context. Orbit, streets and specimens use scale-specific geometry. A selected bed shares its district with the close-up camera. The [wing model](dist/wing.js) shows adult membrane and microtrichia. Select **Pupal cells** for a separate illustration of the developing tissue.
-- **Coverage.** Six city starts include local map extracts. Custom pins outside those areas and extended walks can request map and elevation tiles from OpenFreeMap and AWS, which receive the requested area. If neither source is available for a new Earth landing, the camera labels the replacement landscape as generated. Plants, buildings and interior details are simulated. The walkable foreground is level.
+- **Coverage.** Six city starts include local map extracts. Custom pins outside those areas and extended walks can request map and elevation tiles from OpenFreeMap and AWS, which receive the requested area. If neither source is available for a new Earth landing, the camera labels the replacement landscape as generated. Plants, buildings and interior details are simulated. Custom pins follow the ground underfoot. Buildings and roads use locally level foundations.
 - **Persistence.** Shared setups reconstruct bounded addresses, camera parameters and supported edits. Gallery photos stay in the browser. The share panel omits setup links for private pins. Custom map coordinates, live traffic state and detailed contact histories are outside the shared model.
 
 ### Rendering in the browser
@@ -344,7 +373,7 @@ Walk past a shop at an angle in Glass Quay. Adjust the polarizer and watch the b
 
 Choose **Map** and try [Chamonix](https://svetimfm.github.io/LumenTrace/?view=chamonix), [Lake Kawaguchi](https://svetimfm.github.io/LumenTrace/?view=fuji) or [Geiranger](https://svetimfm.github.io/LumenTrace/?view=geiranger). These pins have bundled height fields. Custom pins can load OpenFreeMap geometry and AWS Terrarium elevation between 85° S and 85° N. Requests for map tiles disclose the viewed area to their providers. The six bundled city starts require no map service until you walk beyond the initial area.
 
-A worker prepares the next patch once the camera passes 132 m on either axis. If it is ready, the local origin shifts by 192 m after crossing 196 m. Camera and props retain their world positions. Traffic is local and can repopulate at a boundary. If a tile fails, walking may pause at the 310 m edge. The near field stays level, with terrain blending in between 290 and 770 m and extending to about 36 km. The topography uses up to 13,824 triangles. Land cover, snow and room contents are interpretations. The generated worlds use local seeds and require no map requests.
+A worker prepares the next patch once the camera passes 132 m on either axis. If it is ready, the local origin shifts by 192 m after crossing 196 m. Camera and props retain their world positions. Traffic is local and can repopulate at a boundary. If a tile fails, walking may pause at the 310 m edge. The near field follows sampled elevation with procedural detail and a ±108 m local height limit. Coarser rings extend to about 36 km. At the highest tier the custom terrain uses 14,720 triangles. Land cover, snow and room contents are interpretations. The generated worlds use local seeds and require no map requests.
 
 Architecture switches among oriented shells, polygonal façades and individually modeled details. The selection depends on projected size, available primitive budget and a 48 m camera grid. Zoom, switch sensors or walk, then open **Performance & quality** to inspect the current counts. This is a custom procedural LOD implementation. Rebuild the three elevation snapshots using `python optics/overlooks.py` with NumPy, Pillow and Node.
 

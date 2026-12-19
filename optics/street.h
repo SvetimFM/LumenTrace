@@ -299,11 +299,29 @@ static int districtQuery(float *B,V p,V d,SurfaceHit *hit,int any,int lamp,const
 static inline int traverse(float *B,V p,V d,SurfaceHit *hit,int any){
  return districtQuery(B,p,d,hit,any,0,0);
 }
-static inline SurfaceHit cityHit(V p,V d,int primary,float cutoff){
+// The same boundary applies to camera, focus, attachment and bounce rays.
+// 1..3 have signed terrain, so the old y=0 floor would hide every hollow.
+static inline float oceanRange(float,float,float,float,float,float);
+static inline SurfaceHit streetBoundary(V p,V d,float limit){
+ if(in[63]>0){
+   SurfaceHit h={lo(limit,54000),-1,0,{0,1,0},{0}};
+   if(in[63]==4){
+     float t=oceanRange(p.x,p.y,p.z,d.x,d.y,d.z);
+     if(t>=.001f&&t<h.t){
+       h.t=t;h.type=4;
+       h.normal=norm(v(p.x+t*d.x,6371000,p.z+t*d.z));
+     }
+   }
+   return h;
+ }
  float dist=(d.y<-.00001f&&p.y>0)?lo(-p.y/d.y,1200):1200;
  SurfaceHit h={dist,dist<1200?0:-1,0,{0,1,0},{0,0,0}};
  if(city[3]>0&&(h.type<0||sq(p.x+h.t*d.x)+sq(p.z+h.t*d.z)>278*278)){h.t=54000;h.type=-1;}
- if(h.t>cutoff){h.t=cutoff;h.type=-1;}
+ if(h.t>=limit){h.t=limit;h.type=-1;}
+ return h;
+}
+static inline SurfaceHit cityHit(V p,V d,int primary,float cutoff){
+ SurfaceHit h=streetBoundary(p,d,cutoff);
  traverse(city,p,d,&h,primary?2:0);traverse(moving,p,d,&h,0);return h;
 }
 static inline V neon(int j){
@@ -718,7 +736,7 @@ static inline V streetTransmittance(float t,float y0,float y1){
  // surface layer. Integrate density along each actual segment, even on a
  // secondary ray. The mean of exp(-z/H) is exp(-low/H)*(1-exp(-q))/q,
  // q = (high-low)/H. A short series protects nearly horizontal rays.
- if(city[3]>0)return uni(expf(-t*(.000066f+haze*.0011f+rain*.0003f)));
+ if(city[3]>0||in[63]>0)return uni(expf(-t*(.000066f+haze*.0011f+rain*.0003f)));
  float density=.0025f+haze*.013f+rain*.00145f,top=hi(y0,y1)-3.f;
  if(top>0&&in[54]==0){
    float bottom=lo(y0,y1)-3.f,H=29.f+86.f*haze*haze;
@@ -769,7 +787,9 @@ static Event districtSurface(V p,V d,int bounce,int medium,int limit,SurfaceHit 
  if(h.type<0)return finishPath(backdrop(p,d,bounce,indirect));
  V pos=mad(p,d,h.t),n=h.normal,uv=h.uv,emission=uni(0),albedo=uni(.16f);
  float *q=h.q,k=q?q[9]:0;
- int type=h.type,theme=q?q[10]:0;
+ // Keep kind 20 for picking. The local terrain uses the soil material.
+ int substrate=h.type==20&&q[11]>=4&&q[11]<=7?(int)q[11]:0;
+ int type=substrate?5:h.type,theme=q?q[10]:0;
  float angle=1-sat(-dot(d,n)),gloss=0;
  int more=bounce<limit;
  V nextOrigin=uni(0),nextDirection=uni(0);
@@ -981,13 +1001,13 @@ static Event districtSurface(V p,V d,int bounce,int medium,int limit,SurfaceHit 
      paint=fabsf(uv.x)>q[4]-.285f&&fabsf(uv.x)<q[4]-.14f;
      if(q[11]>=0&&q[10]>5&&fabsf(uv.x)<.065f&&fract(uv.z*.147f)<.46f)paint=1;
    }
-   albedo=type==4?(city[3]>0?v(.011f,.043f,.048f):v(.021f,.135f,.169f)):paint?uni(.65f):type==3?v(.07f,.085f,.104f):v(.159f,.17f,.18f);
+   albedo=type==4?(city[3]>0||in[63]==4?v(.011f,.043f,.048f):v(.021f,.135f,.169f)):paint?uni(.65f):type==3?v(.07f,.085f,.104f):v(.159f,.17f,.18f);
    if(!type&&in[54]>0){
      V dust=reliefNoise(X*.78f,Z*.78f,texel*.78f);
      albedo=mul(v(.213f,.168f,.146f),.38f+.82f*noise(X*.09f,Z*.09f,4096)+.48f*dust.x);
      n=rockNormal(n,mad(mad(mul(dust,.23f),grain,.19f),fine,.14f));
    }
-   if(!type&&!in[54]&&(fract(pos.x)>.974f||fract(pos.z)>.974f))albedo=mul(albedo,.51f);
+   if(!type&&!in[54]&&!in[63]&&(fract(pos.x)>.974f||fract(pos.z)>.974f))albedo=mul(albedo,.51f);
    albedo=mul(albedo,.47f+.58f*fine.x+.32f*g);
    if(!in[54]&&type!=4&&texel<.03f){
      V grit=reliefNoise(628*X,628*Z,texel*628);
@@ -1002,18 +1022,19 @@ static Event districtSurface(V p,V d,int bounce,int medium,int limit,SurfaceHit 
        m=v(film.x,1,film.y);cover=film.z;
        albedo=mul(albedo,1-.39f*rain);
      }else{
-       float wave=city[3]>0?.010f:.044f;
+       float wave=city[3]>0&&in[63]!=4?.010f:.044f;
        m=v((g-.5f)*wave,1,(reliefNoise(X*5,Z*16+tm*1.7f,texel*16).x-.5f)*wave*1.7f);
        // The angular frequency of each train follows deep-water dispersion.
        float a=cosf(2.3f*X+1.6f*Z-5.24f*tm)*(1-smooth(.34f,1.11f,texel));
        float b=cosf(-5.7f*X+9.1f*Z-10.26f*tm)*(1-smooth(.092f,.31f,texel));
        float c=cosf(21*X+18*Z-16.47f*tm)*(1-smooth(.038f,.12f,texel));
        m.x+=wave*(.341f*a-.266f*b+.39f*c);m.z+=wave*(.24f*a+.43f*b+.337f*c);
+       if(in[63]==4)m=add(m,add(v(n.x,0,n.z),oceanSwell(X,Z,tm,texel,in[7],haze)));
      }
      m=norm(m);
      V rd=mad(d,m,-2*dot(m,d));rd.y=fabsf(rd.y);
      V from=mad(pos,h.normal,.018f);
-     if(type!=4)from.y=hi(.105f,from.y);
+     if(type!=4&&!in[63])from.y=hi(.105f,from.y);
 
      float f=cover*wetFresnel(-dot(d,m),in[43]);
      albedo=mul(albedo,1-f);
@@ -1094,7 +1115,8 @@ static Event districtSurface(V p,V d,int bounce,int medium,int limit,SurfaceHit 
    }
  }
  else if(type==5){
-   float x=pos.x+in[55],z=pos.z+in[56],texel=streetFootprint(h.t)/sqrtf(hi(.17f,fabsf(d.y)));
+   int sandy=substrate?substrate==5||(substrate==7&&in[63]==2):k>1;
+   float x=pos.x+in[55],z=pos.z+in[56],texel=streetFootprint(h.t)/sqrtf(hi(.17f,fabsf(substrate?dot(d,n):d.y)));
    V turf=reliefNoise(.163f*x,.163f*z,.163f*texel);
    V fleck=reliefNoise(x*2.1f,z*2.1f,texel*2.1f);
    V pebble=reliefNoise(x*12,z*12,texel*12);
@@ -1103,7 +1125,7 @@ static Event districtSurface(V p,V d,int bounce,int medium,int limit,SurfaceHit 
    float bank=noise(.054f*x,.033f*z,4096);
    float coverage=smooth(.19f,.82f,turf.x*.50f+.26f*fleck.x+.24f*bank);
    albedo=lerp(v(.022f,.064f,.028f),v(.2f,.228f,.062f),coverage);
-   if(k>1){
+   if(sandy){
      float ripple=fieldValue(x*2.8f+1.23f*z+1.85f*turf.x,.23f*z+fleck.x*.52f)-.5f;
      albedo=lerp(v(.204f,.058f,.023f),v(.75f,.393f,.171f),.43f*coverage+.35f*fleck.x+.22f*bank);
      albedo=mul(albedo,1+.13f*ripple*(1-smooth(.042f,.211f,texel)));
@@ -1120,7 +1142,7 @@ static Event districtSurface(V p,V d,int bounce,int medium,int limit,SurfaceHit 
      V chips=seamRelief(pebble,12*texel);
      albedo=mul(albedo,1+.67f*(sand.x-.5f)+.82f*gravel*chips.x);
      bump=mad(mad(bump,sand,.21f),chips,.41f*gravel);
-     if(k<=1){
+     if(!sandy){
        V broad=grassStroke(8*x+5*z,8*z-5*x,9.434f*texel);
        V slim=grassStroke(23*x-17*z,23*z+17*x,28.6f*texel);
        if(texel<.007f){
@@ -1135,6 +1157,7 @@ static Event districtSurface(V p,V d,int bounce,int medium,int limit,SurfaceHit 
        bump.z+=leaves*(.53f*broad.y+.85f*broad.z-.59f*slim.y+.8f*slim.z);
      }
    }
+   if(substrate)albedo=landPalette(albedo.x,albedo.y,albedo.z,n.y,pos.y+q[10],in[63],k,bank,fleck.x,turf.x,rain);
    n=rockNormal(n,bump);
  }
  else if(type==9){
@@ -1324,14 +1347,14 @@ static Event districtSurface(V p,V d,int bounce,int medium,int limit,SurfaceHit 
  }
  diffuse=mul(diffuse,1-share);
  if(day>.045f&&cosSun>0&&wiSun.y>0){
-   SurfaceHit shad={city[3]>0?54000:270,-1,0,{0},{0}};V start=lamina?mad(pos,wiSun,.002f):mad(pos,n,type==9?.003f:.035f);
+   SurfaceHit shad={city[3]>0||in[63]>0?54000:270,-1,0,{0},{0}};V start=lamina?mad(pos,wiSun,.002f):mad(pos,n,type==9?.003f:.035f);
    sunFilter=uni(1);
    int pane=quality&&env==13?paneSun(pos,limit-bounce,shad.t,0):0;
    if(pane>0||(!pane&&(!quality||(bounce&&!indirect)||
        (!traverse(city,start,wiSun,&shad,1)&&!traverse(moving,start,wiSun,&shad,1)))))
      diffuse=mad(diffuse,prod(sunColor,prod(sunFilter,plantFilter(mad(pos,wiSun,.001f),wiSun,270))),cosSun/solarMu*cloudShadow(pos));
  }
- if(in[54]>=0&&night>.01f&&pos.y<12){
+ if(!in[63]&&in[54]>=0&&night>.01f&&pos.y<12){
    float color=noise((pos.x+in[55])*.083f,(pos.z+in[56])*.078f,2048);
    V spill=lerp(v(.04f,.57f,1.45f),v(1.19f,.12f,.1f),smooth(.34f,.74f,color));
    diffuse=mad(diffuse,spill,night*(.14f+.71f*sq(n.x))*(1-.068f*pos.y));
