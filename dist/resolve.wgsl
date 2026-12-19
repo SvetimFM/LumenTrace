@@ -24,7 +24,22 @@ struct Result{@location(0) color:vec4f,@location(1) depthTag:vec2f}
  let grid:vec2f=vec2f(u[1020],u[1021]);
  let size:vec2f=vec2f(u[1036],u[1037]);
  let endPixel:vec2i=vec2i(grid)-vec2i(1);
- let sourcePos:vec2f=pos.xy*(grid/size)-vec2f(u[1034],u[1035]);
+ let jitter=vec2f(u[1034],u[1035]);
+ var sourcePos=pos.xy*(grid/size)-jitter;
+ var samplingRate=grid.x/size.x;
+ var cornerBlend=select(0.,1.,samplingRate<.72);
+ if(u[1092]>.5){
+   // Invert rays.wgsl's sensorPoint before looking up radiance or depth.
+   // History stays in output space even as the trace grid changes.
+   let full=vec2f(u[1092],u[1093]);
+   let bend=vec2f(u[1094],u[1095]);
+   let q=2.*pos.xy/size-1.;
+   let span=max(vec2f(0.),abs(q)-.25);
+   sourcePos=pos.xy*(full/size)-.5*(full-grid)-sign(q)*(.5*full*bend*span*span)-jitter;
+   let density=(1.-2.*bend*span)*(full/size);
+   samplingRate=min(density.x,density.y);
+   cornerBlend=1.-smoothstep(.66,.78,samplingRate);
+ }
  let base:vec2i=clamp(vec2i(floor(sourcePos)),vec2i(0),endPixel);
  let anchor:vec4f=guide(base);
  let center:vec3f=raw(base);
@@ -37,7 +52,7 @@ struct Result{@location(0) color:vec4f,@location(1) depthTag:vec2f}
  if(u[1]==9.){distanceBias=.000025;}
  let wet:bool=u[1]==6.&&(kind==4||((kind==0||kind==3||kind==16)&&u[48]>.05));
  let diff:vec2f=sourcePos-vec2f(base)-vec2f(.5);
- let fullGrid:f32=smoothstep(.7,.98,grid.x/size.x);
+ let fullGrid:f32=smoothstep(.7,.98,samplingRate);
  var value:vec3f=center;
  var total:f32=1.;
  var low:vec3f=center;
@@ -69,13 +84,13 @@ struct Result{@location(0) color:vec4f,@location(1) depthTag:vec2f}
  }
  // Fill the missing corner of a magnified trace texel. Keep the four-tap
  // filter at higher resolutions and reject diagonals across depth edges.
- if(grid.x<size.x*.72&&abs(diff.x*diff.y)>.014){
+ if(cornerBlend>0.&&abs(diff.x*diff.y)>.014){
    let corner:vec2i=clamp(base+vec2i(sign(diff)),vec2i(0),endPixel);
    let g:vec2f=guide(corner).xy;
    if(g.y==anchor.y&&abs(g.x-anchor.x)<=.021*anchor.x+distanceBias){
      let c:vec3f=raw(corner);
      let phaseWeight:f32=diff.x*diff.y;
-     let contribution:f32=12.25*phaseWeight*phaseWeight;
+     let contribution:f32=12.25*phaseWeight*phaseWeight*cornerBlend;
      low=min(low,c);high=max(high,c);
      value+=c*contribution;total+=contribution;
    }

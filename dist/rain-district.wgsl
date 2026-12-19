@@ -54,7 +54,7 @@ fn woodHit(x:vec3f,d:vec3f,sz:vec3f,taper:f32)->vec4f{
 struct LeafSample{tn:vec4f,coord:vec3f}
 fn terrainPixel()->f32{
  let scale=select(1.,max(.05,1.-.001*u[33]/u[35]),u[47]==0.);
- return scale/(u[33]*max(max(u[1020],u[1021])/u[45],min(u[1020],u[1021])/u[46]));
+ return scale/(u[33]*max(max(u[1020],u[1021])/u[45],min(u[1020],u[1021])/u[46]))*footprintStretch;
 }
 // Camera footprint along the optical path plus diffusion after a scatter.
 fn streetFootprint(t:f32)->f32{

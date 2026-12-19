@@ -1,6 +1,6 @@
-# Rain Glass transport · 2026-12-16
+# Rain Glass transport · 2026-12-18
 
-Active branch `transport/rain-return` from upstream main 8d9fbb8 (v22). No open PR at baseline. Commit source and generated artifacts together. Rebuild with Zig 0.17.1 and `sh optics/build.sh`. No Pages publication. Earlier full experiment notes are in this file at fc0ec64.
+Active branch `transport/rain-return` from 8d9fbb8 (v22), merged upstream main 2dfff09 (v23) into cbe0eef. No open PR at baseline. Commit source and generated artifacts together. Rebuild with Zig 0.17.1 and `sh optics/build.sh`. No Pages publication. Earlier full experiment notes are in this file at fc0ec64.
 
 ## Baseline and reviewed increments
 
@@ -50,6 +50,12 @@ Active branch `transport/rain-return` from upstream main 8d9fbb8 (v22). No open 
 - **Native beam audit.** All eight hidden window-candidates chart points were inside another drop. Keep the direction and position checks at the buried chart, independently bisect the actual outer exit in double, check its normal and total internal reflection (five of eight). Starting exactly on a chart could skip flank rejection after strict interior testing. Confirm liquid continuity back from the base (10 nm tolerance) in beam and detector paths. Independent review found 3,564 false positives before this guard and zero in 3,149,388 accepted beams afterwards. GCC and Zig candidates and flux passed, as did GCC power, inverse and caustic. The caustic still shows grain near the cusp.
 - **Film.** SIMD 13130, 96 × 54, 80 spp from 0 vs 256 from 128 on new build. Widen checkBuried sensor to 0.3 × 0.16875, seven events, omit inner drop for reference. False dark band gone, unclipped RGB MAE 0.39110 → 0.16317. Default wet Quay / Alpine MAE unchanged to six decimals (0.019136 / 0.003945). Ten alternating 8 spp batches, median process CPU ms 53.98 → 54.34 crop, 174.85 → 175.03 Quay, 303.31 → 306.21 Alpine. Shared host, 56 MiB WASM each, 181,484 KiB peak process RSS with both. Same renderer reference measures sampling and consistency.
 - **Checks.** Rebuilt twice with matching hashes. Window, visibility, disk, optics, light, meniscus, preview (0.014294 MAE), Chromium at 390 and 1120 px including mounted Return and DNG. All 109 Dawn / software Vulkan comparisons passed (worst clipped MAE 0.00005971, direct and wet city and terrain included). Hardware untested. Motion shortcuts unchanged.
+
+## v23 integration
+
+- Main still reproduced the one-way return (red 2.892 / 2.906 at 3 / 5 events). Merged films retain 1.127 / 2.688. Resolved the one preview-test conflict with upstream’s explicit three studio controls. Rebuilding with Zig 0.17.1 reproduced both WASM modules and merged shaders. No change to the separate local c953315 worktree.
+- Independent review prompted fresh scene packets in cpu-preview. Interrupted checkerboard drafts with alternating wet Quay and Alpine destinations gave identical settled films to cold engines. FULL motion-grid on Mesa llvmpipe gave identical 4 spp spectral pane films before and after direct Tokyo and Alpine motion. Weighted vs uniform display MAE against Native rose 0.03165 → 0.03403 and 0.02455 → 0.02656 while tracing 226 × 142 instead of 256 × 160. Wet preview skips this temporal filter. Chromium Rain Glass, six June captures, Gallery, one/five-worker Earth DNG equality and recovery passed. Local release staging and sharing passed.
+- SIMD v23 → merge, 96 × 54, six alternating 8 spp batches starting at 0 vs merged 192 spp starting at 64, default fieldDestination and wet seed 13130. Unclipped linear MAE Quay direct 0.002699 → 0.002701, wet 0.023881 → 0.023855. Alpine direct 0.002688 → 0.002668, wet 0.004949 → 0.004938. Same-model sampling check. Median process CPU ms/batch respectively 343 → 334, 143 → 168, 276 → 281, 289 → 305. Both 56 MiB WASM, combined peak process 337120 KiB. Near-cost rerun at 8 vs 7 spp wet (136 → 128 ms and 262 → 239 ms) increased MAE to 0.025084 and 0.005239. Quay defocus noise remains prominent. Profile wet cost before adding another connection per sample.
 
 ## Next
 

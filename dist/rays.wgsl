@@ -177,16 +177,45 @@ fn lens(sampleDisk:vec2f,xy:vec2f,cam:vec3f,f:vec3f,r:vec3f,up:vec3f)->Ray{
 fn shifted(offset:u32,key:u32)->f32{
  return f32((hash32(key)>>8u)^(u32(u[offset])<<8u))/16777216.;
 }
+// The inverse of the separable density curve in the temporal resolve.
+// For normalized distance t from the optical axis the film stores
+// t - bend * max(t - .25, 0)^2. The rationalized root is stable even
+// during a transition back to uniform sampling. Include the sample jitter
+// before inversion so history sees the same physical ray as the camera.
+var<private> footprintStretch:f32=1.;
+fn sensorPoint(pixel:vec2f,size:vec2f)->vec2f{
+ let offset=pixel-.5*size;
+ let scale=max(max(size.x,size.y)/u[45],min(size.x,size.y)/u[46]);
+ if(!quick||u[1033]<.5||u[1092]<.5){return offset*vec2f(1,-1)/scale;}
+ let full=vec2f(u[1092],u[1093]);
+ let bend=vec2f(u[1094],u[1095]);
+ let tail=max(vec2f(0.),2.*abs(offset)/full-.25);
+ let span=2.*tail/(1.+sqrt(max(vec2f(0.),1.-4.*bend*tail)));
+ let corrected=offset+sign(offset)*(.5*full*bend*span*span);
+ let original=max(max(full.x,full.y)/u[45],min(full.x,full.y)/u[46]);
+ // Match the area of the local ray footprint for procedural materials.
+ let density=1.-2.*bend*span;
+ footprintStretch=scale/(original*sqrt(density.x*density.y));
+ return corrected*vec2f(1,-1)/original;
+}
 fn camera(coord:vec2u,i:u32,size:vec2f)->Ray{
  let a=u[27];let b=u[28];
  let f=vec3f(sin(a)*cos(b),-sin(b),cos(a)*cos(b));let r=vec3f(cos(a),0,-sin(a));let up=cross(f,r);
  axis=r*cos(u[43])+up*sin(u[43]);
- let p=rgb(30u)-u[29]*f;let seed=coord.x+coord.y*u32(size.x)+u32(u[0]);
+ let p=rgb(30u)-u[29]*f;
+ var seed=coord.x+coord.y*u32(size.x)+u32(u[0]);
+ if(quick&&u[1033]>.5&&u[1092]>.5){
+   // Preserve the nominal sample IDs for Fresnel decisions and area lamps
+   // at the center. Use the packed address j only for physical film writes.
+   let nominal=coord+vec2u(.5*(vec2f(u[1092],u[1093])-size));
+   filmIndex=nominal.x+nominal.y*u32(u[1092]);
+   seed=filmIndex+u32(u[0]);
+ }
  state=hash32(seed*1619u+i*3266489917u)|1u;
  primaryPaneSample=f32((hash32(seed+51913u)+i*2654435769u)>>8u)/16777216.;
  let j=1200u+(i%16u)*5u;
  let jitter=select(vec2f(shifted(j,seed),shifted(j+1u,seed+757u)),vec2f(.5)+vec2f(u[1034],u[1035])*u[1033],quick);
- let xy=(vec2f(coord)+jitter-.5*size)*vec2f(1,-1)/max(max(size.x,size.y)/u[45],min(size.x,size.y)/u[46]);
+ let xy=sensorPoint(vec2f(coord)+jitter,size);
  shutterPhase=select(shifted(j+4u,seed+45238u),0.,quick);
  tm=u[38]+select((shifted(j+4u,seed+45238u)-.5)*u[36],0.,quick);
  let theta=tau*shifted(j+2u,seed+231u);let radSample=sqrt(shifted(j+3u,seed+4919u));
@@ -296,7 +325,7 @@ fn main(@builtin(global_invocation_id) id:vec3u){
   sum+=sampleRGB;
  }
  if(quick&&u[1033]>.5){
-   guides[filmIndex]=vec2u(pack2x16float(motionGuide.xy),pack2x16float(motionGuide.zw));
+   guides[j]=vec2u(pack2x16float(motionGuide.xy),pack2x16float(motionGuide.zw));
  }
  pixels[j]=vec4f(sum,select(1.,f32(first+n),adaptive));
 }

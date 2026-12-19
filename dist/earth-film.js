@@ -1,4 +1,12 @@
 import {maskBytes,unpackMasks} from './earth-coast.js'
+export const planetLens=module=>new WebAssembly.Instance(module,
+  {wasi_snapshot_preview1:{proc_exit(){},random_get(){return 1}}}).exports
+
+// A zoom can cross several ray-cost regimes before one frame completes.
+// Keep separate timing histories for deep space, a filled frame, resolved
+// cloud volumes and the local district. These thresholds are in km.
+export const planetBand=(km,district)=>district?'ground':km<320?'cloud':km<6500?'region':'globe'
+
 // Film uses the very same pixel space as pickEarth. Scale intrinsics rather
 // than recomposing the frame when the exposure requests a larger sensor.
 export function planetCamera(view,sun,clouds,key,seed,chartState,width,height){

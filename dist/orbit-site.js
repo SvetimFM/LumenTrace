@@ -43,8 +43,8 @@ export function loadDistrict(api,site,pose,w,h,last,motion=false){
  const signature=JSON.stringify([site.key,site.world,site.home,site.edits])
  const base=sameMap&&signature===last.signature?last.base:baseScene(site,pose)
  const s=siteScene(site,pose,w,h,base)
- // Bias towards reproducing the detail on the final approach. A single
- // worker owns one installed tree, even when the pin changes rapidly.
+ // Bias towards reproducing the detail on the final approach. Only
+ // the film coordinator builds the tree, even during rapid pin changes.
  const side=Math.max(1440,w,h)
  // An installed map covers the whole district. Keep that LOD during a
  // drag instead of rebuilding for each 32 m altitude cell. At rest and
@@ -60,5 +60,5 @@ export function loadDistrict(api,site,pose,w,h,last,motion=false){
  new Float32Array(api.memory.buffer,api.actors(),179204).set(dynamic)
  new Float32Array(api.memory.buffer,api.input(),1280).set(params)
  api.setup()
- return {city,key,site,base,signature}
+ return {city,key,site,base,signature,dynamic,params}
 }
