@@ -138,7 +138,7 @@ export class Accumulator{
 
 // Advance a private snapshot. Never move the user's camera, physics state,
 // traffic queues or simulation clock as a side effect of making a print.
-function setFrame(s,base,frame,city,side){
+export function setFrame(s,base,frame,city,side){
  const time=base.time+frame.at
  const {at,...settings}=frame
  Object.assign(s,settings)

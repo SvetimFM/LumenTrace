@@ -13,6 +13,7 @@ export function snapshotOrbit(source,state,settings){
    settings:{film,wb,iso,sensor,ev,raw,coating},
    // Using the displayed yaw would apply the north-up rotation twice.
    state:{lat:state.lat,lon:state.lon,yaw:state.yaw,progress:state.progress,
+          ...(state.manualHeading?{manualHeading:true}:{}),
           eye:state.eye?{lat:state.eye.lat,lon:state.eye.lon}:null}
  }
 }

@@ -23,7 +23,7 @@ export async function earthScene(source,signal,redraw=()=>{},resolve){
  const atlas=await coasts()
  signal.throwIfAborted()
  const cache=new Map(),utc=instant(s)
- let pending,active,failed,lastView
+ let pending,active,failed,lastView,loading
  function returning(pin){
    return localSite?.map&&Math.abs(pin.lat-s.lat)<1e-7&&Math.abs(pin.lon-s.lon)<1e-7
  }
@@ -103,6 +103,24 @@ export async function earthScene(source,signal,redraw=()=>{},resolve){
    }
    return {view:lastView,chartState,district,assets:ready?active.assets:{atlas},sun:sunlightVector(s),clouds:clouds(s),key:rng(s.seed)()*119}
  },
+ // A shot cannot use yesterday's chart while its own map is loading.
+ // Offline camera paths may reuse cached tiles, but never initiate a
+ // separate map-provider request for every point along a flight.
+ async filmAt(view,stop){
+   stop.throwIfAborted()
+   this.prepare(view,false)
+   if(pending){
+     let cancel
+     try{
+       await Promise.race([loading,new Promise((_,reject)=>{
+         cancel=()=>reject(stop.reason)
+         stop.addEventListener('abort',cancel,{once:true})
+       })])
+     }finally{stop.removeEventListener('abort',cancel)}
+   }
+   stop.throwIfAborted()
+   return this.film()
+ },
  prepare(view,selected=false){
    const {camera:[,,f,h],width,height,pin,eye}=view
    if(h<2&&!pinAt(pin.lat,pin.lon)?.city&&chartAt(pin.lat,pin.lon).distance>=chartRadius){
@@ -122,7 +140,7 @@ export async function earthScene(source,signal,redraw=()=>{},resolve){
      if(sameSite(pending,active))active=null
      pending=null
    }
-   if(chart&&near&&!sameSite(active,view)&&!pending&&!sameSite(failed,view))load({chart,pin,remote:view.remote})
+   if(chart&&near&&!sameSite(active,view)&&!pending&&!sameSite(failed,view))loading=load({chart,pin,remote:view.remote})
    return !custom&&near&&sameSite(active,view)?chart:null
  }}
 }

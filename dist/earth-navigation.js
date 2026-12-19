@@ -81,7 +81,9 @@ export function projectPin(view,{lat,lon}){
 }
 export function orbitView(state,width,height){
  const {lat,lon,progress=0,dx=0,dy=0}=state
- const h=orbitHeight(progress),yaw=viewHeading(state.yaw||0,h)
+ // Explicit camera tracks can rotate the planet even at full altitude.
+ // Ordinary flights still level the horizon automatically on ascent.
+ const h=orbitHeight(progress),yaw=state.manualHeading?state.yaw:viewHeading(state.yaw||0,h)
  const m=smooth((h-550)/12950)
  const cameraLat=clamp(state.eye?.lat??lat-13*m+dy,-89.999,89.999)
  const cameraLon=wrap(state.eye?.lon??lon+12*m+dx)

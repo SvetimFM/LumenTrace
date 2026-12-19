@@ -403,6 +403,7 @@ function feedback(status,n,max){
   if(!loaded&&status==='present'){
     loaded=true;$('passage').disabled=false;startup('',5);performance.mark('lumen-first-frame');
     requestAnimationFrame(()=>setTimeout(()=>{coverWithSlide();readRoll();daily?.ready();if(landing&&!cafeStart)flyEarth(undefined,null,null,flyoverView(query)).then(()=>{
+      initialGlobe=false
       if(letterStart&&!$('dialog').open)$('orbitLetters')?.click()
     })},0))
   }
@@ -469,7 +470,7 @@ function paint(quick=false,post=false){
  }
  if(!opening)return;
  clearHint();
- if(!urban()&&!subject())scene.pitch=Math.max(scene.pitch,Math.asin(clamp((scene.water+.032-scene.target[1])/scene.distance,-.65,.96)));
+ if(!urban()&&!subject())scene.pitch=Math.max(scene.pitch,Math.asin(clamp((scene.water+.032-scene.target[1])/scene.distance,-1,1)));
  if(silk()){scene.pitch=Math.max(scene.pitch,Math.asin(clamp((.05-scene.target[1])/scene.distance,-1,1)));restorePrint()}
  markSun();
  if(!post)reticleOff();
@@ -2306,7 +2307,7 @@ async function openCamera(){
  }
 }
 // A single camera serves the street, sub-metre garden and microscope views.
-let inFlight=false,tracking=false,presented=0
+let inFlight=false,tracking=false,presented=0,agentEarth=null,initialGlobe=landing&&!cafeStart
 const inFlower=()=>scene.type===7&&scene.continuum?.kind==='flower'
 const instruments=document.createElement('div')
 instruments.id='fieldBar'
@@ -2441,7 +2442,7 @@ async function flyEarth(seed,departure=null,restore=null,initialState=null){
  }
  const w=restore?universe(restore.source.seed,restore.source):validSeed(seed)&&seed!==scene.continuum?.root?universe(seed,here(scene)):scene.continuum?here(scene):universe(scene.worldSeed||scene.seed,scene)
  let resumeFilm=room.cover()
- const close=()=>{inFlight=false;resumeFilm()}
+ const close=()=>{agentEarth=null;inFlight=false;resumeFilm()}
  try{
    const {earthFlight}=await import('./earth.js')
    let origin=pier
@@ -2451,7 +2452,7 @@ async function flyEarth(seed,departure=null,restore=null,initialState=null){
    }else if(inFlower())origin=scene.site||macroSite(w)
    if(departure)origin=groundPoint(scene)
    const localSite=!restore&&urban()&&scene.ground?{map:places.get(scene.key),home:scene.home,seed:scene.seed}:null
-   await earthFlight({localSite,module:room.previewAssets.module,initialState,districts:orbitalEdits(w.root),raw:room.raw,coating:room.coating,departure,yaw:urban()?scene.yaw:0,film:scene.film,wb:scene.wb,iso:scene.iso,sensor:scene.sensor,ev:scene.ev,seed:w.root,date:w.date,hour:w.hour,weather:w.weather,time:w.time,wind:w.wind,rain:w.rain,lat:origin.lat,lon:origin.lon,onClose:close,
+   await earthFlight({onAgent:controller=>{agentEarth=controller},localSite,module:room.previewAssets.module,initialState,districts:orbitalEdits(w.root),raw:room.raw,coating:room.coating,departure,yaw:urban()?scene.yaw:0,film:scene.film,wb:scene.wb,iso:scene.iso,sensor:scene.sensor,ev:scene.ev,seed:w.root,date:w.date,hour:w.hour,weather:w.weather,time:w.time,wind:w.wind,rain:w.rain,lat:origin.lat,lon:origin.lon,onClose:close,
      ...(restore?{...restore.source,...restore.settings,districts:restore.districts,initialState:restore.state}:{}),
      onExplore:(exit,recenter,fly)=>explore(0,exit,recenter,fly),onReview:showShot,onPairs:pairs,
      onStory:(exit,recenter)=>book.open({exit,recenter}),onStoryReady:book.update,
@@ -2591,5 +2592,133 @@ $('globe').onclick=()=>flyEarth()
 $('macroHere').onclick=()=>openFlower(inReach)
 $('lockBee').onclick=followBee
 $('toWing').onclick=inspectWing
+
+// Keep the WebMCP boundary on the same camera and editor transitions as the
+// human controls. Only pass a snapshot to a render, never the private roll.
+function agentHost(){
+ const earth=()=>inFlight?agentEarth:null
+ const privateView=()=>!earth()&&!!(inHall()||scene.photo||scene.paneSite?.field==='pavilion')
+ const size=()=>{
+   const c=earth()?document.querySelector('#earthFlight canvas'):pic
+   return {width:c.clientWidth,height:c.clientHeight}
+ }
+ async function ready(signal){
+   const start=performance.now()
+   while(!loaded||initialGlobe||inFlight&&!earth()){
+     signal?.throwIfAborted()
+     if(performance.now()-start>45000||$('load').classList.contains('failed'))throw Error('Camera unavailable. Reload the page or try another scene.')
+     await new Promise(r=>setTimeout(r,40))
+   }
+ }
+ function blocked(open=false){
+   if(saveBusy||crossing||qualityPanel.busy||room.exporting||drag||gesture||yearRun||earth()?.state().busy)return 'The camera is in use. Finish the edit or exposure and retry.'
+   if($('matter')?.open)return 'Leave the microscope to use the camera. The drop destination offers 3D micro photography.'
+   if($('dialog').open&&!(open&&$('lettersBook')))return 'Close the open camera dialog before continuing.'
+   if($('agentTray')?.shadowRoot?.querySelector('dialog[open]'))return 'Close the capture review before continuing.'
+   return false
+ }
+ function pause(){
+   if(earth())throw Error('Open a scene or land before using the scene editor or ray picker.')
+   clearTimeout(zoomTimer);walk.set(false,false);stopMotion(false);stopProbe();releaseSubject()
+   if(pendingInput)paint()
+ }
+ function modify(transform,added=false){
+   if(earth())throw Error('Open a camera scene first.')
+   const next=transform(saveFrame(scene))
+   pause();log()
+   scene=next;obj=added?scene.objects.length-1:Math.max(0,Math.min(obj,scene.objects.length-1))
+   switchMode('Camera');paint()
+ }
+ async function open(id,seed,index){
+   if($('dialog').open)$('dialog').close()
+   const flight=earth()
+   if(id==='land'){
+     if(!flight)throw Error('Open earth before landing.')
+     await flight.land()
+     return
+   }
+   if(flight){
+     if(id==='earth'&&!seed)return
+     flight.exit()
+     if(id==='return')return
+   }
+   if(id==='earth'){await flyEarth(seed);if(!earth())throw Error('Earth is unavailable.');return}
+   pause()
+   const previous=scene
+   if(id==='return'){
+     if(!journeys.length&&!inFlower())throw Error('No earlier scene.')
+     await returnTrip()
+   }else if(id==='nearby-flower'){
+     const patch=nearFlowers()
+     if(!patch)throw Error('Aim at a nearby flower bed or open flowers.')
+     await openFlower(patch)
+   }else if(id==='shuffle'){
+     if(inHall())throw Error('Choose a public scene to shuffle.')
+     await travel(()=>next(scene.type,seed))
+   }else await journeyTo(id,seed)
+   if(scene===previous)throw Error('Destination unavailable. Try another seed or scene.')
+   if(index!=null)modify(s=>{
+     if(!frameAt(s,index))throw Error('Viewpoint unavailable here.')
+     return s
+   })
+ }
+ async function pick({x,y,action='probe',radius=1.9}){
+   pause()
+   const original=scene,{width,height}=size()
+   const hit=await room.pick(x*width,y*height,8000)
+   if(!hit||scene!==original)throw Error('Ray unavailable. Retry after the view settles.')
+   const sky=hit[0]===-2
+   const point=sky?null:[hit[2],hit[3],hit[4]]
+   const patch=urban()&&!sky&&findHabitat(scene,room.city,hit)
+   if(action==='focus'){
+     modify(s=>{s.focus=sky?1000:clamp(hit[1],nearLimit(),urban()?1000:60);return s})
+     bracket(x*width,y*height,focusLabel(scene.focus),true)
+   }else if(action==='drop'){
+     if(!wetPane()||sky||![61,62].includes(hit[5])||Math.abs(hit[2])>.042||Math.abs(hit[3])>.034)
+       throw Error('Aim closer to the centre of the Rain Glass pane.')
+     if(scene.dabs.length>=32)throw Error('This pane already holds 32 placed drops.')
+     modify(s=>{s.dabs.push([hit[2]*1000,hit[3]*1000,radius,s.time]);return s})
+   }else if(action==='flower'){
+     if(!patch)throw Error('No flower bed at this point.')
+     await openFlower(patch)
+   }
+   return {hit:{point,depth:sky?null:hit[1],sky,flower:!!patch,object:hit[0]>=0?hit[0]:null}}
+ }
+ function lock(expectedEarth){
+   const reason=blocked()
+   if(reason||expectedEarth!==earth()||privateView())throw Error(reason||'View changed while preparing the capture.')
+   if(!earth())pause()
+   saveBusy=true
+   document.body.classList.add('saving')
+   $('shoot').disabled=true
+   // A capture on the globe also needs to fence the modal's shortcuts.
+   const guard=e=>{
+     if(e.composedPath().includes($('agentTray')))return
+     if(e.key==='Escape')return
+     e.preventDefault();e.stopImmediatePropagation()
+   }
+   const events=['keydown','pointerdown','wheel','click']
+   for(const type of events)window.addEventListener(type,guard,{capture:true,passive:false})
+   return ()=>{
+     for(const type of events)window.removeEventListener(type,guard,true)
+     document.body.classList.remove('saving')
+     saveBusy=false;$('shoot').disabled=false
+     if(!earth())feedback(room.busy?'render':'ready')
+   }
+ }
+ async function archive(snapshot,{canvas,raw,stats}){
+   const item={id:Date.now(),url:canvas.toDataURL('image/jpeg',.97),stats,raw,scene:snapshot,geo:savedMap()}
+   roll.unshift(item);rollUI()
+   return {id:item.id,stored:await idbPut(item)}
+ }
+ return {scene:()=>scene,snapshot:()=>saveFrame(scene),earth,modify,open,pick,size,ready,blocked,privateView,lock,archive,room}
+}
+if(!daily&&window.top===window){
+ const registration=import('./webmcp.js').then(({installWebMCP})=>installWebMCP(agentHost()))
+   .catch(error=>console.warn('Lumen agent controls unavailable',error))
+ const registry=window.toolManager||document.modelContext
+ try{registry?.waitForToolsUntil?.(registration)}
+ catch(error){console.warn('WebMCP discovery delay unavailable',error)}
+}
 
 openCamera().catch(error=>{console.error('Camera initialization',error);startup('Unable to open this scene. Check the connection and retry.',0)});
