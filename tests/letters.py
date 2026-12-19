@@ -78,11 +78,22 @@ def visit(page, origin):
     expect(ui('#worldName')).to_contain_text('Red Narrows',timeout=30000)
     click('#gallery')
     click('[data-shot="0"]')
+    # Rebuilding the Pavilion atlas used to reopen Gallery over Explore
+    # if images decoded slowly after leaving the hall.
+    page.evaluate("""() => {
+        const decode=Image.prototype.decode
+        Image.prototype.decode=async function(){
+            if(this.src.includes('/cards/'))await new Promise(r=>setTimeout(r,650))
+            return decode.call(this)
+        }
+    }""")
     click('#removeShot')
     click('#removeShot')
     expect(ui('#letters span')).to_have_text('Story · 5/6',timeout=15000)
     click('#close')
     click('#world')
+    page.wait_for_timeout(850)
+    expect(ui('#pairLink')).to_be_visible()
     click('#pairLink')
     click('[data-city-pair=paris] [data-view-pair=air]')
     expect(ui('.efLevel output')).to_have_text('520 m')

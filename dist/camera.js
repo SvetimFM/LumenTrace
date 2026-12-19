@@ -2068,11 +2068,15 @@ function showShot(item){
    const b=document.createElement('button');b.className='primary';b.textContent='Review daily take';b.onclick=()=>daily.review(item);$('removeShot').before(b)
  }
  $('reopen').onclick=()=>reopenShot(item).catch(()=>notify('Cannot reopen this shot'));
- $('removeShot').onclick=async()=>{
-   if(!$('removeShot').dataset.sure){$('removeShot').dataset.sure=1;$('removeShot').textContent='Delete?';return}
+ const remove=$('removeShot')
+ remove.onclick=async()=>{
+   if(!remove.dataset.sure){remove.dataset.sure=1;remove.textContent='Delete?';return}
+   remove.disabled=true
    await idbPut(item,true);roll=roll.filter(x=>x.id!==item.id);rollUI();
-   if(hallPhotos!==null)await refreshHall();
-   gallery()
+   // The user may have closed this shot while IndexedDB was writing.
+   // Never replace a newer dialog after decoding the Pavilion prints.
+   if(remove.isConnected&&$('dialog').open)gallery()
+   if(inHall())await refreshHall()
  }
 }
 function gallery(){
