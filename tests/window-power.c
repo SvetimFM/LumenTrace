@@ -1,7 +1,12 @@
 // cc -O2 tests/window-power.c -lm -o /tmp/power
 // node tests/window-candidates.mjs --pair | /tmp/power
 // Compare first-order irradiance at a point. No dry paths or district geometry.
+#ifdef NDEBUG
+#error "Run with assertions enabled (-UNDEBUG)"
+#endif
 #include "window-connection.h"
+#include "window-rear.h"
+#include "window-sectors.h"
 
 #include "window-reference.h"
 // The fixture has mild shears. Sample along the segment and refine the
@@ -83,9 +88,12 @@ static double rearGrid(Scene s,int id,double x,double y,double width,int n,int d
   }
   return sum;
 }
-static double backward(Detector q,int id,int fine){
-  Scene s={q,unit((Point){-q.d.x,-q.d.y,-q.d.z}),rainIOR(2),rainIOR(1),rainData()[5],
+static Scene referenceScene(Detector q){
+  return (Scene){q,unit((Point){-q.d.x,-q.d.y,-q.d.z}),rainIOR(2),rainIOR(1),rainData()[5],
            bandValue(v(.0018f,.00072f,.0011f)).x,bandValue(read3(rainData()+2)).x};
+}
+static double backward(Detector q,int id,int fine){
+  Scene s=referenceScene(q);
   const float *m=cap(id);
   double cx=m[0]+(double)q.dt*m[8],cy=m[1]+(double)q.dt*m[9];
   double x=cx,y=cy;
@@ -116,6 +124,122 @@ static double forwardDisk(Detector q,int id,int n){
   }
   return sum/n;
 }
+// Each crossing must pass through at least one base. A guide can
+// therefore supply a sample whose final surface belongs to another
+// cap. Count paths by exposed exit, never by the drawing guide.
+static double visibleFlux(Detector q,V rear,float sine,int *hit){
+  V out;
+  Chord c;
+  double flux;
+  if(!rearPath(q,q.p,rear,&out,&flux,&c)||dot(out,q.d)>=0||
+     squareLength(crossPath(out,q.d))>sq(sine))return 0;
+  // Replay only accepted chords to label contributions for the audit.
+  // This does not alter the interface weights or the sampling density.
+  const float *owner=NULL;
+  Skin end=capQuery(c.base,c.water,RAIN_FAR,1,q.dt,0,1,&owner);
+  assert(end.cap&&owner&&squareLength(sub(mad(c.base,c.water,end.t),c.exit))<1e-10f);
+  *hit=owner==cap(1);
+  assert(owner==cap(*hit));
+  Detector light=q;
+  light.d=mul(out,-1);light.cap=owner;
+  if(!illuminated(light,(PaneBeam){.entry=c.exit}))return 0;
+  return flux;
+}
+
+typedef struct {double sum[2],overlap[2];} Estimate;
+static Estimate mixed(Detector q,const Guide g[2],int n,int reverse){
+  float sine=sinf(radiusSun);
+  Estimate result={0};
+  for(int j=0;j<2;j++){
+    int id=reverse?1-j:j;
+    for(int k=0;k<n;k++){
+      V rear;
+      double w=drawSector(g+id,phase(99,k,2882110345u),phase(100,k,2360945575u),&rear);
+      if(!w)continue; // rejected tail, even inside the other disk
+      int hit;
+      double flux=visibleFlux(q,rear,sine,&hit);
+      if(!flux)continue;
+      // Equal numbers of draws from each proposal. Divide the sum
+      // by n times the combined area density (balance heuristic).
+      double own=1/(PI*sq(g[id].disk.radius)*w);
+      double other=guidePDF(g+1-id,rear);
+      double value=flux/(PI*sq(sine)*n*(own+other));
+      result.sum[hit]+=value;
+      if(other>0)result.overlap[hit]+=value;
+    }
+  }
+  return result;
+}
+// Reverse both the swept cell lists and proposal visitation order.
+static void reverseCells(void){
+  for(int i=4;i<4+side*side;i++){
+    int a=fineNodes[i],b=fineNodes[i+1]-1;
+    if(a<b){
+      assert(b==a+1);
+      float t=fineNodes[a];fineNodes[a]=fineNodes[b];fineNodes[b]=t;
+    }
+  }
+}
+
+static void twoSpheres(float left,float right){
+  float grid[]={1,1.f/128,1,2,6,8,8,20,
+    left,0,1,1,.1f,.5f,0,0,0,0,0,0,
+    right,0,1,1,.02f,1,0,0,0,0,0,0};
+  memcpy(fineNodes,grid,sizeof grid);
+  side=1;count=2;records=fineNodes+8;
+}
+
+// The ray at x=0 starts inside only the smaller drop, then exits
+// through the larger one. Compute the outgoing sun direction from the
+// positive root of the second sphere and Snell in the xz plane.
+static void sharedContact(void){
+  twoSpheres(-.1f,1.015f);
+  double a=.96,w=rainIOR(1),g=rainIOR(2),h=rainData()[5];
+  double x=a/w,z=-sqrt(1-x*x),cx=cap(1)[0],cz=cap(1)[4];
+  double b=cx*x+cz*z,t=b+sqrt(b*b+1-cx*cx-cz*cz);
+  double nx=x*t-cx,nz=z*t-cz,c=w*(x*nx+z*nz);
+  double bend=sqrt(1-w*w+c*c)-c;
+  V d=v(-a-bend*nx,0,-w*z-bend*nz);
+  V rear=v(-h*a/sqrt(g*g-a*a),0,h);
+  Detector q=detector(d,sub(rear,v(100*a,0,-100*sqrt(1-a*a))),v(0,0,-1),0);
+  float sine=sinf(radiusSun);
+  Scene s=referenceScene(q);
+  double ref=reverseRay(s,1,rear.x,0,radiusSun);
+  assert(ref>0&&reverseRay(s,0,rear.x,0,radiusSun)==0);
+  q.cap=cap(0);
+  Guide first=guide(q,sine);
+  q.cap=cap(1);
+  Guide second=guide(q,sine);
+  assert(guidePDF(&first,rear)>0&&guidePDF(&second,rear)==0);
+  for(int i=0;i<2;i++){
+    int id=-1;
+    double flux=visibleFlux(q,rear,sine,&id);
+    assert(id==1&&fabs(flux-ref)<.0001*ref);
+    reverseCells();
+  }
+  printf("Shared contact exit through neighbour, reference %.9g\n",ref);
+}
+
+// Isolate the exterior shadow leg. A ray leaving the small apex
+// obliquely can be intercepted without the apex itself being buried.
+static void airShadow(void){
+  double a=.9,h=rainData()[5],g=rainIOR(2),w=rainIOR(1);
+  double x=-.4*a/sqrt(w*w-a*a);
+  V rear=v(x-h*a/sqrt(g*g-a*a),0,h);
+  V d=v(-a,0,sqrt(1-a*a));
+  Detector q=detector(d,mad(rear,d,10),v(0,0,-1),0);
+  for(int block=0;block<2;block++){
+    twoSpheres(0,block?1.15f:3);
+    assert(implicit(cap(1),(Point){0,0,-.4},0)>0);
+    int id=-1;
+    double flux=visibleFlux(q,rear,sinf(radiusSun),&id);
+    double ref=reverseRay(referenceScene(q),0,rear.x,0,radiusSun);
+    assert(id==0);
+    if(block)assert(flux==0&&ref==0);
+    else assert(ref>0&&fabs(flux-ref)<.0001*ref);
+  }
+}
+
 int main(void){
   setupBeam();in[323]=.00007f;in[324]=.00003f;
   load();assert(count==2);
@@ -129,24 +253,45 @@ int main(void){
   for(unsigned j=0;j<sizeof cases/sizeof *cases;j++){
     wavelength=cases[j].nm;response=bandResponse(wavelength);
     Detector q=detector(d,mad(v(0,0,2.4f),d,100/d.z),norm(cases[j].normal),cases[j].dt);
+    int n=1<<19;
+    Guide g[2];
+    for(int id=0;id<2;id++){
+      q.cap=cap(id);
+      g[id]=guide(q,sinf(radiusSun));
+    }
+    Estimate m=mixed(q,g,n,0);
+    reverseCells();
+    Estimate r=mixed(q,g,n,1);
+    reverseCells();
+    if(q.dt==.0777f){
+      // Every small image sample lies in both domains. Duplicating
+      // the small guide itself must still recover just one image.
+      assert(m.overlap[1]>.999*m.sum[1]);
+      Guide identical[]={g[1],g[1]};
+      Estimate twice=mixed(q,identical,n,0);
+      assert(fabs(twice.sum[1]-m.sum[1])<.005*m.sum[1]);
+    }
     // Check each contribution individually. The larger bead would mask
     // the loss of almost the entire smaller one in a test of the sum.
     for(int id=0;id<2;id++){
       // In deep shadow just 2.5% of the tiny cap's signal remains.
       int samples=id==1&&q.dt==.0784f?1<<20:4096;
       double a=backward(q,id,0),b=backward(q,id,1),f=forwardDisk(q,id,samples);
-      printf("dt %.6f nm %.0f bead %d coarse %.10g fine %.10g forward %.10g rel %.6g %.6g\n",
-        q.dt,wavelength,id?1231:154,a,b,f,b?(a-b)/b:0,b?(f-b)/b:0);
+      printf("dt %.6f nm %.0f bead %d coarse %.10g fine %.10g forward %.10g mixed %.10g rel %.6g %.6g %.6g\n",
+        q.dt,wavelength,id?1231:154,a,b,f,m.sum[id],b?(a-b)/b:0,b?(f-b)/b:0,b?(m.sum[id]-b)/b:0);
+      assert(fabs(m.sum[id]-r.sum[id])<=1e-9*b);
       fflush(stdout);
       if(id==1&&q.dt==.08f){
-        assert(a==0&&b==0&&f==0);
+        assert(a==0&&b==0&&f==0&&m.sum[id]==0);
         continue;
       }
-      assert(b>0&&fabs(a-b)<.005*b&&fabs(f-b)<.005*b);
+      assert(b>0&&fabs(m.sum[id]-b)<.005*b&&fabs(a-b)<.005*b&&fabs(f-b)<.005*b);
       if(id==1&&q.dt==0)unobstructed=b;
       if(id==1&&q.dt==.0777f)assert(fabs(b-unobstructed)<.005*unobstructed);
       if(id==1&&q.dt==.0781f)assert(b>.5*unobstructed&&b<.6*unobstructed);
       if(id==1&&q.dt==.0784f)assert(b>.02*unobstructed&&b<.03*unobstructed);
     }
   }
+  sharedContact();
+  airShadow();
 }

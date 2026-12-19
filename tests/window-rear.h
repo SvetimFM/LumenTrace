@@ -3,7 +3,8 @@
 // No forward derivatives, Newton seeds or chart parameterization.
 // Pilot rays need the direction only. They still traverse the same
 // interfaces, including total internal reflection and liquid contact.
-static int rearTrace(Detector q,V p,V rear,V *exitDir,double *flux){
+typedef struct {V base,water,exit;} Chord;
+static int rearPath(Detector q,V p,V rear,V *exitDir,double *flux,Chord *chord){
   V delta=sub(rear,p),d=norm(delta);
   V a=norm(crossPath(d,v(0,1,0))),b=crossPath(d,a);
   double factor=dot(q.n,d)*(-d.z)/squareLength(delta);
@@ -21,11 +22,15 @@ static int rearTrace(Detector q,V p,V rear,V *exitDir,double *flux){
       b=fieldStep(b,d,out,f);
       factor*=f.attenuation.x;
     }
+    if(chord&&i==2)*chord=(Chord){o,d,f.position};
     d=out;o=f.position;
   }
   *exitDir=d;
   if(flux)*flux=factor*.5*(squareLength(a)+squareLength(b));
   return 1;
+}
+static int rearTrace(Detector q,V p,V rear,V *exitDir,double *flux){
+  return rearPath(q,p,rear,exitDir,flux,NULL);
 }
 static double backRay(Detector q,V p,V rear,float threshold,float radius){
   V d;

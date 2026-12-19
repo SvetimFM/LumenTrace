@@ -109,8 +109,12 @@ static Patches patches(Detector q,float sine){
   }
   return p;
 }
+static const float guideShare=.875f;
+static double patchPDF(const Patches *p,RearDisk disk,V rear){
+  return 1-guideShare+guideShare*sq(disk.radius)*patchDensity(p,rear)/p->mass;
+}
 static double drawPatch(const Patches *p,RearDisk disk,float u,float w,V *rear){
-  float alpha=.875f;
+  float alpha=guideShare;
   float angle=TAU*w;
   if(u<alpha){
     float t=u/alpha*p->mass;
@@ -129,5 +133,5 @@ static double drawPatch(const Patches *p,RearDisk disk,float u,float w,V *rear){
     float r=disk.radius*sqrtf((u-alpha)/(1-alpha));
     *rear=mad(disk.center,v(cosf(angle),sinf(angle),0),r);
   }
-  return 1/(1-alpha+alpha*sq(disk.radius)*patchDensity(p,*rear)/p->mass);
+  return 1/patchPDF(p,disk,*rear);
 }

@@ -67,7 +67,8 @@ static inline float capInverse(float p,float d,float upper){
 }
 // Specialize camera, contact and shadow queries. Leaving the shadow branch in the
 // camera loop changed fixed-seed wet films under Zig 0.17.1 fast math.
-static __attribute__((always_inline)) inline Skin capQuery(V p,V d,float limit,int inside,float dt,int shadow,int base){
+// Optional owner is defined only for an actual curved surface hit.
+static __attribute__((always_inline)) inline Skin capQuery(V p,V d,float limit,int inside,float dt,int shadow,int base,const float **owner){
   Skin hit={limit,{0,0,-1},0};
   float *grid=rainGrid();
   int n=(int)grid[0];
@@ -153,6 +154,7 @@ static __attribute__((always_inline)) inline Skin capQuery(V p,V d,float limit,i
       if(inside?(hit.cap&&k+nearT<=hit.t):k+nearT>=hit.t)continue;
       g.x*=m[2];g.y*=m[3];g.z+=g.x*sx+g.y*sy;
       hit=(Skin){k+nearT,norm(g),1};
+      if(owner)*owner=m;
     }
     if(inside){
       if(!hit.cap||hit.t-nearT<=reach)break;
@@ -170,8 +172,8 @@ static __attribute__((always_inline)) inline Skin capQuery(V p,V d,float limit,i
 }
 
 static inline Skin capRay(V p,V d,float limit,int inside,float dt){
-  if(inside&&p.z==0&&d.z<0)return capQuery(p,d,limit,1,dt,0,1);
-  return capQuery(p,d,limit,inside,dt,0,0);
+  if(inside&&p.z==0&&d.z<0)return capQuery(p,d,limit,1,dt,0,1,0);
+  return capQuery(p,d,limit,inside,dt,0,0,0);
 }
 static inline float rainTimeOffset(void){
   return (tm-in[38])*lo(1,.2f/hi(.00001f,shutter));
@@ -409,7 +411,7 @@ static inline V worldToPane(V a){
 static inline int wetLeg(V contact,V d,float distance){
   if(!rainGrid()[3])return 0;
   contact.z=0;
-  return capQuery(mul(contact,1000),d,distance*1000,0,rainTimeOffset(),1,0).cap;
+  return capQuery(mul(contact,1000),d,distance*1000,0,rainTimeOffset(),1,0,0).cap;
 }
 
 // Two air legs separated by a parallel slab. Only a finite source has

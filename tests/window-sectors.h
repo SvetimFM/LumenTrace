@@ -106,12 +106,28 @@ static int inSector(const Guide *g,float r2,float phi){
   return 0;
 }
 
+// Evaluate a second guide at an arbitrary rear sample. Density per
+// square mm, including clipped support and the uniform component.
+static double guidePDF(const Guide *g,V rear){
+  V delta=sub(rear,g->disk.center);
+  float r2=sq(g->disk.radius),d2=squareLength(delta);
+  if(d2>r2)return 0;
+  double density=1;
+  if(g->local.count)density=patchPDF(&g->local,g->disk,rear);
+  else if(g->span>0){
+    float phi=atan2f(crossPath(g->axis,delta).z,dot(g->axis,delta));
+    density=1-guideShare;
+    if(inSector(g,d2/r2,phi))density+=guideShare*PI/(g->span*g->angle);
+  }
+  return density/(PI*r2);
+}
+
 // Polar coordinates around the estimated rear footprint. In radius
 // squared and azimuth the area density is constant. The solar image can
 // extend outside every predicted band, so retain uniform disk support.
 static double drawSector(const Guide *g,float u,float v0,V *rear){
   if(g->local.count)return drawPatch(&g->local,g->disk,u,v0,rear);
-  float alpha=g->span>0?.875f:0;
+  float alpha=g->span>0?guideShare:0;
   float r2,phi;
   int inside=u<alpha;
   if(inside){

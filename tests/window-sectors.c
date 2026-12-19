@@ -208,10 +208,49 @@ static int warped(void){
   return covered==24?0:1;
 }
 
+// Integrate 1 over the union, independently of optical power. Pair
+// uniform, sector and clipped ellipse proposals at six separations
+// from coincident to disjoint. Never condition on tail acceptance.
+static void unionArea(void){
+  enum {N=1<<18};
+  double worst=0;
+  for(int a=0;a<3;a++)for(int b=0;b<3;b++)for(int j=0;j<6;j++){
+    Guide g[2]={0};
+    double d=.45*j;
+    for(int t=0;t<2;t++){
+      Guide *p=g+t;
+      p->disk=(RearDisk){v(t*d,0,2.4f),1};
+      p->axis=v(.6f,.8f,0);
+      int kind=t?b:a;
+      if(kind==1){
+        p->span=.8f;p->angle=.17f;p->size=2;
+        p->bands[0]=(Sector){.1f,.5f,-1};
+        p->bands[1]=(Sector){.2f,.6f,1};
+      }else if(kind==2){
+        p->local.count=1;p->local.mass=.3f;
+        V c=v(t*d+(t?-.85:.85),.01f,2.4f);
+        p->local.images[0]=(Ellipse){c,v(.75f,0,0),v(0,.4f,0),.3f,.3f};
+      }
+    }
+    double total=0;
+    for(int t=0;t<2;t++)for(int k=0;k<N;k++){
+      V rear;
+      double w=drawSector(g+t,phase(99,k,2882110345u),phase(100,k,2360945575u),&rear);
+      if(w)total+=1/(1/(PI*w)+guidePDF(g+1-t,rear));
+    }
+    double area=2*acos(-1)-(d>=2?0:2*acos(d/2)-.5*d*sqrt(4-d*d));
+    double error=fabs(total/(N*area)-1);
+    assert(error<.002);
+    worst=fmax(worst,error);
+  }
+  printf("Paired aperture maximum relative area error %.6g\n",worst);
+}
+
 int main(int argc,char **argv){
   setupBeam();
   if(argc==2&&!strcmp(argv[1],"--require-warp"))return warped();
   if(argc!=1)return 2;
+  unionArea();
   uint32_t state=rng;
   in[323]=.00007f;in[324]=.00003f;
   const float offsets[]={0,.1f,.117f,.20f,.14f,.23f,.25f};
