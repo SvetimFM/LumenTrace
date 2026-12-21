@@ -1,5 +1,7 @@
-import {frameBasis,geometryKey} from './stage.js?v=85795f56c66f'
-import {filmScale} from './world.js?v=85795f56c66f'
+import {worldInputs} from './world-edits.js?v=5e3975753feb'
+import {frameBasis} from './stage.js?v=5e3975753feb'
+import {propOffset,plantingRig} from './practical.js?v=5e3975753feb'
+import {filmScale} from './world.js?v=5e3975753feb'
 
 // One sample per frame. Both axes have zero mean over a full cycle.
 const sequence=[[-3,1],[5,-5],[1,7],[-7,-3],[7,3],[-1,-7],[-5,5],[3,-1]];
@@ -14,10 +16,13 @@ export class History {
    const old=this.last,delta=eye.map((v,i)=>old?(v-old.eye[i])+(origin[i]-old.origin[i]):0);
    // The exposure and film transform are applied after the HDR history.
    const scale=filmScale(s,w,h);
-   const sceneParams=s.type===6?[...u.subarray(48,54),u[60],...u.subarray(64,64+s.objects.length*8)]:
+   const sceneParams=s.type===6?[...u.subarray(48,54),u[60],...u.subarray(64,64+Math.min(24,s.objects.length)*8),
+     ...u.subarray(propOffset(24),propOffset(Math.max(24,s.objects.length)))]:
      s.type>=7?[...u.subarray(48,94)]:[...u.subarray(39,48+s.objects.length*16)];
-   const key=[w,h,s.type,s.optic,s.profile?JSON.stringify(s.profile):null,field||s.key,s.continuum?.root,s.date,s.signs,s.seed,s.sensor,s.lens,s.stop,s.focus,s.shutter,s.people,s.traffic,s.wildlife??1,
-     ...u.subarray(1084,1092),...(u[1084]?[...u.subarray(320,344)]:[]),...u.subarray(2,12),u[43],u[45],u[46],s.inspect?.deep,u[1032],geometryKey(s),...sceneParams].join('|');
+   const d=s.inspect
+   const key=[w,h,s.type,s.optic,s.profile?JSON.stringify(s.profile):null,field||s.key,s.continuum?.root,s.sensor,s.lens,s.stop,s.focus,s.shutter,worldInputs(s),
+     s.photo,d?.site?.id,d?.field,d?.relay,d?.panX,d?.panY,
+     ...u.subarray(1084,1092),...(s.type===13?[...u.subarray(320,342)]:[]),...(u[1084]?[...u.subarray(plantingRig,plantingRig+24)]:[]),...u.subarray(2,12),u[43],u[45],u[46],s.inspect?.deep,u[1032],...sceneParams].join('|');
    const dt=old?s.time-old.time:0;
    const reuse=!!old&&!(s.type===6&&u[60]&&dt)&&old.device===device&&key===old.key&&now-old.now<400&&Math.abs(dt)<.28&&
       Math.hypot(...delta)<(s.type===6?1.75:Math.max(.012,s.distance*.35))&&axes[0].reduce((v,x,i)=>v+x*old.axes[0][i],0)>.958;

@@ -73,3 +73,34 @@ export function resolveChecker(rgb,w,h){
    }
  }
 }
+
+// Decode the same 24-bit RGB return as the temporal resolve. The worker
+// sends one record per sampled pixel: material, distance and indirect light.
+// Run after assembly so a worker boundary is never a filter boundary.
+const returned=Float32Array.from({length:255},(_,i)=>.125*i/(255-i))
+const kernel=Float32Array.from({length:9},(_,i)=>1/(1+.16*i))
+export function resolveBounces(rgb,tags,w,h){
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   const i=3*(y*w+x),tag=tags[i]
+   if(!tag)continue
+   const z=tags[i+1],tolerance=.006*z+.000003
+   let red=0,green=0,blue=0,total=0
+   for(let row=Math.max(y-2,0);row<=Math.min(y+2,h-1);row++){
+     const dy=row-y
+     for(let col=Math.max(x-2,0);col<=Math.min(x+2,w-1);col++){
+       const k=3*(row*w+col)
+       if(tag!==tags[k]||Math.abs(tags[k+1]-z)>tolerance)continue
+       const word=tags[k+2],dx=col-x
+       const weight=kernel[dx*dx+dy*dy]
+       red+=weight*returned[word&255]
+       green+=weight*returned[word>>8&255]
+       blue+=weight*returned[word>>16]
+       total+=weight
+     }
+   }
+   const word=tags[i+2]
+   rgb[i]=Math.max(0,rgb[i]-returned[word&255])+red/total
+   rgb[i+1]=Math.max(0,rgb[i+1]-returned[word>>8&255])+green/total
+   rgb[i+2]=Math.max(0,rgb[i+2]-returned[word>>16])+blue/total
+ }
+}

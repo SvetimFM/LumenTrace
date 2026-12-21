@@ -1,8 +1,9 @@
 // Positions in metres. Five inextensible stem segments and one rooted node
 // per bloom. The history is part of the scene so undo and the gallery freeze it.
-import {frameBasis} from './stage.js?v=85795f56c66f'
-import {filmScale} from './world.js?v=85795f56c66f'
-import {pollinatorFlight,wingAngle} from './bee.js?v=85795f56c66f'
+import {poseStem,poseLeaves} from './flower-stem.js?v=5e3975753feb'
+import {frameBasis} from './stage.js?v=5e3975753feb'
+import {filmScale} from './world.js?v=5e3975753feb'
+import {pollinatorFlight,wingAngle} from './bee.js?v=5e3975753feb'
 const STEP=1/90,STRIDE=18
 const {sqrt,cos,sin,abs,min,max}=Math
 export function planting(flowers){
@@ -82,11 +83,16 @@ function contacts(base,p,held){
  return count
 }
 export function stepGarden(s,base,elapsed,hand=null){
- const b=plants(s,base),{points:p,prev}=b,{rest,lengths}=base
+ const b=plants(s,base)
+ if(b.tick){b.points=b.tick;delete b.tick}
+ const {points:p,prev}=b,{rest,lengths}=base
  b.residual+=min(.13,max(0,elapsed))*(s.speed??1)
  const damping=Math.exp(-(s.damping??3.6)*STEP),spring=(s.stiffness??1)*STEP*STEP
  let hits=0
  while(b.residual+1e-10>=STEP){
+   // prev is velocity-clamped on contact, so it is not generally the
+   // previous shape. Preserve those positions for shutter interpolation.
+   ;(b.earlier??=new Float32Array(p.length)).set(p)
    b.residual-=STEP;s.time=++b.steps*STEP
    const t=s.time,wind=s.wind??.5,burst=b.gust
    b.gust*=.938
@@ -134,29 +140,29 @@ function headRotation(p,rest,k){
 }
 // Rotate the entire corolla (including pollen and normals) with the bending
 // stem. The tube rings follow the same constrained points at both sides of a joint.
-function transformHead(f,p,rest,k,v,out,mesh,src){
+function transformHead(f,p,rest,k,v,out,mesh,src,slots,stride){
  const x=p[k],y=p[k+1],z=p[k+2],a=rest[k],b=rest[k+1],c=rest[k+2]
  const [S,C,T,D]=headRotation(p,rest,k)
  function apply(buf,j,X,Y,Z,dx,dy,dz){
    const h=Y*D-Z*T
    buf[j]=dx+C*X-S*h;buf[j+1]=dy+S*X+C*h;buf[j+2]=dz+T*Y+D*Z
  }
- for(let j=f.start;j<f.tube;j+=8){
-   apply(out,j,v[j]-a,v[j+1]-b,v[j+2]-c,x,y,z)
-   apply(out,j+4,v[j+4],v[j+5],v[j+6],0,0,0)
+ let dst=f.start/4*stride
+ for(let j=f.start;j<f.tube;j+=8,dst+=2*stride){
+   apply(out,dst,v[j]-a,v[j+1]-b,v[j+2]-c,x,y,z)
+   apply(out,dst+stride,v[j+4],v[j+5],v[j+6],0,0,0)
  }
- for(const j of f.balls){
-   const X=(src[j]+src[j+4])*.5,Y=(src[j+1]+src[j+5])*.5,Z=(src[j+2]+src[j+6])*.5
+ for(const i of f.balls){
+   const j=slots?slots[(i-src[1])/16]*16:i
+   const X=(src[i]+src[i+4])*.5,Y=(src[i+1]+src[i+5])*.5,Z=(src[i+2]+src[i+6])*.5
    apply(mesh,j,X-a,Y-b,Z-c,x,y,z)
    for(let t=0;t<3;t++){
-     const r=(src[j+4+t]-src[j+t])*.5
+     const r=(src[i+4+t]-src[i+t])*.5
      mesh[j+4+t]=mesh[j+t]+r;mesh[j+t]-=r
    }
  }
- for(let j=f.tube;j<f.end;j+=8){
-   const ring=(j-f.tube)/56,l=k+3*((ring>>1)+(ring&1))
-   for(let t=0;t<3;t++)out[j+t]=v[j+t]+p[l+t]-rest[l+t]
- }
+ poseStem(f,p,k,out,stride)
+ if(f.leaves)poseLeaves(f,p,rest,k,v,out,stride)
 }
 // Reuse the constrained head's rigid transform for feet and feeding tube.
 // During transfer, blend the two flower frames and lift the butterfly clear.
@@ -172,7 +178,7 @@ function normalise(v){
  return v.map(x=>x/length)
 }
 const cross3=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a]
-export function pollinatorPose(base,p,time,out,frame){
+export function pollinatorPose(base,p,time,out,frame,stride=4){
  const {flowers,rest,butterfly:b}=base
  const flight=pollinatorFlight(time)
  const {from,to,f,lift}=flight
@@ -190,16 +196,30 @@ export function pollinatorPose(base,p,time,out,frame){
  // The microscope projects the incident key into this exact moving frame.
  if(frame)Object.assign(frame,{x,y,z,ca,sa,cf,sf})
  if(!out)return center
- const {local}=b
- for(let j=0;j<local.length;j+=8){
-   const wing=j<b.body?(j<b.split?-1:1):0
-   for(let i=j;i<j+8;i+=4){
+ const {local,start}=b
+ const [a0,a1,a2]=x,[b0,b1,b2]=y,[c0,c1,c2]=z,[tx,ty,tz]=center
+ let k=start/4*stride
+ // The local chart consists of two contiguous wings and one body.
+ // Rotate position and normal together. Only positions translate.
+ function panel(first,end,c,s){
+   for(let i=first;i<end;i+=8,k+=stride*2){
      const X=local[i],Y=local[i+1],Z=local[i+2]
-     const u=wing?cf*X-wing*sf*Z:X,w=wing?wing*sf*X+cf*Z:Z
+     const u=c*X-s*Z,w=s*X+c*Z
      const U=ca*u-sa*Y,V=sa*u+ca*Y
-     for(let k=0;k<3;k++)out[b.start+i+k]=(i===j?center[k]:0)+x[k]*U+y[k]*V+z[k]*w
+     out[k]=tx+a0*U+b0*V+c0*w
+     out[k+1]=ty+a1*U+b1*V+c1*w
+     out[k+2]=tz+a2*U+b2*V+c2*w
+     const nx=local[i+4],ny=local[i+5],nz=local[i+6]
+     const l=c*nx-s*nz,h=s*nx+c*nz
+     const L=ca*l-sa*ny,H=sa*l+ca*ny
+     out[k+stride]=a0*L+b0*H+c0*h
+     out[k+stride+1]=a1*L+b1*H+c1*h
+     out[k+stride+2]=a2*L+b2*H+c2*h
    }
  }
+ panel(0,b.split,cf,-sf)
+ panel(b.split,b.body,cf,sf)
+ panel(b.body,local.length,1,0)
  return center
 }
 
@@ -209,7 +229,7 @@ export function pollinatorPose(base,p,time,out,frame){
 // every previously encountered constraint also works in very tight gaps.
 // The cap radius encloses the actual corolla vertices in every pose.
 export const bladeRows=7
-export function growGrass(grass,flowers,p,t,wind,out){
+export function growGrass(grass,flowers,p,t,wind,out,stride=4){
  const path=new Float32Array(3*(bladeRows+1))
  for(const b of grass){
    const {x,z,h,lean,depth,width,theta,phase,start}=b
@@ -259,34 +279,55 @@ export function growGrass(grass,flowers,p,t,wind,out){
      const ca=cos(theta+v*.64),sa=sin(theta+v*.64)
      const r=width*(.66+.34*sin(Math.PI*v))*(1-v**3)
      for(let i=-1;i<=1;i++){
-       const l=start+j*24+(i+1)*8,s=i===0?.22:0
+       const l=(start/4+j*6+(i+1)*2)*stride,s=i===0?.22:0
        const tx=ca+.22*i*sa,tz=sa-.22*i*ca
        const nx=-tz*dy,ny=tz*dx-tx*dz,nz=tx*dy
        const n=1/(sqrt(nx*nx+ny*ny+nz*nz)||1)
        out[l]=hidden?x:path[3*j]+r*(i*ca-s*sa)
        out[l+1]=hidden?-.56:path[3*j+1]
        out[l+2]=hidden?z:path[3*j+2]+r*(i*sa+s*ca)
-       out[l+4]=nx*n;out[l+5]=ny*n;out[l+6]=nz*n
+       out[l+stride]=nx*n;out[l+stride+1]=ny*n;out[l+stride+2]=nz*n
      }
    }
  }
 }
 
+// Directions in the same frame used by the material address and the
+// near-ray bounds. A zero side follows the body between the two hinges.
+export function pollinatorBasis({x,y,z,ca,sa,cf,sf},side){
+ const a=x.map((v,i)=>v*ca+y[i]*sa)
+ const b=y.map((v,i)=>v*ca-x[i]*sa)
+ if(!side)return [a,b,z]
+ return [a.map((v,i)=>v*cf+z[i]*side*sf),b,z.map((v,i)=>v*cf-a[i]*side*sf)]
+}
+
+// Write one articulation into either the tree or its shared index.
+// Normal and position use either xyz plus a chart coordinate in the
+// original construction or dense xyz triples after the shared chart.
+// The vertex ordinals and deformation arithmetic are identical.
+export function poseGarden(base,points,time,wind,out,mesh,slots,axes){
+ const {static:src,dynamic:v,flowers,rest}=base,stride=slots?3:4
+ for(let i=0;i<flowers.length;i++)transformHead(flowers[i],points,rest,i*STRIDE,v,out,mesh,src,slots,stride)
+ if(base.grass?.length)growGrass(base.grass,flowers,points,time,wind,out,stride)
+ if(base.butterfly)pollinatorPose(base,points,time,out,axes,stride)
+}
 const posed=new WeakMap()
 export function bend(base,b,time=0,wind=.5){
  if(!b){
    if(!time)return base
    b={steps:time/STEP,points:base.rest}
  }
- const cached=posed.get(b)
- if(cached?.base===base&&cached.steps===b.steps&&cached.wind===wind)return cached.geometry
- const {static:src,dynamic:v,flowers,rest}=base,mesh=src.slice(),out=v.slice()
- for(const [i,f] of flowers.entries())transformHead(f,b.points,rest,i*STRIDE,v,out,mesh,src)
- if(base.grass)growGrass(base.grass,flowers,b.points,b.steps*STEP,wind,out)
- if(base.butterfly)pollinatorPose(base,b.points,b.steps*STEP,out)
+ // A copied observation has a different JS identity. Match the actual
+ // pose instead, including a stem moved without advancing the clock.
+ // Keep only the newest immutable posed mesh for each resident topology.
+ const cached=posed.get(base)
+ if(cached?.time===time&&cached.wind===wind&&cached.points.length===b.points.length&&
+    cached.points.every((v,i)=>v===b.points[i]))return cached.geometry
+ const mesh=base.static.slice(),out=base.dynamic.slice()
+ poseGarden(base,b.points,time,wind,out,mesh)
  // Bottom-up refit preserves triangle indices and leaf order. No sorting or
  // tessellation during playback. Old buffers remain valid for workers.
- for(let j=mesh[1]-8;j>=4;j-=8){
+ for(let j=4+8*mesh[0]-8;j>=4;j-=8){
    const k=mesh[j+7]
    if(k){
      if(!mesh[k+15])continue
@@ -300,13 +341,19 @@ export function bend(base,b,time=0,wind=.5){
        mesh[j+i]=mesh[k+i]-.000001;mesh[j+4+i]=mesh[k+4+i]+.000001
      }
    }else{
-     const right=4+mesh[j+11]*8
+     // Children are threaded with the same skip offsets used by rays.
+     // The bottom level of a compact planting may have several children.
+     const end=4+mesh[j+3]*8
      for(let i=0;i<3;i++){
-       mesh[j+i]=min(mesh[j+8+i],mesh[right+i]);mesh[j+i+4]=max(mesh[j+12+i],mesh[right+4+i])
+       let lo=mesh[j+8+i],hi=mesh[j+12+i]
+       for(let k=4+mesh[j+11]*8;k<end;k=4+mesh[k+3]*8){
+         lo=min(lo,mesh[k+i]);hi=max(hi,mesh[k+4+i])
+       }
+       mesh[j+i]=lo;mesh[j+i+4]=hi
      }
    }
  }
- const geometry={static:mesh,dynamic:out}
- posed.set(b,{base,steps:b.steps,wind,geometry})
+ const geometry={static:mesh,dynamic:out,order:base.order,restShape:base.static}
+ posed.set(base,{points:b.points.slice(),time,wind,geometry})
  return geometry
 }

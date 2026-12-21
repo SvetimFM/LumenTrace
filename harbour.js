@@ -1,6 +1,6 @@
 // Lots are addressed by block and parcel. Lay the same plans out on uneven
 // streets, keeping walkways, cross-street endpoints and bank edges in metres.
-import {estuary,quayBlock,lotSeed} from './architecture.js?v=85795f56c66f'
+import {estuary,quayBlock,lotSeed} from './architecture.js?v=5e3975753feb'
 const {abs,round,floor,min,max,hypot,PI,sin,cos,atan2}=Math
 
 // Keep the surveyed axis through the origin. All other street positions
@@ -147,8 +147,9 @@ export function quayside(A,box,g,view,limit){
    part(.095,.083,0,.05,.068,L,timber)
    if(d>175||cap-A.length<44)continue
    part(.148,.067,0,.008,.017,L,0)
-   const n=max(2,round(2*L/(fine?3.2:7.5)))
+   const n=max(2,round(2*L/3.2))
    for(let i=0;i<=n;i++){
+     if(!fine&&i%2&&i<n)continue
      const v=L*(2*i/n-1)
      if(berth&&abs(v-pier)<9.3)continue
      part(-.04,.566,v,.047,.434,.047,0)
@@ -191,7 +192,8 @@ export function quayside(A,box,g,view,limit){
    // planks enclose the sides. Water is already at the common datum.
    function panel(u,v,r,w,V){
      A.push([x+u*c+v*s,.791,z-u*s+v*c,2,x+r*c+v*s,z-r*s+v*c,
-       x+w*c+V*s,0,z-w*s+V*c,.76,0,0,0,0,0,0])
+       x+w*c+V*s,0,z-w*s+V*c,.76,timber,0,0,0,0,0])
+     A.at(-1).instance=key
    }
    for(let j=1;j<stations.length;j++){
      const [v,r]=stations[j-1],[V,R]=stations[j],w=min(r,R)

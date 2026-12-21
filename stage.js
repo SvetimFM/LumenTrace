@@ -1,13 +1,16 @@
-import {heightAt} from './ground.js?v=85795f56c66f'
-import {conditions} from './weather.js?v=85795f56c66f'
-import {frameBasis} from './spatial.js?v=85795f56c66f'
+import {basinFloor} from './water.js?v=5e3975753feb'
+import {propOffset,lampOffset,indexLights} from './practical.js?v=5e3975753feb'
+import {appendEntity,removeEntity,maxDistrictProps,propCapacity} from './entity.js?v=5e3975753feb'
+import {heightAt} from './ground.js?v=5e3975753feb'
+import {conditions} from './weather.js?v=5e3975753feb'
+import {frameBasis} from './spatial.js?v=5e3975753feb'
 export {frameBasis}
 // City editing is expressed in world metres. Camera motion leaves props in place.
-import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=85795f56c66f';
-import {sculpture,textLabel,TEXT_FORM} from './lettering.js?v=85795f56c66f';
-import {structural,structureNames,structureRecipe} from './structure-geometry.js?v=85795f56c66f';
-import {shopLights} from './pier-site.js?v=85795f56c66f'
-import {sunlight} from './mapdata.js?v=85795f56c66f';
+import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=5e3975753feb';
+import {sculpture,textLabel,TEXT_FORM} from './lettering.js?v=5e3975753feb';
+import {structural,structureNames,structureRecipe} from './structure-geometry.js?v=5e3975753feb';
+import {shopLights} from './pier-site.js?v=5e3975753feb'
+import {sunlight} from './mapdata.js?v=5e3975753feb';
 const {cos,sin,tan,atan2,hypot,PI}=Math,rad=PI/180;
 export const instants=['Clock','Sunrise','Noon','Golden hour','Blue hour','Night','Manual'];
 export const finishes=['Light','Chrome','Crystal','Gold','Amber','Lagoon','Porcelain','Obsidian'];
@@ -15,7 +18,7 @@ export const shapes=['Sphere','Box','Panel','Column','Text','Arch','Ring','Porta
 export const lampColors=[[1,.958,.915],[1,.395,.13],[1,.72,.25],[.39,.65,1],[.018,.76,1],[1,.056,.24],[.48,.075,1]];
 export function stageDefaults(s){
  if(s.type!==6)return;
- s.forecast??=0;s.weatherStrength??=.8;s.sunMode??=0;s.fill??=1;s.neon??=1;s.objects??=[];
+ s.waves??=1;s.forecast??=0;s.weatherStrength??=.8;s.sunMode??=0;s.fill??=1;s.neon??=1;s.objects??=[];
  for(let o of s.objects){o.gel??=4;o.energy??=2.5;o.glowPower??=0}
 }
 export function sunAt(s,mode){
@@ -64,7 +67,7 @@ export function halfSizes(o){
  if(o.form>=TEXT_FORM&&o.form<shapes.length)return sculpture(o).half.map(h=>h*r);
  return o.form===2?[r*1.5,r,.12*r]:o.form===3?[r*.34,r*1.9,r*.34]:[r,r,r]
 }
-export const propFloor=(s,o)=>heightAt(s.ground,o.x,o.z)+halfSizes(o)[1]+.01
+export const propFloor=(s,o)=>(basinFloor(s,o.x,o.z)??heightAt(s.ground,o.x,o.z))+halfSizes(o)[1]+.01
 export function setFinish(o,name){
  if(name==='Light'){o.material=name;o.rough=0;o.ior=1}
  else changeMaterial(o,name)
@@ -89,55 +92,41 @@ export function moveOnScreen(s,o,base,dx,dy,w,h){
  o.y=clamp(o.y,propFloor(s,o),500)
 }
 export function place(s,w,h,x=w/2,y=h/2,hit=null,material='Light'){
- if(s.objects.length>=24)return;
+ if(s.objects.length>=propCapacity(s))return;
  const ray=pointRay(s,w,h,x,y),near=hit&&hit[0]!==-2&&hit[1]>.05?hit[1]:Infinity;
  const radius=clamp(4.8*36/s.lens*.067,.18,.75);
  const depth=clamp(Math.min(near-1.24*radius,hit?14:4.8),1.15,24);
  const v=s.target.map((a,j)=>a+depth*ray[j]);
  const o=object(v[0],Math.max(heightAt(s.ground,v[0],v[2])+radius+.085,v[1]),v[2],radius,0,'Chrome',s.yaw);
  o.energy=2.5;o.glowPower=0;o.gel=[4,5,1,6,0][s.objects.length%5];setFinish(o,material);
- s.objects.push(o);return o
+ appendEntity(s,o);return o
 }
-// The same fixture is visible to specular rays and sampled for diffuse
-// light. Keep the nearest four after user lights and cafe pendants.
+// Index the complete district, including sources behind the camera.
 export function streetLights(s,a,city){
- if(!city?.lamps?.length||!s.neon||s.alt>=.18||a[53]>=8)return a
- const [x,y,z]=s.target
- const power=s.neon*clamp((.18-s.alt)/.24,0,1)
- const pool=[]
- for(const [X,Y,Z,id] of city.lamps){
-   const r2=(x-X)**2+(z-Z)**2+(y-Y)**2
-   if(r2<32*32)pool.push({X,Y,Z,id,r2})
- }
- let count=a[53]
- for(const {X,Y,Z,id,r2} of pool.sort((a,b)=>a.r2-b.r2).slice(0,4)){
-   if(count===8)break
-   const weight=power*clamp((1024-r2)/480,0,1)
-   a.set([X,Y,Z,.31,14*weight,7.7*weight,3.52*weight,id],256+8*count++)
- }
- a[53]=count
- return a
+ a[1388]=+!!city?.stats?.neighbourhood
+ if(!city?.lamps?.length||!s.neon||s.alt>=.18)return a
+ return indexLights(a,city.lamps,s.neon*clamp((.18-s.alt)/.24,0,1))
 }
 export function packStreet(s,a){
+ a[1387]=+!!(s.key&&!s.field&&!s.overlook)
+ if(s.objects.length>maxDistrictProps)throw RangeError("Too many district props")
  const sky=conditions(s)
  a.set([sky.fall,sky.drift,sky.offset,s.ground?.code||0],60)
  a.set([sky.wet,sky.haze,s.region||0,s.fill??1,s.neon??1,0],48);
  let count=0;
  for(const [j,o] of s.objects.entries()){
    const [kind,,,color]=o.material==='Light'?[3,0,0,lampColors[o.gel]]:materials[o.material];
-   a.set([kind,o.ior,o.rough,kind===3?(o.energy??0):clamp(o.glowPower||0,0,10),...color,o.r],64+j*8);
-   if(kind===3&&o.energy>0&&count<8){
-     a.set([o.x,o.y,o.z,o.r,...color.map(v=>v*o.energy),j],256+8*count++);
+   a.set([kind,o.ior,o.rough,kind===3?(o.energy??0):clamp(o.glowPower||0,0,10),...color,o.r],propOffset(j));
+   if(kind===3&&o.energy>0){
+     a.set([o.x,o.y,o.z,o.r,...color.map(v=>v*o.energy),j],lampOffset(count++));
    }
  }
- // Preserve dedicated light slots before assigning spare samples to
- // glowing finishes. Every emissive surface still emits on a direct hit.
- if(count<8)for(const [j,o] of s.objects.entries()){
+ // Include luminous finishes and signs in the same visibility query.
+ for(const [j,o] of s.objects.entries()){
    const glow=clamp(o.glowPower||0,0,10);
    if(!glow||o.material==='Light')continue;
    const [kind,,,color]=materials[o.material];
-   a.set([o.x,o.y,o.z,o.r,...color.map(v=>glow*(kind?v:Math.exp(-v))),j],256+8*count++);
-   if(count>=8)break
+   a.set([o.x,o.y,o.z,o.r,...color.map(v=>glow*(kind?v:Math.exp(-v))),j],lampOffset(count++));
  }
  a[54]=s.field==='drop'?-1-(s.seed%1009)/1009:s.field==='pavilion'?1.45:s.field==='orbit'?1+(s.seed%1009)/1009:0;
  a[55]=s.ox||0;a[56]=s.oz||0;

@@ -1,9 +1,9 @@
 // The vegetation and flight path planner runs once on the district worker.
 // Only a compact list of safe points and flight curves leaves the worker.
-import {coverAt,settlement} from './land-cover.js?v=85795f56c66f'
-import {lotSeed} from './architecture.js?v=85795f56c66f'
-import {inside} from './mapdata.js?v=85795f56c66f'
-import {rng} from './world.js?v=85795f56c66f'
+import {coverAt,settlement} from './land-cover.js?v=5e3975753feb'
+import {lotSeed} from './architecture.js?v=5e3975753feb'
+import {inside} from './mapdata.js?v=5e3975753feb'
+import {rng} from './world.js?v=5e3975753feb'
 const {abs,min,max,round,hypot,sin,cos}=Math
 function polyBounds(polys){
  return polys.map(([,p])=>{
@@ -60,7 +60,7 @@ export function urbanHabitat(A,g,s,view,patch,flocks){
  if(!streets.length&&water.length&&(g.ground||!g.wild)){
    // Canal towns can have no motor roads in the entire tile.
    for(let i=-8;i<=8;i++)for(let j=-8;j<=8;j++){
-     const x=view.x+9*i,z=view.z+9*j
+     const x=9*(round((view.x+ox)/9)+i)-ox,z=9*(round((view.z+oz)/9)+j)-oz
      if(!covered(water,x,z,4))continue
      const r=rng(lotSeed(s.seed,round(x+ox),round(z+oz),517))
      if(r()<.42)tryPlant(x,z,0,r())
@@ -72,7 +72,13 @@ export function urbanHabitat(A,g,s,view,patch,flocks){
  for(const [x,,z,,w,,l,c,d] of streets){
    if(l<15||w<2.85)continue
    const rz=min(l-3.1,32),rx=min(w-1.06,4.25)
-   const q=max(-l+rz+2,min(l-rz-2,(view.x-x)*d+(view.z-z)*c))
+   // Short streets own a lane at their midpoint. Long, potentially
+   // clipped avenues use fixed 80 m stations on the uncut street.
+   const station=(x+ox)*d+(z+oz)*c
+   const eye=(view.x+ox)*d+(view.z+oz)*c
+   const offset=80*round(eye/80)-station
+   const q=l<75?0:offset
+   if(abs(q)+rz+2>l)continue
    const X=x+d*q,Z=z+c*q,r=hypot(X-view.x,Z-view.z)
    if(r>76||r-rx*4>=score)continue
    let clear=true
@@ -81,7 +87,7 @@ export function urbanHabitat(A,g,s,view,patch,flocks){
    }
    if(!clear)continue
    score=r-rx*4
-   const seed=lotSeed(s.seed,round(x+ox),round(z+oz),7147)
+   const seed=lotSeed(s.seed,round(X+ox),round(Z+oz),7147)
    best={x:X,z:Z,rx,rz,c,d,seed,y:11.2+(seed%29)*.115,corridor:true}
  }
  if(best)flocks.unshift(best)

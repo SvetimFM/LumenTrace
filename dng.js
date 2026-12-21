@@ -1,8 +1,9 @@
+import {pinhole,detectorDetail} from './zoom.js?v=5e3975753feb'
 // DNG 1.4. A single uncompressed little-endian TIFF strip preserves each
 // simulated 14-bit ADC code exactly, including values below black. No JPEG,
 // demosaicing, private metadata, geographic coordinates or browser APIs here.
-import {blackLevel,whiteLevel} from './negative.js?v=85795f56c66f'
-import {formats,glass} from './world.js?v=85795f56c66f'
+import {blackLevel,whiteLevel} from './negative.js?v=5e3975753feb'
+import {formats,glass} from './world.js?v=5e3975753feb'
 
 const BYTE=1,ASCII=2,SHORT=3,LONG=4,RATIONAL=5,SRATIONAL=10
 const size={[BYTE]:1,[ASCII]:1,[SHORT]:2,[LONG]:4,[RATIONAL]:8,[SRATIONAL]:8}
@@ -11,9 +12,14 @@ const xyzToCamera=[3.2404542,-1.5371385,-.4985314,-.969266,1.8760108,.041556,.05
 export function dng({codes,w,h,profile,headroom},s,source='Simulated exposure'){
  if(!(codes instanceof Uint16Array)||codes.length!==w*h)throw RangeError('Missing raw photosites')
  const camera='LumenTrace '+formats[s.sensor||0][0]
- const inspect=s.optic===0&&s.inspect
- const lens=s.scienceModel?'Illustrative model':inspect?.deep?'Pinhole inspection':s.type===11?'Microscope objective':s.optic===6?s.profile.name:glass[s.optic||0][0]
- if(inspect)source+=' | '+(inspect.deep?'Pinhole inspection':'Lens inspection')+' | '+inspect.ratio+'x ray magnification'
+ const inspect=detectorDetail(s)
+ if(s.observation){
+   const {material,field,level,atom,note,id,title,unit,science,parent,core,coreDistance}=s.observation
+   source+=' | '+[science?'Illustrative model':'',title,material,field+' m',unit?.replace('µ','u'),level,atom,note,'Site '+id,
+     parent&&'Parent '+parent,core&&'Core '+core,core&&'Distance from core '+coreDistance+' m'].filter(Boolean).join(' | ')
+ }
+ const lens=s.scienceModel?'Illustrative model':pinhole(inspect)?'Pinhole inspection':s.type===11?'Microscope objective':s.optic===6?s.profile.name:glass[s.optic||0][0]
+ if(inspect)source+=' | '+(pinhole(inspect)?'Pinhole inspection':'Lens inspection')+' | '+inspect.ratio+'x ray magnification'
  const mono=profile.mono
  const wb=(s.wb-5400)/3400
  const neutral=[1/(1+.34*wb),1,1/(1-.47*wb)]
@@ -42,7 +48,7 @@ export function dng({codes,w,h,profile,headroom},s,source='Simulated exposure'){
  // physical focal length, shutter or working f-number to place in EXIF.
  if(s.type!==11){
    exif.push([33434,RATIONAL,[s.shutter]],[37386,RATIONAL,[s.lens]])
-   if(!s.scienceModel&&!inspect?.deep)exif.push([33437,RATIONAL,[s.stop]])
+   if(!s.scienceModel&&!pinhole(inspect))exif.push([33437,RATIONAL,[s.stop]])
    // The inspection crop is separate from the physical focal length.
    if(inspect)exif.push([41988,RATIONAL,[inspect.ratio]])
  }

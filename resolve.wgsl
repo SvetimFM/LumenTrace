@@ -11,10 +11,42 @@
 @group(0) @binding(4) var oldGeom:texture_2d<f32>;
 fn plantZ(i:i32)->f32{if(u[1084]>.5){return u[351+i*3];}return u[127+i*3];}
 fn lensAngle(i:i32)->f32{if(i<=0){return 0.;}return u[1063+min(i,16)];}
-fn raw(p:vec2i)->vec3f{return film[p.y*i32(u[1020])+p.x].rgb;}
 fn guide(p:vec2i)->vec4f{
  let v=geom[p.y*i32(u[1020])+p.x];
  return vec4f(unpack2x16float(v.x),unpack2x16float(v.y));
+}
+// Keep primary detail at the sensor sample. Only the Monte Carlo
+// estimate returned by later surface events is shared among nearby
+// samples of the same material. Do not mix different depth layers.
+fn indirect(f:vec4f)->vec3f{
+ let u8=unpack4x8unorm(u32(max(0.,-1.-f.a))).rgb;
+ return min(f.rgb,.125*u8/max(vec3f(1./255.),1.-u8));
+}
+fn current(p:vec2i)->vec4f{return film[p.y*i32(u[1020])+p.x];}
+fn estimate(base:vec2i,anchor:vec4f,tolerance:f32,endPixel:vec2i)->vec3f{
+ var value=vec3f(0.);
+ var weight=0.;
+ let rate=max(1,-i32(u[1082]));
+ let j=i32(u[1063]);
+ let shift=vec2i(j%rate,(j/rate)%rate);
+ let closest=base-((base-shift+rate+rate/2)%rate-rate/2);
+ for(var y=-2;y<=2;y++){
+   for(var x=-2;x<=2;x++){
+     let at=closest+rate*vec2i(x,y);
+     if(any(at<vec2i(0))||any(at>endPixel)){continue;}
+     let g=guide(at);
+     if(g.y!=anchor.y||abs(g.x-anchor.x)>tolerance){continue;}
+     let f=current(at);
+     // A negative half marks direct light with no secondary estimate.
+     if(f.a> -.99){continue;}
+     let delta=vec2f(at-base)/f32(rate);
+     let q=dot(delta,delta);
+     let falloff=max(0.,1.-q*.148);
+     let w=select(1./(1.+.16*q),falloff*falloff,rate>1);
+     value+=w*indirect(f);weight+=w;
+   }
+ }
+ return value/max(.0001,weight);
 }
 fn oldAt(p:vec2i)->vec4f{return textureLoad(oldFilm,p,0);}
 fn prior(p:vec2i)->vec2f{return textureLoad(oldGeom,p,0).xy;}
@@ -33,26 +65,54 @@ struct Result{@location(0) color:vec4f,@location(1) depthTag:vec2f}
    // History stays in output space even as the trace grid changes.
    let full=vec2f(u[1092],u[1093]);
    let bend=vec2f(u[1094],u[1095]);
-   let q=2.*pos.xy/size-1.;
-   let span=max(vec2f(0.),abs(q)-.25);
-   sourcePos=pos.xy*(full/size)-.5*(full-grid)-sign(q)*(.5*full*bend*span*span)-jitter;
-   let density=(1.-2.*bend*span)*(full/size);
+   let focus=vec2f(u[1096],u[1097]);
+   let q=2.*pos.xy/size-1.-focus;
+   let extent=1.-sign(q)*focus;
+   let span=max(vec2f(0.),abs(q)/extent-.25);
+   let inner=min(span,.28/max(bend,vec2f(.00001)));
+   let offset=bend*inner*inner+.56*(span-inner);
+   sourcePos=pos.xy*(full/size)-.5*(1.+focus)*(full-grid)-sign(q)*(.5*full*extent*offset)-jitter;
+   let density=(1.-2.*bend*inner)*(full/size);
    samplingRate=min(density.x,density.y);
    cornerBlend=1.-smoothstep(.66,.78,samplingRate);
  }
  let base:vec2i=clamp(vec2i(floor(sourcePos)),vec2i(0),endPixel);
  let anchor:vec4f=guide(base);
- let center:vec3f=raw(base);
+ let middle=current(base);
  // Under a macro lens the district's motion is a velocity in local axes.
  // Signed material IDs keep it distinct from a flower's per-frame displacement.
  let district:bool=u[1]==7.&&u[1084]>.5&&anchor.y<0.;
+ let plant:bool=(u[1]==6.&&anchor.y<0.&&u[1084]>.5)||(u[1]==7.&&anchor.y>=64.);
  let kind:i32=i32(abs(anchor.y)/64.)-1;
+ let group:i32=i32(abs(anchor.y))%64;
+ let measured:bool=plant&&u[1]==7.&&group>0&&group<=17;
+ // Without a measured displacement, a changed instant is a new sample.
+ // In particular the insect is independent of its host flower and cloth
+ // deforms between solver steps. Frozen detail still reprojects normally.
+ // The slope of a wave changes on the shutter clock. A static depth
+ // and material ID do not validate the reflected radiance at a new time.
+ let movingWater:bool=kind==4&&u[1914]>0.&&(u[1]<=6.||district);
+ // A grass point has an exact displacement in the local tangent chart.
+ let grass:bool=abs(anchor.y)>=8192.&&abs(anchor.y)<16384.&&(u[1]==6.||district);
+ let deformed:bool=u[1038]!=0.&&(movingWater||(plant&&!measured)||(u[1]==10.&&anchor.y!=0.));
  var distanceBias:f32=.025;
  if(u[1]>=7.){distanceBias=.0012;}
  if(u[1]==9.){distanceBias=.000025;}
+ if(plant){distanceBias=.000003;}
+ if(grass){distanceBias=.0006;}
+ let slope=select(.021,.006,plant);
+ var returned=vec3f(0.);
+ var center=middle.rgb;
+ if(middle.a<0.){
+   returned=estimate(base,anchor,slope*anchor.x+distanceBias,endPixel);
+   center+=returned-indirect(middle);
+ }
  let wet:bool=u[1]==6.&&(kind==4||((kind==0||kind==3||kind==16)&&u[48]>.05));
  let diff:vec2f=sourcePos-vec2f(base)-vec2f(.5);
  let fullGrid:f32=smoothstep(.7,.98,samplingRate);
+ // The projected blade half-width sets which *current* samples can
+ // share a footprint. A temporal sample must always match the strip.
+ let coverage=select(0.,1.-smoothstep(.41,2.7,.005*u[1061]*samplingRate/max(.0001,anchor.x)),grass);
  var value:vec3f=center;
  var total:f32=1.;
  var low:vec3f=center;
@@ -68,8 +128,13 @@ struct Result{@location(0) color:vec4f,@location(1) depthTag:vec2f}
    let o:vec2i=vec2i((1-i/2)*(1-2*(i%2)),(i/2)*(1-2*(i%2)));
    let at:vec2i=clamp(base+o,vec2i(0),endPixel);
    let g:vec2f=guide(at).xy;
-   if(g.y!=anchor.y||abs(g.x-anchor.x)>.021*anchor.x+distanceBias){continue;}
-   let c:vec3f=raw(at);
+   let sameCover=coverage>.0&&abs(g.y)>=8192.&&abs(g.y)<16384.;
+   let support=select(slope,.026+.38*coverage,sameCover);
+   if((!sameCover&&g.y!=anchor.y)||abs(g.x-anchor.x)>support*anchor.x+distanceBias){continue;}
+   let pixel=current(at);
+   if((middle.a<0.)!=(pixel.a<0.)){continue;}
+   var c=pixel.rgb;
+   if(middle.a<0.){c+=returned-indirect(pixel);}
    let deltaRGB:vec3f=c-center;
    offsetSum+=deltaRGB;
    squares+=deltaRGB*deltaRGB;
@@ -87,8 +152,12 @@ struct Result{@location(0) color:vec4f,@location(1) depthTag:vec2f}
  if(cornerBlend>0.&&abs(diff.x*diff.y)>.014){
    let corner:vec2i=clamp(base+vec2i(sign(diff)),vec2i(0),endPixel);
    let g:vec2f=guide(corner).xy;
-   if(g.y==anchor.y&&abs(g.x-anchor.x)<=.021*anchor.x+distanceBias){
-     let c:vec3f=raw(corner);
+   let sameCover=coverage>.0&&abs(g.y)>=8192.&&abs(g.y)<16384.;
+   if((sameCover||g.y==anchor.y)&&abs(g.x-anchor.x)<=select(slope,.026+.38*coverage,sameCover)*anchor.x+distanceBias){
+     let pixel=current(corner);
+     var c=pixel.rgb;
+     if((middle.a<0.)!=(pixel.a<0.)){c=center;}
+     else if(middle.a<0.){c+=returned-indirect(pixel);}
      let phaseWeight:f32=diff.x*diff.y;
      let contribution:f32=12.25*phaseWeight*phaseWeight*cornerBlend;
      low=min(low,c);high=max(high,c);
@@ -97,7 +166,7 @@ struct Result{@location(0) color:vec4f,@location(1) depthTag:vec2f}
  }
  value/=total;
  var weight:f32=1.;
- if(u[1039]>.5&&anchor.x>0.){
+ if(u[1039]>.5&&anchor.x>0.&&!deformed){
    let f:vec3f=vec3f(u[1040],u[1041],u[1042]);
    let r:vec3f=vec3f(u[1043],u[1044],u[1045]);
    let t:vec3f=vec3f(u[1046],u[1047],u[1048]);
@@ -119,10 +188,7 @@ struct Result{@location(0) color:vec4f,@location(1) depthTag:vec2f}
    if(abs(anchor.y)>=64.){
      relative+=vec3f(u[1058],u[1059],u[1060]);
      if(u[1]==6.||district){relative-=u[1038]*vec3f(anchor.z,0.,anchor.w);}
-     if(u[1]==7.&&anchor.y>=64.){
-       let plant:i32=i32(anchor.y)%64;
-       if(plant>0&&plant<=17){relative-=vec3f(anchor.z,anchor.w,plantZ(plant));}
-     }
+     if(measured){relative-=vec3f(anchor.z,anchor.w,plantZ(group));}
    }
    let z:f32=dot(relative,pf);
    let projected:vec2f=vec2f(dot(relative,pr),-dot(relative,pt));
@@ -149,7 +215,7 @@ struct Result{@location(0) color:vec4f,@location(1) depthTag:vec2f}
        let delta:vec2i=vec2i(i%2,i/2);
        let p:vec2i=min(origin+delta,vec2i(size)-vec2i(1));
        let tag:vec2f=prior(p);
-       if(tag.y!=anchor.y||abs(tag.x-depth)>.019*depth+distanceBias){continue;}
+       if(tag.y!=anchor.y||abs(tag.x-depth)>select(.019,.003,plant||grass)*depth+distanceBias){continue;}
        let v:vec2f=vec2f(1.)-abs(phase-vec2f(delta));
        let b:f32=v.x*v.y;
        history+=b*oldAt(p);valid+=b;
@@ -189,9 +255,10 @@ struct Result{@location(0) color:vec4f,@location(1) depthTag:vec2f}
        // Preserve coverage there. Undersampled grids still need history.
        let detail:f32=fullGrid*smoothstep(.025,.15,dot(span,luma));
        var age:f32=mix(11.,mix(mix(1.7,1.2,fullGrid),.18,detail),motion);
+       if(grass){age=min(age,1.5);}
        if(wet){age=mix(3.,mix(4.,.46,motion),fullGrid);}
        if(kind==18||kind==19||kind==27){age=min(age,2.);}
-       if(kind==29){age=min(age,1.25);}
+       if(kind==29&&u[1038]!=0.){age=min(age,1.25);}
        if(u[1]==7.&&!district&&length(anchor.zw)>.00025){age=min(age,2.5);}
        if(((u[1]==6.||district)&&dot(anchor.zw,anchor.zw)>.01)||kind==14){age=min(age,2.5);}
        let trust:f32=valid*(1.-.93*smoothstep(.12,.56,change));

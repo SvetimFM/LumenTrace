@@ -1,6 +1,8 @@
+import {splashAt,liquidHit} from './impacts.js?v=5e3975753feb'
+import {imageRef,imageLight,sealPrint,bindPrint} from './print-asset.js?v=5e3975753feb'
 // Nocturne's gesture mapping, photographic fabric and plucked-string instrument.
-import {cloth,STRIDE,COLS,ROWS,HZ,COUNT} from './drape.js?v=85795f56c66f';
-import {filmScale,clamp} from './world.js?v=85795f56c66f';
+import {cloth,STRIDE,COLS,ROWS,HZ,COUNT} from './drape.js?v=5e3975753feb';
+import {filmScale,clamp} from './world.js?v=5e3975753feb';
 const {sin,cos,abs,round,min,max,hypot}=Math;
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 
@@ -18,8 +20,7 @@ export function touchSilk(s,w,h,x,y){
  const ca=cos(s.yaw),sa=sin(s.yaw),cp=cos(s.pitch),sp=sin(s.pitch);
  const f=[sa*cp,-sp,ca*cp],r=[ca,0,-sa],u=[sa*sp,cp,ca*sp];
  const cam=s.target.map((v,i)=>v-s.distance*f[i]),scale=filmScale(s,w,h);
- const ray=f.map((v,i)=>v+((x-w*.5)*r[i]+(h*.5-y)*u[i])/scale);
- const sim=cloth(s),pts=sim.p;
+ const sim=cloth(s),pts=sim.sample(s.rewind);
  let best=-1,depth=0,error=Infinity;
  for(let j=0;j<COUNT;j++){
    if(!j||j===COLS)continue;
@@ -31,14 +32,18 @@ export function touchSilk(s,w,h,x,y){
    if(score<error&&dx*dx+dy*dy<radius*radius){error=score;best=j;depth=t}
  }
  if(best<0){
-   const t=-cam[1]/ray[1];
-   if(t>0&&t<80){
-     sim.splash(s,cam[0]+t*ray[0],cam[2]+t*ray[2],1.5);
-     return {kind:'water',x:x/w,y:.75,sim}
-   }
-   sim.burst(1.35);return {kind:'air',x:x/w,y:.1,sim}
+   // The near-cloth grip has a deliberate touch radius. Off the cloth,
+   // wait for the production ray, including lens and displaced water.
+   return {sim,probe(hit){
+     if(liquidHit(s,hit)){
+       splashAt(s,hit,1.5)
+       return {kind:'water',x:x/w,y:.75,sim}
+     }
+     sim.burst(1.35)
+     return {kind:'air',x:x/w,y:.1,sim}
+   }}
  }
- sim.pull(best);
+ sim.pull(best,pts);
  const start=sim.target.slice(),xuv=(best%STRIDE)/COLS,yuv=Math.floor(best/STRIDE)/ROWS;
  return {
    kind:'silk',x:xuv,y:yuv,sim,
@@ -46,23 +51,7 @@ export function touchSilk(s,w,h,x,y){
      for(let i=0;i<3;i++)sim.target[i]=start[i]+(r[i]*dx-u[i]*dy)*depth/scale;
      sim.target[1]=max(.02,sim.target[1])
    },
-   release(){
-     const i=sim.grab;
-     if(i===undefined)return 0;
-     let energy=0;
-     for(let k=0;k<3;k++){
-       const v=sim.p[i+k]-sim.prev[i+k];
-       const stretch=clamp(sim.target[k]-sim.p[i+k],-.7,.7);
-       energy+=abs(v)*HZ+abs(stretch)*3;
-       // Spread a small release impulse over the immediate neighbours.
-       for(const off of [-3,0,3,-STRIDE*3,STRIDE*3]){
-         const j=i+off+k;
-         if(j<0||j>=sim.prev.length||abs((j/3|0)%STRIDE-(i/3|0)%STRIDE)>1)continue;
-         sim.prev[j]-=clamp(.054*stretch+.42*v+(k===2?-.022:0),-.055,.055)
-       }
-     }
-     sim.release();return min(1,energy*.18)
-   }
+   release(){return sim.pluck()}
  }
 }
 
@@ -96,7 +85,7 @@ export async function loadPrint(s){
  const img=await decode(src);
  if(s.photo!==src||sim.print!==src)return;
  const ctx=surface();ctx.drawImage(img,0,0,1024,1024);
- sim.texture=ctx.getImageData(0,0,1024,1024).data;
+ bindPrint(sim,sealPrint(ctx.getImageData(0,0,1024,1024).data))
  return true
 }
 
@@ -125,8 +114,8 @@ export function instrument(show){
    if(!delay&&now-last<.055)return;
    last=now;
    const t=now+delay,low=kind!=='silk',{hz,name}=pitchAt(x,low);
-   const map=sim?.texture,i=4*(round(y*1022)*1024+round(x*1022));
-   const l=map?(.21*map[i]+.72*map[i+1]+.07*map[i+2])/255:1-y;
+   const map=imageRef(sim,'texture'),i=4*(round(y*1022)*1024+round(x*1022));
+   const l=map?imageLight(map,i):1-y;
    const brilliance=.13+.68*l+.19*energy;
    const pan=ctx.createStereoPanner();pan.pan.value=clamp(1.6*(x-.5),-.93,.93);pan.connect(master);
    const amp=.065+.096*energy;

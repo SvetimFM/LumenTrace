@@ -1,9 +1,9 @@
-import {fields} from './field.js?v=85795f56c66f'
-import {spots} from './mapdata.js?v=85795f56c66f'
-import {worlds} from './world.js?v=85795f56c66f'
-import {freshSeed,validSeed,worldID} from './journey.js?v=85795f56c66f'
-import {overlooks} from './overlooks.js?v=85795f56c66f'
-import {samples} from './matter.js?v=85795f56c66f'
+import {fields} from './field.js?v=5e3975753feb'
+import {spots} from './mapdata.js?v=5e3975753feb'
+import {worlds} from './world.js?v=5e3975753feb'
+import {freshSeed,validSeed,worldID} from './journey.js?v=5e3975753feb'
+import {overlooks} from './overlooks.js?v=5e3975753feb'
+import {samples} from './matter.js?v=5e3975753feb'
 const $=id=>document.getElementById(id)
 const studies=['Flowers','Portrait','Macro','Nocturne']
 const regions=['Tokyo','Seattle','New York','Paris','London','Venice']
@@ -23,6 +23,7 @@ const lab=[10,7,9,8,0,1,2,3,4,5].map(i=>[i,i>=7?studies[i-7]:worlds[i],'scene'+i
  ['Refraction','Neon bokeh','Softboxes','Mountains','Caustics','Color gels','','Garden','Light rigs','Beetle & dew','Woven light'][i]])
 const rainGlass=[13,'Rain Glass','cards/rain-glass','Drops on a live view']
 lab.unshift(rainGlass)
+lab.push(['lab','Light table','scene2','Optics experiment'])
 const slides=[8,4,7,5,6,0,3,1,2].map(i=>['slide'+i,samples[i],'slide'+i,[3,4,6].includes(i)?'Moving slide':'Slide'])
 const cafe=['cafe','Pier Café','cards/cafe-window','Seattle · Window seat']
 const featured=[sites[0],rainGlass,cafe,locations.find(x=>x[0]==='alpine'),slides[0],lab[1],sites.at(-1)]

@@ -15,10 +15,24 @@ for(let [d,[a,m]] of params.entries()){
    }
  }
 }
+// filmPoint() computes x and y by recurrence in the strip kernel. The
+// other three dimensions take exactly [1164,1200). The GPU's mutable
+// 16 × 5 window at [1200,1280) must never replace any part of that table.
+export const stripDirections=directions.filter((_,i)=>i%5>=2)
+
+// A stratum is reused for many bands of a film. Cache the 12-bit sequence
+// once (40 KiB), growing by one direction column at each doubling.
+let sequence
 export function points(u,first,count){
+ if(!sequence){
+   sequence=new Uint16Array(4096*5)
+   for(let bit=0;bit<12;bit++){
+     const base=5<<bit
+     for(let k=0;k<base;k++)sequence[base+k]=sequence[k]^directions[bit*5+k%5]
+   }
+ }
  for(let i=first;i<first+count;i++){
-   const offset=1200+5*(i%16);
-   u.fill(0,offset,offset+5);
-   for(let v=i&4095,j=0;v;v>>=1,j+=5)if(v&1)for(let d=0;d<5;d++)u[offset+d]^=directions[j+d]
+   const dst=1200+5*(i&15),src=5*(i&4095)
+   for(let d=0;d<5;d++)u[dst+d]=sequence[src+d]
  }
 }

@@ -1,15 +1,98 @@
-import {rainSubject} from './rain-glass.js?v=85795f56c66f'
-import {workerBee} from './bee.js?v=85795f56c66f'
-import {buildDrape} from './drape.js?v=85795f56c66f'
-import {planting,bend,pollinatorPose,bladeRows,growGrass} from './garden.js?v=85795f56c66f'
-import {tree} from './streets.js?v=85795f56c66f'
-import {rng} from './world.js?v=85795f56c66f'
+import {poseStem,stemSurface,blooms,linkedRadius,stemNodes,stemLeaves,leafSurface} from './flower-stem.js?v=5e3975753feb'
+import {here} from './continuum.js?v=5e3975753feb'
+import {addressPlant,patchScale} from './plant-fields.js?v=5e3975753feb'
+import {rainSubject} from './rain-glass.js?v=5e3975753feb'
+import {workerBee} from './bee.js?v=5e3975753feb'
+import {buildDrape} from './drape.js?v=5e3975753feb'
+import {planting,bend,pollinatorPose,bladeRows,growGrass} from './garden.js?v=5e3975753feb'
+import {tree} from './streets.js?v=5e3975753feb'
+import {rng} from './world.js?v=5e3975753feb'
+// Retain parent and leaf escape addresses. Two or three sibling triangles
+// is cheaper to test directly than to upload and refit its own branch.
+// Collapse into the parent without changing leaf order or material IDs.
+// Connectivity of the body and membrane is independent of colour,
+// time and the random hair field. Partition in undeformed coordinates
+// once, keeping the two hinges and the body in disjoint subtrees.
+let workerOrder
+function arrangeWorker(items,start,b){
+ if(!workerOrder){
+   const part=[]
+   for(let i=start;i<items.length&&items[i][8]*8<b.start+b.coat;i++)part.push(items[i])
+   const boundaries=[b.split,b.body].map(at=>part.findIndex(q=>q[8]*8>=b.start+at))
+   const layout={},mesh=tree(part,0,true,layout,null,boundaries)
+   workerOrder=[]
+   for(let j=0;j<mesh[0];j++)if(mesh[11+8*j])workerOrder.push(layout.order[j])
+ }
+ const shape=items.slice(start,start+workerOrder.length)
+ for(let i=0;i<workerOrder.length;i++)items[start+i]=shape[workerOrder[i]]
+}
+function plantTree(items,order){
+ const groups=[]
+ for(let i=1;i<items.length;i++)if(items[i][15]!==items[i-1][15])groups.push(i)
+ const layout={}
+ const mesh=tree(items,0,true,layout,null,groups)
+ // Retain the construction order independently of the SAH split.
+ // Parallel beds share patch connectivity, including all wing ribs.
+ for(let j=0;j<mesh[0];j++){
+   const leaf=mesh[11+8*j]
+   if(leaf)order[layout.order[j]]=(leaf-mesh[1])/16
+ }
+ const n=mesh[0],next=new Uint32Array(n+1)
+ let count=0
+ for(let j=0;j<n;j++){
+   next[j]=count
+   if(!j||mesh[8*j+7]!==j+3&&mesh[8*j+7]!==j+5)count++
+ }
+ next[n]=count
+ const removed=(n-count)*8
+ const out=new Float32Array(mesh.length-removed)
+ out[0]=count;out[1]=mesh[1]-removed
+ for(let j=0;j<n;j++){
+   if(next[j]===next[j+1])continue
+   const source=4+j*8,k=4+next[j]*8
+   for(let i=0;i<8;i++)out[k+i]=mesh[source+i]
+   out[k+3]=next[mesh[source+3]]
+   if(out[k+7])out[k+7]-=removed
+ }
+ out.set(mesh.subarray(mesh[1]),out[1])
+ return out
+}
 const {cos,sin,sqrt,pow,PI,abs,max,min}=Math,tau=2*PI;
 const plus=(a,b,v=1)=>a.map((x,i)=>x+v*b[i]),minus=(a,b)=>plus(a,b,-1);
 const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
 const unit=a=>a.map(v=>v/(Math.hypot(...a)||1));
 let portrait,cache;
 const botanical=new Map()
+function morphology(s,w){
+ return JSON.stringify([s.type,s.seed,w.root,w.path,s.setupId,s.type===7&&w.kind==='flower'&&s.wildlife!==0])
+}
+export const plantKey=recipe=>morphology(recipe,recipe.continuum)
+export function loadedPlant(key){
+ const base=botanical.get(key)
+ if(base){
+   botanical.delete(key)
+   botanical.set(key,base)
+ }
+ return base
+}
+export function installPlant(key,base){
+ if(!base||base.key!==key||!base.static.length||!base.order.length)throw Error('Invalid planting geometry')
+ if(loadedPlant(key))return
+ botanical.set(key,base)
+ if(botanical.size>8){
+   const oldest=botanical.keys().next().value
+   botanical.delete(oldest)
+   if(cache?.key===oldest)cache=null
+ }
+}
+// The district worker transfers ownership of the buffers. Nothing
+// detached may remain reachable by its next geometry request.
+export function takePlant(recipe){
+ const base=subjectBase(recipe)
+ botanical.delete(base.key)
+ if(cache===base)cache=null
+ return base
+}
 export function readPortrait(buf){
  const size=new DataView(buf).getUint32(12,true),doc=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,20,size)));
  portrait=doc.accessors.map(({bufferView},i)=>{
@@ -18,11 +101,24 @@ export function readPortrait(buf){
  })
 }
 export async function loadPortrait(){
- const [data,img]=await Promise.all([fetch('./portrait.glb').then(r=>r.arrayBuffer()),fetch('./portrait.jpg').then(r=>r.blob()).then(b=>createImageBitmap(b))]);
+ const [data,img]=await Promise.all([fetch('./portrait.glb?v=5e3975753feb').then(r=>r.arrayBuffer()),fetch('./portrait.jpg?v=5e3975753feb').then(r=>r.blob()).then(b=>createImageBitmap(b))]);
  readPortrait(data);
  const surface=document.createElement('canvas');surface.width=surface.height=1024;
  const ctx=surface.getContext('2d');ctx.drawImage(img,0,0);img.close();
  return ctx.getImageData(0,0,1024,1024).data
+}
+// A multi-instance packet refits the grouped leaves directly. Keep a
+// value snapshot of its deformation, so editing a stem in place cannot
+// change a packet held by an exposure or satisfy the next cache lookup.
+const draws=new WeakMap()
+export function plantInstance(s){
+ const base=subjectBase(s),points=s.blooms?.points??base.rest
+ const time=base.butterfly?s.time:0,wind=s.wind
+ const last=draws.get(base)
+ if(last&&last.time===time&&last.wind===wind&&last.points.every((v,i)=>v===points[i]))return last
+ const entry={base,static:base.static,dynamic:base.dynamic,order:base.order,points:points.slice(),time,wind}
+ draws.set(base,entry)
+ return entry
 }
 export function buildSubject(s,quick=false){
  const base=subjectBase(s,quick)
@@ -32,8 +128,15 @@ export function subjectBase(s,quick=false){
  if(s.type===13)return rainSubject(s)
  if(s.type===10)return buildDrape(s,quick);
  const bee=s.type===7&&s.continuum?.kind==='flower'
- const key=s.type===8?'head':s.type+'-'+s.seed+(bee?s.wildlife===0?'-quiet':'-bee':'');if(cache?.key===key)return cache;
- if(bee&&botanical.has(key))return botanical.get(key)
+ const world=(s.type===7||s.type===9)&&here(s)
+ const key=world?morphology(s,world):s.type===8?'head':s.type+'-'+s.seed
+ if(bee&&botanical.has(key))return loadedPlant(key)
+ if(cache?.key===key)return cache
+ // Each analytic patch, ellipsoid, hair and blade has an ordinal
+ // within its own anatomical group. Negative channel 11 is never a
+ // thin-film seed. Tessellating a patch does not allocate another ID.
+ let part=0
+ const nextPart=()=>world?-(++part):0
  let butterfly
  const flowers=[],grass=[],verts=[],items=[],rand=rng(s.seed),range=(a,b)=>a+(b-a)*rand();
  function vertex(p,n,u,v){const i=verts.length/8;verts.push(...p,u,...n,v);return i}
@@ -43,16 +146,17 @@ export function subjectBase(s,quick=false){
  }
  function ball(p,r,m,color){
    if(typeof r==='number')r=[r,r,r];
-   items.push([...minus(p,r),m,...plus(p,r),1,0,0,0,0,...color,0])
+   items.push([...minus(p,r),m,...plus(p,r),1,0,0,0,nextPart(),...color,0])
  }
  function patch(w,h,surface,m,color){
-   const start=verts.length/8;
+   const start=verts.length/8,id=nextPart(),first=items.length;
    for(let j=0;j<=h;j++)for(let i=0;i<=w;i++){
      const u=i/w,v=j/h,p=surface(u,v),e=.0003,
      n=unit(cross(minus(surface(min(1,u+e),v),surface(max(0,u-e),v)),minus(surface(u,min(1,v+e)),surface(u,max(0,v-e)))));
      const k=vertex(p,n,u,v),l=k-1-w;
-     if(i&&j){tri(l-1,k-1,k,m,color);tri(l-1,k,l,m,color)}
+     if(i&&j){tri(l-1,k-1,k,m,color,id);tri(l-1,k,l,m,color,id)}
    }
+   if(id<0)items[first].metric=patchScale(surface)
  }
  function tube(a,b,r,m,color,n=6){
    const d=unit(minus(b,a)),x=unit(cross(d,abs(d[2])<.9?[0,0,1]:[0,1,0])),y=cross(d,x);
@@ -68,8 +172,8 @@ export function subjectBase(s,quick=false){
      // Keep the seeded arrangement free of deep initial penetrations.
      const radius=R*1.015
      for(let tries=0;tries<32&&flowers.some(f=>Math.hypot(...minus(f.center,p))<radius+f.radius+.003);tries++)p[2]+=.048
-     const info={center:p,radius,stem:[p],start:verts.length,balls:[]},first=items.length
-     flowers.push(info)
+     const info={center:p,radius,stem:stemNodes(p,yaw,bee),start:verts.length,balls:[]},first=items.length
+     flowers.push(info);part=0
      const z=[sin(yaw)*cos(tilt),sin(tilt),-cos(yaw)*cos(tilt)],x=[cos(yaw),0,sin(yaw)],y=cross(x,z);
      info.face=z;info.up=y
      function at(a,b,c){return plus(plus(plus(p,x,R*a),y,R*b),z,R*c)}
@@ -102,32 +206,44 @@ export function subjectBase(s,quick=false){
      let extent=0
      for(let k=info.start;k<verts.length;k+=8)extent=max(extent,Math.hypot(verts[k]-p[0],verts[k+1]-p[1],verts[k+2]-p[2]))
      info.extent=max(extent,radius)
-     info.tube=verts.length;let prev=at(0,0,-.02);
-     for(let k=1;k<=5;k++){
-       const pt=plus(p,[.022*sin(k*.84+yaw),bee?(-1.016-p[1])*k/5:-k*.071,.019*k]);
-       info.stem.push(pt);tube(prev,pt,.0019,33,[.05,.17,.013]);prev=pt
+     info.tube=verts.length
+     info.radiusProfile=bee?linkedRadius:[.0017,.00011]
+     const points=Float32Array.from(info.stem.flat())
+     for(let k=0;k<5;k++)patch(6,1,stemSurface(points,info.radiusProfile,k),33,[.05,.17,.013])
+     poseStem(info,points,0,verts,4)
+     // Append after the original five charts. Pollen, sepals and the
+     // pollinator keep their existing part numbers and seeded colours.
+     if(bee){
+       info.leaves=[]
+       for(const leaf of stemLeaves(world.root,world.path.at(-1)[1],flowers.length-1)){
+         const {link,t,tone}=leaf,start=verts.length
+         patch(4,5,leafSurface(points,leaf),39,[.026+.066*tone,.108+.143*tone,.011+.018*tone])
+         info.leaves.push({link,t,start,end:verts.length,part})
+       }
      }
      info.end=verts.length
      for(let i=first;i<items.length;i++)items[i][15]=flowers.length
    }
-   flower([-.026,.008,0],.070,.27,.31,palette[bee?4:s.seed%6],true);
-   flower([.112,-.034,.093],.061,.51,-.62,palette[(s.seed+2)%6],true);
-   flower([-.153,-.076,.04],.071,.73,.17,palette[2],true);
+   const colours=[bee?4:s.seed%6,(s.seed+2)%6,2]
+   for(const [i,[centre,r,tilt,yaw]] of blooms.entries())flower(centre.slice(),r,tilt,yaw,palette[colours[i]],true)
    if(!bee)flower([.091,.097,.224],.066,.42,-.35,palette[1],false);
    if(!bee)for(let i=0;i<13;i++)flower([range(-.46,.46),range(-.26,.17),range(.25,1.05)],range(.05,.092),range(.1,1.6),range(-1,1),palette[i%6],false);
    // Hold the foreground open for the three hero blossoms. Preserve
    // the old six random draws per blade so previous seeds stay registered.
+   part=0
    const firstBlade=items.length
    const texture=rng(s.seed^0x147b85)
    if(!bee)for(let i=0;i<120;i++){
-     const x=range(-.55,.55),z=range(.2,1.3),h=range(-.19,.4),lean=range(-.15,.15)
+     const id=nextPart(),x=range(-.55,.55),z=range(.2,1.3),h=range(-.19,.4),lean=range(-.15,.15)
      const color=[.018+rand()*.06,.11+rand()*.19,.02]
      const start=verts.length,depth=max(.183-z,-.31+.32*texture())
      grass.push({start,x,z,h,lean,depth,phase:texture()*tau,width:.003+.007*texture(),theta:texture()*PI})
+     const before=items.length
      for(let j=0;j<=bladeRows;j++)for(let k=0;k<3;k++){
        const n=vertex([0,0,0],[0,0,1],k*.5,j/bladeRows)
-       if(j&&k){tri(n-4,n-1,n,39,color);tri(n-4,n,n-3,39,color)}
+       if(j&&k){tri(n-4,n-1,n,39,color,id);tri(n-4,n,n-3,39,color,id)}
      }
+     items[before].metric=[2*grass.at(-1).width,Math.hypot(h-depth,lean)]
    }
    const bed=planting(flowers)
    growGrass(grass,flowers,bed.rest,0,.5,verts)
@@ -138,12 +254,16 @@ export function subjectBase(s,quick=false){
    const colors=[[1,.29,.016],[.023,.48,.94],[.96,.628,.032],[.08,.67,.56]]
    const scale=colors[s.seed%colors.length]
    if(!bee||s.wildlife!==0){
+   part=0
    butterfly={start,phase:(s.seed%37)*.14}
-   if(bee)workerBee({b:butterfly,patch,vertex,tri,tube,verts,random:rand,world:s.continuum})
+   if(bee){
+     workerBee({b:butterfly,patch,vertex,tri,tube,verts,nextPart,random:rand,world:s.continuum})
+     arrangeWorker(items,first,butterfly)
+   }
    else{
    for(const side of [-1,1]){
      for(const fore of [true,false]){
-       const nu=21,nv=14
+       const id=nextPart(),nu=21,nv=14,before=items.length
        for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++){
          const u=i/nu,v=j/nv,t=fore?-.13+1.097*u:-1.54+1.46*u
          const edge=fore?(.016+.01*sin(2.44*u+.29)):(.009+.010*sin(2.79*u))
@@ -155,8 +275,9 @@ export function subjectBase(s,quick=false){
          const dot=(j===13&&i%3===2)||(tip&&j===11&&i%2===0)
          const c=dot?cream:rim||j<3?dark:scale.map(x=>x*(vein?.25:.72+.27*v))
          const a=k-1-nu
-         tri(a-1,k-1,k,38,c);tri(a-1,k,a,38,c)
+         tri(a-1,k-1,k,38,c,id);tri(a-1,k,a,38,c,id)
        }
+       items[before].metric=fore?[.015,.024]:[.012,.014]
      }
      if(side<0)butterfly.split=verts.length-start
    }
@@ -229,15 +350,14 @@ export function subjectBase(s,quick=false){
    }
  }
  if(verts.length>179204||items.length>30000)throw RangeError('Subject exceeds geometry budget');
- const mesh=tree(items,0,true)
- cache={key,static:mesh,dynamic:new Float32Array(verts)}
+ const order=bee?new Uint16Array(items.length):null
+ const treeData=bee?plantTree(items,order):tree(items,0,true)
+ const mesh=world?addressPlant(treeData,s,items,verts):treeData
+ cache={key,static:mesh,dynamic:new Float32Array(verts),order}
  if(flowers.length){
    for(let i=mesh[1];i<mesh.length;i+=16)if(mesh[i+7]&&mesh[i+15]>0)flowers[mesh[i+15]-1].balls.push(i)
    Object.assign(cache,planting(flowers),{butterfly,grass})
  }
- if(bee){
-   botanical.set(key,cache)
-   if(botanical.size>8)botanical.delete(botanical.keys().next().value)
- }
+ if(bee)installPlant(key,cache)
  return cache
 }

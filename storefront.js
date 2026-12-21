@@ -1,10 +1,10 @@
 // Fit a room *inside* an existing generated podium. The renderer and walking
 // controller receive the same split wall, pane, and furnishings. Selection
 // depends on the parcel and its roads, never on which side is in view.
-import {outward} from './envelope.js?v=85795f56c66f'
-import {inside} from './mapdata.js?v=85795f56c66f'
-import {lotSeed} from './architecture.js?v=85795f56c66f'
-import {sculpture,TEXT_FORM} from './lettering.js?v=85795f56c66f'
+import {outward} from './envelope.js?v=5e3975753feb'
+import {inside} from './mapdata.js?v=5e3975753feb'
+import {lotSeed} from './architecture.js?v=5e3975753feb'
+import {sculpture,TEXT_FORM} from './lettering.js?v=5e3975753feb'
 const {sin,cos,hypot,atan2,PI,abs}=Math
 const half=3.82,depth=5.95
 const titles=['BOOKS','GALLERY','RECORDS']

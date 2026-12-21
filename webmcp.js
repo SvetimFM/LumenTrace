@@ -1,8 +1,11 @@
+import {edited} from './world-edits.js?v=5e3975753feb'
+import {worldState,stateAt} from './observation.js?v=5e3975753feb'
 // Registration is per top-level document. This is the only boundary shared
 // by native WebMCP, the local stdio adapter and automated camera tests.
-import {obj,num,int,choice,cameraSchema,cameraPatch,globePose,catalog,destinations,describeCamera,earthPins} from './agent-camera.js?v=85795f56c66f'
-import {stageSchema,describeStage,editStage} from './agent-stage.js?v=85795f56c66f'
-import {captures,previewSchema,photoSchema,videoSchema,jobSchema,mediaSchema,scaleStopsFor} from './agent-captures.js?v=85795f56c66f'
+import {obj,num,int,choice,cameraSchema,cameraPatch,globePose,catalog,destinations,describeCamera,earthPins} from './agent-camera.js?v=5e3975753feb'
+import {stageSchema,describeStage,editStage} from './agent-stage.js?v=5e3975753feb'
+import {scaleStopsFor} from './scale-path.js?v=5e3975753feb'
+import {captures,previewSchema,photoSchema,videoSchema,jobSchema,mediaSchema} from './agent-captures.js?v=5e3975753feb'
 
 // Check the same small JSON Schema vocabulary on every invocation. Hosts
 // differ on whether they check schemas, particularly nested keyframes.
@@ -31,8 +34,11 @@ const openSchema=obj({
  viewpoint:int(0,5,'Optional zero-based preset for drop or orbit.')
 },['destination'])
 const pickSchema=obj({
+ aspect:num(.125,8,'Optional width divided by height of the recording gate. Omit for the current viewport.'),
  x:num(0,1,'Fraction from left of the live viewfinder.'),y:num(0,1,'Fraction from top.'),
- action:choice(['probe','focus','macro','drop','flower'],'Default probe. Focus, frame a surface in macro, add a droplet, or enter a flower patch. Use lumen_open return to exit macro.'),
+ action:choice(['probe','focus','track','core','macro','drop','splash','flower'],'Default probe. Track locks the exact point. In an illustrative section, core locks the nearest highlighted atom if visible. Neither moves the lens. Focus, frame a surface in macro, add a droplet, splash water, or enter a flower patch. Use lumen_open return to exit macro.'),
+ throughGlass:{type:'boolean',description:'Aim through a clear window. Default true for autofocus and probes, false for track and macro.'},
+ strength:num(.01,2,'Water impact strength. Defaults to 1.'),
  radius:num(.2,3,'Drop radius in mm.')
 },['x','y'])
 function definitions(host,media){
@@ -45,25 +51,27 @@ function definitions(host,media){
  }
  const describe=async({detail='all'})=>({
    ...state(detail!=='camera'),...detail==='all'&&{destinations:catalog(),videoFormats:await media.supported()},
-   busy:media.busy()||host.blocked()||false,jobs:media.recent()
+   busy:media.busy()||host.blocked()||false,jobs:media.recent(),
+   ...!host.privateView()&&{rendering:host.room.refine()}
  })
  const open=async({destination,seed,viewpoint})=>{
    if(viewpoint!=null&&!['drop','orbit'].includes(destination))throw Error('Only drop and orbit offer numbered viewpoints.')
    await host.open(destinations.get(destination)?.id??destination,seed,viewpoint)
    return state(true)
  }
- function change(p){
+ async function change(p,signal){
    if(!Object.keys(p).length)throw Error('Supply a camera parameter. Use lumen_inspect to read the current pose.')
-   if(host.earth())host.earth().set(globePose(p))
-   else host.modify(s=>Object.assign(s,cameraPatch(s,p)))
+   if(host.earth())await host.earth().set(globePose(p))
+   else await host.modify(s=>{
+     if(p.time!==undefined&&p.time!==s.time)s=stateAt(worldState(s),p.time)
+     // Record edits at the resolved instant, even when the same tool
+     // call also sought to that instant. Camera motion stays out of it.
+     return edited(s,{...s,...cameraPatch(s,p,host.size())})
+   },false,{signal})
    return state()
  }
  function edit(p){
-   host.modify(s=>{
-     const edited=editStage(s,p,host.size())
-     if(edited.inspect)delete edited.inspect.site
-     return edited
-   },p.action==='add')
+   host.modify(s=>editStage(s,p,host.size()),p.action==='add')
    return state(true)
  }
  const tool=(description,inputSchema,call,options={})=>({description,inputSchema,call,...options})
@@ -71,12 +79,19 @@ function definitions(host,media){
    lumen_inspect:tool('Start here. Inspect the active lens, camera, stage, procedural destinations, video formats and capture jobs. Positions use local X right/east, Y up, Z forward/north. No Gallery access.',
      obj({detail:choice(['all','stage','camera'],'Default all. Stage omits the destination list.')}),describe,{read:true,parallel:true}),
    lumen_open:tool('Open a destination, return, shuffle or land on Earth. Use rain-glass after a city to mount a wet pane there. Custom Earth pins can request map and elevation tiles.',openSchema,open,{open:true}),
-   lumen_camera:tool('Compose a shot. Set only the controls you want to change. Angles in degrees, distances in metres. Earth takes lat, lon, altitude and yaw. Inspect the resulting pose for optical limits.',cameraSchema,change),
-   lumen_pick:tool('Ray-pick the live scene using normalized viewfinder coordinates. Return depth and world point, optionally autofocus, enter macro, place a Rain Glass bead or enter a flower.',pickSchema,async p=>({...await host.pick(p),...state()})),
+   lumen_camera:tool('Compose a shot. Set only the controls you want to change. Angles in degrees, distances in metres. Earth takes geographic position, altitude, heading, elevation, focal length, focus and exposure. Inspect the resulting pose for optical limits.',cameraSchema,change),
+   lumen_pick:tool('Ray-pick the live scene using normalized viewfinder coordinates. Return depth and world point. A free water surface reports nominal depth, displacement and vertical speed in SI units. Optionally autofocus, enter macro, place a Rain Glass bead, splash water or enter a flower.',pickSchema,async p=>({...await host.pick(p),...state()})),
    lumen_edit:tool('Stage a subject or light. Inspect the stage first for supported objects, materials, lamp IDs and gels. Screen coordinates refer to the live viewfinder.',stageSchema,edit),
+   lumen_refine:tool('Inspect, start, pause or resume native viewfinder refinement. Supply x and y for a priority region. A changed camera invalidates previous samples.',
+     obj({action:choice(['status','start','pause','resume']),samples:int(1,4096,'Maximum passes, default 64.'),
+       noise:num(0,1,'Relative RGB standard error target. Zero runs all samples.'),
+       x:num(0,1),y:num(0,1),radius:num(.001,1,'Radius in fractions of the long edge.')}),p=>{
+       if(p.action==='start')host.freeze?.()
+       return {refinement:host.room.refine(p)}
+     }),
    lumen_preview:tool('Trace a clean scouting frame with luminance histogram and inline JPEG data URL. No Gallery entry. Use the final aspect ratio to evaluate composition.',previewSchema,(p,signal)=>media.start('preview',p,signal)),
    lumen_photo:tool('Render a clean JPEG or PNG with optional raw DNG. Returns file IDs and thumbnail. Defaults to local Gallery save, no download. Use wait:false for slow renders.',photoSchema,(p,signal)=>media.start('photo',p,signal)),
-   lumen_video:tool('Film a silent, frame-accurate WebM or MP4. Use keyframes for a moving scene or scale for a reversible zoom through a selected surface, from Earth down to quarks. Returns a job ID immediately unless wait:true. Poll lumen_job for files.',videoSchema,(p,signal)=>media.start('video',p,signal)),
+   lumen_video:tool('Film a silent, frame-accurate WebM or MP4 using keyframes or a scale move. A named scale move freezes scene time. Keyframed motion is independent of render time. Returns a job ID immediately unless wait:true. Poll lumen_job for files.',videoSchema,(p,signal)=>media.start('video',p,signal)),
    lumen_job:tool('Poll a capture by id, cancel a running job, or release a finished job and its temporary files. Release leaves Gallery photos alone.',jobSchema,media.job,{parallel:true}),
    lumen_media:tool('Read a capture file by ID in base64 chunks, or request a browser download. Only agent-created outputs from this tab are available. Use nextOffset until eof.',mediaSchema,media.media,{parallel:true})
  }
@@ -88,11 +103,11 @@ function outputSchema(name){
  const str={type:'string'},number={type:'number'},record={type:'object'}
  const rows={type:'array',items:record}
  const image={...str,description:'JPEG data URL. Decode and display as an image.'}
- const exposure={id:str,status:str,progress:number,width:number,height:number,files:rows,thumbnail:image,scale:record,stage:str}
+ const exposure={id:str,status:str,progress:number,width:number,height:number,files:rows,thumbnail:image,scale:record}
  const state={camera:record,stage:record,viewfinder:record,pins:rows,scaleStops:{type:'array',items:str}}
  const outputs={
-   lumen_inspect:{...state,destinations:rows,jobs:rows,videoFormats:{type:'array',items:str}},
-   lumen_pick:{...state,hit:record},
+   lumen_inspect:{...state,rendering:record,destinations:rows,jobs:rows,videoFormats:{type:'array',items:str}},
+   lumen_pick:{...state,hit:record},lumen_refine:{refinement:record},
    lumen_preview:{preview:image,luminance:record,width:number,height:number},
    lumen_photo:exposure,lumen_video:exposure,lumen_job:exposure,
    lumen_media:{fileId:str,base64:str,nextOffset:number,eof:{type:'boolean'}}
@@ -122,6 +137,7 @@ export function installWebMCP(host){
      if(!['lumen_job','lumen_media'].includes(name))await host.ready(signal)
      signal?.throwIfAborted()
      if(!tool.parallel){
+       await host.finishEdit?.()
        const reason=host.blocked(tool.open)
        if(reason)throw Error(reason)
        if(!tool.open&&host.privateView())throw Error('Open a public scene first. Private prints are outside the capture tools.')

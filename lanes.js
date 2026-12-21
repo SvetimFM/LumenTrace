@@ -4,12 +4,13 @@ const {abs,min,max,cos,sin,atan2,hypot,PI}=Math
 export function laneOffset(path,m,left){
  return (path.one||path.w<4.5?0:min(path.w*.23,2.56))*m*(left?-1:1)
 }
-function edges(path,m,left){
+function edges(path,m,left,walk=false){
  const side=laneOffset(path,m,left),out=[]
  for(let i=0;i<path.tx.length;i++){
    const e=path.tx[m>0?i:path.tx.length-1-i]
    const a=e.a+(m<0?PI:0),c=cos(a),s=sin(a)
-   out.push({x:e.x+c*side*m-(m<0?s*e.l:0),z:e.z-s*side*m-(m<0?c*e.l:0),
+   const lateral=path.circuit?(walk?e.w*.56+(e.bridge?-.92:1.14):min(e.w*.23,2.56)):side*m
+   out.push({x:e.x+c*lateral-(m<0?s*e.l:0),z:e.z-s*lateral-(m<0?c*e.l:0),
      a,c,s,l:e.l,d:m>0?e.d:path.d-e.d-e.l,bridge:e.bridge})
  }
  return out
@@ -60,7 +61,7 @@ function track(legs,turn){
      const line={...e,l:to-from,d:from,x:e.x+e.s*(from-e.d),z:e.z+e.c*(from-e.d)}
      if(prev){
        const delta=prev.s*e.s+prev.c*e.c
-       const r=delta>.99999?0:min(4.5,.4*min(prev.l,line.l),1.5+6*(1-delta))
+       const r=delta>.99999?0:min(path.circuit?8:4.5,.4*min(prev.l,line.l),1.5+6*(1-delta))
        prev.leave=r;line.enter=r
      }
      before.push(line);prev=line
@@ -104,6 +105,11 @@ function track(legs,turn){
  }
  if(!tx.length)return
  return {tx,d,junctions,cross,corner,ring:!turn&&legs[0].path.ring}
+}
+// Walk the inside kerb of a block in either direction. The midpoint
+// seam is straight, including in a lane that turns at every junction.
+export function curbLine(path){
+ return track([{path,m:1,lines:edges(path,1,false,true),start:0,end:path.d}])
 }
 function inbound(path,m,left,at){
  const lines=edges(path,m,left)

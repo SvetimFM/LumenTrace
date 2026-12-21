@@ -1,3 +1,4 @@
+import {observationLog} from './photograph.js?v=5e3975753feb'
 // Offline, silent video. The frame index is the only clock. Both containers
 // carry a seek index and an explicit duration, including the last exposure.
 const bytes=(...values)=>Uint8Array.of(...values)
@@ -29,7 +30,7 @@ function vint(length){
 const element=(id,...parts)=>join([uint(id),vint(size(parts)),...parts])
 const number=(id,n)=>element(id,uint(n))
 
-function webm({width,height,framerate:fps,codec},samples){
+function webm({width,height,framerate:fps,codec},samples,comment){
  const header=element(0x1a45dfa3,number(0x4286,1),number(0x42f7,1),number(0x42f2,4),number(0x42f3,8),
    element(0x4282,text('webm')),number(0x4287,4),number(0x4285,2))
  const info=element(0x1549a966,number(0x2ad7b1,1000000),element(0x4489,float64(samples.length*1000/fps)),
@@ -63,18 +64,20 @@ function webm({width,height,framerate:fps,codec},samples){
    element(0xb7,number(0xf7,1),element(0xf1,u32(pos+p.offset))))))
  const directory=index(index(0).length)
  const prefix=directory.length+info.length+tracks.length
- const first=prefix+cues(0).length
- return new Blob([header,u32(0x18538067),vint(first+offset),directory,info,tracks,cues(first),...clusters],
+ const tags=comment?element(0x1254c367,element(0x7373,element(0x63c0),
+   element(0x67c8,element(0x45a3,text('COMMENT')),element(0x4487,text(comment))))):new Uint8Array()
+ const first=prefix+cues(0).length+tags.length
+ return new Blob([header,u32(0x18538067),vint(first+offset),directory,info,tracks,cues(first),tags,...clusters],
    {type:'video/webm'})
 }
 
 // Non-fragmented, fast-start MP4. Constrained Baseline AVC has no B frames,
 // so decoding and presentation share one timeline and one sample table.
-const box=(name,...parts)=>join([u32(8+size(parts)),text(name),...parts])
+const box=(name,...parts)=>join([u32(8+size(parts)),name==='cmt'?bytes(169,99,109,116):text(name),...parts])
 const full=(name,flags,...parts)=>box(name,u32(flags),...parts)
 const zero=n=>new Uint8Array(n)
 const matrix=join([u32(65536),zero(12),u32(65536),zero(12),u32(0x40000000)])
-function mp4({width,height},samples,description){
+function mp4({width,height},samples,description,comment){
  if(!description)throw Error('The H.264 encoder did not supply an AVC configuration')
  const ftyp=box('ftyp',text('isom'),u32(512),text('isomiso2avc1mp41'))
  const ticks=samples.reduce((sum,s)=>sum+s.duration,0)
@@ -98,11 +101,15 @@ function mp4({width,height},samples,description){
  const stss=full('stss',0,u32(keys.length),join(keys))
  const stsc=full('stsc',0,u32(1),u32(1),u32(samples.length),u32(1))
  const stsz=full('stsz',0,u32(0),u32(samples.length),join(samples.map(s=>u32(s.data.length))))
+ // ISO Base Media metadata. ©cmt is a four-byte atom name (Latin-1).
+ const meta=comment?box('udta',full('meta',0,
+   full('hdlr',0,zero(4),text('mdirappl'),zero(9)),
+   box('ilst',box('cmt',full('data',1,zero(4),text(comment)))))):zero(0)
  function movie(offset){
    const stco=full('stco',0,u32(1),u32(offset))
    const stbl=box('stbl',stsd,stts,stss,stsc,stsz,stco)
    const minf=box('minf',vmhd,dinf,stbl)
-   return box('moov',mvhd,box('trak',tkhd,box('mdia',mdhd,hdlr,minf)))
+   return box('moov',mvhd,box('trak',tkhd,box('mdia',mdhd,hdlr,minf)),meta)
  }
  const payload=samples.map(s=>s.data)
  const moov=movie(ftyp.length+movie(0).length+8)
@@ -137,7 +144,7 @@ export async function createVideo({width,height,fps,frames,format='webm',signal}
  const config=await configFor(format,width,height,fps)
  signal?.throwIfAborted()
  if(!config)throw Error('No WebCodecs encoder for '+format+' at this resolution. Try a smaller size or another format.')
- const samples=[]
+ const samples=[],log=observationLog()
  const stamp=i=>Math.round(i*1e6/fps)
  const keyInterval=Math.max(1,Math.round(2*fps))
  let submitted=0,total=0,description,failure,closed=false,busy=false
@@ -184,7 +191,7 @@ export async function createVideo({width,height,fps,frames,format='webm',signal}
  }
  return {
    close,
-   async add(canvas){
+   async add(canvas,observation){
      check()
      if(busy)throw Error('Await the previous frame first')
      if(submitted>=frames)throw Error('Too many video frames')
@@ -194,6 +201,7 @@ export async function createVideo({width,height,fps,frames,format='webm',signal}
        const i=submitted,timestamp=stamp(i)
        const frame=new VideoFrame(canvas,{timestamp,duration:stamp(i+1)-timestamp})
        try{encoder.encode(frame,{keyFrame:i%keyInterval===0})}finally{frame.close()}
+       log.add(i,observation)
        submitted++
        // Bound the input queue even if a lightweight scene outruns the encoder.
        if(encoder.encodeQueueSize>=4)await flush()
@@ -208,7 +216,8 @@ export async function createVideo({width,height,fps,frames,format='webm',signal}
        if(submitted!==frames)throw Error('Incomplete video')
        await flush()
        if(samples.length!==frames)throw Error('Video encoder returned an incomplete sequence')
-       return format==='mp4'?mp4(config,samples,description):webm(config,samples)
+       const comment=log.description()
+       return format==='mp4'?mp4(config,samples,description,comment):webm(config,samples,comment)
      }finally{close()}
    }
  }

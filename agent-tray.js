@@ -1,10 +1,9 @@
-// The tray lives above the viewfinder, never in the exported film. Earth is
-// a modal dialog, so its controls must live inside that dialog while open.
+// Keep capture controls on the viewfinder and off the exported film.
 export function createTray({cancel,download,release}){
  const host=document.createElement('div')
  host.id='agentTray'
  const root=host.attachShadow({mode:'open'})
- const sheet=new URL('./agent-tray.css?v=85795f56c66f',import.meta.url).href
+ const sheet=new URL('./agent-tray.css?v=5e3975753feb',import.meta.url).href
  root.innerHTML=`
   <link rel="stylesheet">
   <section aria-label="Agent capture">
@@ -30,7 +29,7 @@ export function createTray({cancel,download,release}){
  const panel=$('dialog'),bar=$('progress'),thumb=$('.thumb'),stop=$('.stop')
  let current
  function mount(){
-   const earth=document.querySelector('#earthFlight[open]')
+   const earth=document.getElementById('earthFlight')
    const parent=earth||document.getElementById('view')||document.body
    if(parent===host.parentNode)return
    if(panel.open)closeReview()

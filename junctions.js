@@ -189,7 +189,8 @@ export function paintJunctions(A,box,sample,routes,limit,left,view={x:0,z:0}){
  }
  for(const path of routes){
    const {w}=path
-   for(const j of path.junctions)for(const m of [-1,1]){
+   for(const j of path.junctions)for(const m of path.approach?[1]:[-1,1]){
+     const start=A.length
      if(A.length+32>=limit)break
      if((m>0?j.at:path.d-j.at)<j.clear)continue
      const stop=j.at-m*j.clear,stripe=stop+2.1*m
@@ -211,14 +212,19 @@ export function paintJunctions(A,box,sample,routes,limit,left,view={x:0,z:0}){
        draw(k,-m*2.21,4.18,7,.251,.54,.212,.3)
        draw(k,-m*2.44,4.19,8,.174,.463,.036,.84,j.group)
      }
-     if(!bridge&&crosses.length<14&&hypot(x-view.x,z-view.z)<96){
-       crosses.push({x,z,a,w,group:3})
+     if(!bridge&&(path.approach||crosses.length<14&&hypot(x-view.x,z-view.z)<96)){
+       crosses.push({x,z,a,w,group:3,...(path.approach?{circuit:true}:{})})
        for(let d of [-1,1]){
          const u=d*(w*.56+.3)
          draw(u,m*1.57,1.32,7,.054,1.32,.055,.3)
          draw(u,m*1.57,2.64,7,.135,.22,.139,.3)
          draw(u-d*.145,m*1.57,2.64,8,.033,.132,.089,.84,3)
        }
+     }
+     if(path.approach){
+       const station=[x,z]
+       for(let i=start;i<A.length;i++)A[i].station=station
+       if(start<A.length)A[start].station=[x,z,A.length-start]
      }
    }
  }

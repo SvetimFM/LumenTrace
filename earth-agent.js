@@ -1,72 +1,109 @@
-import {ceiling,orbitHeight,orbitProgress,viewHeading} from './earth-flight.js?v=85795f56c66f'
-import {orbitView,pinAt} from './earth-navigation.js?v=85795f56c66f'
-import {snapshotOrbit,orbitShot} from './earth-record.js?v=85795f56c66f'
-import {earthScene} from './earth-render.js?v=85795f56c66f'
+import {filmScale} from './world.js?v=5e3975753feb'
+import {nadir} from './spatial.js?v=5e3975753feb'
+import {printURL} from './photograph.js?v=5e3975753feb'
+import {ceiling,orbitHeight,orbitProgress,viewHeading} from './earth-flight.js?v=5e3975753feb'
+import {cameraPatch,describeCamera} from './agent-camera.js?v=5e3975753feb'
+import {edited,replayEdits} from './world-edits.js?v=5e3975753feb'
+import {metricArrival,surveyPose,pinAt,orbitView,surveyRay,conditions,landing,chartAt,chartRadius} from './earth-navigation.js?v=5e3975753feb'
+import {snapshotOrbit,orbitShot} from './earth-record.js?v=5e3975753feb'
 
 const rad=Math.PI/180
-function poseAt(state,pose={}){
- const {lat=state.lat,lon=state.lon,yaw=state.yaw/rad,altitude}=pose
+export function orbitPose(state,pose={}){
+ const {lat=state.lat,lon=state.lon,altitude}=pose
+ if(pose.pan!=null&&pose.yaw!=null||pose.pitch!=null&&pose.tilt!=null)throw Error('Choose absolute or relative angles per axis.')
+ const heading=state.manualHeading?state.yaw:viewHeading(state.yaw||0,orbitHeight(state.progress))
+ const yaw=pose.yaw==null?pose.pan==null?state.yaw||0:heading+pose.pan*rad:pose.yaw*rad
+ const pitch=pose.pitch==null?pose.tilt==null?state.pitch:(state.pitch??nadir)-pose.tilt*rad:-pose.pitch*rad
+ if(pitch!=null&&(!Number.isFinite(pitch)||Math.abs(pitch)>nadir+1e-8))throw Error('Elevation must stay within ±90 degrees.')
  if(!Number.isFinite(lat)||Math.abs(lat)>85||!Number.isFinite(lon)||Math.abs(lon)>180)
    throw RangeError('Use latitude −85…85 and longitude −180…180 in degrees.')
  if(!Number.isFinite(yaw))throw RangeError('Yaw must be in degrees.')
- if(altitude!==undefined&&(!Number.isFinite(altitude)||altitude<ceiling||altitude>13500000))
-   throw RangeError('Use 350…13500000 metres in Earth view. Land to go lower.')
+ if(altitude!==undefined&&(!Number.isFinite(altitude)||altitude<1.62||altitude>13500000))
+   throw RangeError('Use 1.62…13500000 metres.')
  const pin=pinAt(lat,lon)
- return {lat:pin.lat,lon:pin.lon,yaw:pose.yaw===undefined?state.yaw:(yaw%360)*rad,
-   manualHeading:pose.yaw!==undefined||!!state.manualHeading,
-   progress:altitude===undefined?state.progress:orbitProgress(altitude),
+ return {lat:pin.lat,lon:pin.lon,yaw,pitch,
+   lens:pose.lens??state.lens,focus:pose.focus??state.focus,sensor:state.sensor,
+   manualHeading:pose.yaw!=null||pose.pan!=null||!!state.manualHeading,
+   progress:altitude===undefined?state.progress:orbitProgress(Math.max(ceiling,altitude)),
    eye:pin.lat===state.lat&&pin.lon===state.lon?state.eye:null}
 }
 
 // The orbiting view keeps the user's pin and the panned optical axis
 // distinct. A flight samples its own poses, without driving the live UI.
-export function earthAgent({source,settings,state,signal,exposure,busy,apply,exit,land,onSave}){
- let planner,rendering=false
+export function earthAgent({source,settings,state,signal,exposure,busy,apply,ready,exit,land,onSave,pause,gate=()=>({width:3,height:2})}){
+
  const available=()=>{
    signal.throwIfAborted()
-   if(rendering||busy())throw Error('Earth is busy. Finish the active exposure or landing first.')
+   if(busy())throw Error('Earth is busy. Finish the active exposure or landing first.')
+ }
+ function district(p){
+   const q=chartAt(p.lat,p.lon)
+   return q.distance<chartRadius?q.chart:null
  }
  function read(){
    const km=orbitHeight(state.progress)
    const yaw=state.manualHeading?state.yaw:viewHeading(state.yaw||0,km)
-   return {lat:state.lat,lon:state.lon,yaw:+(yaw/rad).toFixed(8),altitude:+(km*1000).toFixed(6),
-     city:pinAt(state.lat,state.lon)?.city||null,busy:rendering||busy()}
+   const {width,height}=gate()
+   const view=orbitView(state,width,height)
+   const lens=state.lens??view.camera[2]/filmScale({lens:1,sensor:settings.sensor},width,height)
+   const focus=state.focus??Math.min(1000,km*1000)
+   const {iso,wb,ev,auto,aperture,shutter,film,sensor,blades,polarizer}=describeCamera({...exposure.location.base,...settings})
+   const {hour,date,time,wind,rain:wetness,weather:haze}=landing(source,state)
+   const local=source.districts?.[district(state)]
+   const s=replayEdits({...local},time)
+   const {weather,intensity}=describeCamera({...exposure.location.base,...s,type:6})
+   return {seed:source.seed,hour,date,time,wind,wetness,haze,weather,intensity,iso,wb,ev,auto,aperture,shutter,film,sensor,blades,polarizer,lens,focus,pitch:+(-view.pitch/rad).toFixed(8),lat:state.lat,lon:state.lon,yaw:+(yaw/rad).toFixed(8),altitude:+(km*1000).toFixed(6),
+     city:pinAt(state.lat,state.lon)?.city||null,busy:busy()}
  }
  return {
-   state:read,
-   set(pose){available();apply(poseAt(state,pose));return read()},
+   state:read,pause,
+   async set(pose){
+     available()
+     if(pose.lookAt&&!pose.position)throw Error('Supply a district position with lookAt in orbit.')
+     const p=pose.position?metricArrival(state,pose):pose
+     const {state:next,height}=surveyPose(read(),p,request=>orbitPose(state,request))
+     const {lat,lon,altitude,yaw,pitch,pan,tilt,lens,focus,arrival,dolly,truck,lift,...values}=p
+     const pin=landing(source,next)
+     const patch=cameraPatch({...exposure.location.base,...settings,...pin,type:6},values)
+     const controls=['forecast','weatherStrength','people','traffic','wildlife','fill','neon']
+     const changes=Object.fromEntries(controls.filter(k=>patch[k]!=null).map(k=>[k,patch[k]]))
+     const key=district(next)
+     if(Object.keys(changes).length&&!key)throw Error('Select a mapped district to edit its population and lights.')
+     Object.assign(source,conditions(source,next,values))
+     if(Object.keys(changes).length){
+       const districts=source.districts??={}
+       const prior=replayEdits({...structuredClone(districts[key]),time:source.time},source.time)
+       const row=edited(prior,{...prior,...changes})
+       delete row.time
+       districts[key]=row
+     }
+     for(const k of ['sensor','wb','iso','ev','film','stop','auto','shutter','polar','blades'])
+       if(patch[k]!=null)settings[k]=patch[k]
+     next.sensor=settings.sensor
+     apply(next)
+     if(height<ceiling)await land(height,null,!!arrival||!!dolly||!!lift)
+     else return read()
+   },
+   async ready(){available();await ready?.()},
+   async track(gate){
+     available()
+     const ray=surveyRay(orbitView(state,gate.w,gate.h),gate)
+     if(!ray)throw Error('Select a visible site between 85° S and 85° N.')
+     await land(ray.depth,ray)
+     if(!ray.hit)throw Error('No visible surface at this site.')
+     return ray.hit
+   },
    exit(){available();exit()},
    async land(){available();await land()},
-   async render({width,height,samples=4,pose,raw=false,signal:stop,progress}){
-     available()
-     if(![width,height].every(x=>Number.isInteger(x)&&x>=1&&x<=4096)||width*height>12000000)
-       throw RangeError('Use integer dimensions up to 4096 pixels per side and 12 megapixels total.')
-     if(!Number.isInteger(samples)||samples<1||samples>1024)throw RangeError('Choose 1…1024 samples per pixel.')
-     const shot=poseAt(state,pose),start=performance.now()
-     const cancel=stop?AbortSignal.any([stop,signal]):signal
-     cancel.throwIfAborted()
-     rendering=true
-     try{
-       // Keep map residency across video frames but use the existing
-       // worker pool, lens heap and negative pipeline for the exposure.
-       planner??=await earthScene(source,signal)
-       const film=await planner.filmAt(orbitView(shot,width,height),cancel)
-       const data=await exposure.capture(film,{width,height,samples,raw,signal:cancel,progress})
-       cancel.throwIfAborted()
-       const canvas=document.createElement('canvas')
-       canvas.width=width;canvas.height=height
-       canvas.getContext('2d',{alpha:false}).putImageData(new ImageData(data.image,width,height),0,0)
-       const seconds=(performance.now()-start)/1000
-       const stats={w:width,h:height,n:samples,bounces:3,seconds,backend:data.district?'WASM · District':'WASM'}
-       const orbit=snapshotOrbit(source,shot,{...settings,raw:+!!raw})
-       let saved
-       async function archive(){
-         if(!onSave)throw Error('Gallery unavailable in this view.')
-         const item=orbitShot(orbit,source.districts,data,canvas.toDataURL('image/jpeg',.97),seconds)
-         return {id:item.id,stored:await onSave(item)}
-       }
-       return {canvas,raw:data.digital||null,stats,save:()=>saved??=archive()}
-     }finally{rendering=false}
+   source,settings,
+   pose:p=>orbitPose({...state,sensor:settings.sensor},p),
+   snapshot:()=>structuredClone({...exposure.location.base,...settings}),
+   async archive({canvas,raw,stats,scene}){
+     if(!onSave)throw Error('Gallery unavailable in this view.')
+     const orbit=snapshotOrbit(source,state,{...settings,raw:+!!raw})
+     const data={stats,digital:raw,district:scene.orbitProjection?.city}
+     const item=orbitShot(orbit,source.districts,data,await printURL(canvas,stats.observation),stats.seconds)
+     return {id:item.id,stored:await onSave(item)}
    }
  }
 }

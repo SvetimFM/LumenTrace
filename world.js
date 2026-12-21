@@ -1,8 +1,16 @@
-import {imageScale,relayScale,zoomSpec} from './zoom.js?v=85795f56c66f';
-import {packStreet} from './stage.js?v=85795f56c66f';
-import {directions} from './sampling.js?v=85795f56c66f';
-import {helios} from './profiles.js?v=85795f56c66f';
-import {subjectSettings,packLights} from './lighting.js?v=85795f56c66f';
+import {lensCentre} from './spatial.js?v=5e3975753feb'
+import {packWater} from './water.js?v=5e3975753feb'
+import {packetSize} from './practical.js?v=5e3975753feb'
+import {authored,environment} from './environments.js?v=5e3975753feb'
+import {projectObjective} from './objective.js?v=5e3975753feb'
+import {here} from './continuum.js?v=5e3975753feb'
+import {intrinsicSite,packDistrictCoats} from './surface-material.js?v=5e3975753feb'
+import {packSite,surfaceGate} from './surface-frame.js?v=5e3975753feb'
+import {imageScale,zoomSpec} from './zoom.js?v=5e3975753feb';
+import {packStreet} from './stage.js?v=5e3975753feb';
+import {stripDirections} from './sampling.js?v=5e3975753feb';
+import {helios} from './profiles.js?v=5e3975753feb';
+import {subjectSettings,packLights} from './lighting.js?v=5e3975753feb';
 export const formats=[
   ['Full frame',36,24,24,2.1],['APS-C',23.5,15.6,26,2.3],['Micro 4/3',17.3,13,20,2.6],['1-inch',13.2,8.8,20,3.2],['Medium format',43.8,32.9,50,2.0],['Monochrome',36,24,40,1.4]
 ];
@@ -15,7 +23,9 @@ export const glass=[
  ['Helios-44M',58,2,.5,'6 elements · 8 blades']
 ];
 export function filmScale(s,w,h){
- const [,a,b]=formats[s.sensor||0];return Math.max(Math.max(w,h)/a,Math.min(w,h)/b)*s.lens*(s.inspect?.ratio||imageScale(s))
+ const d=s.inspect
+ if(d?.distance&&d.field)return Math.max(w,h)*d.distance/d.field
+ const [,a,b]=formats[s.sensor||0];return Math.max(Math.max(w,h)/a,Math.min(w,h)/b)*s.lens*imageScale(s)*(s.inspect?.ratio||1)
 }
 export const palettes=[
   // zenith, clouds, horizon, key, underwater scatter
@@ -56,6 +66,7 @@ export function changeMaterial(o,m){
   o.material=m;o.ior=materials[m][1];o.rough=materials[m][2]
 }
 export function generate(type=0,seed=startSeed){
+  if(environment(type)?.initial)return authored(type,seed)
   if(type>=7)return {...generate(0,seed),...subjectSettings(type,seed)};
   const random=rng(seed),pick=a=>a[Math.floor(random()*a.length)],rand=(a,b)=>a+(b-a)*random();
   const first=type===0&&seed===startSeed;
@@ -174,9 +185,10 @@ export function generate(type=0,seed=startSeed){
   return s
 }
 export function pack(s){
-  let a=new Float32Array(1280);
+  let a=new Float32Array(packetSize(s.type===6?s.objects.length+4:0));
   a.set([s.seed,s.type===3?0:s.type,s.style,s.az,s.alt,s.sunR,s.power,s.wind,s.water,s.liquid,s.disp,s.blades,...palettes[s.style].flat(),
   s.yaw,s.pitch,s.distance,...s.target,s.lens,s.stop,s.focus,s.shutter,s.objects.length,s.time]);
+  if(s.type===6&&s.distance)a.set([0,...lensCentre(s)],29)
   // The final focus detent represents infinity. At 2,400 mm even
   // 1 km leaves a visible circle of confusion when aiming at the sky.
   if(!s.optic&&s.focus>=999)a[35]=1e7;
@@ -185,11 +197,30 @@ export function pack(s){
   a.set([...formats[s.sensor||0].slice(1,3),s.optic||0],45);
   if(s.inspect){
     // Use one projection for picks, previews, motion reprojection and film.
-    const relay=relayScale(s)
-    a[45]/=relay;a[46]/=relay
-    if(s.inspect.deep)a[34]=1e9
+    const {distance,field,ratio}=s.inspect
+    if(distance&&field){
+      // Inspection is a physical window at the selected depth. The short
+      // side crops that window, even at a square or portrait output. Undo
+      // the close-focus magnification already applied by the ray generator.
+      a[45]=a[46]=s.lens*field*imageScale(s)/distance/(s.inspect.base?.through?.[13]??1)
+    }else{a[45]/=ratio;a[46]/=ratio}
+    const d=s.inspect,t=d.deep?d.relay??1:0
+    if(s.optic&&d.base&&distance&&field){
+      // Retain the physical glass and mechanical stop. The relay can
+      // sample a smaller virtual pupil behind it. The WASM prescription
+      // solver supplies the same chief-ray correction to both backends.
+      a[1328]=t
+      if(d.amount||d.panX||d.panY||s.focus!==d.base.focus){
+        const [x,y]=surfaceGate(s)
+        const residual=d.base.offset?(1-d.relay)*field/d.base.field:0
+        a[1329]=distance
+        a.set([x,y,x*field+residual*(d.base.offset?.[0]||0),y*field+residual*(d.base.offset?.[1]||0)],1336)
+      }
+    }else if(t)a[34]=t===1?1e9:s.stop/(1-t)
   }
-  a.set(directions,1164);
+  packSite(s,a)
+  packWater(s,a)
+  a.set(stripDirections,1164);
   a[1032]=s.bounces??10;
   // Projected radius of the district sun, matching the sky disc.
   // A zero radius retains a collimated source for optical checks.
@@ -200,12 +231,19 @@ export function pack(s){
     a.set(p.surfaces.flat(),1100)
   }
   if(s.type>=7)packLights(s,a);
-  if(s.type===6){packStreet(s,a);return a}
-  if(s.ripple)a.set([1,...s.ripple],39);
-  s.objects.forEach((o,i)=>{const [mat,,,tint,spread]=materials[o.material];a.set([o.x,o.y,o.z,o.r,o.form,mat,o.ior,o.rough,...tint,o.angle,spread],48+i*16)});
+  if(s.type===8)a.set(intrinsicSite(s,-4,30),1402)
+  if(s.type===6){packStreet(s,a);packDistrictCoats(s,a);return a}
+  if(s.type<6){
+    const world=here(s),coat=id=>intrinsicSite(s,id,id,0,null,world)
+    a.set([...coat(-1),...coat(-3),...coat(-5)],1402)
+    s.objects.forEach((o,i)=>{
+      const [mat,,,tint,spread]=materials[o.material]
+      a.set([o.x,o.y,o.z,o.r,o.form,mat,o.ior,o.rough,...tint,o.angle,spread,...coat(i)],48+i*16)
+    })
+  }
   return a
 }
-export {engine} from './lens-module.js?v=85795f56c66f'
+export {engine} from './lens-module.js?v=5e3975753feb'
 export function exposure(s){
   const bias=Math.log2(s.shutter*250*s.iso/100*16/(s.stop*s.stop));
   return (s.auto?(s.inspect?.meter||0):bias-(s.polar>=0?1:0))+s.ev
@@ -215,6 +253,7 @@ const lut=Uint8Array.from({length:8192},(_,i)=>{
   return Math.round(255*Math.pow(Math.min(y,1),.455))
 });
 export function reconstruct(sums,w,h,n,s,scratch=null){
+  if(s.specimen)return sums
   // A small sensor filter softens high-variance highlights without clipping them first.
   if(n>1&&n<32){
     let amount=(s.type===1?.78:s.disp>0?.43:.34)*Math.min(1,8/n);
@@ -264,6 +303,7 @@ export function windowPreview(sums,w,h,n,s,scratch=null){
   return out
 }
 export function develop(image,sums,w,h,n,s,top=0,fullHeight=h,band=false,fast=false,scratch=null,sampled=false){
+  if(s.specimen&&!band&&!sampled)sums=projectObjective(sums,w,h,s.specimen)
   const preview=!band&&!sampled&&!fast?windowPreview(sums,w,h,n,s,scratch):null
   sums=preview??reconstruct(sums,w,h,n,s,scratch)
   const [,width,height,mp,read]=formats[s.sensor||0];

@@ -1,7 +1,7 @@
 // The selected surface is fixed for this take. Never capture the composited
 // page or its overlay. Only render() can supply encoder frames.
-import {videoFormats} from './agent-video.js?v=85795f56c66f'
-import {stops,stopLabels,describeDepth,landmark,minimumField} from './matter-depth.js?v=85795f56c66f'
+import {videoFormats} from './agent-video.js?v=5e3975753feb'
+import {stops,stopLabels,describeDepth,landmark,minimumField} from './matter-depth.js?v=5e3975753feb'
 
 const names={earth:'Earth',camera:'Camera',macro:'Macro',current:'Current view',
  ...Object.fromEntries(stops.map((s,i)=>[s,stopLabels[i]]))}
@@ -14,22 +14,17 @@ function setup(f,aspect){
    fps:+f.fps.value,samples:+f.samples.value,format:f.format.value,roundTrip:f.roundTrip.checked,
    ...f.loop.checked&&{loop:true}}
 }
-export function openScaleFilm({room,scene,slide,earth,render,microscope=false}){
+export function openScaleFilm({room,scene,slide,levels,render,scout,microscope=false,locked=false}){
  if(document.getElementById('scaleFilm'))return
  if(!document.getElementById('scaleFilmStyle')){
    const link=document.createElement('link')
    link.id='scaleFilmStyle'
    link.rel='stylesheet'
-   link.href=new URL('./scale-controls.css?v=85795f56c66f',import.meta.url).href
+   link.href=new URL('./scale-controls.css?v=5e3975753feb',import.meta.url).href
    document.head.append(link)
  }
- const source=microscope?document.querySelector('#matter canvas'):
-   room?.live&&!room.live.hidden?room.live:room?.canvas
+ const source=room.live&&!room.live.hidden?room.live:room.canvas
  const aspect=(source?.clientWidth/source?.clientHeight)||room?.aspect||16/9
- const levels=[...stops]
- if(scene)levels.unshift('camera','macro')
- if(scene&&earth)levels.unshift('earth')
- if(microscope)levels.push('current')
  const labels=slide.material>=5?{...names,molecule:'Lattice'}:names
  const choices=levels.map(key=>[key,labels[key]])
  const box=document.createElement('dialog')
@@ -62,7 +57,7 @@ export function openScaleFilm({room,scene,slide,earth,render,microscope=false}){
        <div class="sfTrip">
          <label title="Follow the same route in reverse"><input type="checkbox" name="roundTrip">Return trip</label>
          <span>End where you started</span>
-         <label hidden title="Use an artistic transition from quarks to Earth"><input type="checkbox" name="loop">Loop to Earth</label>
+         <label hidden title="Pull back to Earth through the same poses, ready to repeat"><input type="checkbox" name="loop">Loop to Earth</label>
        </div>
        <label>Seconds<input name="seconds" type="number" inputmode="numeric" min="1" max="60" step="1" value="8" required></label>
        ${select('Frame rate','fps',[12,24,30].map(n=>[n,n+' fps']))}
@@ -85,14 +80,15 @@ export function openScaleFilm({room,scene,slide,earth,render,microscope=false}){
  const canvas=$('canvas'),badge=$('.sfBadge'),video=$('video'),save=$('a')
  const start=$('[type=submit]'),cancel=$('.sfCancel'),edit=$('.sfEdit'),close=$('.dialogTitle button')
  const message=$('.sfStatus'),meter=$('progress'),summary=$('.sfSummary')
- let active,url
- f.from.value=microscope?'current':levels[0]
- f.to.value=microscope&&slide.deep?.nm<=minimumField?levels[0]:'quarks'
+ const selection=new AbortController()
+ let active,url,still,developing=true
+ f.from.value=microscope||locked?'current':levels[0]
+ f.to.value=(microscope||locked)&&slide.deep?.nm<=minimumField*(1+1e-10)?levels[0]:'quarks'
  const {name,atom}=describeDepth(slide)
  // A named model and the exact microscope view can share the same width.
  // The renderer would have nowhere to travel between those endpoints.
  const currentStop=slide.deep?stops.find(key=>Math.abs(landmark(slide,key)/slide.deep.nm-1)<1e-10):
-   !slide.z?'slide':null
+   !slide.z&&microscope?'slide':null
  const equivalent=key=>key==='current'&&currentStop?currentStop:key
  function settings(event){
    const canLoop=f.from.value==='earth'&&f.to.value==='quarks'
@@ -103,9 +99,9 @@ export function openScaleFilm({room,scene,slide,earth,render,microscope=false}){
    const same=equivalent(f.from.value)===equivalent(f.to.value),options=setup(f,aspect)
    const {seconds,width,height,fps,from,to}=options
    const model=[from,to].some(k=>stops.includes(k)||k==='current')
-   $('.sfCaption').textContent=options.loop?'An artistic transition joins the quark model to Earth.':model?`Illustrative model · ${name} → ${atom}`:'The camera moves while the scene stays still.'
+   $('.sfCaption').textContent=options.loop?'Return through the same site to Earth. The final frame leads into the first.':model?`Illustrative model · ${name} → ${atom}`:'The camera moves while the scene stays still.'
    summary.textContent=`${width} × ${height} · ${seconds*fps} frames · Silent`
-   start.disabled=!f.format.value||same||!f.seconds.validity.valid
+   start.disabled=developing||!f.format.value||same||!f.seconds.validity.valid
    if(f.format.value)message.textContent=same?'Choose two different scales.':
      !f.seconds.validity.valid?'Set a duration of 1–60 seconds.':
      width*height*fps*seconds*options.samples>1.2e8?'High quality can take several minutes.':''
@@ -127,8 +123,9 @@ export function openScaleFilm({room,scene,slide,earth,render,microscope=false}){
    video.hidden=edit.hidden=save.hidden=!review
    canvas.hidden=badge.hidden=review
    if(!running&&!review){
-     badge.textContent='Selection'
-     try{preview(source)}catch{badge.textContent='Preview unavailable'}
+     badge.textContent=developing?'Developing…':still?'Selection':'Preview unavailable'
+     if(still)preview(still)
+     else canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height)
      settings()
    }
  }
@@ -198,10 +195,20 @@ export function openScaleFilm({room,scene,slide,earth,render,microscope=false}){
  box.oncancel=e=>{if(active){e.preventDefault();stop()}}
  document.body.append(box);box.showModal()
  const done=new Promise(resolve=>box.onclose=()=>{
-   stop();release();box.remove();resolve()
+   selection.abort();stop();release();box.remove();resolve()
  })
  message.textContent='Checking video support…'
  mode('setup')
+ // WebGPU may discard the swapchain texture immediately after presentation.
+ // Expose a small still of the locked instant, reusable after playback.
+ const side=640
+ scout({width:aspect>=1?side:even(side*aspect),height:aspect<=1?side:even(side/aspect),
+   signal:selection.signal,receive:({canvas})=>{still=canvas}}).catch(error=>{
+     if(!selection.signal.aborted)console.warn('Film preview',error)
+   }).finally(()=>{
+     developing=false
+     if(box.open)mode('setup')
+   })
  videoFormats().catch(()=>[]).then(formats=>{
    if(!box.open)return
    for(const type of ['mp4','webm'])if(formats.includes(type))f.format.add(new Option(type.toUpperCase(),type))

@@ -1,107 +1,233 @@
-// Site names are a closed vocabulary. No user text, coordinates or lamp
-// settings belong in this part of a share. The two numeric codes select
-// a representative optical relief and the material that resolves under it.
-// A proxy is a comparison, not an identification of a chemical compound.
-const sites={
- bark:[0,0,'Bark'],timber:[0,0,'Timber'],leaf:[6,0,'Leaf'],bud:[0,0,'Bud'],
- petal:[0,0,'Petal'],pollen:[7,0,'Pollen'],print:[0,0,'Print',true],
- silk:[1,1,'Silk'],cloth:[1,1,'Fabric',true],skin:[0,1,'Skin'],
- stone:[2,2,'Stone'],ground:[2,2,'Ground'],facade:[2,2,'Facade',true],
- glass:[2,2,'Glass'],lens:[2,2,'Lamp cover',true],mineral:[2,2,'Sediment'],
- porcelain:[2,2,'Porcelain',true],obsidian:[2,2,'Obsidian'],
- chrome:[2,6,'Chrome'],metal:[2,7,'Metal',true],gold:[2,5,'Gold'],
- water:[4,3,'Water'],dew:[3,3,'Dew'],rain:[3,3,'Rain'],film:[3,3,'Liquid',true],
- wine:[3,3,'Wine',true],glycerol:[3,3,'Glycerol',true],oil:[3,3,'Oil',true],
- diatom:[4,2,'Diatom shell'],spicule:[4,2,'Spicule',true],cell:[4,3,'Cell fluid'],
- feather:[1,1,'Feather'],insect:[0,4,'Cuticle'],butterfly:[5,4,'Wing scales'],bee:[8,4,'Bee wing'],
- surface:[2,2,'Surface',true]
-}
-const finishes={
- Crystal:'glass',Lagoon:'glass',Rose:'glass',Amber:'glass',Violet:'glass',Frost:'glass',
- Chrome:'chrome',Gold:'gold',Porcelain:'porcelain',Obsidian:'obsidian',Light:'lens'
-}
+import {displacement,materialPoint,moveSample,sampleName,putLattice,followCore,slideTicks,nanoOrigin} from './lattice.js?v=5e3975753feb'
+// An orthographic starting setup on a calibrated specimen. No camera,
+// time source or renderer belongs to the slide. Keep dyadics in JS.
+import {wingSite} from './wing-field.js?v=5e3975753feb'
+import {lotSeed} from './architecture.js?v=5e3975753feb'
+import {entryField,totalZoom,maxDepth,minimumField,specimenKey,shiftDepth,edgeOf,modelInfo,fieldOf,describeDepth,unitLabel,materialOf} from './matter-depth.js?v=5e3975753feb'
+import {wingFrame,wingLimit,constrainWing,wingGeometry,wingProjection,hindwing,wingPitch,wingSection} from './wing.js?v=5e3975753feb'
+import {wingStrip,wingId} from './continuum.js?v=5e3975753feb'
+import {generate} from './world.js?v=5e3975753feb'
 
-function district(field,type,theme){
- if(field==='drop'){
-   if(type===9){
-     if(theme===140||theme===141)return 'diatom'
-     if(theme===142)return 'spicule'
-     if(theme===150)return 'mineral'
-     if(theme>=143&&theme<=152)return 'cell'
+// At a deep zoom, retain the exact high bits and convert only a local
+// neighbourhood to floats. The camera can cross the usual 2^53 wall.
+const fixed=(n,e)=>BigInt(Math.round(n*2**(33+e-Math.floor(e))))<<BigInt(Math.floor(e)-33)
+export function move(m,dz,u=0,v=0,dx=0,dy=0){
+ const z=Math.min(m.mode===8?wingLimit:Infinity,Math.max(0,m.z+dz)),bits=Math.max(m.bits,Math.ceil(z)+48)
+ const shift=BigInt(bits-m.bits)
+ for(const [k,p,d] of [['x',u,dx],['y',v,dy]]){
+   m[k]=(m[k]<<shift)+fixed(p-d,bits-m.z)-fixed(p,bits-z)
+ }
+ m.z=z;m.bits=bits
+ if(m.mode===8)constrainWing(m)
+}
+const axes=(m,u,v,w,h)=>m.mode===8?wingFrame(w,h,m).local(u,v):[u,v]
+const span=m=>m.mode===8?wingPitch(hindwing(m))*.001:entryField(m)*2**edgeOf(m)*1e-9
+function section(m,point){
+ const wing=m.mode===8
+ const pitch=span(m)
+ const position=wing?wingProjection({...m,...point},1,1).slice(3,5).map(x=>x*.001*pitch):
+   [point.x,point.y].map(x=>slideTicks(x,point.bits,entryField(m)*2**edgeOf(m)))
+ const seed=m.seed%16777216
+ const {model,selected,point:positionTicks}=materialPoint(materialOf(m),seed,position,m.sample)
+ return {positionTicks,seed,selected,offset:displacement(model,m.sample)}
+}
+function differential(m,w,h){
+ if(m.mode!==8)return [1,0,0,-1]
+ const {theta}=wingFrame(w,h,m)
+ const c=Math.cos(theta),s=Math.sin(theta)
+ return [c,-s,-s,-c]
+}
+const ratio=m=>m.deep?m.deep.nm/m.deep.entry:1
+// Historical slide centres can carry thousands of fractional bits.
+// Keep the integral origin in ticks. Scale a short mantissa only after
+// subtraction, including after a return to ordinary magnification.
+function inTicks(d,bits){
+ const tail=Math.max(0,Math.floor(bits)-112)
+ return BigInt(Math.round(d*2**(bits-tail)))<<BigInt(tail)
+}
+function localValue(n,bits){
+ const tail=Math.max(0,bits-112)
+ return Number(n>>BigInt(tail))/2**(bits-tail)
+}
+const difference=(a,b,k)=>localValue(a[k]-(b[k]<<BigInt(a.bits-b.bits)),a.bits)
+// Add only short displacements to the signed dyadic position. A gate
+// can remain sub-pixel even if the old slide origin is far from zero.
+function at(m,u,v,w,h){
+ const q=m.deep&&m.pin?m.pin:m
+ const bits=Math.max(q.bits,Math.ceil(totalZoom(m))+48)
+ const [a,b]=axes(m,u+(m.deep?.x??0),v+(m.deep?.y??0),w,h)
+ const correction=m.deep?section(m,q).offset:[0,0]
+ const tick=(k,d)=>(q[k]<<BigInt(bits-q.bits))+inTicks(d*ratio(m),bits-m.z)+
+   inTicks(correction[+(k==='y')]/span(m),bits)
+ return {bits,x:tick('x',a),y:tick('y',b)}
+}
+export function onSpecimen(m,point){
+ if(m.mode!==8)return true
+ const [,,,x,y]=wingProjection({...m,...point},1,1)
+ const hind=hindwing(m)
+ return x>=0&&x<999&&y>=wingSection(x,0,hind)-1e-8&&y<=wingSection(x,1,hind)+1e-8
+}
+function portable(point){
+ const {x,y,bits}=point,trim=BigInt(Math.max(0,bits-128))
+ return {x:x>>trim,y:y>>trim,bits:Math.min(128,bits)}
+}
+export function pickSpecimen(m,{x,y,w,h,core}){
+ const side=Math.max(w,h)
+ const u=(x-w/2)/side,v=(y-h/2)/side
+ if(core&&!m.deep)throw Error('Choose an illustrative section first.')
+ const selected=selectSpecimen(m,u,v,w,h,core)
+ return selected?{u:m.anchor[0],v:m.anchor[1],selected}:{u,v,selected}
+}
+export function selectSpecimen(m,u,v,w,h,core=false){
+ const point=at(m,u,v,w,h)
+ if(!onSpecimen(m,point))return false
+ if(m.deep){
+   // Preserve the original optical support. An interior pick is a
+   // signed displacement on it, even when the original link had no pin.
+   const {nm,x,y}=m.deep
+   const J=differential(m,w,h)
+   let sample=moveSample(m.sample,J,nm*1e-9,u,-v,-x,y)
+   if(core){
+     const {selected}=section({...m,sample},m.pin??m)
+     const lock=followCore(sample,selected,J,nm*1e-9,u,-v,w,h)
+     u=lock.u;v=-lock.v;sample=lock.sample
    }
-   return 'water'
+   if(m.mode===8)m.gateAspect??=w/h
+   if(sample)m.sample=sample
+   else delete m.sample
+   m.pin??=portable(m)
+   m.anchor=[u,v]
+   Object.assign(m.deep,{x:-u,y:-v})
+   return true
  }
- if(type===9){
-   if(theme===82)return 'stone'
-   if(theme===83||theme>=120&&theme<=124)return 'leaf'
-   if(theme===84)return 'petal'
-   if(theme===85)return 'insect'
-   if(theme===86)return 'feather'
-   if(theme===87)return 'pollen'
-   if(theme===125)return 'bud'
-   if(theme>=126&&theme<=128)return 'bark'
-   return 'timber'
- }
- if(type===7){
-   if(theme===96)return 'glass'
-   if(theme===93||theme===97)return 'timber'
-   if(theme>=101&&theme<119)return 'print'
-   if(theme===91||theme===95)return 'metal'
- }
- if(type===1)return 'facade'
- if(type===4)return field==='orbit'?'surface':'water'
- if(type===6||type===8||type===13)return 'lens'
- if(type===10||type===12&&theme===1)return 'metal'
- if(type===11)return 'glass'
- if(type===14&&(theme===2||theme===3))return 'skin'
- if(type===14||type===15)return 'cloth'
- if(type===20||type===5)return 'ground'
- if(type===0||type===2||type===3||type===16)return 'stone'
- return 'surface'
+ delete m.sample
+ if(m.mode===8)m.gateAspect??=w/h
+ // An old centre can retain more bits than the chosen patch needs.
+ // Keep the exact slide and bound the separate, portable pick address.
+ m.pin=m.z<64?portable(point):point
+ m.anchor=[u,v]
+ return true
 }
-function classify(s,hit){
- const id=hit[0],t=hit[5],k=hit[9]
- // Studio picks overload the geometry type with the object index.
- // Resolve the actual finish first, including district glyphs and lights.
- if(id>=0){
-   const objects=s.type===13?s.paneSite?.objects:s.type===7?s.surround?.ground?.objects:s.objects
-   const finish=objects?.[id]?.material
-   return Object.hasOwn(finishes,finish)?finishes[finish]:'surface'
+// A mounted adult wing is surveyed in its parent world. Negative stops
+// open its calibrated field rather than clamping to an entire wing.
+// Independent historical teaching plates retain their original extent.
+export const attachedWing=m=>m.mode===8&&!m.pupal&&m.continuum?.kind==='wing'&&m.continuum.seed===m.seed
+export function minimumZoom(m,w,h){
+ return attachedWing(m)?Math.log2(entryField(m,w,h)*2**edgeOf(m)/4e16):0
+}
+// Travel is the finite user-facing axis. The fixed-point operator above
+// remains usable for decoding historical slides whose addresses ran deeper.
+export function travelScale(m,dz,u=0,v=0,dx=0,dy=0,w=1200,h=820){
+ const edge=edgeOf(m),entry=entryField(m,w,h),prior=totalZoom(m)
+ if(!Number.isFinite(dz+u+v+dx+dy))return
+ const limit=maxDepth(m,w,h)
+ const z=prior+dz>=limit-1e-10?limit:Math.max(minimumZoom(m,w,h),prior+dz)
+ if(z===prior&&!dx&&!dy)return
+ const optical=Math.min(z,edge)-m.z
+ if(!m.pin&&m.anchor&&!selectSpecimen(m,...m.anchor,w,h))return
+ if(z<0&&!m.pin&&!selectSpecimen(m,u-dx,v-dy,w,h)&&!selectSpecimen(m,0,0,w,h))return
+ if(!m.pin&&z>edge&&!m.deep&&(u||v)&&!selectSpecimen(m,u-dx,v-dy,w,h))return
+ if(!m.pin&&m.deep&&(Math.abs(m.deep.x-dx)>.24||Math.abs(m.deep.y-dy)>.24))
+   selectSpecimen(m,-m.deep.x,-m.deep.y,w,h)
+ if(m.pin){
+   // Retain the original hit through every subsequent wheel/keyframe.
+   // Dragging changes its gate location without changing the site.
+   const [a,b]=m.anchor
+   const aim=[a+dx,b+dy].map(q=>Math.max(-2,Math.min(2,q)))
+   const local=axes(m,...aim,w,h)
+   const bits=Math.max(m.bits,Math.ceil(Math.min(z,edge))+48)
+   m.bits=bits;m.z=Math.min(z,edge)
+   for(const [i,k] of ['x','y'].entries()){
+     const shift=BigInt(bits-m.pin.bits)
+     const sub=m.sample?inTicks(Number(m.sample[i])/2**80/span(m),bits):0n
+     m[k]=(m.pin[k]<<shift)+sub-inTicks(local[i],bits-m.z)
+   }
+   m.anchor=aim
+   if(m.deep||z>edge){
+     shiftDepth(m,z,entry)
+     if(m.deep)Object.assign(m.deep,{x:-aim[0],y:-aim[1]})
+   }
+ }else{
+   if(optical||(!m.deep&&z<=edge&&(dx||dy)))move(m,optical,...axes(m,u,v,w,h),...axes(m,dx,dy,w,h))
+   if(m.deep||z>edge)shiftDepth(m,z,entry,dx,dy)
  }
- if(s.type<6)return Math.abs(s.liquid-1.333)<.02?'water':'film'
- if(s.type===10)return id===-1?'water':'silk'
- if(s.type===13){
-   if(t===62||t===61&&s.sheet>0)return ['rain','glycerol','oil','wine'][s.fluid]||'film'
-   if(t===61)return 'glass'
-   return district(s.field,t,k)
+ if(m.deep&&z===limit)m.deep.nm=minimumField
+}
+export function layers(m){
+ // Keep the original specimen and its fine structure in register.
+ // Only historical, out-of-range addresses need the old octave decoder.
+ const octave=m.z<=edgeOf(m)?0:m.z/2
+ const u=new Float32Array(19),band=Math.floor(octave),t=octave-band,fade=t*t*(3-2*t)
+ const fine=m.mode>=4?.045:.22
+ for(let i=0;i<3;i++){
+   const n=band+i,e=n*2,local=k=>{
+     const b=BigInt(m.bits-e)
+     return Number(BigInt.asIntN(Number(b)+6,m[k])>>(b-32n))/2**32
+   }
+   u.set([local('x')*7,local('y')*7,7*2**(e-m.z),[(1-fine)*(1-fade),fine+(1-2*fine)*fade,fine*fade][i],lotSeed(m.seed,n,0)/4294967296],5*i)
  }
- if(s.type===8&&t===30)return 'skin'
- if(s.type===7){
-   if(t===38)return s.continuum?.kind==='flower'?'bee':'butterfly'
-   if(t===31)return 'petal'
-   if(t===32)return k===85?'insect':'pollen'
-   if(t===33||t===39)return 'leaf'
-   if(t===36)return 'insect'
+ const a=m.angle*Math.PI/180
+ u.set([m.mode,Math.cos(a),Math.sin(a),m.seed/4294967296],15)
+ return u
+}
+export function slideParams(m){
+ const data=new Float32Array(20)
+ data.set(layers(m))
+ // Wing relief has its own chart instead of the three generic octaves.
+ if(m.mode===8){
+   data.fill(0,0,15)
+   if(m.incident)data.set([1,...m.incident],0)
  }
- if(s.type===9){
-   if(t===34)return 'leaf'
-   if(t===35||t===36)return 'insect'
-   if(t===37)return 'dew'
- }
- // District flights use theme 86 for birds too. An actual linked
- // membrane carries a signed UV chart in the last two pick slots.
- if(t===9&&k===86&&hit[11]<-1.6)return 'insect'
- return district(s.field,t,k)
+ data[19]=m.time||0
+ return data
 }
 
-export function specimen(s,hit){
- const site=classify(s,hit)
- const [mode,material]=sites[site]
- return {site,mode,material}
+const empty=new Float32Array(12)
+export function specimenScene(m,detector={},mount){
+ const specimen=structuredClone(m)
+ return {...generate(11,m.seed),...detector,style:0,optic:0,type:11,seed:m.seed,objects:[],time:m.time||0,
+   yaw:0,pitch:0,distance:0,focus:.2,lens:50,stop:1,ev:detector?.ev??0,auto:detector?.auto??true,
+   shutter:detector?.shutter??1/250,wb:detector?.wb||5400,
+   iso:detector?.iso||100,sensor:detector?.sensor||0,film:detector?.film||0,
+   target:[0,0,0],continuum:m.continuum,specimen,...(mount?{mount}:{})}
 }
-export function siteInfo(m){
- const key=m.site
- if(!Object.hasOwn(sites,key))return null
- const [mode,material,label,proxy]=sites[key]
- return m.mode===mode&&m.material===material?{label,proxy}:null
+export function specimenInfo(m,aspect){
+ const width=fieldOf(m,aspect,1)
+ const {name,atom,level,note,title}=describeDepth(m)
+ const point=m.pin??(m.anchor?at(m,...m.anchor,aspect,1):m)
+ const key=specimenKey(m,point)
+ return modelInfo({field:width/1e9,unit:unitLabel(width),material:name,level,title,note,atom,
+   ...sampleName(wingSite(m,point,false)?.id??[m.seed,m.mode,key].join('/'),m.sample),science:!!m.deep},m.sample,m.sample&&m.deep?section(m,point).selected:null)
+}
+export function specimenFrame(s,params,aspect){
+ const m={...s.specimen,time:s.time}
+ const wing=m.mode===8,ratio=m.deep?m.deep.nm/m.deep.entry:1
+ const data=slideParams(m)
+ const centre=m.pin&&m.deep?at(m,0,0,aspect,1):null
+ const dx=centre?difference(centre,m,'x'):0,dy=centre?difference(centre,m,'y'):0
+ if(!wing&&m.deep)for(let k=2;k<15;k+=5){
+   data[k-2]+=dx*data[k]*2**m.z;data[k-1]+=dy*data[k]*2**m.z
+   data[k]*=ratio
+ }
+ params.set([11,m.seed&65535,m.seed>>>16,m.deep?.entry||0],1324)
+ params.set(data,1344)
+ if(wing){
+   const p=wingProjection(m,aspect,1)
+   p[2]*=Math.max(1,aspect)*ratio
+   p[3]+=1000*dx;p[4]+=1000*dy
+   params.set(p,1364)
+   params[1370]=m.angle
+   params[1371]=wingStrip(wingId(m.continuum))
+ }
+ if(m.deep){
+   const {nm,x,y}=m.deep,point=m.pin??m
+   const {positionTicks,seed,selected}=section(m,point)
+   const J=differential(m,aspect,1)
+   params.set([nm*1e-9,-x,y,materialOf(m),0,0,...J,
+     seed,seed&65535,seed>>>16,data[16],data[17],m.mode],1280)
+   params[1311]=1/.56
+   params.set(nanoOrigin(positionTicks,J,nm*1e-9,-x,y),1317)
+   if(nm<451)putLattice(params,selected)
+ }
+ return {geometry:{source:wing?wingGeometry(hindwing(m)):empty},dynamic:null,params}
 }

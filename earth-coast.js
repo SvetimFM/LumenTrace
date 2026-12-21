@@ -1,3 +1,5 @@
+import {earthMasks} from './earth-masks.js?v=5e3975753feb'
+export {earthMasks}
 // Natural Earth via world-atlas. ISC in earth-atlas.js. See optics/earth-masks.py.
 export function make(w,h=w){
  if(typeof document==='undefined')return new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true})
@@ -40,12 +42,9 @@ export function unpackMasks(input,atlas=new Uint8Array(maskBytes)){
  if(j!==maskBytes)throw Error('Incomplete Earth masks')
  return atlas
 }
-let masks,decoded
-export function coasts(){
- return masks??=fetch(new URL('./earth-masks.bin?v=85795f56c66f',import.meta.url)).then(async response=>{
-   if(!response.ok)throw Error('Earth masks unavailable')
-   return new Uint8Array(await response.arrayBuffer())
- }).catch(e=>{masks=null;throw e})
+let decoded
+export async function coasts(){
+ return earthMasks()
 }
 const clamp=x=>Math.max(0,Math.min(1,x))
 function smooth(q){

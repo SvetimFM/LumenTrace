@@ -1,14 +1,59 @@
-import {cpuFilm} from './device.js?v=85795f56c66f'
-import {setBedBudget} from './instances.js?v=85795f56c66f'
-import {profile3070,walkTest} from './walk-test.js?v=85795f56c66f'
-import {response} from './negative.js?v=85795f56c66f'
-import {capture,resolution,dimensions} from './exposure.js?v=85795f56c66f'
+import {cpuFilm} from './device.js?v=5e3975753feb'
+import {setBedBudget} from './instances.js?v=5e3975753feb'
+import {profile3070,walkTest} from './walk-test.js?v=5e3975753feb'
+import {response} from './negative.js?v=5e3975753feb'
+import {capture,resolution,dimensions} from './exposure.js?v=5e3975753feb'
 const $=id=>document.getElementById(id);
 const stillLevels=[0,4,16,32,64,128,512,4096];
 const sizes=[0,1280,1920,2560,3840],samples=[0,4,8,16,32,64,128,256,512,1024,2048,4096],bounces=[0,1,2,3,4,6,8,10,12,16,24,32];
 const duration=v=>v<60?Math.max(.01,v).toFixed(v<2?2:1)+' s':v<3600?(v/60).toFixed(1)+' min':(v/3600).toFixed(1)+' h';
 const amount=v=>v>=1e9?(v/1e9).toFixed(2)+' billion':(v/1e6).toFixed(1)+' million';
-export function quality(room,dialog,notify){
+// Select a sensor position without firing focus, orbit, edit or landing.
+// The overlay has the exact gate of the active canvas, including on touch.
+function choosePoint(room,submit){
+ const picker=document.createElement('div')
+ picker.id='refinePicker'
+ picker.innerHTML='<button id="refineTarget" aria-label="Choose a point to refine. Use the arrows then Enter, or tap the image. Escape cancels."></button>'+
+   '<div><span>Choose a point to refine</span><button type="button">Cancel</button></div>'
+ const cursor=picker.firstChild,cancel=picker.lastChild.lastChild
+ const session=new AbortController(),{signal}=session
+ let x=.5,y=.5
+ function finish(){
+   session.abort()
+   picker.remove()
+ }
+ function point(u,v){
+   x=Math.max(0,Math.min(1,u));y=Math.max(0,Math.min(1,v))
+   cursor.style.setProperty('--x',x*100+'%')
+   cursor.style.setProperty('--y',y*100+'%')
+ }
+ function aim(e){
+   const r=cursor.getBoundingClientRect()
+   point((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height)
+ }
+ picker.onkeydown=e=>{
+   e.stopPropagation()
+   if(e.key==='Escape'){e.preventDefault();finish();room.viewfinder.focus();return}
+   if(e.target!==cursor||!e.key.startsWith('Arrow'))return
+   e.preventDefault()
+   const d=e.shiftKey?.05:.01
+   point(x+d*((e.key==='ArrowRight')-(e.key==='ArrowLeft')),y+d*((e.key==='ArrowDown')-(e.key==='ArrowUp')))
+ }
+ cursor.onpointermove=aim
+ cursor.onclick=e=>{
+   if(e.detail)aim(e)
+   finish()
+   room.viewfinder.focus({preventScroll:true})
+   submit({x,y})
+ }
+ cancel.onclick=()=>{finish();room.viewfinder.focus({preventScroll:true})}
+ window.addEventListener('pointerdown',e=>{if(!picker.contains(e.target))finish()},{capture:true,signal})
+ window.addEventListener('blur',finish,{signal})
+ picker.onfocusout=e=>{if(e.relatedTarget&&!picker.contains(e.relatedTarget))finish()}
+ room.viewfinder.parentElement.append(picker)
+ cursor.focus({preventScroll:true})
+}
+export function quality(room,dialog,notify,freeze=()=>{}){
  const settings={backend:'auto',detail:'detail',temporal:1,edge:1,still:0,fps:60,side:0,n:0,bounces:10};
  try{
   const obj=JSON.parse(localStorage.lumenEngine);
@@ -40,7 +85,19 @@ export function quality(room,dialog,notify){
    $('quality').title=room.reconstruct&&room.frameSize?'Temporal · '+room.frameSize.join(' × ')+' output':'Performance and quality';
    if($('qualityBody')&&$('dialog').open)refresh()
  }
+ function refinement(){
+   if(!$('dialog').open||!$('refineStatus'))return
+   const {status,samples,target,convergedFraction,error,message}=room.refine()
+   const detail=convergedFraction!=null?Math.round(convergedFraction*100)+'% quiet':
+     error!=null?'RMS '+(error*100).toFixed(1)+'%':''
+   $('refineStatus').textContent=[message||status,target&&samples+' / '+target,detail].filter(Boolean).join(' · ')
+   $('holdRefine').textContent=status==='paused'?'Resume':'Pause'
+   $('holdRefine').disabled=!(room.goal||room.pendingGoal)||status==='complete'
+   $('refineArea').hidden=!room.scene.inspect?.site
+ }
+ room.onRefinement=refinement
  function refresh(){
+   refinement()
    const spec=resolution(room,settings);
    const dev=room.renderer(),wanted=settings.backend,city=room.scene?.type===6;
    const [w,h]=dimensions(room.aspect||1.5,spec.side);
@@ -133,13 +190,17 @@ export function quality(room,dialog,notify){
    '<small id="memoryInfo"></small><div class="testRow"><span>RTX 3070 Ti preset · 8 GB<small>60 fps target · Detail · 2560 px photos at 32 spp</small></span><button class="secondary" id="tune3070">Apply preset</button></div>'+
    group('Live detail','detail',['fast','detail','native'],v=>({fast:'Speed',detail:'Detail',native:'Native'})[v])+'<small id="detailInfo"></small><small id="detailStats"></small>'+
    group('Plant geometry budget','gardenMB',[5,12,24],v=>v+' MiB')+
-   '<small>Prioritize the largest plants in frame. Nearby beds also cast shadows and appear in reflections. This budget covers the active detail buffers.</small>'+
+   '<small>Sets memory for plant geometry. Smaller budgets share triangle data across plants. The same flowers and insects appear in the frame, shadows and reflections.</small>'+
    group('Motion target','fps',[30,60,90],v=>v+' fps')+
    group('Live filtering','temporal',[1,0],v=>v?'Temporal':'Single frame')+'<small id="motionInfo"></small>'+
    (room.scene.type===6?'<div class="testRow" id="walkRow"><span id="walkResult" role="status"></span><button class="secondary" id="walkBench">Test walk</button></div><button id="saveWalk" class="secondary" hidden>Save report · JSON</button><a target="_blank" class="learnLink" href="research.html#motion">Compare the same frame ↗</a>':'')+
    group('Viewfinder · edge antialiasing','edge',[0,1,2],v=>['Off','Fine','Smooth'][v])+
    '<small>Soften stair steps on diagonal edges. Fine protects texture. The filter fades as optical samples accumulate and leaves saved photos untouched.</small>'+
    group('Viewfinder · samples when still','still',stillLevels,v=>v||'Auto')+'<small id="stillInfo"></small>'+
+   '<div class="testRow"><span id="refineStatus" role="status"></span><button class="secondary" id="holdRefine">Pause</button></div>'+
+   '<div class="testRow"><label>Noise <select id="noiseGoal"><option value=".03">3%</option><option value=".01">1%</option><option value="0">Fixed passes</option></select></label></div>'+
+   '<div id="refineButtons"><button class="secondary" id="chooseRefine">Choose point</button><button class="secondary" id="refineArea">Tracked point</button><button class="secondary" id="refineFrame">Full frame</button></div>'+
+   '<small>Refine at native resolution, up to the selected pass count (64 on Auto). Choose a point to prioritize that area while the whole frame settles.</small>'+
    group('Photo · file format','raw',[1,0],v=>v?'JPEG + DNG':'JPEG')+'<small id="negativeInfo"></small>'+
    group('Photo · lens coating','coating',[0,1,2],v=>['As fitted','Multicoated','Uncoated'][v])+
    '<small id="sensorReadout"></small>'+
@@ -149,6 +210,35 @@ export function quality(room,dialog,notify){
    '<small>With 12 bands, trace three wavelengths per sample across 410–685 nm every four samples. Estimated material spectra increase render time.</small>'+
    '<small id="automaticInfo"></small><div class="qStats"><strong id="frameInfo"></strong><small id="rayInfo"></small></div><a class="learnLink" target="_blank" href="research.html">How Lumen traces long rays ↗</a><div class="testRow"><span id="speedResult"></span><button class="secondary" id="bench">Test speed</button></div><button class="primary" id="finishQuality">Back to camera</button></div>');
    const box=$('dialog');
+   const preview=()=>['backend','fps','detail','edge','temporal','bounces','still','gardenMB'].map(k=>settings[k]).join('/')
+   const initial=preview()
+   let submitted=false
+   function request(region={}){
+     const noise=+$('noiseGoal').value
+     freeze()
+     function start(point){
+       try{
+         room.refine({action:'start',samples:settings.still||64,noise,...point})
+         submitted=true
+         if(box.open)box.close()
+       }catch(error){notify(error.message)}
+     }
+     if(region==='choose'){
+       box.close()
+       choosePoint(room,start)
+     }else start(region)
+   }
+   $('chooseRefine').onclick=()=>request('choose')
+   $('refineArea').onclick=()=>{
+     const d=room.scene.inspect,ar=room.aspect||1.5
+     request({x:.5+(d.base.u+(d.panX||0))*Math.max(1,1/ar),
+       y:.5-(d.base.v+(d.panY||0))*Math.max(1,ar)})
+   }
+   $('refineFrame').onclick=()=>request()
+   $('holdRefine').onclick=()=>{
+     room.refine({action:room.refine().status==='paused'?'resume':'pause'})
+     refinement()
+   }
    $('tune3070').onclick=()=>{
      if(testing)return;
      Object.assign(settings,profile3070);
@@ -218,15 +308,20 @@ export function quality(room,dialog,notify){
      }catch(err){if(err.name!=='AbortError')notify('Test interrupted')}
      finally{testing=null;if(box.open&&$('qualityBody'))refresh()}
    };
-   box.addEventListener('close',()=>{if(testing)testing.abort();else room.update(room.scene)},{once:true});
+   // A close event arrives after the click that started the exposure.
+   // Only an unapplied viewfinder change should invalidate that film.
+   box.addEventListener('close',()=>{
+     if(testing)testing.abort()
+     else if(!submitted&&preview()!==initial)room.update(room.scene)
+   },{once:true})
    refresh()
  }
  function stop(){if(active){active.abort();$('cancelPhoto').textContent='Stopping…'}}
  $('quality').onclick=open;$('cancelPhoto').onclick=stop;
- async function shoot(){
+ async function shoot(png=false){
    active=new AbortController();$('cancelPhoto').textContent='Cancel';$('printing').hidden=false;
    try{
-    return await capture(room,settings,active.signal,({status,backend,done,total,n,w,h,seconds})=>{
+    return await capture(room,png?{...settings,png}:settings,active.signal,({status,backend,done,total,n,w,h,seconds})=>{
       if(status==='Compiling WebGPU'){
         $('progressName').textContent=status;
         $('progressBar').removeAttribute('value');
@@ -243,5 +338,5 @@ export function quality(room,dialog,notify){
    }finally{active=null;$('printing').hidden=true}
  }
  configure();
- return {stop,shoot,label,get busy(){return !!active||!!testing}}
+ return {stop,shoot,refinement,label,get busy(){return !!active||!!testing}}
 }

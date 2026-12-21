@@ -1,8 +1,8 @@
 // Each half is a reference to the newest surviving Gallery shot. No new
 // persistence or public link, even when a map was selected beforehand.
-import {pins,pinAt,chartOffset} from './earth-navigation.js?v=85795f56c66f'
-import {orbitHeight,ceiling} from './earth-flight.js?v=85795f56c66f'
-import {path} from './earth-coast.js?v=85795f56c66f'
+import {pins,pinAt,chartOffset} from './earth-navigation.js?v=5e3975753feb'
+import {orbitHeight,ceiling} from './earth-flight.js?v=5e3975753feb'
+import {path} from './earth-coast.js?v=5e3975753feb'
 
 const prompts={
  seattle:'Follow the line of the piers. Find its echo in a railing.',
@@ -50,7 +50,7 @@ export function cityPairs(roll){
 // streets. Only fetch the six packaged maps, never tiles or personal pins.
 async function sketch(canvas,pin){
  try{
-   const response=await fetch(new URL('./locations/'+pin.city+'.json',import.meta.url))
+   const response=await fetch(new URL('./locations/'+pin.city+'.json?v=5e3975753feb',import.meta.url))
    if(!response.ok||!canvas.isConnected)return
    const g=await response.json()
    if(!canvas.isConnected)return

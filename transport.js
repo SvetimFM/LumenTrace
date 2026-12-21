@@ -1,3 +1,16 @@
+// In the opaque part of the illustrative model no optical parent
+// contributes. Both devices make this test on the identical f32 packet.
+const opaque=field=>field>0&&Math.fround(field*1e9)<=450
+export const sectionOnly=params=>opaque(params[1280])
+// Decide before loading a district, with exactly the same two f32
+// roundings used by the packet. The hit and its material chart still
+// resolve at the requested time. A refracting pane or mounted objective
+// needs its parent transform even when the last layer is opaque.
+export function opaqueDistrict(s){
+ const d=s?.inspect
+ return s?.type===6&&!s.orbitProjection&&!!d?.site&&!!d.base?.field&&
+   !d.base.through&&opaque(Math.fround(d.field))
+}
 // Work in film area. A change in viewport shape must not silently double
 // the ray count. Keep integer grids inside the allocation even at 1px.
 export class FilmBudget {

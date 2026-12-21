@@ -1,8 +1,9 @@
-import {previewParams} from './light-field.js?v=85795f56c66f'
-import {formats,glass} from './world.js?v=85795f56c66f'
-import {helios,section,profileSpec} from './profiles.js?v=85795f56c66f'
+import {imageRef,bindPrint} from './print-asset.js?v=5e3975753feb'
+import {saveFrame,cloth} from './drape.js?v=5e3975753feb'
+import {formats,glass} from './world.js?v=5e3975753feb'
+import {helios,section,profileSpec} from './profiles.js?v=5e3975753feb'
 const round=(x,n=1)=>+x.toFixed(n)
-import {atFocal,focalAt,focalGroup,imageScale,objective,zoomSpec,limitZoom} from './zoom.js?v=85795f56c66f'
+import {atFocal,focalAt,focalGroup,imageScale,objective,zoomSpec,limitZoom} from './zoom.js?v=5e3975753feb'
 const focalStops=[6,16,24,35,50,85,135,300,600,1200,2400]
 const angle=(s,w)=>360/Math.PI*Math.atan(w/(2*s.lens*imageScale(s)*(s.inspect?.ratio||1)))
 export function opticalReadout(s){
@@ -114,42 +115,24 @@ export function wireKit(s,room,start,edit){
  }
  previewKit(room,s)
 }
-// A temporary worker makes a second exposure without taking ownership of the
-// viewfinder, the GPU history or a photo worker. Discard stale selections.
-let worker,sequence=0,latest,active=false
-function close(){worker?.terminate();worker=null;active=false;latest=null}
+// The lens panel borrows the same live film as the viewfinder.
+let display
 export function previewKit(room,s){
  const canvas=document.getElementById('kitFrame'),note=document.getElementById('kitWait')
- const fail=()=>{note.textContent='Preview unavailable';close()}
- if(!worker){
-   try{worker=new Worker('./kit-worker.js?v=85795f56c66f',{type:'module'})}catch{return fail()}
-   worker.onerror=()=>{close();const el=document.getElementById('kitWait');if(el)el.textContent='Preview unavailable'}
-   document.getElementById('dialog').addEventListener('close',close,{once:true})
+ if(display?.canvas!==canvas){
+   display?.stop(false)
+   const view=room.outlet(canvas,event=>{
+     if(!canvas.isConnected)return
+     if(event==='error')note.textContent='Preview unavailable'
+     if(event==='present'){note.hidden=true;canvas.classList.add('exposed')}
+   })
+   display={...view,canvas}
+   document.getElementById('dialog').addEventListener('close',()=>{
+     if(display?.canvas===canvas){display.stop();display=null}
+   },{once:true})
  }
- const id=++sequence
- const w=432,h=Math.round(w*formats[s.sensor||0][2]/formats[s.sensor||0][1])
- const {type,seed,iso,wb,film,shutter,auto,stop,polar,ev,sensor}=s
- const frame={id,w,h,params:previewParams(s,room),s:{type,seed,iso,wb,film,shutter,auto,stop,polar,ev,sensor}}
- if(s.inspect)frame.s.inspect={meter:s.inspect.meter}
- const assets={...room.previewAssets,geo:room.geometry,dynamic:room.dynamic,art:room.geometry?.art}
- if(active&&!latest)worker.postMessage({cancel:id-1})
- latest=()=>{
-   active=true;latest=null
-   worker.onmessage=({data})=>{
-     if(canvas.isConnected&&data.id===sequence&&!data.cancelled){
-       if(!data.pixels)return fail()
-       canvas.width=data.width;canvas.height=data.height
-       canvas.getContext('2d').putImageData(new ImageData(data.pixels,data.width,data.height),0,0)
-       note.hidden=true;canvas.classList.add('exposed')
-     }
-     if(!data.quick){active=false;latest?.()}
-   }
-   // Immutable assets stay in the worker. Changing a lens sends parameters
-   // plus any updated actors, without cloning the gallery or portrait map.
-   for(const [name,value] of Object.entries(assets)){
-     if(value&&value!==worker.resident?.[name])frame[name]=name==='geo'&&ArrayBuffer.isView(value)?value.subarray():value
-   }
-   try{worker.postMessage(frame,[frame.params.buffer]);worker.resident=assets}catch{fail()}
- }
- if(!active)latest()
+ const width=432,height=Math.round(width*formats[s.sensor||0][2]/formats[s.sensor||0][1])
+ const camera=saveFrame(s)
+ if(camera.type===10)bindPrint(cloth(camera),imageRef(cloth(s),'texture'))
+ display.show(camera,width,height,1)
 }

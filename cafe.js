@@ -1,15 +1,15 @@
 // A real room in the street BVH, in local metres relative to the pier.
 // No interior scene or camera swap. Do not key furnishings to the LOD.
-import {pier} from './continuum.js?v=85795f56c66f'
-import {beePoint,bloomPoint} from './seasons.js?v=85795f56c66f'
-import {sculpture,TEXT_FORM} from './lettering.js?v=85795f56c66f'
-import {pendants,pierPoint,shop} from './pier-site.js?v=85795f56c66f'
-import {lotSeed} from './architecture.js?v=85795f56c66f'
+import {pier} from './continuum.js?v=5e3975753feb'
+import {beePoint,bloomPoint} from './seasons.js?v=5e3975753feb'
+import {sculpture,TEXT_FORM} from './lettering.js?v=5e3975753feb'
+import {pendants,pierPoint,shop} from './pier-site.js?v=5e3975753feb'
+import {lotSeed} from './architecture.js?v=5e3975753feb'
 
 const {hypot,atan2,sin,cos,PI}=Math
 const {front,back,left,right,door}=shop
 export function cafeRange(s){
- if(s.key!=='seattle'||!s.continuum)return Infinity
+ if(s.key!=='seattle')return Infinity
  const [x,,z]=pierPoint(s,front,1.62,door)
  return hypot(s.target[0]-x,s.target[2]-z)
 }
@@ -25,13 +25,13 @@ export function cafeView(s,mode='entrance'){
 // Material numbers 96–100 are shared by the WASM and WebGPU street shaders.
 const steel=0,brass=90,chrome=95,pane=96,oak=97,pine=98,linen=99,clay=100
 export function pierCafe(A,box,s,view){
- if(s.key!=='seattle'||!s.continuum)return 0
+ if(s.key!=='seattle')return 0
  const before=A.length
  const d=hypot(view.x-pier.anchor[0],view.z-pier.anchor[2],view.altitude)
  const detail=d<90||view.pixels/d>16
  // The shell and navigation surfaces live at every LOD. A long lens can
  // also reveal the lights, shelf contents, letters and woodwork from afar.
- const key=s.continuum.root
+ const key=s.continuum?.root||s.worldSeed||s.seed
  const paint=(i,stream=7)=>lotSeed(key,i,237,stream)/4294967296
  function part(u,y,v,w,h,l,material=steel,tone=.38,angle=0,tilt=0,type=7){
    box(A,...pierPoint(s,u,y,v),type,w,h,l,pier.heading+angle,tone,material)
@@ -163,11 +163,12 @@ export function pierCafe(A,box,s,view){
    for(let i=0;i<16;i++)
      part(3.23+i*.104,1.697+.37*paint(i,7),4.331,.05,.187+.081*paint(i,12),.009,[clay,pine,brass][i%3],paint(i,4))
  }
- for(const [u,y,v] of pendants){
+ for(const [i,[u,y,v]] of pendants.entries()){
    part(u,(3.24+y)/2,v,.011,(3.24-y)/2,.011,steel)
    part(u,y+.158,v,.081,.076,.081,brass)
    part(u,y+.088,v,.196,.027,.196,pine,.031)
    part(u,y,v,.138,.067,.138,0,.1,0,0,8)
+   A.at(-1)[11]=-1-i
  }
  return A.length-before
 }

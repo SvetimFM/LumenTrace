@@ -1,12 +1,10 @@
-// Geometry, illumination and wave tables are shared with the WASM implementation.
+// Geometry, illumination and water queries are shared with the WASM implementation.
 @group(0) @binding(0) var<storage,read> facets:array<vec4f>;
 @group(0) @binding(1) var<storage,read> panorama:array<f32>;
-@group(0) @binding(4) var<storage,read> waves:array<f32>;
 @group(0) @binding(6) var<storage,read> caustics:array<f32>;
 fn texel(i:u32,kind:u32)->vec3f{
  let j=3u*i;
  if(kind==0u){return vec3f(panorama[j],panorama[j+1u],panorama[j+2u]);}
- if(kind==1u){return vec3f(waves[j],waves[j+1u],waves[j+2u]);}
  return vec3f(caustics[j],caustics[j+1u],caustics[j+2u]);
 }
 fn lookup(p:vec2f,width:u32,height:u32,kind:u32)->vec3f{
@@ -14,16 +12,6 @@ fn lookup(p:vec2f,width:u32,height:u32,kind:u32)->vec3f{
  let x=u32(a.x)%width;let y=u32(a.y)%height*width;
  let xx=u32(b.x)%width;let yy=u32(b.y)%height*width;
  return mix(mix(texel(x+y,kind),texel(xx+y,kind),t.x),mix(texel(x+yy,kind),texel(xx+yy,kind),t.x),t.y);
-}
-fn swell(p:vec2f)->vec3f{
- var w=lookup((p+tm*vec2f(.227,.151))*(512./3.4),512u,512u,1u)*u[7];
- if(u[39]>0.){
-   let d=p-vec2f(u[40],u[41]);let r=sqrt(dot(d,d)+.000001);
-   let t=abs(tm-u[42])+.35;let q=r-t*.39;
-   let env=.0052*exp(-q*q*67.-1.35*t);let phase=r*105.-t*43.;
-   w+=vec3f(env*sin(phase),d*env*(105.*cos(phase)-134.*q*sin(phase))/r);
- }
- return w;
 }
 fn sky(d:vec3f)->vec3f{
  let az=atan2(d.x,d.z);let theta=az-u[3];let mode=i32(u[1]);
@@ -60,6 +48,13 @@ fn sky(d:vec3f)->vec3f{
  return col+light*u[6]*select(1.,.048,mode==1)*(.075/(.014+a*12.)+.0024/(a*17.+.0007)+disk*53.);
 }
 struct Hit{t:f32,n:vec3f,id:i32}
+fn panelDistance(p:vec3f,d:vec3f,limit:f32)->f32{
+ if(u[1]==2.&&u[1349]>0.&&abs(d.y)>1.e-7){
+   let t=-p.y/d.y;
+   if(t>.000031&&t<limit&&all(abs(p.xz+t*d.xz)<.5*vec2f(u[1349],u[1350])*u[1351])){return t;}
+ }
+ return -1.;
+}
 fn closest(p:vec3f,d:vec3f,inside:i32,wet:bool)->Hit{
  var hit=Hit(60.,vec3f(0,1,0),-2);
  for(var i=0;i<i32(u[37]);i++){
@@ -87,25 +82,15 @@ fn closest(p:vec3f,d:vec3f,inside:i32,wet:bool)->Hit{
    if(t>.000031&&t<hit.t){hit=Hit(t,n,i);}
  }
  if(inside>=0){return hit;}
+ let panel=panelDistance(p,d,hit.t);
+ if(panel>0.){hit=Hit(panel,vec3f(0.,select(-1.,1.,d.y<0.),0.),-5);}
  if(wet&&d.y<0.){
    let t=(u[8]-select(.32,u[44],u[1]==4.)-p.y)/d.y;
    if(t>.000031&&t<hit.t){hit=Hit(t,vec3f(0,1,0),-3);}
  }
- if(select((d.y< -.0005),(d.y>.0005),wet)){
-   let base=u[8]-p.y;var t=base/d.y;
-   if(t> -.08&&t<hit.t+.28){
-     var w=vec3f(0);
-     if(u[7]>.0001||u[39]>0.){
-       for(var k=0;k<3;k++){w=swell(p.xz+t*d.xz);t=mix(t,(base+w.x)/d.y,.8);}
-     }
-     if(t>.00008&&t<hit.t){
-       let signY=select(1.,-1.,wet);
-       var n=normalize(vec3f(-w.y,1,-w.z))*signY;
-       if(dot(n,d)> -.0001){n=vec3f(0,signY,0);}
-       hit=Hit(t,n,-1);
-     }
-   }
- }
+ let signY=select(1.,-1.,wet);
+ let w=waterRay(p,d,u[8],0.,signY,.00008,hit.t);
+ if(w.x>0.){hit=Hit(w.x,normalize(vec3f(-w.y,1.,-w.z))*signY,-1);}
  return hit;
 }
 fn shade(p:vec3f,ignore:i32)->f32{
@@ -140,8 +125,8 @@ fn indexOf(i:i32,wet:bool,channel:f32)->f32{
  if(i<0){return select(1.,u[9]+.003*channel*u[10],wet);}
  let k=48u+16u*u32(i);return u[k+6u]+u[k+12u]*u[10]*channel;
 }
-// A miss of all bounding spheres proves a free segment. A positive test
-// remains conservative and uses stochastic Fresnel selection below.
+// An analytic sky or bed endpoint must clear the spheres, any luminous
+// panel and the neighbouring wave crests along the entire segment.
 fn studioClear(p:vec3f,d:vec3f,range:f32,ignore:i32)->bool{
  for(var i=0;i<i32(u[37]);i++){
    if(i==ignore){continue;}
@@ -150,10 +135,47 @@ fn studioClear(p:vec3f,d:vec3f,range:f32,ignore:i32)->bool{
    let gap=delta-t*d;
    if(dot(gap,gap)<=r*r){return false;}
  }
+ if(panelDistance(p,d,range)>0.){return false;}
+ if(abs(d.y)<u[waterIndex+1915u]&&
+    waterRay(p,d,u[8],0.,select(1.,-1.,d.y<0.),.00008,range).x>0.){return false;}
  return true;
 }
 // -1 air, -2 water, nonnegative IDs glass. The shared integrator owns all
 // path state and accumulation. Each spectral band starts at the same RNG state.
+fn panelInk(i:u32)->vec3f{
+ let word=bitcast<u32>(caustics[i]);
+ let ink=vec3f(vec3u(word,word>>8u,word>>16u)&vec3u(255));
+ return ink*ink*(.67/65025.);
+}
+fn panelSample(xy:vec2f,size:vec2u,base:u32)->vec3f{
+ let p=clamp(xy-.5,vec2f(0),vec2f(size)-1.);
+ let i=base+u32(p.y)*size.x+u32(p.x);
+ let j=i+select(0u,1u,u32(p.x)<size.x-1u);
+ let k=select(0u,size.x,u32(p.y)<size.y-1u);
+ return mix(mix(panelInk(i),panelInk(j),fract(p.x)),mix(panelInk(i+k),panelInk(j+k),fract(p.x)),fract(p.y));
+}
+fn tableEmission(p:vec3f,t:f32)->vec3f{
+ var size=vec2u(u32(u[1349]),u32(u[1350]));
+ let pitch=u[1351];var base=0u;
+ let gate=vec2f(u[1020],u[1021]);
+ let focal=max(max(gate.x,gate.y)/u[45],min(gate.x,gate.y)/u[46])*u[33];
+ var foot=((pathLength+t)*footprintStretch/focal+t*diffuseCone)/pitch;
+ var xy=vec2f(p.x,-p.z)/pitch+.5*vec2f(size);
+ var level=0;
+ for(;level<3&&foot>=2.;level++){
+   base+=size.x*size.y;size/=vec2u(2);xy*=.5;foot*=.5;
+ }
+ var result=panelSample(xy,size,base);
+ if(level<3&&foot>1.){
+   result=mix(result,panelSample(.5*xy,size/vec2u(2),base+size.x*size.y),smoothstep(1.,2.,foot));
+ }
+ if(foot<.5){
+   let q=tau*fract(xy);
+   let gain=(1.+.66*cos(q.x+vec3f(0.,-tau/3.,tau/3.)))*(1.-.15*cos(q.y));
+   result*=mix(vec3f(1),gain,1.-smoothstep(.17,.5,foot));
+ }
+ return result;
+}
 var<private> studioBand:f32;
 fn surfaceStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
  let inside=max(-1,medium);let wet=medium== -2;
@@ -170,8 +192,19 @@ fn surfaceStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
  var weight=vec3f(1);var light=vec3f(0);
  if(inside>=0){weight=exp(-h.t*bandValue(rgb(56u+16u*u32(inside))));}
  if(wet){weight=exp(-h.t*bandValue(vec3f(3.2,1.5,.85)));}
- if(h.id== -3){return finishPath(weight*bed(pos));}
  let k=48u+16u*u32(max(0,h.id));
+ let m=select(u32(1401-h.id),k+13u,h.id>=0);
+ let relative=select(pos,(p-rgb(k))+d*h.t,h.id>=0);
+ let angle=select(0.,u[k+11u],h.id>=0);
+ let relief=surfaceRelief(pos,n,d,h.t,depth>0,h.id==i32(u[1312]),relative,angle,u[m],u[m+1u]);
+ if(h.id>=0){n=facetRelief(n,relief,d,u[k+5u]==0.);}
+ else{n=siteNormal(n,relief);}
+ if(h.id== -3){weight*=1.+relief.tint;}
+ if(h.id== -5){
+   if(d.y>0.){return finishPath(weight*.002);}
+   return finishPath(weight*tableEmission(pos,h.t));
+ }
+ if(h.id== -3){return finishPath(weight*bed(pos));}
  var mask=1.;
  if(h.id>=0){
    let facet=materialFacet(n,d,u[k+5u]==1.,u[k+7u],u[k+11u]);
@@ -194,7 +227,7 @@ fn surfaceStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
    let next=select(h.id,-1,h.id==inside);
    var nextWet=false;
    if(h.id== -1){nextWet=!wet;}
-   else if(next<0){nextWet=pos.y<u[8]+swell(pos.xz).x;}
+   else if(next<0){nextWet=waterInside(pos,u[8]);}
    let a=indexOf(inside,wet,studioBand);let b=indexOf(next,nextWet,studioBand);
    let wave=dielectric(a,b,c);
    if(wave.ct>0.){
@@ -247,38 +280,48 @@ fn surfaceStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
  if(depth==limit){return finishPath(light+.33*bandProduct(weight,sky(rd)));}
  return scatterPath(light,weight,startR,rd,nextMedium);
 }
+fn shutterInterval(origin:vec3f,d:vec3f)->vec3f{return vec3f(0);}
 fn splitChannels()->bool{return u[10]>.005&&wavelength==0.;}
 fn preparePath(channel:i32){studioBand=select(0.,f32(channel-1),channel>=0);}
 
-// The live pool traces one stratified sunlight path per texel into fixed-point
-// RGB counters. Separate passes provide a device-wide barrier before filtering
-// and camera tracing. Still exposures use the four-sample reference map.
+// Four interleaved strata match photonSlice in render.c. While moving,
+// trace one ray per texel. The counter scale keeps total flux unchanged.
+// Separate passes provide the barriers before filtering and camera tracing.
 @group(0) @binding(7) var<storage,read_write> lightSum:array<atomic<u32>>;
 @group(0) @binding(8) var<storage,read_write> filteredLight:array<f32>;
 fn splat(i:u32,intensity:vec3f){
- let q=vec3u(round(clamp(intensity,vec3f(0.),vec3f(1.))*4096.));
+ let units=select(4096.,16384.,u[1026]>.5);
+ let q=vec3u(clamp(intensity,vec3f(0.),vec3f(1.))*units+.5);
  atomicAdd(&lightSum[3u*i],q.x);
  atomicAdd(&lightSum[3u*i+1u],q.y);
  atomicAdd(&lightSum[3u*i+2u],q.z);
 }
 @compute @workgroup_size(8,8)
 fn photons(@builtin(global_invocation_id) id:vec3u){
- tm=u[38];
+ waterClock=0.;tm=u[38];
  sun=vec3f(sin(u[3])*cos(u[4]),sin(u[4]),cos(u[3])*cos(u[4]));
  if(sun.y<.022){return;}
- state=hash32(id.x+384u*id.y+u32(u[0]))|1u;
+ let fast=u[1026]>.5;
+ let cell=select(2u*id.xy+vec2u(id.z&1u,id.z>>1u),id.xy,fast);
+ let side=select(768u,384u,fast);
+ let index=cell.x+side*cell.y;
+ state=hash32(u32(u[0])^((index+1u)*0x9e3779b9u))|1u;
  var startY=1.7;
  for(var i=0u;i<u32(u[37]);i++){
    let k=48u+16u*i;
    startY=max(startY,u[k+1u]+1.34*u[k+3u]+.02);
  }
- let xz=((vec2f(id.xy)+vec2f(random(),random()))/384.-.5)*3.2;
- var d=normalize(-sun+(vec3f(random(),random(),random())-.5)*1.7*u[5]);
- var p=vec3f(xz.x,u[8],xz.y)+d*((startY-u[8])/min(-.001,d.y));
+ let x=random();let z=random();
+ let xz=((vec2f(cell)+vec2f(x,z))/f32(side)-.5)*3.2;
+ let dx=random();let dy=random();let dz=random();
+ var d=normalize(sun+(vec3f(dx,dy,dz)-.5)*(1.7*u[5]));
+ if(d.y<=.001){return;}
+ var p=vec3f(xz.x,u[8],xz.y)+d*((startY-u[8])/d.y);
+ d= -d;
  var power=vec3f(1.);
  var inside=-1;
  var wet=false;
- for(var bounce=0;bounce<7;bounce++){
+ for(var bounce=0;bounce<9;bounce++){
    let h=closest(p,d,inside,wet);
    if(h.id== -2){break;}
    p+=h.t*d;
@@ -287,8 +330,8 @@ fn photons(@builtin(global_invocation_id) id:vec3u){
      if(all(st>=vec2f(0.))&&all(st<vec2f(383.))){
        let i=u32(st.x)+384u*u32(st.y);
        let f=fract(st);
-       splat(i,power*(1.-f.x)*(1.-f.y));splat(i+1u,power*f.x*(1.-f.y));
-       splat(i+384u,power*(1.-f.x)*f.y);splat(i+385u,power*f.x*f.y);
+       splat(i,power*((1.-f.x)*(1.-f.y)));splat(i+1u,power*(f.x*(1.-f.y)));
+       splat(i+384u,power*((1.-f.x)*f.y));splat(i+385u,power*(f.x*f.y));
      }
      return;
    }
@@ -301,7 +344,7 @@ fn photons(@builtin(global_invocation_id) id:vec3u){
    let next=select(h.id,-1,h.id==inside);
    var nextWet=false;
    if(h.id== -1){nextWet=!wet;}
-   else if(next<0){nextWet=p.y<u[8]+swell(p.xz).x;}
+   else if(next<0){nextWet=waterInside(p,u[8]);}
    let a=indexOf(inside,wet,0.);let b=indexOf(next,nextWet,0.);
    let wave=dielectric(a,b,-dot(h.n,d));
    if(wave.ct<=0.){d=reflect(d,h.n);p+=h.n*.000062;continue;}
@@ -314,13 +357,13 @@ fn photons(@builtin(global_invocation_id) id:vec3u){
 fn filterLight(@builtin(global_invocation_id) id:vec3u){
  let i=3u*(id.x+384u*id.y);
  for(var c=0u;c<3u;c++){
-   var sum=0u;
+   var sum=0.;
    for(var y=-1;y<=1;y++){
      for(var x=-1;x<=1;x++){
        let k=clamp(vec2i(id.xy)+vec2i(x,y),vec2i(0),vec2i(383));
-       sum+=atomicLoad(&lightSum[3u*u32(k.x+384*k.y)+c])*u32((2-abs(x))*(2-abs(y)));
+       sum+=f32(atomicLoad(&lightSum[3u*u32(k.x+384*k.y)+c]))*f32((2-abs(x))*(2-abs(y)));
      }
    }
-   filteredLight[i+c]=f32(sum)/65536.;
+   filteredLight[i+c]=sum/262144.;
  }
 }

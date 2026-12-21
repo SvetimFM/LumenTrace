@@ -1,8 +1,9 @@
+import {projectObjective} from './objective.js?v=5e3975753feb'
 // Camera response for final photographs. The tracer supplies scene-linear RGB.
 // One simulated native photosite is sampled per output position. The field of
 // view, not the marketing megapixel count, determines diffraction on export.
-import {formats,exposure} from './world.js?v=85795f56c66f'
-import {imageScale,relayScale} from './zoom.js?v=85795f56c66f'
+import {formats,exposure} from './world.js?v=5e3975753feb'
+import {imageScale,detectorDetail,pinhole as idealPupil} from './zoom.js?v=5e3975753feb'
 
 export const blackLevel=512,whiteLevel=16383
 const range=whiteLevel-blackLevel
@@ -13,9 +14,9 @@ export function response(s,w,h){
  // A cropped ray field spans less of the same sensor. Finite-aperture
  // diffraction grows in output pixels. Geometric pinhole inspection has
  // no physical iris, diffraction kernel or lens surfaces.
- const inspect=s.optic===0&&s.inspect
- const pinhole=!!inspect?.deep
- const pixel=1000/Math.max(Math.max(w,h)/width,Math.min(w,h)/height)/(inspect?relayScale(s):1)
+ const inspect=detectorDetail(s)
+ const pinhole=idealPupil(inspect)
+ const pixel=1000/Math.max(Math.max(w,h)/width,Math.min(w,h)/height)/(inspect?.ratio??1)
  const aperture=pinhole?null:s.stop*imageScale(s)
  // Relative illumination follows Lumen's f/4, 1/250 s, ISO 100 calibration.
  // Manual ISO changes the amplifier gain. Auto holds rendered brightness
@@ -195,6 +196,7 @@ export function exposeSensor(rgb,w,h,s,raw=true){
  return {rgb,codes,w,h,profile,clip:clipped/(w*h),headroom:saturation/electrons}
 }
 export function negative(rgb,w,h,s,options={}){
- projectLens(rgb,w,h,s,options)
+ if(s.specimen)projectObjective(rgb,w,h,s.specimen,true)
+ else projectLens(rgb,w,h,s,options)
  return exposeSensor(rgb,w,h,s,options.raw!==0)
 }
