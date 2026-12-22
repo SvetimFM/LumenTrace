@@ -5,8 +5,9 @@ Object.assign(globalThis,globals)
 const gpu=create(['backend='+ (process.env.DAWN_BACKEND||'null')])
 const d=await(await gpu.requestAdapter()).requestDevice()
 const source=k=>readFileSync('dist/'+k+'.wgsl','utf8')
-for(const file of ['viewfinder','studio','subject','habitat','rain-glass','rain-district','present','resolve','motion']){
- const compute=['viewfinder','studio','subject','habitat','rain-glass','rain-district'].includes(file)
+const optics=['viewfinder','studio','subject','habitat','rain-glass','rain-district','objective']
+for(const file of [...optics,'section','pupil','present','resolve','motion']){
+ const compute=!['present','resolve','motion','pupil'].includes(file)
  const code=(compute?source('rays')+'\n':'')+source(file)
  d.pushErrorScope('validation')
  const module=d.createShaderModule({code,label:'Lumen · '+file})
@@ -18,7 +19,8 @@ for(const file of ['viewfinder','studio','subject','habitat','rain-glass','rain-
   if(!messages.length)console.log(scope.message.slice(0,400))
   process.exitCode=1
  }else{
-   if(compute)for(const entryPoint of file==='studio'?['main','filterLight','photons']:['main'])await d.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint}})
+   if(file==='pupil')for(const entryPoint of ['horizontal','vertical'])await d.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint}})
+   else if(compute)for(const entryPoint of file==='studio'?['main','filterLight','photons']:['main'])await d.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint}})
    else await d.createRenderPipelineAsync({layout:'auto',vertex:{module,entryPoint:'vertex'},fragment:{module,entryPoint:'fragment',targets:(file==='resolve'?['rgba16float','rg16float']:['rgba8unorm']).map(format=>({format}))}})
    console.log(file,'passed')
  }

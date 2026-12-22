@@ -48,7 +48,7 @@ for(const kind of ['alpine','canyon','fuji']){
    s.lens=105;s.seed=seed
    const city=buildCity(s,detailView(s))
    assert(city.static[3]>13824)
-   assert((city.static[0]+1)/2<=30000)
+   assert((city.static.length-city.static[1])/16<=30000)
  }
  const low=mountains(land,0,{...view,pixels:512},10300)
  const high=mountains(land,1,view,21600)

@@ -53,10 +53,11 @@ def check(browser, url, width):
     expect(label).not_to_have_text(before)
     after = label.inner_text()
     assert float(after.split()[-2]) < float(before.split()[-2]), (after, before)
+    site = label.get_attribute('title').split(' · ')[-1]
     ui('#surfaceMicro').click()
-    ui('#matter').wait_for()
-    ui('#exitLayer').click()
-    expect(label).to_have_text(after)
+    expect(ui('#matter')).to_have_count(0)
+    expect(label).to_contain_text('µm')
+    assert label.get_attribute('title').endswith(site)
     page.keyboard.press('Escape')
     expect(label).to_be_hidden()
     assert original == ui('#params b').all_text_contents()
@@ -74,15 +75,15 @@ def check(browser, url, width):
         page.wait_for_timeout(400)
         page.mouse.dblclick(x, y)
         expect(label).to_be_visible()
-        for _ in range(5):
-            ui('#surfaceMore').click()
-            if ui('#matter').count():
-                break
-        ui('#matter').wait_for()
-        ui('#exitLayer').click()
+        for _ in range(16):
+            ui('#surfaceMicro').click()
+        expect(label).to_contain_text('0.65 fm')
+        expect(ui('#matter')).to_have_count(0)
+        ui('#surfaceLess').click()
+        expect(label).not_to_contain_text('0.65 fm')
         ui('#surfaceBack').click()
     assert not errors, errors
-    print(width, before, '→', after, '→ slide and back')
+    print(width, before, '→', after, '→ tracked material and back')
     page.close()
 
 

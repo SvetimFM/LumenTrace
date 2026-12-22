@@ -213,7 +213,7 @@ export function plantCanopy(A,g,s,view,paths,limit,stats){
  const seen=new Set()
  function add(x,z,h,species,street=false){
    if(h<.1||hypot(x,z)>288||covered(water,x,z))return
-   if(s.key==='seattle'&&s.continuum&&onWalk(x,z,3.4))return
+   if(s.key==='seattle'&&onWalk(x,z,3.4))return
    const key=lotSeed(s.seed,round((x+ox)*10),round((z+oz)*10),347)
    if(seen.has(key))return
    seen.add(key)
@@ -336,7 +336,8 @@ export function plantCanopy(A,g,s,view,paths,limit,stats){
    tree.tier=-1
    tree.level=d<15&&px>295?4:d<37&&px>120?3:d<74&&px>63?2:(d<112&&px>32||aerial&&px>18)?1:0
    if(species===4)tree.level=px>=66?3:px>=26?2:px>=10?1:0
-   if(view.inspect){
+   if(view.instance===tree.key){subject=tree;best=-1}
+   if(view.nearest!==false&&view.inspect&&best>=0){
      const [X,Y,Z]=view.inspect,radial=hypot(x-X,z-Z)
      if(radial>.42+h*(species===4?1.4:species===2?.38:.77))continue
      const y=Y-heightAt(g.ground,x,z)
@@ -375,6 +376,7 @@ export function plantCanopy(A,g,s,view,paths,limit,stats){
        part[11]=max(1,round(density*(1-.26*stress)))+min(.99,tint+.12*stress)
      }
      if(lift)part[1]+=lift
+     part.instance=tree.key
      A.push(part);if(part[10]>=126)wood++;else clusters++
    }
    count++

@@ -60,7 +60,7 @@ e.set(film);let data=e.prepare()
 let {params:p}=data
 p.set([128,80,0,80,0,+spp],1020)
 points(p,0,+spp);
-const files=type>=7?[geo.static,items,p,null,texture]:city?[geo.static,items,p,null,read('dist/type.bin')]:[data.planes,data.sky,p,null,data.wave,data.flux]
+const files=type>=7?[geo.static,items,p,null,texture]:city?[geo.static,items,p,null,read('dist/type.bin')]:[data.planes,data.sky,p,null,null,data.flux]
 files.forEach((v,i)=>{if(v)write(dir+'/'+i+'.bin',v)})
 write(dir+'/reference.bin',e.batch(128,80,0,80,0,+spp))
 // Use the same per-frame lens tables, jitter and reprojection as the UI.

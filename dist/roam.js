@@ -36,7 +36,10 @@ export function macroSite(w){
  // Both an independently opened city and a seeded Earth can own this bed.
  // The stored parcel tag identifies which generator to restore.
  const matches=seed=>digest(lotSeed(seed,Math.round(east*16),Math.round(north*16),927))===bed.path.at(-1)[1]
- const groundSeed=base.kind==='street'||matches(base.seed)?base.seed:matches(base.root)?base.root:null
+ // Older plain Seattle links can also have a parcel generated from the
+ // root. Only the dedicated waterfront bed has no numeric parcel.
+ const groundSeed=matches(base.seed)?base.seed:matches(base.root)?base.root:
+   base.kind==='street'&&bed.path.at(-1)[1]===digest('waterfront')?base.seed:null
  if(Math.max(Math.abs(east),Math.abs(north))>1e6)return {lat:pier.lat,lon:pier.lon,id:null}
  const [lat,lon]=city?shifted(city[2],city[3],east,north):field?shifted(field.lat,field.lon,east,north):[pier.lat,pier.lon]
  return {lat,lon,id,east,north,base,groundSeed,city:city?.[1],field:field?.id}
@@ -46,8 +49,11 @@ export function groundPoint(s,patch=null){
  // successive Web Mercator displacements at different latitudes drifts.
  const city=spots.find(place=>place[1]===(s.originCity||s.key))
  const origin=city?{lat:city[2],lon:city[3]}:s.home||fields.find(f=>f.id===s.field)
- const point=origin?patch?.anchor||worldPoint(s,s.target):patch?localPoint(s,patch.anchor):s.target
- const {lat:y,lon:x}=origin||s
+ // A rebased map remembers its initial geographic origin. Older
+ // private map saves only carry the current tile coordinate.
+ const relative=!origin&&!s.tileOrigin&&s.privatePin
+ const point=relative?(patch?localPoint(s,patch.anchor):s.target):patch?.anchor||worldPoint(s,s.target)
+ const [y,x]=origin?[origin.lat,origin.lon]:s.tileOrigin??[s.lat,s.lon]
  const [lat,lon]=shifted(y,x,point[0],point[2])
  return {lat,lon}
 }

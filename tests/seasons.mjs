@@ -1,3 +1,4 @@
+import {checkActors} from './actor-fixture.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
 import {street,buildCity,attach,moving} from '../dist/streets.js'
@@ -48,9 +49,13 @@ const shore=seed=>{
 const fail=()=>{throw Error('Unexpected remote request')}
 for(const seed of [8322,1,16000000,73097]){
  const s=shore(seed)
- assert.notEqual(geometryID(s),geometryID({...s,continuum:null}))
+ assert.equal(geometryID(s),geometryID({...s,continuum:null}))
+ assert.notEqual(geometryID(s),geometryID(shore(seed===1?2:1)))
  const walk=buildCity(s),grid=barriers(walk.static)
- if(seed===8322)assert.deepEqual((await mesh(s,g)).static,walk.static)
+ if(seed===8322){
+   assert.deepEqual((await mesh(s,g)).static,walk.static)
+   assert.deepEqual((await mesh({...s,continuum:null},g)).static,walk.static,'original Seattle link')
+ }
  const start=waterfront(s),end=waterfront(s,'flower')
  assert(dist(start.target,end.target)>39)
  const pos=start.target.slice()
@@ -69,7 +74,7 @@ for(const seed of [8322,1,16000000,73097]){
    for(const t of (mode==='walk'?[0,3,7]:[0])){
      s.time=t
      const b=moving(s,c)
-     assert(b.length<=179204&&b.every(Number.isFinite))
+     checkActors(b)
      e.upload(c.static,b,type);e.set(pack(s))
      const hit=e.pick(160,90,320,180)
      assert(bloomHit(s,hit),'Opening occlusion · '+mode+' · '+seed+' · '+t+' · '+hit)
@@ -92,10 +97,10 @@ for(const wind of [0,.46,2.5]){
  const study=bindWorld(generate(7,w.seed),w),base=subjectBase(study)
  const {yaw}=waterfront({...study,wind:0}),c=Math.cos(yaw),b=Math.sin(yaw)
  const anchor=bloomPoint({...study,wind:0})
- for(let frame=0;frame<=972;frame+=3){
+ for(let frame=0;frame<=972;frame+=1.5){
    const t=study.time=frame/90
    const {points,steps}=seedBlooms(study,base)
-   assert.equal(steps,frame)
+   assert.equal(steps,Math.ceil(frame))
    const [x,y,z]=pollinatorPose(base,points,t)
    const u=x+.026,v=y-.008
    const off=[u*c+z*b,v,-u*b+z*c]

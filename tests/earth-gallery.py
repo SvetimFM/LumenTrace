@@ -41,7 +41,7 @@ def check(page, origin):
         assert jpeg[:2] == b'\xff\xd8' and raw[:4] == b'II*\0'
         with Image.open(BytesIO(jpeg)) as image:
             print('Photo size', image.size, flush=True)
-            assert image.width == (1920 if full else 1400)
+            assert image.width == 1280
             image.verify()
         expect(ui('.efReview')).to_have_text('Gallery ↗', timeout=15000)
         return jpeg, raw

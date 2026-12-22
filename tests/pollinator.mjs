@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import {waterfrontView} from './seattle.mjs'
+import {plantedScene} from '../dist/light-field.js'
 import {generate} from '../dist/world.js'
 import {subjectBase,buildSubject} from '../dist/subjects.js'
 import {pollinatorPose,stepGarden,plants} from '../dist/garden.js'
@@ -42,3 +44,25 @@ for(let frame=1;frame<=120;frame++){
  assert(triangles>0)
 }
 console.log('Pollinator follows three blossoms, flutters, flies and refits its ray bounds deterministically.')
+
+// Independently rotate both chart layouts using the per-joint frame.
+// Normals do not inherit translation, body vertices never inherit fold.
+const {g,patch}=waterfrontView()
+for(const garden of [base,subjectBase(plantedScene(g,patch))]){
+ const b=garden.butterfly
+ for(const stride of [3,4])for(const t of [.17,2.84,3.19,5.9,7.196]){
+   const f={},v=new Float32Array(garden.dynamic.length/4*stride)
+   const origin=pollinatorPose(garden,garden.rest,t,v,f,stride)
+   for(let i=0;i<b.local.length;i+=4){
+     const side=i<b.body?(i<b.split?-1:1):0
+     const X=b.local[i],Y=b.local[i+1],Z=b.local[i+2]
+     const u=side?f.cf*X-side*f.sf*Z:X,w=side?side*f.sf*X+f.cf*Z:Z
+     const U=f.ca*u-f.sa*Y,V=f.sa*u+f.ca*Y
+     for(let axis=0;axis<3;axis++){
+       const offset=(i&4)?0:origin[axis]
+       const projected=offset+f.x[axis]*U+f.y[axis]*V+f.z[axis]*w
+       assert.equal(v[(b.start+i)/4*stride+axis],Math.fround(projected))
+     }
+   }
+ }
+}

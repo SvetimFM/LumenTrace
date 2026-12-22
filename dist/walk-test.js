@@ -23,6 +23,16 @@ export function gpuStats(timings,from,to){
  return {method:'WebGPU timestamp-query',samples:valid.length,skippedIncludingWarmup:timings.skipped,
    trace:distribution('traceMs'),traceThroughDisplay:distribution('frameMs')}
 }
+// Host clock intervals, not device timestamps. Fence service includes
+// browser notification latency. Keep these separate from GPU query data.
+export function submissionStats(frames){
+ const stats={}
+ for(const key of ['prepareMs','submitMs','fenceMs','latencyMs','costMs','plantBytes','beds']){
+   const values=frames.map(f=>f[key]).filter(Number.isFinite)
+   if(values.length)stats[key]=[.5,.95,.99].map(p=>+percentile(values,p).toFixed(3))
+ }
+ return {percentiles:[50,95,99],...stats}
+}
 export function reportFor(room,initial,startScene,frames,timings,base){
  const {fps,p95,p99,median,medianMs}=summarize(frames)
  const first=frames[0].now,last=frames.at(-1).now
@@ -37,11 +47,14 @@ export function reportFor(room,initial,startScene,frames,timings,base){
    fps,p95,p99,medianMs,median:{w:median.w,h:median.h,size:median.size},
    backend,adapter:{name,classification},temporal:room.reconstruct,
    targetFps:room.target,detail:room.detail,edge:room.edge,bounces:room.bounces,
-   gpu:gpuStats(timings,first,last),
+   gpu:gpuStats(timings,first,last),host:submissionStats(frames),
    memory:{webgpuPersistent:initial?.memory?.()||null,districtCpuBytes:room.viewBytes,districtCpuBudgetBytes:room.viewBudget,
      notes:'Application buffers and history textures only. Excludes driver, swapchain and temporary allocations.'},
-   replay,frames:frames.map(f=>[+(f.now-first).toFixed(3),f.w,f.h,...f.size]),
-   columns:['elapsedMs','traceWidth','traceHeight','displayWidth','displayHeight']
+   // The even entries of a checkerboard include the top left pixel.
+   // Count the paths actually launched before interpolation or resolving.
+   replay,checkerFrames:frames.filter(f=>f.checker).length,
+   frames:frames.map(f=>[+(f.now-first).toFixed(3),f.w,f.h,...f.size,Math.ceil(f.w*f.h/(f.checker?2:1))]),
+   columns:['elapsedMs','traceWidth','traceHeight','displayWidth','displayHeight','cameraSamples']
  }
 }
 // Move the camera in world space through the same renderer and collision grid

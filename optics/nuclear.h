@@ -14,6 +14,7 @@ static unsigned char nuTile[nuWidth*nuWidth][nuMax+1];
 static float nuTexture[nuSide*nuSide];
 static V nuFlux[3],nuFlavour[3],nuTangent[3],nuHalf;
 static float nuExtent;
+static int nuCount;
 static inline V nuColour(V col){
  return v(sat(col.x),sat(col.y),sat(col.z));
 }
@@ -38,8 +39,9 @@ static inline float nuWave(float phase){
  return sq(sq(1-s*s*(3-2*fabsf(s))));
 }
 static inline void nuclearPrepare(int Z,uint32_t key,V lamp){
- const int A=Z==79?197:Z==26?56:Z==24?52:Z==14?28:Z==8?16:12;
- nuExtent=nuclearRadius(Z);
+ const int A=isotopeNumber(Z);
+ nuCount=A;
+ nuExtent=nuRadius(Z);
  float nuPhase=hsh(key+23)*TAU;
  nuHalf=norm(add(lamp,v(0,0,1)));
  for(int i=0;i<4096;i++)nuTexture[i]=hsh(key+419u*i);
@@ -155,11 +157,10 @@ static inline V nuSea(float x,float y,V lamp){
  float spark=nuSpark(x*137,y*137);
  return mad(light,v(.61f,.83f,1),halo*(spark*.97f+.026f*sq(fine)));
 }
-static inline V nuclearPlate(float x,float y,float fm,int Z,uint32_t key,V lamp){
- (void)Z;(void)key;
+static inline V nuclearPlate(float x,float y,float fm,V lamp){
  x*=fm;y*=fm;
  float r2=x*x+y*y;
- if(fm<1.94f&&r2<.16f)return nuColour(nuSea(x,y,lamp));
+ if(r2<.02f)return nuColour(nuSea(x,y,lamp));
  int idx=-1;
  float z=-32,rim=10;
  if(fabsf(x)<12&&fabsf(y)<12){
@@ -179,8 +180,8 @@ static inline V nuclearPlate(float x,float y,float fm,int Z,uint32_t key,V lamp)
    float curl=nuNoise(1.83f*x+.62f*mist,1.83f*y+gas);
    float haze=sq(.29f*gas+.53f*mist+.18f*curl);
    float pulse=1/(1+sq(1.34f*(radius-nuExtent)));
-   V sky=v(.0012f,.0025f,.0067f);
-   sky=mad(sky,v(.036f,.119f,.21f),glow*(.18f+2.25f*haze));
+   V sky=v(.004f,.009f,.023f);
+   sky=mad(sky,v(.036f,.119f,.21f),glow*(.29f+2.85f*haze));
    sky=mad(sky,v(.43f,.14f,.049f),pulse*(.085f+.27f*haze));
    float flecks=nuSpark(x*6.8f,y*6.8f);
    return nuColour(mad(sky,v(.89f,.54f,.33f),.14f/(1+80*rim)+.47f*flecks*glow));
@@ -208,9 +209,8 @@ static inline V nuclearPlate(float x,float y,float fm,int Z,uint32_t key,V lamp)
  float depth=sat(.5f+.5f*z/nuExtent);
  V plate=lerp(v(.004f,.016f,.038f),base,.38f+.62f*depth);
  if(a->lights==1){
-   float open=1-smooth(1.94f,4.4f,fm);
    V surface=mad(plate,v(.97f,.55f,.093f),.29f*edge+.13f*sq(cloud));
-   float veil=open*(1-smooth(.16f,.77f+.2f*cloud,r2+(1-open)*.86f));
+   float veil=1-smooth(.04f,.25f+.23f*cloud,r2+.038f*scatter-.019f);
    if(veil>0){
      surface=lerp(surface,nuSea(x,y,lamp),veil);
      surface=mad(surface,v(1,.29f,.032f),veil*(1-veil)*edge);

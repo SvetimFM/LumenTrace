@@ -1,12 +1,26 @@
+import {filmScale} from './world.js'
+import {WIDE} from './zoom.js'
 import {nadir} from './spatial.js'
 import {heightAt} from './ground.js'
 // Orbit is measured in km and the live district in metres. Both systems
 // cover the last few hundred metres, so a handoff never changes altitude.
 export const ceiling=350
+export const orbitLimit=13500000
+// Landscape coordinates stay in the same survey when the eye rises.
+// Installations in their own units keep their original navigation.
+export const terrestrial=s=>s.type===6&&!['drop','pavilion','orbit'].includes(s.field)
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(v,b))
 export const orbitHeight=p=>13500*(.04/13500)**p
 export const orbitProgress=metres=>clamp(Math.log(metres/13500000)/Math.log(.04/13500))
 export const transition=orbitProgress(ceiling)
+// One natural logarithm of range for a factor e in pinch separation.
+// Wheel deltaMode is in pixels, lines, or pages. Sum on this axis while
+// a chart is being prepared, including reversals within the same turn.
+export const flightSpan=Math.log(13500/.04)
+export const wheelRange=e=>{
+ const amount=(e.deltaY||e.deltaX||0)*[1,16,640][e.deltaMode||0]*flightSpan*.00025
+ return Number.isFinite(amount)?amount:0
+}
 const smooth=x=>clamp(x)**2*(3-2*clamp(x))
 // Return to a north-up globe once the observer leaves the atmosphere.
 // The angular interpolation always uses the short arc.
@@ -24,19 +38,37 @@ export function clearance({target:[x,y,z],ground}){
 export function terrainWeight(base,y){
  return clamp((200-y)/(200-base-8))
 }
-const fraction=(h,rest)=>smooth(Math.log(Math.max(rest,h)/rest)/Math.log(ceiling/rest))
-export function flightPose(s,altitude,heading,wide,landing,rest=landing.flight?.rest){
+const fraction=h=>smooth(Math.log(Math.max(floor,h)/floor)/Math.log(ceiling/floor))
+export function flightPose(s,altitude,heading,wide,landing,launch){
  const h=Math.min(altitude,ceiling)
- // A chosen pin may be on a rooftop. Stopping at terrain height there
- // would leave the lens stuck in flight against the building collision.
- if(rest==null&&h===ceiling){
-   const [x,y,z]=landing.target
-   rest=Math.max(floor,y-heightAt(s.ground,x,z))
- }
- s.landing={...landing,flight:{wide,pitch:s.pitch,lens:s.lens,focus:s.focus,level:true,auto:true,rest}}
+ s.landing={...landing,flight:{wide,pitch:s.pitch,lens:s.lens,focus:s.focus,level:true,auto:true,...launch&&{launch}}}
  s.yaw=heading;s.target=[landing.target[0],h,landing.target[2]]
- s.optic=0;s.profile=undefined;s.blades=0;s.distance=0
+ s.optic=0;s.profile=undefined;s.distance=0
  flightHeight(s,h)
+}
+// Carry a pullback beyond the wide stop onto the same logarithmic altitude
+// axis used by the walker. Retain the actual takeoff clearance, including a
+// low tripod or a rooftop. A pilot who hits another roof can use the lens.
+export function liftRange(s,change,width,height,altitude){
+ if(!terrestrial(s)||s.inspect||!Number.isFinite(change)||!change)return false
+ const flying=!!s.landing?.flight
+ if(!flying&&(s.optic||s.lens>WIDE||change<0))return false
+ const rest=clearance(s)
+ if(!(rest>0))return false
+ const next=s.target[1]+rest*Math.expm1(clamp(change,-32,32))
+ if(!flying){
+   const {pitch,yaw,lens,focus,optic,profile,stop,blades}=s
+   const wide=Math.max(WIDE,.88*Math.min(width,height)/filmScale({sensor:s.sensor,lens:1},width,height))
+   const launch={level:rest,lens,focus,pitch,rest}
+   s.landing={...s.landing,target:s.target.slice(),yaw,pitch,lens,focus,optic,profile,stop,blades,
+     flight:{wide,pitch,lens,focus,level:true,auto:true,launch}}
+ }
+ altitude(next)
+ if(s.landing?.flight&&change<0&&s.target[1]>next+1e-6){
+   s.landing.flight.rest=clearance(s)
+   altitude(s.target[1])
+ }
+ return true
 }
 // The horizon gently rises into view on descent. Touching the look control
 // disengages this levelling. The pilot always owns the heading.
@@ -47,19 +79,38 @@ export function flightHeight(s,height){
  if(s.lens!==flight.lens||s.focus!==flight.focus||s.optic)flight.auto=false
  const base=heightAt(s.ground,s.target[0],s.target[2])
  const level=height-base*terrainWeight(base,height)
- const local=Math.hypot(a.target[0]-s.target[0],a.target[2]-s.target[2])<.25
- const stop=base+(local&&flight.rest>0&&base+flight.rest<ceiling-1?flight.rest:floor)
- const t=fraction(level,stop-base*terrainWeight(base,stop))
- if(flight.level)s.pitch=flight.pitch=a.pitch+(nadir-a.pitch)*t
+ // A keyed ascent may start at a flower, a balcony or a rooftop.
+ // Establish zero interpolation at that height. Applying the regular
+ // walk-height servo on frame one changes the horizon and the focus.
+ const from=flight.launch
+ const rest=flight.rest??from?.rest??floor
+ const launch=from?clamp(from.level,.001,ceiling-1e-6):floor
+ const t=from?smooth(Math.log(Math.max(launch,level)/launch)/Math.log(ceiling/launch)):fraction(level)
+ if(flight.level)s.pitch=flight.pitch=(from?.pitch??a.pitch)*(1-t)+nadir*t
  if(flight.auto){
-   s.lens=flight.lens=a.lens+(flight.wide-a.lens)*t
-   s.focus=flight.focus=Math.max(level,a.focus*(1-t))
+   s.lens=flight.lens=(from?.lens??a.lens)*(1-t)+flight.wide*t
+   s.focus=flight.focus=from?1/((1-t)/from.focus+t/Math.max(floor,level)):Math.max(level,a.focus*(1-t))
  }
- s.target[1]=Math.max(stop,height)
- if(height>stop+1e-8)return false
+ const landed=height<=base+rest+1e-10
+ s.target[1]=landed?base+rest:height
+ if(!landed)return false
+ if(flight.level&&from?.rest)s.pitch=from.pitch
  if(flight.auto){
    for(const k of ['lens','focus','optic','profile','stop','blades'])s[k]=a[k]
  }
  delete s.landing
  return true
+}
+
+// The automatic flight lens is specified as a fraction of the short
+// sensor edge. Resolve it at the actual exposure gate, never the size
+// of a prior preview. A manually set lens stays a physical focal length.
+export function flightGate(s,width,height){
+ const flight=s.landing?.flight
+ if(!flight?.auto||s.inspect||s.lens!==flight.lens||s.focus!==flight.focus||s.optic)return s
+ const wide=.88*Math.min(width,height)/filmScale({sensor:s.sensor,lens:1},width,height)
+ if(wide===flight.wide)return s
+ const result={...s,target:s.target.slice(),landing:{...s.landing,flight:{...flight,wide}}}
+ flightHeight(result,s.target[1])
+ return result
 }

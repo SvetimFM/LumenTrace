@@ -1,3 +1,4 @@
+import {planetLens,loadDistrict} from './orbit-fixture.mjs'
 // Deterministic low-altitude custom-pin lifecycle without external tiles.
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -10,8 +11,8 @@ import {locationFrame} from '../dist/roam.js'
 import {prepareLand} from '../dist/earth-ground.js'
 import {flightLots} from '../dist/earth-buildings.js'
 import {invented,shifted} from '../dist/relief.js'
-import {planetCamera,planetLens} from '../dist/earth-film.js'
-import {siteScene,loadDistrict} from '../dist/orbit-site.js'
+import {planetCamera} from '../dist/earth-film.js'
+import {siteScene} from '../dist/orbit-site.js'
 
 globalThis.fetch=async url=>{
  assert.equal(url.protocol,'file:')

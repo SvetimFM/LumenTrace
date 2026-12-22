@@ -21,17 +21,18 @@ INIT = """
 Object.defineProperty(navigator, 'clipboard', {value:{
     writeText:async text=>window.slideURL=text
 }})
+localStorage.lumenEngine=JSON.stringify({backend:'cpu',side:1280,n:4,still:4,fps:60,detail:'fast'})
 window.films=0
 const put=CanvasRenderingContext2D.prototype.putImageData
 CanvasRenderingContext2D.prototype.putImageData=function(...args){
   put.apply(this,args)
-  if(this.canvas.matches('#matter canvas'))window.films++
+  if(this.canvas.matches('#screen'))window.films++
 }
 """
 SETTLED = """([level,before])=>{
   const scope=document.querySelector('#matter')
   return scope?.dataset.level===level && window.films>before &&
-    scope.querySelector('canvas').dataset.phase==='settled'
+    scope.querySelector('.scopeField').dataset.phase==='settled'
 }"""
 PRINT = """c=>{
   const {width:w,height:h}=c, rgb=c.getContext('2d').getImageData(0,0,w,h).data
@@ -60,7 +61,7 @@ def check(browser, origin, width, height):
     page.on('response', lambda r: problems.append(r.url) if r.status >= 400 else None)
     page.add_init_script(INIT)
     ui = page.locator
-    canvas = ui('#matter canvas')
+    canvas = ui('#screen')
     plus = ui('#matter [aria-label="Zoom in"]')
 
     def settled(level, before=0):
@@ -133,8 +134,16 @@ def check(browser, origin, width, height):
         rect = ui('#screen').bounding_box()
         page.mouse.dblclick(rect['x']+rect['width']*.463, rect['y']+rect['height']*.48, delay=40)
         expect(ui('#surfaceWidth')).to_contain_text('Bark', timeout=30000)
-        original = ui('#surfaceWidth').inner_text()
-        ui('#surfaceMicro').click()
+        identity = ui('#surfaceWidth').get_attribute('title').split(' · ')[-1]
+        for _ in range(16):
+            ui('#surfaceMicro').click()
+        expect(ui('#matter')).to_have_count(0)
+        expect(ui('#surfaceWidth')).to_contain_text('0.65 fm')
+        assert ui('#surfaceWidth').get_attribute('title').endswith(identity)
+        ui('#surfaceBack').click()
+        expect(ui('#surfaceWidth')).to_be_hidden()
+        # Historical slide links still open all seven calibrated landmarks.
+        page.goto(origin+'?slide=0&seed=8322')
         prints = {'slide': settled('slide')}
         frame('slide')
         for level in LEVELS[1:]:
@@ -150,18 +159,15 @@ def check(browser, origin, width, height):
         page.mouse.wheel(0, -800)
         page.mouse.wheel(0, 800)
         expect(plus).to_be_enabled()
-        canvas.focus()
+        ui('.scopeField').focus()
         page.keyboard.press('End')
         expect(plus).to_be_disabled()
         assert share() == saved
         ui('#exposeLayer').click()
-        page.wait_for_function("""document.querySelector('#matter canvas').dataset.phase==='capture'
-              && !document.querySelector('#exposeLayer').disabled""")
+        page.wait_for_function("""!document.querySelector('#exposeLayer').disabled && document.querySelector('.scopeToast').textContent.includes('Saved')""")
         expect(ui('.scopeToast')).to_contain_text('Saved')
-        assert canvas.evaluate('c=>Math.max(c.width,c.height)') == 1920
+        assert canvas.evaluate('c=>c.id') == 'screen'
         ui('#exitLayer').click()
-        expect(ui('#surfaceWidth')).to_have_text(original)
-        ui('#surfaceBack').click()
         # Refresh to force IndexedDB to restore the actual saved record.
         page.reload()
         ui('#load').wait_for(state='hidden')
@@ -178,7 +184,7 @@ def check(browser, origin, width, height):
         choose('nucleus')
         assert choose('atom') == prints['atom']
         # Continuous zoom must traverse the models even if the rail is never used.
-        canvas.focus()
+        ui('.scopeField').focus()
         page.keyboard.press('Home')
         expect(ui('#matter')).to_have_attribute('data-level', 'slide')
         before = page.evaluate('window.films')

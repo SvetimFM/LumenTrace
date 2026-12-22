@@ -12,8 +12,6 @@ import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
 
-from playwright.sync_api import sync_playwright
-from convergence import Quiet
 
 
 ENCODE = """
@@ -32,7 +30,8 @@ async ({format,frames,fps,forceVP8})=>{
       ctx.fillStyle=i<frames/2?'#dd2211':'#1144cc';ctx.fillRect(0,0,width,height)
       ctx.fillStyle='white';ctx.fillRect(i%width,0,2,16)
       if(i%7===0)await new Promise(r=>setTimeout(r,9))
-      await out.add(canvas)
+      await out.add(canvas,{id:'opaque-site',material:4,atom:'Carbon-12',title:'Quarks and gluons',
+        level:'quarks',field:6.5e-16*(i+1),science:true,latitude:47.60778,privateLabel:'forbidden'})
     }
     const blob=await out.finish()
     if(blob.type!=='video/'+format)throw Error('Wrong MIME type')
@@ -106,6 +105,13 @@ def verify(path, frames, fps, codecs):
         'ffprobe', '-v', 'error', '-show_streams', '-show_packets', '-show_format',
         '-of', 'json', str(path)]))
     stream, = data['streams']
+    tags = {k.lower(): v for k,v in data['format']['tags'].items()}
+    comment = tags['comment']
+    assert 'Illustrative model' in comment and 'opaque-site' in comment
+    assert not any(word in comment for word in ['latitude','47.60778','forbidden'])
+    model = json.loads(comment[comment.index('{'):])
+    assert model['samples'] == [[i,0,6.5e-16*(i+1)] for i in range(frames)]
+    assert model['models'][0]['atom'] == 'Carbon-12'
     assert stream['codec_name'] in codecs, stream
     assert abs(float(data['format']['duration']) - frames/fps) < .002
     packets = data['packets']
@@ -126,6 +132,8 @@ def verify(path, frames, fps, codecs):
 
 
 if __name__ == '__main__':
+    from playwright.sync_api import sync_playwright
+    from convergence import Quiet
     root = Path(sys.argv[1] if len(sys.argv)>1 else 'dist').resolve()
     handler = partial(Quiet, directory=str(root))
     with TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),handler) as server, sync_playwright() as pw:

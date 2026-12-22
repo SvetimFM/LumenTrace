@@ -1,3 +1,12 @@
+import {compactBounds} from './threaded.js'
+import {geometrySide,lensCentre} from './spatial.js'
+import {citySeed,citySeeds} from './cities.js'
+import {here} from './continuum.js'
+import {sheetRoll} from './flower-chart.js'
+import {coatDistrict} from './surface-material.js'
+import {districtViews,identifyDistrict} from './district-views.js'
+import {indexCells} from './actor-id.js'
+import {neighbourhood} from './neighbourhood.js'
 import {scout} from './scout.js'
 import {heightAt} from './ground.js'
 import {groundMesh} from './earth-ground.js'
@@ -9,10 +18,12 @@ import {pierCafe} from './cafe.js'
 import {seasonalLandscape} from './seasons.js'
 import {sediment,plankton} from './drop.js'
 import {outcrops} from './scree.js'
+import {seedGrass,meadow} from './meadow.js'
 import {plantCanopy} from './canopy.js'
 import {createHabitat} from './ecology.js'
+import {blockRoads} from './block-roads.js'
 import {network,junctions,paintJunctions} from './junctions.js';
-import {circulate} from './circulation.js';
+import {population,prepareTraffic} from './traffic-time.js'
 import {hang} from './pavilion.js';
 import {bridgeKit,roofKit,roofPlan,lotSeed} from './architecture.js';
 import {facade,outward} from './envelope.js'
@@ -23,13 +34,8 @@ import {halfSizes,stageDefaults} from './stage.js';
 import {earcut} from './geo.js'
 import {sunlight,inside} from './mapdata.js'
 import {rng,clamp,generate} from './world.js'
-export const places=new Map();
-export function attach(key,data){
- places.delete(key);places.set(key,data)
- // Bundled starts stay local. Undo entries and saved photos retain their own references.
- if(places.size>18)for(const k of places.keys())if(k.startsWith('pin-')||k.includes('/')){places.delete(k);break}
- return data
-}
+import {places} from './places.js'
+export {places,attach} from './places.js'
 const {hypot,max,min,sin,cos,abs,atan2,PI,floor}=Math;
 function lines(paths){
  let result=[];
@@ -51,7 +57,7 @@ function sample(path,d,side=0){
 }
 export function street(key,name,date='2026-06-14',hour=19.25,heading=null,snap=true){
  const g=places.get(key),{lat,lon}=g;
- let seed=1+Math.abs(Math.trunc(lat*4242+lon*2124))%14000000;
+ const seed=citySeed(lat,lon)
  const s={...generate(),type:6,seed,style:1,key,name,lat,lon,hour,date,objects:[],distance:0,target:[0,1.62,0],yaw:heading??0,pitch:-.05,focus:18,lens:28,stop:4,shutter:1/125,wind:0,time:0,rain:.72,people:.7,traffic:.64,weather:0,rate:1,signs:1};
  let best=105;
  for(let path of lines(g.roads))for(let u of path.tx){
@@ -75,7 +81,12 @@ export function street(key,name,date='2026-06-14',hour=19.25,heading=null,snap=t
  if(key==='paris'){s.lens=25;s.pitch=-.27}
  s.start=[...s.target,s.yaw,s.pitch,s.lens,s.focus];
  s.snap=snap;s.stream=true;s.region=buildingRegion(key,lon);
- stageDefaults(s);s.sunMode=0;sunlight(s);return s
+ stageDefaults(s);s.sunMode=0;sunlight(s)
+ if(citySeeds.has(key)){
+   s.originCity=key
+   s.continuum=here(s)
+ }
+ return s
 }
 // Select a repeatable walk within the loaded blocks. Keep the optical settings.
 export function wander(previous,seed){
@@ -116,9 +127,17 @@ export function wander(previous,seed){
 // Threaded BVH. Each node packs bounds plus skip index and primitive offset.
 function bounds(a,shutter){
  let [x,y,z,t,w,h,l,c,b]=a;
+ // Occupancy words replace rotation in an axis-aligned grass patch.
+ // Include the complete cantilever deflection in every ray hierarchy.
+ if(t===9&&a[10]===129)return [x-w-.114,y-.001,z-l-.114,x+w+.114,y+h+.001,z+l+.114]
  if(t===20)return [min(x,w,b)-.04,min(y,h,a[12])-.04,min(z,l,a[13])-.04,max(x,w,b)+.04,max(y,h,a[12])+.04,max(z,l,a[13])+.04];
  if(t>=30)return [x-.000001,y-.000001,z-.000001,w+.000001,h+.000001,l+.000001];
  if(t===2||t===4||t===5)return [min(x,w,l)-.01,y-.012,min(z,h,b)-.01,max(x,w,l)+.01,y+.012,max(z,h,b)+.01];
+ if(t===9&&(a[10]===83||a[10]===84)&&a[11]>=2&&a[11]<4){
+   // Local roll precedes pitch and yaw. Include both sides of the cup.
+   const s=abs(sheetRoll(a[11])),c=Math.sqrt(1-s*s),width=w*c+h*s
+   h=w*s+h*c;w=width
+ }
  if((t===7||t===9||t===19)&&a[14]){
    const Y=h*abs(a[15])+l*abs(a[14])
    l=l*abs(a[15])+h*abs(a[14]);h=Y
@@ -126,8 +145,23 @@ function bounds(a,shutter){
  let sx=abs(w*c)+abs(l*b)+abs(a[12])*shutter*.5,sz=abs(w*b)+abs(l*c)+abs(a[13])*shutter*.5;
  return [x-sx,y-h,z-sz,x+sx,y+h,z+sz]
 }
-export function tree(items,shutter=0,stationary=false,track=null){
- const n=items.length,offset=4+8*(2*n-1);if(!n)return new Float32Array(4);
+export function tree(items,shutter=0,stationary=false,track=null,instances=null,groups=null,charts=false){
+ // Deferred solids still live in the same hierarchy and storage. Place
+ // their subtree last so finite shadow segments can terminate on ordinary
+ // blockers before decoding any of the procedural geometry.
+ const deferred=groups?.deferred||0
+ if(deferred)groups=null
+ const n=items.length,base=4+8*(2*n-1),offset=base+(charts?4*n:0);if(!n)return new Float32Array(4);
+ const assign=(a,leaf,item)=>{
+   const k=(leaf-offset)/16
+   if(instances)instances[k]=item.instance
+   if(charts){
+     const j=base+4*k,r=item.instance
+     if(item.stroke){a.set(item.stroke,j);return}
+     a[j]=1;a[j+1]=r?.height?r.height/item[5]:1
+     a[j+2]=r?.material||0;a[j+3]=r?-r.seed:0
+   }
+ }
  // Refit unchanged hierarchies bottom up. Older frames can still hold the previous tree.
  if(track?.tree?.length===offset+16*n&&track.age<8){
    const a=track.tree.slice();
@@ -137,7 +171,7 @@ export function tree(items,shutter=0,stationary=false,track=null){
      if(leaf){
        const o=items[track.order[i]],b=bounds(o,shutter);
        drift=max(drift,abs(o[0]-a[leaf]),abs(o[2]-a[leaf+2]));
-       a.set(o,leaf);
+       a.set(o,leaf);assign(a,leaf,o);
        for(let j=0;j<3;j++){a[k+j]=b[j];a[k+4+j]=b[j+3]}
      }else{
        const l=k+8,r=4+a[l+3]*8;
@@ -188,10 +222,18 @@ export function tree(items,shutter=0,stationary=false,track=null){
    a[j+4]=b[3];a[j+5]=b[4];a[j+6]=b[5]
    if(length===1){
      if(track)track.order[next-1]=nodes[from].index
+     if(instances)assign(a,leaf,nodes[from].o)
      a[j+7]=leaf;a.set(nodes[from].o,leaf);leaf+=16
    }else{
-     let middle=from
-     if(stationary&&length>=5){
+     const ordered=deferred&&length===n&&deferred<n
+     let middle=ordered?n-deferred:from
+     // Split independent rigid and deforming groups before applying SAH.
+     // Their swept bounds can be vastly wider than either local object.
+     if(groups){
+       const half=(from+to)*.5
+       for(const i of groups)if(i>from&&i<to&&Math.abs(i-half)<Math.abs(middle-half))middle=i
+     }
+     if(stationary&&length>=5&&middle===from){
        let cost=Infinity,axis=-1,cut=0
        for(let k=0;k<3;k++){
          let lo=Infinity,hi=-Infinity
@@ -199,8 +241,8 @@ export function tree(items,shutter=0,stationary=false,track=null){
            const q=nodes[i].b,v=q[k]+q[k+3]
            lo=min(lo,v);hi=max(hi,v)
          }
-         if(hi-lo<.001)continue
-         const scale=N/(hi-lo+.00001)
+         if(hi-lo<(groups?1e-7:.001))continue
+         const scale=N/(hi-lo+(groups?1e-9:.00001))
          counts.fill(0)
          for(let i=0;i<N;i++)reset(bins[i])
          for(let i=from;i<to;i++){
@@ -224,13 +266,30 @@ export function tree(items,shutter=0,stationary=false,track=null){
        middle=partition(from,to,axis,b[axis]+b[axis+3])
        if(middle===from||middle===to)middle=from+(length>>1)
      }
-     if(stationary&&distance(from,middle)>distance(middle,to)){
+     if(stationary&&!ordered&&distance(from,middle)>distance(middle,to)){
        split(middle,to);split(from,middle)
      }else{split(from,middle);split(middle,to)}
    }
    a[j+3]=next
  }
  split(0,n);return a
+}
+export function compactDistrict(a,masks){
+ const trim=compactBounds(a,.86)
+ const extra=masks?.length??0
+ if(!trim&&!extra)return a
+ // Store the immutable planting field between the threaded bounds and
+ // solids. It shares their cache, transfers and eviction. The optional
+ // primary tree appends after all solids and keeps their byte offsets.
+ const offset=a[1],dst=new Float32Array(a.length-trim+extra)
+ dst.set(a.subarray(0,offset))
+ dst.set(a.subarray(offset+trim),offset+extra)
+ if(extra){
+   dst.set(masks,offset)
+   dst[1]+=extra
+   for(let i=11;i<offset;i+=8)if(dst[i])dst[i]+=extra
+ }
+ return dst
 }
 function box(A,x,y,z,t,w,h,l,angle=0,k=0,hue=0,code=0,vx=0,vz=0){
  A.push([x,y,z,t,w,h,l,cos(angle),sin(angle),k,hue,code,vx,vz,0,1])
@@ -244,22 +303,44 @@ function triangles(A,p,y,type,k){
 }
 // A cluster is one footprint and its attachments. Quantise camera cells
 // and pixel density so small changes never rebuild the entire district.
-export function detailView(s,side=1440){
- const inspect=s.inspect?.point,at=inspect||s.target
- const px=side*s.lens*(s.inspect?.ratio||1)/([36,23.5,17.3,13.2,43.8,36][s.sensor||0])
+export function detailView(s){
+ // The district tree refines the hit primitive. Its key must stay on
+ // the optical support as the material chart resolves sub-pixel detail.
+ const inspect=s.inspect?.support??s.inspect?.point,at=inspect||s.target
+ const px=geometrySide*s.lens*(s.inspect?.ratio||1)/([36,23.5,17.3,13.2,43.8,36][s.sensor||0])
  const level=clamp(Math.round(Math.log2(Math.max(1,px)/1024)), -1,2)
  const x=Math.round(at[0]/48)*48,z=Math.round(at[2]/48)*48
  const h=at[1]-heightAt(s.ground,at[0],at[2])
  const altitude=h>28?Math.round(h/32)*32:0
  const terrain=s.relief&&!s.ground||s.field==='alpine'||s.field==='canyon'||s.field==='orbit'
  const sector=terrain&&level>=0?(Math.round(s.yaw*12/PI)%24+24)%24:null
- return {x,z,altitude,sector,inspect,pixels:1024*2**level,key:[level,x,z,altitude,sector,...(inspect||[]).map(v=>Math.round(v*2))].join(':')}
+ const site=s.inspect?.site,instance=site?.instance
+ // Only legacy, unnamed picks can need a nearest-stem search. Keep its
+ // exact input in the key. A named surface cannot jump to a neighbour,
+ // and a passing actor must never change the tree selection.
+ const nearest=instance==null&&(!site||site.type===9&&site.theme>=120&&site.theme<=128)
+ const key=[level,x,z,altitude,sector]
+ if(instance!=null)key.push('i',instance)
+ else if(nearest&&inspect)key.push('p',...inspect)
+ return {x,z,altitude,sector,inspect,instance,nearest,pixels:1024*2**level,key:key.join(':')}
+}
+// A view only says *where* to spend detail. A different map, season,
+// sign edit or directed traffic layout cannot reuse those same triangles.
+export function geometryID(s){
+ const {root,path}=here(s),owner=[root,path]
+ return [s.key,s.signs,s.seed,s.region,s.zone,s.date,JSON.stringify(owner)].join('|')
+}
+export function districtView(s,view=detailView(s),map=places.get(s.key)){
+ return districtViews.get(map,geometryID(s),view)??districtViews.retain(map,buildCity(s,view,map))
 }
 export function buildCity(s,view=detailView(s),g=places.get(s.key)){
+ const map=g
  const stats={roofs:0,bridges:0,distant:0,footprints:0,detailed:0,ornaments:0};
  if(g.field==='drop'){
-   const staticTree=tree(sediment(g,view,stats),0,true)
-   return {key:s.key,region:0,drop:true,static:staticTree,water:[],routes:[],crosses:[],view,stats}
+   const parts=sediment(g,view,stats),instances=new Uint32Array(parts.length)
+   const geometry=compactDistrict(tree(parts,0,true,null,instances))
+   coatDistrict(s,geometry,instances)
+   return identifyDistrict(map,{key:s.key,geometryID:geometryID(s),region:0,drop:true,instances,static:geometry,water:[],routes:[],crosses:[],view,stats})
  }
  g=seasonalLandscape(g,s)
  if(g.hydro)stats.hydrology=g.hydro
@@ -267,10 +348,13 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
  const fineRelief=g.buildings.length<1150&&view.pixels>512;
  const terrainLimit=g.hoops?(fineRelief?18000:9900):g.buildings.length>250?fineRelief?15500:5200:view.pixels>1024?21600:view.pixels>512?18600:10300;
  const hills=g.ground?groundMesh(g,s.date,min(terrainLimit,fineRelief?15000:8000)):mountains(seasonalRelief(g.relief,s.date,g.lat),fineRelief?1:0,view,terrainLimit);
- const maxCity=30000-hills.length;
+ const A=[]
+ stats.neighbourhood=neighbourhood(A,box,s,g)
+ const paths=lines(g.roads),lawn=meadow(g,s,paths)
+ const maxCity=30000-hills.length-lawn.tiles.length
 
  const lamps=[]
- const A=[];let random=rng(s.seed);const r=(a,b)=>a+(b-a)*random(),paths=lines(g.roads),region=s.region;
+ let random=rng(s.seed);const r=(a,b)=>a+(b-a)*random(),region=s.region;
  if(g.ground?.code!==4)for(let [k,p]of g.water)triangles(A,p,.004,4,0);
  if(!g.ground)for(let [k,p]of g.green)triangles(A,p,.002,5,k==='sand'?1.5:random());
  if(g.wild&&!g.ground)triangles(A,[-302,-302,302,-302,302,302,-302,302],.001,5,.17);
@@ -284,6 +368,14 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
  for(let {tx,w,bridge,one} of paths)for(let {x,z,l,a,near}of tx){
    let dx=sin(a),dz=cos(a),y=.024+(bridge?.04:0);
    box(A,x+dx*l*.5,y,z+dz*l*.5,3,w*.56,.012,l*.5+.48,a,random(),w,one? -1:bridge);
+   if(g.wharves){
+     // The clipped ends of a long generated centreline are not a
+     // street address. Keep its lane markings at absolute stations.
+     const mx=x+(g.ox||0),mz=z+(g.oz||0),road=A.at(-1)
+     const station=(mx*dx+mz*dz+l*.5)*.147
+     road[9]=-1-(station-floor(station))
+     road.instance=lotSeed(s.seed,Math.round((mx*dz-mz*dx)*1000),Math.round(a*1000),318)
+   }
    if(bridge&&l>=3){
      const before=A.length
      const u=clamp((view.x-x)*dx+(view.z-z)*dz,0,l)
@@ -362,6 +454,7 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
    if(coarse){
      const {x,z,w,l,a}=plan||roofPlan(p),shrink=overhead?.99:.954
      box(A,x,(h+base)/2,z,1,w*shrink,(h-base)/2,l*shrink,a,k,theme,region)
+     A.at(-1).instance=key
      if(overhead&&plan.error<=.095*plan.area)roof()
      room-=A.length-budgetStart-1
      stats.distant++;continue
@@ -389,28 +482,58 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
        facade(A,box,{mx,mz,a,l,h,base,dir,k,key,region:facadeRegion,ppm,d:distance,limit,ox:g.ox||0,oz:g.oz||0,shop:shop?.j===j})
        stats.ornaments+=A.length-before
      }
-     if(shop?.j===j||facadeRegion===4)continue
+     if(facadeRegion===4)continue
      if(!aerial&&base<1&&d<103&&l>3&&h>4&&random()<s.signs*(region===3?.88:region===2?.18:.53)){
        const ht=min(h-.5,r(4.6,region===1?13:8)),w=min(l*.35,r(.7,2.1)),u=r(-.27,.27);
        const label=floor(region===3&&random()<.68?r(0,8):r(8,24));
-       box(A,mx+u*dx,2.1+ht*.5,mz+u*dz,6,w*.5,ht*.5,.22,a,random(),floor(random()*7),label)
+       const energy=random(),tint=floor(random()*7)
+       if(shop?.j!==j)box(A,mx+u*dx,2.1+ht*.5,mz+u*dz,6,w*.5,ht*.5,.22,a,energy,tint,label)
      }
    }
+   // A simplified shell, all roof triangles and pieces cut out for
+   // a shop are alternative representations of the same parcel.
+   for(let i=budgetStart;i<A.length;i++)if(A[i][3]===1||A[i][3]===2)A[i].instance=key
    room-=A.length-budgetStart-1;
  }
  if(shops.length)stats.shops=shops.length
- const routes=network(paths,view)
- stats.junctions=junctions(routes,view,Math.min(10,Math.max(0,Math.floor((maxCity-A.length-56)/122)))).length
+ // Traffic streams, signals and obstacle silhouettes are properties
+ // of the map. More façade triangles cannot change the right of way.
+ const grid=g.wharves&&blockRoads(s,g)
+ const routes=grid?grid.routes:network(paths)
+ stats.junctions=grid?grid.count:junctions(routes).length
  // Driving side is independent of facade style. Use the mapped time
  // zone when supplied and an explicit fallback for bundled districts.
  const left=s.key==='tokyo'||s.key==='london'||/^(?:Australia\/|Asia\/(?:Tokyo|Kolkata|Calcutta|Bangkok|Singapore|Hong_Kong|Jakarta|Kuala_Lumpur)$|Europe\/(?:London|Dublin)$|Pacific\/Auckland$|Africa\/Johannesburg$)/.test(s.zone||'')
- const crosses=paintJunctions(A,box,sample,routes,maxCity-55,left,view)
- for(let t of routes)if(!g.wild&&!stats.junctions&&A.length+31<maxCity&&!t.ring&&!t.tx.some(t=>t.bridge)&&t.w>=5&&t.d>20&&t.best<53&&crosses.length<4){
+ const signals=[]
+ const crosses=paintJunctions(signals,box,sample,grid?grid.signals:routes,grid?Infinity:1800,left)
+ const barriers=[]
+ if(routes.length){
+   for(const [h,p,base=0] of g.buildings)if(h>=.12&&base<=2.2){
+     for(let i=0;i<p.length;i+=2){
+       const j=(i+2)%p.length,x=p[i],z=p[i+1],dx=p[j]-x,dz=p[j+1]-z,l=hypot(dx,dz)
+       if(l>=.2)barriers.push(x+dx*.5,z+dz*.5,l*.5+.035,.105,dx/l,-dz/l)
+     }
+   }
+   for(const [x,y,z,t,w,h,l,c,d] of signals)
+     if(t===7&&y-h<2.2)barriers.push(x,z,w,l,c,d)
+ }
+ // All stop lines remain in the simulation. Only the closest
+ // markings need resident solids. Preserve a complete crossing.
+ if(grid)signals.sort((a,b)=>(a.station[0]-view.x)**2+(a.station[1]-view.z)**2-
+   ((b.station[0]-view.x)**2+(b.station[1]-view.z)**2))
+ let roomForSignals=min(1800,maxCity-55-A.length)
+ for(const q of signals){
+   if(roomForSignals<=0||q.station?.[2]>roomForSignals)break
+   A.push(q);roomForSignals--
+ }
+ for(let t of routes)if(!g.wild&&!stats.junctions&&!t.ring&&!t.tx.some(t=>t.bridge)&&t.w>=5&&t.d>20&&t.best<53&&crosses.length<4){
      let u=t.tx.reduce((a,b)=>a.near<b.near?a:b),q=u.d+u.along;q=q+10<t.d?q+10:max(2,q-10);
      let [x,z,a]=sample(t,q);if(g.ground&&settlement(g,x,z)<.065)continue
      if(crosses.some(b=>hypot(x-b.x,z-b.z)<14))continue;
      crosses.push({x,z,a,w:t.w});t.cross=q;
-     for(let b=-t.w*.52;b<t.w*.52;b+=.92)box(A,x+b*cos(a),.046,z-b*sin(a),16,.238,.004,2.03,a,random());
+     if(A.length+31>=maxCity)continue
+     const stripes=rng(lotSeed(s.seed,Math.round((x+(g.ox||0))*10),Math.round((z+(g.oz||0))*10),316))
+     for(let b=-t.w*.52;b<t.w*.52;b+=.92)box(A,x+b*cos(a),.046,z-b*sin(a),16,.238,.004,2.03,a,stripes());
      for(let m of [-1,1]){
        let dx=x+m*cos(a)*(t.w*.6+.68),dz=z-m*sin(a)*(t.w*.6+.68);
        box(A,dx,2.1,dz,7,.057,2.1,.057,a);box(A,dx,4.35,dz,7,.2,.51,.21,a);box(A,dx,4.59,dz,8,.144,.13,.218,a,.81);
@@ -425,21 +548,63 @@ export function buildCity(s,view=detailView(s),g=places.get(s.key)){
  const habitat=createHabitat(A,box,g,s,view,maxCity,stats)
  stats.stones=outcrops(A,box,g,s,view,maxCity)
  plantCanopy(A,g,s,view,paths,maxCity,stats)
- const geometry=tree(A.slice(0,30000-hills.length).concat(hills),0,true);
+ if(A.length>maxCity)A.length=maxCity
+ const grasses=[]
+ seedGrass(grasses,g,s,lawn,stats)
+ // Identity belongs to generator coordinates, before BVH sorting or
+ // float32 conversion. Facets of a continuous terrain remain one field.
+ const solids=A
+ const ox=g.ox||0,oz=g.oz||0
+ for(const q of solids)if(q.instance==null){
+   const axis=lotSeed(s.seed,Math.round((q[0]+ox)*4096),Math.round((q[2]+oz)*4096),q[3])
+   q.instance=lotSeed(axis,Math.round(q[1]*4096),Math.round(q[7]*32768),Math.round(q[8]*32768))
+ }
+ const entries=solids.concat(hills,grasses)
+ const instances=new Uint32Array(entries.length)
+ const order=grasses.length?{deferred:grasses.length}:null
+ const geometry=compactDistrict(tree(entries,0,true,null,instances,order),lawn.words)
+ coatDistrict(s,geometry,instances)
  geometry[3]=hills.length;
- return {key:s.key,ground:g.ground,region,left,water,static:geometry,lamps,habitat,routes,crosses,view,stats,shops}
+ return identifyDistrict(map,{key:s.key,geometryID:geometryID(s),ground:g.ground,region,left,water,instances,boundaries:Float32Array.from(barriers),static:geometry,lamps,habitat,routes,crosses,view,stats,shops})
 }
-export function moving(s,city,live=false,side=1440){
- const {item,walker,car,build}=actors(s,side,live,city);
+// Retain a compact collision and travel chart per resident map. A seek
+// after eviction reconstructs it before resolving the camera's attachment.
+const routesByMap=new WeakMap()
+function trafficAt(s,city,state){
+ const map=places.get(s.key)
+ if(!map)return city?population(s,city,sample,city,state):[]
+ let chart=routesByMap.get(map)
+ if(!chart||chart.seed!==s.seed){
+   const source=city??buildCity(s)
+   const {routes,crosses,boundaries,water,left}=source
+   chart={routes,crosses,boundaries,water,left,seed:s.seed,static:boundaries?null:source.static}
+   routesByMap.set(map,chart)
+ }
+ return population(s,chart,sample,map,state)
+}
+export function prepareDistrict(s,view,map,motion){
+ const city=buildCity(s,view,map)
+ if(motion){
+   const checkpoints=prepareTraffic(motion,city,sample)
+   if(checkpoints)city.checkpoints=checkpoints
+ }
+ return city
+}
+export function participant(s,[seed,car]){
+ return trafficAt(s).find(a=>a.seed===seed&&+a.car===car)
+}
+export function moving(s,city,live=false,side=1440,state,beds){
+ const {item,build}=actors(s,side,live,city);
  for(const [i,o] of s.objects.entries())item(o,i,halfSizes(o));
  if(city.drop){
    // Refit the moving hierarchy through a short run of nearby frames.
    // Captures always get a fresh, deterministic sort.
    const track=live?(city.planktonRefit??={}):null
-   return tree(plankton(s,build()),live?0:s.shutter,false,track)
+   const cells=[],parts=plankton(s,build(),city)
+   return indexCells(tree(parts,live?0:s.shutter,false,track,cells,null,true),cells)
  }
- circulate(s,city,sample,walker,car)
- return build()
+ city.population=trafficAt(s,city,state)
+ return build(city.population,beds)
 }
 
 // Append a compact traversal for the camera. Leaves keep absolute offsets into
@@ -448,8 +613,9 @@ export function moving(s,city,live=false,side=1440){
 // irisRadius + z * (sensorSlope + irisRadius / focus). Use full sensor extents
 // to cover every crop, landscape or portrait, and all possible pixel jitter.
 export function cameraTree(source,s,format,walking=false,split=false){
+ if(source.source)return withTraversal(source,cameraTree(source.source,s,format,walking,split))
  if(!source[0])return source;
- const [x,y,z]=s.target,c=cos(s.yaw),b=sin(s.yaw),t=sin(s.pitch),a=cos(s.pitch);
+ const [x,y,z]=s.distance?lensCentre(s):s.target,c=cos(s.yaw),b=sin(s.yaw),t=sin(s.pitch),a=cos(s.pitch);
  const r=s.lens*.0005/s.stop,f=[b*a,-t,c*a],planes=[f];
  for(const axis of [[c,0,-b],[b*t,a,c*t]]){
    for(let sign of [-1,1])planes.push(f.map((v,j)=>v*(max(format[1],format[2])/(2*s.lens)+r/s.focus)+axis[j]*sign))
@@ -485,8 +651,16 @@ export function cameraTree(source,s,format,walking=false,split=false){
    const id=count++,dst=4+id*8;
    if(!source[j+7]){
      let i=j+8,k=4+source[i+3]*8;
-     if(nearest(k)<nearest(i)){const tmp=k;k=i;i=tmp}
-     visit(i);visit(k);
+     const end=4+8*source[j+3]
+     if(4+8*source[k+3]===end){
+       if(nearest(k)<nearest(i)){const tmp=k;k=i;i=tmp}
+       visit(i);visit(k)
+     }else{
+       const children=[i]
+       for(;k<end;k=4+8*source[k+3])children.push(k)
+       children.sort((a,b)=>nearest(a)-nearest(b))
+       for(const child of children)visit(child)
+     }
      if(count===id+1){count--;return}
    }
    for(let k=0;k<8;k++)nodes[dst+k]=source[j+k];
@@ -496,8 +670,19 @@ export function cameraTree(source,s,format,walking=false,split=false){
  const traversal=nodes.subarray(0,4+8*count);
  // A GPU can keep the immutable district resident and replace only its
  // camera traversal. Workers and WebGPU can upload the traversal separately.
+ // The optional camera index can be as large as a second hierarchy
+ // for a panoramic lens. Keep the full BVH if both would exceed the ABI.
+ if(source.length+traversal.length>1440012)return source
  if(split)return {source,traversal};
  const result=new Float32Array(source.length+traversal.length);
  result.set(source);result[2]=source.length;result.set(traversal,source.length);
  return result
+}
+
+// Cache a traversal of the static district alone. Attaching it must
+// preserve the current horizon, articulated beds and local pick charts.
+// Packed and split forms carry the very same primary traversal.
+export function withTraversal(geometry,tree){
+ if(!geometry.source)return tree
+ return {...geometry,...(tree.source?tree:{source:tree})}
 }

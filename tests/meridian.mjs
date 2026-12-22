@@ -14,7 +14,7 @@ for(const seed of [7193,1245,16000000]){
    const city=buildCity(s,detailView(s))
    assert(city.stats.instruments>3000)
    const grid=barriers(city.static)
-   const count=(city.static[0]+1)/2
+   const count=(city.static.length-city.static[1])/16
    assert(count<=30000&&city.static.every(Number.isFinite))
    for(let j=city.static[1];j<city.static.length;j+=16){
      const [x,,z,t,w]=city.static.subarray(j,j+5)

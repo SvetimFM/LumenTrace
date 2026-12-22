@@ -43,13 +43,35 @@ function shifted(dx){
  return A.map(q=>q.map((n,i)=>+(i?n:n+dx).toFixed(6)))
 }
 assert.deepEqual(shifted(0),shifted(192))
+
+// Two old links with only a position can straddle the Voronoi boundary
+// of adjacent trees within the former half-metre cache cell.
+{
+ const map={trees:[[-2,2,9,1],[2,2,9,1]],green:[],water:[],buildings:[]}
+ const origin={date:'2026-06-14',seed:8322,lens:35}
+ function visit(x,site){
+   const view=detailView({...origin,inspect:{point:[x,1,2],site}})
+   const parts=[]
+   plantCanopy(parts,map,origin,view,[],600,{})
+   const counts=new Map()
+   for(const {instance} of parts)counts.set(instance,(counts.get(instance)||0)+1)
+   return {key:view.key,counts,stem:[...counts].sort((a,b)=>b[1]-a[1])[0][0]}
+ }
+ const a=visit(-.08),b=visit(.08)
+ assert.notEqual(a.stem,b.stem)
+ assert.notEqual(a.key,b.key,'Two non-equivalent inspected crowns shared one request key')
+ const tree={instance:a.stem,type:9,theme:126}
+ assert.deepEqual(visit(-1.8,tree),visit(1.8,tree),'Named tree lost its priority after moving the support')
+ const insect={type:38,patch:{id:3},wing:2}
+ assert.deepEqual(visit(-1.8,insect),visit(1.8,insect),'An unrelated tree tracked the flight path')
+}
 const lake=attach('canopy-test',generateField('alpine',8322))
 const s=frameField(street('canopy-test','Lake',summer,13.5),'alpine')
 Object.assign(s,{seed:8322,target:[-.25,1.55,-9.35],yaw:-.484,pitch:-.225,focus:12,lens:25,stop:4})
 assert.notEqual(geometryID(s),geometryID({...s,date:winter}))
 const view=detailView(s),city=buildCity(s,view)
 assert(city.stats.trees>300&&city.stats.wood>1000&&city.stats.clusters>1000&&city.stats.fineTrees>=2)
-assert(city.static.every(Number.isFinite)&&(city.static[0]+1)/2<=30000)
+assert(city.static.every(Number.isFinite)&&(city.static.length-city.static[1])/16<=30000)
 assert.deepEqual((await mesh(s,lake,view)).static,city.static)
 const e=engine(new WebAssembly.Module(readFileSync(process.env.CANOPY_WASM||'dist/lens.wasm')))
 e.upload(city.static,tree([]));e.set(pack(s))

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
+import {waterAt} from '../dist/water.js'
 import {district} from '../dist/district.js'
 import {reliefAt} from '../dist/relief.js'
 import {heightAt,n,step,half} from '../dist/ground.js'
@@ -35,7 +36,7 @@ function survey(g){
  assert(g.wild&&g.trees.length>50)
  assert.equal(city.lamps.length,0)
  const a=city.static
- assert((a[0]+1)/2<=30000)
+ assert((a.length-a[1])/16<=30000)
  for(let j=a[1];j<a.length;j+=16)assert(!(a[j+3]===7&&a[j+10]===91),'unexpected planter')
  const hits={}
  for(let x=0;x<2558;x+=10)for(let y=520;y<1036;y+=10){
@@ -101,7 +102,7 @@ for(const x of [-103,102]){
  }
 }
 const sea=await district({kind:'synthetic',home:{lat:0,lon:-145,biome:'sea'},seed:8322})
-frame(sea,{lens:50})
+frame(sea,{lens:50,waves:0})
 for(const e of engines){
  const [,,x,y,z,kind]=e.pick(500,301.75,1000,600)
  assert.equal(kind,4)
@@ -122,6 +123,13 @@ assert.notEqual(s.ground,old)
 for(let i=-80;i<80;i+=step)close(heightAt(s.ground,i,15),heightAt(old,i+192,15))
 close(clearance(s),1.62)
 close(s.objects[0].y-heightAt(s.ground,32,13),.75)
+const coast=frame(sea,{lens:50,waves:1}).s
+for(const e of engines){
+ const [,,x,y,z,kind]=e.pick(500,301.75,1000,600)
+ assert.equal(kind,4)
+ assert(Math.hypot(x,z)>500)
+ close(y,waterAt(coast,x,z).height)
+}
 console.log('Watertight LODs, DEM, signed picks, local foundations, ocean, weather and streaming continuity passed')
 
 // An edited light and a structure should obey the same local height

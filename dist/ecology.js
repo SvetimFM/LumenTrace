@@ -1,3 +1,4 @@
+export {wildlife,insectPose} from './flight.js'
 import {onWalk,shoreline,plantBeds} from './seasons.js'
 import {lotSeed} from './architecture.js'
 import {inside} from './mapdata.js'
@@ -35,7 +36,7 @@ export function createHabitat(A,box,g,s,view,limit,stats){
      if(soil==='water'||soil==='building'||soil==='road'||soil==='sand'||soil==='farmland')return
      if(!soil&&settlement(g,x-ox,z-oz)>.2)return
    }
-   if(s.key==='seattle'&&s.continuum&&onWalk(x,z,2.1))return
+   if(s.key==='seattle'&&onWalk(x,z,2.1))return
    if(gardens.some(({anchor:p})=>(x-p[0])**2+(z-p[2])**2<1.8))return
    const key=lotSeed(s.seed,round(10*x),round(10*z),45)
    patches.push({x:x-ox,z:z-oz,d,key,planter,scale,angle,bank})
@@ -214,129 +215,4 @@ export function createHabitat(A,box,g,s,view,limit,stats){
  }
  stats.plants=A.length-start
  return {nectar,links:pairBlooms(nectar),flocks,wild,desert,warm,patches:gardens}
-}
-
-// Local +Z is along the span and local -X points down the flight path.
-// Positions and velocities use the same analytic trajectory for shutter
-// integration, motion vectors, replay, and changes to the viewfinder FPS.
-export function wildlife(s,habitat,scale,budget,begin,part,finish){
- if(!habitat||budget<22)return
- const amount=s.wildlife??(habitat.wild||s.traffic||s.people?1:0)
- if(amount<=0||s.weather>.92)return
- const t=s.time,[cx,cy,cz]=s.target
- const density=(x,y,z,size)=>scale*size/max(.025,hypot(x-cx,y-cy,z-cz))
- const day=s.alt>-.05
- function oval(u,y,v,w,h,l,tone,tilt=0,kind=86){
-   part(u,y,v,w,h,l,9,kind,tilt,tone);budget--
- }
- if(day&&s.rain<.92)for(const {x,z,rx,rz,y,seed,marine,corridor,gulls,c=1,d=0} of habitat.flocks){
-   const r=rng(seed),omega=(corridor?4.5+1.6*r():6.9+2.8*r())/max(rx,rz)
-   const a0=TAU*r()+t*omega
-   const n=round((corridor?3+3*r():3+5*r())*amount)
-   for(let i=0;i<n;i++){
-     if(budget<21)return
-     const side=i%2?1:-1,j=(i+1)>>1,k=r(),span=(marine?.61:corridor?.318:.414)*(.93+.14*r())
-     const a=a0-(corridor?i*.475:j*.116)+.015*sin(t*.84+k*7)
-     const R=rx+(corridor?0:side*j*1.58),Q=rz+(corridor?0:side*j*1.58)
-     const u=R*sin(a),v=Q*cos(a)
-     const wind=min(2.5,s.wind||0)
-     const X=x+c*u+d*v,Z=z+c*v-d*u,baseY=y+1.6*sin(.64*t+k*.32)+side*j*.32+.17*wind*sin(a*2)
-     // Flush along the waterfront on a close approach. The avoidance
-     // field is reversible even if the shutter is scrubbed backwards.
-     const climb=gulls?4.8*max(0,1-((X-cx)**2+(Z-cz)**2)/81)**2:0
-     const Y=baseY+climb,px=density(X,Y,Z,2*span)
-     if(px<1.6)continue
-     const rate=omega+.0126*cos(t*.84+k*7),du=R*rate*cos(a),dv=-Q*rate*sin(a)
-     const vx=c*du+d*dv,vz=c*dv-d*du
-     // Centripetal acceleration on an ellipse, not a constant circle bank.
-     const theta=atan2(vx,vz),bend=atan2(R*Q*rate*rate,9.81*hypot(R*cos(a),Q*sin(a)))
-     const beat=(corridor?6.4:marine?3.47:5.37)*TAU*t+k*12
-     const glide=max(0,min(1,1.47*sin(t*1.41+k*3)+.39+.21*wind))
-     const color=marine?.93:.09
-     begin(X,Z,theta+PI/2,vx,vz)
-     oval(0,Y,0,.33*span,.111*span,.112*span,color,.01)
-     if(px>9){
-       oval(-.28*span,Y+.074*span,0,.118*span,.112*span,.106*span,color)
-       oval(.317*span,Y+.055*span,0,.19*span,.027*span,.117*span,color*.64)
-       if(px>24)oval(-.412*span,Y+.068*span,0,.112*span,.019*span,.035*span,.38)
-     }
-     for(const j of [-1,1]){
-       const angle=.19+glide*.54*sin(beat)-bend*j
-       const outer=angle-.31+glide*.29*sin(beat-.8)
-       const wing=.52*span
-       const h=wing*sin(angle),v=j*wing*cos(angle)
-       oval(-.029*span,Y+h*.5,v*.5,.184*span,.056*span,.307*span,color*.87,-j*angle)
-       const H=Y+h+.24*span*sin(outer),V=v+j*.24*span*cos(outer)
-       oval(.092*span,H,V,.117*span,.031*span,.29*span,color*.39,-j*outer)
-       if(px>16){
-         for(let f=0;f<3;f++)oval((.069+.06*f)*span,H+.104*span*sin(outer),V+j*.104*span*cos(outer),.044*span,.017*span,(.177-.023*f)*span,.016,-j*outer)
-       }
-     }
-     finish()
-   }
- }
- if(s.rain>.64||habitat.desert&&!day||habitat.warm<.09)return
- // Visit nearby flower heads in both directions, resting on the disc
- // between transfers. A quintic eases acceleration to zero at landing.
- let drawn=0
- const nectar=habitat.nectar
- const candidates=nectar.map(([x,y,z],i)=>({i,d:(x-cx)**2+(y-cy)**2+(z-cz)**2}))
-   .sort((a,b)=>a.d-b.d)
- for(const {i} of candidates){
-   if(budget<22||drawn>=round(7*amount*min(1,habitat.warm*2)))break
-   const [x,y,z,key]=nectar[i],dest=nectar[habitat.links?.[i]]||nectar[i]
-   const r=rng(key),phase=r()*TAU,k=r()
-   const bee=day&&k<.47
-   const [X,Y,Z,vx,vz,spread]=insectPose(nectar[i],dest,t,phase,day,min(2.5,s.wind||0))
-   const px=density(X,Y,Z,bee?.034:.061)
-   if(px<1.55)continue
-   const yaw=hypot(vx,vz)>.035?atan2(vx,vz)+PI/2:phase
-   begin(X,Z,yaw,vx,vz)
-   const pulse=max(0,sin(t*3.74+phase))**4
-   const warm=day?.8:.015+.985*pulse
-   oval(0,Y,0,bee?.009:.014,.004,.004,.03,0,85)
-   oval(.006,Y,0,.006,.0043,.0043,warm,0,85)
-   if(px>12&&day){
-     oval(-.009,Y+.001,0,.0039,.0036,.0039,.025,0,85)
-     if(bee)for(const u of [.004,.008])oval(u,Y,0,.0011,.0046,.0046,.028,0,85)
-     for(const j of [-1,1]){
-       oval(-.0105,Y+.002,j*.0024,.00175,.0018,.0015,.015,0,85)
-       oval(-.014,Y+.0037,j*.0028,.0045,.00035,.00045,.03,0,85)
-       oval(-.003,Y-.003,j*.005,.00052,.00054,.005,.04,j*.52,85)
-       oval(.003,Y-.003,j*.005,.00052,.00054,.005,.04,j*.52,85)
-     }
-   }
-   const angle=1.16+spread*(.74*sin(t*TAU*(bee?158:9.3)+k*8)-.47)
-   const size=bee?.009:.015
-   for(let j of [-1,1]){
-     const h=size*sin(angle),v=j*size*cos(angle)
-     if(bee){
-       oval(-.002,Y+h,v,.0031,.0004,.009,.73,-j*angle,85)
-       oval(.002,Y+h*.84,v*.84,.0028,.0004,.007,.51,-j*angle,85)
-     }else{
-       // Firefly light is confined to the abdomen. Its wings stay dark.
-       const type=85
-       oval(-.004,Y+h,v,.012,.0014,.017,day?.88:.0,-j*angle,type)
-       oval(.008,Y+h*.79,v*.86,.009,.001,.014,day?.33:0,-j*angle,type)
-       oval(-.006,Y+h*1.69,v*1.69,.008,.0016,.006,day?.04:0,-j*angle,type)
-     }
-   }
-   finish();drawn++
- }
-}
-export function insectPose(from,to,t,phase,day,wind=0){
- const [x,y,z]=from,[X,Y,Z]=to,dx=X-x,dz=Z-z
- const length=hypot(dx,Y-y,dz)
- const flight=.89+.66*length,leg=flight+1.72
- const time=t+phase,idx=Math.floor(time/leg),elapsed=time-idx*leg
- const sign=day&&idx%2?-1:1
- const u=day?max(0,min(1,(elapsed-.86)/flight)):.5+.5*sin(time)
- const q=u*u*u*(10+u*(-15+u*6)),f=sign>0?q:1-q
- const dq=30*u*u*(1-u)**2*(day?1/flight:.5*cos(time))
- const b=day?16*u*u*(1-u)**2:1
- const db=day?32*u*(1-u)*(1-2*u)/flight:0
- const a=t*2.16+phase,amp=(length<.001?.32:.091)+wind*.068
- return [x+dx*f+b*amp*cos(a),y+(Y-y)*f+.009+b*(.32+.17*length+.09*sin(a*1.6)),
-   z+dz*f+b*amp*sin(a),dx*dq*sign+amp*(db*cos(a)-b*2.16*sin(a)),
-   dz*dq*sign+amp*(db*sin(a)+b*2.16*cos(a)),b]
 }

@@ -1,10 +1,15 @@
 // Camera and surface coordinates. Planet rays arrive in east/north/up km,
 // district and planting frames use east/up/north metres. Only convert to
 // float32 after subtracting local origins. Vectors never receive a translation.
+// Evaluate geometry on a common sensor footprint. On a 36 mm gate
+// one cell is 9.375 micrometres. The display and film choose a sample
+// grid independently. A change in pixel density never changes the cast.
+export const geometrySide=3840
 export const nadir=Math.PI/2
 export const bloomCentre=Object.freeze([-.026,.008,0])
 
-export function frameBasis({yaw,pitch}){
+export function frameBasis({yaw,pitch,orbitProjection}){
+ if(orbitProjection?.axes)return orbitProjection.axes
  const c=Math.cos(yaw),b=Math.sin(yaw),t=Math.cos(pitch),u=Math.sin(pitch)
  return [[b*t,-u,c*t],[c,0,-b],[b*u,t,c*u]]
 }

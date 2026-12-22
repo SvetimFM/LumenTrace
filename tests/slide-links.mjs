@@ -1,5 +1,6 @@
+import {legacySlide} from './slide-fixture.mjs'
 import assert from 'node:assert/strict'
-import {readSlide,slideLink,samples,move,slideParams,surface} from '../dist/matter.js'
+import {readSlide,slideLink,samples,move,slideParams} from '../dist/matter.js'
 
 const base='https://example.test/alpine.html?city=seattle&seed=17&spot=grove#v=dummy'
 const slide='https://example.test/drop.html?slide='
@@ -27,7 +28,7 @@ for(const mode of samples.keys()){
    assert.equal(slideLink(restored,base),url)
  }
 }
-const drop=surface({type:6,field:'drop',seed:8322,objects:[]},[-1,1,0,0,0,0,0,1,0,0])
+const drop=legacySlide({type:6,field:'drop',seed:8322,objects:[]},[-1,1,0,0,0,0,0,1,0,0])
 assert.equal(drop.mode,4)
 assert.deepEqual(slideParams(readSlide(slideLink(drop,base))),slideParams(drop))
 const deep=readSlide(slide+7+'&seed=0')

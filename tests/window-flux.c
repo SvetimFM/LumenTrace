@@ -389,6 +389,7 @@ static void flank(void){
   }
 }
 
+#ifndef WINDOW_FOCUS_REFERENCE
 int main(int argc,char **argv){
   flank();
   setupBeam();
@@ -415,3 +416,4 @@ int main(int argc,char **argv){
     }
   }
 }
+#endif

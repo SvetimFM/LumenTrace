@@ -45,8 +45,9 @@ assert.throws(()=>edit(lit,{action:'update',id:0,screenX:.5,y:2}),/either/)
 assert.throws(()=>edit(city,{action:'remove',id:0}),/Unknown/)
 assert.throws(()=>edit(lit,{action:'update',id:0,roughness:.2}),/power and gel/)
 let full=lit
-while(full.objects.length<8)full=edit(full,{action:'add'})
-assert.throws(()=>edit(full,{action:'add'}),/eight/)
+while(full.objects.length<24)full=edit(full,{action:'add'})
+assert.equal(restore(full,city).objects.length,24)
+assert.throws(()=>edit(full,{action:'add'}),/full/)
 
 for(let i=0;i<=5;i++){
  const scene=generate(i)

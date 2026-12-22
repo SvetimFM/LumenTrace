@@ -1,8 +1,10 @@
+import {benchPane} from './return-fixture.mjs'
 import {tree} from '../dist/streets.js'
 import {indexCaps} from '../dist/rain-glass.js'
 
 export const diskSetup={lightField:5,density:0,sheet:0,glassMM:2.4}
-export function diskFixture({geometry,params},budget=5,collimated=false){
+export function diskFixture(frame,budget=5,collimated=false){
+ const {geometry,params}=benchPane(frame)
  // Shine through the centre of the pane onto a white district wall.
  // Synthetic pinhole. Orient the pane so that the sun is 36.87 degrees above the horizon.
  const source=tree([[0,1.4,.81192,17,.2,.2,.01,1,0,0,95,0,0,0,0,0]])

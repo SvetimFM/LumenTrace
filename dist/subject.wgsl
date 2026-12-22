@@ -2,68 +2,319 @@
 @group(0) @binding(0) var<storage,read> mesh:array<vec4f>;
 @group(0) @binding(1) var<storage,read> verts:array<vec4f>;
 @group(0) @binding(4) var<storage,read> albedo:array<u32>;
-struct Contact{t:f32,kind:i32,n:vec3f,uv:vec3f,tint:vec3f,primitive:u32}
+struct Contact{t:f32,kind:i32,n:vec3f,uv:vec3f,tint:vec3f,primitive:u32,link:u32}
 fn largest(v:vec3f)->f32{return max(v.x,max(v.y,v.z));}
+// Vertex addresses are in pairs of vec4s (position and normal).
+// A dense pose interleaves six floats and shares its two UVs and the
+// immutable corner index with every other instance of this topology.
+fn poseVertex(k:u32,pose:u32)->vec4f{
+ if(pose==0u){return animated(k);}
+ let i=pose+3u*k;
+ let v=verts[i>>2u];let uv=verts[k>>2u][k&3u];
+ switch(i&3u){
+   case 0u:{return vec4f(v.xyz,uv);}
+   case 1u:{return vec4f(v.yzw,uv);}
+   case 2u:{return vec4f(v.zw,verts[(i>>2u)+1u].x,uv);}
+   default:{return vec4f(v.w,verts[(i>>2u)+1u].xy,uv);}
+ }
+}
+// A pose contains six floats per vertex. Its position always starts
+// at an even float offset. Save shared UV and normal loads for a hit.
+fn posePoint(k:u32,pose:u32)->vec3f{
+ if(pose==0u){return animated(k).xyz;}
+ let i=pose+3u*k;
+ let a=verts[i>>2u];
+ if((i&2u)==0u){return a.xyz;}
+ return vec3f(a.zw,verts[(i>>2u)+1u].x);
+}
+fn poseU(k:u32,pose:u32)->f32{
+ if(pose==0u){return animated(k).w;}
+ return verts[k>>2u][k&3u];
+}
+fn faceCorners(h:Contact)->vec3u{
+ if(h.link>0u){return vec3u(verts[h.link].xyz)*2u;}
+ return vec3u(mesh[h.primitive+2u].xyz)*2u;
+}
+fn faceVertex(h:Contact,k:u32)->vec4f{
+ if(h.link==0u){return verts[k];}
+ return poseVertex(k,u32(mesh[h.primitive+2u].x));
+}
 fn intersect(p:vec3f,d:vec3f,limit:f32,shadow:bool)->Contact{
- var h=Contact(limit,-1,vec3f(0),vec3f(0),vec3f(0),0u);
- let id=1./(d+vec3f(1e-16));let eps=select(.000003,.00000025,u[1]==9.);
- var j=0u;let end=u32(mesh[0].x);
+ var h=Contact(limit,-1,vec3f(0),vec3f(0),vec3f(0),0u,0u);
+ let eps=select(.000003,.00000025,u[1]==9.);
+ let base=0u;
+ let header=mesh[base];
+ let dense=header.w<0.;
+ let pose=u32(max(0.,-header.w));
+ var j=0u;var end=u32(header.x);
+ // Close rays can use bounds aligned to the moving wing. Keep the original
+ // ray for primitives and for long distances where rotation loses precision.
+ var origin=p;var ray=d;var row=base+1u;
+ if(dense&&u32(header.z)>4u+8u*end){
+   let m=row+2u*end;let a=mesh[m];
+   if(largest(abs(p))<a.w){
+     let b=mesh[m+1u].xyz;let c=mesh[m+2u].xyz;
+     origin=vec3f(dot(p,a.xyz),dot(p,b),dot(p,c));
+     ray=vec3f(dot(d,a.xyz),dot(d,b),dot(d,c));row=m+3u;
+     end=(base+u32(header.z)/4u-row)/2u;
+   }
+ }
+ let id=1./(ray+vec3f(1e-16));
  while(j<end){
-   let offs=1u+j*2u+select(0u,nodeA,u[1]==10.);
+   let offs=row+j*2u+select(0u,nodeA,u[1]==10.);
    let l=mesh[offs];let b=mesh[offs+1u];var v0=l.xyz;var v1=b.xyz;
    if(u[1]==10.&&nodeStep!=0u){
      v0=mix(v0,mesh[offs+nodeStep].xyz,poseLerp);
      v1=mix(v1,mesh[offs+nodeStep+1u].xyz,poseLerp);
    }
-   let m=(v0-p)*id;let r=(v1-p)*id;
+   let m=(v0-origin)*id;let r=(v1-origin)*id;
    if(max(eps,largest(min(m,r)))>min(h.t,-largest(-max(m,r))*1.000001)){j=u32(l.w);continue;}
    j++;if(b.w==0.){continue;}
-   let k=u32(b.w)/4u;let low=mesh[k];let high=mesh[k+1u];
-   var t:f32;var n:vec3f;var uv:vec3f;
-   if(high.w>0.){
-     let extent=.5*(high.xyz-low.xyz);let a=(p-low.xyz-extent)/extent;let v=d/extent;
-     let il=1./dot(v,v);let mid=-dot(a,v)*il;let perp=a+v*mid;let disc=(1.-dot(perp,perp))*il;
-     if(disc<=0.){continue;}
-     let radius=sqrt(disc);t=mid-radius;if(t<=eps){t=mid+radius;}
-     if(t<=eps||t>=h.t){continue;}
-     uv=perp+v*(t-mid);n=normalize(uv/extent);
-   }else{
-     let idx=vec3u(mesh[k+2u].xyz)*2u;
-     let a=animated(idx.x);let b1=animated(idx.y);let c=animated(idx.z);
-     let e=b1.xyz-a.xyz;let f=c.xyz-a.xyz;let ray=cross(d,f);
-     let det=dot(e,ray);if(abs(det)<1e-16){continue;}
-     let o=p-a.xyz;let x=dot(o,ray)/det;if(x<0.||x>1.){continue;}
-     let side=cross(o,e);let y=dot(d,side)/det;if(y<0.||x+y>1.){continue;}
-     t=dot(f,side)/det;if(t<=eps||t>=h.t){continue;}
-     let z=1.-x-y;let normal=animated(idx.x+1u)*z+animated(idx.y+1u)*x+animated(idx.z+1u)*y;
-     n=normalize(normal.xyz);uv=vec3f(a.w*z+b1.w*x+c.w*y,normal.w,0.);
+   let word=u32(b.w);
+   // link names a corner triplet in construction order. Let the
+   // earliest triplet retain a coincident surface in either tree.
+   let count=select(1u,word&31u,dense);
+   for(var face=0u;face<count;face++){
+     var k=base+word/4u;var link=0u;
+     var ball:bool;var indices:vec3f;
+     if(dense){
+       link=(word>>7u)+face;
+       let corners=verts[link];
+       k=base+u32(header.y)/4u+4u*u32(corners.w);
+       // An analytic ellipsoid has no triangle indices.
+       indices=corners.xyz;ball=all(indices==vec3f(0.));
+     }else{
+       ball=mesh[k+1u].w>0.;
+       indices=mesh[k+2u].xyz;
+     }
+     var t:f32;var n:vec3f;var uv:vec3f;
+     if(ball){
+       let low=mesh[k];let high=mesh[k+1u];
+       let extent=.5*(high.xyz-low.xyz);let a=(p-low.xyz-extent)/extent;let v=d/extent;
+       let il=1./dot(v,v);let mid=-dot(a,v)*il;let perp=a+v*mid;let disc=(1.-dot(perp,perp))*il;
+       if(disc<=0.){continue;}
+       let radius=sqrt(disc);t=mid-radius;if(t<=eps){t=mid+radius;}
+       if(t<=eps||t>h.t||(t==h.t&&link>=h.link)){continue;}
+       uv=perp+v*(t-mid);n=normalize(uv/extent);
+     }else{
+       let idx=vec3u(indices)*2u;
+       let a=posePoint(idx.x,pose);let b1=posePoint(idx.y,pose);let c=posePoint(idx.z,pose);
+       let e=b1-a;let f=c-a;let ray=cross(d,f);
+       let det=dot(e,ray);if(abs(det)<1e-16){continue;}
+       let o=p-a;let x=dot(o,ray)/det;if(x<0.||x>1.){continue;}
+       let side=cross(o,e);let y=dot(d,side)/det;if(y<0.||x+y>1.){continue;}
+       t=dot(f,side)/det;if(t<=eps||t>h.t||(t==h.t&&link>=h.link)){continue;}
+       let z=1.-x-y;let normal=poseVertex(idx.x+1u,pose)*z+poseVertex(idx.y+1u,pose)*x+poseVertex(idx.z+1u,pose)*y;
+       let u0=poseU(idx.x,pose)*z+poseU(idx.y,pose)*x+poseU(idx.z,pose)*y;
+       n=normalize(normal.xyz);uv=vec3f(u0,normal.w,0.);
+     }
+     h=Contact(t,i32(mesh[k].w),n,uv,mesh[k+3u].xyz,k,link);if(shadow){return h;}
    }
-   if(quick&&u[1]==7.&&!shadow){uv.z=mesh[k+3u].w;}
-   h=Contact(t,i32(low.w),n,uv,mesh[k+3u].xyz,k);if(shadow){return h;}
  }
  return h;
 }
-// Matched to optics/wing-film.h. The chart and its f32-exact integer seed
-// stay with the selected wing on both sides of a microscope transition.
-fn wingFilm(h:Contact,mu:f32)->vec3f{
- let phase=tau*unit(u32(mesh[h.primitive+2u].w));
- let x=h.uv.x;let y=h.uv.y-round(h.uv.y);
- let radial=y+.12*x+.014*sin(9.*x+phase);
- let nm=715.+109.*cos(phase+7.3*x+16.*radial)+52.*sin(23.*x+30.*radial)
-              +15.*cos(81.*radial-9.*x)+32.*(1.-x);
- let n2=1.55*1.55;
- let k=sqrt(n2-1.+mu*mu);
- let rs=sq((mu-k)/(mu+k));let rp=sq((n2*mu-k)/(n2*mu+k));
- let lambda=select(vec3f(630.,550.,460.),vec3f(wavelength),wavelength>0.);
- let fringe=2.-2.*cos(vec3f(2.*tau*k*nm)/lambda);
- let s=fringe*rs;let p=fringe*rp;
- return .5*(s/(sq(1.-rs)+1e-12+s)+p/(sq(1.-rp)+1e-12+p));
+// BEGIN generated wing surface
+// Matched to optics/membrane.h. Parameterize the film in the resting
+// wing chart. Include the entire vein index and contours after the last
+// vertex so the linked district still fits in eight storage bindings.
+var<private> membraneKey:u32;
+var<private> chartBase:u32;
+fn veinAt(index:u32)->f32{
+ let j=chartBase+index;
+ return verts[j/4u][j&3u];
 }
-fn wingFilter(h:Contact,d:vec3f)->vec3f{
- let through=mix(sqrt(h.tint),wingAbsorption(),.43);
- return filmTransmission(wingFilm(h,saturate(abs(dot(h.n,d)))),through);
+fn wingRand(i:i32,j:i32,salt:u32)->f32{
+ return f32(hash32((membraneKey+salt)^(u32(i)*0x23aa5213u)^(u32(j)*0x72aaef23u)))/4294967296.;
+}
+// Preserve the original IEEE f32 sites on devices which contract or
+// reassociate products. Passing a finite value through its integer
+// representation makes each indicated rounding observable.
+fn wingHashStep(x:f32)->f32{
+ return bitcast<f32>(min(bitcast<u32>(x),0xff7fffffu));
+}
+fn wingHash(x:f32,y:f32,k:f32)->f32{
+ let a=fract(wingHashStep(x*.1031)+k);
+ let b=fract(wingHashStep(y*.103)+k);
+ let c=fract(wingHashStep(x*.0973)+k);
+ let first=wingHashStep(a*(b+33.33))+wingHashStep(b*(c+33.33));
+ let d=wingHashStep(wingHashStep(first)+wingHashStep(c*(a+33.33)));
+ return fract((wingHashStep(a+b)+2.*d)*(c+d));
+}
+fn wingNoise(x:f32,y:f32,k:f32)->f32{
+ let i=floor(x);let j=floor(y);
+ let t=smoothstep(vec2f(0),vec2f(1),fract(vec2f(x,y)));
+ return mix(mix(wingHash(i,j,k),wingHash(i+1.,j,k),t.x),mix(wingHash(i,j+1.,k),wingHash(i+1.,j+1.,k),t.x),t.y);
+}
+// Height in unrolled chart units. y and z are quantized pigment/glow.
+// w is the MicroSite class, with the common 12 marker for free space.
+fn membrane(pos:vec2f,pitch:f32)->vec4f{
+ let x=pos.x;let y=pos.y;
+ if(x<0.||x>=999.||y<0.||y>=351.){return vec4f(0,0,0,12);}
+ let ix=u32(x);
+ let edge=min(y-mix(veinAt(ix),veinAt(ix+1u),fract(x)),mix(veinAt(1000u+ix),veinAt(1001u+ix),fract(x))-y);
+ if(edge<0.){return vec4f(0,0,0,12);}
+ let k=wingRand(7,2,0u);
+ let folds=wingNoise(x*.046,y*.049,k)+.35*wingNoise(x*.15,y*.12,k)+.11*wingNoise(x*.77,y*.64,k);
+ let curl=y+.12*x+14.*sin(.009*x)+8.*folds;
+ let ripple=.25*cos(curl*.57)+.19*sin(3.*curl)+.1*cos(x*2.8+y*13.+folds*.45);
+ var phase=tau*k+3.*wingNoise(x*.006,curl*.011,k)+.023*x+.03*curl+folds*.34;
+ var z=.21+.91*folds+.066*ripple+.042*cos(phase);
+ if(pitch<.18){
+   let fold=wingNoise(x*1.7,y*1.6,k)-.5;
+   let ridge=cos(13.*curl+5.*fold+4.*wingNoise(.6*x,3.4*y,k));
+   let grain=wingNoise(4.6*x,5.1*y,k)-.5;
+   let coarse=1.-smoothstep(.07,.18,pitch);let fine=1.-smoothstep(.025,.08,pitch);
+   z+=coarse*(.058*fold+.016*ridge)+fine*.03*grain;
+   phase+=coarse*(1.3*fold+.34*ridge)+fine*.52*grain;
+ }
+ let cell=2000u+u32(x/16.)+64u*u32(y/16.);
+ var rib=max(0.,.64-edge*edge);
+ let end=u32(veinAt(cell+1u));
+ for(var j=u32(veinAt(cell));j<end;j++){
+   let q=u32(veinAt(j));
+   let a=pos-vec2f(veinAt(q),veinAt(q+1u));let b=vec2f(veinAt(q+2u),veinAt(q+3u));
+   let t=saturate(dot(a,b)/(dot(b,b)+1.e-8));
+   let r=a-t*b;
+   rib=max(rib,sq(veinAt(q+4u))-dot(r,r));
+ }
+ if(rib>0.){return vec4f(z+.76*sqrt(rib)+.014*wingNoise(17.*x,17.*y,k),0,0,9);}
+ if(pitch<2.){
+   let cellID=vec2i(pos/3.86);
+   for(var j=cellID.y-1;j<=cellID.y+1;j++){
+     for(var i=cellID.x-1;i<=cellID.x+1;i++){
+       let xo=(f32(i)+.87*wingRand(i,j,0u)+.12*cos(f32(j)))*3.86;
+       let yo=(f32(j)+.83*wingRand(j,i,7u))*3.86;
+       let dx=x-xo;let dy=y-yo;
+       if(dx< -.35||dx>4.4||abs(dy)>4.){continue;}
+       let f=wingRand(i,j,13u);
+       if(f>.44&&xo<300.){continue;}
+       let len=(2.15+1.7*f)*(.65+.45*smoothstep(150.,850.,xo));
+       let angle=.003*(yo-100.)+.18*sin(xo*.011+yo*.017)+.59*(wingRand(i,j,15u)-.5);
+       let dir=vec2f(cos(angle),sin(angle));
+       let t=saturate(dot(vec2f(dx,dy),dir)/len);
+       let r=(.19+f*.11)*(1.-.81*t);
+       let v=vec2f(dx,dy)-len*t*dir;let q=sq(r)-dot(v,v);
+       if(q>0.){return vec4f(z+.33*t+sqrt(q),t,f,10);}
+     }
+   }
+ }
+ let dye=fract(phase/tau);let glow=saturate(.48+.6*ripple+.21*folds);
+ return vec4f(z,round(vec2f(dye,glow)*255.)/255.,8.);
+}
+struct WingPatch{point:vec3f,normal:vec3f,tint:vec3f,lift:f32,hair:bool}
+fn wingFoot(t:f32)->f32{
+ let scale=max(max(u[1020],u[1021])/u[45],min(u[1020],u[1021])/u[46]);
+ let angle=footprintStretch/(u[33]*scale);
+ let cone=select((pathLength+t)*angle*1.e6,sitePitch,u[1324]==1.);
+ return cone+t*diffuseCone*1.e6;
+}
+fn wingSurface(h:Contact,p:vec3f,shade:vec3f,albedo:vec3f,d:vec3f)->WingPatch{
+ var out=WingPatch(p,shade,albedo,0.,false);
+ let strip=floor(.5-h.uv.y);
+ let hind=strip>=4.;
+ let pitch=select(13.21892583,10.73359213,hind);
+ let px=max(.0025,wingFoot(h.t)/pitch);
+ if(px>=.95){return out;}
+ let slot=mesh[h.primitive+2u];
+ membraneKey=u32(slot.w);
+ chartBase=u32(u[1386])+select(0u,16384u,hind);
+ let xy=1000.*vec2f(h.uv.x,strip+h.uv.y);
+ let idx=faceCorners(h);
+ let a=faceVertex(h,idx.x);let b=faceVertex(h,idx.y);let c=faceVertex(h,idx.z);
+ let e=b.xyz-a.xyz;let f=c.xyz-a.xyz;
+ let av=faceVertex(h,idx.x+1u).w;
+ let ex=b.w-a.w;let ey=faceVertex(h,idx.y+1u).w-av;
+ let fx=c.w-a.w;let fy=faceVertex(h,idx.z+1u).w-av;
+ let handed=select(1.,-1.,ex*fy<ey*fx);
+ let U=handed*normalize(e*fy-f*ey);
+ let W=handed*normalize(f*ex-e*fx);
+ let side=select(1.,-1.,dot(d,h.n)>0.);
+ let cosine=side*max(.14,abs(dot(d,h.n)));
+ let slopeRay=vec2f(dot(d,U),dot(d,W))/cosine;
+ let delta=max(.0045,px*.46);
+ let datum=.83;
+ var local=xy;var site=vec4f(0.);var diff=vec4f(0.);
+ // Keep one evaluator in the compiled ray loop even on linked scenes.
+ for(var i=0;i<6;i++){
+   var q=local;
+   if(i==2){q.x+=delta;}
+   if(i==3){q.x-=delta;}
+   if(i==4){q.y+=delta;}
+   if(i==5){q.y-=delta;}
+   let s=membrane(q,px);
+   if(i<2&&(s.w==12.||s.w==9.)){return out;}
+   if(i==0){local=xy-slopeRay*(s.x-datum);}
+   if(i==1){site=s;}
+   if(i>=2){diff[i-2]=s.x;}
+ }
+ let slope=(diff.xz-diff.yw)*(.5/delta);
+ let resolution=1.-smoothstep(.23,.95,px);
+ let mapped=normalize(shade-.73*side*resolution*(U*slope.x+W*slope.y));
+ if(dot(mapped,d)< -.12){out.normal=mapped;}
+ let distance=(site.x-datum)*pitch*1.e-6/cosine;
+ out.point=p-d*distance;out.lift=abs(distance);
+ if(site.w==10.){out.tint=vec3f(.087,.025,.018);out.hair=true;return out;}
+ let phase=tau*site.y+2.9*cos(u[3])+3.2*(1.-abs(dot(out.normal,d)));
+ let tint=vec3f(.38,.5,.54)+vec3f(.18,.18,.19)*cos(phase+vec3f(.6,-1.51,-3.18));
+ out.tint*=mix(vec3f(1.),.32+.32*site.z+tint*tint*2.05,resolution);
+ return out;
+}
+// END generated wing surface
+fn wingFilm(h:Contact,mu:f32)->vec3f{
+ return wingReflectance(h.uv.x,h.uv.y-round(h.uv.y),u32(mesh[h.primitive+2u].w),mu);
 }
 fn texel(i:u32)->vec3f{return unpack4x8unorm(albedo[i]).xyz;}
+// BEGIN generated cuticle
+// Samples in the undeformed pollen, insect and wing charts. The same
+// parameters compile into the scalar camera. Do not use frame or item order.
+fn napAt(x:f32,y:f32)->f32{return noise(vec2f(x,y),4096u);}
+fn napHeight(x:f32,y:f32)->f32{
+ let curl:f32=napAt(x*34.,y*6.);
+ let line:f32=napAt(x*315.+curl*3.,y*27.);
+ return .000011*curl+.000007*line;
+}
+fn coat(r:f32,g:f32,b:f32,x:f32,y:f32,z:f32,kind:f32,groupId:f32,part:f32,rounded:f32)->vec3f{
+ if(kind==38.&&part==0.&&y< -1.5){
+   // Amber ribs. The raised cap and the translucent underside share a UV.
+   let streak:f32=.85+.26*napAt(216.*x,368.*y)+.09*cos(644.*y+4.*x);
+   return vec3f(.61*streak,.208*streak,.048*streak);
+ }
+ if(kind==32.&&groupId>0.&&rounded>0.){
+   // Radial chart on an anther. Remain continuous across the poles.
+   let pits:f32=napAt(23.*(x+.42*z)+part,23.*(y-.64*z));
+   let grains:f32=napAt(47.*(x-.61*y),53.*(z+.2*x)+part);
+   let pore:f32=smoothstep(.53,.81,pits*.6+grains*.4);
+   let k:f32=.67+.36*pits+.23*grains;
+   return vec3f(r*k+.14*pore,g*k+.17*pore,b*k+.022*pore);
+ }
+ if(groupId!= -1.){return vec3f(r,g,b);}
+ if(kind==36.){
+   // Compound eye facets.
+   let row:f32=floor(44.*y);
+   let a:f32=fract(x*91.+.5*row)-.5;
+   let d:f32=fract(44.*y)-.5;
+   let k:f32=1.-smoothstep(.06,.29,a*a+d*d);
+   return vec3f(r+.011*k,g+.012*k,b+.018*k);
+ }
+ if(kind!=32.){return vec3f(r,g,b);}
+ if(part>=42.){
+   let lit:f32=.56+.7*x;
+   return vec3f(r*lit,g*lit,b*lit);
+ }
+ if(part<=14.){
+   let wave:f32=napAt(x*32.,part+y*.77);
+   let broad:f32=napAt(91.*x+wave*4.,y*4.+part);
+   let tip:f32=napAt(375.*x+wave*4.,part+y*13.);
+   let pile:f32=smoothstep(.28,.77,.51*broad+.49*tip);
+   let nap:f32=.55+.38*broad+.35*tip;
+   let edge:f32=smoothstep(.66,1.,y+.17*(tip-.5));
+   let jacket:f32=smoothstep(12.,13.,part)*(1.-smoothstep(13.,14.,part));
+   let copper:f32=(.036+.24*jacket)*pile+.077*edge;
+   return vec3f(r*nap+copper,g*nap+.5*copper,b*nap+.112*copper);
+ }
+ return vec3f(r,g,b);
+}
+// END generated cuticle
 fn paintSubject(h:Contact,p:vec3f)->vec3f{
  var c=h.tint;let uv=h.uv;
  if(h.kind==30){
@@ -87,6 +338,9 @@ fn paintSubject(h:Contact,p:vec3f)->vec3f{
    c=mix(vec3f(.29,.006,.021),c,smoothstep(.044,.53,y+.04*grain));
    c=mix(c,vec3f(.98,.73,.43),.38*rim*rim);
    return c*(.94+.16*y-.19*vein-.083*spur+.13*(grain-.5)+.045*sin(175.*x+8.*y));
+ }
+ if(h.kind==32||h.kind==36||(h.kind==38&&mesh[h.primitive+2u].w==0.&&uv.y< -1.5)){
+   return coat(c.x,c.y,c.z,uv.x,uv.y,uv.z,f32(h.kind),mesh[h.primitive+3u].w,-mesh[h.primitive+2u].w,mesh[h.primitive+1u].w);
  }
  if(h.kind==38){
    let flake=noise(uv.xy*vec2f(120,140),4096u);
@@ -136,13 +390,14 @@ fn tissueHeight(kind:i32,uv:vec2f)->f32{
    return .000032*vein+.0000037*fork+.000005*noise(vec2f(a,z)*25.,4096u);
  }
  if(kind==39){return .000075*(1.-smoothstep(0.,.074,abs(x)))+.000012*sin(100.53*uv.x+1.5*noise(uv*vec2f(9,2),512u));}
+ if(kind==32){return napHeight(uv.x,uv.y);}
  if(kind==38){return .0000027*noise(uv*vec2f(120,140),4096u)+.0000014*cos(378.*y+2.*sin(520.*uv.x));}
  return .000032*noise(uv*620.,4096u);
 }
 fn tissueNormal(h:Contact,n:vec3f)->vec3f{
  if(mesh[h.primitive+1u].w>0.){return n;}
- let idx=vec3u(mesh[h.primitive+2u].xyz)*2u;
- let a=verts[idx.x];let b=verts[idx.y];let c=verts[idx.z];
+ let idx=faceCorners(h);
+ let a=faceVertex(h,idx.x);let b=faceVertex(h,idx.y);let c=faceVertex(h,idx.z);
  let e=b.xyz-a.xyz;let f=c.xyz-a.xyz;
  let t=cross(f,n);let r=cross(n,e);let det=dot(e,t);
  if(abs(det)<1e-13){return n;}
@@ -150,8 +405,8 @@ fn tissueNormal(h:Contact,n:vec3f)->vec3f{
  let u0=vec2f(d,0);let v0=vec2f(0,d);
  let du=tissueHeight(h.kind,h.uv.xy+u0)-tissueHeight(h.kind,h.uv.xy-u0);
  let dv=tissueHeight(h.kind,h.uv.xy+v0)-tissueHeight(h.kind,h.uv.xy-v0);
- let av=verts[idx.x+1u].w;
- let slope=(t*(du*(b.w-a.w)+dv*(verts[idx.y+1u].w-av))+r*(du*(c.w-a.w)+dv*(verts[idx.z+1u].w-av)))*(.5/(d*det));
+ let av=faceVertex(h,idx.x+1u).w;
+ let slope=(t*(du*(b.w-a.w)+dv*(faceVertex(h,idx.y+1u).w-av))+r*(du*(c.w-a.w)+dv*(faceVertex(h,idx.z+1u).w-av)))*(.5/(d*det));
  return normalize(n-slope*min(1.,.52*inverseSqrt(dot(slope,slope)+1e-16)));
 }
 // Effective layer thicknesses in mm. Split diffuse energy between the
@@ -166,39 +421,185 @@ fn sheetSplit(h:Contact,color:vec3f)->vec3f{
  if(h.kind==39||h.kind==34){m=4.1*(.125+.225*(1.-smoothstep(.003,.056,abs(select(x,y,h.kind==34)-.5)))+.063*(1.-y));}
  return exp(-m*(1.72-.91*color))*select(.41,.71,h.kind==38);
 }
-fn skinThrough(p:vec3f,n:vec3f,l:vec3f,color:vec3f,dist:f32,eps:f32)->vec3f{
+// Ordered finite visibility. Match the local geometry, film, absorption
+// and remaining event budget of the incident path.
+fn subjectVisibility(origin:vec3f,dir:vec3f,reach:f32,budget:i32)->vec3f{
+ var d=dir;var p=origin;var remaining=reach;
+ var tr=vec3f(1);
+ let advance=select(1e-6,1e-7,u[1]==9.);
+ // The two glass faces and both air legs share one path budget.
+ var split=u[1]==13.&&u[1084]>0.&&(lightLegs.first>0.||lightLegs.last>0.);
+ var allowed=budget;
+ if(split){allowed-=lightLegs.interfaces;remaining=lightLegs.first;}
+ for(var i=0;i<=32;i++){
+   var h:Contact;h.kind= -1;
+   if(remaining>0.){h=intersect(p,d,remaining,i>=allowed);}
+   if(h.kind<0){
+     if(!split){return tr;}
+     p=lightLegs.exitPoint;d=lightLegs.direction;remaining=lightLegs.last;split=false;
+     i--;continue;
+   }
+   if(i>=allowed){return vec3f(0);}
+   let a=p+d*h.t;
+   if(h.kind==37){
+     let rear=dot(d,h.n)>0.;
+     let ior=cauchyIndex(1.333,56.);
+     let wave=dielectric(select(1.,ior,rear),select(ior,1.,rear),abs(dot(d,h.n)));
+     tr*=.987*(1.-unpolarized(wave));
+   }else if(h.kind==31||h.kind==34||h.kind==38||h.kind==39){
+     let c=saturate(paintSubject(h,a));
+     if(h.kind==38&&mesh[h.primitive+2u].w>0.){
+       let normal=select(h.n,-h.n,dot(d,h.n)>0.);
+       let wing=wingSurface(h,a,normal,c,d);
+       if(wing.hair){return vec3f(0);}
+       let tint=mix(sqrt(min(vec3f(1),wing.tint)),wingAbsorption(),.43);
+       tr*=filmTransmission(wingFilm(h,saturate(-dot(wing.normal,d))),tint);
+     }else{tr*=sqrt(c)*sheetSplit(h,c);}
+   }else{return vec3f(0);}
+   if(largest(tr)<=0.){return vec3f(0);}
+   p+=d*(h.t+advance);
+   remaining-=h.t+advance;
+ }
+ return vec3f(0);
+}
+fn skinThrough(p:vec3f,n:vec3f,l:vec3f,color:vec3f,dist:f32,eps:f32,budget:i32)->vec3f{
  let start=p-n*eps;
  let back=intersect(start,l,min(.010,dist),false);
  if(back.kind!=30||back.t<2.*eps||dot(back.n,l)<.04){return vec3f(0);}
  let exitPoint=start+l*(back.t+eps);
- if(intersect(exitPoint,l,dist-back.t-eps,true).kind>0){return vec3f(0);}
- return sqrt(color)*exp(-vec3f(405,995,1650)*back.t)*(.53*saturate(dot(back.n,l)));
+ let gate=subjectVisibility(exitPoint,l,dist-back.t-eps,budget);
+ return gate*sqrt(color)*exp(-vec3f(405,995,1650)*back.t)*(.53*saturate(dot(back.n,l)));
 }
 // Isolated backdrops are already included in the fill lighting. A
 // diffuse ray is tagged -2 so it cannot accrue that energy a second time.
+// The material table lies between the threaded bounds and the solids.
+// Both table offsets and part ordinals are local to the winning bed.
+fn subjectRelief(p:vec3f,d:vec3f,depth:i32,h:Contact)->Relief{
+ var tracked=h.kind==i32(u[1312])&&!(h.kind==38&&h.uv.y< -1.5);
+ var key=0.;var kind=0.;var uv=vec3f(0);
+ var a=vec3f(0);var b=vec3f(0);
+ let k=h.primitive;let part=mesh[k+2u];
+ var rest=p;var rigid=h.kind==30;
+ if(rigid){key=u[1402];kind=u[1403];}
+ if(part.w<0.&&(u[1]==7.||u[1]==9.||u[1084]>0.)){
+   var base=0u;
+   if(u[1084]>0.){
+     for(var i=1u;2u*i<=u32(u[1090]);i++){
+       let next=u32(u[371u+8u*i])/4u;
+       if(k<next){break;}
+       base=next;
+     }
+   }
+   let start=u32(mesh[base].z)/4u;
+   if(start>0u){
+     let head=base+start;
+     let g=u32(mesh[k+3u].w+2.);
+     let offset=u32(mesh[head+g/4u][g%4u])/4u;
+     let chart=mesh[head+offset+u32(-part.w)-1u];
+     key=chart.x;kind=chart.y;tracked=tracked&&key==u[1290];
+     if(mesh[k+1u].w>0.){
+       rigid=true;rest=h.uv*.5*(mesh[k+1u].xyz-mesh[k].xyz);
+     }else{
+       let idx=faceCorners(h);
+       let v0=faceVertex(h,idx.x);let v1=faceVertex(h,idx.y);let v2=faceVertex(h,idx.z);
+       let e=v1.xyz-v0.xyz;let f=v2.xyz-v0.xyz;let w=cross(e,f);
+       let area=dot(w,w);
+       if(area<1.e-32){return Relief(vec3f(0),0.);}
+       let b1=cross(f,w);let b2=cross(w,e);
+       let y0=faceVertex(h,idx.x+1u).w;
+       a=(b1*(v1.w-v0.w)+b2*(v2.w-v0.w))*(chart.z/area);
+       b=(b1*(faceVertex(h,idx.y+1u).w-y0)+b2*(faceVertex(h,idx.z+1u).w-y0))*(chart.w/area);
+       uv=vec3f(h.uv.xy*chart.zw,0);
+     }
+   }
+ }
+ if(rigid){
+   let n=abs(h.n);
+   a=select(vec3f(1,0,0),vec3f(0,0,1),n.x>=n.y&&n.x>=n.z);
+   b=select(vec3f(0,1,0),vec3f(0,0,1),n.y>n.x&&n.y>=n.z);
+   uv=vec3f(dot(rest,a),dot(rest,b),largest(abs(rest)));
+ }
+ return chartRelief(p,h.n,d,h.t,depth>0,tracked,uv,a,b,key,kind);
+}
+// Every emitter returns one direction, medium range and irradiance
+// weight. The adapter which owns the light list can extend the rig,
+// without introducing a second traversal for the same material.
+struct SubjectLight{direction:vec3f,reach:f32,tint:vec3f,gain:f32,wet:vec3f}
+fn rigLight(j:u32,p:vec3f,q:u32,sky:bool)->SubjectLight{
+ let tint=rgb(q+4u);if(largest(tint)<=0.){return SubjectLight();}
+ let plane=normalize(rgb(q));let a=normalize(cross(plane,vec3f(0,1,0)));let b=cross(a,plane);
+ var l=select(rgb(q)-p,plane,sky);
+ if(!quick||u[1033]>.5){
+   // Keep the dimensions of the following BSDF sample independent
+   // of the temporal area light distribution.
+   var t=tau*random();var rad=u[q+3u]*sqrt(random());
+   if(quick){
+     let phase=u[1063]+f32(j)*2.;
+     t=phase*2.399963+tau*unit(filmIndex/4u);
+     rad=u[q+3u]*sqrt(fract(phase*.625+.0625));
+   }
+   l+=rad*(a*cos(t)+b*sin(t));
+ }
+ let l2=dot(l,l);let dist=sqrt(l2);
+ return SubjectLight(l/dist,select(dist,270.,sky),tint,1./max(.012,l2),vec3f(0));
+}
+// BEGIN isolated lights
+fn subjectLights(p:vec3f)->vec3u{return vec3u(0);}
+fn subjectChoice(p:vec3f,n:vec3f,sheet:bool,lights:vec3u,front:vec3f,back:vec3f,diffuse:bool)->vec3f{return vec3f(-1,1,0);}
+fn subjectEmitter(p:vec3f,j:u32,lights:vec3u,budget:i32,material:WetReceiver)->SubjectLight{
+ return rigLight(j,p,64u+8u*j,false);
+}
+// END isolated lights
 fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contact)->Event{
    var p=origin;var d=dir;
    if(depth==0&&quick&&u[1033]>.5){
      var tag=f32(64*(h.kind-9));
      if(h.kind<0){tag=0.;}
      motionGuide=vec4f(h.t,tag,0.,0.);
-     if(u[1]==7.&&h.uv.z>0.){
-       let head=128u+3u*(u32(h.uv.z)-1u);
-       motionGuide=vec4f(h.t,tag+h.uv.z,u[head],u[head+1u]);
+     if((u[1]==7.||u[1]==6.)&&h.kind>=0){
+       // A planting is negative on the street camera. A street is negative
+       // on the plant camera. Both fit exactly in the half-float tag.
+       let group=mesh[h.primitive+3u].w;
+       var bed=0u;
+       for(var k=1u;2u*k<=u32(u[1090]);k++){
+         if(4u*h.primitive<u32(u[371u+8u*k])){break;}
+         bed=k;
+       }
+       if(bed==0u&&group>0.&&group<=17.&&u[1]==7.){
+         let head=128u+3u*(u32(group)-1u);
+         motionGuide=vec4f(h.t,tag+group,u[head],u[head+1u]);
+       }else{
+         // 1..17 are measured head displacements. Codes 18..57 name
+         // each bed and one of its three heads, blades, or pollinator.
+         let code=18.+5.*f32(bed)+clamp(select(group+2.,group+1.,group>0.),0.,4.);
+         motionGuide.y=select(-(tag+code),tag+code,u[1]==7.);
+       }
      }
    }
    if(h.kind<0){if(medium== -2){return finishPath(vec3f(0));}return finishPath(garden(d));}
-   p+=d*h.t;let inside=dot(h.n,d)>0.;let n=select(h.n,-h.n,inside);
-   let color=paintSubject(h,p);var light=color*select(.085,.035,h.kind==30)*min(1.,u[68]+u[76]+u[84]);
-   let gloss=select(select(30.,190.,h.kind>=35&&h.kind<=37),54.,h.kind==30);
-   let shine=select(select(.034,1.45,h.kind>=35&&h.kind<=37),.116,h.kind==30);
-   let eps=select(.000012,.0000009,u[1]==9.);
-   let skin=h.kind==30;let sheet=h.kind==31||h.kind==34||h.kind==38||h.kind==39;
+   p+=d*h.t;let inside=dot(h.n,d)>0.;var n=select(h.n,-h.n,inside);
+   let relief=subjectRelief(p,d,depth,h);
+   let color=paintSubject(h,p)*(1.+relief.tint);var light=color*select(.085,.035,h.kind==30)*min(1.,u[68]+u[76]+u[84]);
+   var gloss=select(select(30.,190.,h.kind>=35&&h.kind<=37),54.,h.kind==30);
+   var shine=select(select(.034,1.45,h.kind>=35&&h.kind<=37),.116,h.kind==30);
+   var eps=select(.000012,.0000009,u[1]==9.);
+   let skin=h.kind==30;var sheet=h.kind==31||h.kind==34||h.kind==38||h.kind==39;
    let tissue=skin||sheet;
-   var shade=n;
-   if(tissue&&depth==0){shade=tissueNormal(h,h.n);if(inside){shade=-shade;}}
-   let albedo=select(color,saturate(color),tissue);
-   let foil=h.kind==38&&mesh[h.primitive+2u].w>0.;
+   var shade=h.n;
+   let jacket=h.kind==32&&mesh[h.primitive+3u].w== -1.&&mesh[h.primitive+2u].w>= -14.;
+   let rib=h.kind==38&&mesh[h.primitive+2u].w==0.&&h.uv.y< -1.5;
+   if(rib){shine=.31;gloss=47.;}
+   if(jacket){shine=.074;gloss=43.;}
+   if((tissue||jacket)&&depth==0){shade=tissueNormal(h,h.n);}
+   shade=siteNormal(shade,relief);
+   if(inside){shade=-shade;}
+   var albedo=select(color,saturate(color),tissue);
+   var foil=h.kind==38&&mesh[h.primitive+2u].w>0.;
+   if(foil){
+     let localWing=wingSurface(h,p,shade,albedo,d);
+     p=localWing.point;shade=localWing.normal;albedo=localWing.tint;eps+=localWing.lift;
+     if(localWing.hair){foil=false;sheet=false;shine=.33;gloss=12.;}
+   }
    var film=vec3f(0);var through=vec3f(0);var reflected=albedo;
    if(foil){
      film=wingFilm(h,saturate(-dot(shade,d)));
@@ -211,7 +612,7 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
    }
    // Project one Gaussian sample onto the same sheet and gather its
    // irradiance for a randomly selected lamp at the first photo bounce.
-   var probe=3u;var site=p;var baseNormal=n;var scatter=vec3f(0);
+   var probe=0xffffffffu;var site=p;var baseNormal=n;var scatter=vec3f(0);
    if(!quick&&depth==0&&tissue&&h.kind!=38){
      let key=state^0x4b074d2fu;
      let sigma=select(select(.00032,.00053,h.kind==31),.00158,skin);
@@ -225,49 +626,52 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
        scatter=select(vec3f(mix(.26,.86,largest(albedo))),vec3f(.91,.49,.28),skin);
      }
    }
-   for(var j=0u;j<3u;j++){
-     let q=64u+8u*j;let tint=rgb(q+4u);if(largest(tint)<=0.){continue;}
-     let plane=normalize(rgb(q));let a=normalize(cross(plane,vec3f(0,1,0)));let b=cross(a,plane);
-     var l=rgb(q)-p;
-     if(!quick||u[1033]>.5){
-       var t=tau*random();var rad=u[q+3u]*sqrt(random());
-       if(quick){
-         let phase=u[1063]+f32(j)*2.;
-         t=phase*2.399963+tau*unit(filmIndex/4u);
-         rad=u[q+3u]*sqrt(fract(phase*.625+.0625));
-       }
-       l+=rad*(a*cos(t)+b*sin(t));
-     }
-     let l2=dot(l,l);let dist=sqrt(l2);l/=dist;
-     let nd=dot(n,l);let fine=dot(shade,l);
+   let lights=subjectLights(p);
+   let material=WetReceiver(p,shade,reflected,through,d,select(vec3f(shine),film*(4.*shine),foil),gloss,eps,false);
+   let offer=subjectChoice(p,shade,sheet,lights,reflected,through,depth>1&&medium== -2);
+   let single=offer.x== -2.;
+   let count=select(select(0u,1u,offer.x>0.),lights.z,offer.x<0.);
+   for(var index=0u;index<select(3u+count,1u,single);index++){
+     let slot=select(index,3u+u32(offer.z),index>=3u&&offer.x>0.);
+     let j=select(slot,u32(offer.z),single);
+     var lamp=subjectEmitter(p,j,lights,limit-depth,material);
+     if(single||j>=3u){lamp.gain*=offer.y;}
+     light+=lamp.wet;
+     if(lamp.gain<=0.||largest(lamp.tint)<=0.){continue;}
+     let l=lamp.direction;let practical=j>=3u;
+     let fine=dot(shade,l);let nd=select(dot(n,l),fine,practical);
      if(nd<0.&&skin){
-       if(!quick&&depth==0){light+=tint*skinThrough(p,n,l,albedo,dist,eps)/max(.012,l2);}
+       if(!quick&&depth==0){light+=lamp.tint*skinThrough(p,n,l,albedo,lamp.reach,eps,limit-depth)*lamp.gain;}
        continue;
      }
      if(nd<0.&&!sheet){continue;}
-     var vis=1.;var directTint=tint;
-     if(!quick||j!=1u||(u[1033]>.5&&u[1031]>.5)){
-       let blocker=intersect(p+n*select(eps,-eps,nd<0.),l,dist,true);
-       if(blocker.kind==38&&mesh[blocker.primitive+2u].w>0.){directTint*=wingFilter(blocker,l);}
-       else if(blocker.kind>0){vis=select(select(.022,.22,h.kind==31),.68,blocker.kind==37);}
+     var vis=vec3f(1);var diff=vec3f(0);
+     // A second tap, when present, is the tissue diffusion sample.
+     // Keep the full query in this loop so native drivers compile it once.
+     let taps=select(1,2,j==probe);
+     for(var tap=0;tap<taps;tap++){
+       let displaced=tap!=0;
+       let direction=select(n,baseNormal,displaced);
+       let c=select(nd,dot(baseNormal,l),displaced);
+       let source=select(p,site,displaced)+direction*select(eps,-eps,c<0.);
+       let gate=subjectVisibility(source,l,lamp.reach,limit-depth);
+       let cosine=select(max(0.,select(fine,-fine,c<0.)),abs(c),displaced);
+       let response=select(reflected,through,c<0.)*(cosine*gate);
+       if(displaced){diff=mix(diff,response,scatter);}
+       else{diff=response;vis=gate;}
+     }
+     if(practical){
+       light+=bandProduct(lamp.tint*vis,select(reflected,through,nd<0.))*(abs(nd)*lamp.gain);
+       continue;
      }
      var spec=0.;
      if(nd>0.){spec=shine*pow(saturate(dot(shade,normalize(l-d))),gloss);}
-     var diff=select(reflected,through,nd<0.)*(max(0.,select(fine,-fine,nd<0.))*vis);
-     if(j==probe){
-       let c=dot(baseNormal,l);
-       let source=site+baseNormal*select(eps,-eps,c<0.);
-       let gate=intersect(source,l,dist,true);
-       var gain=1.;
-       if(gate.kind>=0){gain=select(select(.022,.22,h.kind==31),.68,gate.kind==37);}
-       let distant=select(reflected,through,c<0.)*(abs(c)*gain);
-       diff=mix(diff,distant,scatter);
-     }
      let highlight=select(vec3f(1.),4.*film,foil)*(spec*vis);
-     light+=bandProduct(directTint,diff+highlight)/max(.012,l2);
+     light+=bandProduct(lamp.tint,diff+highlight)*lamp.gain;
    }
    if(depth>=limit){return finishPath(light);}
    if(h.kind==37){
+     n=facetRelief(n,relief,d,false);
      let ior=cauchyIndex(1.333,56.);
      let wave=dielectric(select(1.,ior,inside),select(ior,1.,inside),-dot(d,n));
      let f=unpolarized(wave);
@@ -276,10 +680,17 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
      return scatterPath(light*.045,vec3f(.987),p,d,medium);
    }
    if(h.kind==35||h.kind==36){
+     n=facetRelief(n,relief,d,true);
      let f=.056+.85*pow(saturate(1.+dot(d,n)),5.);
      return scatterPath(light*(1.-f),vec3f(f),p+n*eps,reflect(d,n),medium);
    }
-   if(quick){return finishPath(light);}
+   if(quick&&depth==0){
+     guideBounce=h.kind!=38||foil;
+     // Opaque veins, ribs and tiny cuticular hairs must not borrow light
+     // from a translucent wing. Keep the instance bits and a disjoint
+     // half-precision material tag (28 is unused in the plant geometry).
+     if(h.kind==38&&!foil&&u[1084]>0.){motionGuide.y-=sign(motionGuide.y)*640.;}
+   }
    if(foil){
      if(random()<.43){
        let transmitFilm=filmTransmission(film,wingAbsorption());
@@ -307,6 +718,7 @@ fn surfaceStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
   if(u[1]==10.){return silkStep(p,d,depth,medium,limit);}
   return subjectStepHit(p,d,depth,medium,limit,intersect(p,d,30.,false));
 }
+fn shutterInterval(origin:vec3f,d:vec3f)->vec3f{return vec3f(0);}
 fn splitChannels()->bool{return u[1]==10.&&u[92]==2.;}
 fn preparePath(channel:i32){
  if(u[1]!=10.){return;}
@@ -314,7 +726,27 @@ fn preparePath(channel:i32){
  if(u[92]==1.){age=min(4.,floor(age*5.))*.25;}
  if(channel>=0){age=1.-f32(channel)*.5;}
  exposurePose(age);
- silkClock=u[94]-age*u[36];
+ waterIndex=u32(max(0,2-channel))*u32(u[94]);
+ if(channel<0){waterIndex=0u;}
+ waterClock=select(-age*u[36],0.,waterIndex!=0u);
+}
+
+// Match the inverse of the deformed triangle used by clothFrame.
+fn silkRelief(hit:Contact,p:vec3f,d:vec3f,depth:i32)->Relief{
+ let tracked=i32(u[1312])==hit.kind;
+ if(hit.kind==4){
+   return surfaceRelief(p,hit.n,d,hit.t,depth>0,tracked,p,0.,u[1404],u[1405]);
+ }
+ let idx=2u*vec3u(mesh[hit.primitive+2u].xyz);
+ let a=animated(idx.x);let b=animated(idx.y);let c=animated(idx.z);
+ let e=b.xyz-a.xyz;let f=c.xyz-a.xyz;
+ let g=cross(e,f);
+ let dual=g/max(1e-20,dot(g,g));let du=cross(f,dual);let dv=cross(dual,e);
+ let av=verts[idx.x+1u].w;
+ let across=(du*(b.w-a.w)+dv*(c.w-a.w))*u[1406];
+ let down=(du*(verts[idx.y+1u].w-av)+dv*(verts[idx.z+1u].w-av))*u[1407];
+ let uv=vec3f(hit.uv.xy*vec2f(u[1406],u[1407]),0);
+ return chartRelief(p,hit.n,d,hit.t,depth>0,tracked,uv,across,down,u[1402],u[1403]);
 }
 
 // BEGIN GENERATED NOCTURNE • run optics/nocturne.py to update
@@ -322,7 +754,6 @@ fn preparePath(channel:i32){
 var<private> offsetA:u32;
 var<private> offsetB:u32;
 var<private> poseLerp:f32;
-var<private> silkClock:f32;
 var<private> nodeA:u32;
 var<private> nodeStep:u32;
 fn exposurePose(age:f32){
@@ -407,29 +838,6 @@ fn horizonLight(d:vec3f)->vec3f{
  }
  return c;
 }
-fn poolNormal(p:vec3f,clock:f32)->vec3f{
- var x:f32=p.x;
- var z:f32=p.z;
- var t:f32=clock*.86;
- var g:f32=sin(14.*z+2.1*x+1.2*sin(x*4.1)-t*2.1);
- var h:f32=sin(33.*z+5.1*x+t*4.1+sin(x*9.2-t));
- var j:f32=noise(vec2f(13.1*x+t,73.7*z-t*2.),8192u)-.5;
- var f:f32=noise(vec2f(3.5*x,16.*z+t),8192u)-.5;
- var a:f32=u[91]*(.005*g+.008*h+.022*j+.015*f);
- var b:f32=u[91]*(.014*g+.014*h+.053*j+.061*f);
- for(var i:i32=0;i<i32(u[95]);i++){
-    var q:i32=104+4*i;
-    var age:f32=clock-u[q+2];
-    if(age<=0.||age>3.8){continue;}
-    var dx:f32=x-u[q];
-    var dz:f32=z-u[q+1];
-    var r:f32=sqrt(dx*dx+dz*dz+.00001);
-    var phase:f32=r-age*1.55;
-    var amp:f32=u[q+3]*.165*cos(phase*33.)*exp(-10.*phase*phase-1.36*age)/r;
-    a+=amp*dx;b+=amp*dz;
- }
- return normalize(v(a,1.,b));
-}
 fn dye(uv:vec3f,n:vec3f,ray:vec3f)->vec3f{
  var x:f32=uv.x;
  var y:f32=uv.y;
@@ -462,41 +870,56 @@ fn dye(uv:vec3f,n:vec3f,ray:vec3f)->vec3f{
  }
  return col;
 }
+// The water shares the same finite segment, horizon and self-hit
+// thresholds for focus, tracking, reflected and primary rays.
+fn silkHit(p:vec3f,d:vec3f)->Contact{
+   var dist:f32=80.;
+   var w:vec3f=uni(0.);
+   if(u[1914]>0.||(d.y< -.00002&&p.y>.0001)){
+     w=waterRay(p,d,0.,0.,1.,.0001,80.);
+     if(w.x>0.){dist=w.x;}
+   }
+   var hit:Contact=intersect(p,d,dist,false);
+   if(hit.kind<0&&dist<79.999){
+     hit.kind=4;
+     hit.n=normalize(v(-w.y,1.,-w.z));
+   }
+   return hit;
+}
 // The pose and water clock are fixed once for each exposure sample.
 // Path termination and throughput belong to the shared integrator.
 fn silkStep(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32)->Event{
    var p:vec3f=origin;
    var d:vec3f=dir;
-   var dist:f32=80.;
-   if(d.y< -.00002&&p.y>.0001){dist=min(80.,-p.y/d.y);}
-   var hit:Contact=intersect(p,d,dist,false);
+   var hit:Contact=silkHit(p,d);
    if(depth==0&&quick&&u[1033]>.5){
-     motionGuide=vec4f(dist,select(320.,0.,dist>=79.999),0.,0.);
-     if(hit.kind>=0){motionGuide=vec4f(hit.t,1920.,0.,0.);}
+     let material=select(0.,select(1920.,320.,hit.kind==4),hit.kind>=0);
+     motionGuide=vec4f(hit.t,material,0.,0.);
    }
+   var dist:f32=hit.t;
    if(hit.kind<0){
-     if(dist>=79.999){
-       var sky:vec3f=horizonLight(d);
-       if(depth>0){sky=mul(sky,.84);}
-       return finishPath(sky);
-     }
+     var sky:vec3f=horizonLight(d);
+     if(depth>0){sky=mul(sky,.84);}
+     return finishPath(sky);
+   }
+   if(hit.kind==4){
      p=mad(p,d,dist);
-     var m:vec3f=poolNormal(p,silkClock);
+     var m:vec3f=siteNormal(hit.n,silkRelief(hit,p,d,depth));
      var mu:f32=saturate(-dot(d,m));
      var fresnel:f32=waterReflectance(mu);
      if(u[43]>=0.){fresnel*=.23+1.31*sq(cos(u[43]));}
      var base:vec3f=lerp(v(.0018,.008,.018),v(.023,.035,.051),smoothstep(4.,35.,dist));
      if(depth>=limit){return finishPath(base);}
      d=mad(d,m,2.*mu);
-     d.y=max(.00002,abs(d.y));
-     p.y=.0005;
+     p=mad(p,hit.n,.00012);
      return scatterPath(base,uni(min(1.,fresnel)*.94),p,normalize(d),medium);
    }
    p=mad(p,d,hit.t);
-   var n:vec3f=hit.n;
+   var weave:Relief=silkRelief(hit,p,d,depth);
+   var n:vec3f=siteNormal(hit.n,weave);
    if(dot(d,n)>0.){n=mul(n,-1.);}
    var uv:vec3f=hit.uv;
-   var color:vec3f=dye(uv,n,d);
+   var color:vec3f=mul(dye(uv,n,d),1.+weave.tint);
    var grazing:f32=power5(1.-saturate(-dot(n,d)));
    var x:f32=uv.x;
    var y:f32=uv.y;

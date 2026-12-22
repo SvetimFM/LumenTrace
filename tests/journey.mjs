@@ -1,3 +1,4 @@
+import {addressHit} from '../dist/surface-site.js'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {generate,engine,pack} from '../dist/world.js'
@@ -9,7 +10,6 @@ import {attach,street,buildCity,moving} from '../dist/streets.js'
 import {generateField,frameField} from '../dist/field.js'
 import {linkTo,restoreLink,route} from '../dist/share.js'
 import {place} from '../dist/stage.js'
-import {surface} from '../dist/matter.js'
 import {dayOfYear,dateFor,solarChart,monthFrame} from '../dist/calendar.js'
 import {pavilion,pavilionMap,nearGate} from '../dist/pavilion.js'
 import {barriers,move} from '../dist/walk.js'
@@ -36,7 +36,7 @@ assert.equal(monthFrame(anchor,1).date,'2024-02-29')
 assert.equal(monthFrame(anchor,2).date,'2024-03-31')
 assert.equal(monthFrame(anchor,12).date,anchor.date)
 for(let i=0;i<12;i++)assert(Number.isFinite(monthFrame(anchor,i).alt))
-assert.equal(surface(s,[-1,1,1,1,0,9,0,1,0,120]).seed,surface({...s,ox:192},[-1,1,-191,1,0,9,0,1,0,120]).seed)
+assert.equal(addressHit(s,[-1,1,1,1,0,9,0,1,0,120]).seed,addressHit({...s,ox:192},[-1,1,-191,1,0,9,0,1,0,120]).seed)
 const path=solarChart(s)
 assert.equal(path.length,97);assert(path.every(Number.isFinite)&&Math.min(...path)<0&&Math.max(...path)>0)
 assert.equal(s.hour,13.5)

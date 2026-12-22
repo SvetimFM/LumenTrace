@@ -1,10 +1,11 @@
+import {takePlant} from './subjects.js'
 import {overlooks} from './overlooks.js'
 import {extract} from './mapdata.js'
 import {reliefAt} from './relief.js'
 import {generateField} from './field.js'
 import {prepareLand} from './earth-ground.js'
 import {mappedBiome,syntheticTile} from './pin-terrain.js'
-import {buildCity} from './streets.js'
+import {prepareDistrict} from './streets.js'
 
 // The vector streets and the height field have independent coverage and caches.
 // A missing source must never silently substitute a fictional city.
@@ -20,7 +21,8 @@ async function terrain(lat,lon){
 export async function district(job,vector=extract,elevation=terrain){
  const {kind,lat,lon,ox=0,oz=0}=job
  if(kind==='synthetic')return syntheticTile(job)
- if(kind==='mesh')return buildCity(job.scene,job.view,job.g)
+ if(kind==='plant')return takePlant(job.recipe)
+ if(kind==='mesh')return prepareDistrict(job.scene,job.view,job.g,job.motion)
  if(kind==='field')return generateField(job.field,job.seed,ox,oz)
  if(kind!=='map'||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>85||Math.abs(lon)>180)throw Error('Invalid location')
  const [map,land]=await Promise.allSettled([vector(lat,lon),job.relief?elevation(lat,lon):null])

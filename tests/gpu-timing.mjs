@@ -60,6 +60,11 @@ const report=run(s)
 assert.equal(report.adapter.classification,'software')
 assert.equal(report.memory.webgpuPersistent.totalBytes,512)
 assert.equal(report.fps,50)
+const mixed=reportFor(profile3070,null,s,frames.map((q,i)=>({...q,w:17,h:9,checker:i!==1})),null)
+assert.deepEqual(mixed.frames.map(row=>row[mixed.columns.indexOf('cameraSamples')]),[77,153,77])
+assert.equal(mixed.checkerFrames,2)
+assert.equal(report.checkerFrames,0)
+assert.equal(report.frames[0][report.columns.indexOf('cameraSamples')],960*540)
 assert.equal(report.gpu.samples,3)
 assert.match(report.replay,/city=tokyo/)
 assert.equal(run({...s,privatePin:true}).replay,null)
@@ -71,4 +76,28 @@ state[1090]=2
 assert.equal(history.write(state,s,64,48,device,32),false)
 state[1091]=456
 assert.equal(history.write(state,s,64,48,device,48),false)
+// A paused manipulation can change what casts a shadow while leaving
+// camera, time, district ID and number of plant instances untouched.
+s.plantings={51:{seed:51,blooms:{points:new Float32Array([.1,.2,.3])}}}
+assert.equal(history.write(state,s,64,48,device,64),false)
+assert.equal(history.write(state,structuredClone(s),64,48,device,80),true)
+s.plantings[51].blooms.points[0]+=.005
+assert.equal(history.write(state,s,64,48,device,96),false)
+assert.equal(history.write(state,s,64,48,device,112),true)
+s.wind=(s.wind||0)+1;state[7]=s.wind
+assert.equal(history.write(state,s,64,48,device,128),false)
+// A changed past affects motion and shadows even at a fixed instant.
+// Include the case where the same event array is edited in place.
+for(const patch of [
+  {walker:[2,1,3]},
+  {forces:{initial:[1,1,1],events:[[42,3,1]]}},
+  {surround:{ground:{journal:{initial:{rain:0},events:[{time:1,changes:{rain:1}}]}}}},
+  {paneSite:{journal:{initial:{neon:0},events:[{time:.25,changes:{neon:1}}]}}},
+]){
+ Object.assign(s,patch)
+ assert.equal(history.write(state,s,64,48,device,144),false,Object.keys(patch)[0])
+ assert.equal(history.write(state,structuredClone(s),64,48,device,160),true)
+}
+s.forces.events[0][2]=2
+assert.equal(history.write(state,s,64,48,device,176),false)
 console.log('GPU clock precision, pressure, resource cleanup, private pin redaction and hierarchy invalidation passed.')

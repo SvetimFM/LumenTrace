@@ -1,9 +1,17 @@
+import {meadowCases,meadowSetup} from './meadow-fixture.mjs'
+import {waterCases,waterSetup} from './water-fixture.mjs'
+import {membrane} from './wing-motion-fixture.mjs'
+import {movingShadow} from './motion-shadow-fixture.mjs'
+import {focusSetup,focusFixture,checkFocus,beadLamp,checkBeadLamp,beadLeaf,checkBeadLeaf,layerFixture,checkLayers} from './window-focus-fixture.mjs'
+import {specimenScene} from '../dist/specimen.js'
+import {readSlide} from '../dist/matter.js'
 import {wingFixture,sampled,wingError} from './wing-silhouette.mjs'
 import {diskFixture,diskSetup} from './disk-fixture.mjs'
 // Real WebGPU (Dawn with a Vulkan adapter, including SwiftShader) vs
 // the shipping WASM film. Run from the checkout with DAWN_MODULE set.
 import {checkCapLight} from './window-cap-light.mjs'
 import {sunSetup,sunFixture,checkSun} from './sun-fixture.mjs'
+import {plantShadow,lampContributions,checkPlantShadow} from './plant-shadow-fixture.mjs'
 import {lampSetup,lampFixture,checkLamp} from './lamp-fixture.mjs'
 import {returnFixture,redMean} from './return-fixture.mjs'
 import assert from 'node:assert/strict'
@@ -11,7 +19,7 @@ import {readFileSync as read} from 'node:fs'
 import {gpuPreview} from '../dist/gpu.js'
 import {mountWindow} from '../dist/window-frame.js'
 import {frameBasis,setFinish} from '../dist/stage.js'
-import {generate,engine,object} from '../dist/world.js'
+import {generate,engine,object,pack} from '../dist/world.js'
 import {attach,street,buildCity,detailView} from '../dist/streets.js'
 import {district as loadDistrict} from '../dist/district.js'
 import {syntheticTile} from '../dist/pin-terrain.js'
@@ -21,7 +29,7 @@ import {waterfront} from '../dist/seasons.js'
 import {universe,seattle,bindWorld} from '../dist/continuum.js'
 import {sunlight} from '../dist/mapdata.js'
 import {forestProbe,inspectFrame} from './inspection-fixture.mjs'
-import {selection,startDetail,detailZoom,detailLimits} from '../dist/inspection.js'
+import {startDetail,detailZoom,detailLimits} from '../dist/inspection.js'
 const {create,globals}=await import(process.env.DAWN_MODULE||'webgpu')
 const w=48,h=32,n=4
 Object.assign(globalThis,globals,{isSecureContext:true,innerWidth:w,innerHeight:h,screen:{width:w,height:h},devicePixelRatio:1})
@@ -44,9 +52,10 @@ async function compare(name,scene,city,spectral=false,fixture=null,n=4){
  camera.upload(geometry,dynamic,atlas)
  camera.set(params)
  const ref=camera.batch(w,h,0,h,0,n)
- const tables=camera.prepare()
- await tracer.live(geometry,dynamic,tables.params.slice(),w,h,scene,-1,false,geometry?null:tables)
- const exposure=await tracer.photo(camera.prepare(),geometry,dynamic)
+ const tables=camera.prepare(false,w,h,true)
+ if(scene.type===4)assert(tables.gpuLight&&!tables.flux)
+ await tracer.live(geometry,dynamic,tables.params,w,h,scene,-1,false,tables)
+ const exposure=await tracer.photo(camera.prepare(false,w,h,true),geometry,dynamic)
  try{
    let count=0
    const pix=await exposure.band(w,h,0,h,n,k=>count+=k,()=>{})
@@ -55,6 +64,17 @@ async function compare(name,scene,city,spectral=false,fixture=null,n=4){
    const clip=v=>Math.min(1,Math.max(0,v/n))
    const error=pix.reduce((a,v,i)=>a+Math.abs(clip(v)-clip(ref[i])),0)/pix.length
    assert(pix.some(v=>v>0))
+   if(name==='window-focus'){
+     const relative=pix.reduce((s,x,i)=>s+Math.abs(x-ref[i]),0)/ref.reduce((s,x)=>s+Math.abs(x),0)
+     console.log(name,'unclipped linear relative error',relative)
+     assert(relative<.002)
+   }
+   if(name==='wing-distance'){
+     const speed=dynamic[dynamic[1]+12]
+     const control=wingError(ref,n,sampled(speed,n))
+     console.log('WASM wing coverage MAE against matched double rays',control)
+     assert(control<.0005)
+   }
    console.log(name,'clipped linear MAE',error)
    assert(error<.015)
    assert.deepEqual(errors,[])
@@ -105,18 +125,98 @@ async function pinParity(rain){
  }
 }
 try{
- for(const [name,type,x,y] of [['relay-glass',0,653,368],['relay-flower',7,653,368],
-   ['relay-macro',9,653,368],['relay-silk',10,640,380],['relay-rain',13,653,368]]){
-   if(process.argv.length>2&&!process.argv.slice(2).includes(name))continue
-   const s=generate(type,type===10?14032:48713)
-   if(type===13)Object.assign(s,{lightField:1,dabs:[[0,0,2,0]]})
-   const {geometry,dynamic,params}=sceneFrame(s,{quick:true})
-   camera.upload(geometry,dynamic,atlas)
-   camera.set(params)
-   assert(startDetail(s,selection(camera.pick(x,y,1280,720),s)))
-   detailZoom(s,detailLimits(s).max)
-   await compare(name,s)
+ for(const id of meadowCases){
+   const name='meadow-'+id
+   if(process.argv.length!==2&&!process.argv.includes(name))continue
+   const {scene,city}=meadowSetup(JSON.parse(read('dist/locations/seattle.json')),id)
+   await compare(name,scene,city)
  }
+ for(const id of waterCases){
+   const name='water-'+id
+   if(process.argv.length!==2&&!process.argv.includes(name))continue
+   const {scene,city}=waterSetup(id)
+   await compare(name,scene,city)
+ }
+ if(process.argv.length===2||process.argv.includes('motion-shadow')){
+   let film
+   const bind=device.createBindGroup
+   device.createBindGroup=function(desc){
+     const active=desc.entries.find(e=>e.binding===3)?.resource.buffer
+     if(active&&desc.entries.some(e=>e.binding===5)&&active.usage&GPUBufferUsage.COPY_SRC)film=active
+     return bind.call(this,desc)
+   }
+   const readback=device.createBuffer({size:16,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST})
+   try{
+     await movingShadow(async(s,p,source,dynamic,width,height)=>{
+       camera.upload(source,dynamic,atlas)
+       camera.set(p)
+       const tables=camera.prepare(false,width,height)
+       await tracer.live(source,dynamic,tables.params,width,height,s,-1,false,tables)
+       const cmd=device.createCommandEncoder()
+       cmd.copyBufferToBuffer(film,16*((width*height)>>1),readback,0,16)
+       device.queue.submit([cmd.finish()])
+       await readback.mapAsync(GPUMapMode.READ)
+       const green=new Float32Array(readback.getMappedRange())[1]
+       readback.unmap()
+       return green
+     })
+   }finally{device.createBindGroup=bind;readback.destroy()}
+ }
+
+ // Read back the same motion film used by the display. Test the
+ // response to a source behind a membrane against a converged negative.
+ if(process.argv.length===2||process.argv.includes('wing-motion')){
+   attach('probe',{lat:47.6,lon:-122.34,buildings:[],roads:[]})
+   const scene=street('probe','Wing','2026-06-14',13,0,false)
+   let film
+   const bind=device.createBindGroup
+   device.createBindGroup=function(desc){
+     const active=desc.entries.find(e=>e.binding===3)?.resource.buffer
+     if(active&&desc.entries.some(e=>e.binding===5)&&active.usage&GPUBufferUsage.COPY_SRC)film=active
+     return bind.call(this,desc)
+   }
+   const bytes=w*h*16
+   const buffer=device.createBuffer({size:bytes,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST})
+   try{
+     async function draw(theme,limit){
+       const {geometry,dynamic,params}=membrane({params:pack(scene)},theme,limit)
+       camera.upload(geometry,dynamic,atlas)
+       camera.set(params)
+       const ref=camera.batch(w,h,0,h,0,128)
+       const tables=camera.prepare(false,w,h)
+       tables.params.set([1,0,0,w,h,0,0],1033)
+       await tracer.live(geometry,dynamic,tables.params,w,h,scene,-1,false,tables)
+       const cmd=device.createCommandEncoder()
+       cmd.copyBufferToBuffer(film,0,buffer,0,bytes)
+       device.queue.submit([cmd.finish()])
+       await buffer.mapAsync(GPUMapMode.READ)
+       const preview=new Float32Array(buffer.getMappedRange()).slice()
+       buffer.unmap()
+       for(let p=3;p<preview.length;p+=4)assert(limit?preview[p]<0:preview[p]===1)
+       return {ref,preview}
+     }
+     for(const limit of [0,1]){
+       const a=await draw(1,limit),b=await draw(2,limit)
+       const count=w*h
+       const stats=[]
+       for(let c=0;c<3;c++){
+         let sum=0,target=0,sq=0
+         for(let i=0;i<count;i++){
+           const motion=a.preview[4*i+c]-b.preview[4*i+c]
+           const still=(a.ref[3*i+c]-b.ref[3*i+c])/128
+           sum+=motion-still;target+=still;sq+=(motion-still)**2
+         }
+         const mean=sum/count,stderr=Math.sqrt(Math.max(0,sq/count-mean*mean)/(count-1))
+         stats.push([target/count,mean,stderr])
+         assert(Math.abs(mean)<=3*stderr+.002)
+         if(!limit)assert.equal(sq,0)
+         if(limit&&!c)assert(target/count>1)
+       }
+       console.log('Moving wing response at depth',limit,stats)
+     }
+   }finally{device.createBindGroup=bind;buffer.destroy()}
+ }
+
  await compare('glass',generate(0,8322))
  await compare('cloth',generate(10,4242))
  const rain={...generate(13,13130),lightField:0}
@@ -149,6 +249,22 @@ try{
  if(red.length){
    console.log('WebGPU return fixture mean red, 3 and 5 bounces',red)
    assert(red[1]-red[0]>1)
+ }
+ if(process.argv.length===2||process.argv.includes('window-focus')){
+   await checkFocus((depth,slanted)=>compare('window-focus',{...rain,...focusSetup},undefined,false,
+     frame=>focusFixture(frame,depth,slanted)))
+   await checkLayers((...args)=>compare('window-focus',{...rain,...focusSetup},undefined,false,
+     frame=>layerFixture(frame,...args)))
+   await checkBeadLamp((...args)=>compare('window-focus',{...rain,...focusSetup},undefined,false,
+     frame=>beadLamp(frame,...args)))
+   await checkBeadLeaf((...args)=>compare('window-focus',{...rain,...focusSetup},undefined,false,
+     frame=>beadLeaf(frame,...args)))
+ }
+ if(process.argv.length===2||process.argv.includes('plant-shadow')){
+   const gains=await lampContributions((kind,depth,power)=>compare('plant-shadow',{...rain,...lampSetup},undefined,false,
+     frame=>plantShadow(frame,kind,depth,power)))
+   console.log('Plant shadow gains',gains)
+   checkPlantShadow(gains)
  }
  if(process.argv.length===2||process.argv.includes('rain-lamp')){
    for(const spectral of [false,true])await checkLamp((...args)=>compare('rain-lamp',{...rain,...lampSetup},undefined,spectral,
@@ -210,4 +326,26 @@ try{
  const city=buildCity(s)
  assert(sceneFrame(s,{city}).geometry.detail)
  await compare('planting',s,city)
+ for(let i=0;i<9;i++){
+   const slide=readSlide('https://example.test/?slide='+i+'&seed=4294967295')
+   await compare('slide-'+i,specimenScene(slide))
+ }
+ // Adjacent f32s at the last supported molecular and nuclear pixels.
+ // Loader and ray use different hardware for the last division.
+ for(const pitch of [.18,.108,.00009]){
+   const nm=new Float32Array([pitch*w*1e-9]),bits=new Uint32Array(nm.buffer)
+   const mid=bits[0]
+   for(const delta of [-1,0,1]){
+     bits[0]=mid+delta
+     const slide=readSlide('https://test.invalid/?slide=2&seed=8322&material=0&scale=atom')
+     slide.deep.nm=nm[0]*1e9
+     await compare('support-'+pitch+'-'+delta,specimenScene(slide))
+   }
+ }
+ for(let i=0;i<6;i++){
+   for(const name of ['nano','molecule','atom','nucleus','proton','quarks']){
+     const slide=readSlide('https://example.test/?slide=2&seed=8322&material='+i+'&scale='+name)
+     await compare('material-'+i+'-'+name,specimenScene(slide))
+   }
+ }
 }finally{display.destroy();device.destroy()}

@@ -1,3 +1,4 @@
+import {citySeeds} from './cities.js'
 import {gardenOffset,worldPoint} from './spatial.js'
 // A scene is a projection of one addressed world at a particular instant.
 // Positions are sparse sums of signed dyadic offsets, in east/up/north order.
@@ -7,15 +8,34 @@ const seedOK=n=>Number.isInteger(n)&&n>0&&n<=16e6
 const finite=(x,a,b)=>Number.isFinite(x)&&x>=a&&x<=b
 const civil=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&finite(Date.parse(d),-2208988800000,7258118400000)&&new Date(d).toISOString().slice(0,10)===d
 export const pier={lat:47.60777757,lon:-122.34273194,anchor:[-160,1,-214],heading:Math.atan2(-42,23)}
-export function digest(...parts){
- let h=0x811c9dc5
- for(const c of JSON.stringify(parts))h=Math.imul(h^c.charCodeAt(0),16777619)
+function foldAddress(h,text){
+ for(const c of text)h=Math.imul(h^c.charCodeAt(0),16777619)
+ return h
+}
+function finishAddress(h){
  h=Math.imul(h^(h>>>16),0x7feb352d)
  h=Math.imul(h^(h>>>15),0x846ca68b)
  return (h^(h>>>16))>>>0
 }
+export function digest(...parts){
+ return finishAddress(foldAddress(0x811c9dc5,JSON.stringify(parts)))
+}
 const reduce=h=>1+h%16000000
 export const seedOf=(...parts)=>reduce(digest(...parts))
+// Negative, exact f32 tag for coarse planting geometry. The local
+// anchor disambiguates collisions in the compact GPU representation.
+export const plantingTag=id=>-seedOf('planting',id)
+// The two bounded decimal IDs below have the same encoding as JSON.
+// Fold the potentially long world path once per mesh, preserving every
+// address bit used by digest(root,path,[kind,id]) and seedOf(entity,mode).
+export function instanceSeeds({root,path},fixedKind){
+ const head=foldAddress(0x811c9dc5,JSON.stringify([root,path]).slice(0,-1)+',[')
+ const plant=foldAddress(head,'"tree",'),solid=foldAddress(head,JSON.stringify(fixedKind||'solid')+',')
+ return (tree,id,mode)=>{
+   const entity=finishAddress(foldAddress(tree?plant:solid,id+']]'))
+   return reduce(finishAddress(foldAddress(0x811c9dc5,'['+entity+','+mode+']')))
+ }
+}
 const defaults={date:'2026-06-14',hour:17.25,time:0,weather:.22,rain:.13,wind:.46}
 const limits={hour:[0,24],time:[0,1e8],weather:[0,1],rain:[0,1],wind:[0,2.5]}
 function sampleEnv(base,s){
@@ -50,18 +70,39 @@ export function position(w){
  }
  return cell(at,bits)
 }
+// A starting viewpoint or authored setup does not own another map.
+// Match original links by numeric tag without adding any strings to
+// public addresses. Nested saved specimens retain their original keys.
+const starts=new Map([['grove','alpine'],['blossom','alpine'],
+ ['after-rain','tokyo'],['lab','light-table'],['bells','alpine'],['eclipse','canyon']])
+const oldStarts=new Map([...starts].map(([view,map])=>[digest(view),digest(map)]))
+// A v26 plain city link implicitly selected this particular seed.
+// Keep those six original maps as fixed points of world addressing.
+const originals=new Map([...citySeeds].map(([key,seed])=>[digest(key),seed]))
+function frameSeed(root,path){
+ if(!path.length)return root
+ if(path.length===1){
+   const [[kind,tag,e,x,y,z]]=path
+   if((kind===1||kind===7)&&e===0&&x==='0'&&y==='0'&&z==='0'&&root===originals.get(tag))return root
+ }
+ return seedOf(root,path)
+}
 export function descend(w,kind,tag,offset=cell([0,0,0])){
+ if(kind==='world'&&!w.path.length){
+   tag=starts.get(tag)??tag
+   if(tag==='seattle')kind='street'
+ }
  if(!kinds.includes(kind))throw RangeError('Unknown frame')
  const row=[kinds.indexOf(kind),digest(tag),...offset]
  const path=[...w.path,row]
- return {...w,kind,path,seed:seedOf(w.root,path)}
+ return {...w,kind,path,seed:frameSeed(w.root,path)}
 }
 export function seattle(w=universe()){
  return descend({...w,path:[]},'street','seattle')
 }
 export function parentFrame(w){
  const path=w.path.slice(0,-1)
- return {...w,path,kind:kinds[path.at(-1)?.[0]??0],seed:path.length?seedOf(w.root,path):w.root}
+ return {...w,path,kind:kinds[path.at(-1)?.[0]??0],seed:frameSeed(w.root,path)}
 }
 export function garden(w){
  // A wing share can come from any garden. Walk its actual ancestry.
@@ -95,7 +136,7 @@ export function here(s){
  const root=seedOK(s.worldSeed)?s.worldSeed:s.seed
  let w=s.continuum
  if(!w){
-   const tag=s.field||s.overlook||s.spot||(s.type===6?s.key:s.type)
+   const tag=s.experiment?'light-table':s.setupId||s.field||s.overlook||s.spot||(s.type===6?s.key:s.type)
    w=descend(universe(root,s),'world',tag)
  }
  return {...w,...sampleEnv(w,s)}
@@ -105,24 +146,10 @@ export function waterfrontOffset(point){
 }
 export function surfaceAddress(s,hit,mode){
  if(s.continuum?.kind==='flower'&&hit[5]===38)return beeWing(here(s),wingHit(hit[10],hit[11])?.id)
- const tag=[mode,hit[5],hit[9]||0]
- // Keep the original landscape and anatomical paths. Where different
- // props or media occupy the same location, add their identity to the
- // address. Author text, photos and raw scene records never enter a link.
- const objects=s.type===13?s.paneSite?.objects:s.type===7?s.surround?.ground?.objects:s.objects
- const prop=hit[0]>=0&&objects?.[hit[0]]
- if(prop)tag.push('prop',hit[0],prop.form??0,prop.material)
- if(s.type===13&&(hit[5]===62||hit[5]===61&&s.sheet>0))tag.push('liquid',s.fluid)
- // Silk owns a single unwrapped chart. Use material coordinates on the
- // undeformed cloth so a moving fold carries its own weave with it.
- if(s.type===10&&hit[5]===38&&Number.isFinite(hit[10])&&Number.isFinite(hit[11])){
-   return descend(here(s),'slide',[...tag,'weave'],cell([3.65*hit[10],1.74*hit[11],0],13))
- }
  const local=[hit[2],hit[3],hit[4]]
  const point=s.continuum?.kind==='flower'
    ?gardenOffset(local,s.surround?.patch?.heading??pier.heading):worldPoint(s,local)
- const bits=s.type===9||s.type===13?18:s.type===7?15:s.type===6?9:13
- return descend(here(s),'slide',tag,cell(point,bits))
+ return descend(here(s),'slide',[mode,hit[5],hit[9]||0],cell(point,s.type===9||s.type===13?18:s.type===7?15:9))
 }
 export function sampleWorld(s,m,kind='drop'){
  const parent=m.continuum||here(s)
@@ -134,12 +161,11 @@ export function sampleWorld(s,m,kind='drop'){
 }
 export function bindWorld(s,w){
  s.continuum=w;s.worldSeed=w.root;s.worldDate=w.date
- for(const k of ['date','hour','time','weather','rain','wind'])s[k]=w[k]
- if(s.type===13&&s.time>20)s.time%=20
- if(s.type===7){
-   s.time=Math.round(w.time*90)/90
-   if(s.blooms)s.blooms.steps=Math.round(s.time*90)
+ if(s.type===6&&!s.field&&citySeeds.has(s.key)&&w.path.length===1&&w.path[0][1]===digest(s.key)){
+   s.originCity=s.key
+   s.seed=w.seed
  }
+ for(const k of ['date','hour','time','weather','rain','wind'])s[k]=w[k]
  return s
 }
 // A shared address contains no arbitrary strings, URLs, uploaded assets,
@@ -177,8 +203,13 @@ export function decodeWorld(token){
         !Number.isInteger(e)||e<0||e>65536||!xyz.every(x=>typeof x==='string'&&/^(0|-?[1-9]\d{0,127})$/.test(x)))return null
      w.kind=kinds[k]
    }
+   if(path.length===1&&w.kind==='world')path[0][1]=oldStarts.get(path[0][1])??path[0][1]
    w.path=path
-   if(path.length)w.seed=seedOf(root,path)
+   if(path.length===1&&w.kind==='world'&&path[0][1]===digest('seattle')){
+     w.kind='street'
+     path[0][0]=kinds.indexOf(w.kind)
+   }
+   w.seed=frameSeed(root,path)
    return w
  }catch{return null}
 }

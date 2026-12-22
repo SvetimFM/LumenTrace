@@ -16,12 +16,13 @@ def check(page, origin):
             if response.status >= 400 else None)
     page.set_default_timeout(60000)
     ui = page.locator
+    page.add_init_script("localStorage.lumenEngine=JSON.stringify({backend:'cpu',side:1280,n:4,still:4,fps:60,raw:1,bounces:6})")
     page.goto(origin+'?continuum=1')
     save = ui('#earthFlight .efPhoto')
     save.wait_for()
     ui('.efNegative').wait_for()
     save.click()
-    expect(save).to_have_accessible_name('Cancel orbital exposure')
+    expect(save).to_have_accessible_name('Cancel exposure')
     save.click()
     expect(save).to_have_accessible_name('Save orbital view')
     ui('[data-zoom=".82"]').click()
@@ -43,7 +44,7 @@ def check(page, origin):
     dng = pending_raw.value
     assert dng.suggested_filename.endswith('13500000m.dng')
     assert dng.path().read_bytes()[:4] == b'II*\x00'
-    assert int(ui('.efNegative').get_attribute('width')) in (1400,1920)
+    expect(ui('.efFilm')).to_contain_text('1280 ×')
     if out := os.getenv('PREVIEWS'):
         download.save_as(Path(out) / 'earth.jpg')
         page.screenshot(path=str(Path(out) / 'earth-camera.jpg'),quality=95)

@@ -3,6 +3,7 @@
 // Setup timings exclude compilation, rendering, readback and comparisons.
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
+import {waterOffset,waterWords} from '../dist/practical.js'
 import {join} from 'node:path'
 import {engine,generate,pack,worlds} from '../dist/world.js'
 
@@ -34,7 +35,8 @@ for(let pass=0;pass<passes;pass++)for(const [type,seed] of seeds.entries()){
  }
  let first
  for(const {e,path} of kernels){
-   const {sky,wave,planes,flux}=e.prepare(true)
+   const {sky,params,planes,flux}=e.prepare(true)
+   const wave=params.subarray(waterOffset,waterOffset+waterWords)
    const rgb=e.batch(48,28,0,28,0,3)
    const data={wave,planes,rgb}
    if(type!==5)data.sky=sky // Afterglow has an analytic sky.

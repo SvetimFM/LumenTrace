@@ -21,7 +21,21 @@ const canvas={clientWidth:width,clientHeight:height,getContext:()=>({putImageDat
 const room=Object.assign(new Darkroom(canvas,()=>{}),{
   detail:'detail',live:{hidden:true},backend:'cpu',team:[worker],workerBudget:1,still:2,target:60
 })
-globalThis.postMessage=data=>room.complete(worker,data)
+let guides=0,contacts=0
+globalThis.postMessage=(reply,transfer=[])=>{
+  const data=structuredClone(reply,{transfer})
+  if(data.guide){
+    guides++
+    assert(worker.strip.bounceGuide&&worker.strip.quality<=0)
+    assert.equal(data.guide.buffer,data.pixels.buffer)
+    assert.equal(data.guide.length,data.pixels.length)
+    for(let i=0;i<data.guide.length;i+=3){
+      if(data.guide[i])contacts++
+      else assert.equal(data.guide[i+1]+data.guide[i+2],0)
+    }
+  }else if(worker.strip)assert(!worker.strip.bounceGuide)
+  room.complete(worker,data)
+}
 function drain(){
   while(queue.length){
     const data=queue.shift()
@@ -52,6 +66,10 @@ drain()
 assert.deepEqual(presented.map(([,q])=>q),[0,1,1])
 assert.deepEqual(room.output.sum,expected)
 
+assert(guides>=2&&contacts>0,'No material-tagged worker returns')
+assert(!room.output.guide)
+console.log('Guided strips',guides,'plant surfaces',contacts)
+
 // Swap the district while a checkerboard draft is in flight. The first
 // settled wet film must match an independent renderer with no prior view.
 room.detail='fast'
@@ -65,13 +83,19 @@ for(const lightField of [3,4]){
   drain()
   assert(presented.every(([id])=>id>stale))
   assert.deepEqual(presented.map(([,q])=>q),[-1,1,1])
-  const {geometry,dynamic,params}=sceneFrame(scene,{side:room.lodSide,aspect:width/height})
+  const {geometry}=sceneFrame(scene,{side:room.lodSide,aspect:width/height})
   assert.notEqual(prior,geometry.window)
   assert.equal(room.geometry.window,geometry.window)
   const clean=engine(module)
-  clean.upload(geometry,dynamic,atlas)
-  clean.set(params)
-  assert.deepEqual(room.output.sum,clean.batch(width,height,0,height,0,2))
+  const sum=new Float32Array(width*height*3)
+  for(const i of [0,1]){
+    const time=scene.time+(i-.5)*scene.shutter/2
+    const sample=sceneFrame({...scene,time},{side:room.lodSide,aspect:width/height,instant:true})
+    clean.upload(sample.geometry,sample.dynamic,atlas)
+    clean.set(sample.params)
+    clean.batch(width,height,0,height,i,1).forEach((v,j)=>sum[j]+=v)
+  }
+  assert.deepEqual(room.output.sum,sum)
 }
 console.log('Wet Quay and Alpine films matched cold starts after interrupted drafts.')
 

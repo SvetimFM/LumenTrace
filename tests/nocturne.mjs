@@ -64,9 +64,16 @@ for(const [w,h] of [[1363,670],[393,540],[360,490],[844,220]]){
  const i=a.grab;hand.move(-65,80);for(let j=0;j<10;j++)a.tick(s);
  assert(Number.isFinite(hand.release()));assert.equal(a.grab,undefined);
  assert(i!==0&&i!==COLS*3);
- const water=touchSilk(s,w,h,.45*w,.96*h);
- assert.equal(water.kind,'water');
- assert.equal(touchSilk(s,w,h,w*.11,h*.13).kind,'air')
+ const mesh=buildDrape(s)
+ e.upload(mesh.static,mesh.dynamic);e.set(pack(s))
+ const tap=(x,y)=>{
+   const hit=e.pick(x*w,y*h,w,h,true)
+   const gesture=touchSilk(s,w,h,x*w,y*h).probe(hit)
+   if(gesture.kind==='water')assert.deepEqual(s.rings.at(-1).slice(0,2),[hit[2],hit[4]])
+   return gesture.kind
+ }
+ assert.equal(tap(.45,.96),'water')
+ assert.equal(tap(.11,.13),'air')
 }
 const s=generate(10,14032);
 const sim=cloth(s);

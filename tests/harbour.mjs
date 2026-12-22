@@ -80,6 +80,6 @@ for(const field of ['estuary','quay']){
  s.seed=g.seed
  const city=buildCity(s)
  assert(city.stats.wharf>0&&city.stats.wharf<=1200)
- assert(city.static.every(Number.isFinite)&&(city.static[0]+1)/2<=30000)
+ assert(city.static.every(Number.isFinite)&&(city.static.length-city.static[1])/16<=30000)
  console.log(field,spans,'spans checked across 12 districts,',city.stats.wharf,'waterfront primitives at opening')
 }

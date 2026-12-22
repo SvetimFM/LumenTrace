@@ -1,12 +1,13 @@
+import {materialFor} from '../dist/surface-site.js'
 import assert from 'node:assert/strict'
-import {move,surface,readSlide,slideLink} from '../dist/matter.js'
+import {move,readSlide,slideLink} from '../dist/matter.js'
 import {wingFrame,wingLayer,wingLimit,epithelium} from '../dist/wing.js'
 import {beeWing,garden,universe} from '../dist/continuum.js'
 
 const root=universe(34012,{date:'2026-04-01',hour:15.4,rain:.78,wind:.83,time:12.4})
 const source={type:7,seed:34012},hit=[-4,1,.03,.065,-.08,38,0,0,1,0]
-assert.equal(surface(source,hit).mode,5,'butterflies retain their scales')
-assert.equal(surface({...source,continuum:garden(root)},hit).mode,8)
+assert.equal(materialFor(source,hit).mode,5,'butterflies retain their scales')
+assert.equal(materialFor({...source,continuum:garden(root)},hit).mode,8)
 const base='https://lumen.test/subdir/drop.html?slide=8'
 const m=readSlide(base)
 m.continuum=beeWing(root)

@@ -2,23 +2,21 @@
 // progressive batch must resume identical paths after a strip is cancelled.
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
-import {readSlide,slideParams} from '../dist/matter.js'
+import {engine} from '../dist/world.js'
+import {specimenScene} from '../dist/specimen.js'
+import {sceneFrame} from '../dist/scene-frame.js'
+import {readSlide} from '../dist/matter.js'
 
 const w=36,h=22,size=w*h*3
 const m=readSlide('https://example.test/drop.html?slide=4&seed=913')
 const runs=[]
 for(const file of ['lens.wasm','lens-scalar.wasm']){
  const module=new WebAssembly.Module(read('dist/'+file))
- const api=new WebAssembly.Instance(module,{wasi_snapshot_preview1:{proc_exit(){},random_get(){return 1}}}).exports
- assert(!('microscopic' in api))
- new Float32Array(api.memory.buffer,api.input(),26).set(slideParams(m))
- const rows=api.microPrepare(w,h,m.seed)
- assert(rows>h)
- api.microBuild(0,rows)
- const raw=new Float32Array(api.memory.buffer,api.output(),size)
+ const lens=engine(module)
+ const {geometry,params}=sceneFrame(specimenScene(m),{aspect:w/h,bounces:4})
+ lens.upload(geometry);lens.set(params)
  function capture(first,count,y=0,rows=h){
-   api.microFilm(y,rows,first,count,4)
-   const pixels=raw.slice(0,w*rows*3)
+   const pixels=lens.batch(w,h,y,rows,first,count).slice()
    assert(pixels.every(v=>Number.isFinite(v)&&v>=0))
    assert(pixels.some(v=>v>0))
    return pixels
@@ -32,9 +30,9 @@ for(const file of ['lens.wasm','lens-scalar.wasm']){
  assert.deepEqual(split,whole)
  assert.deepEqual(capture(8,4),a)
  const mean=capture(0,4).map(x=>x/4)
- api.microTrace(0,h,4,4)
- assert.deepEqual(raw,mean)
+ const samples=Array.from({length:4},(_,i)=>capture(i,1))
+ assert.deepEqual(Float32Array.from(mean,(_,j)=>samples.reduce((v,p)=>Math.fround(v+p[j]),0)/4),mean)
  runs.push(whole)
 }
 assert.deepEqual(...runs)
-console.log('Incremental linear radiance, strip replay, original mean ABI and scalar/SIMD parity passed.')
+console.log('Incremental linear radiance, strip replay, per-sample mean and scalar/SIMD parity passed.')

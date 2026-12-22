@@ -86,7 +86,7 @@ for(const s of [base,dry,scene,{...scene,fluid:2,samplePupil:1,lightField:2},{..
 }
 const capList=beads({...scene,time:5})
 assert(indexCaps(capList,4,tracks(capList)).length<=179204)
-assert.equal(bindWorld({...base}, {...universe(9),time:41.5}).time,1.5)
+assert.equal(bindWorld({...base}, {...universe(9),time:41.5}).time,41.5)
 assert(Number.isFinite(response(base,512,256).airy))
 assert(Number.isFinite(response({type:11,stop:1,iso:100,auto:true,ev:0},512,256).airy))
 console.log('Scalar/SIMD RGB and spectral rendering, storage, clock, detector, optical recipe and replay passed.')

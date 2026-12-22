@@ -1,16 +1,53 @@
-import {instant,localClock,sunlightVector,pins,chartAt,chartRadius,pinAt,chartOffset} from './earth-navigation.js'
+import {planetOffset} from './practical.js'
+import {frame,instant,localClock,sunlightVector,pins,chartAt,chartRadius,pinAt,chartOffset} from './earth-navigation.js'
 export {orbitView,sunlightVector} from './earth-navigation.js'
 export {pier as surface} from './continuum.js'
-import {coasts} from './earth-coast.js'
-import {universe} from './continuum.js'
-import {locationFrame} from './roam.js'
-import {rng} from './world.js'
+import {coasts,earthMasks} from './earth-coast.js'
+import {universe,here} from './continuum.js'
+import {locationFrame,groundPoint} from './roam.js'
+import {rng,filmScale} from './world.js'
+import {planetCamera} from './earth-film.js'
+import {terrestrial} from './earth-flight.js'
 
 const {hypot,max,min}=Math
 const clamp=(x,a=0,b=1)=>min(b,max(a,x))
 export function clouds(s){
  const drift=((s.time||0)*(.05+(s.wind||0))*.0008)%512
  return {time:s.time,wind:s.wind,weather:s.weather,phase:rng(s.seed)()*300+(instant(s)/864e5%32)*.7+drift,amount:clamp(s.weather+.12*(s.rain||0))}
+}
+// The camera can resolve a distant shore from a street. Supply the
+// identical material, weather and world basis before the first pick.
+// The terrain projection uses a unit sensor height. Slot 1327 remains
+// available to a physical material section on the same ray.
+export function installHorizon(params,pose,height,site,surveyFrame){
+ params.set([12,+!!site,height,+!!surveyFrame,...pose],planetOffset)
+ if(surveyFrame){
+   const {rotation,anchor,origin}=surveyFrame
+   params.set([...rotation,...anchor,...origin],planetOffset+37)
+ }
+}
+export function horizon(s,aspect,params,camera=s){
+ if(!terrestrial(s)||!Number.isFinite(s.lat)||!Number.isFinite(s.lon))return
+ const world=here(s),source={...world,seed:world.root,lat:s.lat,lon:s.lon}
+ const {lat,lon}=groundPoint(s)
+ const [x,y,z]=s.target
+ const view={basis:frame(lat,lon),camera:[aspect/2,.5,filmScale(camera,aspect,1),y*.001],
+   width:aspect,height:1,centre:[x*.001,z*.001],yaw:s.yaw,groundSeed:s.seed}
+ const pose=planetCamera(view,sunlightVector(source),clouds(source),rng(source.seed)()*119,source.seed,0,aspect,1)
+ installHorizon(params,pose,1,true)
+ return {atlas:earthMasks()}
+}
+// The local BVH can cover a resolved district far above the clouds.
+// Cull against its physical footprint, independently of the render grid.
+// A view wider than 2,500 km integrates a 600 m map into a subpixel
+// even on a 4k film. Keep the map material for those rays.
+function resolvesDistrict({width,height,camera:[,,f,h]}){
+ return h*Math.max(width,height)/f<2500
+}
+function inReach(view){
+ // Ray queries are bounded to 54 km sideways. Include oblique views
+ // and off-screen contributors for glass and reflected light.
+ return view.distance<54
 }
 // Low altitude and landing share the same in-memory map request. Keep
 // identifiers passed to the film workers independent of private coordinates.
@@ -19,11 +56,11 @@ function sameSite(a,b){
    a.pin.lat===b.pin.lat&&a.pin.lon===b.pin.lon&&a.remote===b.remote)
 }
 export async function earthScene(source,signal,redraw=()=>{},resolve){
- const {localSite,...s}=source
+ const s=source,{localSite}=source
  const atlas=await coasts()
  signal.throwIfAborted()
- const cache=new Map(),utc=instant(s)
- let pending,active,failed,lastView,loading
+ const cache=new Map()
+ let pending,active,failed,lastView,loading,localChart
  function returning(pin){
    return localSite?.map&&Math.abs(pin.lat-s.lat)<1e-7&&Math.abs(pin.lon-s.lon)<1e-7
  }
@@ -32,19 +69,14 @@ export async function earthScene(source,signal,redraw=()=>{},resolve){
    const {chart,pin,remote}=request,custom=chart==='terrain'
    const valid=()=>!signal.aborted&&pending===request
    const point=custom?pin:pins.find(p=>p.city===chart)
-   const clock=localClock(utc,point)
-   const match=returning(pin)&&localSite.match
-   const world=match?.world||locationFrame(universe(s.seed,{...s,...clock}),custom?null:chart,point.lat,point.lon)
+   const world=locationFrame(universe(s.seed,s),custom?null:chart,point.lat,point.lon)
    function install(map,home=null,preview=false){
      if(!valid())return
-     const settings={lat:point.lat,lon:point.lon,...clock,seed:world.seed,rootSeed:custom?world.seed:s.seed}
-     const assets={atlas,chart:{map,settings,custom,synthetic:!!home}}
-     active={...request,map,home,world,assets,edits:match?.edits}
+     active={...request,map,home,point,world}
      if(!preview)pending=null
      redraw()
    }
    try{
-     if(match){install(localSite.map,localSite.home);return}
      if(custom){
        // On ascent the mapped tile may be rebased. Keep its own datum,
        // its procedural seed and every surveyed feature, even offline.
@@ -97,20 +129,55 @@ export async function earthScene(source,signal,redraw=()=>{},resolve){
  film(){
    const {chart}=lastView,custom=chart==='terrain',ready=sameSite(active,lastView)
    const chartState=!chart?0:ready?(custom?3:2):custom?0:1
+   // The map is static. Date and time affect its shadows, biology and
+   // the simulation, never the IDs of its buildings or planting.
+   if(ready){
+     const {map,home,point,world}=active
+     const utc=instant(s)
+     if(active.utc!==utc){
+       active.utc=utc
+       const clock=localClock(utc,point)
+       // Keep the local time zone on chart data only. A canonical
+       // address contains no extra location fields.
+       world.date=clock.date;world.hour=clock.hour
+       const settings={lat:point.lat,lon:point.lon,...clock,seed:world.seed,rootSeed:custom?world.seed:s.seed}
+       active.assets={atlas,chart:{map,settings,custom,synthetic:!!home}}
+     }
+   }
    let district=null
-   const [, ,f,h]=lastView.camera
-   if(ready&&h<4&&lastView.distance<.68+h*hypot(lastView.width,lastView.height)/(2*f)){
+   if(ready&&inReach(lastView)&&resolvesDistrict(lastView)){
      const {map,home,world}=active
-     district={key:chart,map,home,world,edits:active.edits??(custom?null:s.districts?.[chart])}
+     district={key:chart,map,home,world:{...world,time:s.time,weather:s.weather,rain:s.rain,wind:s.wind},edits:custom?null:s.districts?.[chart]}
    }
    return {view:lastView,chartState,district,assets:ready?active.assets:{atlas},sun:sunlightVector(s),clouds:clouds(s),key:rng(s.seed)()*119}
  },
  // A shot cannot use yesterday's chart while its own map is loading.
  // Offline camera paths may reuse cached tiles, but never initiate a
  // separate map-provider request for every point along a flight.
- async filmAt(view,stop){
+ async filmAt(view,stop,local){
    stop.throwIfAborted()
+   if(local){
+     // Returning over a known survey never triggers another network
+     // request or chooses a different city from the eye's coordinates.
+     const {map,scene}=local
+     const key=scene.key
+     const centre=[scene.target[0]*.001,scene.target[2]*.001]
+     const groundSeed=scene.seed
+     const close=resolvesDistrict(view),custom=!!(scene.home||scene.field||scene.privatePin||scene.overlook)
+     if(localChart?.map!==map||localChart.settings.seed!==scene.seed){
+       const {lat,lon,date,hour,seed}=scene
+       localChart={map,custom,synthetic:!!scene.home,settings:{lat,lon,date,hour,seed,rootSeed:s.seed}}
+     }
+     return {local:scene,view:{...view,centre,chart:key,groundSeed},chartState:custom?3:2,
+       district:close?{key,map,scene}:null,assets:{atlas,chart:localChart},
+       sun:sunlightVector(s),clouds:clouds(s),key:rng(s.seed)()*119}
+   }
    this.prepare(view,false)
+   await this.ready(stop)
+   return this.film()
+ },
+ async ready(stop){
+   stop.throwIfAborted()
    if(pending){
      let cancel
      try{
@@ -121,28 +188,26 @@ export async function earthScene(source,signal,redraw=()=>{},resolve){
      }finally{stop.removeEventListener('abort',cancel)}
    }
    stop.throwIfAborted()
-   return this.film()
  },
  prepare(view,selected=false){
-   const {camera:[,,f,h],width,height,pin,eye}=view
-   // A film can own an exact ground tile, including rebased custom pins.
-   // Keep its east/north origin at the handoff instead of resolving again.
-   const match=returning(pin)&&localSite.match
-   if(match&&h<4){
-     const {chart,centre}=match
-     view={...view,chart,centre,distance:hypot(...centre),remote:false}
-   }else if(h<2&&!pinAt(pin.lat,pin.lon)?.city&&chartAt(pin.lat,pin.lon).distance>=chartRadius){
+   const {camera:[,,,h],pin,eye}=view
+   if(!pinAt(pin.lat,pin.lon)?.city&&chartAt(pin.lat,pin.lon).distance>=chartRadius){
      const origin=returning(pin)?localSite.map:pin
      const centre=chartOffset(origin.lat,origin.lon,eye.lat,eye.lon)
      const distance=hypot(...centre)
-     if(distance<.62+h*max(width,height)/f)view={...view,chart:'terrain',centre,distance,remote:selected&&!returning(pin)}
+     // A new remote request still needs an explicit low-altitude
+     // selection. A loaded map remains usable throughout an ascent.
+     const same=active?.chart==='terrain'&&pin.lat===active.pin.lat&&pin.lon===active.pin.lon
+     const retained=same&&!active.home&&active.remote
+     if(distance<54&&(returning(pin)||resolvesDistrict(view)||same))
+       view={...view,chart:'terrain',centre,distance,remote:!!(retained||h<2&&selected&&!returning(pin))}
    }
-   const {chart,distance}=view,custom=chart==='terrain'
-   if(chart&&distance<8&&h<18){
-     view.groundSeed=match||custom&&returning(pin)?localSite.seed:locationFrame(universe(s.seed,s),custom?null:chart,pin.lat,pin.lon).seed
+   const {chart}=view,custom=chart==='terrain'
+   if(chart&&inReach(view)){
+     view.groundSeed=custom&&returning(pin)?localSite.seed:locationFrame(universe(s.seed,s),custom?null:chart,pin.lat,pin.lon).seed
    }
    lastView=view
-   const near=h<4&&distance<1+h*max(width,height)/f
+   const near=inReach(view)
    if(pending&&(!chart||!near||!sameSite(pending,view))){
      // Do not strand an unfinished preview after a brief zoom out.
      if(sameSite(pending,active))active=null

@@ -42,6 +42,19 @@ int main(void){
    assert(backdrop(high,inner,0,0).x>5*backdrop(high,outer,0,0).x);
    assert(backdrop(high,inner,0,0).x>10*backdrop(high,inner,1,1).x);
  }
+ // A canyon receiver can be below the datum. At a ray offset into
+ // the substrate the near root is behind the ray. Do not follow the
+ // other side of the planet or evaluate air below the surface.
+ orbit[3]=orbit[7]=orbit[11]=1;
+ orbit[14]=1200;polarStar=v(0,0,1);orbitalSite=1;
+ const V canyon=v(.002f,-.003f,-.004f);
+ for(int step=0;step<100;step++){
+   V ray=norm(v(.012f,1,-.01f*step-.001f));
+   GlobeHit hit=globeHit(canyon,ray);
+   Event e=planetStep(canyon,ray,1,-2,6);
+   assert(hit.distance==0);
+   assert(vmax(e.light)<10&&vmin(e.light)>=0&&isfinite(dot(e.light,e.light)));
+ }
  assert(attenuated>64);
  printf("Cloud clipping, horizontal paths (%d/128 attenuated), descent transfer and solar disc passed.\n",attenuated);
 }

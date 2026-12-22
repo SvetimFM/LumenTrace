@@ -11,8 +11,8 @@ from convergence import Quiet
 
 CHECK = r"""
 async revision => {
- const [{Darkroom},{renderFilm},{capture},{generate},{saveFrame},{fieldDestination,takeMesh}]=
-  await Promise.all(['darkroom','agent-film','exposure','world','drape','stream'].map(k=>import('./'+k+'.js'+revision)))
+ const [{Darkroom},{renderFilm},{capture},{generate},{saveFrame},{fieldDestination,takeMesh},{specimenScene},{readSlide},{captureTrack}]=
+  await Promise.all(['darkroom','agent-film','exposure','world','drape','stream','specimen','matter','track'].map(k=>import('./'+k+'.js'+revision)))
  function check(value,why){if(!value)throw Error(why)}
  const room=new Darkroom(document.createElement('canvas'),()=>{})
  room.backend='cpu'
@@ -24,21 +24,25 @@ async revision => {
  room.aspect=width/height
  room.physicalSide=960
  const digest=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data))).join('.')
+ const serialize=s=>JSON.stringify(s,(_,v)=>typeof v==='bigint'?v.toString()+'n':v)
  async function run(options={}){
-   const base=saveFrame(room.scene),before=JSON.stringify(base)
+   const base=saveFrame(room.scene),before=serialize(base)
    let last=0
-   const frames=[]
+   const frames=[],linear=[]
    await renderFilm({room,base,width,height,samples,bounces,
+     readLinear:(data,request)=>linear.push({data:data.slice(),field:request.frame.field}),
      progress:f=>{check(f>=last&&f<=1,'progress');last=f},
      onFrame:async({canvas,stats,raw,scene},i)=>{
        check(i===frames.length&&canvas.width===width&&canvas.height===height,'frame shape')
        check(stats.backend==='WASM'&&stats.n===samples&&stats.bounces===bounces,'render settings')
        check(!!raw===!!options.raw,'negative selection')
        const pixels=canvas.getContext('2d').getImageData(0,0,width,height).data
-       frames.push({time:scene.time,image:await digest(pixels),raw:raw&&await digest(await raw.arrayBuffer())})
+       const read=linear[i]
+       check(read?.data.length===width*height*3,'missing linear film')
+       frames.push({time:scene.time,field:read.field,linear:await digest(read.data),image:await digest(pixels),raw:raw&&await digest(await raw.arrayBuffer())})
      },...options})
    check(last===1&&!room.exporting,'shutter released')
-   check(before===JSON.stringify(base)&&before===JSON.stringify(saveFrame(room.scene)),'live camera changed')
+   check(before===serialize(base)&&before===serialize(saveFrame(room.scene)),'live camera changed')
    return frames
  }
  room.scene=generate(9,9909)
@@ -74,9 +78,19 @@ async revision => {
    const second=await run({frames:3,fps:12})
    check(first[0].image!==first[2].image&&JSON.stringify(first)===JSON.stringify(second),'replay '+type)
  }
+ const slide=readSlide('https://example.org/?slide=8&seed=8322')
+ slide.aspect=width/height
+ const base=room.scene=specimenScene(slide)
+ const look=await run({raw:true})
+ const limit=6.5e-16
+ const plan={fps:12,duration:1,speed:0,easing:'linear',keyframes:[
+   {at:1/12,field:look[0].field},{at:.5,field:limit},{at:11/12,field:look[0].field}]}
+ const scale=await run({raw:true,frames:13,fps:12,...captureTrack(base,plan,13,{width,height})})
+ for(const i of [0,12])check(JSON.stringify(scale[i])===JSON.stringify(look[0]),'changed film on return')
+ check(Math.abs(scale[6].field/limit-1)<1e-9&&scale[6].linear!==look[0].linear,'scale crossing')
  uncover(false)
  room.team.forEach(w=>w.terminate())
- return 'Shutter / DNG equality, camera paths, cancellation, GPU retry, flower, silk, wet-glass and Quay replay passed.'
+ return 'Shutter / DNG equality, camera paths, cancellation, GPU retry, optical to 0.65 fm round trip, flower, silk, wet-glass and Quay replay passed.'
 }
 """
 

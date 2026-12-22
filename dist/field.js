@@ -43,8 +43,11 @@ export function generateField(id,seed,ox=0,oz=0){
      const count=lake?Math.floor(4+10*r()):Math.floor(3*r())
      for(let b=0;b<count;b++){
        let x=(i+r())*40,z=(j+r())*40,h=4+r()**2*16
-       if(Math.hypot(x-ox,z-oz)>290||Math.hypot(x,z)<14||lake&&((x/215)**2+((z-137)/142)**2)<1.012)continue
-       g.trees.push([x-ox,z-oz,lake?h:.25+h*.09,r()])
+       if(Math.hypot(x,z)<14||lake&&((x/215)**2+((z-137)/142)**2)<1.012)continue
+       // Draw every property of a tree before the resident chart clips
+       // it. Otherwise the next tree changes its position and species.
+       const variation=r()
+       if(Math.hypot(x-ox,z-oz)<=290)g.trees.push([x-ox,z-oz,lake?h:.25+h*.09,variation])
      }
    }
  }

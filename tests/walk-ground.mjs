@@ -68,12 +68,12 @@ globalThis.addEventListener=()=>{}
 let tick
 globalThis.requestAnimationFrame=fn=>{tick=fn;return 1}
 globalThis.cancelAnimationFrame=()=>{tick=null}
-let rises=0,starts=0,landings=0
-const s=pose(-90,0)
+let starts=0,landings=0
+const s=Object.assign(pose(-90,0),{type:6})
 const walk=walker({current:()=>s,enabled:()=>true,room:{geometry:new Float32Array(),city},
  start(){},finish(){},frame(){},
  takeoff:s=>{starts++;flightPose(s,s.target[1],s.yaw,20,{...s})},
- onRise:()=>{rises++;return true},landed:()=>{landings++}})
+ landed:()=>{landings++}})
 walk.altitude(-80)
 near(clearance(s),.3)
 walk.altitude(s.target[1]+1.32)
@@ -83,10 +83,16 @@ walk.altitude(s.target[1]+1)
 assert.equal(starts,0)
 walk.altitude(s.target[1]+10)
 assert.equal(starts,1)
-assert(walk.altitude(351,true))
-assert.equal(rises,1)
+// The same rocker and drag stay attached to the camera all the way up.
+const landing=s.landing
+for(const y of [349,350,351,35000,13500000,35000,351]){
+ assert.equal(walk.altitude(y),false)
+ near(s.target[1],y)
+ assert.equal(s.landing,landing)
+}
 walk.glide(-180,-15)
-near(s.target[1],350)
+near(s.target[1],351)
+assert.equal(starts,1)
 walk.altitude(-99)
 near(clearance(s),1.62)
 assert.equal(landings,1)
@@ -113,4 +119,4 @@ for(let i=0;i<110&&tick;i++)tick(t+=20)
 assert(!tick&&!s.landing)
 assert.equal(landings,3)
 near(clearance(s),1.62)
-console.log('Signed terrain, contour walking, hillside collisions, drag equivalence, flight and datum handoff passed.')
+console.log('Signed terrain, contour walking, hillside collisions, drag equivalence, flight and unbroken orbital travel passed.')

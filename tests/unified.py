@@ -39,19 +39,12 @@ globalThis.traces=[]
   const {get}=Object.getOwnPropertyDescriptor(proto,'exports')
   Object.defineProperty(proto,'exports',{get(){
     const api={...get.call(this)}
-    const prepare=api.microPrepare
-    let grid
-    if(prepare)api.microPrepare=(w,h,seed)=>{
-      grid=[w,h]
-      return prepare(w,h,seed)
-    }
-    for(const name of ['render','planetFilm','microFilm']){
+    for(const name of ['render','renderBatch']){
       const call=api[name]
       if(!call)continue
       api[name]=(...a)=>{
         const value=call(...a)
-        const i=name==='microFilm'?0:2
-        if(!a[i])traces.push([name,a[i+2],...(i? a.slice(0,2):grid)])
+        if(!a[2])traces.push([name,a[4],...a.slice(0,2)])
         return value
       }
     }
@@ -66,7 +59,7 @@ PAGE_PROBE = CONTEXT_PROBE + """
 // Fix the worker budget and Earth sample count across machines.
 Object.defineProperty(navigator,"hardwareConcurrency",{value:3})
 Object.defineProperty(navigator,"deviceMemory",{value:2})
-localStorage.lumenEngine=JSON.stringify({backend:'auto',side:0,n:0,still:4,fps:60,detail:'fast'})
+localStorage.lumenEngine=JSON.stringify({backend:'cpu',side:0,n:0,still:4,fps:60,detail:'fast'})
 window.films=[]
 const put=CanvasRenderingContext2D.prototype.putImageData
 CanvasRenderingContext2D.prototype.putImageData=function(image,...args){
@@ -83,15 +76,15 @@ CanvasRenderingContext2D.prototype.putImageData=function(image,...args){
 """
 
 CAMERA = "document.querySelector('#status span').textContent==='Ready'"
-EARTH = "/[23] spp/.test(document.querySelector('.efFilm').textContent)"
-SLIDE = "document.querySelector('#matter canvas').dataset.phase==='settled'"
+EARTH = "/\\d+ spp/.test(document.querySelector('.efFilm')?.textContent)"
+SLIDE = "document.querySelector('#matter .scopeField')?.dataset.phase==='settled'"
 CASES = [
     ('studio', 'glass.html', '#screen', 'render', CAMERA),
     ('street', '?city=seattle', '#screen', 'render', CAMERA),
     ('silk', 'nocturne.html', '#screen', 'render', CAMERA),
-    ('earth', '?continuum=1', '#earthFlight canvas', 'planetFilm', EARTH),
-    ('slide', '?slide=0', '#matter canvas', 'microFilm', SLIDE),
-    ('wing', '?slide=8', '#matter canvas', 'microFilm', SLIDE),
+    ('earth', '?continuum=1', '#screen', 'render', EARTH),
+    ('slide', '?slide=0', '#screen', 'render', SLIDE),
+    ('wing', '?slide=8', '#screen', 'render', SLIDE),
 ]
 
 
@@ -112,10 +105,11 @@ def check(browser, origin, name, path, selector, kernel, settled):
     page.on('pageerror', lambda e: problem(str(e)))
     page.on('console', lambda msg: problem(msg.text) if msg.type == 'error' else None)
     page.on('response', lambda r: problem(r.url) if r.status >= 400 else None)
-    retired = ('.frag', '/weave.js', '/city-gl.js', '/earth-shader.js', '/wing-worker.js')
+    retired = ('.frag', '/weave.js', '/city-gl.js', '/earth-shader.js', '/wing-worker.js',
+               '/earth-worker.js', '/matter-worker.js', '/kit-worker.js', '/earth-strip-worker.js')
     page.on('request', lambda r: problem(r.url) if urlsplit(r.url).path.endswith(retired) else None)
     page.add_init_script(PAGE_PROBE)
-    page.route(re.compile(r'/(trace|matter|earth)-worker\.js(\?|$)'), probe)
+    page.route(re.compile(r'/trace-worker\.js(\?|$)'), probe)
     page.goto(origin + path)
     canvas = page.locator(selector)
     canvas.wait_for()
@@ -137,7 +131,9 @@ def check(browser, origin, name, path, selector, kernel, settled):
         page.wait_for_function('films.length>=2')
         page.locator('#runSilk').click()
     else:
-        canvas.dispatch_event('wheel', {'deltaY': -120, 'clientX': 380, 'clientY': 250})
+        pointer = {'slide': '.scopeField', 'wing': '.scopeField', 'earth': '.efField'}.get(name, selector)
+        assert not page.locator('#matter canvas,#earthFlight canvas').count()
+        page.locator(pointer).dispatch_event('wheel', {'deltaY': -120, 'clientX': 380, 'clientY': 250})
     page.wait_for_function('films.length>=3 && (' + settled + ')')
     assert initial != canvas.evaluate(fingerprint), f'{name}: unchanged composition'
     frames = page.evaluate('films')
@@ -147,7 +143,7 @@ def check(browser, origin, name, path, selector, kernel, settled):
         assert [kernel, 0, frame['w'], frame['h']] in traces, (name, frame, traces)
     a, b = frames[0], frames[-1]
     samples = sorted(s for _, s, w, h in traces if (w, h) == (b['w'], b['h']))
-    assert samples == list(range(2 if name == 'earth' else 4)), (name, traces)
+    assert samples == list(range(4)), (name, traces)
     assert all(0 < f['mean'] < 254 and f['sd'] > 3 for f in frames), (name, frames)
     assert a['w'] * a['h'] < b['w'] * b['h'], (name, frames)
     assert abs(a['w']/a['h'] - b['w']/b['h']) < .035, (name, frames)

@@ -1,3 +1,4 @@
+import {digest} from './continuum.js'
 // Millimetres, seconds, microlitres, micronewtons. The pane lies in XY,
 // +Y up. The optical solver sees affine spherical caps, sheared along Z.
 // A reduced contact-line model, with illustrative wetting and drag values.
@@ -15,10 +16,14 @@ const clamp=(v,a,b)=>max(a,min(b,v))
 const random=seed=>()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
 const scale=q=>PI*q*(3+q*q)/6
 const unit=scale(.65)
-const tick=t=>clamp(round((t||0)*hz),0,20*hz)
+const tick=t=>max(0,round((t||0)*hz))
 
+// Birth coordinates do not change when the sorted grid or a camera
+// changes. Keep the parent addresses when two caps coalesce.
+const birth=new WeakMap()
+export const capIdentity=cap=>birth.get(cap)
 function create(x,y,r,k){
- return {x,y,k,volume:unit*r*r*r,vx:0,vy:0,trail:.2+.81*k}
+ return {x,y,k,ids:[digest(x,y,r,k)],volume:unit*r*r*r,vx:0,vy:0,trail:.2+.81*k}
 }
 
 // Test a separating direction close to the common normal of two ellipses.
@@ -77,6 +82,7 @@ class Pane{
    this.all=new Set()
    this.sliding=new Set()
    this.rain=random(seed^0x75b289c1)
+   this.epoch=0
    this.step=0
    this.next=0
    // Thin the same seeded fields at lower rain settings. Sliding the
@@ -105,6 +111,8 @@ class Pane{
    const shear=min(.31,.49*(1-q*q)/(q*max(stretch,1/stretch)))
    const sx=shear*(.18*sin(113*k)+d.vx*.02),sy=-shear*min(.88,.08+.24*drive-.006*d.vy)
    d.cap={x:d.x,y:d.y,rx,ry,h,sx,sy,vx:d.vx,vy:d.vy}
+   d.birthRadius??=r
+   birth.set(d.cap,{ids:d.ids,radius:d.birthRadius})
    d.left=floor((d.x-rx)*.5);d.right=floor((d.x+rx)*.5)
    d.low=floor((d.y-ry)*.5);d.high=floor((d.y+ry)*.5)
  }
@@ -128,6 +136,7 @@ class Pane{
      // Inelastic capture at the centre of mass. Re-query the grid after
      // each merger because the new footprint can touch another drop.
      this.remove(b)
+     d.ids=d.ids.concat(b.ids)
      d.volume+=b.volume
      const f=b.volume/d.volume
      d.x+=(b.x-d.x)*f;d.y+=(b.y-d.y)*f
@@ -188,7 +197,14 @@ class Pane{
  }
  advance(){
    this.step++
-   const amount=Math.exp(this.step*this.drain)
+   // Renormalize the drainage chart before its float exponent grows
+   // large. Renormalization is tied to solver ticks, never to drawing.
+   if(this.step-this.epoch===30*hz){
+     const decay=Math.exp(-30*hz*this.drain)
+     for(let i=0;i<this.chart.length;i++)this.chart[i]*=decay
+     this.epoch=this.step
+   }
+   const amount=Math.exp((this.step-this.epoch)*this.drain)
    for(const d of [...this.sliding]){
      if(!this.sliding.has(d))continue
      this.remove(d)
@@ -224,8 +240,8 @@ class Pane{
 let cache
 // Immutable exported poses. Only sliding and newly deposited caps need a
 // grid update. Rewind by replaying the same tick stream from the seed.
-export function beads({seed,time=0,fluid=0,density=1,tilt=90,wetting=.45,dabs=[]}){
- const key=[seed,fluid,density,tilt,wetting].join('/'),end=tick(time)
+export function beads({seed,time=0,epoch=0,fluid=0,density=1,tilt=90,wetting=.45,dabs=[]}){
+ const key=[seed,fluid,density,tilt,wetting].join('/'),end=tick(time-epoch)
  const events=dabs.map(([x,y,r,t],i)=>[x,y,r,tick(t),i]).sort((a,b)=>a[3]-b[3])
  if(!cache||cache.key!==key||cache.step>end||
    cache.past.some((a,i)=>!events[i]||a.some((v,j)=>v!==events[i][j]))||
@@ -246,6 +262,54 @@ export function beads({seed,time=0,fluid=0,density=1,tilt=90,wetting=.45,dabs=[]
  }while(true)
  sim.frame=Array.from(sim.all,d=>d.cap)
  // Keep old exposures stable when the camera advances during a render.
- charts.set(sim.frame,{grid:sim.chart.slice(),decay:Math.exp(-sim.step*sim.drain)})
+ charts.set(sim.frame,{grid:sim.chart.slice(),decay:Math.exp(-(sim.step-sim.epoch)*sim.drain)})
  return sim.frame
+}
+
+// Invert the two area-preserving shears used by capQuery. A normalized
+// contact radius follows the same surface label as a sliding bead grows.
+export function capChart({rx,ry,h,sx,sy}){
+ const r=sqrt(rx*ry),R=(r*r+h*h)/(2*h)
+ const k=clamp((r-.16)*1.6,0,1)
+ return {r,R,a:k*(.055+min(.235,Math.abs(sy)*.77)+sx*.65)/r,b:k*sx*2.6/r}
+}
+export function capSite(s,point){
+ const [x,y,z]=point.map(v=>v*1000)
+ let best=.003,site
+ for(const cap of beads(s)){
+   if(Math.abs(x-cap.x)>cap.rx*1.8||Math.abs(y-cap.y)>cap.ry*1.8)continue
+   const {r,R,a,b}=capChart(cap)
+   const q=(y+z*cap.sy-cap.y)*r/cap.ry
+   const u=(x+z*cap.sx-cap.x)*r/cap.rx+b*q*q,v=q+a*u*u
+   const delta=Math.abs(Math.hypot(u,v,z-R+cap.h)-R)
+   if(delta<best&&Math.hypot(u,v)<r+.001){
+     best=delta
+     const {ids,radius}=capIdentity(cap)
+     site={drop:ids[0],radius,rest:[u*.001*radius/r,v*.001*radius/r,0]}
+   }
+ }
+ return site
+}
+export function capFrame(s,site){
+ const cap=beads(s).find(c=>capIdentity(c).ids.includes(site.drop))
+ if(!cap)return null
+ const {r,R,a,b}=capChart(cap)
+ const u=site.rest[0]*1000*r/site.radius,v=site.rest[1]*1000*r/site.radius
+ const z=-sqrt(max(0,R*R-u*u-v*v))
+ const w=z+R-cap.h,q=v-a*u*u
+ const point=[cap.x+(u-b*q*q)*cap.rx/r-w*cap.sx,
+   cap.y+q*cap.ry/r-w*cap.sy,w].map(x=>x*.001)
+ const g=u+2*a*u*v,gx=g*r/cap.rx,gy=(v+2*b*q*g)*r/cap.ry
+ const unit=v=>v.map(x=>x/(Math.hypot(...v)||1))
+ const n=unit([gx,gy,z+gx*cap.sx+gy*cap.sy])
+ // The dual basis differentiates the inverse shears on the tangent
+ // plane. A metre of motion in the stretched pose covers less rest UV.
+ const tangent=g=>{
+   const projection=g.reduce((sum,x,i)=>sum+x*n[i],0)
+   return g.map((x,i)=>(x-projection*n[i])*site.radius/r)
+ }
+ const dq=[0,r/cap.ry,cap.sy*r/cap.ry]
+ const du=[r/cap.rx,0,cap.sx*r/cap.rx].map((x,i)=>x+2*b*q*dq[i])
+ const dv=dq.map((x,i)=>x+2*a*u*du[i])
+ return {point,n,a:tangent(du),b:tangent(dv),axes:[[1,0,0],[0,1,0]]}
 }

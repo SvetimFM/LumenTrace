@@ -1,0 +1,11 @@
+# Water and environment review
+
+The baseline is the pre-water convergence checkout. The studio had a 3 MiB periodic surface translated at a common speed, an impulse with a negative-time echo and a separate photon lookup. Silk moved a normal on a fixed plane. The waterfront and open ocean had independent normal recipes. Inspection and tracking could therefore disagree with the reflection.
+
+1. Keep the release cameras, exposure, framing and solver states fixed in a set of paired linear films. Test dispersion, volume, slope, causality, origin shifts, ray depth, picking and repeatability before replacing each approximation.
+2. Decode a compact, seed-addressed set of travelling modes in the shared ray query. Carry the local clock, depth and impacts with the observation. Reuse that interface for transmission, caustics and shadow rays. Recheck image detail, temporal stability, production memory and timing on both backends.
+3. Check surrounding light, material detail, vegetation and terrain against matched films. Use physical scale and stable parent coordinates for procedural variation. Identify the limits of any model. Rebuild, repeat the numerical checks and visually inspect the sequences.
+
+Use the tolerances in [the migration plan](convergence-plan.md). Also require relative dispersion error below 2e-6, no impulse before contact, support decayed to zero after expiry, zero mean for a complete spectral period, and repeat visits identical after eviction. Compare representative local heights against a double reference within 2 micrometres or 2e-5 relative. Check analytic slopes against dimensionless derivatives within 0.001. At overlapping rolling chart origins require 10 micrometres in height and normal dot above 0.999. Retain and inspect both halves of any image pair whose mean display luminance or matched gradient energy changes by over 10 percent. Record changed images separately from sample parity at equal state.
+
+The linear surface model uses the finite-depth gravity and capillary [wave dispersion relation](https://gfd.whoi.edu/wp-content/uploads/sites/18/2018/03/lecture2-harvey_136504.pdf). The parameters describe an illustrative body of water. Wind forcing, depths and attenuation in invented locations are art-directed. No local chemical analysis or real-time ocean measurements are implied.

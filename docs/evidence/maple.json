@@ -1,0 +1,10 @@
+[
+  {"name":"lumen_open","arguments":{"destination":"grove","seed":8322}},
+  {"name":"lumen_camera","arguments":{"date":"2026-10-18","hour":13.5,"time":0,"wind":0,"wetness":0,"haze":0.025,"auto":true,"iso":100,"ev":0,"wb":5400,"film":"natural","sensor":"full-frame","blades":0,"polarizer":-1}},
+  {"name":"lumen_pick","arguments":{"x":0.49375,"y":0.6666666666666666,"action":"track","aspect":1.7777777777777777}},
+  {"name":"lumen_video","arguments":{
+    "width":1280,"height":720,"samples":16,"bounces":8,"fps":24,"duration":10,"speed":0,
+    "name":"maple","format":"mp4","easing":"smooth",
+    "keyframes":[{"at":5,"field":0.000012},{"at":10,"field":17.11230123550232}]
+  }}
+]

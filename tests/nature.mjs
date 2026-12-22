@@ -1,3 +1,4 @@
+import {canopyProbe} from './canopy-fixture.mjs'
 // Close-up probes use linear radiance before sharpening, grain, tone mapping
 // or presentation. Optional output packets feed tests/nature.py.
 import assert from 'node:assert/strict'
@@ -18,7 +19,7 @@ const sets=[
  ['granite',rock,{target:[0,.45,-.69],lens:47,focus:.61,pitch:.04}],
  ['canopy',crown,{target:[0,.13,-.34],pitch:-.8,lens:76,focus:.48,az:.72,alt:.9}],
  // Centre real, in-focus patches 5–9 mm wide in the same geometry.
- ['macroBark',trunk,{target:[0,.45,-.36],lens:2400,focus:.368,az:2.1},.12],
+ ['macroBark',trunk,{target:[0,.45,-.36],lens:2400,focus:.36886543,az:2.1},.12],
  ['macroBlade',crown,{target:[0,.17,-.34],pitch:-.8,lens:2400,focus:.394,az:.72,alt:.9},.036],
  ['macroStone',rock,{target:[0,.45,-.69],pitch:.04,lens:2400,focus:.5924,az:2},.12]
 ]
@@ -26,6 +27,11 @@ const dir=process.env.NATURE_OUTPUT,w=192,h=128,n=4,atlas=read('dist/type.bin')
 const e=engine(new WebAssembly.Module(read(process.env.NATURE_WASM||'dist/lens.wasm')))
 for(const [name,input,settings,macro] of sets){
  const q={...s,...settings},geo=tree(input),actors=tree([])
+ if(input===crown){
+   const probe=canopyProbe(!!macro)
+   assert.deepEqual(probe.params,pack(q))
+   assert.deepEqual(probe.geometry,geo)
+ }
  e.upload(geo,actors,atlas)
  e.set(pack(q))
  if(macro){
@@ -34,7 +40,10 @@ for(const [name,input,settings,macro] of sets){
    assert(Math.abs(hit[1]-q.focus)<.0002,name+' missed focus')
  }
  const data=e.batch(w,h,0,h,0,n).slice()
- assert(data.every(x=>Number.isFinite(x)&&x>=0))
+ for(const [j,v] of data.entries())if(!(v>=0&&v<4096)){
+   const x=Math.floor(j/3)%w,y=Math.floor(j/(w*3))
+   assert.fail(name+' nonphysical RGB at '+x+', '+y+' = '+v)
+ }
  assert.deepEqual(data,e.batch(w,h,0,h,0,n))
  // Average 4×4 patches before taking second differences in the macro
  // shots. Otherwise sampling noise alone passes a fine-detail check.

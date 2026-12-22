@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
-import {detailView,buildCity,attach,places,cameraTree,moving} from '../dist/streets.js'
+import {buildCity,attach,places,cameraTree,moving} from '../dist/streets.js'
 import {terrarium,shifted,sampleLayer,reliefAt,mountains} from '../dist/relief.js'
 import {generateField,fields} from '../dist/field.js'
 import {overlooks} from '../dist/overlooks.js'
@@ -60,9 +60,14 @@ for(const field of fields){
  assert.notDeepEqual(g,generateField(field.id,field.seed+1))
 }
 const s=await fieldDestination('quay'),city=takeMesh(s)
-const low=buildCity({...s,lens:18},detailView({...s,lens:18},960))
-const high=buildCity({...s,lens:135},detailView({...s,lens:135},1920))
-assert.ok(high.stats.detailed>low.stats.detailed&&high.stats.distant<low.stats.distant)
+// Both 18 mm and 135 mm can resolve every facade within 160 m at the
+// common optical footprint. Include the ultrawide below that threshold.
+const wide=buildCity({...s,lens:9})
+const low=buildCity({...s,lens:18})
+const high=buildCity({...s,lens:135})
+assert.ok(high.stats.detailed>=low.stats.detailed&&low.stats.detailed>wide.stats.detailed)
+assert.ok(high.stats.distant<low.stats.distant&&low.stats.distant<wide.stats.distant)
+assert.ok(low.stats.ornaments>wide.stats.ornaments&&wide.stats.ornaments>0)
 assert.ok(high.stats.ornaments>low.stats.ornaments&&low.stats.ornaments>0)
 assert.ok(city.stats.distant&&city.stats.detailed&&city.stats.footprints)
 assert.ok(cameraTree(high.static,s,formats[0]).length<=1440012)

@@ -3,11 +3,11 @@
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
 import {readSlide,samples,slideParams,move} from '../dist/matter.js'
-import {microscopeRenderer} from '../dist/micro-pass.js'
+import {slideFixture} from './slide-fixture.mjs'
 
 for(const file of ['lens.wasm','lens-scalar.wasm']){
  const module=new WebAssembly.Module(read('dist/'+file))
- const expose=microscopeRenderer(module)
+ const expose=slideFixture(module)
  for(let i=0;i<=samples.length;i++){
    const snapshot=readSlide('https://localhost/drop.html?slide='+Math.min(i,8))
    if(i===8||i===9){

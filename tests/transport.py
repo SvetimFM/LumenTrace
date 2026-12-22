@@ -3,7 +3,8 @@ from pathlib import Path
 import numpy as np
 import wgpu
 
-source = Path("dist/rays.wgsl").read_text().split("@compute")[0]
+common = Path("dist/rays.wgsl").read_text()
+source = common.split("@compute")[0] + common.split("// BEGIN generated surface query")[1]
 source += """
 var<private> tint:vec3f;
 fn surfaceStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event {
@@ -40,8 +41,9 @@ device = wgpu.gpu.request_adapter_sync().request_device_sync()
 module = device.create_shader_module(code=source)
 pipeline = device.create_compute_pipeline(layout="auto", compute=dict(module=module, entry_point="probe"))
 output = device.create_buffer(size=count * 5 * 16, usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC)
+params = device.create_buffer(size=1408*4, usage=wgpu.BufferUsage.STORAGE)
 group = device.create_bind_group(layout=pipeline.get_bind_group_layout(0),
-    entries=[dict(binding=3, resource=dict(buffer=output, size=output.size))])
+    entries=[dict(binding=2, resource=dict(buffer=params, size=params.size)), dict(binding=3, resource=dict(buffer=output, size=output.size))])
 encoder = device.create_command_encoder()
 p = encoder.begin_compute_pass()
 p.set_pipeline(pipeline)

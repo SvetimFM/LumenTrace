@@ -1,3 +1,4 @@
+import {plantingRig} from '../dist/practical.js'
 // Photograph a patch of *bare* ground from 30 cm, with the flower behind
 // the sensor. No indirect paths. Only light occlusion can change the film.
 import assert from 'node:assert/strict'
@@ -35,7 +36,7 @@ function photo(camera,planted,source){
   const {geometry,dynamic,params}=composeFrame(camera,instance)
   assert.equal(params[1084],camera===study?2:1)
   // The local key points along the same ray as the sun in district space.
-  const [eastward,up,northward]=params.slice(320,323)
+  const [eastward,up,northward]=params.slice(plantingRig,plantingRig+3)
   assert(Math.abs(eastward)<.0001&&Math.abs(up+northward)<.0001&&up>0)
   if(!planted)geometry.detail=empty
   e.upload(geometry,dynamic,letters)

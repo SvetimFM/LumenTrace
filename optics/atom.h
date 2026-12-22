@@ -8,7 +8,9 @@ static inline float atomHalo(float a){
 // Sub-pixel sample marks in the specimen plane. Fade to even illumination
 // before the grid aliases. The marks are texture, not electron positions.
 static inline float atomMarks(float u,float w,float pitch,float px,uint32_t key){
- if(px>=pitch)return 1;
+ // Area per mark is pi * .014 times a mean exposure of 3.
+ // The finite cell clips the tails. Its area mean is about .76.
+ if(px>=pitch)return .76f;
  float x=(u+w*.31f)/pitch,y=w/pitch,i=floorf(x),j=floorf(y);
  uint32_t h=hash((uint32_t)(int)i*0x9e3779b9u+(uint32_t)(int)j*0x3d20adeau+key);
  float a=(x-i)-(.07f+.86f*((h>>8)&255)/255.f);
@@ -16,7 +18,7 @@ static inline float atomMarks(float u,float w,float pitch,float px,uint32_t key)
  float f=(h&255)/255.f;
  float d2=sq(a-.31f*b)+sq(b),r2=.003f+.008f*sq(f)+.22f*sq(px/pitch);
  float p=sq(r2/(d2+r2))*.014f/r2;
- return mix(.65f+(1.f+18.f*sq(sq(sq(f))))*p,1.f,smooth(.23f,1.f,px/pitch));
+ return mix(.65f+(1.f+18.f*sq(sq(sq(f))))*p,.76f,smooth(.23f,1.f,px/pitch));
 }
 
 // Section through a chosen real orbital. Use the radial polynomials of
@@ -29,10 +31,9 @@ static inline V atomOrbital(float u,float w,float r,float px,int Z,uint32_t key,
    rho=r*.074f;
    f=.081f*sq(rho)*(sq(rho)-14.f*rho+42.f);
    angular=(u-w)*(u+w)/sq(r);
- }else if(Z==24||Z==26){
-   // Selected hydrogenic 3d(x²-y²) component, no radial node.
-   rho=r*(Z==24?.071f:.078f);
-   f=.42f*sq(rho);
+ }else if(Z>=24){
+   rho=r*(.077f+.003f*(Z-24));
+   f=.464f*sq(rho);
    angular=(u-w)*(u+w)/sq(r);
  }else if(Z==14){
    rho=r*.052f;
@@ -51,8 +52,12 @@ static inline V atomOrbital(float u,float w,float r,float px,int Z,uint32_t key,
  float scatter=mix(grain,fine,.81f*smooth(0.f,48.f,59.f-r))*.75f+.25f;
  float fibres=atomMarks(u,w,.032f,px,key+156u);
  float sky=smooth(-.9f,.4f,lighting);
- V hue=Z==24?v(.03f,.82f,.76f):Z==26?v(.98f,.21f,.09f):Z==79?v(1,.437f,.083f):Z==14?v(.37f,.275f,1):Z==8?v(1,.175f,.066f):v(.046f,.683f,1);
- V shadow=Z==24?v(.013f,.105f,.134f):Z==26?v(.188f,.031f,.055f):Z==79?v(.205f,.027f,.009f):Z==14?v(.067f,.023f,.196f):Z==8?v(.237f,.023f,.090f):v(.014f,.081f,.235f);
+ V hue=Z==79?v(1,.437f,.083f):Z==14?v(.37f,.275f,1):Z==8?v(1,.175f,.066f):v(.046f,.683f,1);
+ V shadow=Z==79?v(.205f,.027f,.009f):Z==14?v(.067f,.023f,.196f):Z==8?v(.237f,.023f,.090f):v(.014f,.081f,.235f);
+ if(Z>=24&&Z<79){
+   hue=Z==29?v(1,.347f,.103f):Z==26?v(.342f,.636f,.89f):v(.43f,.48f,.98f);
+   shadow=mul(hue,.126f);
+ }
  V light=lerp(shadow,hue,.19f+.69f*sky);
  V tone=mul(light,(.26f*vLight+.43f*density/(1.f+density))*(.26f+.74f*scatter));
  tone=mad(tone,shadow,.12f*veil+.07f*val/(.07f+density)*.02f);
@@ -76,7 +81,11 @@ static inline V atomOrbital(float u,float w,float r,float px,int Z,uint32_t key,
 static inline V atomProbes(float x,float y,float r,float a,float spacing,float px,float lighting,uint32_t key){
  x/=a;y/=a;r/=a;
  float focus=x+r,det=sq(y)-4*focus,root=sqrtf(hi(0.f,det));
- float width=hi(1.35f*px/a,.0095f),beam=0,halo=0;
+ // Broaden the fixed probe profile by the detector footprint, preserving
+ // its line integral. Merely clamping the radius to one pixel injects
+ // light into every unresolved beam.
+ const float sigma=.084f;
+ float width=sqrtf(sq(sigma)+sq(px*.128f/a)),beam=0,halo=0;
  float prev=-999.f;
  for(int k=0;k<2;k++){
    float b=.5f*(y+(k?-root:root));
@@ -88,50 +97,46 @@ static inline V atomProbes(float x,float y,float r,float a,float spacing,float p
    float d2=sq(sq(b)-b*y+focus)/(.00001f+grad);
    float bright=.13f+.63f*hsh((uint32_t)(int)(q+35)+key);
    float intensity=bright*atomHalo(.048f*q);
-   beam+=intensity*sq(width)/(d2+sq(width));
+   beam+=intensity*sigma*width/(d2+sq(width));
    halo+=intensity*.0324f/(d2+.0324f);
  }
  float side=.73f+.34f*lighting;
  float plume=atomHalo((hi(0,-det)+.16f*fabsf(det))/(r+.2f));
  V tint=lerp(v(.042f,.216f,.409f),v(.341f,.862f,.987f),side);
- V field=mul(tint,beam+.056f*halo);
+ V field=mul(tint,1.36f*beam+.075f*halo);
  field=mad(field,v(.084f,.245f,.364f),plume*.26f*side*atomHalo(r*.057f));
  return field;
 }
 
-// Nominal contact scale in fm, about 1.2 times the cube root of A.
-static inline float nuclearRadius(int Z){
- return Z==79?7:Z==26?4.59f:Z==24?4.48f:Z==14?3.65f:Z==8?3.02f:2.75f;
-}
 static inline V atomPlate(float x,float y,float pm,int Z,uint32_t key,V lamp){
  float px=pm/hi(1.f,scopeDim);
  float dx=pm*x,dy=pm*y,r=sqrtf(dx*dx+dy*dy+1e-18f);
  float a=.21f+.68f*hsh(key+4282u),b=sqrtf(1.f-a*a);
  if(hash(key+64u)&1)b=-b;
  float u=a*dx+b*dy,w=a*dy-b*dx;
- float lighting=(lamp.x*dx+lamp.y*dy)/(r+px);
+ float lighting=(lamp.x*dx+lamp.y*dy)/(r+.0007f);
  V bg=v(.0024f,.0049f,.0121f);
- float mist=atomMarks(u,w,pm*.007f,px,key+549u);
- float fog=atomHalo(r/pm*2.7f);
+ float mist=atomMarks(u,w,.03f,px,key+549u);
+ float fog=atomHalo(r*.26f);
  V plate=mad(bg,v(.003f,.010f,.022f),fog*(.64f+.34f*mist));
- float atom=smooth(2.f,14.f,pm);
+ float atom=smooth(.72f,3.6f,r);
  if(atom>0){
    plate=mad(plate,atomOrbital(u,w,r,px,Z,key,lighting),atom);
+   plate=mad(plate,v(1,.56f,.21f),atom*(.14f*atomHalo(r*.29f)+.82f*atomHalo(r*.65f)));
  }
  // Two beams with a = 105 fm and 5.5 fm. The illustrative beam energy
  // scales with Z, keeping each distance of closest approach comparable.
- float intensity=1-smooth(2.f,13.f,pm);
- if(pm<13.f){
-   float first=smooth(.4f,.83f,pm);
+ float intensity=1-smooth(1.8f,6.2f,r);
+ if(r<6.2f){
+   float inner=1-smooth(.10f,.31f,r);
    float s=.144f+.36f*hsh(key+750u),c=sqrtf(1.f-s*s);
    float U=c*dx+s*dy,W=c*dy-s*dx;
-   if(first>0)plate=mad(plate,atomProbes(U,W,r,.105f,1.24f,px,lighting,key),first*intensity);
-   if(first<1)plate=mad(plate,atomProbes(U,W,r,.0055f,.92f,px,lighting,key+278u),1-first);
+   plate=mad(plate,atomProbes(U,W,r,.105f,1.24f,px,lighting,key),intensity*smooth(.08f,.24f,r));
+   if(inner>0)plate=mad(plate,atomProbes(U,W,r,.0055f,.92f,px,lighting,key+278u),inner);
  }
- // Estimate radii in femtometres. Keep even a subpixel nucleus visible.
+ // Radius in femtometres, independent of detector extent.
  float d=r*1000.f;
- float R=nuclearRadius(Z);
- float seen=hi(R,1.93f*px*1000.f);
+ float seen=Z==8?3.02f:nuRadius(Z);
  float hot=atomHalo(d/seen),flare=atomHalo(d/(seen*4.f));
  float glow=atomHalo(d/(seen*18.f));
  plate=mad(plate,v(1,.532f,.218f),1.2f*hot+.16f*flare+intensity*.033f*glow);

@@ -1,3 +1,4 @@
+import {checkActors} from './actor-fixture.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
 import {spots} from '../dist/mapdata.js'
@@ -35,7 +36,7 @@ const test=(s,shore=false)=>{
  for(const mode of ['flower','bee']){
    const frame={...s,...habitatView(s,p,mode)}
    const active=buildCity(frame),buf=moving(frame,active)
-   assert(buf.every(Number.isFinite)&&buf.length<=179204)
+   checkActors(buf)
    e.upload(active.static,buf,font);e.set(pack(frame))
    const hit=e.pick(160,90,320,180)
    assert.equal(findHabitat(frame,active,hit)?.id,p.id,s.key+' '+mode+' center pick')

@@ -1,8 +1,12 @@
+import {sheetCode} from './flower-chart.js'
+import {blooms,linkedRadius,seedStem,stemProxy,stemPose} from './flower-stem.js'
+import {bloomCentre} from './spatial.js'
+import {solverInstant} from './forces.js'
 // A generated field study in the bundled Seattle east/up/north coordinate frame.
 // The tracked blooms share the close-up garden's first three rosette offsets,
 // face directions and 3.6 s feeding cycle. All distances here are metres.
 import {onCafeLot} from './pier-site.js'
-import {pier,digest} from './continuum.js'
+import {pier,digest,plantingTag} from './continuum.js'
 import {beds,waterfrontBed,landingBed} from './beds.js'
 import {lotSeed} from './architecture.js'
 import {rng} from './world.js'
@@ -11,16 +15,12 @@ import {pollinatorFlight,wingAngle} from './bee.js'
 const {cos,sin,hypot,atan2,min,max,floor,PI}=Math
 const clamp=x=>min(1,max(0,x))
 const [X,Y,Z]=pier.anchor,heading=atan2(-42,23),C=cos(heading),S=sin(heading)
-const flowers=[
- [0,Y,0,.070,.27,.31,.39],
- [.138,.958,.093,.061,.51,-.62,.08],
- [-.127,.916,.04,.071,.73,.17,.8]
-]
 const origin=(s,u,y,v)=>[X+u*C+v*S-(s.ox||0),y+(s.bedLift||0),Z-u*S+v*C-(s.oz||0)]
 const add=(p,v,d)=>[p[0]+v[0]*d,p[1]+v[1]*d,p[2]+v[2]*d]
 function axis(a,elevation){return [sin(a)*cos(elevation),sin(elevation),cos(a)*cos(elevation)]}
 function pose(s,i,t){
- const [u,y,v,r,tilt,az,tone]=flowers[i],base=origin(s,u,y,v)
+ const [[x,height,v],r,tilt,az,tone]=blooms[i]
+ const u=x-bloomCentre[0],y=Y+height-bloomCentre[1],base=origin(s,u,y,v)
  // A rooted cantilever's first mode: mostly tip deflection. Each forcing
  // frequency has the corresponding damped oscillator response and phase lag.
  const wind=clamp((s.wind??0)/2.5),phase=u*8-v*3.6
@@ -55,14 +55,15 @@ export function seedBlooms(s,base,patch){
  const state=t=>{
    const nodes=base.rest.slice()
    if(sheltered)return nodes
-   for(let i=0;i<flowers.length;i++){
+   for(let i=0;i<blooms.length;i++){
      const {offset}=pose(s,i,t)
-     for(let j=0;j<5;j++)for(let k=0;k<3;k++)nodes[i*18+j*3+k]+=offset[k]*(1-j/5)**2
+     seedStem(nodes,i*18,offset)
    }
    return nodes
  }
- const steps=Math.round(s.time*90)
- s.blooms={points:state(steps/90),prev:state((steps-1)/90),steps,residual:0,gust:0}
+ const {steps,lag}=solverInstant(s.time,90)
+ s.blooms={points:state(lag?s.time:steps/90),prev:state((steps-1)/90),steps,residual:0,gust:0,
+   ...lag&&{tick:state(steps/90)}}
  return s.blooms
 }
 function localBed(s,patch){
@@ -71,7 +72,7 @@ function localBed(s,patch){
  // The anchor marks the first flower head, one metre above its roots.
  const [x,y,z]=patch.anchor
  return {ox:(s.ox||0)+X-x,oz:(s.oz||0)+Z-z,time:s.time,wind:0,target:s.target,
-   bedLift:y-Y,seed:patch.id,wildlife:s.wildlife}
+   bedLift:y-Y,seed:patch.id,worldSeed:s.continuum?.root||s.worldSeed||s.seed,wildlife:s.wildlife}
 }
 export const bloomPoint=(s,i=0,patch)=>pose(localBed(s,patch),i,s.time||0).p
 function flight(s,t){
@@ -100,7 +101,7 @@ export function nearbyHabitat(s,city,maxDistance=24,accept=null){
  return closest?{...closest,distance:maxDistance}:null
 }
 export function findHabitat(s,city,hit){
- if(!hit||hit[5]!==9||![83,84,85,86,87].includes(hit[9]))return null
+ if(!hit||hit.flight||hit[5]!==9||![83,84,85,86].includes(hit[9]))return null
  if(hit.patch)return hit.patch
  const target=[hit[2],hit[3],hit[4]]
  for(const p of city?.habitat?.patches||[]){
@@ -112,7 +113,7 @@ export function habitatView(s,patch,mode='flower'){
  return waterfront(localBed(s,patch),mode)
 }
 export function bloomHit(s,hit){
- if(!s.continuum||s.key!=='seattle'||!hit||hit[5]!==9||![83,84,85,86,87].includes(hit[9]))return false
+ if(s.key!=='seattle'||!hit||hit.flight||hit[5]!==9||![83,84,85,86].includes(hit[9]))return false
  return hypot(hit[2]-X,hit[3]-Y,hit[4]-Z)<.54
 }
 export function waterfront(s,mode='walk'){
@@ -130,22 +131,22 @@ export function onWalk(x,z,margin=1.3){
  return hypot(dx*C-dz*S,max(0,dx*S+dz*C,-50-dx*S-dz*C))<margin||onCafeLot(dx*C-dz*S,dx*S+dz*C,margin)
 }
 export function shoreline(A,box,s,limit,full,flocks){
- if(s.key!=='seattle'||!s.continuum)return
- const root=s.continuum.root||s.seed
+ if(s.key!=='seattle')return
+ const root=s.continuum?.root||s.worldSeed||s.seed
  // Gulls patrol the unobstructed strip between the bank and pier.
  // The whole trajectory is fixed in world space across camera LOD changes.
  const [x,y,z]=origin(s,-12,5.4,-11)
  flocks.push({x,y,z,rx:1.67,rz:13.5,c:C,d:S,marine:true,corridor:true,gulls:true,seed:lotSeed(root,36,47,13)})
  const along=41
- function plank(u,y,v,w,h,l,theme=93,type=7){
-   if(A.length<limit)box(A,...origin(s,u,y,v),type,w,h,l,heading,.35,theme)
+ function plank(u,y,v,w,h,l,theme=93,type=7,profile=0){
+   if(A.length<limit)box(A,...origin(s,u,y,v),type,w,h,l,heading,.35,theme,profile)
  }
  // Edge joists, deck boards, guard cables and weathered seating.
  plank(0,.021,-along/2,1.085,.013,along/2,0)
- for(let j=0;j<205;j++)plank(0,.039,-.1-j*.2,1.06,.012,.0975)
+ for(let j=0;j<205;j++)plank(0,.039,-.1-j*.2,1.06,.012,.0975,93,7,2)
  for(const sign of [-1,1])plank(sign*1.075,.039,-along/2,.025,.026,along/2,95)
  for(let i=0;i<=20;i++)plank(-1.08,.52,-i*2-.5,.034,.52,.039,0)
- for(let i=1;i<6;i++)plank(-1.08,.16*i,-20.5,.006,.006,20,95)
+ for(let i=1;i<6;i++)plank(-1.08,.16*i,-20.5,.006,.006,20,95,7,1)
  plank(-1.08,1.046,-20.5,.072,.027,20.06)
  for(let i=0;i<3;i++){
    const z=-5-14*i
@@ -167,21 +168,61 @@ export function shoreline(A,box,s,limit,full,flocks){
    if(i>=0&&u>0&&u<2&&Math.abs((v+5)/14-Math.round((v+5)/14))<.163)continue
    if(i>=0&&hypot(X+u*C+v*S-landingBed[0],Z-u*S+v*C-landingBed[1])<.75)continue
    const h=i<0?.57+r()*.56:.15+.72*r(),tone=r()
-   function oval(u1,y,v1,w,h,l,a,tilt,tone,theme){
-     box(A,...origin(s,u+u1,y,v+v1),9,w,h,l,a+heading,tone,theme)
+   // One 19-primitive plant in the original footprint. The coarse
+   // hierarchy stores three pieces of stalk, seven blades, eight
+   // petals and a disc. Each blade is a curved two-sided sheet.
+   function organ(p,w,h,l,a,tilt,tone,theme,code=0){
+     box(A,...origin(s,u+p[0],p[1],v+p[2]),9,w,h,l,a+heading,tone,theme,code)
      const q=A.at(-1);q[14]=sin(tilt);q[15]=cos(tilt)
    }
-   oval(0,h*.49,0,.007,h*.51,.007,0,0,.3,83)
-   for(let j=0;j<9;j++){
-     const a=j*2.4,tilt=.4+r()*.62,d=.13*cos(tilt)
-     oval(d*sin(a),h*j*.056+.13*sin(tilt),d*cos(a),.043,.007,.139,a,-tilt,.2+r()*.57,83)
+   function spanOrgan(p,q,w,depth,tone,theme,code,extend=.5,face){
+     const dx=q[0]-p[0],dy=q[1]-p[1],dz=q[2]-p[2]
+     const center=p.map((x,k)=>(x+q[k])*.5)
+     const a=atan2(dx,dz),tilt=-atan2(dy,hypot(dx,dz))
+     if(face){
+       // Project the receptacle normal onto the plane orthogonal
+       // to this petal. Yaw and pitch alone turn its edge to the sun.
+       const x=face[0]*cos(a)-face[2]*sin(a)
+       const y=(face[0]*sin(a)+face[2]*cos(a))*sin(tilt)+face[1]*cos(tilt)
+       code=sheetCode(3,-x/hypot(x,y),code)
+     }
+     organ(center,w,depth,extend*hypot(dx,dy,dz),a,tilt,tone,theme,code)
    }
+   const variant=rng(lotSeed(root,i,84,9)),angle=variant()*2*PI
+   const lean=min(.071,h*.12)*(.37+.63*variant())
+   const top=[0,h+.018,0],stalk=[[0,-.008,0],add([0,h*.33,0],axis(angle,0),lean*.59),
+     add([0,h*.72,0],axis(angle+.43,0),lean),top]
+   const weight=.0039+.00125*variant()
+   for(let j=0;j<3;j++){
+     const radius=weight*(1-.112*j)
+     spanOrgan(stalk[j],stalk[j+1],radius,radius,.23+.08*j,83,0,j===2?.501:.574)
+   }
+   for(let j=0;j<7;j++){
+     const at=.269+.36*j+.18*variant(),k=floor(at)
+     const node=stalk[k].map((x,t)=>x+(stalk[k+1][t]-x)*(at-k))
+     const a=angle+2.39996*j+.29*variant(),rise=.18+.66*r()
+     const size=(.86+.19*sin(j*.67))*min(1,h*3)
+     const length=size*(.113+.119*variant())
+     const tip=add(node,axis(a,rise),length)
+     spanOrgan(node,tip,length*(.124+.08*variant()),length*.15,.19+r()*.54,83,sheetCode(2,.28*sin(2*a),variant()))
+   }
+   // Reserve the old draws for the two removed leaf pairs so the
+   // season of each plant remains identical in earlier shared views.
+   r();r();r();r()
    if(i>=0&&r()>full)continue
+   const facing=variant()*2*PI,slope=.22+.86*variant(),size=.058+variant()*.041
+   const normal=axis(facing,PI*.5-slope)
+   const across=axis(facing+PI*.5,0),up=axis(facing,-slope)
+   const rootPoint=add(top,normal,-size*.041)
+   const cup=-.09+.32*variant()
    for(let j=0;j<8;j++){
-     const a=j*PI/4
-     oval(.047*sin(a),h+.007,.047*cos(a),.027,.007,.047,a,-.18,tone,84)
+     const a=angle+j*PI/4+(variant()-.5)*.11
+     const ray=add(add(add([0,0,0],across,cos(a)),up,sin(a)),normal,cup+.13*variant())
+     const length=size*(.87+.21*variant())
+     const tint=clamp(tone+.075*(variant()-.5))
+     spanOrgan(rootPoint,add(rootPoint,ray,length),size*(.32+.077*variant()),size*.157,tint,84,variant(),.5,normal)
    }
-   oval(0,h+.018,0,.028,.024,.028,0,0,.97,84)
+   organ(top,size*.227,size*.122,size*.227,facing,slope,.97,84)
  }
 }
 
@@ -191,8 +232,8 @@ export function pollinatorStudy(s,scale,budget,begin,part,finish,habitat){
  if(budget<32)return
  // Spend the original 410-primitive budget on the nearest visible
  // workers. Keep a full reserve for the waterfront on its approach.
- const pierActive=s.key==='seattle'&&!!s.continuum&&hypot(s.target[0]-X,s.target[1]-Y,s.target[2]-Z)<=115
- if(pierActive&&budget>=145)renderStudy(s,scale,budget,begin,part,finish,'full')
+ const pierActive=s.key==='seattle'&&distance(waterfrontBed,s)<=115
+ if(pierActive&&budget>=145)renderStudy(s,scale,budget,begin,part,finish,'full',waterfrontBed.id)
  let free=budget-(pierActive?263:0)
  if(free<32||!habitat?.patches?.length)return
  const workers=[]
@@ -205,21 +246,22 @@ export function pollinatorStudy(s,scale,budget,begin,part,finish,habitat){
  workers.sort((a,b)=>a.d-b.d)
  for(const {patch} of workers){
    if(free<32)break
-   renderStudy(localBed(s,patch),scale,32,begin,part,finish,'worker')
+   renderStudy(localBed(s,patch),scale,32,begin,part,finish,'worker',patch.id)
    free-=32
  }
 }
-function renderStudy(s,scale,budget,begin,part,finish,layer){
+function renderStudy(s,scale,budget,begin,part,finish,layer,id){
+ const tag=plantingTag(id)
  const soil=s.bedLift||0
  const d=hypot(s.target[0]-X+(s.ox||0),s.target[1]-Y-soil,s.target[2]-Z+(s.oz||0))
  if(d>115)return
  const t=s.time||0,detail=scale/max(.1,d),close=detail>350&&budget>325
- const r=rng(lotSeed(s.continuum?.root||s.seed,83,81,7))
+ const r=rng(lotSeed(s.continuum?.root||s.worldSeed||s.seed,83,81,7))
  const delta=1/600
  let vx=0,vz=0
  function oval(p,w,h,l,a,tilt,tone,theme){
    if(!budget)return
-   begin(p[0],p[2],a,vx,vz)
+   begin(p[0],p[2],a,vx,vz,null,tag)
    part(0,p[1],0,w,h,l,9,theme,tilt,tone)
    finish()
    budget--
@@ -232,16 +274,25 @@ function renderStudy(s,scale,budget,begin,part,finish,layer){
    vx=(q[0]-p[0])/delta;vz=(q[2]-p[2])/delta
  }
  if(layer!=='worker')for(let i=0;i<3;i++){
-   const {base,p,n,up,right,r:R,tone,a}=pose(s,i,t),next=pose(s,i,t+delta).p
+   const {p,n,up,right,r:R,tone,offset}=pose(s,i,t),next=pose(s,i,t+delta)
    const phase=r()*PI
-   const stem=(f,pt=p)=>[base[0]+(pt[0]-base[0])*f*f,soil+(pt[1]-soil)*f,base[2]+(pt[2]-base[2])*f*f]
-   for(let j=0;j<6;j++){
-     velocity(stem((j+.5)/6),stem((j+.5)/6,next))
-     segment(stem(j/6),stem((j+1)/6),.0042,.5,83)
-     const A=a+2.4*j,el=.32+.19*sin(i+j)+.08*(s.wind||0)*sin(.8*t+i+j)
-     oval(add(stem((j+.27)/6),axis(A,el),.067),.024,.0032,.078,A,-el,.38+.14*sin(j),83)
+   const sprout=stemProxy(s.continuum?.root||s.worldSeed||s.seed,digest(id),i)
+   const now=stemPose(sprout,offset),later=stemPose(sprout,next.offset)
+   const world=(v,j)=>origin(s,v[j]-bloomCentre[0],v[j+1]+Y-bloomCentre[1],v[j+2])
+   function link(a,b,s,t,w,h,tone,reach){
+     const center=a.map((x,k)=>(x+b[k])*.5)
+     velocity(center,s.map((x,k)=>(x+t[k])*.5))
+     const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2]
+     oval(center,w,h,hypot(dx,dy,dz)*reach,atan2(dx,dz),-atan2(dy,hypot(dx,dz)),tone,83)
    }
-   velocity(p,next)
+   for(let j=0;j<5;j++){
+     const k=j*3,width=linkedRadius[0]+(j+.5)*linkedRadius[1]
+     link(world(now.p,k),world(now.p,k+3),world(later.p,k),world(later.p,k+3),width,width,.35,.55)
+   }
+   for(const {start:k,breadth,tone} of sprout.leaves){
+     link(world(now.tips,k),world(now.tips,k+8),world(later.tips,k),world(later.tips,k+8),breadth,.002,tone,.5)
+   }
+   velocity(p,next.p)
    const center=add(p,n,.007)
    for(let j=0;j<8;j++){
      const f=phase+j*PI/4,dir=add(add([0,0,0],up,sin(f)),right,cos(f))
@@ -290,14 +341,17 @@ function renderStudy(s,scale,budget,begin,part,finish,layer){
 // Worker-built stage furniture and flowers remain visible when wildlife
 // is disabled, after dark, or in rain. Only the worker enters the live BVH.
 export function plantBeds(A,box,g,s,view,limit,active){
- const trail=s.key==='seattle'&&s.continuum
+ const trail=s.key==='seattle'
  const out=trail?[waterfrontBed]:[]
- if(!active||limit-A.length<68)return out
+ if(!active)return out
  const avoid=(x,z)=>trail&&onWalk(x,z,3.6)
- const frame={ox:g.ox,oz:g.oz,target:[view.x,1,view.z],time:0}
+ const frame={ox:g.ox,oz:g.oz,target:[view.x,1,view.z],time:0,worldSeed:s.continuum?.root||s.worldSeed||s.seed}
  for(const bed of beds(A,g,s,view,avoid)){
-   if(out.length>=14||limit-A.length<68)break
    const {anchor:[x,y,z],d,id,planter}=bed
+   // Always register the address. Proxy triangles are a coarse
+   // representation, with a separate resident primitive cap.
+   out.push({id:bed.id,heading:bed.heading,anchor:bed.anchor,waterfront:false})
+   if(out.length>14||limit-A.length<68)continue
    const local=localBed(frame,bed)
    local.target=[view.x,y,view.z]
    const u=x-(g.ox||0),v=z-(g.oz||0)
@@ -310,12 +364,11 @@ export function plantBeds(A,box,g,s,view,limit,active){
    let px=0,pz=0,yaw=0
    function begin(x,z,a){px=x;pz=z;yaw=a}
    function leaf(_,y,_z,w,h,l,kind,theme,tilt,tone){
-     box(A,px,y,pz,kind,w,h,l,yaw,tone,theme)
+     box(A,px,y,pz,kind,w,h,l,yaw,tone,theme,plantingTag(id))
      const q=A.at(-1);q[14]=sin(tilt);q[15]=cos(tilt)
    }
    const detail=d<35&&view.pixels>2048&&limit-A.length>330
-   renderStudy(local,detail?20000:0,detail?326:64,begin,leaf,()=>{},'bed')
-   out.push({id:bed.id,heading:bed.heading,anchor:bed.anchor,waterfront:false})
+   renderStudy(local,detail?20000:0,detail?326:64,begin,leaf,()=>{},'bed',id)
  }
  return out
 }

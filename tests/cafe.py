@@ -61,21 +61,21 @@ def check(browser, origin, width, height):
             page.touchscreen.tap(x, y)
         else:
             page.mouse.click(x, y)
-        expect(ui("#matter canvas")).to_have_attribute("aria-label", "Adult bee · " + wing, timeout=30000)
-        expect(ui("#matter .scopeValue output")).to_contain_text("16")
-        expect(ui("#matter .scopeRuler")).to_be_visible()
-        # The scope controls mount before its worker has drawn the first frame.
-        page.wait_for_function("""() => {
-            const c = document.querySelector('#matter canvas')
-            const {data} = c.getContext('2d').getImageData(c.width/2-16,c.height/2-16,32,32)
-            return data.some((v,i) => i % 4 !== 3 && v > 10)
-        }""", timeout=30000)
+        label = ui("#surfaceWidth")
+        expect(label).to_be_visible(timeout=30000)
+        expect(label).to_have_attribute("title", re.compile("Chitin"))
+        identity = label.get_attribute("title").split(" · ")[-1]
+        expect(ui("#matter")).to_have_count(0)
+        ui("#surfaceMicro").click()
+        expect(label).to_contain_text("µm")
+        assert label.get_attribute("title").endswith(identity)
+        expect(ui("#status span")).to_have_text("Ready",timeout=60000)
         mark(wing.replace(" ", "-"))
         if mobile:
-            ui("#exitLayer").tap()
+            ui("#surfaceBack").tap()
         else:
-            page.keyboard.press("j")
-        ui("#matter").wait_for(state="detached")
+            page.keyboard.press("Escape")
+        expect(label).to_be_hidden()
         expect(ui("#globe span")).to_have_text(before)
         expect(ui("#kitFocal")).to_have_text("1050 mm")
         expect(ui("#vantage")).to_be_visible()

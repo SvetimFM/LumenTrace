@@ -1,7 +1,8 @@
+import {legacySlide} from './slide-fixture.mjs'
 import {strict as assert} from 'node:assert'
 import {universe,seattle,garden,beeWing,cell,position,surfaceAddress,sampleWorld,bindWorld,here,descend,encodeWorld,decodeWorld,revisit,sameLocation,waterfrontOffset,pier} from '../dist/continuum.js'
 import {generate} from '../dist/world.js'
-import {readSlide,slideLink,surface,move} from '../dist/matter.js'
+import {readSlide,slideLink,move} from '../dist/matter.js'
 import {linkTo,restoreLink} from '../dist/share.js'
 import {generateField} from '../dist/field.js'
 import {beePoint,seedBlooms} from '../dist/seasons.js'
@@ -54,9 +55,9 @@ for(let frame=0;frame<=972;frame+=17){
 }
 assert(buildSubject(scene).dynamic.every(Number.isFinite))
 const wingHit=[-1,1,-.03,.013,0,38,0,1,0,0]
-const sample=surface(scene,wingHit)
+const sample=legacySlide(scene,wingHit)
 assert.equal(sample.mode,8)
-assert.equal(surface(generate(7),wingHit).mode,5)
+assert.equal(legacySlide(generate(7),wingHit).mode,5)
 sample.continuum=surfaceAddress(scene,wingHit,sample.mode)
 sample.seed=sample.continuum.seed;sample.time=scene.time
 assert.equal(sample.seed,wing.seed)

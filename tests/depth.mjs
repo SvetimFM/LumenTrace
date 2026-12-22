@@ -1,22 +1,37 @@
+import {legacySlide} from './slide-fixture.mjs'
 // Exercise the actual microscope camera and both shipping film modules.
 // Pass an existing directory to save the six long-edge article frames.
 import assert from 'node:assert/strict'
 import {readFileSync,writeFileSync} from 'node:fs'
-import {readSlide,slideLink,slideParams,travelScale,surface,samples} from '../dist/matter.js'
-import {fieldOf,minimumField,maxDepth,totalZoom,phase,landmark,materialOf,edgeOf,depthPlate,describeDepth,unitLabel,stops} from '../dist/matter-depth.js'
-import {microscopeRenderer} from '../dist/micro-pass.js'
+import {readSlide,slideLink,slideParams,travelScale,samples} from '../dist/matter.js'
+import {fieldOf,minimumField,maxDepth,totalZoom,phase,landmark,materialOf,edgeOf,specimenKey,describeDepth,unitLabel,stops} from '../dist/matter-depth.js'
+import {specimenInfo} from '../dist/specimen.js'
+import {scaleInfo} from '../dist/matter-depth.js'
+import {slideFixture} from './slide-fixture.mjs'
 
 const base='https://localhost/drop.html'
 const slide=(mode,q='')=>readSlide(base+'?slide='+mode+'&seed=8322'+q)
 const link=m=>slideLink(m,base)
-const examples=[0,1,2,4,8,2,2,2]
-const atoms=['Carbon-12','Carbon-12','Silicon-28','Oxygen-16','Carbon-12','Gold-197','Chromium-52','Iron-56']
-const pick=(theme,material)=>surface({type:6,seed:41,objects:[{material}]},[material?0:-1,1,.53,1,-4,9,0,.5,1,theme])
-for(const [theme,finish,index] of [[126,null,0],[82,null,2],[120,null,0],[0,'Gold',5],[0,'Crystal',2]]){
+const examples=[0,1,2,4,8,2,2,2,2]
+const atoms=['Carbon-12','Carbon-12','Silicon-28','Oxygen-16','Carbon-12','Gold-197','Chromium-52','Iron-56','Copper-63']
+const pick=(theme,material)=>legacySlide({type:6,seed:41,objects:[{material}]},[material?0:-1,1,.53,1,-4,9,0,.5,1,theme])
+for(const [theme,finish,index] of [[126,null,0],[82,null,2],[120,null,0],[0,'Gold',5],[0,'Chrome',6],[0,'Crystal',2]]){
  const m=pick(theme,finish)
  assert.equal(materialOf(m),index)
  travelScale(m,99)
  assert.equal(describeDepth(readSlide(link(m))).atom,atoms[index])
+}
+for(const material of [6,7,8])for(const key of stops.slice(1)){
+ const m=slide(2,'&material='+material+'&scale='+key)
+ const mounted=specimenInfo(m,1.5)
+ const free=scaleInfo({field:mounted.field,site:{material,mode:2,id:'test'}})
+ for(const meta of [free,mounted]){
+   assert.equal(meta.atom,atoms[material])
+   assert.equal(meta.science,true)
+   assert.equal(meta.level,key)
+   assert.match(meta.note,/representative/i)
+   assert.match(meta.note,new RegExp(meta.material,'i'))
+ }
 }
 assert.equal(unitLabel(minimumField),'0.65 fm')
 for(let mode=0;mode<samples.length;mode++){
@@ -37,8 +52,8 @@ for(let mode=0;mode<samples.length;mode++){
      assert.equal(p[2],Math.fround(start[2]/2**m.z))
    }
    if(m.deep){
-     site??=depthPlate(m).key
-     assert.equal(depthPlate(m).key,site)
+     site??=specimenKey(m)
+     assert.equal(specimenKey(m),site)
      assert.equal(link(readSlide(link(m))),link(m))
    }
    if(widthNm===minimumField)break
@@ -65,7 +80,7 @@ travelScale(leaf,6,.23,.11);travelScale(leaf,-6,.23,.11)
 assert.deepEqual(leaf.deep,offset)
 travelScale(leaf,-10)
 assert.equal(link(leaf),original)
-for(const invalid of ['&scale=bad','&scale=atom&scale=nano','&scale=atom&depth=22','&material=8','&material=-2','&material=1&material=2','&depth=6000,0,0,0'])assert.equal(slide(0,invalid),null)
+for(const invalid of ['&scale=bad','&scale=atom&scale=nano','&scale=atom&depth=22','&material=9','&material=06','&material=6.5','&material=-2','&material=1&material=2','&depth=6000,0,0,0'])assert.equal(slide(0,invalid),null)
 for(const invalid of ['24000,0,0,0','24000,2e-9,0,0','24000,2,Infinity,0','24000,2,0,0.241','24000,24000,0,0','0,2,0,0','24000,2,0,0,0']){
  const url=new URL(link(slide(0,'&scale=atom')))
  url.searchParams.set('depth',invalid)
@@ -74,7 +89,7 @@ for(const invalid of ['24000,0,0,0','24000,2e-9,0,0','24000,2,Infinity,0','24000
 console.log('All nine camera routes are finite, reversible and shareable. Verified optical registration, isotope selection and invalid links.')
 
 for(const file of ['lens.wasm','lens-scalar.wasm']){
- const expose=microscopeRenderer(new WebAssembly.Module(readFileSync('dist/'+file)))
+ const expose=slideFixture(new WebAssembly.Module(readFileSync('dist/'+file)))
  const render=(snapshot,quality=2,options={})=>({w:104,h:62,snapshot,data:slideParams(snapshot),quality,...options})
  const kinds=new Set()
  for(const [material,mode] of examples.entries()){

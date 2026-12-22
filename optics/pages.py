@@ -68,7 +68,12 @@ for scene in scenes+[rain]:
  (out/('index.html' if k=='streets' else k+'.html')).write_text(s)
 for row in other[1:]:
  f=out/(row[0]+'.html')
- f.write_text(patch(f.read_text(),row))
+ if row[0]=='lab':
+  body=base.replace('data-scene="streets"','data-scene="lab"').replace("url('cards/earth.jpg')","url('cards/glass.jpg')")
+  body=re.sub(r'<noscript>.*?</noscript>', '<noscript>Enable JavaScript to use the light table.</noscript>',body,flags=re.S)
+  f.write_text(patch(body,row))
+ else:
+  f.write_text(patch(f.read_text(),row))
 cards='\n'.join(f'<a href="{k+".html" if k!="streets" else "./"}"><img alt="{alt}" width="1200" height="630" src="cards/{k}.jpg"><h2>{name} ↗</h2><p>{desc}</p></a>' for k,name,t,desc,alt in [scenes[0],rain]+scenes[1:])
 cards=cards.replace('src="cards/streets.jpg"','src="cards/earth.jpg"')
 cards+='\n<a href="./?city=tokyo"><img alt="Shibuya at night" width="1200" height="630" src="cards/streets.jpg"><h2>Street photography ↗</h2><p>Walk urban streets with a virtual camera, follow the traffic and photograph the city after dark.</p></a>'

@@ -1,3 +1,4 @@
+import {checkActors} from './actor-fixture.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync as read,writeFileSync as write} from 'node:fs'
 import {History} from '../dist/temporal.js'
@@ -39,18 +40,18 @@ for(const dist of [6,44,136]){
    groups.car(i*.01,dist,.4,i/52,5)
  }
  const a=groups.build()
- assert(a.length<=179204&&a.every(Number.isFinite))
- tiers.push((a[0]+1)/2)
- for(let j=4;j<a[1];j+=8){
+ checkActors(a)
+ tiers.push((a.length-a[1])/16)
+ for(let j=4;j<4+8*a[0];j+=8){
    const k=a[j+7]
-   assert(a[j+3]<=(a[1]-4)/8&&a[j+3]>(j-4)/8)
+   assert(a[j+3]<=a[0]&&a[j+3]>(j-4)/8)
    if(k){
      if(a[k+3]===10)models.add(a[k+11])
      if(a[k+3]===14)clothes.add(a[k+11])
      for(let i=0;i<3;i++)assert(a[j+i]<=a[k+i]&&a[k+i]<=a[j+i+4])
      continue
    }
-   for(const b of [j+8,4+a[j+11]*8])for(let i=0;i<3;i++){
+   for(let b=j+8;b<4+a[j+3]*8;b=4+a[b+3]*8)for(let i=0;i<3;i++){
      assert(a[j+i]<=a[b+i]&&a[j+i+4]>=a[b+i+4])
    }
  }

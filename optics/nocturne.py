@@ -8,7 +8,6 @@ prolog="""
 var<private> offsetA:u32;
 var<private> offsetB:u32;
 var<private> poseLerp:f32;
-var<private> silkClock:f32;
 var<private> nodeA:u32;
 var<private> nodeStep:u32;
 fn exposurePose(age:f32){
@@ -32,7 +31,7 @@ fn mad(a:vec3f,b:vec3f,t:f32)->vec3f{return a+b*t;}
 fn lerp(a:vec3f,b:vec3f,t:f32)->vec3f{return mix(a,b,t);}
 fn wrap(x:f32)->f32{return fract(x+.5)-.5;}
 """
-types=dict(float='f32',int='i32',V='vec3f',SurfaceHit='Contact',Event='Event')
+types=dict(float='f32',int='i32',V='vec3f',SurfaceHit='Contact',Event='Event',Relief='Relief')
 def function(m):
     ret,name,args=m.groups()
     args=','.join(key+':'+types[t] for t,key in (i.split() for i in args.split(',')))
@@ -47,7 +46,7 @@ def braces(line):
     raise ValueError(line)
 s=Path('optics/nocturne.h').read_text()
 s=re.sub(r'static inline (\w+) (\w+)\((.*?)\){',function,s)
-s=re.sub(r'\b(float|int|V|SurfaceHit) (\w+)=',lambda m:'var '+m[2]+':'+types[m[1]]+'=',s)
+s=re.sub(r'\b(float|int|V|SurfaceHit|Relief) (\w+)=',lambda m:'var '+m[2]+':'+types[m[1]]+'=',s)
 s=re.sub(r'(?<!vec3)(?<=[\d.])f\b','',s)
 s=s.replace('in[','u[').replace('(float)k','f32(k)').replace('if(!quality)','if(quick)').replace('!quality','quick').replace('quality','(!quick)')
 s=re.sub(r'\(int\)(u\[\d+\]|floorf\(\w+\))',r'i32(\1)',s)
@@ -58,9 +57,9 @@ s=re.sub(r'subjectHit\((.*),([01])\);',lambda m:'intersect('+m[1]+','+['false','
 s=s.replace('.type','.kind').replace('.normal','.n').replace('<-','< -')
 for k,val in dict(hi='max',lo='min',rnd='random',norm='normalize',sat='saturate',wedge='cross',smooth='smoothstep',TAU='tau',vmax='largest',atan2f='atan2',fabsf='abs',expf='exp',sqrtf='sqrt',cosf='cos',sinf='sin',powf='pow',floorf='floor').items():
     s=re.sub(r'\b'+k+r'\b',val,s)
-s=s.replace("var hit:Contact=intersect(p,d,dist,false);","""var hit:Contact=intersect(p,d,dist,false);
+s=s.replace("var hit:Contact=silkHit(p,d);","""var hit:Contact=silkHit(p,d);
    if(depth==0&&quick&&u[1033]>.5){
-     motionGuide=vec4f(dist,select(320.,0.,dist>=79.999),0.,0.);
-     if(hit.kind>=0){motionGuide=vec4f(hit.t,1920.,0.,0.);}
+     let material=select(0.,select(1920.,320.,hit.kind==4),hit.kind>=0);
+     motionGuide=vec4f(hit.t,material,0.,0.);
    }""")
 file.write_text(prefix+'\n\n'+marker+' • run optics/nocturne.py to update\n'+prolog+'\n'.join(map(braces,s.splitlines()))+'\n')

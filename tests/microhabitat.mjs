@@ -1,17 +1,18 @@
+import {legacySlide} from './slide-fixture.mjs'
 import {readFileSync as read} from 'node:fs'
 import assert from 'node:assert/strict'
-import {microscopeRenderer} from '../dist/micro-pass.js'
-import {samples,layers,slideParams,surface,move} from '../dist/matter.js'
+import {slideFixture} from './slide-fixture.mjs'
+import {samples,layers,slideParams,move} from '../dist/matter.js'
 const module=new WebAssembly.Module(read(process.env.LUMEN_MICRO_WASM||'dist/lens.wasm'))
-const expose=microscopeRenderer(module)
-const pick=(type,t,theme)=>surface({type,seed:7707,objects:[]},[-4,1,.03,.065,-.08,t,0,0,1,theme])
+const expose=slideFixture(module)
+const pick=(type,t,theme)=>legacySlide({type,seed:7707,objects:[]},[-4,1,.03,.065,-.08,t,0,0,1,theme])
 for(const [type,t,theme,mode] of [[6,9,123,6],[6,4,0,4],[7,38,0,5],[7,32,0,7],[9,34,0,6],[7,31,0,0],[10,15,0,1]]){
  const m=pick(type,t,theme)
  assert.equal(m.mode,mode)
  assert.equal(m.angle,270)
 }
-assert.equal(surface({type:0,seed:10,liquid:1.333},[-1,2,0,0,1,-1,0,1,0]).mode,4)
-assert.equal(surface({type:0,seed:10,liquid:1.48},[-1,2,0,0,1,-1,0,1,0]).mode,3)
+assert.equal(legacySlide({type:0,seed:10,liquid:1.333},[-1,2,0,0,1,-1,0,1,0]).mode,4)
+assert.equal(legacySlide({type:0,seed:10,liquid:1.48},[-1,2,0,0,1,-1,0,1,0]).mode,3)
 async function render(m){
  const {pixels,backend,spp}=await expose({w:112,h:72,snapshot:m,data:slideParams(m),quality:1})
  assert.equal(backend,'Path tracing')

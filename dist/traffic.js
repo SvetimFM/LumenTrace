@@ -10,28 +10,50 @@ export const lengths=[0,2.13,1.76,2.15,2.33,2.19,2.12,2.48]
 export const widths=[0,.875,.875,.875,.875,.948,.932,.987]
 const mod=(t,n)=>t-floor(t/n)*n
 const cell=x=>floor(x/6)
-const index=(i,j)=>i*4096+j
-function put(map,i,j,o){
- const k=index(i,j),list=map.get(k)
- if(list)list.push(o);else map.set(k,[o])
+// Local contact grid, shared with the immutable travel chart. Keep the
+// frequent cells in one dense index, with exact sparse addresses outside
+// the resident square. Touched buckets are reused between substeps.
+// The order inside a cell is part of the solver. Preserve moving bodies,
+// then permanent walls, then authored obstacles, including at the edge.
+const half=96,stride=2*half
+function slot(grid,i,j,create){
+ const local=i>=-half&&i<half&&j>=-half&&j<half
+ const k=local?(i+half)*stride+j+half:i+','+j
+ let c=local?grid.near[k]:grid.far.get(k)
+ if(!c&&create){
+   c={fixed:[],moving:[],props:[]}
+   if(local)grid.near[k]=c
+   else grid.far.set(k,c)
+ }
+ return c
 }
-function box(map,x,z,w,l,c,d,top=2){
+function put(grid,i,j,o,kind='moving'){
+ const c=slot(grid,i,j,true)
+ if(kind!=='fixed'&&!c.moving.length&&!c.props.length)grid.used.push(c)
+ c[kind].push(o)
+}
+function box(grid,x,z,w,l,c,d,top=2,kind='props'){
  const body={x,z,w,l,c,d,top,stamp:0}
  const a=w*abs(c)+l*abs(d),b=l*abs(c)+w*abs(d)
- for(let i=cell(x-a);i<=cell(x+a);i++)for(let j=cell(z-b);j<=cell(z+b);j++)put(map,i,j,body)
+ for(let i=cell(x-a);i<=cell(x+a);i++)for(let j=cell(z-b);j<=cell(z+b);j++)put(grid,i,j,body,kind)
 }
 function boundaries(city){
- const map=new Map(),tree=city.static
+ const map={near:new Array(stride*stride),far:new Map(),used:[]},tree=city.static
+ if(city.boundaries){
+   const a=city.boundaries
+   for(let i=0;i<a.length;i+=6)box(map,a[i],a[i+1],a[i+2],a[i+3],a[i+4],a[i+5],2,'fixed')
+   return map
+ }
  for(let k=tree[1];k<tree.length;k+=16){
    // The tapered trunk is a type-9 volume rather than a box. Reserve
    // the low stem only. Elevated limbs and leaf volumes are passable.
    if(tree[k+3]===9&&tree[k+10]>=126&&tree[k+10]<=128){
      if(tree[k+1]+tree[k+5]<.26||tree[k+1]-tree[k+5]>1.8||tree[k+4]<.06)continue
-     box(map,tree[k],tree[k+2],tree[k+4],tree[k+6],1,0)
+     box(map,tree[k],tree[k+2],tree[k+4],tree[k+6],1,0,2,'fixed')
      continue
    }
    if((tree[k+3]!==1&&tree[k+3]!==7)||tree[k+1]-tree[k+5]>2.2||tree[k+1]+tree[k+5]<.12)continue
-   box(map,tree[k],tree[k+2],tree[k+4],tree[k+6],tree[k+7],tree[k+8],tree[k+1]+tree[k+5])
+   box(map,tree[k],tree[k+2],tree[k+4],tree[k+6],tree[k+7],tree[k+8],tree[k+1]+tree[k+5],'fixed')
  }
  return map
 }
@@ -149,12 +171,14 @@ function advance(a,t,dt,others){
 const STRIDE=8
 export function resolveTraffic(s,city,queue){
  if(!queue.length){s.transit=null;return city.bodies=[]}
- const walls=city.walls??=boundaries(city),bins=new Map(),props=new Map()
- const [cx,cy,cz]=s.target
+ const bins=city.walls??=boundaries(city)
+ for(const c of bins.used)c.moving.length=c.props.length=0
+ bins.used.length=0
+ const [cx,cy,cz]=s.walker??[0,Infinity,0]
  for(const o of s.objects){
-   if(barriers(o,(...shape)=>box(props,...shape)))continue
+   if(barriers(o,(...shape)=>box(bins,...shape)))continue
    const [w,h,l]=halfSizes(o)
-   if(o.y-h<2.2&&o.y+h>.08)box(props,o.x,o.z,w,l,cos(o.angle),sin(o.angle),o.y+h)
+   if(o.y-h<2.2&&o.y+h>.08)box(bins,o.x,o.z,w,l,cos(o.angle),sin(o.angle),o.y+h)
  }
  if(cy<2.4)put(bins,cell(cx),cell(cz),{x:cx,z:cz,c:1,d:0,w:.35,l:.35,radius:.35})
  const prev=s.transit,key=[s.key,s.seed,s.people,s.traffic].join('/')
@@ -174,7 +198,7 @@ export function resolveTraffic(s,city,queue){
    }
    old=mapped
  }
- const obstacles=JSON.stringify([s.target,s.objects,s.rain])
+ const obstacles=JSON.stringify([s.walker,s.objects,s.rain])
  const replay=dt===0&&old&&!reordered&&obstacles===prev.obstacles
  for(let i=0;i<queue.length;i++){
    const a=queue[i],j=a.id*STRIDE
@@ -203,30 +227,38 @@ export function resolveTraffic(s,city,queue){
    }
    if(replay){
      a.vx=old[j+5];a.vz=old[j+6];a.speed=old[j+4]
-     out.push(a);continue
+     continue
    }
    if(a.hasPast)put(bins,cell(a.x),cell(a.z),a)
  }
- if(replay){city.bodies=out;return out}
+ // A solved tick emits the cars first, then pedestrians. Reinstating a
+ // checkpoint must preserve that order, including ties in projected size.
+ if(replay)return city.bodies=cars.concat(people)
  let stamp=city.contactStamp||0
  function collect(a,r){
    neighbors.length=0;stamp++
    const i0=cell(a.x-r),i1=cell(a.x+r),j0=cell(a.z-r),j1=cell(a.z+r)
    for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){
-     const k=index(i,j)
-     for(let pass=0;pass<(props.size?3:2);pass++){
-       const bucket=pass===0?bins.get(k):pass===1?walls.get(k):props.size?props.get(k):null
-       if(!bucket)continue
-       for(const b of bucket){
-         if(b===a||b.stamp===stamp||b.skip)continue
-         b.stamp=stamp
-         if(b.top&&b.top<.2)continue
-         if(b.radius||b.car){
-           const dist=(a.x-b.x)**2+(a.z-b.z)**2
-           if(dist>r*r)continue
-         }
-         neighbors.push(b)
-       }
+     const c=slot(bins,i,j,false)
+     if(!c)continue
+     const {moving,fixed,props}=c
+     for(let k=0;k<moving.length;k++){
+       const b=moving[k]
+       if(b===a||b.stamp===stamp||b.skip)continue
+       b.stamp=stamp
+       if((a.x-b.x)**2+(a.z-b.z)**2<=r*r)neighbors.push(b)
+     }
+     for(let k=0;k<fixed.length;k++){
+       const b=fixed[k]
+       if(b.stamp===stamp||b.top&&b.top<.2)continue
+       b.stamp=stamp
+       neighbors.push(b)
+     }
+     for(let k=0;k<props.length;k++){
+       const b=props[k]
+       if(b.stamp===stamp||b.top&&b.top<.2)continue
+       b.stamp=stamp
+       neighbors.push(b)
      }
    }
  }
@@ -317,8 +349,8 @@ export function resolveTraffic(s,city,queue){
  city.bodies=out
  return out
 }
-// A walking camera occupies a disk at ground level. Moving agents also see
-// that disk in the collision grid, so the interaction works in both directions.
+// A walking camera stays clear of agents. Only an explicitly simulated
+// walker can block a lane. Moving the entrance pupil cannot move a car.
 export function moveThroughTraffic(p,city){
  if(!city?.bodies||p[1]>2.4)return
  const player={x:p[0],z:p[2],radius:.33}

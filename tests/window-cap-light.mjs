@@ -1,4 +1,4 @@
-import {redMean} from './return-fixture.mjs'
+import {redMean,benchPane} from './return-fixture.mjs'
 // A dry direct connection must be independent of beads elsewhere on
 // the pane. A bead over the light path removes the dry term.
 import assert from 'node:assert/strict'
@@ -7,7 +7,8 @@ import {indexCaps} from '../dist/rain-glass.js'
 import {sunSetup,sunFixture} from './sun-fixture.mjs'
 import {lampSetup,lampFixture} from './lamp-fixture.mjs'
 
-export async function checkCapLight(spectral,capture){
+export async function checkCapLight(spectral,renderFrame){
+ const capture=(setup,fixture,n)=>renderFrame(setup,frame=>fixture(benchPane(frame)),n)
  for(const sunlight of [true,false]){
    const fixture=sunlight?sunFixture:lampFixture
    const setup=sunlight?sunSetup:lampSetup

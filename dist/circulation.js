@@ -1,7 +1,7 @@
 import {lotSeed} from './architecture.js'
 import {rng} from './world.js'
 import {pedestrian,sidewalk,seedCar} from './junctions.js'
-import {laneOffset,planLane,drivePose} from './lanes.js'
+import {laneOffset,planLane,drivePose,curbLine} from './lanes.js'
 
 const {sin,cos,floor,round,min,max,PI}=Math
 const sat=x=>min(1,max(0,x))
@@ -10,7 +10,7 @@ function crossing(s,cross,walker){
  const cycle=group?40:28,phase=t%cycle
  const seed=lotSeed(s.seed,round((x+(s.ox||0))*10),round((z+(s.oz||0))*10),912)
  const r=rng(seed)
- for(let i=0;i<round(s.people*(group?6:10));i++){
+ for(let i=0;i<round(s.people*(cross.circuit?1.7:group?6:10));i++){
    const dir=(i%2===0?1:-1)*(floor(t/cycle)%2?-1:1),k=r()
    const row=(i>>1)%3,b=(i%2?1:-1)*(.24+.39*row+.07*(r()-.5))
    const delay=.97*floor(i/6)+.6*r()
@@ -20,6 +20,21 @@ function crossing(s,cross,walker){
  }
 }
 function sidewalks(s,path,m,sample,walker,seed,density){
+ if(path.circuit){
+   const curb=path.curb??=curbLine(path)
+   const count=round(s.people*density*curb.d/37)
+   const r=rng(lotSeed(seed,m,0,801))
+   for(let i=0;i<count;i++){
+     const k=r(),pace=1.29+.39*r(),fraction=(i+r()*.74)/count
+     const at=(fraction*curb.d+pace*s.time)%curb.d
+     const travel=m>0?at:curb.d-at
+     const [x,z,a]=drivePose(curb,travel)
+     const bridge=curb.tx.find(t=>t.d+t.l>=travel)?.bridge
+     const offset=(r()-.5)*(bridge?.22:1.15)
+     walker(x+cos(a)*offset,z-sin(a)*offset,a+(m<0?PI:0),k,pace,{bridge,pace})
+   }
+   return
+ }
  const {w,d}=path,n=min(15,round(s.people*min(d,120)/6*density))
  const r=rng(lotSeed(seed,m,0,801))
  for(let i=0;i<n;i++){
@@ -79,13 +94,13 @@ export function circulate(s,city,sample,walker,car){
    if(!path.drives){
      const e=path.tx[0]
      path.drives={}
-     path.seed=lotSeed(s.seed,round((e.x+(s.ox||0))*10),round((e.z+(s.oz||0))*10),round(e.a*1000))
+     path.seed??=lotSeed(s.seed,round((e.x+(s.ox||0))*10),round((e.z+(s.oz||0))*10),round(e.a*1000))
      path.spans=path.tx.filter(e=>e.bridge).map(e=>[e.d,e.d+e.l])
    }
    for(const m of [-1,1]){
-     const density=path.best>40?.36:1
+     const density=path.circuit?.48:path.best>40?.36:1
      sidewalks(s,path,m,sample,walker,path.seed,density)
-     if((path.one||path.w<4.5)&&m<0)continue
+     if((path.circuit||path.one||path.w<4.5)&&m<0)continue
      vehicles(s,city,path,m,car,path.seed,density)
    }
  }

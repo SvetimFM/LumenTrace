@@ -1,3 +1,4 @@
+import {loadDistrict,setOrbit,rows as batch} from './orbit-fixture.mjs'
 // A turn of the globe and a change of height must project the same solid
 // in the same place, with the same street BRDF at the handover altitude.
 import assert from 'node:assert/strict'
@@ -9,14 +10,13 @@ import {orbitProgress} from '../dist/earth-flight.js'
 import {locationFrame} from '../dist/roam.js'
 import {universe} from '../dist/continuum.js'
 import {clouds} from '../dist/earth-render.js'
-import {loadDistrict,siteScene} from '../dist/orbit-site.js'
+import {siteScene} from '../dist/orbit-site.js'
 import {object,develop} from '../dist/world.js'
 import {syntheticTile} from '../dist/pin-terrain.js'
 const module=new WebAssembly.Module(read(process.env.LENS||'dist/lens.wasm'))
 const api=new WebAssembly.Instance(module,{wasi_snapshot_preview1:{proc_exit(){},random_get(){return 1}}}).exports
 const mem=api.memory.buffer
 new Uint8Array(mem,api.letters(),98304).set(read('dist/type.bin'))
-const out=new Float32Array(mem,api.output(),512*512*3)
 const mean=a=>a.reduce((u,v)=>u+v,0)/a.length
 const delta=(a,b)=>mean(a.map((v,i)=>Math.abs(v-b[i])))
 const w=112,h=80,roof=150
@@ -40,11 +40,10 @@ function make(key,yaw=0,alt=350,lamp=false,width=w,height=h){
 function scene(frame){
  const {site,pose,width,height}=frame
  cache=loadDistrict(api,site,pose,width,height,cache)
- new Float32Array(mem,api.planetSite(1),33).set(pose)
+ setOrbit(api,pose,width,height,cache)
 }
 function film({width,height},limit=3,first=0,n=1,y=0,rows=height){
- api.planetFilm(width,height,y,rows,first,n,limit)
- const image=out.slice(0,width*rows*3)
+ const image=batch(api,width,height,first,n,limit,y,rows)
  assert(image.every(v=>Number.isFinite(v)&&v>=0))
  return image
 }
@@ -54,7 +53,7 @@ for(const {city} of pins){
  const image=film(frame),coverage=api.planetHits()/(w*h)
  assert(coverage>.36,city+' has no 3D district')
  if(city==='seattle'){
-   // The camera and orbital integrators share the district adapter.
+   // The same camera sample must survive a change in projection.
    // A preceding strip must not lend its last sun sample to the orbit.
    scene(frame)
    api.render(8,8,0,8,2,1)
@@ -91,8 +90,8 @@ for(const height of [400,980,2240,3590]){
 }
 const terrain=make('terrain')
 scene(terrain);film(terrain);assert(api.planetHits()>0)
-const off=new Float32Array(mem,api.planetSite(0),33)
-off.set(first.pose);new Uint8Array(mem,api.blocks(),4194304).fill(0)
+setOrbit(api,first.pose,w,h)
+new Uint8Array(mem,api.surveyChart(),4194304).fill(0)
 const flat=film(first)
 assert.equal(api.planetHits(),0)
 assert(delta(flat,clean)>.015,'The real city must differ from the atlas')

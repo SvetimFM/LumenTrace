@@ -6,9 +6,9 @@
 // table. Reuse the resident microgeometry slot for caps and keep the liquid
 // parameters after the last district light. Both layouts use the same skin.
 static inline int liveRain(void){return in[333]>0;}
-static inline float *rainGrid(void){return liveRain()?fineNodes:moving;}
+static inline float *rainGrid(void){return liveRain()?fineNodes+(int)in[342]:moving;}
 static inline float *rainData(void){return in+(liveRain()?320:48);}
-typedef struct {float t;V n;int cap;} Skin;
+typedef struct {float t;V n;int cap,owner;} Skin;
 #define RAIN_FAR 1.e9f
 #define RAIN_EPS .00004f
 
@@ -153,7 +153,7 @@ static __attribute__((always_inline)) inline Skin capQuery(V p,V d,float limit,i
       if((base?k+nearT<=0:k+nearT<RAIN_EPS)||k+nearT>farT)continue;
       if(inside?(hit.cap&&k+nearT<=hit.t):k+nearT>=hit.t)continue;
       g.x*=m[2];g.y*=m[3];g.z+=g.x*sx+g.y*sy;
-      hit=(Skin){k+nearT,norm(g),1};
+      hit=(Skin){k+nearT,norm(g),1,(int)(m-grid)};
       if(owner)*owner=m;
     }
     if(inside){
@@ -291,13 +291,41 @@ static inline Skin paneAir(V p,V d,int medium,float dt){
   }
   return h;
 }
+// Classify the actual pupil, including lens displacement and liquid
+// motion. The wall is finite in a district. A start exactly on a plane
+// belongs to the outgoing half space. Subsequent rays carry their side.
+static inline int initialPane(V origin,V d,float dt){
+  V p=mul(origin,1000);
+  float thickness=rainData()[5];
+  if(p.z>thickness||(p.z==thickness&&d.z>=0))return 3;
+  if(liveRain()&&(fabsf(p.x)>64||fabsf(p.y)>64))return -1;
+  if(p.z>0||(p.z==0&&d.z>0))return 2;
+  if(rainData()[6]>0&&p.z>=-.18f*rainData()[6]-rainData()[12]&&
+     p.z+rainFilm(p.x,p.y).z>=0)return 1;
+  if(p.z>=-rainGrid()[2]&&capQuery(p,v(0,0,-1),0,1,dt,0,1,0).cap)return 1;
+  return -1;
+}
+typedef struct { V mm; Skin h; float distance; } PaneSegment;
+static inline PaneSegment paneSegment(V p,V d,int medium,float dt){
+  // Rebase distant front hits just outside the swept wet layer. Only
+  // intersection math is local. Visibility and fog use the full segment.
+  V mm=mul(p,1000);
+  float skip=0;
+  if(liveRain()&&medium<0&&mm.z< -256&&d.z>1.e-5f){
+    float z=-16-rainGrid()[2];
+    skip=(z-mm.z)/d.z;
+    mm=mad(mm,d,skip);mm.z=z;
+  }
+  Skin h=paneAir(mm,d,medium,dt);
+  return (PaneSegment){mm,h,(skip+h.t)*.001f};
+}
 // Deterministic part of one step. Directions and positions are in
 // pane coordinates (mm). Do not draw a Fresnel sample or change the
 // camera state here. A connection may need to inspect both polarizations.
 typedef struct {
   V position,normal,attenuation;
   Dielectric wave;
-  int next,cap,valid,escaped;
+  int next,cap,valid,escaped,owner;
 } PaneInterface;
 static inline PaneInterface paneInterface(V p,V d,int medium,Skin h,float dt){
   if((medium<0||medium==3)&&h.t>=RAIN_FAR)return (PaneInterface){.escaped=1};
@@ -342,7 +370,7 @@ static inline PaneInterface paneInterface(V p,V d,int medium,Skin h,float dt){
   if(medium==1)weight=transmission(read3(rainData()+2),h.t);
   if(medium==2)weight=transmission(v(.0018f,.00072f,.0011f),h.t);
   Dielectric w=dielectric(rainIOR(medium),next==3?1:rainIOR(next),-dot(d,n));
-  return (PaneInterface){a,n,weight,w,next,h.cap,1,0};
+  return (PaneInterface){a,n,weight,w,next,h.cap,1,0,h.owner};
 }
 // Cap the inward offset at half the remaining vertical gap. On a
 // glass-to-bead crossing start exactly at the base, where the liquid
@@ -358,8 +386,33 @@ static inline Event paneStep(V p,V d,int depth,int medium,int limit,Skin h,float
   V a=face.position,n=face.normal,weight=face.attenuation;
   Dielectric w=face.wave;
   int next=face.next;
+  if(medium<0||next<0){
+    V ray=sub(a,p),metres=mul(a,.001f),uv=metres;
+    V du=v(1,0,0),dv=v(0,1,0);
+    float key=in[1562],material=in[1563];
+    if(face.cap){
+      // Invert displacement and the contact-line shears at ray time.
+      // One swept record maps to one persistent material, even on exit.
+      float *g=rainGrid(),*m=g+face.owner;
+      int size=(int)g[0],base=(int)g[4+size*size];
+      int i=base+12*(int)g[3]+256*208+2*((face.owner-base)/12);
+      float ratio=g[i+1];
+      float q=(a.y+a.z*m[7]-m[1]-dt*m[9])*m[3];
+      float x=(a.x+a.z*m[6]-m[0]-dt*m[8])*m[2]+m[11]*q*q;
+      float y=q+m[10]*x*x;
+      V dq=v(0,m[3],m[7]*m[3]);
+      du=mad(v(m[2],0,m[6]*m[2]),dq,2*m[11]*q);
+      dv=mad(dq,du,2*m[10]*x);
+      du=mul(mad(du,n,-dot(n,du)),ratio);
+      dv=mul(mad(dv,n,-dot(n,dv)),ratio);
+      uv=v(.001f*ratio*x,.001f*ratio*y,.001f*hi(fabsf(a.x),fabsf(a.y)));
+      key=g[i];material=in[1564];
+    }
+    int tracked=in[1312]==(face.cap?62:61)&&(key<=0||in[1290]==key);
+    n=siteNormal(n,chartRelief(metres,n,d,.001f*sqrtf(dot(ray,ray)),depth,tracked,uv,du,dv,key,material));
+    w=dielectric(rainIOR(medium),rainIOR(next),-dot(d,n));
+  }
   if(medium<0&&depth==0&&!liveRain()){
-    rainShift=uni(0);
     if(rainData()[11]>0&&!face.cap&&!lensID&&forward.z>.988f&&d.z>.8f&&
        fabsf(focus-in[29])<.006f&&aperture/focus>.002f){
       V chief=mad(d,sub(p,mul(cam,1000)),.001f*dot(d,forward)/focus);
@@ -414,24 +467,34 @@ static inline int wetLeg(V contact,V d,float distance){
   return capQuery(mul(contact,1000),d,distance*1000,0,rainTimeOffset(),1,0,0).cap;
 }
 
-// Two air legs separated by a parallel slab. Only a finite source has
-// an endpoint to exclude. Preserve the spectral filter across both legs.
-static int slabVisible(V pos,V wi,V exit,float first,float last,int lamp,Dielectric w,const float *receiver){
+// The air intervals may have different directions. A coordinate change
+// is free. The same visibility budget pays for every material interface.
+static int airVisible(V pos,V wi,V exit,V toSource,float first,float last,int lamp,int cost,const float *receiver){
   for(int leg=0;leg<2;leg++){
     // District traversal rejects t <= 1 mm at a receiver. Rebase
-    // the far leg so its accepted interval starts at the glass exit.
-    V origin=leg?mad(exit,wi,-.001f):pos;
-    int target=leg?lamp:0;
-    SurfaceHit shadow={leg?last+.001f:first,-1,0,{0},{0}};
-    if(shadow.t>.001f&&(districtQuery(city,origin,wi,&shadow,1,target,leg?0:receiver)||
-                       districtQuery(moving,origin,wi,&shadow,1,target,0)))return 0;
+    // the far leg so its accepted interval starts at the liquid exit.
+    V d=leg?toSource:wi;
+    V origin=leg?mad(exit,d,-.001f):pos;
+    if(!openSegment(origin,d,leg?last+.001f:first,leg?lamp:0,leg?0:receiver))return 0;
   }
+  if(in[1084]>0)lightLegs=(AirLegs){gardenPoint(exit),first,last,toGarden(toSource),cost};
+  return 1;
+}
+static int slabVisible(V pos,V wi,V exit,float first,float last,int lamp,Dielectric w,const float *receiver){
+  if(!airVisible(pos,wi,exit,wi,first,last,lamp,2,receiver))return 0;
   V beer=transmission(v(.0018f,.00072f,.0011f),rainData()[5]/w.ct);
   // The parallel faces share an incidence plane. Average s and p power
   // after both transmissions for an unpolarized incident beam.
   sunFilter=prod(sunFilter,mul(beer,.5f*(sq(1-w.rs)+sq(1-w.rp))));
   return 1;
 }
+
+static inline float capWord(int i){return rainGrid()[i];}
+#include "caustic.h"
+static inline V capAttenuation(float water,float glass){
+  return prod(transmission(read3(rainData()+2),water),transmission(v(.0018f,.00072f,.0011f),glass));
+}
+#include "wet-light.h"
 
 static inline int slabInterval(float p,float d,float low,float high,float *nearT,float *farT){
   if(fabsf(d)<1e-12f)return p>=low&&p<=high;
@@ -442,9 +505,9 @@ static inline int slabInterval(float p,float d,float low,float high,float *nearT
 }
 // Collimated sun. A parallel slab translates the ray without changing
 // its solid angle. Return 0 for a miss, -1 for extinction, 1 for transmission.
-static int paneSun(V pos,int budget,float reach,const float *receiver){
-  if(!liveRain()||rainData()[6]>0)return 0;
-  V a=worldToPane(sub(pos,IN(334))),d=worldToPane(districtSun());
+static int paneDirectional(V pos,V beam,int budget,float reach,const float *receiver){
+  if(!liveRain())return 0;
+  V a=worldToPane(sub(pos,IN(334))),d=worldToPane(beam);
   float h=.001f*rainData()[5],nearT=0,farT=reach;
   // Outward contact has no glass ahead. A receiver embedded inside
   // the substrate has no air-to-air connection and is treated as blocked.
@@ -453,13 +516,17 @@ static int paneSun(V pos,int budget,float reach,const float *receiver){
   float first=nearT;
   if(!slabInterval(a.x,d.x,-.064f,.064f,&nearT,&farT)||
      !slabInterval(a.y,d.y,-.064f,.064f,&nearT,&farT))return 0;
-  if((a.z>0&&a.z<h)||nearT>first||fabsf(d.z)<1e-12f||budget<2)return -1;
+  if((a.z>0&&a.z<h)||nearT>first||fabsf(d.z)<1e-12f||budget<2||rainData()[6]>0)return -1;
   Dielectric w=dielectric(1,rainIOR(2),fabsf(d.z));
   V entry=mad(a,d,first),exit=mad(entry,d,h*w.eta/w.ct);
   if(hi(fabsf(exit.x),fabsf(exit.y))>.064f)return -1;
   if(d.z>0?wetLeg(entry,mul(d,-1),first):wetLeg(exit,d,reach-first))return -1;
   exit.z=d.z>0?h:0;
-  return slabVisible(pos,districtSun(),add(IN(334),paneToWorld(exit)),first,reach-first,0,w,receiver)?1:-1;
+  return slabVisible(pos,beam,add(IN(334),paneToWorld(exit)),first,reach-first,0,w,receiver)?1:-1;
+}
+
+static int paneSun(V pos,int budget,float reach,const float *receiver){
+  return paneDirectional(pos,districtSun(),budget,reach,receiver);
 }
 
 // Direct transmission to a district lamp centre through a dry parallel slab.
@@ -467,7 +534,7 @@ static int paneSun(V pos,int budget,float reach,const float *receiver){
 // the projected area per solid angle used by the district falloff. Both air
 // segments share one direction. The glass segment is inside the substrate.
 static float paneLamp(V pos,V ray,int lamp,int budget,V *wi){
-  if(!liveRain()||rainData()[6]>0)return 0;
+  if(!liveRain())return 0;
   V a=worldToPane(sub(pos,IN(334))),delta=worldToPane(ray);
   float h=.001f*rainData()[5],sign=delta.z>0?1:-1;
   float first=sign>0?-a.z:a.z-h,last=fabsf(delta.z)-h-first;
@@ -478,48 +545,201 @@ static float paneLamp(V pos,V ray,int lamp,int budget,V *wi){
   V invSlope=inv(slope);
   V l=prod(sub(uni(-.064f),entry),invSlope),u=prod(sub(uni(.064f),entry),invSlope);
   if(hi(0,hi(lo(l.x,u.x),lo(l.y,u.y)))>lo(h,lo(hi(l.x,u.x),hi(l.y,u.y))))return 0;
-  if(budget<2)return -1;
+  if(budget<2||rainData()[6]>0)return -1;
 
-  // Snell: rho = A*tan(i) + h*tan(i)/K, K²=n²+(n²-1)tan²(i).
-  // The function is increasing and concave. Start Newton at a lower bound.
-  float air=first+last,n2=sq(rainIOR(2)),rho=sqrtf(sq(delta.x)+sq(delta.y));
-  float t=rho/(air+h/sqrtf(n2)),B=0,D=0;
-  for(int k=0;k<8;k++){
-    float K=sqrtf(n2+(n2-1)*t*t);
-    B=air+h/K;D=air+h*n2/(K*K*K);
-    float err=t*B-rho;
-    if(fabsf(err)<=4.e-7f*rho)break;
-    if(k==7)return -1;
-    t-=err/D;
-  }
-  V tangent=v(delta.x/B,delta.y/B,0);
+  V spread=slabSpread(sqrtf(sq(delta.x)+sq(delta.y)),first+last,h,sq(rainIOR(2)));
+  if(spread.z<0)return -1;
+  V tangent=v(delta.x/spread.x,delta.y/spread.x,0);
   V front=mad(a,tangent,first),back=mad(add(a,delta),tangent,-last);
   if(hi(hi(fabsf(front.x),fabsf(front.y)),hi(fabsf(back.x),fabsf(back.y)))>.064f)return -1;
   float sec=sqrtf(1+dot(tangent,tangent));
   V dir=v(tangent.x/sec,tangent.y/sec,sign/sec);
-  if(sign>0?wetLeg(front,mul(dir,-1),first*sec):wetLeg(back,dir,last*sec-in[lamp+3]))return -1;
+  float radius=lamp?in[lamp+3]:0;
+  if(sign>0?wetLeg(front,mul(dir,-1),first*sec):wetLeg(back,dir,last*sec-radius))return -1;
   *wi=paneToWorld(dir);
   V exit=mad(add(pos,ray),*wi,-last*sec);
-  if(!slabVisible(pos,*wi,exit,first*sec,last*sec-in[lamp+3],lamp,dielectric(1,rainIOR(2),1/sec),0))return -1;
+  if(!slabVisible(pos,*wi,exit,first*sec,last*sec-radius,lamp,dielectric(1,rainIOR(2),1/sec),0))return -1;
   // dA_perp/dOmega = rho*cot(i)*d(rho)/di, finite also at normal incidence.
-  return B*D*sec*sec;
+  return spread.x*spread.y*sec*sec;
 }
 
-static inline void rainPick(V origin,V d){
-  Skin h=paneAir(mul(origin,1000),d,-1,0);
-  float t=h.t*.001f,theme=0;
-  int type=h.t>=RAIN_FAR?-1:h.cap?62:61,id=-4;
-  if(liveRain()){
-    SurfaceHit hit=cityHit(add(IN(334),paneToWorld(origin)),paneToWorld(d),1,t);
-    if(hit.type>=0){
-      t=hit.t;type=hit.type;theme=pickTheme(hit);h.n=worldToPane(hit.normal);
-      if(type==18||type==19)id=hit.q[9];
+// The transmitted image is generally inverted and the virtual exit
+// pupil need not be on the optical axis. Calibrate the two ray
+// differentials in metres on the selected surface. This is done once
+// per shutter sample, before either kernel launches its path batch.
+typedef struct {V centre,x,y,exit;float tail,width;} Pupil;
+static int contactPoint(V p,V d,V point,V normal,V *pos,V *exit,float *tail){
+  int medium=initialPane(p,d,0);
+  for(int i=0;i<12;i++){
+    PaneSegment s=paneSegment(p,d,medium,0);
+    if((medium==3||medium<0)&&s.h.t>=RAIN_FAR){
+      float slope=dot(d,normal);
+      if(fabsf(slope)<1e-6f)return 0;
+      float t=dot(sub(point,p),normal)/slope;
+      if(t<=0)return 0;
+      *pos=mad(p,d,t);*exit=d;*tail=t;return 1;
+    }
+    PaneInterface face=paneInterface(s.mm,d,medium,s.h,0);
+    if(!face.valid||face.wave.ct<=0)return 0;
+    medium=face.next;
+    d=transmitRay(face.wave,d,face.normal);
+    p=mul(paneStart(face.position,face.normal,medium,1),.001f);
+  }
+  return 0;
+}
+static int measurePupil(V p,V d,V point,V normal,Pupil *result){
+  V tmp,a,b;float t;
+  const float e=.000008f;
+  if(!contactPoint(p,d,point,normal,&result->centre,&result->exit,&result->tail))return 0;
+  for(int k=0;k<2;k++){
+    V delta=mul(k?up:right,e);
+    if(!contactPoint(p,norm(add(d,delta)),point,normal,&a,&tmp,&t)||
+       !contactPoint(p,norm(sub(d,delta)),point,normal,&b,&tmp,&t))return 0;
+    V v=mul(sub(a,b),.5f/e);
+    if(k)result->y=v;else result->x=v;
+  }
+  V area=crossPath(result->x,result->y);
+  result->width=sqrtf(fabsf(dot(area,result->exit)));
+  return result->width>.00001f&&result->width<1.e6f;
+}
+static void paneSetup(void){
+  V start=IN(1352),d=IN(1343),point=IN(1349),normal=IN(1355);
+  Pupil p;
+  if(!measurePupil(start,d,point,normal,&p))return;
+  // Follow a translating object or bead from its original chief ray.
+  // Damped Newton corrections stay within the local transmitted branch.
+  for(int i=0;i<8;i++){
+    V diff=sub(point,p.centre);
+    // Solve to the support's local precision. A fixed micrometre
+    // threshold is several dozen pixels under a narrowed relay.
+    if(dot(diff,diff)<1e-20f)break;
+    float ax=dot(p.x,p.x),by=dot(p.y,p.y),b=dot(p.x,p.y),det=ax*by-b*b;
+    if(det<1e-12f)break;
+    float x=dot(p.x,diff),y=dot(p.y,diff);
+    float du=(by*x-b*y)/det,dv=(ax*y-b*x)/det;
+    float scale=lo(1,.004f/hi(1e-8f,sqrtf(du*du+dv*dv)));
+    V dir=norm(mad(mad(d,right,du*scale),up,dv*scale));
+    Pupil q;
+    if(!measurePupil(start,dir,point,normal,&q))break;
+    V r=sub(point,q.centre);
+    if(dot(r,r)>=dot(diff,diff))break;
+    p=q;d=dir;
+  }
+  in[1343]=d.x;in[1344]=d.y;in[1345]=d.z;
+  in[1348]=in[1358]/p.width;
+  if(in[1280]>0){
+    // A selected plant's tangent plane lives in garden coordinates.
+    // The detector and the transmitted differentials use pane axes.
+    V a=worldToPane(in[343]?toDistrict(IN(1302)):IN(1302));
+    V b=worldToPane(in[343]?toDistrict(IN(1305)):IN(1305));
+    in[1286]=dot(a,p.x)/p.width;in[1287]=dot(b,p.x)/p.width;
+    in[1288]=dot(a,p.y)/p.width;in[1289]=dot(b,p.y)/p.width;
+    if(in[1363]){
+      // Both the parent contact and its section use the measured exit
+      // pupil. The bead can reverse handedness or be highly astigmatic.
+      float ax=in[1286],ay=in[1287],bx=in[1288],by=in[1289];
+      float det=ax*by-bx*ay;
+      if(fabsf(det)>1e-12f){
+        float x=in[1364],y=in[1365];
+        in[1346]-=(by*x-bx*y)/det;
+        in[1347]-=(ax*y-ay*x)/det;
+      }
+    }
+    in[1394]=p.tail;
+    in[1308]=hi(.14f,fabsf(dot(normal,p.exit)));
+    in[1309]=dot(a,p.exit);in[1310]=dot(b,p.exit);
+  }
+  if(lensID){
+    // The prescription changes its off-axis exit pupil as the detector
+    // narrows. Register both the intercept and the slope at the pupil,
+    // retaining the physical ray spread around the chosen chief ray.
+    V q=cam,w=forward;
+    in[1360]=in[1361]=in[1362]=in[1340]=in[1341]=0;
+    if(lensRay(.5f+in[1346],.5f-in[1347],1,1,0,&q,&w)){
+      V offset=sub(start,q);
+      in[1360]=offset.x;in[1361]=offset.y;in[1362]=offset.z;
+      V slope=sub(mul(d,1/hi(.00001f,dot(d,forward))),mul(w,1/hi(.00001f,dot(w,forward))));
+      in[1329]=1;in[1340]=dot(slope,right);in[1341]=dot(slope,up);
     }
   }
-  V q=mad(origin,d,t);
-  out[0]=type<0?-2:id;out[1]=t*dot(d,forward);
-  out[2]=q.x;out[3]=q.y;out[4]=q.z;out[5]=type;
-  out[6]=h.n.x;out[7]=h.n.y;out[8]=h.n.z;out[9]=theme;
+}
+// When the transmitted line is unchanged, its rest coordinates must
+// be bit-identical to the same ray without the attachment. Re-express
+// just the winning triangle from the original pupil, without re-querying
+// the scene, changing the physical contact or bypassing an occluder.
+static inline void straightChart(SurfaceHit *hit,V origin){
+  if(hit->q[7])return;
+  float temp[24],t;
+  float *a=surfaceVertex(*hit,0,temp);
+  float *b=surfaceVertex(*hit,1,temp+8);
+  float *c=surfaceVertex(*hit,2,temp+16);
+  float yaw=in[556],pitch=in[557];
+  V axis=norm(v(sinf(yaw)*cosf(pitch),-sinf(pitch),cosf(yaw)*cosf(pitch)));
+  V start=add(IN(344+3*(int)out[12]),toGarden(paneToWorld(sub(origin,cam))));
+  V n,uv;
+  if(triangleHit(start,toGarden(axis),a,b,c,0,RAIN_FAR,&t,&n,&uv))hit->uv=uv;
+}
+static inline void rainPick(V origin,V d){
+  // Selection follows deterministic transmission, sharing every visible
+  // wet boundary with the sampled path. A total reflection has no subject
+  // behind it. Interface traversal never consumes a random sample.
+  V p=origin,incident=d;
+  int medium=initialPane(p,d,0);
+  for(int i=0;i<12;i++){
+    PaneSegment s=paneSegment(p,d,medium,0);
+    float t=s.distance;
+    if(liveRain()&&(medium<0||medium==3)){
+      V q=add(IN(334),paneToWorld(p)),ray=paneToWorld(d);
+      V offset=toGarden(paneToWorld(p)),local=instancePupil(0,offset),dir=toGarden(ray);
+      int small;
+      SurfaceHit hit=linkedHit(local,dir,q,ray,&offset,1,t,&small);
+      if(hit.type>=0){
+        V normal=small?toDistrict(hit.normal):hit.normal;
+        V pos=mad(p,d,hit.t),n=worldToPane(normal);
+        out[0]=hit.type==18||hit.type==19?hit.q[9]:-4;
+        out[1]=dot(sub(pos,origin),forward);
+        if(small){
+          pos=addressPoint(p,d,pickedPlant(hit,local,dir,&offset));
+          if(i>0&&incident.x==0&&incident.y==0&&d.x==0&&d.y==0&&d.z>0&&
+             p.x==origin.x&&p.y==origin.y&&forward.z==1)straightChart(&hit,origin);
+        }
+        picked(hit,q,ray);
+        // Keep the exact mutable-instance and immutable-district charts
+        // on either side of the pane transform, as for a garden patch.
+        if(small){
+          out[1]=dot(sub(pos,origin),forward);
+          out[5]=9;out[9]=hit.type==38?86:84;
+        }else for(int k=0;k<3;k++)out[13+k]=out[2+k];
+        out[17]=normal.x;out[18]=normal.y;out[19]=normal.z;
+        out[16]=-1;
+        if(i>0){
+          Pupil pupil;
+          out[16]=-3;
+          out[28]=incident.x;out[29]=incident.y;out[30]=incident.z;
+          out[31]=origin.x;out[32]=origin.y;out[33]=origin.z;
+          out[34]=n.x;out[35]=n.y;out[36]=n.z;
+          out[37]=measurePupil(origin,incident,pos,n,&pupil)?pupil.width:out[1]/hi(.001f,dot(incident,forward));
+        }
+        out[2]=pos.x;out[3]=pos.y;out[4]=pos.z;
+        out[6]=n.x;out[7]=n.y;out[8]=n.z;
+        return;
+      }
+    }
+    PaneInterface face=paneInterface(s.mm,d,medium,s.h,0);
+    if(!face.valid)break;
+    if(!liveRain()||!focusThroughPane){
+      V q=mul(face.position,.001f);
+      out[0]=-4;out[1]=dot(sub(q,origin),forward);
+      out[2]=q.x;out[3]=q.y;out[4]=q.z;out[5]=face.cap?62:61;
+      out[6]=face.normal.x;out[7]=face.normal.y;out[8]=face.normal.z;out[9]=0;
+      return;
+    }
+    if(face.wave.ct<=0)break;
+    medium=face.next;
+    d=transmitRay(face.wave,d,face.normal);
+    p=mul(paneStart(face.position,face.normal,medium,1),.001f);
+  }
+  out[0]=-2;out[1]=0;out[5]=-1;
 }
 
 // A short camera-to-pane ray would otherwise descend two district BVHs
@@ -561,36 +781,39 @@ static __attribute__((noinline)) int shortPaneRay(V q,V r,V anchor,float t){
 // Preserve the district diffuse flag (bit 2) and local depth (bits 3+)
 // through any number of pane interactions. Global depth belongs to integrate.
 static inline Event rainStep(V p,V d,int depth,int tag,int limit){
-  int state=tag<0?0:tag,medium=state&3;
-  if(!medium)medium=-1;
-  V mm=mul(p,1000);
   float dt=rainTimeOffset();
-  // Rebase distant front hits just outside the swept wet layer. Only
-  // intersection math is local: visibility and fog use the full segment.
-  float skip=0;
-  if(liveRain()&&medium<0&&mm.z< -256&&d.z>1.e-5f){
-    float z=-16-rainGrid()[2];
-    skip=(z-mm.z)/d.z;
-    mm=mad(mm,d,skip);mm.z=z;
-  }
-  Skin h=paneAir(mm,d,medium,dt);
-  float distance=(skip+h.t)*.001f;
+  int state=tag<0?0:tag,medium=state&3;
+  if(tag<0&&depth==0)medium=initialPane(p,d,dt);
+  if(!medium)medium=-1;
+  PaneSegment s=paneSegment(p,d,medium,dt);
+  V mm=s.mm;
+  Skin h=s.h;
+  float distance=s.distance;
   int air=medium<0||medium==3;
   if(!liveRain()){
-    if(air&&h.t>=RAIN_FAR)return finishPath(rainRoom(d));
+    if(depth==0)rainShift=uni(0);
+    if(air&&h.t>=RAIN_FAR)return finishPath(medium==3?rainSky(d,depth):rainRoom(d));
     return paneStep(mm,d,depth,medium,limit,h,dt);
   }
-  int localDepth=state>>3;
+  int localDepth=(state&1023)>>3;
   V anchor=IN(334),q=add(anchor,paneToWorld(p)),r=paneToWorld(d);
   // Convexity covers the segment only when BOTH endpoints are inside.
   // Misses, long lenses, foreground geometry and return rays take the BVH.
   int clear=depth==0&&paneClear&&h.t<RAIN_FAR&&shortPaneRay(q,r,anchor,distance);
   if(air&&!clear){
-    SurfaceHit hit=cityHit(q,r,localDepth==0,distance);
+    V offset=toGarden(paneToWorld(p)),local=instancePupil(0,offset),dir=toGarden(r);
+    int small;
+    int region=state>>10,outer=region>=3?-region:region?SITE_PATH+region:state&4?-2:-1;
+    SurfaceHit hit=linkedQuery(local,dir,q,r,&offset,localDepth==0,distance,&small,outer<=-3);
     if(hit.type>=0||h.t>=RAIN_FAR){
-      Event e=streetStepHit(q,r,localDepth,state&4?-2:-1,limit-depth+localDepth,hit);
+      int allowance=limit-depth+localDepth;
+      Event e=small?plantStepHit(local,dir,q,r,localDepth,outer,allowance,hit):
+                    worldStepHit(q,r,localDepth,outer,allowance,hit);
       if(vmax(e.weight)>0){
-        e.origin=worldToPane(sub(e.origin,anchor));
+        // Keep the exit on the local mesh until the pane transform.
+        // Going via the map would cost micrometres on every bounce.
+        e.origin=worldToPane(small?toDistrict(sub(e.origin,IN(1864))):sub(e.origin,anchor));
+        if(small)e.direction=toDistrict(e.direction);
         // District offsets can be centimetres. Keep a close reflector's
         // origin on the incident side instead of jumping through the slab.
         V pos=mad(p,d,hit.t);
@@ -599,7 +822,8 @@ static inline Event rainStep(V p,V d,int depth,int tag,int limit){
         if(gap>0&&dz>gap*.5f&&fabsf(pos.x)<.08f&&fabsf(pos.y)<.08f)
           e.origin=lerp(pos,e.origin,.5f*gap/dz);
         e.direction=worldToPane(e.direction);
-        e.medium=8*(localDepth+1)+4*(e.medium==-2)+(e.origin.z>rainData()[5]*.001f?3:0);
+        int layer=e.medium<=-3?-e.medium:e.medium>=SITE_PATH?e.medium-SITE_PATH:0;
+        e.medium=(layer<<10)+8*(localDepth+!e.transfer)+4*(e.medium==-2)+(e.origin.z>rainData()[5]*.001f?3:0);
       }
       return e;
     }
@@ -610,6 +834,6 @@ static inline Event rainStep(V p,V d,int depth,int tag,int limit){
     e.light=mul(mist,1-tr.x);
     e.weight=prod(e.weight,tr);
   }
-  e.medium=(state&~3)+(e.medium<0?0:e.medium);
+  e.medium=(state&1020)+(e.medium<0?0:e.medium);
   return e;
 }

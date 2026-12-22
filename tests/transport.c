@@ -16,12 +16,18 @@ static V mad(V a,V b,float t){return add(a,mul(b,t));}
 static float dot(V a,V b){return a.x*b.x+a.y*b.y+a.z*b.z;}
 static V norm(V n){return mul(n,1.f/sqrtf(dot(n,n)));}
 static float hi(float a,float b){return a>b?a:b;}
+static V max3(V a,V b){return v(hi(a.x,b.x),hi(a.y,b.y),hi(a.z,b.z));}
 static float draws[2];
 static int used,quality;
 static float rnd(void){assert(used<2);return draws[used++];}
 #include "../optics/transport.h"
 
-static int calls;
+static int calls,probe,seen;
+static inline int hasProbe(void){return probe;}
+static inline Event probeResponse(V p,V d,int medium){
+  assert(!seen++&&!used&&!calls&&medium==-1&&pathLength==0);
+  return passSegment(v(.2,.4,.1),v(.5,.25,.75),p,d,medium);
+}
 static V tint;
 static void check(V got,V expected){
   V diff=sub(got,expected);
@@ -40,7 +46,7 @@ static inline Event surfaceStep(V p,V d,int depth,int medium,int limit){
   return scatterPath(uni(1),depth==3?tint:uni(1),mad(p,d,2),d,depth);
 }
 static V path(int limit){
-  used=calls=0;
+  seen=used=calls=0;
   return integrate(uni(0),v(0,0,1),limit);
 }
 
@@ -86,9 +92,15 @@ int main(void){
     check(path(limit),uni(limit+1));
     assert(used==0&&calls==limit+1);
   }
+  probe=1;
+  for(int limit=0;limit<=3;limit++){
+    check(path(limit),mad(v(.2,.4,.1),v(.5,.25,.75),limit+1));
+    assert(seen==1&&used==0&&calls==limit+1);
+  }
+  probe=0;
   tint=uni(0);check(path(16),uni(4));assert(calls==4&&used==0);
   tint=uni(1);check(path(16),v(8,12,20));assert(calls==5&&used==0);
   roulette(v(.5f,.125f,.25f),500);
   roulette(v(.06f,.03f,.015f),120);
-  puts("Tinted path throughput, cosine distribution, footprint reset, depth limits and roulette compensation passed.");
+  puts("Tinted path throughput, cosine distribution, footprint reset, detector transfer, depth limits and roulette compensation passed.");
 }

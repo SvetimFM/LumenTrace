@@ -1,4 +1,4 @@
-import {ceiling,flightHeight,clearance,terrainWeight} from './earth-flight.js'
+import {ceiling,terrestrial,orbitLimit,flightHeight,clearance,terrainWeight} from './earth-flight.js'
 import {heightAt} from './ground.js'
 import {moveThroughTraffic} from './traffic.js'
 // Index the actual oriented boxes used for walls, including simplified distant buildings.
@@ -82,7 +82,7 @@ export function constrainAltitude(grid,pos,next){
   }
   return next
 }
-export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onExit,onRise,takeoff,landed}){
+export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onExit,takeoff,landed}){
   const $=k=>document.getElementById(k),pad=$('stick'),toggle=$('walk'),nub=pad.firstElementChild;
   let keys=new Set(),joyX=0,joyY=0,held=null,walking=false,speedX=0,speedZ=0,animation=0,stamp=0,moving=false;
   let grid,source,edge=false,up=0,lift=null,nextSteer=null;
@@ -123,13 +123,13 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
     if(walking)tell(current().field==='drop'?(matchMedia('(pointer:coarse)').matches?'Steer with your left thumb · Hold ▲ or ▼ to change depth':'WASD to swim · E up · Q down · Drag to look'):matchMedia('(pointer:coarse), (max-width:680px)').matches?'Left thumb to move · drag the view to look':'WASD to move · E / Q altitude · Shift for speed',2300)
   };
   // The wheel, the touch rocker and E/Q all use the same collision test.
-  function altitude(next,climb=false){
+  function altitude(next){
       const s=current(),swim=s.field==='drop'
       syncWalls(s)
       const base=heightAt(s.ground,s.target[0],s.target[2])
-      let y=Math.min(swim?24:ceiling,Math.max(base+.3,next))
+      let y=Math.min(swim?24:terrestrial(s)?orbitLimit:ceiling,Math.max(base+.3,next))
       if(!swim)y=constrainAltitude(grid,s.target,y)
-      if(!s.field&&y>s.target[1]&&y>base+8&&!s.landing?.flight){
+      if(terrestrial(s)&&y>s.target[1]&&y>base+8&&!s.landing?.flight){
         // Start the flight at the requested elevation. A large step from
         // eye level would otherwise immediately trigger a landing.
         s.target[1]=y
@@ -138,7 +138,6 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
       if(flightHeight(s,y)){
         keys.delete('q');up=0;landed?.()
       }
-      if(!s.field&&y===ceiling&&next>ceiling&&onRise?.(climb))return true
       return false
   }
   function tick(t){
@@ -157,8 +156,9 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
     speedX+=(speed*(a*forward+b*horizontal)-speedX)*blend;
     speedZ+=(speed*(b*forward-a*horizontal)-speedZ)*blend;
     if(vertical){
-      const rate=!s.field?Math.max(speed,height*(keys.has('shift')?2.7:1.14)):speed
-      if(altitude(s.target[1]+clamp(vertical,1)*rate*dt,keys.has('e')))return
+      const step=clamp(vertical,1)*dt
+      const change=terrestrial(s)?height*Math.expm1(step*(keys.has('shift')?2.7:1.14)):0
+      altitude(s.target[1]+(Math.abs(change)>Math.abs(speed*step)?change:speed*step))
     }
     const turn=Number(keys.has('arrowright'))-Number(keys.has('arrowleft'));
     const pitch=Number(keys.has('arrowdown'))-Number(keys.has('arrowup'));

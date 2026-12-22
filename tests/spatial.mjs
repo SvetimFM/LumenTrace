@@ -1,3 +1,4 @@
+import {legacySlide} from './slide-fixture.mjs'
 // Cross-frame regression tests for the camera that actually renders a
 // district during descent, the resulting street rays and microscope picks.
 import assert from 'node:assert/strict'
@@ -14,7 +15,6 @@ import {linkTo,restoreLink} from '../dist/share.js'
 import {filmScale,generate} from '../dist/world.js'
 import {pointRay} from '../dist/stage.js'
 import {wingProjection} from '../dist/wing.js'
-import {surface} from '../dist/matter.js'
 const near=(x,y,tol=1e-8)=>assert(Math.abs(x-y)<tol,x+' disagrees with '+y)
 const match=(a,b,e)=>a.forEach((x,i)=>near(x,b[i],e))
 
@@ -89,7 +89,7 @@ assert.deepEqual(surfaceAddress(scene,lifted,7),surfaceAddress(scene,direct,7))
 for(const strip of [2,3,4,5]){
  hit[5]=38;hit[10]=.642;hit[11]=.174-strip
  const cross=changeBed(hit,from,to),uv=wingHit(hit[10],hit[11])
- const wing=surface(scene,cross)
+ const wing=legacySlide(scene,cross)
  wing.continuum=surfaceAddress(scene,cross,wing.mode)
  assert.equal(wingId(wing.continuum),uv.id)
  for(const [width,height] of [[390,844],[1140,780]]){

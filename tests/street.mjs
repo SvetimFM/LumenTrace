@@ -1,3 +1,4 @@
+import {checkActors} from './actor-fixture.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
 import {engine,generate,pack,formats,glass,filmScale,develop} from '../dist/world.js'
@@ -23,7 +24,7 @@ for(const [name,key,lat,lon,hour] of spots){
   assert.deepEqual(wander(s,772),wander(s,772));assert.notDeepEqual(wander(s,772),wander(s,773))
   const a=buildCity(s),b=moving(s,a)
   assert(a.static[0]>64&&a.static.length<=960004)
-  assert(b.length<=179204&&b.every(Number.isFinite))
+  checkActors(b)
   assert.deepEqual(b,moving(s,a))
   if(b.length>4)assert.notDeepEqual(b,moving({...s,time:18.1},a))
   assert.equal(moving({...s,people:0,traffic:0},a).length,4)

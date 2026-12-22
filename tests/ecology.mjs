@@ -1,3 +1,4 @@
+import {checkActors} from './actor-fixture.mjs'
 import assert from 'node:assert/strict'
 import {street,buildCity,attach,moving} from '../dist/streets.js'
 import {fields,generateField,frameField} from '../dist/field.js'
@@ -17,10 +18,10 @@ for(const {id,seed,hour} of fields){
  const s=frameField(street(id,id,'2026-06-14',hour),id)
  Object.assign(s,{people:0,traffic:0,time:1.5,alt:.61,rain:0,weather:0,wildlife:1,seed})
  const c=buildCity(s),dyn=moving(s,c)
- assert((c.static[0]+1)/2<=30000&&c.static.every(Number.isFinite))
+ assert((c.static.length-c.static[1])/16<=30000&&c.static.every(Number.isFinite))
  if(id==='drop'){
    assert(!c.habitat)
-   assert(dyn.length>4&&dyn.length<=179204&&dyn.every(Number.isFinite))
+   assert(dyn.length>4);checkActors(dyn)
    assert.equal(count(dyn,86),0)
    assert.notDeepEqual(dyn,moving({...s,time:s.time+.1},c))
    continue
@@ -30,7 +31,7 @@ for(const {id,seed,hour} of fields){
    assert.equal(dyn.length,4)
    continue
  }
- assert(dyn.length<=179204&&dyn.every(Number.isFinite))
+ checkActors(dyn)
  assert.deepEqual(dyn,moving(s,c))
  assert.notDeepEqual(dyn,moving({...s,time:s.time+.1},c))
  assert.equal(moving({...s,rain:1},c).length,4)

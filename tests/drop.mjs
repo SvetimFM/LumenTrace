@@ -1,3 +1,4 @@
+import {checkActors} from './actor-fixture.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {attach,street,buildCity,moving} from '../dist/streets.js'
@@ -16,7 +17,7 @@ function records(buf){
 }
 function frame(s,c,live=false){
  const a=moving(s,c,live)
- assert(a.length<=179204&&a.every(Number.isFinite))
+ checkActors(a)
  e.upload(c.static,a,readFileSync('dist/type.bin'))
  const payload=pack(s);assert(payload[54]<0)
  e.set(payload)

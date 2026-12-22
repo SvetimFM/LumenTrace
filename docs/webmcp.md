@@ -8,18 +8,19 @@ Try this prompt with a connected agent.
 
 ## Tools
 
-Call `lumen_inspect` first. Use the returned destination IDs, allowed inputs in each tool’s schema, and the stage description for the active location. Every response contains `ok`. Check `error` when it is false. For long renders, take the job ID and poll.
+Call `lumen_inspect` first. Use the returned destination IDs, allowed inputs in each tool’s schema, and the stage description for the active location. The returned `rendering` record reports the current viewfinder backend, adapter, fallback reason, internal resolution and output dimensions. Captures report their own actual backend. Every response contains `ok`. Check `error` when it is false. For long renders, take the job ID and poll.
 
 | Tool | What it does |
 | --- | --- |
-| `lumen_inspect` | Read the pose, lens, available scenes, stage, video formats, viewfinder size, scale stops and recent jobs. Use `detail: "camera"` for a shorter response. |
+| `lumen_inspect` | Read the pose, lens, available scenes, stage, video formats, viewfinder size and recent jobs. Use `detail: "camera"` for a shorter response. |
 | `lumen_open` | Open a destination with an optional seed. Use `earth` then `land` for ground level, `drop` for a 3D microscopic scene, or `orbit` for Far Meridian. The last two take a viewpoint from 0 to 5. Other actions include `shuffle`, `return` and `nearby-flower`. |
 | `lumen_camera` | Set the pose, optics, exposure, film, sun or scene-specific settings. Omitted controls keep their current values. Inspect the response for lens limits. |
-| `lumen_pick` | Trace a ray in the live viewfinder. Probe depth, focus at a point, use `action="macro"` on a surface, place a water bead on Rain Glass, or enter a flower bed. In macro, set focus or aperture to restore optical depth of field. Use `lumen_open` with `destination="return"` to leave. |
+| `lumen_pick` | Probe depth, focus, track a patch, select a model atom, frame a macro view, place a bead or enter a planting. Use `lumen_open` with `destination="return"` to leave an inspection. |
+| `lumen_refine` | Request native resolution and a noise target for the frame or a selected point. Inspect progress, pause or resume. |
 | `lumen_edit` | Add, change or remove a prop. Set a lamp, finish, architectural recipe, or glowing text. Inspect the stage for supported values. Stage a city before opening `rain-glass` to photograph it through a wet pane. |
 | `lumen_preview` | Trace a JPEG with a 16-bin luminance histogram and fractions near black and white. The image is a data URL in `preview`. The local bridge returns a native MCP image. |
 | `lumen_photo` | Render JPEG or PNG. Set `raw: true` for a DNG alongside it, `gallery: false` to skip saving in the photo Gallery, or `wait: false` for a background job. |
-| `lumen_video` | Render a silent WebM or MP4. Supply `duration` in seconds and optionally either `keyframes` or a `scale` move. Check `videoFormats` first. Available encoders depend on WebCodecs, frame size and device. |
+| `lumen_video` | Render a silent WebM or MP4. Supply `duration` in seconds and optional `keyframes`. Check `videoFormats` first. Available encoders depend on WebCodecs, frame size and device. |
 | `lumen_job` | Use the job `id` and action `status`, `cancel` or `release`. Optional `waitMs` waits up to 30 seconds for completion. Terminal states are `done`, `failed` and `cancelled`. |
 | `lumen_media` | Use a completed job’s `files[].id` as `fileId`. Request `download` or `read` base64 chunks. For reads, decode each chunk separately, advancing the byte offset to `nextOffset` until `eof`. |
 
@@ -59,63 +60,50 @@ while (clip.status === "running") {
 await call("media", {action: "download", fileId: clip.files[0].id})
 ```
 
-## Film one surface across scales
+## Replay the waterfront
 
-Begin in the local scene that contains the subject. On the globe, land first. Aim the camera, then use the `call` helper above to probe the subject. The point uses the live viewfinder's coordinates, even when exporting at a different aspect ratio. Both coordinates default to the centre.
+[Waterfront](evidence/waterfront.json) starts above Earth and records one 56-second exposure sequence at 1280 × 720, 24 fps and 16 samples per pixel. Send the array entries in order. The first two calls open Earth and set the source clock, lens and pin. The third starts a single movie job. At 16 seconds the camera acquires the wing at 38.75% across and 52.22% down the movie gate. Simulation continues at 0.025× during both the descent and the pullback. The public controls also support [frozen Maple bark](evidence/maple.json) and a [short Seattle take](evidence/seattle.json).
+
+To scout the path, copy the video arguments and change only the sampling and encoding settings. Keep the aspect ratio. For example, this function uses the bridge in the open camera tab. Its input is a parsed replay array.
 
 ```js
-const point = {x: 0.5, y: 0.6}
-const {hit, scaleStops} = await call("pick", {...point, action: "probe"})
-if (hit.sky) throw Error("Aim at a surface first.")
-let zoom = await call("video", {
-  width: 640, height: 360, duration: 12, fps: 24, samples: 2,
-  scale: {...point, from: scaleStops.includes("earth") ? "earth" : "camera",
-          to: "quarks", roundTrip: true}
-})
-while (zoom.status === "running") {
-  zoom = await call("job", {id: zoom.id, waitMs: 10000})
+async function scout(steps) {
+  const call = async (name, args) => {
+    const reply = await window.lumenMCP.callTool(name, args)
+    if (!reply.ok) throw Error(reply.error)
+    return reply
+  }
+  let movie
+  for (const {name, arguments: args} of steps) {
+    const settings = name === 'lumen_video'
+      ? {...args, width: 224, height: 126, fps: 8, samples: 2, bounces: 6, wait: false}
+      : args
+    movie = await call(name, settings)
+  }
+  while (movie.status === 'running') {
+    movie = await call('lumen_job', {id: movie.id, waitMs: 1500})
+  }
+  if (movie.status !== 'done') throw Error(movie.error || movie.status)
+  return movie
 }
-await call("media", {action: "download", fileId: zoom.files[0].id})
 ```
 
-Choose two different entries from `scaleStops` in either order. A geolocated ground camera offers `earth` before `camera`, `macro`, `slide`, `nano`, `molecule`, `atom`, `nucleus`, `proton` and `quarks`. For metals, the molecular stop shows the lattice. Microscopic and deeper views are representative material models.
-
-The take freezes the scene at one instant. Omit `keyframes`, `easing`, `speed`, `bounces` and `spectral`. Use even dimensions up to 1920 pixels per side. With `roundTrip: true` the duration includes the return to the first stop, and the take needs at least three frames. The source camera stays in place.
-
-For a forward loop, use `scale: {from: "earth", to: "quarks", loop: true}` on a geolocated ground camera. The ending passes into a luminous quark and matches back to the opening planet. This artistic transition requires at least 12 frames and cannot be combined with `roundTrip`.
-
-<details>
-<summary>Recreate Seattle Gold, a 12-second descent into a gold sphere</summary>
-
-Start in a fresh Glass Tide tab with a landscape viewfinder. Use the `call` helper above. Changing the viewport can slightly shift the sampled point.
-
-```js
-await call("open", {destination: "seattle", seed: 8322})
-await call("camera", {
-  date: "2026-06-14", hour: 20.18, time: 3.64, wetness: .18, haze: .025, wind: 0,
-  lens: 34, aperture: 8, focus: 1.26, ev: .18
-})
-await call("edit", {
-  action: "add", shape: "Sphere", material: "Gold", depth: 1.42, radius: .16, screenY: .49
-})
-const gold = await call("video", {
-  name: "Lumen-Seattle-Gold", width: 800, height: 340,
-  duration: 12, fps: 24, samples: 2, wait: true,
-  format: (await call("inspect")).videoFormats.includes("mp4") ? "mp4" : "webm",
-  scale: {from: "earth", to: "quarks", x: .51, y: .48}
-})
-await call("media", {action: "download", fileId: gold.files[0].id})
-```
-
-</details>
+Use the returned file ID with `lumen_media`. A completed job reports the backend, any fallback reason and the latest observation. The movie also records the model and physical field along the way. At sub-optical scales the image is an illustrative material model. Unknown surface finishes use a marked mineral fallback. Chemical composition and particle structure are illustrative.
 
 ## Framing and time
 
-- Use normalized pick coordinates from the top left of the **live viewfinder**. Its aspect ratio can differ from your exports. Set the same width-to-height ratio on previews and final output to check the crop.
-- Local axes are X right/east, Y up, Z forward/north. Use metres except in Living Drop, which uses scene units. Angles are in degrees. Positive pitch points up. `lookAt` uses a local point and focuses there unless you supply a focus distance. Focal length is in millimetres. Set `auto: false` to take manual exposure control.
-- Keyframes have strictly increasing `at` times in seconds. Each property interpolates independently. The first and last frames sample the endpoints. Relative moves refer to the original pose. Use `pan: 360` for a full turn, `dolly` along the viewing axis, `truck` to move right, or `lift` to move vertically. Choose `smooth`, `linear` or `hold` easing. Focus interpolates in reciprocal distance.
-- Scene time advances by `speed / fps` per frame. Zero speed freezes simulation while the camera moves. Earth has its own renderer and fixed scene time. It accepts latitude `lat`, longitude `lon`, altitude in metres and yaw. Omit speed, spectral and bounces on Earth. Earth altitude interpolates logarithmically and longitude crosses the antimeridian by the shorter path.
-- One capture owns the camera at a time. Start with a low sample count. Maximum dimensions are 4096 per side and 12 megapixels total, or 960 per side for scouting. Video uses even dimensions, 2–36,000 frames and up to 512 MiB of encoded data. The actual frame count is the rounded product of duration and fps. Render time can greatly exceed playback time.
+- Give `lumen_pick` normalized coordinates from the top left. The default gate is the live viewfinder. Pass `aspect` equal to the export width divided by height for a different crop. Use the same ratio on the preview and final exposure.
+- Use `action: "track"` to retain a surface address. Set `throughGlass: true` for a subject behind a pane. On an illustrative section, `action: "core"` selects a highlighted atom. A smaller `field` opens finer structure at the selected site. The long edge is measured in metres down to `6.5e-16`. Use `frameX` and `frameY` to move the tracked patch relative to the centre in fractions of the long edge. Positive Y points up.
+- For a mid-shot acquisition, put `track: {x, y}` on a keyframe. It uses the movie gate at that timestamp. Later field keys interpolate logarithmically about that site. A subsequent position key can release the site and carry on walking. Keep lens zoom, manual focus and physical field as separate controls.
+- Local axes are X east, Y up and Z north. Distances are metres except for the scene units in Living Drop. Angles are degrees. Positive pitch looks up. `lookAt` focuses at its target unless you set a focus distance. Focal length is in millimetres. Use `auto: false` for manual exposure.
+- On Earth, specify latitude `lat`, longitude `lon`, altitude in metres and yaw. Positive altitudes interpolate logarithmically. Longitude takes the short route across the antimeridian. Each shutter sample resolves its own camera and map coverage.
+- Give keyframes strictly increasing `at` times in seconds. Each property has its own track. Relative moves refer to the initial pose. Use `pan: 360` for a turn, `dolly` along the viewing axis, `truck` to move right or `lift` to rise. Choose `smooth`, `linear` or `hold` easing. Focus interpolates in reciprocal distance.
+- Frame centres are spaced by `1 / fps`. A terminal key at the duration lands on the final frame. The simulation advances by `speed / fps` seconds per frame, independent of render time. Zero speed freezes the subject through the entire move.
+- One capture owns the camera at a time. Each side can be up to 4,096 pixels, with a 12-megapixel limit. Previews allow up to 960 pixels per side. Video uses even dimensions and 2–36,000 frames, with a 512 MiB encoded limit. Frame count rounds the product of duration and fps.
+
+## Refine a composition
+
+Call `lumen_refine` with `{"action":"start","x":0.23,"y":0.63,"radius":0.12,"samples":64,"noise":0.01}`. Omit the point to refine the full frame. The radius is a fraction of the long edge. Noise is a relative target. Set it to zero for a fixed sample count. Use actions `status`, `pause` and `resume` to check the sample count or preserve an exposure in progress. Moving the camera invalidates its samples. In the camera UI open **Performance & quality** and choose **Choose point**, **Tracked point** when available, or **Full frame**. Stills and video start fresh exposures.
 
 ## Access and retention
 

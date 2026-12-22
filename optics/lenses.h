@@ -141,15 +141,35 @@ static float lensRay(float x,float y,float w,float h,int physical,V *p,V *d){
   float u=lo(127.999f,r*4);int i=(int)u;
   V k=lerp(pupil[i],pupil[i+1],u-i);
   for(int a=0;a<7;a++){
-    float angle=a?TAU*rnd():sampleAngle,rad=physical&&a!=6?iris*(a?sqrtf(rnd()):sampleRadius):0;
+    float angle=a?TAU*rnd():sampleAngle,rad=physical&&a!=6?(1-in[1328])*iris*(a?sqrtf(rnd()):sampleRadius):0;
     float rx=k.x+rad*cosf(angle)*k.y,ry=rad*sinf(angle)*k.z;
     V orig=v(fx,fy,-filmZ),dir=norm(v((rx*fx-ry*fy)/r-fx,(rx*fy+ry*fx)/r-fy,filmZ));
     if(glass(&orig,&dir,0)){
       *p=mad(mad(cam,right,.001f*orig.x),up,.001f*orig.y);
       *d=norm(add(add(mul(forward,dir.z),mul(right,dir.x)),mul(up,dir.y)));
+      if(env==13&&in[1342])*p=add(*p,IN(1360));
+      if(in[1329]>0){
+        V slope=add(mul(right,in[1340]),mul(up,in[1341]));
+        *d=norm(mad(*d,slope,dot(*d,forward)));
+      }
       float falloff=1/(1+.45f*sq((r-k.x)/filmZ));
       return hi(.32f,falloff*falloff);
     }
   }
   return 0;
+}
+
+// Calibrate the inspection relay with the actual refracted chief ray.
+// Express the residual as a slope on the film axes, never a translation
+// of the subject or a post-processing warp. Setup runs once per pose.
+static inline void relaySetup(void){
+  if(!lensID||!(in[1329]>0)||(env==13&&in[1342]))return;
+  in[1340]=in[1341]=0;
+  V p=cam,d=forward;
+  if(!lensRay(.5f+in[1336],.5f-in[1337],1,1,0,&p,&d))return;
+  float z=in[1329],f=dot(d,forward);
+  if(f<=.00001f)return;
+  V at=mad(sub(p,cam),d,z/f);
+  in[1340]=(in[1338]-dot(at,right))/z;
+  in[1341]=(in[1339]-dot(at,up))/z;
 }

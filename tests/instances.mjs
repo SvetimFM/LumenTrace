@@ -22,7 +22,11 @@ function shot(mb,ox=0){
    focus:5,ox,wildlife:1,weather:.1,rain:0,sunMode:6,alt:.65,az:.1,bounces:3}
  const {geometry:g,dynamic,params:u}=frameFor(s,city,actors,false,3840)
  assert(g.bytes<=bedBudget())
- assert.equal(g.ids.length,({5:2,12:4,24:8})[mb])
+ // A different device may store topology once or use a denser
+ // acceleration structure. It must see all the same instances.
+ assert.equal(g.ids.length,patches.length,'Changed plant population')
+ assert.equal(g.bytes,g.detail.byteLength+g.vertices.byteLength)
+ assert.equal(g.primitives,8*(18302+3*6*40))
  assert.equal(u[1090],2*g.ids.length-1)
  assert.equal(g.detail,frameFor(s,city,actors,false,3840).geometry.detail,'Stationary packet should not be copied')
  assert(g.detail.every(Number.isFinite)&&g.vertices.every(Number.isFinite))
@@ -46,8 +50,11 @@ function shot(mb,ox=0){
  return rgb
 }
 const small=shot(5),medium=shot(12),full=shot(24)
-assert.notDeepEqual(small,medium)
-assert.notDeepEqual(medium,full)
+for(const compact of [small,medium]){
+ const error=full.reduce((sum,v,i)=>sum+Math.abs(v-compact[i]),0)/(4*full.length)
+ console.log('Linear RGB drift across plant budgets',error)
+ assert(error<1e-6)
+}
 const shifted=shot(24,192)
 const error=full.reduce((sum,v,i)=>sum+Math.abs(v-shifted[i]),0)/(4*full.length)
 console.log("Linear RGB mean absolute error after rebasing",error)

@@ -1,6 +1,18 @@
+// A synthetic receiver replaces the whole district, including its
+// plantings. Preserve just the actual wet attachment and its optics.
+export function benchPane(frame){
+ const {geometry,params}=frame
+ if(!params[1084])return frame
+ const detail=geometry.detail.subarray(params[342])
+ params[342]=0
+ params.fill(0,1084,1092)
+ return {...frame,geometry:{source:geometry.source,window:geometry.window,
+   planet:geometry.planet,detail,vertices:new Float32Array(4)}}
+}
 // Fixed two-leaf district. A reflective fixture in front of the pane
 // sends light back toward a red emitter behind the entrance pupil.
-export function returnFixture({geometry,params},bounces){
+export function returnFixture(frame,bounces){
+ const {geometry,params}=benchPane(frame)
  const source=new Float32Array([
    2,0,0,0,
    -1,1,.12,1, 1,3,.22,20,

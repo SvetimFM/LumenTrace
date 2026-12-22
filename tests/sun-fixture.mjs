@@ -1,10 +1,12 @@
+import {benchPane} from './return-fixture.mjs'
 // Illuminate a glossy receiver from the camera side. At z=-0.3 mm the
 // emergent beam is 1.28 mm below the unrefracted extension.
 import assert from 'node:assert/strict'
 import {tree} from '../dist/streets.js'
 
 export const sunSetup={lightField:5,lens:165,stop:22,sheet:0,density:0,glassMM:4}
-export function sunFixture({geometry,params},depth,block,terrain=false){
+export function sunFixture(frame,depth,block,terrain=false){
+ const {geometry,params}=benchPane(frame)
  // A vertical rock face uses the terrain shading and shadow branch.
  const normal=2*4096+2048
  const source=tree([terrain?

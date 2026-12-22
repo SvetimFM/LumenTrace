@@ -1,3 +1,5 @@
+import {lampOffset} from '../dist/practical.js'
+import {checkActors} from './actor-fixture.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
 import {attach,street,buildCity,moving} from '../dist/streets.js'
@@ -75,7 +77,12 @@ for(const [i,o] of scene.objects.entries()){
  assert.deepEqual(structureRecipe(back),structureRecipe(o))
  assert.deepEqual(sculpture(back),sculpture(o))
 }
-assert.equal(pack(copy)[53],5)
+// All five emissive structures and all four waterfront pendants travel
+// together, including the first lamp beyond the inline light records.
+const lamps=pack(copy)
+assert.equal(lamps[53],9)
+assert.deepEqual(Array.from({length:9},(_,i)=>lamps[lampOffset(i)+7]),[0,1,2,3,4,-1,-2,-3,-4])
+assert.equal(pack({...copy,neon:0})[53],5)
 
 // A gallery-size set of 24 maximum-span bridges still fits both link and
 // actor buffers, including material parameters and all truss diagonals.
@@ -84,7 +91,7 @@ full.objects=Array.from({length:24},(_,i)=>({...copy.objects[1],x:i*1.761287,pla
 assert(recipe(full).length<6500)
 assert.deepEqual(restoreLink(city(),recipe(full)).objects.map(structureRecipe),full.objects.map(structureRecipe))
 const packed=moving(full,buildCity(full))
-assert(packed.length<179204&&packed.every(Number.isFinite))
+checkActors(packed)
 const e=engine(new WebAssembly.Module(read('dist/lens.wasm')))
 const s=city(),w=160,h=96
 Object.assign(s,{wildlife:0,people:0,traffic:0,yaw:0,pitch:0,lens:28,target:[0,300,0]})

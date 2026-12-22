@@ -7,7 +7,6 @@
 #define EPS 0.000031f
 #define MAXOBJ 32
 #define MAXP 18
-#define SZ 512
 #define EW 2048
 #define EH 280
 typedef struct {float x,y,z;} V;
@@ -33,7 +32,7 @@ static inline float smooth(float a,float b,float t){float k=sat((t-a)/(b-a));ret
 static inline float fract(float a){return a-floorf(a);}
 static inline uint32_t hash(uint32_t a){a^=a>>16;a*=0x7feb352d;a^=a>>15;a*=0x846ca68b;return a^(a>>16);}
 static inline float hsh(uint32_t a){return (hash(a)>>8)*(1.0f/16777216);}
-static uint32_t rng,seed,oldseed;
+static uint32_t rng,seed;
 static inline float rnd(){rng^=rng<<13;rng^=rng>>17;rng^=rng<<5;return (rng>>8)*(1.0f/16777216);}
 static inline float noise(float x,float y,int m){
   int i=(int)floorf(x),j=(int)floorf(y);float a=x-i,b=y-j;
@@ -46,68 +45,26 @@ static float fbm(float x,float y,int n,int oct,float gain){
   for(int i=0;i<oct;i++){f+=g*noise(x,y,n);w+=g;g*=gain;n*=2;x*=2;y*=2;y+=17.44f;}
   return f/w;
 }
-static V sky[EW*(EH+1)],wave[SZ*SZ];
+// The spherical material and authored studio skies never coexist.
+// A district chart can be visible between petals, so these bytes must
+// not alias the vertices of a resident specimen.
+static union {V pixels[EW*(EH+1)];unsigned char chart[1024*1024*4];} skies;
+static V *const sky=skies.pixels;
 static Object obj[MAXOBJ];
 static V analyzer;
 static V cam,forward,right,up,sun,lightTint,skyTop,horizon,rose,sea;
 static int count,env,style,quality,channel,blades;
 static float az,alt,wind,tm,power,sunR,focal,aperture,focus,shutter,waterlevel,liquid,abbe;
-static float in[1280],out[512*512*3];
+// Setup finishes both separable caustic passes before exposing the
+// first row. The horizontal scratch plane and film stripe never overlap.
+#define MAP 384
+static float in[196608]; // maxPacket in practical.js
+static union {float pixels[512*512*3]; V horizontal[MAP*MAP];} work;
+static float *const out=work.pixels;
+static V *const fluxCopy=work.horizontal;
 float *input(){return in;}float *output(){return out;}
 static float wrap(float x){return fract(x+.5f)-.5f;}
-void initWave(){
-  // A tile of directional gravity and capillary waves, including analytic slopes.
-  // Keep a row of heights and slopes hot while accumulating every mode,
-  // then interleave once for the shared CPU/GPU wave texture.
-  enum { MODES=54 };
-  float xx[MODES][SZ],zz[MODES][SZ],kx[MODES],kz[MODES];
-  int nz[MODES];
-  for(int j=0;j<MODES;j++){
-    float dir=TAU*hsh(seed+13*j)+.4f;
-    float freq=4.1f*powf(39.f,j/(float)MODES);
-    int nx=roundf(freq*cosf(dir)*.68f);
-    nz[j]=roundf(freq*sinf(dir)*1.22f);
-    float phase=hsh(seed+29*j)*TAU;
-    float amp=.0021f*powf(freq/4.f,-1.15f);
-    kx[j]=nx*TAU/3.4f;kz[j]=nz[j]*TAU/3.4f;
-    for(int x=0;x<SZ;x++){
-      float a=x*nx*(TAU/SZ)+phase;
-      xx[j][x]=amp*sinf(a);zz[j][x]=amp*cosf(a);
-    }
-  }
-  for(int y=0;y<SZ;y++){
-    float height[SZ]={0},dx[SZ]={0},dz[SZ]={0};
-    for(int j=0;j<MODES;j++){
-      float b=y*nz[j]*(TAU/SZ),c=cosf(b),s=sinf(b);
-#if defined(__wasm_simd128__)
-      #pragma clang loop vectorize(enable) vectorize_width(4)
-#endif
-      for(int x=0;x<SZ;x++){
-        float slope=zz[j][x]*c-xx[j][x]*s;
-        height[x]+=xx[j][x]*c+zz[j][x]*s;
-        dx[x]+=slope*kx[j];dz[x]+=slope*kz[j];
-      }
-    }
-    for(int x=0;x<SZ;x++)wave[y*SZ+x]=v(height[x],dx[x],dz[x]);
-  }
-}
-static inline V waves(float x,float z){
-  float a=(x+.227f*tm)*(SZ/3.4f),b=(z+.151f*tm)*(SZ/3.4f);
-  int i=(int)floorf(a),j=(int)floorf(b),i0=i&511,j0=(j&511)*SZ,i1=(i+1)&511,j1=((j+1)&511)*SZ;
-  V water=mul(lerp(lerp(wave[i0+j0],wave[i1+j0],a-i),lerp(wave[i0+j1],wave[i1+j1],a-i),b-j),wind);
-  if(in[39]>0){
-    float dx=x-in[40],dz=z-in[41],r=sqrtf(dx*dx+dz*dz+.000001f);
-    float t=fabsf(tm-in[42])+.35f;
-    float q=r-t*.39f;
-    if(fabsf(q)<.36f){
-      float env=.0052f*expf(-q*q*67-1.35f*t);
-      float phase=r*105.f-t*43.f;
-      float strength=env*(105*cosf(phase)-134*q*sinf(phase))/r;
-      water=add(water,v(env*sinf(phase),strength*dx,strength*dz));
-    }
-  }
-  return water;
-}
+#include "water.h"
 // A horizontal line of the first cloud field shares its vertical
 // coordinate. Hash each lattice corner once, carrying the right edge
 // into the next cell. Keep fbm's interpolation and octave order.
@@ -321,29 +278,48 @@ static inline float shifted(uint32_t v,uint32_t key){
   return filmShift(v<<8,key);
 }
 #include "spectrum.h"
+static inline V max3(V a,V b){return v(hi(a.x,b.x),hi(a.y,b.y),hi(a.z,b.z));}
 #include "transport.h"
+#define IN(i) v(in[i],in[(i)+1],in[(i)+2])
+#include "site.h"
 #include "brushed.h"
 #include "material.h"
 #include "lenses.h"
 static uint32_t cache;
+static int skyValid;
+unsigned char *surveyChart(void){skyValid=0;return skies.chart;}
+static void paneSetup(void);
+// The physical pupil is sampled at the origin. Its offsets belong
+// to both charts. An attached objective already emits garden rays.
+static inline int linkedLaunch(void){
+  return in[1084]>0&&in[1324]!=1&&(env==6||env==7||env==12);
+}
+static inline int mapPupil(void){
+  return in[1324]!=1&&in[29]==0&&(env==6||env==12);
+}
 void setup(){
   wavelength=0;
   seed=(uint32_t)in[0];env=in[1];style=in[2];az=in[3];alt=in[4];sunR=in[5];power=in[6];
   wind=in[7];waterlevel=in[8];liquid=in[9];abbe=in[10];blades=in[11];
-  #define IN(i) v(in[i],in[(i)+1],in[(i)+2])
+
   sun=v(sinf(az)*cosf(alt),sinf(alt),cosf(az)*cosf(alt));
   skyTop=IN(12);rose=IN(15);horizon=IN(18);lightTint=IN(21);sea=IN(24);
-  float yaw=in[27],pitch=in[28],distance=in[29];
+  float yaw=linkedLaunch()?in[555]:in[27],pitch=in[28],distance=in[29];
   forward=v(sinf(yaw)*cosf(pitch),-sinf(pitch),cosf(yaw)*cosf(pitch));
   right=v(cosf(yaw),0,-sinf(yaw));up=v(sinf(yaw)*sinf(pitch),cosf(pitch),cosf(yaw)*sinf(pitch));
-  cam=mad(IN(30),forward,-distance);
+  if(in[1324]==1){
+    forward=IN(1336);right=IN(1339);up=IN(1342);
+  }else if(env==12&&in[1342]){
+    forward=IN(1336);right=IN(1339);up=crossPath(forward,right);
+  }
+  cam=linkedLaunch()||mapPupil()?uni(0):mad(IN(30),forward,-distance);
   analyzer=add(mul(right,cosf(in[43])),mul(up,sinf(in[43])));
   focal=in[33]*.001f;focus=in[35];aperture=lo(focal,.95f*focus)/(2*in[34]);shutter=in[36];
-  cameraSetup();
+  cameraSetup();relaySetup();
+  if(env==13&&in[1342])paneSetup();
   if(env>=6){count=0;return;}
   uint32_t key=seed*31+env*133+style*555;
-  if(cache!=key){environment();cache=key;}
-  if(oldseed!=seed){initWave();oldseed=seed;}
+  if(!skyValid||cache!=key){environment();cache=key;skyValid=1;}
   count=(int)in[37];
   for(int i=0;i<count;i++){
     Object *o=obj+i;int p=48+i*16;
@@ -366,6 +342,14 @@ void setup(){
       plane(o,0,1,0,.48f);plane(o,0,-1,0,.79f);
     }
   }
+}
+static inline float panelDistance(V p,V d,float limit){
+  if(env==2&&in[1349]>0&&fabsf(d.y)>1e-7f){
+    float t=-p.y/d.y;
+    V q=mad(p,d,t);
+    if(t>EPS&&t<limit&&fabsf(q.x)<.5f*in[1349]*in[1351]&&fabsf(q.z)<.5f*in[1350]*in[1351])return t;
+  }
+  return -1;
 }
 static inline Hit closest(V p,V d,int inside,int underwater){
   Hit h={60.f,{0,1,0},-2};
@@ -400,28 +384,16 @@ static inline Hit closest(V p,V d,int inside,int underwater){
     h=(Hit){t,N,i};
   }
   if(inside<0){
+    float t=panelDistance(p,d,h.t);
+    if(t>0)h=(Hit){t,{0,d.y<0?1:-1,0},-5};
     if(underwater&&d.y<0){
       float k=(waterlevel-(env==4?in[44]:.32f)-p.y)/d.y;
       if(k>EPS&&k<h.t)h=(Hit){k,{0,1,0},-3};
     }
-    if(underwater?d.y>.0005f:d.y<-.0005f){
-      float base=waterlevel-p.y,k=base/d.y;
-      if(k>-.08f&&k<h.t+.28f){
-        V w=uni(0);
-        if(wind>.0001f||in[39]>0){
-          for(int i=0;i<3;i++){
-            w=waves(p.x+k*d.x,p.z+k*d.z);
-            float test=(base+w.x)/d.y;
-            k=mix(k,test,.8f);
-          }
-        }
-        if(k>.00008f&&k<h.t){
-          V n=norm(v(-w.y,1,-w.z));
-          if(underwater)n=mul(n,-1);
-          if(dot(n,d)>-.0001f)n=v(0,underwater?-1:1,0);
-          h=(Hit){k,n,-1};
-        }
-      }
+    V w=waterRay(p,d,waterlevel,0,underwater?-1:1,.00008f,h.t);
+    if(w.x>0){
+      V n=norm(v(-w.y,1,-w.z));
+      h=(Hit){w.x,underwater?mul(n,-1):n,-1};
     }
   }
   return h;
@@ -451,9 +423,25 @@ static V transmission(V col,float d){
 }
 // Forward pass through the water surface and the glass. Photons splat onto
 // a diffuse tile floor. The first non-delta interaction ends the light path.
-#define MAP 384
 #define AREA 3.2f
-static V flux[MAP*MAP],fluxCopy[MAP*MAP];
+// Fixed-point splats commute across arbitrary path partitions. There are
+// 4*384^2 paths of at most 4096 units per channel (under 2^32 even if a
+// perfect focus deposits them all in one texel). Reuse the same storage
+// for the final radiance after the first filter axis has consumed the bins.
+#define PHOTON_COUNT (4*MAP*MAP)
+typedef struct {uint32_t r,g,b;} Splat;
+static union { V radiance[MAP*MAP]; Splat bins[MAP*MAP]; } lightMap;
+static V *const flux=lightMap.radiance;
+static inline void splat(Splat *q,V energy,float weight){
+  V value=mul(energy,weight*4096);
+  q->r+=(uint32_t)(lo(4096,hi(0,value.x))+.5f);
+  q->g+=(uint32_t)(lo(4096,hi(0,value.y))+.5f);
+  q->b+=(uint32_t)(lo(4096,hi(0,value.z))+.5f);
+}
+static inline V energyAt(int i){
+  Splat s=lightMap.bins[i];
+  return v(s.r,s.g,s.b);
+}
 static uint32_t fluxkey;
 static int fluxReady;
 static inline V bedLight(V p){
@@ -465,26 +453,39 @@ static inline V bedLight(V p){
   float edge=lo(lo(x,y),lo(MAP-x,MAP-y));
   return lerp(uni(.91f),k,smooth(3,32,edge));
 }
-static void photons(){
+static uint32_t lightKey(void){
   uint32_t key=seed;
   for(int j=1;j<48+count*16;j++){
     if(j==2||j==6||j==11||(j>=12&&j<37)||j==43)continue;
     union {float f;uint32_t i;} item={in[j]};
     key=hash(key^item.i);
   }
-  if(fluxkey==key&&fluxReady)return;
-  fluxkey=key;fluxReady=1;
-  for(int j=0;j<MAP*MAP;j++)flux[j]=uni(0);
-  if(sun.y<.022f)return;
-  tm=in[38];channel=0;rng=seed|1;
+  // A same-seed edit can change any decoded harmonic or timed impact.
+  for(int j=1912;j<2168;j++){
+    union {float f;uint32_t i;} item={in[j]};
+    key=hash(key^item.i);
+  }
+  return key;
+}
+void photonSlice(int first,int length){
+  fluxReady=0;
+  for(int j=0;j<MAP*MAP;j++)lightMap.bins[j]=(Splat){0,0,0};
+  if(sun.y<.022f||first<0||length<0||first>PHOTON_COUNT-length)return;
+  waterIndex=0;waterClock=0;tm=in[38];channel=0;wavelength=0;
   float startY=1.7f;
   for(int i=0;i<count;i++)startY=hi(startY,obj[i].p.y+obj[i].r*1.34f+.02f);
   // Stratification on a virtual horizontal plane through the mean water level.
-  for(int j=0;j<MAP*MAP*4;j++){
-    float x=(j%(MAP*2)+rnd())/(2*MAP)-.5f,z=((j/(MAP*2))+rnd())/(2*MAP)-.5f;
-    V d=norm(mad(sun,v(rnd()-.5f,rnd()-.5f,rnd()-.5f),sunR*1.7f));
+  for(int j=first;j<first+length;j++){
+    rng=hash(seed^((j+1u)*0x9e3779b9u))|1u;
+    float x=(j%(MAP*2)+rnd())/(2*MAP)-.5f;
+    float z=((j/(MAP*2))+rnd())/(2*MAP)-.5f;
+    float dx=rnd()-.5f;
+    float dy=rnd()-.5f;
+    float dz=rnd()-.5f;
+    V d=norm(mad(sun,v(dx,dy,dz),sunR*1.7f));
+    if(d.y<=.001f)continue;
     V p=mad(v(x*AREA,waterlevel,z*AREA),d,(startY-waterlevel)/d.y);
-    V watt=uni(.25f);
+    V watt=uni(1);
     d=mul(d,-1);
     int wet=0,inside=-1;
     for(int b=0;b<9;b++){
@@ -495,10 +496,10 @@ static void photons(){
         // but a bilinear weight would be negative.
         if(px>=0&&pz>=0&&px<MAP-1&&pz<MAP-1){
           int a=(int)px,c=(int)pz;
-          V *q=flux+a+c*MAP;
+          Splat *q=lightMap.bins+a+c*MAP;
           px-=a;pz-=c;
-          q[0]=mad(q[0],watt,(1-px)*(1-pz));q[1]=mad(q[1],watt,px*(1-pz));
-          q[MAP]=mad(q[MAP],watt,(1-px)*pz);q[MAP+1]=mad(q[MAP+1],watt,px*pz);
+          splat(q,watt,(1-px)*(1-pz));splat(q+1,watt,px*(1-pz));
+          splat(q+MAP,watt,(1-px)*pz);splat(q+MAP+1,watt,px*pz);
         }
         break;
       }
@@ -508,7 +509,7 @@ static void photons(){
         if(obj[h.id].mat==2)break;
         d=reflect(d,h.n,-dot(h.n,d));p=mad(p,h.n,EPS*2);watt=prod(watt,obj[h.id].filter);continue;
       }
-      int ni=h.id==inside?-1:h.id,nw=h.id==-1?!wet:ni<0?(p.y<waterlevel+waves(p.x,p.z).x):0;
+      int ni=h.id==inside?-1:h.id,nw=h.id==-1?!wet:ni<0?waterInside(p,waterlevel):0;
       float n1=indexAt(inside>=0?inside:wet?-1:-2),n2=indexAt(ni>=0?ni:nw?-1:-2);
       Dielectric w=dielectric(n1,n2,-dot(h.n,d));
       if(w.ct<=0){d=reflect(d,h.n,w.ci);p=mad(p,h.n,EPS*2);continue;}
@@ -517,15 +518,26 @@ static void photons(){
       wet=nw;inside=ni;
     }
   }
+}
+
+void installFlux(void){
+  fluxkey=lightKey();fluxReady=1;
   // Clamp the tent filter independently on each axis, as in filterLight.
+  // Normalize by 4096 counter units, four paths and four horizontal taps.
   for(int y=0;y<MAP;y++)for(int x=0;x<MAP;x++){
     int i=y*MAP+x;
-    fluxCopy[i]=mul(add(add(flux[i-(x>0)],flux[i+(x<MAP-1)]),mul(flux[i],2)),.25f);
+    fluxCopy[i]=mul(add(add(energyAt(i-(x>0)),energyAt(i+(x<MAP-1))),mul(energyAt(i),2)),1.f/65536);
   }
   for(int y=0;y<MAP;y++)for(int x=0;x<MAP;x++){
     int i=y*MAP+x;
     flux[i]=mul(add(add(fluxCopy[i-MAP*(y>0)],fluxCopy[i+MAP*(y<MAP-1)]),mul(fluxCopy[i],2)),.25f);
   }
+}
+
+static void photons(void){
+  if(fluxReady&&fluxkey==lightKey())return;
+  photonSlice(0,PHOTON_COUNT);
+  installFlux();
 }
 
 static V studioBed(V hit){
@@ -553,7 +565,47 @@ static inline int studioClear(V p,V d,float distance,int ignore){
     V gap=mad(delta,d,-t);
     if(dot(gap,gap)<=r*r)return 0;
   }
+  if(panelDistance(p,d,distance)>0)return 0;
+  // These endpoints travel upward in air or downward in water. Only
+  // directions steeper than the slope envelope can outrun every crest.
+  if(fabsf(d.y)<in[waterIndex+1915u]&&
+     waterRay(p,d,waterlevel,0,d.y<0?-1:1,.00008f,distance).x>0)return 0;
   return 1;
+}
+// The authored light table emits into the same path as the other
+// studio materials. Its data aliases the garden hierarchy between scenes.
+static inline const uint32_t *panelWords(void);
+static float tablePixel;
+static inline V panelInk(int i){
+ uint32_t word=panelWords()[i];
+ V ink=v(word&255,(word>>8)&255,(word>>16)&255);
+ return mul(prod(ink,ink),.67f/65025);
+}
+static V panelSample(float x,float y,int w,int h,int base){
+ x=lo(w-1,hi(0,x-.5f));y=lo(h-1,hi(0,y-.5f));
+ int i=base+(int)y*w+(int)x,j=i+(x<w-1),k=y<h-1?w:0;
+ return lerp(lerp(panelInk(i),panelInk(j),fract(x)),lerp(panelInk(i+k),panelInk(j+k),fract(x)),fract(y));
+}
+static V tableEmission(V p,float t){
+ int w=(int)in[1349],h=(int)in[1350],base=0;
+ float pitch=in[1351],foot=((pathLength+t)*tablePixel+t*diffuseCone)/pitch;
+ float x=p.x/pitch+.5f*w,y=.5f*h-p.z/pitch;
+ int level=0;
+ for(;level<3&&foot>=2;level++){
+   base+=w*h;w>>=1;h>>=1;x*=.5f;y*=.5f;foot*=.5f;
+ }
+ V result=panelSample(x,y,w,h,base);
+ if(level<3&&foot>1)
+   result=lerp(result,panelSample(x*.5f,y*.5f,w/2,h/2,base+w*h),smooth(1,2,foot));
+ if(foot<.5f){
+   // Resolve the triad only below the physical cell pitch. Its mean
+   // over an electrode period equals the parent emission.
+   float a=TAU*fract(x),b=cosf(TAU*fract(y));
+   V cells=v(cosf(a),cosf(a-TAU/3),cosf(a+TAU/3));
+   V gain=mul(mad(uni(1),cells,.66f),1-.15f*b);
+   result=prod(result,lerp(uni(1),gain,smooth(.5f,.17f,foot)));
+ }
+ return result;
 }
 // Studio media use -1 for air, -2 for water and nonnegative object IDs
 // for glass. Segment attenuation must cover emission AND the continuation.
@@ -564,6 +616,12 @@ static Event studioStep(V p,V d,int depth,int medium,int limit){
   V hit=mad(p,d,h.t),n=h.n,weight=uni(1),light=uni(0);
   if(inside>=0)weight=transmission(obj[inside].filter,h.t);
   if(wet)weight=transmission(v(3.2f,1.5f,.85f),h.t);
+  int k=h.id>=0?48+16*h.id:0,m=k?k+13:1401-h.id;
+  Relief relief=surfaceRelief(hit,n,d,h.t,depth,h.id==(int)in[1312],
+    k?mad(sub(p,IN(k)),d,h.t):hit,k?in[k+11]:0,in[m],in[m+1]);
+  n=k?facetRelief(n,relief,d,in[k+5]==0):siteNormal(n,relief);
+  if(h.id==-3)weight=mul(weight,1+relief.tint);
+  if(h.id==-5)return finishPath(prod(weight,d.y<0?tableEmission(hit,h.t):uni(.002f)));
   if(h.id==-3)return finishPath(prod(weight,studioBed(hit)));
   Object *o=h.id>=0?obj+h.id:0;
   float mask=1;
@@ -590,7 +648,7 @@ static Event studioStep(V p,V d,int depth,int medium,int limit){
     }
   }else{
     int nextInside=h.id==inside?-1:h.id;
-    int nextWet=h.id==-1?!wet:nextInside<0?(hit.y<waterlevel+waves(hit.x,hit.z).x):0;
+    int nextWet=h.id==-1?!wet:nextInside<0?waterInside(hit,waterlevel):0;
     float a=indexAt(inside>=0?inside:wet?-1:-2),b=indexAt(nextInside>=0?nextInside:nextWet?-1:-2);
     Dielectric w=dielectric(a,b,c);
     // At total internal reflection keep the original medium.
@@ -645,132 +703,187 @@ static Event studioStep(V p,V d,int depth,int medium,int limit){
   if(depth==limit)return finishPath(mad(light,bandProduct(weight,skyRay(rd)),.33f));
   return scatterPath(light,weight,startR,rd,medium);
 }
-static inline V plantFilter(V p,V d,float limit);
+static inline V plantFilter(V p,V d,float limit,int budget);
 #include "street.h"
 #include "frames.h"
+#include "matter.h"
+#include "membrane.h"
 #include "subjects.h"
+#include "planet-path.h"
 #include "linked.h"
 #include "nocturne.h"
-static inline float pickTheme(SurfaceHit h){
-  return h.q&&(h.type==7||h.type==9||h.type==12||h.type==14)?h.q[10]:0;
-}
+static void picked(SurfaceHit,V,V);
 #include "rain-glass.h"
 // Match pathBudget in rays.wgsl. Motion cost is controlled at the camera,
 // never by an individual geometry adapter halfway through a linked path.
-static inline int pathBudget(void){
-  int limit=(int)lo(32,hi(0,in[1032]));
+static inline int pathBudget(int requested){
+  int limit=(int)lo(32,hi(0,requested));
   if(quality||env<6)return limit;
   if(env==13)return (int)lo(limit,5);
-  if(env==6)return (int)lo(limit,in[37]>0?3:1);
+  // A reflected crest or window can see another interface, including
+  // when the editor's independent prop list is completely empty.
+  if(env==6||env==12||linkedLaunch())return (int)lo(limit,3);
   return (int)lo(limit,env==10?1:2);
 }
 // Use the same correlated channel dispatcher as rays.wgsl. An RGB
 // exposure can split by refractive index or by shutter time. A wavelength
 // packet already resolves dispersion, so it never splits by index again.
-static V radiance(V p,V d,float age){
-  int limit=pathBudget();
+static V radiance(V p,V d,float age,int limit){
+  if(linkedLaunch())launchGarden(&p,&d);
+  else if(mapPupil())p=add(IN(30),p);
   int split=quality&&((env<6&&wavelength==0&&abbe>.005f)||(env==10&&in[92]==2));
   uint32_t start=rng;
-  V result=uni(0);
-  for(int lane=0;lane<(split?3:1);lane++){
+  V result=uni(0),timing=uni(0);
+  if(quality&&shutter>0&&(env==6||linkedLaunch())&&in[1324]!=1){
+    V span=linkedLaunch()?shutterInterval(districtPupil,districtRay):shutterInterval(p,d);
+    if(span.z>0)timing=sweepPhase(span,age);
+  }
+  int lanes=split?3:timing.z>0?2:1;
+  for(int lane=0;lane<lanes;lane++){
     rng=start;
     channel=split?lane-1:0;
     if(env==10){
       float t=split?1-.5f*lane:in[92]==1?lo(4,floorf(age*5))*.25f:age;
-      exposurePose(t);silkClock=in[94]-t*shutter;
+      exposurePose(t);
+      waterIndex=split?(2-lane)*(uint32_t)in[94]:0;
+      waterClock=waterIndex?0:-t*shutter;
     }
+    if(timing.z>0){waterClock=((lane?timing.y:timing.x)-.5f)*shutter;tm=in[38]+waterClock;}
     V value=integrate(p,d,limit);
-    if(!split)return value;
+    if(lanes==1)return value;
+    if(!split){
+      result=mad(result,value,lane?1-timing.z:timing.z);
+      continue;
+    }
     if(lane==0)result.x=value.x;
     else if(lane==1)result.y=value.y;
     else result.z=value.z;
   }
   return result;
 }
+// Telecentric and perspective rays share a focus plane. Moving the
+// pupil changes parallax, while a ray at the anchor stays on the site.
+static inline V objectiveRay(float x,float y,float w,float h,V *d){
+  float step=in[1280]/hi(w,h);
+  V offset=mad(mul(right,(x-.5f*w)*step),up,(.5f*h-y)*step);
+  float k=in[1345];
+  *d=k?norm(mad(forward,offset,k/focus)):forward;
+  return mad(cam,offset,1-k);
+}
 static V ray(float x,float y,float w,float h){
+  if(env==13&&in[1342]&&!lensID){
+    V chief=IN(1343);
+    float u=(x-w*.5f)/hi(w,h)-in[1346],v=(h*.5f-y)/hi(w,h)-in[1347];
+    if(!u&&!v)return chief;
+    return norm(mad(mad(chief,right,u*in[1348]),up,v*in[1348]));
+  }
+  x-=w*in[1334];y+=h*in[1335];
   float scale=pxScale(w,h)*focal*1000;
   if((env==9||env==13)&&!lensID)scale/=hi(.05f,1-focal/focus);
   return norm(mad(mad(forward,right,(x-w*.5f)/scale),up,(h*.5f-y)/scale));
 }
-#include "matter.h"
 #include "micro-path.h"
 #include "depth.h"
-#include "planet-path.h"
-static inline Event surfaceStep(V p,V d,int depth,int medium,int limit){
-  if((env==6||env==7)&&in[1084]>0)return linkedStep(p,d,depth,medium,limit);
-  if(env==6)return streetStep(p,d,depth,medium,limit);
+static inline Event parentStep(V p,V d,int depth,int medium,int limit){
+  if((env==6||env==7||env==12)&&in[1084]>0)return linkedStep(p,d,depth,medium,limit);
+  if(env==6||env==12)return worldStep(p,d,depth,medium,limit);
   if(env==10)return silkStep(p,d,depth,medium,limit);
   if(env==11)return microStep(p,d,depth,medium,limit);
   if(env==13)return rainStep(p,d,depth,medium,limit);
-  if(env==12)return planetStep(p,d,depth,medium,limit);
   if(env>=7)return subjectStep(p,d,depth,medium,limit);
   return studioStep(p,d,depth,medium,limit);
 }
+#include "sections.h"
 static void picked(SurfaceHit h,V origin,V r){
- // Subject meshes keep their material coordinates while they deform.
- // Attribute 15 belongs to the owning flower (>0), pollinator (-1) or grass (-2).
- int subject=h.q&&h.type>=30&&h.type<=39;
- out[10]=subject?h.uv.x:0;out[11]=subject?h.uv.y:0;
+ // A buffer offset is only valid during this pick. The host replaces
+ // it with the exact route seed and joint from the same shutter pose.
+ if((env==6||env==7||env==12||env==13)&&h.q){
+   uintptr_t address=(uintptr_t)h.q;
+   if(address>=(uintptr_t)moving&&address<(uintptr_t)moving+sizeof(moving)){
+     out[26]=(float)(h.q-moving);
+     const float *chart=movingFrame(h.q);
+     if(chart||h.type==18||h.type==19){
+       V local=chart?actorRest(chart,h.q,h.uv):h.uv;
+       out[38]=local.x;out[39]=local.y;out[40]=local.z;out[41]=1;
+     }
+   }
+   else if(address>=(uintptr_t)city&&address<(uintptr_t)city+sizeof(city))
+     out[27]=(float)(h.q-city);
+ }
+ out[10]=h.type==38?h.uv.x:0;out[11]=h.type==38?h.uv.y:0;
+ if((env==7||env==9||in[1084]>0)&&h.type>=30&&h.q&&h.q[11]<0){
+   // The unbent component chart follows the winner, independent of
+   // primitive sorting, mesh offsets and BVH refits.
+   out[20]=h.q[15];out[21]=-h.q[11];
+   out[22]=h.uv.x;out[23]=h.uv.y;out[24]=h.uv.z;out[25]=h.type;
+ }
  V q=mad(origin,r,h.t);out[2]=q.x;out[3]=q.y;out[4]=q.z;out[5]=h.type;
  V n=h.type<0?v(0,1,0):h.normal;
- out[6]=n.x;out[7]=n.y;out[8]=n.z;out[9]=pickTheme(h);
- if(subject&&h.type==32&&h.q[15]==-1)out[9]=85;
+ out[6]=n.x;out[7]=n.y;out[8]=n.z;out[9]=h.q&&(h.type==7||h.type==9||h.type==2)?districtFinish(h):0;
 }
 static void pickRay(float x,float y,float w,float h){
-  out[12]=-1;out[10]=out[11]=0;pathLength=diffuseCone=0;streetPixel=1/(pxScale(w,h)*in[33]);
-  tm=in[38];V r=ray(x,y,w,h),origin=cam;
-  if(lensID&&!lensRay(x,y,w,h,0,&origin,&r)){
-    // A vignetted pixel has no chief ray. Do not accidentally select an
-    // invisible surface with the fallback ideal projection.
-    out[0]=-2;out[1]=0;picked((SurfaceHit){0,-1,0},origin,r);return;
-  }
-  if((env==6||env==7)&&in[1084]>0){
+  out[12]=out[26]=out[27]=-1;out[10]=out[11]=out[16]=out[20]=out[21]=out[41]=0;pathLength=diffuseCone=0;streetPixel=1/(pxScale(w,h)*in[33]);
+  waterIndex=0;waterClock=0;tm=in[38];
+  if(hasPlanet())preparePlanet(w,h);
+  V r=ray(x,y,w,h),origin=cam;
+  if(in[1324]==1){origin=objectiveRay(x,y,w,h,&r);}
+  else if(lensID)lensRay(x,y,w,h,0,&origin,&r);
+  if((env==6||env==7||env==12)&&in[1084]>0){
    V start=origin,dir=r;
-   SurfaceHit local=subjectHit(start,dir,30,0);
-   SurfaceHit world=districtHit(districtPoint(start),toDistrict(dir),local.type<0?54000:local.t);
-   int small=local.type>=0&&(world.type<0||local.t<=world.t);
-   SurfaceHit hit=small?local:world;
-   if(small&&env==6)hit.normal=toDistrict(hit.normal);
+   int launch=linkedLaunch();
+   if(launch)launchGarden(&start,&dir);
+   V q=launch?districtPupil:districtPoint(start);
+   V wdir=launch?districtRay:toDistrict(dir);
+   int small;
+   SurfaceHit hit=linkedHit(start,dir,q,wdir,launch?&plantOffset:0,0,54000,&small);
+   V worldNormal=hit.normal;
+   if(small&&env!=7)hit.normal=toDistrict(hit.normal);
    if(!small&&env==7)hit.normal=toGarden(hit.normal);
-   // A district prop seen between petals keeps its editor identity.
    out[0]=hit.type<0?-2:!small&&(hit.type==18||hit.type==19)?hit.q[9]:-4;
-   out[1]=hit.t*dot(r,forward);picked(hit,origin,r);
-   if(env==6){
-     V worldPoint=districtPoint(mad(origin,r,hit.t));
+   out[1]=hit.t*dot(r,forward);picked(hit,start,dir);
+   V worldPoint=mad(q,wdir,hit.t);
+   if(env!=7){
      out[2]=worldPoint.x;out[3]=worldPoint.y;out[4]=worldPoint.z;
+   }else if(!small&&hit.type>=0){
+     // Preserve the exact district hit before re-expression in garden
+     // coordinates. Inverting a rounded secondary frame loses its address.
+     out[13]=worldPoint.x;out[14]=worldPoint.y;out[15]=worldPoint.z;out[16]=-1;
+     out[17]=worldNormal.x;out[18]=worldNormal.y;out[19]=worldNormal.z;
    }
    // Return the mesh that actually won the ray test. A nearest-centre
    // guess can select a different plant when neighbouring beds overlap.
-   if(small&&hit.q){
-     int k=0;
-     while(k<(int)in[1090]/2 && hit.q>=fineNodes+(int)in[368+8*(k+1)+3])++k;
-     out[12]=k;
-   }
-   if(small&&env==6){
-     out[5]=9;
-     out[9]=hit.type==38?86:out[9]==85||hit.type==36?85:
-            hit.type==32?87:hit.type==33||hit.type==39?83:84;
-   }
+   if(small&&hit.q)pickedPlant(hit,start,dir,launch?&plantOffset:0);
+   if(small&&env!=7){out[5]=9;out[9]=hit.type==38?86:84;}
    return;
-  }if(env==13){rainPick(origin,r);return;}if(env==10){
-   exposurePose(0);float t=r.y<-.00001f?lo(80,-origin.y/r.y):80;
-   SurfaceHit h=subjectHit(origin,r,t,0);out[0]=h.type>=0?-4:t<80?-1:-2;out[1]=h.t*dot(r,forward);
-   picked(h,origin,r);return;
-  }if(env>=7){SurfaceHit h=subjectHit(origin,r,30,0);out[0]=h.type<0?-2:-4;out[1]=h.t*dot(r,forward);picked(h,origin,r);return;}if(env==6){SurfaceHit h=cityHit(origin,r,1,54000);out[0]=(h.type==18||h.type==19)?h.q[9]:h.type<0?-2:-4;out[1]=h.t*dot(r,forward);
+  }
+  if(env==13){rainPick(origin,r);return;}
+  if(env>=7&&env!=12){
+   if(env==10)exposurePose(0);
+   SurfaceHit hit=env==10?silkHit(origin,r):subjectHit(origin,r,30,0);
+   out[0]=hit.type<0?-2:hit.type==4?-1:-4;
+   out[1]=hit.t*dot(r,forward);
+   picked(hit,origin,r);
+   return;
+  }
+  if(env==6||env==12){
+  if(mapPupil())origin=add(IN(30),origin);
+  SurfaceHit h=worldHit(origin,r,1,1e15f);
+  out[0]=(h.type==18||h.type==19)?h.q[9]:h.type<0?-2:-4;out[1]=h.t*dot(r,forward);
   picked(h,origin,r);return;}Hit hit=closest(origin,r,-1,0);
   V p=mad(origin,r,hit.t);
   out[0]=hit.id;out[1]=dot(r,forward)*hit.t;out[2]=p.x;out[3]=p.y;out[4]=p.z;out[5]=hit.id;out[6]=hit.n.x;out[7]=hit.n.y;out[8]=hit.n.z;out[9]=0;
 }
-void pick(float x,float y,float w,float h){
-  // Autofocus and the microscope target the subject through clear panes.
-  focusThroughPane=1;
+void pick(float x,float y,float w,float h,int surface){
+  // The focus ray sees through uncoated panes. A tracking ray can
+  // address their near face as well as the subject behind them.
+  focusThroughPane=!surface;
   pickRay(x,y,w,h);
   focusThroughPane=0;
 }
 // Common random numbers for each wavelength keep the aperture, camera
 // shake and shutter instant coincident. Refract every physical lens surface
 // anew; using an RGB shift on one chief ray would lose longitudinal color.
-static V spectralPhoto(float x,float y,int w,int h,V p,V d,float age,int phase){
+static V spectralPhoto(float x,float y,int w,int h,V p,V d,float age,int phase,int limit){
   V basis[3];float signal[3];
   uint32_t initial=rng;
   for(int lane=0;lane<3;lane++){
@@ -779,7 +892,7 @@ static V spectralPhoto(float x,float y,int w,int h,V p,V d,float age,int phase){
     basis[lane]=response=bandResponse(wavelength);
     V origin=p,dir=d;
     float g=lensID?lensRay(x,y,w,h,1,&origin,&dir):1;
-    V L=g<=0?uni(0):radiance(origin,dir,age);
+    V L=g<=0?uni(0):radiance(origin,dir,age,limit);
     signal[lane]=dot(response,L)*g;
   }
   wavelength=0;
@@ -787,54 +900,100 @@ static V spectralPhoto(float x,float y,int w,int h,V p,V d,float age,int phase){
   V sum=mad(mad(mul(a,signal[0]),b,signal[1]),c,signal[2]);
   return max3(uni(0),mul(sum,1/dot(a,basis[0])));
 }
-void render(int w,int h,int y,int rows,int sample,int q){
+// The viewfinder keeps a compact record of the indirect contribution.
+// A stripe occupies at most 24576 pixels in the scheduler. Reuse unused
+// space following the stripe so no worker has to grow its linear memory.
+static int bounceCode(float value){
+  value=hi(0,value);
+  return (int)lo(254,.5f+255*value/(value+.125f));
+}
+static void filmPass(int w,int h,int y,int rows,int sample,int q,int limit,int addSample){
+  int survey=hasPlanet(),scope=env==11;
+  if(env==2&&in[1349]>0)tablePixel=1/(pxScale(w,h)*in[33]);
+  if(survey)preparePlanet(w,h);
+  // The mounting scene owns geometry. The objective owns the pixel
+  // scramble even when a ray continues through to that scene.
+  uint32_t filmSeed=scope||in[1324]==1?((uint32_t)in[1325]|((uint32_t)in[1326]<<16)):seed;
+  if(scope&&!microPrepare(w,h,filmSeed))return;
+  if(in[1280]>0){
+    sitePitch=in[1280]*1e6f/hi(w,h);
+    prepareSections(w,h);
+  }
   int checker=q<0&&env>=6&&w>2;
   if(checker)q=0;
-  quality=q;
+  quality=q;limit=pathBudget(limit);
   solarOffset=uni(0);solarMu=1;
   int throughGlass=env==13&&liveRain();
-  paneClear=throughGlass&&clearPaneBox(IN(334));
-  if(env==6||(env==7&&in[1084]>0)||throughGlass){
-    streetPixel=1/(pxScale(w,h)*in[33]);
-    if(throughGlass&&!lensID)streetPixel*=hi(.05f,1-focal/focus);
+  paneClear=throughGlass&&in[1084]==0&&clearPaneBox(IN(334));
+  streetPixel=1/(pxScale(w,h)*in[33]);
+  if((env==9||env==13)&&!lensID)streetPixel*=hi(.05f,1-focal/focus);
+  if(survey||env==6||(env==7&&in[1084]>0)||throughGlass){
     lighting();
   }
-  if(env==4&&q&&sample==0)photons();
+  // A fresh worker can begin at any stratum. The flux key, never
+  // the Sobol index, determines whether this instant needs new photons.
+  if(env==4&&q)photons();
   uint32_t sobol[5]={0};
-  if(q)for(int v=sample&4095,j=1164;v;v>>=1,j+=5)if(v&1)
-    for(int k=2;k<5;k++)sobol[k]^=(uint32_t)in[j+k];
+  // stripDirections in sampling.js packs the remaining three columns
+  // before the GPU sample window. Both backends may use the same packet.
+  if(q)for(int v=sample&4095,j=1164;v;v>>=1,j+=3)if(v&1)
+    for(int k=0;k<3;k++)sobol[k+2]^=(uint32_t)in[j+k];
+  int guide=!q&&w*rows<=131072&&(env==7||env==8||env==9||((env==6||env==12||env==13)&&in[1084]>0));
   FilmPoint film=filmPoint(q?sample:0);
   for(int i=0;i<w*rows;i++){
     int px=i%w,py=y+i/w;
+    float *extra=guide?out+3*(w*rows+i):0;
+    if(extra){extra[0]=extra[1]=extra[2]=0;primaryTag=0;}
     if(checker&&((px+py)&1))continue;
-    uint32_t key=py*w+px+seed;
+    uint32_t key=py*w+px+filmSeed;
     rng=hash(key*1619u+sample*3266489917u)|1;
     float jx=.5f,jy=.5f;
     V p=cam;
     if(q){
-      if(in[1098]>0)sampleSun(key,(uint32_t)sample,in[1098]);
+      if(!scope&&in[1098]>0)sampleSun(key,(uint32_t)sample,in[1098]);
       // A randomly shifted golden-ratio sequence for the first pane.
       // Use a common sample across wavelengths, independent of lens RNG.
-      if(env==6||env==7||throughGlass)primaryPaneSample=((hash(key+51913u)+sample*2654435769u)>>8)*(1.0f/16777216);
+      if(survey||env==6||env==7||throughGlass)primaryPaneSample=((hash(key+51913u)+sample*2654435769u)>>8)*(1.0f/16777216);
       jx=filmShift(film.x,key);jy=filmShift(film.y,key+757u);
       sampleAngle=TAU*shifted(sobol[2],key+231u);sampleRadius=sqrtf(shifted(sobol[3],key+4919u));
-      if(!lensID){
+      if(!lensID&&!scope){
       float angle=sampleAngle,radius=sampleRadius*aperture;
       if(blades>=3)radius*=cosf(PI/blades)/cosf((fract(angle/TAU*blades)-.5f)*TAU/blades);
       p=mad(mad(p,right,radius*cosf(angle)),up,radius*sinf(angle));}
     }
-    V d=ray(px+jx,py+jy,w,h);
+    if(in[1280]>0){
+      tapU=fract(jx+.61803399f)-jx;tapV=jy-fract(jy+.41421356f);
+      sensorU=(px+jx-.5f*w)/hi(w,h);
+      sensorV=(.5f*h-py-jy)/hi(w,h);
+      siteU=sensorU-in[1281];siteV=sensorV-in[1282];
+      if(env==13&&in[1363]){
+        sensorU-=in[1342]?in[1346]:in[1281];
+        sensorV-=in[1342]?in[1347]:in[1282];
+      }
+    }
+    V d;
+    if(scope){p=v(scopePad+px+jx,scopePad+py+jy,scopeDim);d=v(0,0,-1);}
+    else d=ray(px+jx,py+jy,w,h);
     float gain=1;
     int spectral=q&&in[1099]>.5f;
-    if(lensID&&!spectral){
+    if(in[1324]==1){p=objectiveRay(px+jx,py+jy,w,h,&d);}
+    else if(!scope&&lensID&&!spectral){
       gain=lensRay(px+jx,py+jy,w,h,q,&p,&d);
-      if(!gain){out[i*3]=out[i*3+1]=out[i*3+2]=0;continue;}
+      if(!gain){if(!addSample)out[i*3]=out[i*3+1]=out[i*3+2]=0;continue;}
     }
-    else if(q&&!lensID)d=norm(mad(sub(cam,p),d,focus/dot(d,forward)));
+    else if(!scope&&q&&!lensID)d=norm(mad(sub(cam,p),d,focus/dot(d,forward)));
     float age=q?shifted(sobol[4],key+45238u):0;
-    tm=in[38]+(q?(age-.5f)*shutter:0);
-    V rgb=spectral?spectralPhoto(px+jx,py+jy,w,h,p,d,age,(sample+hash(key))&3):radiance(p,d,age);
-    rgb=mul(rgb,gain);out[i*3]=rgb.x;out[i*3+1]=rgb.y;out[i*3+2]=rgb.z;
+    if(!scope){waterClock=q?(age-.5f)*shutter:0;tm=in[38]+waterClock;}
+    V rgb=spectral?spectralPhoto(px+jx,py+jy,w,h,p,d,age,(sample+hash(key))&3,limit):radiance(p,d,age,limit);
+    if(extra&&primaryTag){
+      V bounce=mul(sub(rgb,primaryLight),gain);
+      extra[0]=primaryTag;
+      extra[1]=primaryDistance;
+      extra[2]=bounceCode(bounce.x)+(bounceCode(bounce.y)<<8)+(bounceCode(bounce.z)<<16);
+    }
+    rgb=mul(rgb,gain);
+    if(addSample)rgb=add(read3(out+3*i),rgb);
+    out[i*3]=rgb.x;out[i*3+1]=rgb.y;out[i*3+2]=rgb.z;
   }
 
   // Reconstruct only the interactive preview. Never interlace a photograph.
@@ -845,18 +1004,21 @@ void render(int w,int h,int y,int rows,int sample,int q){
     }
   }
 }
-static float accumulated[65536*3];
+
+void render(int w,int h,int y,int rows,int sample,int q){
+ if(w<1||h<1||y<0||rows<1||rows>h-y||rows>262144/w)return;
+ if(sample<0)sample=0;
+ filmPass(w,h,y,rows,sample,q,(int)in[1032],0);
+}
+static float *exposeRows(int w,int h,int y,int rows,int first,int samples,int limit){
+ if(w<1||h<1||y<0||rows<1||rows>h-y||rows>262144/w||first<0||samples<1||samples>4096)return 0;
+ for(int j=0;j<samples;j++)filmPass(w,h,y,rows,first+j,1,limit,j!=0);
+ return out;
+}
 float *renderBatch(int w,int h,int y,int rows,int first,int samples){
-  int size=w*rows*3;
-  if(size>65536*3)return 0;
-  for(int j=0;j<samples;j++){
-    render(w,h,y,rows,first+j,1);
-    for(int i=0;i<size;i++)accumulated[i]=j?accumulated[i]+out[i]:out[i];
-  }
-  return accumulated;
+ return exposeRows(w,h,y,rows,first,samples,(int)in[1032]);
 }
 V *getSky(){return sky;}
-V *getWave(){return wave;}
 V *getFlux(){return flux;}
 static float facets[MAXOBJ*76];
 float *prepare(){

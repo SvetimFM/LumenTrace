@@ -52,7 +52,7 @@ for(const id of ['estuary','quay','orbit']){
  for(const lens of [8,30,1200]){
    const s={...scene,lens}
    const c=buildCity(s,detailView(s))
-   const n=(c.static[0]+1)/2
+   const n=(c.static.length-c.static[1])/16
    geometries.push(n)
    assert(n<=30000&&c.static.every(Number.isFinite))
    if(id==='orbit')assert(c.stats.instruments>1600)

@@ -31,7 +31,9 @@ function bounds(polygons,x,z){
 export function beds(A,g,s,view,avoid){
  const {ox=0,oz=0,field}=g,cx=view.x+ox,cz=view.z+oz
  const wild=!g.ground&&(g.wild||g.synthetic||field==='alpine'||field==='canyon')
- if(view.altitude>80||g.biome==='sea'||g.ground?.code===4)return []
+ // The root catalogue is a property of the parcel. Height can
+ // change the representation, never which roots a lens may search.
+ if(g.biome==='sea'||g.ground?.code===4)return []
  const out=[]
  function add(x,z,priority=false){
    const d=hypot(x-cx,z-cz)
@@ -47,7 +49,7 @@ export function beds(A,g,s,view,avoid){
  }
  const start=g.synthetic?[-.6875,3.1875]:starts[field||s.key]
  if(start)add(...start,true)
- if(s.key==='seattle'&&s.continuum){
+ if(s.key==='seattle'){
    add(...landingBed,true)
    // The window planter is on the same global 1/16 m grid as the wild beds.
    const c=Math.cos(pier.heading),b=Math.sin(pier.heading)

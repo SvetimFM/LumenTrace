@@ -59,7 +59,7 @@ static inline V bayRoom(float x, float y, float du, float dv, float f, int shop,
  float printKey=0.f;
  float wallX=originX+vx*z;
  float wallY=y+dv*z;
- // Plaster, a shallow coffered ceiling and wood or tiled floorf.
+ // Plaster, a shallow coffered ceiling and wood or tiled floor.
  if(z==ty){
    if(dv>0.f){
      mat=1.f;facet=.89f;
@@ -185,7 +185,7 @@ static inline V bayRoom(float x, float y, float du, float dv, float f, int shop,
        if(i>=10){cx-=.235f;cy=.365f;rx=.049f;ry=.096f;rz=.044f;finish=5.f;}
      }
    }
-   // A soft contact shadow around furniture that meets the floorf.
+   // A soft contact shadow around furniture that meets the floor.
    if((mat==2.f||mat==3.f)&&z==ty){
      float edge=hi(fabsf(wallX-cx)-rx,fabsf(z-cz)-rz);
      contact=lo(contact,.52f+.48f*smooth(-.02f,.122f,edge+cy-ry));
@@ -352,6 +352,154 @@ static inline V sandstone(float x, float z, float y, float h, float slope, float
  float brightness=(1.f-.52f*varnish)*(1.f+.23f*(fines-.5f)*(1.f-smooth(1.1f,7.f,px)));
  return v(brightness*(sandstoneRed+.24f*pale),brightness*(.086f+.095f*iron+.29f*pale),brightness*(.048f+.044f*vein+.20f*pale+.021f*varnish));
 }
+// Intersect a continuous extrusion inside its existing conservative box.
+// x,y are measured at the near face in the part's own coordinate frame.
+// Return distance from that face and the normal in the transverse plane.
+// A zero distance preserves a flat end cap. Negative means a clean miss.
+static inline V stockProfile(float x, float y, float dx, float dy, float w, float h, int wire){
+ V miss=v(-1.f,0.f,0.f);
+ if(wire){
+   if(x*x+y*y<=w*w){return v(0.f,0.f,0.f);}
+   float speed=dx*dx+dy*dy;
+   if(speed<.00000000000001f){return miss;}
+   float centre= -(x*dx+y*dy)/speed;
+   float u=x+centre*dx;
+   float nearestY=y+centre*dy;
+   float chord=w*w-u*u-nearestY*nearestY;
+   if(chord<=0.f){return miss;}
+   float t=centre-sqrtf(chord/speed);
+   if(t<0.f){return miss;}
+   return v(t,(x+t*dx)/w,(y+t*dy)/w);
+ }
+ float bevel=lo(.0016f,.18f*lo(w,h));
+ float excess=fabsf(x)+fabsf(y)-(w+h-bevel);
+ if(excess<=0.f){return v(0.f,0.f,0.f);}
+ float nx=panesel(-1.f,1.f,x>=0.f);
+ float ny=panesel(-1.f,1.f,y>=0.f);
+ float approach= -(nx*dx+ny*dy);
+ if(approach<=0.f){return miss;}
+ float t=excess/approach;
+ if(fabsf(x+dx*t)>w+.0000002f||fabsf(y+dy*t)>h+.0000002f){return miss;}
+ return v(t,.70710678f*nx,.70710678f*ny);
+}
+// Six flush fasteners are part of one addressed deck board. The opening,
+// steel head and dark drive stay fixed in the transverse saw coordinates.
+// No triangle, map entry or per-bolt texture has to go over the bus.
+static inline float deckX(float x){return x-.94f*floorf(x/.94f+.5f);}
+static inline float deckZ(float z){return z-panesel(-.054f,.054f,z>0.f);}
+static inline float deckMetal(float x, float y, float z){
+ float a=deckX(x);
+ float b=deckZ(z);
+ return panesel(0.f,1.f,y>.0116f&&a*a+b*b<=.000025f);
+}
+static inline V deckSeat(float x, float z, float dx, float dy, float dz){
+ float a=deckX(x);
+ float b=deckZ(z);
+ float radius=.00565f;
+ float gap=radius*radius-a*a-b*b;
+ if(gap<=0.f||dy>=0.f){return v(0.f,0.f,0.f);}
+ float base= -.00032f/dy;
+ float slope=a*dx+b*dz;
+ float speed=dx*dx+dz*dz;
+ if(base*(2.f*slope+speed*base)<=gap){return v(base,0.f,0.f);}
+ float chord=sqrtf(slope*slope+gap*speed);
+ float t=0.f;
+ if(slope>=0.f){t=gap/(chord+slope);}else{t=(chord-slope)/speed;}
+ return v(t,-(a+t*dx)/radius,-(b+t*dz)/radius);
+}
+// Turned head with an annular bevel and a stamped drive. Slopes are
+// evaluated in the same coordinates as the displacement of the seat.
+static inline V driveFinish(float x, float z, float key, float px){
+ float a=deckX(x);
+ float b=deckZ(z);
+ float angle=fract(key/512.f)*6.28318531f+(x-a)*9.f+(z-b)*66.f;
+ float cs=cosf(angle);
+ float sn=sinf(angle);
+ float u=cs*a+sn*b;
+ float w=cs*b-sn*a;
+ float slot=hi(lo(fabsf(u),fabsf(w))-.00054f,hi(fabsf(u),fabsf(w))-.00272f);
+ float edge=.00007f+lo(.0025f,px)*.54f;
+ float rim=sqrtf(a*a+b*b+.000000000001f);
+ float cut=smooth(-edge,edge,slot);
+ float dull=smooth(.00452f-edge,.00511f+edge,rim);
+ float band=1.f-smooth(.00031f,.00287f,px);
+ float mark=fieldValue(2441.f*a,1094.f*b)-.5f;
+ float tool=band*(.86f-fabsf(cut-.5f)*1.72f);
+ float small=fabsf(u)-fabsf(w);
+ float dx=panesel(0.f,panesel(tool,-tool,u>=0.f),small<0.f);
+ float dy=panesel(panesel(tool,-tool,w>=0.f),0.f,small<0.f);
+ float tilt=band*(46.f+.54f*dull/rim+11.f*sinf(rim*2741.f)+14.f*mark);
+ float gain=mix(.84f,(.065f+.935f*cut)*(1.f-.43f*dull)+.081f*mark,band);
+ return v(a*tilt+dx*cs-dy*sn,b*tilt+dy*cs+dx*sn,gain);
+}
+// Six outer lays. The neutral cylinder remains the collision envelope.
+// Only the resolvable share of a helix contributes a directional slope.
+static inline V strandFinish(float x, float y, float z, float key, float px){
+ float band=1.f-smooth(.00058f,.0062f,px);
+ if(band==0.f){return v(0.f,0.f,1.f);}
+ float theta=atan2f(y,x);
+ float turn=6.f*theta-z*399.f+fract(key/1024.f)*6.28318531f;
+ float joint=smooth(.47f,.978f,cosf(turn));
+ float micro=(1.f-smooth(.00016f,.00096f,px))*sinf(turn*5.f+64.f*z);
+ float rough=sinf(turn)*(.114f+.24f*joint)+.047f*micro;
+ return v(band*rough,-.399f*band*rough,1.f+band*(.068f-.34f*joint+.044f*micro));
+}
+// A flat-sawn board cuts a continuous three-dimensional growth field.
+// a follows the trunk, b is the width, c the cut height, all in metres.
+// The same pith, early/late wood and branch knots reach every cut face.
+// Resolve narrow pores only when the ray footprint can distinguish them.
+// Return diffuse gain and slopes along/across the grain.
+static inline V sawnBoard(float a, float b, float c, float key, float px){
+ float batch=fract(key/4194304.f);
+ float cut=fract(key/4096.f);
+ float salt=fract(key/512.f)*57.f;
+ float pitch=131.f+84.f*cut;
+ float diffuse=.655f+.135f*(batch-.5f);
+ if(px>.15f){return v(diffuse,0.f,0.f);}
+ float u=a+salt*.0625f;
+ float pith=b+.29f*(cut-.5f)+.016f*(fieldValue(.73f*u,salt)-.5f);
+ float lift=c+.093f+.115f*batch+.013f*(fieldValue(salt,.46f*u)-.5f);
+ float r=sqrtf(pith*pith+lift*lift+.000001f);
+ float warp=fieldValue(u*2.8f,r*19.f+salt);
+ float axis=a+.34f*salt;
+ float segment=floorf(axis);
+ float dx=fract(axis)-.31f-.38f*fieldValue(salt,segment);
+ float dy=b+.16f*(fieldValue(segment+31.f,salt)-.5f);
+ float q=dx*dx*.42f+dy*dy;
+ float size=.00012f+.00076f*fieldValue(segment,salt+31.f);
+ float knot=(1.f-smooth(1.f,11.f,q/size))*smooth(.32f,.55f,fieldValue(segment+4.f,salt));
+ float core=knot*(1.f-smooth(.21f,1.f,q/size));
+ float fibreBend=fieldValue(u*4.12f,73.f*r+salt);
+ float ring=r*pitch+1.42f*warp+2.5f*knot+.87f*fibreBend;
+ float flat=1.f-smooth(.035f,.15f,px);
+ float finish=1.f-smooth(.001f,.011f,px);
+ float ridge=sinf(6.28318531f*ring);
+ float late=smooth(.23f,.96f,ridge);
+ float value=diffuse*(1.f+flat*(.29f*(warp-.5f)-.58f*core+.16f*knot));
+ // Leached fibres turn pale, while interrupted checks collect dirt.
+ float exposure=fieldValue(.98f*u+salt,47.f*b+1.7f*warp);
+ value*=1.f+finish*.286f*(.31f-late)+flat*.237f*(exposure-.5f);
+ float tiltA=.006f*finish*(warp-.5f);
+ float tiltB=.039f*finish*ridge*pith/r;
+ if(px<.009f){
+   float fibres=(b+.48f*c)*495.f+ring*.89f+salt+1.18f*fibreBend;
+   float checkLine=fabsf(fract(.135f*fibres+.45f*warp)-.5f);
+   float split=smooth(.65f,.92f,fieldValue(4.4f*u,63.f*b+salt))*(1.f-smooth(.017f,.093f,checkLine));
+   value*=1.f-.59f*split*(1.f-smooth(.00038f,.003f,px));
+   float ray=fieldValue(12.f*u,fibres);
+   float grain=(1.f-smooth(.001f,.009f,px))*(ray-.5f);
+   value*=1.f+.31f*grain;
+   tiltB+=.091f*grain;
+   if(px<.0021f){
+     float fleck=fieldValue(84.f*u,3.8f*fibres+ray);
+     float pores=(1.f-smooth(.00019f,.0021f,px))*(fleck-.5f);
+     value*=1.f+.22f*pores;
+     tiltA+=.032f*pores;
+     tiltB+=.081f*pores;
+   }
+ }
+ return v(value,tiltA,tiltB);
+}
 // Pores fill before low points connect. Broad depressions stay mirror-like,
 // while a thinner film over aggregate inherits the slope of the pavement.
 // xy are normal slopes, z is the wet area fraction under the ray footprint.
@@ -403,16 +551,32 @@ static inline float oceanRange(float x, float y, float z, float dx, float dy, fl
  if(b>=0.f||c<=0.f||disc<0.f){return -1.f;}
  return c/(sqrtf(disc)-b);
 }
-// Two crossing long-wave trains. Frequencies follow sqrtf(g |k|), and
-// each band loses contrast independently as its footprint grows.
-static inline V oceanSwell(float x, float z, float t, float px, float wind, float weather){
- float strength=.055f+.043f*lo(wind,2.5f)+.063f*weather;
- float longWave=strength*cosf(.307f*x+.08f*z-1.764f*t)*(1.f-smooth(1.5f,7.f,px));
- float crossWave=strength*.62f*cosf(-.23f*x+.79f*z-2.841f*t)*(1.f-smooth(.6f,2.8f,px));
- return v(.968f*longWave-.28f*crossWave,0.f,.252f*longWave+.96f*crossWave);
-}
 // Work in one continuous noise field across the local terrain. Land cover
 // modulates the grain, while slope and the seasonal snow line are local.
+// Root mat between grass shoots. Most coarse mineral soil is covered
+// by thatch. Exposed fragments follow both the local soil and finer
+// gravel, so an eight-centimetre noise lobe is not a single tan rock.
+static inline V forestFloor(float cover, float bank, float fleck, float stone, float grit, float wet){
+ float wear=smooth(.61f,.91f,bank+.19f*(fleck-.5f));
+ float dry=smooth(.43f,.86f,.46f*stone+.24f*grit+.30f*fleck);
+ float moss=cover*(1.f-.5f*wear);
+ float bright=.71f+.26f*fleck+.37f*grit-.17f*wet;
+ float straw=.74f*wear+.59f*dry;
+ float red=.025f+.064f*moss+.079f*straw;
+ float green=.047f+.107f*moss+.024f*straw;
+ float blue=.016f+.019f*moss+.007f*straw;
+ return v(bright*red,bright*green,bright*blue);
+}
+// A signed contrast band converges to the reflected energy of cut grass
+// as the narrow blades merge within a footprint. Retain the same colour
+// under indirect illumination when the blade normals are unresolved.
+static inline float mulch(float stone, float grit, float chip){
+ return smooth(.633f,.799f,.48f*grit+.41f*stone+.11f*chip);
+}
+static inline float thatch(float broad, float thin, float density, float px){
+ float amount=.59f*(broad-.023f*(1.f-smooth(.11f,.48f,9.434f*px)))+.68f*(thin-.023f*(1.f-smooth(.11f,.48f,28.6f*px))-.0177f*(1.f-smooth(.11f,.48f,68.31f*px)));
+ return hi(.35f,1.f+density*amount);
+}
 static inline V landPalette(float red, float green, float blue, float up, float height, float region, float settled, float bank, float fleck, float turf, float wet){
  float grain=.39f+.47f*fleck+.24f*turf+.31f*bank;
  float lichen=panesel(0.f,.65f,region==3.f);
@@ -433,7 +597,7 @@ static inline V landPalette(float red, float green, float blue, float up, float 
 // YZ are slopes. The two closest seeds define a bisector. Measure distance
 // to that line rather than to a seed so the gaps have a consistent width.
 // Widen the profile and fade unresolved features with the ray footprint.
-static inline V cellPlate(float x, float y, float px){
+static inline V plateProfile(float x, float y, float px, float radius, float area){
  if(px>=.62f){return v(0.f,0.f,0.f);}
  float u0=fract(x);
  float v0=fract(y);
@@ -459,12 +623,25 @@ static inline V cellPlate(float x, float y, float px){
    }
  }
  float invLen=1.f/sqrtf(sq(bx-ax)+sq(by-ay)+.000001f);
- float t=(next-best)*.5f*invLen/(.047f+.41f*px);
+ // Filter the trough over the ray cone. Conserve its coverage as
+ // the width grows, accounting for the finite distance to a cell's
+ // outer edge. The mean coverage is measured on this lattice.
+ float width=sqrtf(sq(radius)+sq(.29f*px));
+ float signal=radius*(width+.158f)/(width*(radius+.158f));
+ float t=(next-best)*.5f*invLen/width;
  float seam=1.f/(1.f+t*t);
  float resolved=1.f-smooth(.12f,.62f,px);
- float slope=resolved*3.6f*t*seam*seam*invLen;
- float dye=.53f*(fract(23.f*shadeSeed)-.5f)*(1.f-seam)-.58f*seam;
+ float slope=resolved*signal*3.6f*t*seam*seam*invLen;
+ float dye=.53f*(fract(23.f*shadeSeed)-.5f)*(1.f-signal*seam)-.58f*(signal*seam-area);
  return v(resolved*dye,slope*(bx-ax),slope*(by-ay));
+}
+
+static inline V cellPlate(float x, float y, float px){
+ return plateProfile(x,y,px,.047f,.228f);
+}
+// Cell walls have finite width even in a perfectly resolved section.
+static inline V cellWall(float x, float y, float px){
+ return plateProfile(x,y,px,.065f,.29f);
 }
 
 // Raised veinlets surround small patches of mesophyll. The finer pattern
@@ -474,21 +651,23 @@ static inline V leafLace(float x, float y, float px){
  float warp=fieldValue(410.f*x,528.f*y);
  float curl=fieldValue(x*1470.f,y*1180.f)*(1.f-smooth(.0001f,.00055f,px));
  V veins=cellPlate(730.f*x+.65f*warp+.17f*curl,510.f*y-.42f*warp+.086f*curl,px*730.f);
- V cells=cellPlate(16200.f*x+warp,13800.f*y+warp,px*16200.f);
- return v(-.46f*veins.x+.37f*cells.x,-.18f*veins.y+.092f*cells.y,-.13f*veins.z+.081f*cells.z);
+ V cells=cellWall(16200.f*x+warp,13800.f*y+warp,px*8100.f);
+ return v(-.54f*veins.x+.51f*cells.x,-.18f*veins.y+.092f*cells.y,-.13f*veins.z+.081f*cells.z);
 }
 
 // Bark has broken scales, finer longitudinal fibres and small pores. On
 // birch the scales open across the limb. Moss obscures the bark below it.
 static inline V barkScale(float x, float y, float px, float warp, int birch, float moss){
- if(px>=.0087f){return v(0.f,0.f,0.f);}
+ if(px>=.0087f){return v(-(1.f-.88f*moss)*.212f*panesel(.82f,.46f,birch),0.f,0.f);}
  float uScale=panesel(72.f,32.f,birch);
  float vScale=panesel(23.f,121.f,birch);
  float bend=fieldValue(x*108.f,y*49.f);
  float split=fieldValue(x*343.f,y*167.f)*(1.f-smooth(.0005f,.0029f,px));
  V plates=cellPlate(x*uScale+2.f*warp+.63f*bend+.19f*split,y*vScale-.58f*bend+.14f*split,px*hi(uScale,vScale));
  float exposed=1.f-.88f*moss;
- float tint=exposed*plates.x*panesel(.82f,.46f,birch);
+ // The dark wall coverage is already in the bulk pigment. Reserve
+ // the high-frequency variation for the filtered plates.
+ float tint=exposed*(plates.x-.212f)*panesel(.82f,.46f,birch);
  float sx=exposed*plates.y*panesel(.49f,.11f,birch);
  float sy=exposed*plates.z*panesel(.16f,.39f,birch);
  if(moss>.001f&&px<.0013f){
@@ -497,11 +676,12 @@ static inline V barkScale(float x, float y, float px, float warp, int birch, flo
    sx+=moss*.62f*mat.y;
    sy+=moss*.57f*mat.z;
  }
- if(px<.0002f){
+ if(px<.00039f){
    float grain=fieldValue(1830.f*x,871.f*y);
-   V fibre=cellPlate(x*3200.f+6.f*bend+.42f*grain,y*712.f+2.f*warp+.25f*grain,px*3200.f);
-   V pores=cellPlate(x*17400.f+grain,y*13200.f+split,px*17400.f);
-   tint+=exposed*.54f*fibre.x+.49f*pores.x;
+   V fibre=cellWall(x*3200.f+6.f*bend+.42f*grain,y*712.f+2.f*warp+.25f*grain,px*1600.f);
+   // Integrate over jittered rays with a half-pixel cone radius.
+   V pores=cellWall(x*17400.f+grain,y*13200.f+split,px*8700.f);
+   tint+=exposed*.69f*fibre.x+.64f*pores.x;
    sx+=exposed*.27f*fibre.y+.15f*pores.y;
    sy+=exposed*.06f*fibre.z+.12f*pores.z;
  }

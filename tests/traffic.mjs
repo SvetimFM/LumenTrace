@@ -33,7 +33,7 @@ const eye=[-5,1.62,bodies[0].z]
 move(new Map(),eye,10,0,city)
 assert(eye[0]<-1.2)
 const t=scene()
-t.target=[0,1.62,16]
+t.walker=t.target=[0,1.62,16]
 for(let i=0;i<225;i++){
  t.time=i/60
  const [a]=resolveTraffic(t,city,[car(0,5)])

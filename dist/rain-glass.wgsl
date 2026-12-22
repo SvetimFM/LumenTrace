@@ -2,7 +2,7 @@
 // chart use mm. Camera paths and exposure samples come from rays.wgsl.
 @group(0) @binding(0) var<storage,read> sky:array<f32>;
 @group(0) @binding(1) var<storage,read> moving:array<f32>;
-struct Skin{t:f32,n:vec3f,cap:bool}
+struct Skin{t:f32,n:vec3f,cap:bool,owner:i32}
 const RAIN_FAR=1e9;
 const RAIN_EPS=.00004;
 const FRONT=vec3f(0,0,-1);
@@ -57,7 +57,7 @@ fn capOverlap(o:vec3f,r:vec3f,limit:f32,k:i32)->bool{
 // Traverse the projected ray through the CSR of swept footprints. In
 // liquid extend the connected interval through each buried exit.
 fn capQuery(p:vec3f,d:vec3f,limit:f32,inside:bool,dt:f32,shadow:bool)->Skin{
- var hit=Skin(limit,FRONT,false);
+ var hit=Skin(limit,FRONT,false,0);
  if(moving[3]==0.){return hit;}
  let n=i32(moving[0]);
  let scale=moving[1];
@@ -90,7 +90,7 @@ fn capQuery(p:vec3f,d:vec3f,limit:f32,inside:bool,dt:f32,shadow:bool)->Skin{
      let o=vec3f((q.xy+q.z*skew-centre-dt*velocity)*axes,q.z-moving[k+4]);
      let r=vec3f((d.xy+d.z*skew)*axes,d.z);
      if(shadow){
-       if(capOverlap(o,r,farT-nearT,k)){return Skin(0.,FRONT,true);}
+       if(capOverlap(o,r,farT-nearT,k)){return Skin(0.,FRONT,true,0);}
        continue;
      }
      let base=inside&&p.z==0.&&d.z<0.;
@@ -98,10 +98,10 @@ fn capQuery(p:vec3f,d:vec3f,limit:f32,inside:bool,dt:f32,shadow:bool)->Skin{
        let atEnd=bentCap(o+r*reach,moving[k+10],moving[k+11],moving[k+5]).w;
        if(atEnd>=0.){continue;}
        if(d.z>0.&&bentCap(o+r*(limit-nearT),moving[k+10],moving[k+11],moving[k+5]).w<=0.){
-         return Skin(limit,FRONT,false);
+         return Skin(limit,FRONT,false,0);
        }
      }
-     if(base&&limit==0.){return Skin(0.,FRONT,true);}
+     if(inside&&limit==0.){return Skin(0.,FRONT,true,0);}
      let f=1./dot(r,r);let t=-dot(o,r)*f;
      let offset=o+r*t;
      let disc=(sq(moving[k+5])-dot(offset,offset))*f;
@@ -139,7 +139,7 @@ fn capQuery(p:vec3f,d:vec3f,limit:f32,inside:bool,dt:f32,shadow:bool)->Skin{
      if(select(root+nearT<RAIN_EPS,root+nearT<=0.,base)||root+nearT>farT){continue;}
      if(select(root+nearT>=hit.t,hit.cap&&root+nearT<=hit.t,inside)){continue;}
      let normal=vec3f(g.xy*axes,g.z+dot(g.xy*axes,skew));
-     hit=Skin(root+nearT,normalize(normal),true);
+     hit=Skin(root+nearT,normalize(normal),true,k);
    }
    if(inside){
      if(!hit.cap||hit.t-nearT<=reach){break;}
@@ -193,7 +193,7 @@ fn rainFilm(x:f32,y:f32)->vec3f{
               .102+.027*sin(a)+.039*sin(b)+.009*sin(c))*u[54];
 }
 fn sheetRay(p:vec3f,d:vec3f)->Skin{
- var skin=Skin(RAIN_FAR,FRONT,false);
+ var skin=Skin(RAIN_FAR,FRONT,false,0);
  if(abs(d.z)<.00001){return skin;}
  var t=-p.z/d.z;
  if(d.z<0.&&p.z< -.18*u[54]-u[60]){return skin;}
@@ -230,7 +230,7 @@ fn rainIOR(m:i32)->f32{
  return spectralGlass(1.52);
 }
 fn paneAir(p:vec3f,d:vec3f,medium:i32,dt:f32,live:bool)->Skin{
- var h=Skin(RAIN_FAR,FRONT,false);
+ var h=Skin(RAIN_FAR,FRONT,false,0);
  if(medium<0){h=rainFront(p,d,dt);}
  if(medium==3&&d.z<0.){
    let t=(u[53]-p.z)/d.z;
@@ -239,10 +239,20 @@ fn paneAir(p:vec3f,d:vec3f,medium:i32,dt:f32,live:bool)->Skin{
  if(live&&h.t<RAIN_FAR&&any(abs(p.xy+d.xy*h.t)>vec2f(64))){h.t=RAIN_FAR;}
  return h;
 }
+// The primary ray starts at the actual, possibly displaced lens point.
+// Continuing rays use the medium from the preceding interface.
+fn initialPane(p:vec3f,d:vec3f,dt:f32,live:bool)->i32{
+ if(p.z>u[53]||(p.z==u[53]&&d.z>=0.)){return 3;}
+ if(live&&any(abs(p.xy)>vec2f(64))){return -1;}
+ if(p.z>0.||(p.z==0.&&d.z>0.)){return 2;}
+ if(u[54]>0.&&p.z>= -.18*u[54]-u[60]&&p.z+rainFilm(p.x,p.y).z>=0.){return 1;}
+ if(p.z>= -moving[2]&&capQuery(p,FRONT,0.,true,dt,false).cap){return 1;}
+ return -1;
+}
 // Match the deterministic interface query in optics/rain-glass.h.
 struct PaneInterface{
  position:vec3f,normal:vec3f,attenuation:vec3f,wave:Dielectric,
- next:i32,cap:bool,valid:bool,escaped:bool
+ next:i32,cap:bool,valid:bool,escaped:bool,owner:i32
 }
 fn paneInterface(p:vec3f,d:vec3f,medium:i32,skin:Skin,dt:f32,live:bool)->PaneInterface{
  var miss:PaneInterface;
@@ -261,7 +271,7 @@ fn paneInterface(p:vec3f,d:vec3f,medium:i32,skin:Skin,dt:f32,live:bool)->PaneInt
        let q=p+d*h.t;
        if(q.z+rainFilm(q.x,q.y).z>=0.){h.cap=false;}
      }
-     if(!h.cap){h=Skin(base,FRONT,false);next=2;}
+     if(!h.cap){h=Skin(base,FRONT,false,0);next=2;}
    }else{
      h=sheetRay(p,d);
      let offset=select(h.t,0.,h.t>=RAIN_FAR);
@@ -287,7 +297,7 @@ fn paneInterface(p:vec3f,d:vec3f,medium:i32,skin:Skin,dt:f32,live:bool)->PaneInt
  if(medium==1){weight=exp(-h.t*bandValue(rgb(50u)));}
  if(medium==2){weight=exp(-h.t*bandValue(vec3f(.0018,.00072,.0011)));}
  let w=dielectric(rainIOR(medium),rainIOR(next),-dot(d,n));
- return PaneInterface(a,n,weight,w,next,h.cap,true,false);
+ return PaneInterface(a,n,weight,w,next,h.cap,true,false,h.owner);
 }
 fn paneStart(a:vec3f,n:vec3f,destination:i32,transmit:bool)->vec3f{
  var eps=RAIN_EPS;
@@ -299,7 +309,32 @@ fn paneStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32,skin:Skin,dt:f32,live
  if(face.escaped){return rainExit(d);}
  if(!face.valid){return finishPath(vec3f(0));}
  if(medium<0&&depth==0){rainChief(p,d,face.cap);}
- let n=face.normal;let w=face.wave;
+ var n=face.normal;var w=face.wave;
+ if(medium<0||face.next<0){
+   let a=face.position;
+   let metres=.001*a;
+   var uv=metres;
+   var du=vec3f(1,0,0);var dv=vec3f(0,1,0);
+   var key=u[1562];var material=u[1563];
+   if(face.cap){
+     let k=face.owner;
+     let size=i32(moving[0]);let base=i32(moving[4+size*size]);
+     let i=base+12*i32(moving[3])+256*208+2*((k-base)/12);
+     let ratio=moving[i+1];
+     let q=(a.y+a.z*moving[k+7]-moving[k+1]-dt*moving[k+9])*moving[k+3];
+     let x=(a.x+a.z*moving[k+6]-moving[k]-dt*moving[k+8])*moving[k+2]+moving[k+11]*q*q;
+     let y=q+moving[k+10]*x*x;
+     let dq=vec3f(0,moving[k+3],moving[k+7]*moving[k+3]);
+     du=vec3f(moving[k+2],0,moving[k+6]*moving[k+2])+dq*(2.*moving[k+11]*q);
+     dv=dq+du*(2.*moving[k+10]*x);
+     du=(du-n*dot(n,du))*ratio;dv=(dv-n*dot(n,dv))*ratio;
+     uv=.001*vec3f(ratio*x,ratio*y,max(abs(a.x),abs(a.y)));
+     key=moving[i];material=u[1564];
+   }
+   let tracked=u[1312]==select(61.,62.,face.cap)&&(key<=0.||u[1290]==key);
+   n=siteNormal(n,chartRelief(metres,n,d,.001*length(a-p),depth>0,tracked,uv,du,dv,key,material));
+   w=dielectric(rainIOR(medium),rainIOR(face.next),-dot(d,n));
+ }
  var F=unpolarized(w);
  if(depth==0&&u[43]>=0.){
    let s=cross(d,n);
@@ -378,12 +413,16 @@ fn rainBoundary(a:vec3f,n:vec3f,reflected:vec3f,td:vec3f,attenuation:vec3f,F:f32
  if(depth>=limit){return finishPath(light);}
  return scatterPath(light,weight,start*.001,rd,destination);
 }
+fn shutterInterval(origin:vec3f,d:vec3f)->vec3f{return vec3f(0);}
 fn splitChannels()->bool{return false;}
 fn preparePath(channel:i32){}
-fn surfaceStep(origin:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
+fn surfaceStep(origin:vec3f,d:vec3f,depth:i32,tag:i32,limit:i32)->Event{
  let p=origin*1000.;
  let dt=rainTimeOffset();
+ var medium=tag;
+ if(depth==0){rainShift=vec3f(0);medium=initialPane(p,d,dt,false);}
  let h=paneAir(p,d,medium,dt,false);
  if(medium<0&&h.t>=RAIN_FAR){return rainExit(d);}
+ if(medium==3&&h.t>=RAIN_FAR){return finishPath(rainSky(d,depth));}
  return paneStep(p,d,depth,medium,limit,h,dt,false);
 }

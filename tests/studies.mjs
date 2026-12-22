@@ -21,7 +21,17 @@ for(let n=1;n<=4096;n*=2){
 }
 const e=engine(new WebAssembly.Module(read('dist/lens.wasm')));
 readPortrait(read('dist/portrait.glb').buffer);
-e.upload(null,null,null,execFileSync('convert',['dist/portrait.jpg','-depth','8','rgba:-'],{maxBuffer:5000000}));
+function portraitPixels(){
+ const options={maxBuffer:5000000}
+ try{return execFileSync('convert',['dist/portrait.jpg','-depth','8','rgba:-'],options)}
+ catch(error){
+   if(error.code!=='ENOENT')throw error
+   return execFileSync('ffmpeg',['-v','error','-i','dist/portrait.jpg','-pix_fmt','rgba','-f','rawvideo','-'],options)
+ }
+}
+const texture=portraitPixels()
+assert.equal(texture.length,1024*1024*4)
+e.upload(null,null,null,texture)
 const render=(s,i=0)=>{
   e.set(pack(s));const frame=e.batch(62,40,0,40,i,2);
   assert(frame.every(v=>v>=0&&Number.isFinite(v)));assert(frame.some(v=>v>.05));return frame

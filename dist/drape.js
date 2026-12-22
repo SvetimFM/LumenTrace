@@ -1,3 +1,6 @@
+import {imageRef,bindPrint} from './print-asset.js'
+import {intrinsicSite} from './surface-material.js'
+import {solverInstant,startForces,record,replay,inputDrive,same,HOLD,RELEASE,GUST,PLUCK,SPLASH} from './forces.js'
 // Fixed-time position dynamics in metres. X runs across the weft, Y points up.
 // Each vertex is shared between the mechanical solver and the optical mesh.
 export const COLS=42,ROWS=24,STRIDE=COLS+1,COUNT=STRIDE*(ROWS+1),HZ=72;
@@ -12,7 +15,7 @@ export function stageSettings(seed){
  const first=seed===seed0;
  return {type:10,seed,style:0,objects:[],wind:first?1:.65+(seed%117)*.008,ripple:null,
   pin:first?0:seed%3,gravity:1,speed:.7,finish:first?0:seed%5,skyMode:first?0:Math.floor(seed/5)%4,
-  glow:.95,waves:.64,echo:0,air:0,time:0,rewind:0,rings:[],target:[0,.97,0],pitch:.034,
+  glow:.95,waves:.64,echo:0,air:0,time:94/HZ,rewind:0,rings:[],target:[0,.97,0],pitch:.034,
   yaw:0,distance:5.92,lens:36,focus:6.04,stop:5.6,shutter:1/125,optic:0,blades:7,ev:0,
   rig:-1,lamp:0,backdrop:0,lights:[
     {direction:-52,elevation:38,intensity:2.45,range:2.5,size:60,gel:0},
@@ -21,9 +24,9 @@ export function stageSettings(seed){
   ]}
 }
 export function packStage(s,a){
- // 88..103 describe the fabric, 104..135 hold eight radial impulses.
- a.set([s.finish,s.skyMode,s.glow,s.waves,s.echo,s.photo&&cloth(s).texture?1:0,s.time-s.rewind,s.rings.length,0,0,0,0,0,0,0,0],88);
- s.rings.forEach((q,i)=>a.set(q,104+4*i));
+ a.set([...intrinsicSite(s,-4,38),...intrinsicSite(s,-1,4),span,height],1402)
+ // The free surface and the impact tape travel with every observation.
+ a.set([s.finish,s.skyMode,s.glow,0,s.echo,s.photo&&imageRef(cloth(s),'texture')?1:0],88);
  for(let j=0;j<3;j++){
    const b=64+8*j;
    a[b+1]+=1.16;
@@ -53,24 +56,45 @@ export function cloth(s){
 }
 export function saveFrame(s){
  if(s.type!==10)return structuredClone(s);
+ if(!cache.has(s))s=structuredClone(s)
+ const sim=cloth(s)
+ sim.inputs()
  const snapshot=structuredClone({...s,memory:null});
- snapshot.memory=cloth(s).snapshot(s);
- snapshot.time=snapshot.memory.steps/HZ;snapshot.rewind=0;
+ snapshot.time=Math.max(0,s.time-s.rewind);snapshot.rewind=0;
+ // When time has been scrubbed back, recover the actual velocity after
+ // constraint projection instead of inferring it from a displayed pose.
+ if(s.rewind&&s.forces&&!sim.legacy){
+   const then=cloth(snapshot)
+   snapshot.memory=then.snapshot(snapshot)
+   return snapshot
+ }
+ snapshot.memory=sim.snapshot(s);
  snapshot.rings=s.rings.filter(q=>q[2]<=snapshot.time).map(q=>q.slice());
  return snapshot
 }
 export class Drape{
  constructor(s){
+   this.scene=s
    this.p=new Float32Array(COUNT*3);this.prev=this.p.slice();this.ring=[];
-   this.head=0;this.steps=0;this.radius=0;this.acc=0;this.lastContact=0;
+   this.head=0;this.steps=0;this.lag=0;this.radius=0;this.lastContact=0;
    this.phase=(s.seed%91)*.143;this.lastGrab=null;
    this.target=new Float32Array(3);this.limits=new Float32Array(6);
    if(s.memory){
      const m=s.memory;
-     this.p.set(m.poses[0]);this.prev.set(m.prev);this.steps=m.steps;
+     this.lastContact=m.lastContact||0
+     this.legacy=m.legacy??!s.forces
+     this.cursor=m.cursor
+     this.drive=m.drive
+     this.held=m.held
+     this.hold(m.held)
+     startForces(s,this)
+     this.p.set(m.tick??m.poses[0]);this.prev.set(m.prev);this.steps=m.steps;this.lag=m.lag??0;
      this.past=m;this.origin=m.steps;this.ring[0]=this.p.slice();s.rewind=0;
      return
    }
+   const time=s.time
+   s.rings=[]
+   startForces(s,this,true)
    this.pins(s,0);
    const l=this.limits;
    for(let y=0,k=0;y<=ROWS;y++)for(let x=0;x<=COLS;x++){
@@ -80,7 +104,49 @@ export class Drape{
      this.p[k++]=l[2]*(1-u)+l[5]*u+.122*sin(t)+.47*v+.26*sin(6*u+.57)*v
    }
    this.prev.set(this.p);this.ring[0]=this.p.slice();
-   for(let j=0;j<94;j++)this.tick(s)
+   this.consume()
+   this.seek(time)
+ }
+ seek(time){
+   const s=this.scene,{steps:n,lag}=solverInstant(time,HZ)
+   if(this.steps>n){
+     const source={...s,memory:null,rewind:0,time}
+     const prev=new Drape(source)
+     for(const k of ['wind','pin','gravity','rings'])s[k]=source[k]
+     delete s.memory
+     Object.assign(this,prev,{scene:s,past:null,geometry:null,earlier:null})
+   }
+   while(this.steps<n)this.tick(s)
+   this.lag=lag
+   s.time=time
+   return this
+ }
+ hold(held){
+   this.held=held
+   if(!held){this.grab=undefined;return}
+   this.grab=held[0]*3
+   this.target.set(held.slice(1))
+ }
+ inputs(){
+   const s=this.scene
+   inputDrive(s,this)
+   if(this.grab!==undefined){
+     const next=[this.grab/3,...this.target]
+     if(!same(next,this.held)){
+       this.held=next
+       record(s,this,HOLD,...next)
+     }
+   }
+ }
+ consume(){
+   const s=this.scene
+   replay(s,this,(kind,v)=>{
+     if(kind===HOLD)this.hold(v)
+     if(kind===RELEASE)this.hold(null)
+     if(kind===GUST)this.burst(v[0],false)
+     if(kind===PLUCK){this.hold(v);this.pluck(false)}
+     if(kind===SPLASH)this.splash(s,...v,false)
+   })
  }
  pins(s,t){
    const l=this.limits,phase=this.phase;
@@ -89,16 +155,39 @@ export class Drape{
    else if(s.pin===2)l.set([-1.38,2.38+drift,.58,.46,1.44+drift,-.68]);
    else l.set([-1.69+slack,1.76+drift,.12-.33*cos(.72*t),.91,2.09-drift*.45,-.27+slack])
  }
- splash(s,x,z,power=1){
-   s.rings.push([x,z,s.time,power]);
+ splash(s,x,z,power=1,time=s.time,manual=true){
+   if(manual)record(s,this,SPLASH,x,z,power,time)
+   s.rings.push([x,z,time,power]);
    if(s.rings.length>8)s.rings.shift()
  }
- pull(i){
+ pull(i,positions=this.p){
    this.grab=i*3;this.lastGrab=i;
-   this.target.set(this.p.subarray(this.grab,this.grab+3))
+   this.target.set(positions.subarray(this.grab,this.grab+3))
  }
- release(){this.grab=undefined}
- burst(power=.95){
+ release(){
+   if(this.held)record(this.scene,this,RELEASE)
+   this.hold(null)
+ }
+ pluck(manual=true){
+   if(manual&&this.grab!==undefined)record(this.scene,this,PLUCK,this.grab/3,...this.target)
+     const i=this.grab;
+     if(i===undefined)return 0;
+     let energy=0;
+     for(let k=0;k<3;k++){
+       const v=this.p[i+k]-this.prev[i+k];
+       const stretch=clip(this.target[k]-this.p[i+k],-.7,.7);
+       energy+=abs(v)*HZ+abs(stretch)*3;
+       // Spread a small release impulse over the immediate neighbours.
+       for(const off of [-3,0,3,-STRIDE*3,STRIDE*3]){
+         const j=i+off+k;
+         if(j<0||j>=this.prev.length||abs((j/3|0)%STRIDE-(i/3|0)%STRIDE)>1)continue;
+         this.prev[j]-=clip(.054*stretch+.42*v+(k===2?-.022:0),-.055,.055)
+       }
+     }
+     this.grab=undefined;this.held=null;return min(1,energy*.18)
+ }
+ burst(power=.95,manual=true){
+   if(manual)record(this.scene,this,GUST,power)
    const v=this.p;
    for(let y=0,i=0;y<=ROWS;y++)for(let x=0;x<=COLS;x++,i+=3){
      const a=y/ROWS,phase=x/COLS*5;
@@ -106,13 +195,9 @@ export class Drape{
      this.prev[i+2]+=dt*power*(1.6+cos(phase*1.5))*a
    }
  }
- advance(s,elapsed){
-   this.acc+=clip(elapsed,0,.075)*s.speed;
-   let moved=false;
-   while(this.acc>=dt){this.tick(s);this.acc-=dt;moved=true}
-   return moved
- }
  tick(s){
+   this.lag=0
+   this.inputs()
    const t=++this.steps*dt,p=this.p,prev=this.prev,A=this.phase,w=s.wind;
    s.time=t;this.pins(s,t);
    const gust=.86+.5*sin(t*2.4+A)+.25*sin(t*5.8+1.7);
@@ -156,33 +241,66 @@ export class Drape{
      }
    }
    if(touch>=0&&vmax>.009&&t-this.lastContact>.25){
-     this.splash(s,p[touch],p[touch+2],min(1,vmax*32));this.lastContact=t
+     this.splash(s,p[touch],p[touch+2],min(1,vmax*32),t,false);this.lastContact=t
    }
    this.head=(this.head+1)%historySize;
    (this.ring[this.head]??=new Float32Array(p.length)).set(p);
    this.geometry=null
+   this.consume()
+ }
+ // Sample age relative to the observed instant. at() uses the solver
+ // ring instead, whose head is always the upper fixed-frequency tick.
+ sample(age=0){
+   return this.at(age+this.lag/HZ)
  }
  at(age){
-   const back=clip(age*HZ,0,historySize-2);
+   const ticks=max(0,age*HZ)
+   if(ticks>historySize-2&&!this.legacy){
+     // Rewind plus a trailing shutter can reach beyond the resident ring.
+     // Recover that prefix without changing the live simulator or inputs.
+     const end=max(0,this.steps-Math.floor(historySize/2))
+     if(!this.prefix||this.prefix.steps!==end)
+       this.prefix=new Drape({...this.scene,memory:null,time:end/HZ})
+     return this.prefix.at(min(end,ticks-this.steps+end)/HZ)
+   }
+   const back=min(ticks,historySize-2);
    if(back<1e-6)return this.p;
    let x,y,t;
    if(this.past&&this.steps-this.origin<back){
-     const m=this.past,q=clip((back-this.steps+this.origin)/m.spacing,0,m.poses.length-1);
-     const j=Math.floor(q);x=m.poses[j];y=m.poses[j+1]||x;t=q-j
+     const m=this.past,d=back-this.steps+this.origin
+     const past=d-(m.lag||0),q=clip(past/m.spacing,0,m.poses.length-1)
+     if(m.tick&&m.earlier&&d<=1){
+       x=m.tick;y=m.earlier;t=d
+     }else if(!this.legacy&&abs(Math.round(q)*m.spacing-past)>1e-6){
+       // Sparse shutter samples are adequate for reopening the same
+       // negative. A different shutter can require an unsampled old tick.
+       this.earlier??=new Drape({...this.scene,memory:null,time:this.origin/HZ})
+       return this.earlier.at(d/HZ)
+     }else{
+       const j=Math.floor(q);x=m.poses[j];y=m.poses[j+1]||x;t=q-j
+     }
    }else{
      const a=min(back,this.steps),j=Math.floor(a);
      x=this.ring[(this.head+historySize-j)%historySize]||this.p;
      y=this.ring[(this.head+historySize-j-1)%historySize]||x;t=a-j
    }
+   // Integer nanofractions make interpolation invariant to whether
+   // shutter age was measured from an intermediate or the final tick.
+   t=Math.round(t*1e9)*1e-9
    if(t<1e-6)return x;
+   if(t===1)return y;
    const a=new Float32Array(x.length);
    for(let k=0;k<a.length;k++)a[k]=x[k]+(y[k]-x[k])*t;
    return a
  }
  snapshot(s){
    const poses=[],span=s.shutter,n=frameCount(s)-1;
-   for(let j=0;j<=n;j++)poses.push(this.at(s.rewind+j*span/n).slice());
-   return {steps:max(0,this.steps-Math.round(s.rewind*HZ)),spacing:span*HZ/n,prev:s.rewind?this.at(s.rewind+dt).slice():this.prev.slice(),poses}
+   for(let j=0;j<=n;j++)poses.push(this.sample(s.rewind+j*span/n).slice());
+   // Retain the exact constrained mesh at the tick for resuming a
+   // solver. Interpolated shutter samples cannot replace the solver state.
+   const timing=this.lag&&!s.rewind?{lag:this.lag,tick:this.p.slice(),earlier:this.at(dt).slice()}:{}
+   return {...timing,cursor:this.cursor,drive:this.drive?.slice(),held:this.held?.slice(),legacy:this.legacy,lastContact:this.lastContact,
+     steps:max(0,this.steps-Math.round(s.rewind*HZ)),spacing:span*HZ/n,prev:s.rewind?this.at(s.rewind+dt).slice():this.prev.slice(),poses}
  }
 }
 // Unsmoothed triangle edges stay sharp at the hem. Normals inside are central differences.
@@ -222,11 +340,12 @@ function topology(){
  }
  visit(0,0,COLS,ROWS);return t
 }
-const frameCount=s=>min(13,max(2,1+Math.ceil(s.shutter*30)));
+const frameCount=s=>s.echo===2?3:min(13,max(2,1+Math.ceil(s.shutter*30)));
 export function buildDrape(s,quick=false){
  const sim=cloth(s),frames=quick?1:frameCount(s);
- const key=[sim.steps,s.rewind,s.shutter,frames].join('/');
- if(sim.geometry?.key===key&&sim.geometry.static.art===sim.texture)return sim.geometry;
+ const key=[sim.steps,sim.lag,s.rewind,s.shutter,frames].join('/');
+ const image=imageRef(sim,'texture')
+ if(sim.geometry?.key===key&&imageRef(sim.geometry.static)===image)return sim.geometry;
  template??=topology();
  const stride=template[0]*8,t=new Float32Array(template.length+stride*(frames-1)),v=new Float32Array(8*COUNT*frames);
  t.set(template);t[2]=COUNT*2;t[3]=frames;
@@ -235,7 +354,7 @@ export function buildDrape(s,quick=false){
  t[1]=first;
  for(let j=0;j<frames;j++){
    const off=j*8*COUNT,base=4+j*stride;
-   fillVertices(sim.at(s.rewind+(frames===1?0:j*s.shutter/(frames-1))),v,off);
+   fillVertices(sim.sample(s.rewind+(frames===1?0:j*s.shutter/(frames-1))),v,off);
    for(let i=base+stride-8;i>=base;i-=8){
       const b=i-base+4;
       const o=template[b+7];
@@ -254,5 +373,36 @@ export function buildDrape(s,quick=false){
       }
    }
  }
- t.art=sim.texture;return sim.geometry={key,static:t,dynamic:v}
+ bindPrint(t,image,'art');return sim.geometry={key,static:t,dynamic:v}
+}
+
+// Address the undeformed fabric in metres. The diagonal alternates on
+// adjacent quads, so bilinear interpolation would slide on folded cloth.
+export const clothAddress=(u,v)=>[span*clip(u,0,1),height*clip(v,0,1),0]
+export function clothFrame(s,rest){
+ const u=clip(rest[0]/span,0,1)*COLS,v=clip(rest[1]/height,0,1)*ROWS
+ const x=min(COLS-1,Math.floor(u)),y=min(ROWS-1,Math.floor(v))
+ const high=(x+y)%2?(u-x)+(v-y)>1:u-x>v-y
+ const i=6*(x+COLS*y)+3*Number(high)
+ const [A,B,C]=indices.subarray(i,i+3)
+ const p=cloth(s).sample(s.rewind||0)
+ const xy=k=>[k%STRIDE,Math.floor(k/STRIDE)]
+ const [a,b]=xy(A),[c,d]=xy(B),[e,f]=xy(C)
+ const det=(c-a)*(f-b)-(e-a)*(d-b)
+ const point=[],across=[],down=[]
+ for(let j=0;j<3;j++){
+   const o=p[A*3+j],l=p[B*3+j]-o,r=p[C*3+j]-o
+   across[j]=(l*(f-b)-r*(d-b))/det
+   down[j]=(r*(c-a)-l*(e-a))/det
+   point[j]=o+(u-a)*across[j]+(v-b)*down[j]
+ }
+ const unit=a=>a.map(v=>v/(Math.hypot(...a)||1))
+ // The dual basis converts an arbitrary displacement on the moving
+ // triangle back to metres on the undeformed warp and weft. Normalizing
+ // both tangents would discard stretch and couple the two axes on shear.
+ const cross=(a,b)=>a.map((_,j)=>a[(j+1)%3]*b[(j+2)%3]-a[(j+2)%3]*b[(j+1)%3])
+ const area=cross(across,down)
+ const n=unit(area),scale=1/Math.max(1e-15,Math.hypot(...area))
+ return {point,n,a:cross(down,n).map(x=>x*scale*span/COLS),
+   b:cross(n,across).map(x=>x*scale*height/ROWS),axes:[[1,0,0],[0,1,0]]}
 }

@@ -1,14 +1,27 @@
+static float *slideData=in;
 // Local relief and pigment queries. Use coordinates near the current
 // origin so that magnification retains subpixel precision.
+// Keep the v26 relief noise table on both shipped kernels. Compiler
+// association of the fractional hash and its bilinear interpolation
+// affects the seeded relief. Isolate the saved-slide arithmetic here,
+// away from ray tests, chart coordinates and accumulation.
+#if defined(__clang__) && defined(__wasm__)
+#pragma clang fp reassociate(on)
+#endif
+static inline float slideMix(float a,float b,float t){return a+(b-a)*t;}
+static inline float microFract(float x){return x-floorf(x);}
 static inline float mhash(float x,float y,float k){
- float a=fract(x*.1031f+k),b=fract(y*.103f+k),c=fract(x*.0973f+k);
+ float a=microFract(x*.1031f+k),b=microFract(y*.103f+k),c=microFract(x*.0973f+k);
  float d=a*(b+33.33f)+b*(c+33.33f)+c*(a+33.33f);
- return fract((a+b+2.f*d)*(c+d));
+ return microFract((a+b+2.f*d)*(c+d));
 }
 static inline float mn(float x,float y,float k){
  float i=floorf(x),j=floorf(y),u=smooth(0.f,1.f,x-i),v1=smooth(0.f,1.f,y-j);
- return mix(mix(mhash(i,j,k),mhash(i+1.f,j,k),u),mix(mhash(i,j+1.f,k),mhash(i+1.f,j+1.f,k),u),v1);
+ return slideMix(slideMix(mhash(i,j,k),mhash(i+1.f,j,k),u),slideMix(mhash(i,j+1.f,k),mhash(i+1.f,j+1.f,k),u),v1);
 }
+#if defined(__clang__) && defined(__wasm__)
+#pragma clang fp reassociate(off)
+#endif
 static inline float mrelief(float x,float y,float k,float kind){
  float h=mn(x*.83f,y*.83f,k);
  float a=x+.21f*h,b=y+.23f*mn(x,y,k+.4f);
@@ -35,7 +48,7 @@ static inline float mrelief(float x,float y,float k,float kind){
    float p=(a*.62f+b*.29f+h*1.33f+.14f*mn(a*3.f,b*3.f,k))*.74f;
    return .23f*h+.17f*mn(a*2.f,b*2.f,k)+.28f*fabsf(sinf(4.1f*p))+.18f*smooth(.23f,.31f,fract(p))+.015f*cosf(p*55.f);
  }
- float w=h*3.8f+.37f*sinf(in[19]*.53f+x*.4f)+mn(a*1.6f,b*2.4f,k)+.49f*cosf(a*3.2f-b*2.2f);
+ float w=h*3.8f+.37f*sinf(slideData[19]*.53f+x*.4f)+mn(a*1.6f,b*2.4f,k)+.49f*cosf(a*3.2f-b*2.2f);
  return .48f*h+.19f*cosf(w*2.f)+.075f*sinf(7.f*w+.8f*h)+.23f;
 }
 static inline float mlayer(float x,float y,float k,float mode){
@@ -45,7 +58,7 @@ static inline float mfield(float x,float y){
  float h=0.f;
  for(int i=0;i<3;i++){
    int base=i*5;
-   h+=in[base+3]*mlayer(in[base]+x*in[base+2],in[base+1]+y*in[base+2],in[base+4],in[15]);
+   h+=slideData[base+3]*mlayer(slideData[base]+x*slideData[base+2],slideData[base+1]+y*slideData[base+2],slideData[base+4],slideData[15]);
  }
  return h;
 }
@@ -57,7 +70,7 @@ static inline float mspot(float x,float y){
  return a*a+b*b;
 }
 static inline V specimen(float x,float y,float k,float kind){
- float clock=in[19];
+ float clock=slideData[19];
  float a=.5f*x,b=.5f*y;
  if(kind<4.5f){
    // Two shears preserve area and carry both silica shells and suspended
@@ -163,9 +176,9 @@ static inline V slide(float x,float y){
  V outColor=v(0.f,0.f,0.f);
  for(int i=0;i<3;i++){
    int base=i*5;
-   float w=in[base+3];
+   float w=slideData[base+3];
    if(w<.0001f)continue;
-   V shade=specimen(in[base]+x*in[base+2],in[base+1]+y*in[base+2],in[base+4],in[15]);
+   V shade=specimen(slideData[base]+x*slideData[base+2],slideData[base+1]+y*slideData[base+2],slideData[base+4],slideData[15]);
    outColor.x+=w*shade.x;outColor.y+=w*shade.y;outColor.z+=w*shade.z;
  }
  return outColor;

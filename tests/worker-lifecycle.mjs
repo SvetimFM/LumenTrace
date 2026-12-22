@@ -11,8 +11,8 @@ if(!isMainThread){
 }else{
  const {Darkroom}=await import('../dist/darkroom.js')
  const {attach,street}=await import('../dist/streets.js')
- const {streetLights}=await import('../dist/stage.js')
- const {engine,pack}=await import('../dist/world.js')
+ const {sceneFrame}=await import('../dist/scene-frame.js')
+ const {engine}=await import('../dist/world.js')
  let created=0,retired=0,reused=0
  globalThis.Worker=class{
    constructor(){
@@ -51,10 +51,26 @@ if(!isMainThread){
    await frame(scene)
    assert.equal(room.team.length,2)
    const ref=engine(room.previewAssets.module)
+   function installReference(){
+     // A resident garden rebases the optical ray, even when the
+     // centre pixel sees a facade. Use the physical lens packet.
+     const {geometry,dynamic,params}=sceneFrame(scene,{city:room.city,aspect:1.5,side:room.lodSide})
+     ref.upload(geometry,dynamic)
+     ref.set(params)
+   }
    function checkImage(){
-     ref.upload(room.geometry,room.dynamic,room.previewAssets.atlas);ref.set(streetLights(scene,pack(scene),room.city))
-     const rgb=ref.batch(96,64,0,64,0,2)
+     // Independent midpoint quadrature at the two timestamps of the
+     // settled exposure. Keep the full hierarchy for this reference.
+     const rgb=new Float32Array(96*64*3)
+     for(const i of [0,1]){
+       const time=scene.time+(i-.5)*scene.shutter/2
+       const sample=sceneFrame({...scene,time},{instant:true,city:room.city,aspect:1.5,side:room.lodSide})
+       ref.upload(sample.geometry,sample.dynamic,room.previewAssets.atlas)
+       ref.set(sample.params)
+       ref.batch(96,64,0,64,i,1).forEach((v,j)=>rgb[j]+=v)
+     }
      assert.deepEqual(room.output.sum,rgb)
+     installReference()
      assert.equal(room.output.pass,null)
    }
    checkImage()
@@ -76,7 +92,7 @@ if(!isMainThread){
    for(let i=0;i<12;i++){scene.yaw+=.01;room.update(scene,true)}
    assert(room.next.deferred)
    assert.deepEqual(await room.pick(48,32),(()=>{
-     ref.upload(room.geometry,room.dynamic);ref.set(streetLights(scene,pack(scene),room.city));return ref.pick(48,32,96,64)
+     installReference();return ref.pick(48,32,96,64)
    })())
    scene.yaw-=.35
    room.detail='native'

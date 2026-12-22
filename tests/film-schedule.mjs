@@ -45,4 +45,28 @@ assert.deepEqual(emitted,[[111,-1]])
 slide();slide();await flush()
 assert.deepEqual(emitted,[[111,-1],[222,-1],[222,0],[222,1]])
 assert(!room.busy)
+// If the owner disappears during a pause, leave the visible film alone
+// until resume. The new device must start at zero, with the same request.
+room.refine({action:'start',samples:3,x:.74,y:.54})
+room.refine({action:'pause'})
+await flush()
+assert.equal(room.refine().status,'paused')
+const count=emitted.length
+const held=room.goal
+gpu.lost=true
+room.redisplay()
+const nextDevice=[]
+room.gpu={...gpu,lost:false,async live(geo,dyn,p,w,h,s,i){nextDevice.push([s.seed,i])}}
+room.redisplay()
+await flush()
+assert.equal(emitted.length,count)
+assert.equal(room.goal,held)
+assert.equal(room.refine().samples,1)
+assert.deepEqual(nextDevice,[])
+room.refine({action:'resume'})
+await flush()
+assert.deepEqual(nextDevice,[[222,-1],[222,0],[222,1],[222,2]])
+assert.equal(room.refine().region.x,.74)
+assert.equal(room.refine().status,'complete')
+assert(!room.busy)
 console.log('Adaptive film budgets, batch boundaries, hidden views and latest-pose recovery passed.')

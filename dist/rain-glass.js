@@ -1,5 +1,7 @@
 // The camera and pick API use metres. The local surface chart uses mm.
-import {beads,tracks} from './meniscus.js'
+import {beads,tracks,capChart,capIdentity} from './meniscus.js'
+import {intrinsicSite,localMaterial} from './surface-material.js'
+import {here,instanceSeeds} from './continuum.js'
 import {rainPupil,rainLight} from './rain-light.js'
 
 export function rainSettings(seed){
@@ -19,29 +21,32 @@ const media=[
 const preintegrate=s=>s.lightField<3&&!s.samplePupil&&!s.optic&&Math.abs(s.focus-s.distance)<.006&&
  Math.cos(s.pitch)*Math.cos(s.yaw)>.988&&.0005*s.lens/(s.stop*s.focus)>.002
 export function packRain(s,a){
+ a.set([...intrinsicSite(s,-4,61),intrinsicSite(s,-4,62)[1]],1562)
  a.set([...media[s.fluid],s.glassMM,s.sheet,s.lightField,s.density,s.tilt,s.wetting,+preintegrate(s),.112*Math.sqrt(s.sheet)],48)
 }
 
 // CSR of swept footprints. The endpoints hold absolute float offsets. A
 // ray visits only tiles touched within the liquid slab.
 // At most 6,400 records, with coarser tiles as a bounded-memory fallback.
-export function indexCaps(caps,shutter,trails=new Float32Array(256*208)){
+export function indexCaps(caps,shutter,trails=new Float32Array(256*208),s){
  const {min,max,floor,abs,sqrt}=Math
  const extent=64,side=64,half=.5*min(.2,shutter)
  let tallest=.3
  const records=new Float32Array(12*caps.length)
  const bounds=new Float32Array(4*caps.length)
+ // Keep the swept records at stride 12 for the visibility solver. After
+ // the wetness texture, index two words per cap by its record offset.
+ const material=new Float32Array(2*caps.length)
+ const seed=s&&instanceSeeds(here(s),'cap')
+ const mode=s&&localMaterial(s,[-4,0,0,0,0,62]).mode
  let i=0
  for(const {x,y,rx,ry,h,vx,vy,sx,sy} of caps){
-   const r=sqrt(rx*ry),R=(r*r+h*h)/(2*h)
-   // Compose two transverse shears in the cap chart. Both Jacobians
-   // have unit determinant. Their inverse images bend the contact line
-   // without changing the volume of an isolated cap.
-   const bend=min(1,max(0,(r-.16)*1.6))
-   const a=bend*(.055+min(.235,abs(sy)*.77)+sx*.65)
-   const b=bend*sx*2.6
-   records.set([x,y,r/rx,r/ry,R-h,R,sx,sy,vx,vy,a/r,b/r],12*i)
-   const w=rx*(1+abs(b)*(1+abs(a))**2)+half*abs(vx)+.001,extentY=ry*(1+abs(a))+half*abs(vy)+.001
+   const {r,R,a,b}=capChart({rx,ry,h,sx,sy})
+   const origin=capIdentity(caps[i])
+   material[2*i]=origin&&seed?seed(false,origin.ids[0],mode):0
+   material[2*i+1]=origin?origin.radius/r:1
+   records.set([x,y,r/rx,r/ry,R-h,R,sx,sy,vx,vy,a,b],12*i)
+   const w=rx*(1+abs(b*r)*(1+abs(a*r))**2)+half*abs(vx)+.001,extentY=ry*(1+abs(a*r))+half*abs(vy)+.001
    bounds.set([x-w,y-extentY,x+w,y+extentY],4*i++)
    tallest=max(tallest,h+.001)
  }
@@ -57,10 +62,11 @@ export function indexCaps(caps,shutter,trails=new Float32Array(256*208)){
    }
    let end=offset
    for(let k=0;k<bins.length;k++)end+=bins[k]
-   if(end+records.length+trails.length>179204)continue
-   const grid=new Float32Array(end+records.length+trails.length)
+   if(end+records.length+trails.length+material.length>179204)continue
+   const grid=new Float32Array(end+records.length+trails.length+material.length)
    grid.set([n,scale,tallest,caps.length]);grid.set(records,end)
    grid.set(trails,end+records.length)
+   grid.set(material,end+records.length+trails.length)
    let cursor=offset
    for(let k=0;k<bins.length;k++){grid[4+k]=cursor;cursor+=bins[k];bins[k]=grid[4+k]}
    grid[4+bins.length]=end
@@ -74,9 +80,10 @@ export function indexCaps(caps,shutter,trails=new Float32Array(256*208)){
 
 let last
 export function wetSurface(s){
- const caps=beads(s)
- if(last?.caps!==caps||last.shutter!==s.shutter)
-   last={caps,shutter:s.shutter,dynamic:indexCaps(caps,s.shutter,tracks(caps))}
+ const caps=beads(s),world=here(s)
+ const key=JSON.stringify([world.root,world.path,s.setupId,s.fluid])
+ if(last?.caps!==caps||last.shutter!==s.shutter||last.key!==key)
+   last={caps,key,shutter:s.shutter,dynamic:indexCaps(caps,s.shutter,tracks(caps),s)}
  return last.dynamic
 }
 export function rainSubject(s){

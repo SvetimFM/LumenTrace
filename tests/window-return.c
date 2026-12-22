@@ -23,11 +23,19 @@ static void clearance(void){
   V center=v(0,1,0);
   assert(clearPaneBox(center));
   env=13;in[333]=1;in[335]=1;in[33]=100;in[45]=36;in[46]=24;focal=.1f;focus=.21f;
-  render(16,12,0,0,0,0);
+  // A zero-row call is a rejected request. Run the real preview pass,
+  // with a mounted pane and no plants. Adding a planting must invalidate
+  // the clear-air shortcut even if the district itself stays empty.
+  in[337]=in[339]=1;
+  render(16,12,0,1,0,0);
   assert(paneClear);
+  in[1084]=in[1088]=1;
+  render(16,12,0,1,0,0);
+  assert(!paneClear);
+  in[1084]=in[1088]=0;
   assert(!clearPaneBox(v(0,.5f,0))); // implicit ground touches box
   mirror(.5f);
-  render(16,12,0,0,0,0);
+  render(16,12,0,1,0,0);
   assert(!paneClear);
   in[335]=0;
   assert(!clearPaneBox(center)); // closed leaf bounds

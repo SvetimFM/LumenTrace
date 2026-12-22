@@ -43,7 +43,7 @@ def pool_kernels(module,buffers):
     p=d.create_compute_pipeline(layout="auto",compute=dict(module=module,entry_point=name))
     entries=[dict(binding=i,resource=dict(buffer=counters if i==7 else buffers[6 if i==8 else i])) for i in slots]
     return p,d.create_bind_group(layout=p.get_bind_group_layout(0),entries=entries)
-  passes=[kernel('photons',[0,1,2,4,6,7]),kernel('filterLight',[7,8])]
+  passes=[kernel('photons',[0,1,2,6,7]),kernel('filterLight',[7,8])]
   def apply(cmd):
     cmd.clear_buffer(counters)
     for p,g in passes:
@@ -91,10 +91,10 @@ for name,scenes in [('subject',[(7,5),(8,0),(8,5),(9,0),(10,0),(10,5)]),('viewfi
     with tempfile.TemporaryDirectory() as tmp:
       subprocess.run(['node','tests/gpu-fixture.mjs',tmp,str(mode),str(lens),'4',edit],check=True)
       src=Path(tmp)
-      blobs=[(src/(str(i)+'.bin')).read_bytes() if i!=3 else bytes(128*80*16) for i in range(5 if mode>=6 else 6)]
+      blobs=[None if mode<6 and i==4 else (src/(str(i)+'.bin')).read_bytes() if i!=3 else bytes(128*80*16) for i in range(5 if mode>=6 else 6)]
       blobs.insert(5,bytes(128*80*8))
-      buffers=[d.create_buffer_with_data(data=data,usage=wgpu.BufferUsage.STORAGE|wgpu.BufferUsage.COPY_SRC|wgpu.BufferUsage.COPY_DST) for data in blobs]
-      group=d.create_bind_group(layout=pipe.get_bind_group_layout(0),entries=[dict(binding=i,resource=dict(buffer=b,size=b.size))for i,b in enumerate(buffers)])
+      buffers=[None if data is None else d.create_buffer_with_data(data=data,usage=wgpu.BufferUsage.STORAGE|wgpu.BufferUsage.COPY_SRC|wgpu.BufferUsage.COPY_DST) for data in blobs]
+      group=d.create_bind_group(layout=pipe.get_bind_group_layout(0),entries=[dict(binding=i,resource=dict(buffer=b,size=b.size))for i,b in enumerate(buffers) if b is not None])
       means=[]
       for start in [0,2]:
         d.queue.write_buffer(buffers[2],1024*4,np.array([start,2],dtype='f'))
@@ -108,4 +108,5 @@ for name,scenes in [('subject',[(7,5),(8,0),(8,5),(9,0),(10,0),(10,5)]),('viewfi
       print(mode,lens,edit,'mean',np.mean(f),'CPU',ref.mean(),'clipped MAE',err,flush=True)
       assert np.isfinite(f).all() and f.max()>.01 and err<.12
       live(src,pipe,group,buffers)
-      for b in buffers:b.destroy()
+      for b in buffers:
+        if b is not None:b.destroy()

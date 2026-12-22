@@ -1,8 +1,9 @@
+import {packPlanet,setOrbit,rows as batch} from './orbit-fixture.mjs'
 // The orbital camera never supplies frames to the tracer, only georeferenced
 // atlas data. Exercise the film entry point in isolation with synthetic maps.
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {planetCamera,packPlanet} from '../dist/earth-film.js'
+import {planetCamera} from '../dist/earth-film.js'
 import {orbitView,clouds,sunlightVector} from '../dist/earth-render.js'
 import {orbitProgress} from '../dist/earth-flight.js'
 import {universe,pier} from '../dist/continuum.js'
@@ -10,8 +11,7 @@ import {universe,pier} from '../dist/continuum.js'
 const mod=new WebAssembly.Module(readFileSync('dist/lens.wasm'))
 const api=new WebAssembly.Instance(mod,{wasi_snapshot_preview1:{proc_exit(){},random_get(){return 1}}}).exports
 const w=80,h=54
-const input=new Float32Array(api.memory.buffer,api.input(),1280)
-const raw=new Float32Array(api.memory.buffer,api.output(),w*h*3)
+const input=new Float32Array(33)
 const atlas=new Uint8Array(api.memory.buffer,api.portrait(),4194304)
 let seed=913
 packPlanet(api,['globe','region','sound','cities','noise'],(image,width,height)=>{
@@ -35,8 +35,8 @@ const setup=(state,chart=0)=>{
  input.set(lens)
 }
 const film=(limit=3,first=0,n=1,y=0,rows=h)=>{
- api.planetFilm(w,h,y,rows,first,n,limit)
- const data=raw.slice(0,w*rows*3)
+ setOrbit(api,input,w,h)
+ const data=batch(api,w,h,first,n,limit,y,rows)
  assert(data.every(x=>Number.isFinite(x)&&x>=0))
  return data
 }
@@ -51,14 +51,17 @@ const b=film(3,1)
 assert(delta(image,b)>.001)
 assert(delta(film(3,0,2),image.map((x,i)=>x+b[i]))<1e-6)
 assert(delta(image,film(0))>.003,'transmitted cloud paths must reach the ground')
-assert(delta(image,film(1))>.00001,'sampled return paths from the ground must contribute')
+// A cloud segment transports an unscattered beam to the ground. No
+// depth is spent until it hits the surface. Its return path is one bounce.
+assert(delta(film(1),film(0))>.003,'sampled return paths from the ground must contribute')
+assert.deepEqual(image,film(1),'an atmosphere transfer charged the scattering budget')
 for(const change of [{hour:2},{seed:172},{wind:2,time:76},{weather:1}]){
  setup({...s,...change})
  assert(delta(image,film())>.003,JSON.stringify(change))
 }
 // Replace the chart albedo with a red swatch at the pin's address. The
 // same geographic point must remain at the centre after the descent.
-const chart=new Uint8Array(api.memory.buffer,api.blocks(),4194304)
+const chart=new Uint8Array(api.memory.buffer,api.surveyChart(),4194304)
 const [east,north]=orbitView({...s,progress:1},w,h).centre
 const cx=Math.round((.5+east/.96)*1024),cy=Math.round((.5-north/.96)*1024)
 for(let y=-5;y<=5;y++)for(let x=-5;x<=5;x++)chart[4*(cx+x+1024*(cy+y))]=255

@@ -2,7 +2,7 @@
 // The surface under the camera is z = 0. This keeps near-chart offsets
 // precise down to the last forty metres without subtracting Earth radii.
 //
-// The isolated orbital worker reuses its portrait and geometry buffers for
+// The common lens reuses its portrait and geometry buffers for
 // three 1-bit land masks, a city intensity map, periodic noise and a chart.
 // No additional heap is reserved by the street and portrait workers.
 #define PLANET_R 6371.f
@@ -13,18 +13,12 @@
 #define PLANET_CITIES (PLANET_SOUND+196608)
 #define PLANET_NOISE (PLANET_CITIES+524288)
 
-// The input block belongs to the district while inter-scale paths are
-// enabled. The orbital lens has independent intrinsics and atmospheric data.
-// The district and the planet never alias each other's chart or shading data.
-static float orbitalLens[33],*orbit=in;
+// One view packet carries the district camera and atmosphere together.
+static float orbit[33];
 static int orbitalSite,orbitalHits;
-float *planetSite(int active){
- orbitalSite=!!active;
- orbit=active?orbitalLens:in;
- return orbit;
-}
 int planetHits(void){return orbitalHits;}
 static V polarStar;
+#include "descent.h"
 static inline V planetBasis(V n){
  return v(n.x*orbit[3]+n.y*orbit[6]+n.z*orbit[9],n.x*orbit[4]+n.y*orbit[7]+n.z*orbit[10],n.x*orbit[5]+n.y*orbit[8]+n.z*orbit[11]);
 }
@@ -102,15 +96,10 @@ static float planetCover(V n,float radius,float footprint){
  float density=.45f*(cover/(a+b+c))+.25f*core+.18f*fine+.12f*fibre;
  return smooth(.57f-.185f*orbit[17],.82f-.16f*orbit[17],density);
 }
-// The chart and the geometric district cover the same 960 m patch.
-// Soften the corners in metres, widening the overlap as the map recedes.
-// Keep the entire core at street altitude, including the Seattle pier.
-static inline float siteFeather(float east,float north){
- float x=fabsf(east),z=fabsf(north),edge=hi(x,z);
- if(edge>=475)return 0;
- float altitude=smooth(.35f,1.75f,orbit[15]);
- float radius=hi(edge,sqrtf(x*x+z*z)*(.83f+.17f*altitude));
- return 1-smooth(300-190*altitude,475,radius);
+static inline float surveyCoverage(float x,float z){
+ float edge=(planetField(.007f*x,.007f*z,0)-.5f)*62.f;
+ float radius=sqrtf(x*x+z*z);
+ return 1-smooth(284,447,radius+edge);
 }
 static V planetDiffuse(V p,V n,float *ocean,float *cities){
  V g=planetBasis(n);
@@ -130,10 +119,6 @@ static V planetDiffuse(V p,V n,float *ocean,float *cities){
  float snow=hi(smooth(.80f,.92f,relief+(lat-44)*.006f),smooth(61,77,lat+5*(peak-.5f)));
  float dry=.83f*(1-smooth(3,15,fabsf(lat-28)))+.36f*planetFbm(a*.001f,b*.001f);
  dry+=nw*.55f*smooth(-8,218,dx+310*(peak-.64f)+53*sinf(.01f*dy));
- int arid=lat>17&&lat<35&&((x>-17&&x<62)||(x>117&&x<144&&y<0));
- float close=1-smooth(4,86,orbit[15]);
- dry=mix(dry,arid?.76f:.26f,close);
- snow=mix(snow,lat>65?.87f:0,close);
  V rock=lerp(v(.032f,.094f,.048f),v(.46f,.265f,.129f),smooth(.29f,.94f,dry));
  rock=lerp(rock,v(.63f,.76f,.94f),snow);
  rock=mul(rock,.32f+detail*.89f+ridges*.33f+.30f*planetField(u*.17f,t*.17f,0));
@@ -142,26 +127,30 @@ static V planetDiffuse(V p,V n,float *ocean,float *cities){
  int i=(int)lo(1023,sat((x+180)/360)*1024),j=(int)lo(511,sat((90-y)/180)*512);
  *cities=land*(faceMap[PLANET_CITIES+i+j*1024]/255.f)*(.04f+1.4f*sq(planetField(u*.075f,t*.075f,0)));
  *ocean=1-land;
- if(orbit[15]<190){
+ float footprint=(pathLength+sqrtf(dot(p,p)))/orbit[14];
+ if(footprint<.06f||orbit[19]>1.5f){
    // Texture phases are fixed to the rotating planet. Recover the local
    // residual before adding the camera's planet-scale position.
    V q=planetBasis(p);
    float f=orbit[24]+q.x,h=orbit[25]+q.y,z=orbit[26]+q.z;
    float shade=.5f*planetField(f*64,h*64,2)+.28f*planetField(z*450,f*450,2)+.22f*planetField(h*3800,z*3800,2);
-   float sx=orbit[20]+p.x,sy=orbit[21]+p.y;
+   V local=sitePoint(p);
+   float sx=local.x*.001f,sy=local.z*.001f;
    float mapX=.5f+sx/.96f,mapY=.5f-sy/.96f;
    if(orbit[19]>1.5f){
-     float fill=siteFeather(sx*1000,sy*1000)*(1-smooth(.9f,3.5f,orbit[15]));
+     // The same irregular catchment as the surveyed mesh. Its width is
+     // independent of the viewpoint. Stop short of the atlas borders.
+     float fill=surveyCoverage(sx*1000,sy*1000);
      if(fill>0){
        int index=(int)(mapX*1024)+(int)(mapY*1024)*1024;
-       const unsigned char *c=(const unsigned char*)(orbitalSite?fineVertices:city)+4*index;
+       const unsigned char *c=skies.chart+4*index;
        V chart=v(c[0]/255.f,c[1]/255.f,c[2]/255.f);
        color=lerp(color,mul(prod(chart,chart),.85f),fill);
        *cities=mix(*cities,orbit[19]<2.5f?.13f*chart.x*smooth(.44f,.70f,shade):0,fill);
        *ocean=mix(*ocean,smooth(.15f,.24f,chart.z-chart.x),fill);
      }
    }
-   color=mul(color,1+1.1f*(shade-.53f)*(1-smooth(16,190,orbit[15])));
+   color=mul(color,1+1.1f*(shade-.53f)*(1-smooth(.003f,.06f,footprint)));
  }
  return color;
 }
@@ -203,11 +192,34 @@ static float risingOpacity(V p,V n,V d,float path,float cone){
  float mid=(start+end)*.5f;
  return cloudOpacity(p,d,start,end,(path+mid)/orbit[14]+mid*cone,1);
 }
-static inline V streetVector(V p){return v(p.x,p.z,p.y);}
-#include "descent.h"
+// The stable near root is shared by picking, autofocus and transport.
+typedef struct {float b,c,disc,distance;} GlobeHit;
+static inline GlobeHit globeHit(V p,V d){
+ float b=dot(p,d)+PLANET_R*d.z;
+ float c=dot(p,p)+2*PLANET_R*p.z;
+ float disc=b*b-c;
+ // Survey and water normals can put the origin below the ideal
+ // spherical datum. A ray directed into its parent is already at
+ // the boundary. Its negative near root is not an escape into space.
+ return (GlobeHit){b,c,disc,disc<0||b>=0?-1:hi(0,c)/(-b+sqrtf(disc))};
+}
+// A ray escaping the globe can still meet either side of the high
+// shell. Integrate both intervals between its four roots, including
+// the shortened first interval when the camera lies inside the shell.
+static float escapeCloud(V p,V d,GlobeHit hit){
+ float outer=CLOUD_TOP*(2*PLANET_R+CLOUD_TOP),inner=CLOUD_BASE*(2*PLANET_R+CLOUD_BASE);
+ if(hit.disc+outer<=0)return 0;
+ float radius=sqrtf(hit.disc+outer),t=-hit.b;
+ float start=hi(0,t-radius),end=t+radius;
+ if(end<=start)return 0;
+ float footprint=.5f*(start+end)/orbit[14];
+ if(hit.disc+inner<=0)return cloudOpacity(p,d,start,end,footprint,0);
+ float chord=sqrtf(hit.disc+inner);
+ float a=cloudOpacity(p,d,start,t-chord,footprint,0);
+ float b=cloudOpacity(p,d,hi(0,t+chord),end,footprint,0);
+ return 1-(1-a)*(1-b);
+}
 static inline Event planetStep(V p,V d,int depth,int medium,int limit){
- if(orbitalSite&&medium>=SITE_PATH-2)
-   return localBounce(p,d,depth,medium-SITE_PATH,limit);
  if(medium==2){
    // Indirect skylight or reflected radiance from the underside of a
    // cloud. The secondary ray is independent of the camera's line of sight.
@@ -218,16 +230,16 @@ static inline Event planetStep(V p,V d,int depth,int medium,int limit){
    V underside=mul(planetCloudLight(l),.077f+.37f*day);
    V sky=lerp(skyLight,underside,a);
    if(orbit[29]>0){
-     V local=cloudLight(sky,mul(streetVector(p),1000),streetVector(d),22000,1);
-     sky=lerp(sky,local,1-smooth(5,16,orbit[15]));
+     V spot=sitePoint(p);
+     V local=cloudLight(sky,spot,streetVector(d),22000,1);
+     sky=lerp(sky,local,districtAir(spot));
    }
    return finishPath(sky);
  }
- float b=dot(p,d)+PLANET_R*d.z;
- float c=dot(p,p)+2*PLANET_R*p.z;
- float disc=b*b-c;
- if(disc<0){
-   float edge=sqrtf(PLANET_R*PLANET_R-disc)-PLANET_R;
+ GlobeHit hit=globeHit(p,d);
+ float b=hit.b,c=hit.c,disc=hit.disc;
+ if(hit.distance<0){
+   float edge=b>=0?hi(0,p.z):sqrtf(PLANET_R*PLANET_R-disc)-PLANET_R;
    V dir=planetBasis(d);
    // Fix stars to the viewing direction, not the framebuffer.
    V star=mul(dir,936.f);
@@ -239,12 +251,28 @@ static inline Event planetStep(V p,V d,int depth,int medium,int limit){
      space=mad(space,v(.67f,.81f,1),4*sq(hsh(key+1))*sat(1-4*dot(q,q)));
    }
    if(edge>310||medium==1)return finishPath(space);
-   V n=planetNormal(mad(p,d,-b));
+   V n=planetNormal(mad(p,d,hi(0,-b)));
    float light=dot(n,polarStar);
    V halo=mul(planetScatter(light),2.37f*expf(-edge/24)+.28f*expf(-edge/76));
-   return finishPath(add(space,halo));
+   // Normalize the integral of an exponential atmosphere to the
+   // measured sea-level sky. Slant optical depth is finite at the limb.
+   float rho=expf(-hi(0,p.z)/8);
+   float tau=(.147f+.21f*haze)/sqrtf(.0016f+sq(hi(0,d.z)));
+   float tr=expf(-tau*rho);
+   V daylight=clearSky(streetVector(d),1,(1-tr)/(1-expf(-tau)));
+   float cloud=escapeCloud(p,d,hit);
+   V layer=mul(planetCloudLight(light),.32f+.47f*cloud);
+   float tangent=1-expf(-hi(0,-b)/194.f);
+   // Only the approaching leg contains the bright planetary limb.
+   // Both this layer and the high cloud are behind the local column.
+   V beyond=mad(mul(space,expf(-day*18*rho)),halo,tangent);
+   V disc=medium==-2?uni(0):clearSky(streetVector(d),0,0);
+   V sky=add(daylight,lerp(mad(disc,beyond,tr),mul(layer,tr),cloud));
+   if(orbit[29]>0||orbitalSite)
+     sky=cloudLight(sky,sitePoint(p),streetVector(d),22000,!quality);
+   return finishPath(medium==-2?mul(sky,in[51]):sky);
  }
- float distance=c/(-b+sqrtf(disc));
+ float distance=hit.distance;
  V ground=mad(p,d,distance),n=planetNormal(ground);
  float mu=lo(1,sqrtf(disc)/PLANET_R),l=dot(n,polarStar);
  float air=1-expf(-hi(0,p.z)/8.f);
@@ -261,17 +289,12 @@ static inline Event planetStep(V p,V d,int depth,int medium,int limit){
    V source=prod(sub(uni(1),tr),planetScatter(cl));
    V cloud=mul(planetCloudLight(cl),opacity*(.65f+.38f*opacity)*(.58f+.42f*smooth(CLOUD_BASE,CLOUD_TOP,p.z)));
    source=add(source,prod(tr,cloud));
-   source=mad(source,planetScatter(cl),1.10f*expf(-mu*14));
-   return scatterPath(source,mul(tr,1-opacity),contact,d,1);
+   source=mad(source,planetScatter(cl),1.10f*expf(-mu*14)*(1-expf(-(p.z-CLOUD_BASE)*.13f)));
+   return passSegment(source,mul(tr,1-opacity),contact,d,1);
  }
  if(medium==1)mass=(1-expf(-CLOUD_BASE/8))/sqrtf(.0016f+mu*mu);
  V tr=planetTrans(mass);
  V scatter=prod(sub(uni(1),tr),planetScatter(l));
- // Resolve actual roofs and moving objects before consulting flat map
- // albedo. A high cloud encounter above can feed this very same path.
- Event local;
- float coverage=orbitalSite?districtContact(p,d,ground,depth,limit,&local):0;
- if(coverage>=1)return local;
  float ocean,urban;
  V albedo=planetDiffuse(ground,n,&ocean,&urban);
  V lamps=mul(v(1,.46f,.10f),urban*2.4f*(1-smooth(-.17f,.10f,l)));
@@ -281,7 +304,10 @@ static inline Event planetStep(V p,V d,int depth,int medium,int limit){
  if(beam>0){
    float shade=risingOpacity(ground,n,polarStar,pathLength+distance,0);
    beam*=1-shade;
-   if(orbit[29]>0)beam*=mix(cloudShadow(mul(streetVector(ground),1000)),1,smooth(5,16,orbit[15]));
+   if(orbit[29]>0){
+     V spot=sitePoint(ground);
+     beam*=mix(1,cloudShadow(spot),districtAir(spot));
+   }
  }
  V incident=mad(mad(v(.017f,.022f,.036f),v(.073f,.090f,.110f),day),solar,beam);
  V direct=add(prod(incident,albedo),lamps);
@@ -299,61 +325,94 @@ static inline Event planetStep(V p,V d,int depth,int medium,int limit){
    continuation=cosineRay(n);
    weight=mul(albedo,.66f+.24f*day);
  }
- // Final descent through the district's low, drifting cumulus deck.
- // The same metre-scale density and shadow functions run at street level.
- if(orbit[29]>0&&orbit[15]>.70f){
-   V local=cloudLight(direct,mul(streetVector(p),1000),streetVector(d),distance*1000,0);
-   direct=lerp(direct,local,1-smooth(5,16,orbit[15]));
+ // Transport through the low layer once. Optical thicknesses
+ // add before the exponential, even as cloud and parcel borders
+ // cross the segment. No second BRDF or duplicate sky estimate.
+ V q=sitePoint(p),spot=sitePoint(ground);
+ float reach=distance*1000;
+ int low=orbit[29]>0||orbitalSite;
+ if(low){
+   float f=airFraction(q,streetVector(d),reach);
+   if(f>0){
+     float local=streetTransmittance(reach,hi(0,q.y),0).x;
+     float optical=-logf(hi(1e-25f,local))*f;
+     V remote=planetTrans(mass*(1-f));
+     float through=expf(-optical);
+     tr=mul(remote,through);
+     scatter=lerp(mist,prod(sub(uni(1),remote),planetScatter(l)),through);
+   }
  }
- Event global=scatterPath(add(scatter,prod(tr,direct)),prod(tr,weight),ground,continuation,2);
- if(coverage<=0)return global;
- // Both sides of the overlap traverse the same cloud deck. Blend direct
- // radiance exactly, then select one continuation in proportion to its
- // throughput. This avoids dropping the sky return at the edge of the tile.
- V light=lerp(global.light,local.light,coverage);
- float farFlux=(1-coverage)*vmax(global.weight),nearFlux=coverage*vmax(local.weight);
- if(nearFlux>0&&(farFlux==0||rnd()*(farFlux+nearFlux)<nearFlux)){
-   local.light=light;
-   local.weight=mul(local.weight,(farFlux+nearFlux)/vmax(local.weight));
+ Event parent=scatterPath(add(scatter,prod(tr,direct)),prod(tr,weight),ground,continuation,2);
+ if(low&&districtAir(q)>0)lowerClouds(q,streetVector(d),reach,&parent);
+ return parent;
+}
+// A map triangle carries its leaf. A bare kind 20 is an unresolved
+// globe surface. This distinction survives all the optical mounts.
+static inline SurfaceHit worldQuery(V q,V r,int primary,float limit,int below){
+ if(below)return cityQuery(q,r,0,limit,1);
+ if(!hasPlanet())return cityHit(q,r,primary,lo(54000,limit));
+ if(orbitalSite){
+   // A pick skips cloud transfer. Advance into the same tangent volume
+   // as a camera path, before intersecting the finite district.
+   float offset=q.y>3300&&r.y<-.00001f?(3300-q.y)/r.y:0;
+   V start=mad(q,r,offset);
+   SurfaceHit h=cityHit(start,r,primary,lo(54000,limit-offset));
+   if(h.type>0||(h.type==0&&paved(mad(start,r,h.t)))){
+     h.t+=offset;
+     return h;
+   }
+ }
+ V a=orbitPoint(q),b=orbitVector(r);
+ GlobeHit g=globeHit(a,b);
+ if(g.distance>=0&&1000*g.distance<limit){
+   V n=streetVector(planetNormal(mad(a,b,g.distance)));
+   return (SurfaceHit){g.distance*1000,20,0,n,{0}};
+ }
+ return (SurfaceHit){limit,-1,0,{0,1,0},{0}};
+}
+static inline SurfaceHit worldHit(V q,V r,int primary,float limit){
+ return worldQuery(q,r,primary,limit,0);
+}
+// The distance and cone stay in district metres even on a mounted ray.
+// Geometry is queried once. A transparent or reflecting hit retains
+// exactly the continuation produced by its own material.
+static inline Event worldStepHit(V q,V r,int depth,int medium,int limit,SurfaceHit h){
+ if(medium<=-3||!hasPlanet())return streetStepHit(q,r,depth,medium,limit,h);
+ int region=medium>=SITE_PATH?medium-SITE_PATH:medium;
+ if(h.type>=0&&(h.type!=20||h.q)&&(region!=2||h.type>0)){
+   if(!depth)orbitalHits++;
+   Event local=streetStepHit(q,r,depth,medium==SITE_PATH+1?-1:region,limit,h);
+   if(q.y>cloudBase()||q.y+r.y*h.t>cloudBase())lowerClouds(q,r,h.t,&local);
    return local;
  }
- global.light=light;
- if(farFlux>0)global.weight=mul(global.weight,(farFlux+nearFlux)/vmax(global.weight));
- return global;
+ float length=pathLength;
+ pathLength*=.001f;
+ Event e=planetStep(orbitPoint(q),orbitVector(r),depth,region,limit);
+ pathLength=length;
+ if(vmax(e.weight)>0){
+   e.origin=sitePoint(e.origin);
+   e.direction=streetVector(e.direction);
+   e.medium+=SITE_PATH;
+ }
+ return e;
 }
-// One independent optical sample sequence per pixel. Strips can be cancelled,
-// reordered, or extended without changing any previously integrated paths.
-void planetFilm(int w,int h,int y,int rows,int first,int samples,int limit){
- if(w<=0||h<=0||y<0||rows<=0||rows>262144/w||rows>h-y||samples<=0||samples>64||first<0)return;
- env=12;quality=1;orbitalHits=0;
+// Projection-specific inputs only. The pixel sequence, scattering
+// budget and accumulation belong to render.c for every environment.
+static inline int upperTransfer(V q,int depth,int medium){
+ return hasPlanet()&&!depth&&medium==-1&&orbitPoint(q).z>CLOUD_BASE;
+}
+static inline Event worldStep(V q,V r,int depth,int medium,int limit){
+ SurfaceHit h={54000,-1,0,{0,1,0},{0}};
+ if(!hasPlanet()||(orbitalSite&&!upperTransfer(q,depth,medium)))
+    h=worldQuery(q,r,depth==0,1e15f,medium<=-3);
+ return worldStepHit(q,r,depth,medium,limit,h);
+}
+static void preparePlanet(int w,int h){
+ orbitalHits=0;orbitalSite=(int)in[1801];
+ for(int i=0;i<33;i++)orbit[i]=in[1804+i];
+ orbit[14]*=h/in[1802];
  polarStar=norm(v(orbit[0],orbit[1],orbit[2]));
- if(orbitalSite){
-   tm=in[38];streetPixel=1/hi(1,orbit[14]);lighting();
- }else if(orbit[29]>0){
-   seed=(uint32_t)orbit[29];tm=orbit[30];wind=orbit[31];in[49]=orbit[32];
-   in[54]=0;in[55]=orbit[20]*1000;in[56]=orbit[21]*1000;
-   sun=streetVector(polarStar);alt=asinf(lo(1,hi(-1,sun.y)));power=1;lighting();
- }
- FilmPoint points[64];
- for(int k=0;k<samples;k++)points[k]=filmPoint((uint32_t)first+k);
- for(int j=0;j<w*rows;j++){
-   int x=j%w,row=y+j/w;
-   uint32_t key=hash((uint32_t)(x+row*w)+(uint32_t)orbit[22]);
-   V sum=uni(0);
-   for(int k=0;k<samples;k++){
-     uint32_t index=(uint32_t)first+k;
-     rng=hash(1619u*key+3266489917u*index)|1;
-     if(orbitalSite){
-       primaryPaneSample=fract(hsh(key+219)+index*.618033989f);
-       sampleSun(key,index,in[1098]);
-     }
-     float jx=filmShift(points[k].x,key),jy=filmShift(points[k].y,key+757u);
-     float u=x+jx-orbit[12],a=h-row-jy-orbit[13];
-     V origin=v(0,0,orbit[15]),dir=norm(v(u*orbit[28]+a*orbit[27],a*orbit[28]-u*orbit[27],-orbit[14]));
-     sum=add(sum,integrate(origin,dir,limit));
-   }
-   out[3*j]=sum.x;out[3*j+1]=sum.y;out[3*j+2]=sum.z;
- }
+ tm=in[38];streetPixel=1/hi(1,orbit[14]);lighting();
 }
 #undef PLANET_R
 #undef CLOUD_BASE

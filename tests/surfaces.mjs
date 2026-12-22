@@ -1,7 +1,8 @@
+import {legacySlide} from './slide-fixture.mjs'
 import {readFileSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
-import {microscopeRenderer} from '../dist/micro-pass.js'
-import {move,layers,surface,slideParams} from '../dist/matter.js'
+import {slideFixture} from './slide-fixture.mjs'
+import {move,layers,slideParams} from '../dist/matter.js'
 import {fitted,lotSeed} from '../dist/architecture.js'
 import {kitHTML,opticalReadout} from '../dist/kit.js'
 import {generate,pack,engine} from '../dist/world.js'
@@ -9,8 +10,8 @@ import {fieldDestination,takeMesh} from '../dist/stream.js'
 import {detailView,buildCity,moving} from '../dist/streets.js'
 import {generateField} from '../dist/field.js'
 const module=new WebAssembly.Module(readFileSync('dist/lens.wasm'))
-const expose=microscopeRenderer(module)
-const m=surface({type:7,seed:892},[-4,1,.3,.65,-.08,3,0,.5,0])
+const expose=slideFixture(module)
+const m=legacySlide({type:7,seed:892},[-4,1,.3,.65,-.08,3,0,.5,0])
 for(let mode=0;mode<4;mode++){
  m.mode=mode
  const {pixels}=await expose({w:256,h:160,snapshot:m,data:slideParams(m),quality:1})

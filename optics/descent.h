@@ -1,73 +1,70 @@
-// The planetary intersection uses km in east/north/up. The city is in
-// metres in east/up/north. Keep the ray near the camera's tangent plane
-// and only translate its origin. The direction is already a unit vector.
+// Positions are relative to the surveyed datum in metres, then to
+// the eye's tangent plane in kilometres. On oblique pulls the frames
+// rotate with respect to one another. The transform is orthonormal,
+// so the same dot products return both directions and normals.
 #define SITE_PATH 1024
+static inline V orbitVector(V d){
+ if(!in[1803])return v(d.x,d.z,d.y);
+ return mad(mad(mul(IN(1837),d.x),IN(1840),d.y),IN(1843),d.z);
+}
+static inline V streetVector(V d){
+ if(!in[1803])return v(d.x,d.z,d.y);
+ return v(dot(d,IN(1837)),dot(d,IN(1840)),dot(d,IN(1843)));
+}
 static inline V sitePoint(V p){
+ if(in[1803])return mad(IN(1846),streetVector(sub(p,IN(1849))),1000);
  return v((orbit[20]+p.x)*1000,p.z*1000,(orbit[21]+p.y)*1000);
 }
 static inline V orbitPoint(V q){
+ if(in[1803])return mad(IN(1849),orbitVector(sub(q,IN(1846))),.001f);
  return v(q.x*.001f-orbit[20],q.z*.001f-orbit[21],q.y*.001f);
 }
-// Each street hit returns a single Event to the enclosing integrator. It
-// keeps the original throughput, bounce limit, random stream and ray cone.
-static inline Event localSegment(V q,V r,int depth,int material,int limit,SurfaceHit hit){
- float distance=pathLength;
- pathLength*=1000;
- Event e=streetStepHit(q,r,depth,material,limit,hit);
- // Filtered high-frequency procedural tints can undershoot black.
- // Only nonnegative radiance and throughput leave the material frame.
- e.light=max3(uni(0),e.light);
- e.weight=max3(uni(0),e.weight);
- pathLength=distance;
- if(vmax(e.weight)>0){
-   e.origin=orbitPoint(e.origin);
-   e.direction=streetVector(e.direction);
-   e.medium+=SITE_PATH;
- }
- return e;
+static inline void lowerClouds(V q,V r,float reach,Event *e){
+ CloudTransfer layer=cloudSegment(q,r,reach,0);
+ e->light=mad(layer.source,e->light,layer.gain);
+ e->weight=mul(e->weight,layer.gain);
 }
-static Event localBounce(V p,V d,int depth,int medium,int limit){
- V q=sitePoint(p),r=streetVector(d);
- SurfaceHit h=districtHit(q,r,in[63]>0?54000:1200);
- Event e=localSegment(q,r,depth,medium,limit,h);
- if(h.type<0&&d.z>.01f){
-   // Reflections leaving a building see the same upper deck that the
-   // camera passed through. The street backdrop handles the lower deck.
-   V n=planetNormal(p);
-   float cover=risingOpacity(p,n,d,pathLength,diffuseCone);
-   e.light=lerp(e.light,mul(planetCloudLight(dot(n,polarStar)),.63f),cover);
- }
- return e;
+// Inside the extract the continuous substrate is the pavement. On
+// its outskirts the spaces between measured buildings and inferred
+// roads belong to whole parcels. Use world cells for pavement as well
+// as walls so the city never ends in a camera-facing disc.
+static inline int paved(V p){
+ float x=p.x+in[55],z=p.z+in[56];
+ float span=hi(fabsf(x),fabsf(z));
+ if(span<312)return 1;
+ if(span>2400)return 0;
+ float i=floorf(x/81),j=floorf(z/81);
+ float cx=(i+.5f)*81,cz=(j+.5f)*81;
+ float radius=sqrtf(cx*cx+cz*cz);
+ float parcels=.63f*cellSeed(i,j)+.37f*noise(i*.17f,j*.17f,2048);
+ return parcels>smooth(405,in[1388]?2320:595,radius);
 }
-static float districtContact(V p,V d,V end,int depth,int limit,Event *event){
- V q=sitePoint(p),r=streetVector(d);
- if(r.y>=-.00001f||(q.y<=0&&!in[63]))return 0;
- float t=-q.y/r.y;
- // Clip against the finite tile before touching its BVH. Elevated
- // silhouettes can project well beyond the footprint on the ground.
- V target=sitePoint(end);
- float bound=480+hi(city[9],0)/hi(.001f,-r.y);
- if(hi(fabsf(target.x),fabsf(target.z))>bound)return 0;
- SurfaceHit h={t,0,0,{0,1,0},{0}};
- if(in[63]>0)h=streetBoundary(q,r,54000);
- else if(city[3]>0&&sq(target.x)+sq(target.z)>278*278){h.type=-1;h.t=t+54000;}
- traverse(city,q,r,&h,0);traverse(moving,q,r,&h,0);
- if(h.type<0)return 0;
- V spot=mad(q,r,h.t);
- float fade=siteFeather(spot.x,spot.z);
- fade*=1-smooth(.9f,4.f,orbit[15]);
- if(fade<=0)return 0;
- orbitalHits++;
- Event e=localSegment(q,r,depth,-1,limit,h);
- if(q.y>cloudBase()){
-   // Account for low cloud extinction on both the direct estimate and
-   // the continuation. The high layer was integrated by the parent.
-   V addLight=cloudLight(uni(0),q,r,h.t,0);
-   V gain=sub(cloudLight(uni(1),q,r,h.t,0),addLight);
-   gain=max3(uni(0),min3(uni(1),gain));
-   e.light=add(addLight,prod(gain,e.light));
-   e.weight=prod(gain,e.weight);
- }
- *event=e;
- return fade;
+// Concentration of the low aerosol layer, in the surveyed frame. Share
+// the column between the segment to the sun and its continuation.
+static inline float districtAir(V p){
+ float x=p.x+in[55],z=p.z+in[56],r2=x*x+z*z;
+ if(r2>=sq(53000.f))return 0;
+ float envelope=.72f+.28f*noise(.000129f*x,.000129f*z,2048);
+ return 1-smooth(5100.f,53000.f*envelope,sqrtf(r2));
 }
+// Clip to the catchment before quadrature. A near-horizontal ray may
+// leave the district tens of km before hitting Earth. Its last point
+// alone says nothing about the haze it has already crossed.
+static inline float airFraction(V q,V r,float reach){
+ if(reach<1)return districtAir(q);
+ float x=q.x+in[55],z=q.z+in[56];
+ if(x*x+z*z<sq(5100)&&sq(x+reach*r.x)+sq(z+reach*r.z)<sq(5100))return 1;
+ float a=sq(r.x)+sq(r.z);
+ if(a<1e-8f)return districtAir(q);
+ float t=-(x*r.x+z*r.z)/a;
+ float d2=sq(x+t*r.x)+sq(z+t*r.z);
+ if(d2>=sq(53000.f))return 0;
+ float span=sqrtf((sq(53000.f)-d2)/a);
+ float start=hi(0,t-span),end=lo(reach,t+span);
+ if(end<=start)return 0;
+ float m=.5f*(start+end),d=.387298335f*(end-start);
+ return (end-start)/(18*reach)*(5*districtAir(mad(q,r,m-d))+8*districtAir(mad(q,r,m))+5*districtAir(mad(q,r,m+d)));
+}
+// A tank or a studio dome encloses the survey. These are explicit
+// optical boundaries even if a chart is already resident.
+static inline int hasPlanet(void){return in[54]==0&&in[1800]==12&&(env==6||env==7||env==12||env==13);}

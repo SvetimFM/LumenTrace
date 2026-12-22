@@ -15,7 +15,14 @@ export function wingAngle(t,lift){
 
 // All geometry is in the pollinator's body frame. +Y points to the head,
 // +Z away from the flower. Save the hinge ranges before appending the body.
-export function workerBee({b,patch,vertex,tri,tube,verts,random,world}){
+export function wingPoint(id,x,y){
+ const hind=Math.abs(id)===2,side=Math.sign(id),[dx,dy]=wingAxes(hind)
+ const y0=hind?173:163,root=hind?.0005:.0019
+ const u=x*.001,v=(y-y0)*.001
+ return [side*(.001+.001*(dx*u-dy*v)),root-.001*(dy*u+dx*v),
+   (hind?.00135:.00149)+.00051*u*u+.0059*v*v]
+}
+export function workerBee({b,patch,vertex,tri,tube,verts,nextPart,random,world}){
  const {sin,cos,sqrt,PI}=Math,tau=2*PI
  const dark=[.017,.009,.004],ochre=[.66,.265,.031],honey=[.96,.53,.085],edge=[.108,.051,.022]
  const mix=(a,k)=>a.map(x=>x*k)
@@ -27,12 +34,8 @@ export function workerBee({b,patch,vertex,tri,tube,verts,random,world}){
      // The seed fits exactly in one f32 leaf attribute. Both cameras
      // read it from the wing's own address, including in a second bed.
      const film=beeWing(world,id).seed
-     const y0=hind?173:163,root=hind?.0005:.0019
-     const position=(x,y)=>{
-       const u=x*.001,v=(y-y0)*.001
-       return [side*(.001+.001*(dx*u-dy*v)),root-.001*(dy*u+dx*v),
-         (hind?.00135:.00149)+.00051*u*u+.0059*v*v]
-     }
+     const y0=hind?173:163
+     const position=(x,y)=>wingPoint(id,x,y)
      const nu=hind?22:36,nv=hind?10:9
      for(let i=0;i<=nu;i++)for(let j=0;j<=nv;j++){
        const u=.5-.5*cos(PI*i/nu),x=.25+998.5*u,y=wingSection(x,j/nv,hind),v=(y-y0)*.001
@@ -80,7 +83,7 @@ export function workerBee({b,patch,vertex,tri,tube,verts,random,world}){
    if(side<0)b.split=verts.length-b.start
  }
  b.body=verts.length-b.start
- const bulb=(p,r,m,c,n=10)=>patch(n,7,(u,v)=>{
+ const bulb=(p,r,m,c,n=12)=>patch(n,m===36?9:8,(u,v)=>{
    const a=u*tau,t=.001+v*(PI-.002)
    return [p[0]+r[0]*cos(a)*sin(t),p[1]+r[1]*cos(t),p[2]+r[2]*sin(a)*sin(t)]
  },m,c)
@@ -88,15 +91,15 @@ export function workerBee({b,patch,vertex,tri,tube,verts,random,world}){
  for(let i=0;i<6;i++){
    const j=i/6,f=t=>.0028*sqrt(Math.max(.001,1-((t-.36)*1.54)**2))
    for(const rim of [false,true]){
-     patch(18,3,(u,v)=>{
+     patch(22,3,(u,v)=>{
        const t=j+((rim?.64:0)+v*(rim?.37:.66))/6
        const r=f(t)*(1+.026*sin(v*PI))
        return [cos(tau*u)*r,-.0017-t*.0077,.87*sin(tau*u)*r-.00062*t*t]
      },32,rim?(i<4?honey:ochre):i===0?ochre:dark)
    }
  }
- bulb([0,0,0],[.0028,.0032,.0026],32,[.24,.09,.016],16)
- bulb([0,.0042,0],[.00248,.00205,.00193],32,dark,16)
+ bulb([0,0,0],[.0028,.0032,.0026],32,[.22,.078,.013],20)
+ bulb([0,.0042,0],[.00248,.00205,.00193],32,dark,20)
  for(const side of [-1,1]){
    bulb([.00159*side,.00429,.00065],[.001,.00155,.00125],36,[.016,.007,.005])
    const root=[side*.00054,.0052,.0013],joint=[side*.00141,.00671,.0027]
@@ -114,14 +117,45 @@ export function workerBee({b,patch,vertex,tri,tube,verts,random,world}){
    }
  }
  tube([0,.0054,0],[0,.0061,-.00591],.000152,32,edge,5)
- for(let i=0;i<650;i++){
+ // A sampled hair has a tapered, sun-catching edge. Keep the original
+ // root samples and part numbers, including those in old tracked photographs.
+ // Additional roots follow the original sequence after the last old hair.
+ b.coat=verts.length-b.start
+ const hairs=[]
+ for(let i=0;i<1230;i++){
    const a=random()*tau,t=random()*2-1,r=sqrt(1-t*t)
    const x=r*cos(a),z=r*sin(a),v=[.00279*x,.00319*t,.0026*z]
    const l=.00024+.00052*random(),c=mix(random()<.5?ochre:honey,.27+.85*random())
-   const j=vertex(v,[x,t,z],0,0)
-   vertex([v[0]-.00013*z,v[1]-.00006,v[2]+.00013*x],[x,t,z],0,1)
-   vertex([v[0]+l*x,v[1]+l*(t-.54),v[2]+l*z],[x,t,z],1,0)
-   tri(j,j+1,j+2,32,c)
+   const span=.000019+.000008*(.5+.5*sin(i*1.618))
+   const lean=sin(a*5+2.1*t)
+   hairs.push({v,x,z,t,l,c,span,lean,a,part:nextPart()})
  }
+ // Assign IDs before sorting. A dense leaf now covers only a tuft in
+ // rest space, including when the worker turns to face the next flower.
+ function tuft(points){
+   if(points.length>16){
+     const range=[0,1,2].map(axis=>{
+       let low=1,high=-1
+       for(const {v} of points){low=Math.min(low,v[axis]);high=Math.max(high,v[axis])}
+       return high-low
+     })
+     const axis=range.indexOf(Math.max(...range))
+     points.sort((a,b)=>a.v[axis]-b.v[axis]||a.part-b.part)
+     const half=16*Math.round(points.length/32)
+     tuft(points.slice(0,half));tuft(points.slice(half))
+     return
+   }
+   for(const {v,x,z,t,l,c,span,lean,a,part} of points){
+     const normal=k=>{
+       const u=x-k*sin(a),w=z+k*cos(a),d=1/Math.hypot(u,t,w)
+       return [u*d,t*d,w*d]
+     }
+     const j=vertex(v,normal(-.78),0,0)
+     vertex([v[0]-span*sin(a),v[1],v[2]+span*cos(a)],normal(.78),0,1)
+     vertex([v[0]+l*(x-.18*lean*z),v[1]+l*(t-.58),v[2]+l*(z+.18*lean*x)],normal(0),1,0)
+     tri(j,j+1,j+2,32,c,part)
+   }
+ }
+ tuft(hairs)
  b.bee=true
 }

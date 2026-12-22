@@ -1,6 +1,6 @@
 """Validate static previews before publishing. No client-side scripts required."""
 from pathlib import Path
-import sys, json, re, subprocess
+import sys, json, re, subprocess, shutil
 from xml.etree.ElementTree import parse
 from html.parser import HTMLParser
 root=Path(sys.argv[1] if len(sys.argv)>1 else 'dist')
@@ -36,7 +36,13 @@ for page in sorted(root.glob('*.html')):
     card=root/src[len(base):]
     assert card.stat().st_size<1_000_000
     if card not in cards:
-        assert subprocess.check_output(['identify','-format','%m %wx%h',str(card)])==b'JPEG 1200x630'
+        if shutil.which('identify'):
+            assert subprocess.check_output(['identify','-format','%m %wx%h',str(card)])==b'JPEG 1200x630'
+        else:
+            stream,=json.loads(subprocess.check_output([
+                'ffprobe','-v','error','-show_entries','stream=codec_name,width,height','-of','json',str(card)
+            ]))['streams']
+            assert stream==dict(codec_name='mjpeg',width=1200,height=630),(card,stream)
         cards.add(card)
 assert len(cards)==16
 if root!=Path('dist'):
@@ -47,4 +53,19 @@ if root!=Path('dist'):
                 assert rev,(page,name)
                 versions.add(rev)
     assert len(versions)==1
+    revision,=versions
+    # An old map changes the identity of a picked site even with the
+    # correct camera and WASM. Check both literal and composed requests.
+    inputs=0
+    for page in [*root.glob('*.js'),*root.glob('*.css'),*root.glob('*.html')]:
+        text=page.read_text()
+        for asset,version in re.findall(
+            r'''((?<=['"])(?:\./)?portrait\.(?:glb|jpg)|\./(?:locations|cities)/[\w-]+\.json|\./(?:locations|cities)/['"]\s*\+[\w. ]+\+\s*['"]\.json|inter\.woff2)(\?v=[\da-f]{12})?['")]''',text
+        ):
+            assert version==revision,(page,asset,version,revision)
+            inputs+=1
+    assert inputs>=10,inputs
+    assert (root/'.nojekyll').read_bytes()==b''
+    assert not (root/'frame-test.html').exists()
+    print(inputs,'additional scene and font references on revision',revision[3:])
 print(len(urls),'canonical pages,',len(cards),'large JPEG cards, Open Graph, Twitter and structured data passed.')

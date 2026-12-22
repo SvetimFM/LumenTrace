@@ -19,7 +19,7 @@ NATIVE = """async ([name,args])=>{
  return typeof result==='string'?JSON.parse(result):result
 }"""
 FALLBACK = "([name,args])=>lumenMCP.callTool(name,args)"
-EXPECTED = {'lumen_'+name for name in 'inspect open camera edit pick preview photo video job media'.split()}
+EXPECTED = {'lumen_'+name for name in 'inspect open camera edit pick refine preview photo video job media'.split()}
 
 
 def exercise(page, url, native=True):
@@ -40,6 +40,12 @@ def exercise(page, url, native=True):
         assert result['ok'] == valid, (tool, str(result)[:350])
         return result
 
+    rendering = call('inspect')['rendering']
+    assert rendering['backend'] in ('WASM', 'WebGPU') and rendering['adapter']
+    assert rendering['backend'] == 'WebGPU' or rendering['fallback']
+    assert 'status' in call('refine')['refinement']
+    call('refine', valid=False, action='start', samples=0)
+
     def read(file):
         data = bytearray()
         while len(data) < file['bytes']:
@@ -48,46 +54,27 @@ def exercise(page, url, native=True):
             assert part['nextOffset'] == len(data) and part['eof'] == (len(data) == file['bytes'])
         return bytes(data)
 
-    def movie(format, end=None, *, scale=None, frames=6):
-        move = dict(scale=scale) if scale else dict(keyframes=[dict(at=1, **end)])
-        clip = call('video', width=160, height=90, duration=1, fps=frames, format=format,
-                    samples=1, **move)
+    def movie(format, end):
+        clip = call('video', width=160, height=90, duration=1, fps=6, format=format, samples=1,
+                    keyframes=[dict(at=1, **end)])
         assert clip['status'] == 'running'
         while clip['status'] == 'running':
             clip = call('job', id=clip['id'], waitMs=15000)
-        assert clip['status'] == 'done' and clip['frames'] == frames
-        if scale:
-            assert clip['scale'] == {'x': .5, 'y': .5, **scale}, clip.get('scale')
+        assert clip['status'] == 'done' and clip['frames'] == 6
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder)/('clip.'+format)
             path.write_bytes(read(clip['files'][0]))
             stream = json.loads(subprocess.check_output(
                 ['ffprobe', '-loglevel', 'error', '-show_streams', '-of', 'json', str(path)]))['streams'][0]
-            assert (stream['width'], stream['height'], stream['r_frame_rate']) == (160, 90, f'{frames}/1'), stream
-            decoded = subprocess.check_output(
+            assert (stream['width'], stream['height'], stream['r_frame_rate']) == (160, 90, '6/1'), stream
+            frames = subprocess.check_output(
                 ['ffmpeg', '-loglevel', 'error', '-i', str(path), '-f', 'framemd5', '-'], text=True)
-            hashes = [line.split(',')[-1] for line in decoded.splitlines() if not line.startswith('#')]
-            unique = (frames+1)//2 if scale and scale.get('roundTrip') else frames
-            if scale and scale.get('loop'):
-                unique -= 1
-            assert len(hashes) == frames and len(set(hashes)) >= unique, hashes
-            if scale:
-                # Compare actual decoded frames. Inter-frame compression means
-                # the return journey may differ by a few intensity levels.
-                strip = subprocess.check_output([
-                    'ffmpeg', '-loglevel', 'error', '-i', str(path), '-vf', 'scale=20:12:flags=area',
-                    '-pix_fmt', 'gray', '-f', 'rawvideo', '-'])
-                assert len(strip) == frames*240
-                return [strip[i:i+240] for i in range(0,len(strip),240)]
-        print(format, 'verified', frames, 'different frames,', clip['files'][0]['bytes'], 'bytes', flush=True)
-
-    def match(a, b):
-        delta = sum(abs(x-y) for x,y in zip(a,b))/len(a)
-        assert delta < 8, delta
+            hashes = [line.split(',')[-1] for line in frames.splitlines() if not line.startswith('#')]
+            assert len(hashes) == len(set(hashes)) == 6, hashes
+        print(format, 'verified six different frames,', clip['files'][0]['bytes'], 'bytes', flush=True)
 
     info = call('inspect')
     assert info['camera']['id'] == 'glass', info['camera']
-    assert info['scaleStops'] == 'camera macro slide nano molecule atom nucleus proton quarks'.split()
     assert {'earth', 'quay', 'glass', 'drop', 'macro'} <= {v['id'] for v in info['destinations']}
     skyward = call('camera', pitch=75)['camera']
     assert skyward['position'] == info['camera']['position'] and skyward['pitch'] == 75
@@ -104,14 +91,6 @@ def exercise(page, url, native=True):
         call('camera', False, focus=-42)
         call('open', False, destination='pavilion')
         call('video', False, duration=1, keyframes=[{'at':.6, 'pan':5}, {'at':.1, 'pan':15}])
-        scale = {'from':'camera', 'to':'quarks'}
-        for patch in [{'from':'black-hole'}, {'from':'earth'}, {'to':'camera'}, {'x':-1}, {'y':2}, {'roundTrip':'true'}, {'loop':True}]:
-            call('video', False, duration=1, scale={**scale, **patch})
-        for other in [dict(width=1922), dict(speed=1), dict(keyframes=[]), dict(easing='linear'),
-                      dict(spectral=True), dict(bounces=2)]:
-            call('video', False, duration=1, scale=scale, **other)
-        call('video', False, duration=1, fps=2, scale={**scale, 'roundTrip':True})
-        assert not call('inspect')['jobs']
         assert call('inspect')['camera'] == cam
         assert not errors, errors
         return
@@ -133,23 +112,6 @@ def exercise(page, url, native=True):
     before = call('inspect')['camera']
     movie('webm', {'pan':15, 'focus':.55, 'dolly':.15})
     assert call('inspect')['camera'] == before
-    scale = {'from':'camera', 'to':'quarks', 'x':.5, 'y':.5}
-    inward = movie('webm', scale=scale, frames=8)
-    outward = movie('webm', scale={'from':'quarks', 'to':'camera'}, frames=8)
-    match(inward[0], outward[-1])
-    match(inward[-1], outward[0])
-    both = movie('webm', scale={**scale, 'roundTrip':True}, frames=15)
-    match(inward[0], both[0])
-    match(inward[-1], both[7])
-    match(both[0], both[-1])
-    assert call('inspect')['camera'] == before
-    assert call('pick', action='macro', x=.5, y=.5)['camera']['macro']['deepFocus']
-    assert call('open', destination='return')['camera'] == before
-    long_take = call('video', width=240, height=136, duration=15, scale=scale)
-    cancelled = call('job', False, id=long_take['id'], action='cancel')
-    assert cancelled['status'] == 'cancelled' and not cancelled['files']
-    assert call('inspect')['camera'] == before
-    print('Verified scale film, reverse, round trip and studio macro', flush=True)
     running = call('video', duration=5, width=320, height=180, samples=8)
     call('camera', False, tilt=2)
     stopped = call('job', False, id=running['id'], action='cancel')
@@ -165,29 +127,33 @@ def exercise(page, url, native=True):
     assert not call('camera', aperture=8)['camera']['macro']['deepFocus']
     call('preview', **small)
     assert call('open', destination='return')['camera'] == before
+    call('open', destination='sun-pool', seed=1558)
+    pool = call('camera', position=[.2, .52, -.42], pitch=-90, yaw=0, lens=52, focus=.52,
+                time=2, poolDepth=.31, wind=0)
+    assert pool['camera']['poolDepth'] == .31
+    gate = dict(x=.34, y=.58, aspect=16/9)
+    call('pick', valid=False, action='splash', strength=3, **gate)
+    hit = call('pick', action='splash', strength=1.3, **gate)['hit']
+    assert hit['water']['displacement'] == 0
+    call('camera', time=2.16)
+    pulse = call('pick', **gate)['hit']['water']
+    assert pulse['displacement'] > .004 and abs(pulse['verticalSpeed']) > .01
+    call('camera', time=1.98)
+    assert call('pick', **gate)['hit']['water']['displacement'] == 0
+    call('camera', time=2.16)
+    assert call('pick', **gate)['hit']['water'] == pulse
     call('open', destination='rain-glass')
     assert call('camera', density=.6, sheet=.2)['camera']['density'] == .6
     jpeg = call('photo', gallery=False, **small)
     assert 'gallery' not in jpeg and read(jpeg['files'][0]).startswith(b'\xff\xd8')
     sky = call('open', destination='earth')
-    call('video', False, duration=1, scale=scale)
     seattle = next(pin for pin in sky['pins'] if pin['city'] == 'seattle')
     call('camera', lat=seattle['lat'], lon=seattle['lon'], altitude=2500000)
     flight = call('photo', raw=True, gallery=False, **small)
     assert read(flight['files'][1]).startswith(b'II*\0')
     movie('mp4' if 'mp4' in info['videoFormats'] else 'webm', {'altitude':750000, 'yaw':25})
     assert call('inspect')['camera']['altitude'] == 2500000
-    landed = call('open', destination='land')
-    assert landed['camera']['id'] == 'seattle' and 'earth' in landed['scaleStops']
-    before = call('camera', pitch=-70)['camera']
-    call('video', False, duration=1, scale={'from':'earth', 'to':'quarks', 'loop':True, 'roundTrip':True})
-    call('video', False, duration=1, scale={'from':'quarks', 'to':'earth', 'loop':True})
-    call('video', False, duration=1, fps=11, scale={'from':'earth', 'to':'quarks', 'loop':True})
-    movie('mp4' if 'mp4' in info['videoFormats'] else 'webm',
-          scale={'from':'earth', 'to':'quarks', 'x':.4, 'y':.6}, frames=18)
-    loop = movie('webm', scale={'from':'earth', 'to':'quarks', 'loop':True}, frames=24)
-    match(loop[0], loop[-1])
-    assert call('inspect')['camera'] == before
+    assert call('open', destination='land')['camera']['id'] == 'seattle'
     call('preview', **small)
     assert not errors, errors
     print('Verified scene control, cancellation, wet pane, Earth and landing', flush=True)

@@ -1,6 +1,7 @@
 // The installation is part of the editable scene. Both transports see the
-// same solids, lights and shadows. Each trip starts with a fresh field, so a
-// visit never consumes slots or changes the photographer's existing edits.
+// same solids, lights and shadows. Place its parts once per address.
+import {appendEntity,maxDistrictProps} from './entity.js'
+import {edited,installEdits} from './world-edits.js'
 import {object,filmScale} from './world.js'
 import {frameBasis,lensCentre} from './spatial.js'
 import {pier} from './continuum.js'
@@ -36,6 +37,24 @@ export const letters=[
   reply:'I pinned this one above the bunk. I have a roommate now. The two of us go around the Sun in a pair of sealed rooms.'}
 ]
 
+// Start from the installation pose. Resolve edits on the field's clock
+// and keep the existing IDs when returning from an alternate viewpoint.
+export function composeInstallation(s,prior){
+ installation(s)
+ const parts=s.objects
+ s.objects=[]
+ installEdits(s,prior)
+ s.preset=s.field==='alpine'?'bells':'eclipse'
+ if(s.juneSetup||s.objects.some(o=>o.letterPart)){
+   s.juneSetup=true
+   return s
+ }
+ if(s.objects.length+parts.length>maxDistrictProps)throw RangeError('Too many district props')
+ const before=structuredClone(s)
+ for(const item of parts)appendEntity(s,item)
+ s.juneSetup=true
+ return edited(before,s)
+}
 export function installation(s){
  const lake=s.field==='alpine'
  if((!lake&&s.field!=='canyon')||s.objects.length)throw Error('Choose an empty landscape')
@@ -88,7 +107,7 @@ export function composition(s,w,h){
  }
  if(s.type!==6)return
  if(s.field==='drop')return result('tide',!!s.wildlife,'Switch on Wildlife',{px:w/2,py:h/2,cell:true})
- if(s.key==='seattle'&&s.continuum){
+ if(s.key==='seattle'){
    const [u,v]=pierUV(s.target[0]+(s.ox||0),s.target[2]+(s.oz||0))
    if(u<shop.front||u>shop.back||v<shop.right||v>shop.left||s.target[1]>3.25)return
    const [dx,dy,dz]=frameBasis(s)[0],du=dx*Math.cos(pierAngle)-dz*Math.sin(pierAngle)

@@ -3,9 +3,10 @@
 import assert from 'node:assert/strict'
 import {readFileSync as read,writeFileSync as write,mkdirSync} from 'node:fs'
 import {join} from 'node:path'
+import {addressHit} from '../dist/surface-site.js'
 import {attach,street,buildCity,moving,tree} from '../dist/streets.js'
 import {cafeRange,cafeView} from '../dist/cafe.js'
-import {pierPoint,pierUV,shop} from '../dist/pier-site.js'
+import {pierPoint,pierUV,shop,pendants} from '../dist/pier-site.js'
 import {engine,develop,pack} from '../dist/world.js'
 import {bindWorld,pier,universe,seattle} from '../dist/continuum.js'
 import {frameFor} from '../dist/light-field.js'
@@ -25,6 +26,15 @@ const city=buildCity(s)
 const grid=barriers(city.static)
 assert(city.stats.cafe>200&&city.static.length<=960004)
 const near=(a,b)=>assert(Math.abs(a-b)<.0001,a+' vs '+b)
+const paneErrors=[]
+// A shade and the light sampled by every receiver must have the same ID.
+const pendantIds=[]
+for(let j=city.static[1];j<city.static.length;j+=16){
+ const q=city.static.subarray(j,j+16)
+ if(q[3]!==8)continue
+ if(pendants.some(p=>Math.hypot(...pierPoint(s,...p).map((x,i)=>x-q[i]))<.001))pendantIds.push(q[11])
+}
+if(pendantIds.sort().join()!=='-1,-2,-3,-4')paneErrors.push(['pendant IDs',pendantIds])
 const pos=s.target.slice()
 const shift=(u,v)=>{
  const [x,,z]=pierPoint(s,u,0,v)
@@ -42,7 +52,9 @@ assert(constrainAltitude(grid,pos,350)<3.25,'Ceiling failed to constrain upward 
 assert(constrainAltitude(grid,[pos[0],110,pos[2]],1)>3.5,'Descent went through roof')
 shift(0,-1.45)
 assert(shift(-4.61,0)[0]<.1,'The door must also allow exit')
-assert(cafeRange(s)<3&&cafeRange({...s,continuum:null})===Infinity)
+assert(cafeRange(s)<3)
+assert.equal(cafeRange({...s,continuum:null}),cafeRange(s),'legacy direct view')
+assert.equal(cafeRange({...s,key:'tokyo'}),Infinity)
 assert.equal(pack(s)[53],4)
 assert.equal(pack({...s,neon:0})[53],0)
 for(const name of ['entrance','window','bee']){
@@ -55,6 +67,10 @@ for(const name of ['entrance','window','bee']){
  else{
    assert(findHabitat(s,city,hit)?.waterfront,'Autofocus must see through the glass · '+hit)
    assert(Math.abs(hit[1]-s.focus)<.06)
+   const pane=e.pick(72,40,144,80,true)
+   if(pane[5]!==7||pane[9]!==96||pane[1]>=hit[1])paneErrors.push(['glass',name,pane[5],pane[9],pane[1]])
+   else assert.equal(addressHit(s,pane).mode,2)
+   assert.deepEqual(e.pick(72,40,144,80),hit,'A pick cannot change the next focus ray')
  }
  if(name==='bee'){
    assert(field,'A 1050 mm lens should resolve the bee')
@@ -77,6 +93,8 @@ for(const name of ['entrance','window','bee']){
      Buffer.from('P6\n'+width+' '+height+'\n255\n'),Buffer.from(rgba.filter((_,i)=>i%4!==3))]))
  }
 }
+
+assert.deepEqual(paneErrors,[])
 
 // An isolated full-height pane and a bright emitter on exactly one side.
 // The experiment measures both camera branches without the district's fill.

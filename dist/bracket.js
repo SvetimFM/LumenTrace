@@ -1,16 +1,18 @@
-import {sceneFrame,primaryTree} from './scene-frame.js'
+import {imageRef,bindPrint} from './print-asset.js'
+import {printBlob,dataURL} from './photograph.js'
+import {trackedInfo} from './surface-frame.js'
+import {frameSampler} from './track.js'
+import {coverage} from './coverage.js'
 // All combinations operate on ungraded floating point radiance. Motion and
 // focus changes occur before the ray generators sample each frame.
-import {previewParams} from './light-field.js'
-import {syncWorker} from './residency.js'
 import {clamp,develop} from './world.js'
-import {imageScale} from './zoom.js'
+import {imageScale,detectorDetail,pinhole as idealPupil} from './zoom.js'
 import {frameBasis} from './stage.js'
-import {stepGarden,plants} from './garden.js'
-import {subjectBase} from './subjects.js'
-import {cloth,saveFrame,HZ} from './drape.js'
-import {moving,places} from './streets.js'
-import {resolution,dimensions,prepareGPU,cpu,recordSensor} from './exposure.js'
+import {setFrame} from './clock.js'
+export {setFrame}
+import {cloth,saveFrame} from './drape.js'
+import {places} from './streets.js'
+import {resolution,dimensions,traceShutter,recordSensor} from './exposure.js'
 
 const lerp=(a,b,t)=>a+(b-a)*t
 const power=x=>x>=999?0:1/x
@@ -136,81 +138,33 @@ export class Accumulator{
  }
 }
 
-// Advance a private snapshot. Never move the user's camera, physics state,
-// traffic queues or simulation clock as a side effect of making a print.
-export function setFrame(s,base,frame,city,side){
- const time=base.time+frame.at
- const {at,...settings}=frame
- Object.assign(s,settings)
- if(s.type===10){
-   const sim=cloth(s)
-   while(sim.steps<Math.round(time*HZ))sim.tick(s)
- }else if(s.type===7&&frame.at>0){
-   const model=subjectBase(s)
-   const b=plants(s,model)
-   if(!b.steps&&base.time)b.steps=Math.round(base.time*90)
-   s.speed=1
-   let dt=time-s.time
-   while(dt>1e-8){
-     const d=Math.min(dt,.1)
-     stepGarden(s,model,d);dt-=d
-   }
-   s.time=time
- }else{
-   if(s.type===6&&city&&!city.drop&&s.transit){
-     // A jump over half a second would reset the local traffic solver.
-     while(time-s.time>.4){s.time+=.35;moving(s,city,true,side)}
-   }
-   s.time=s.type===13&&time>20?time%20:time
- }
-}
-async function trace(room,s,spec,w,h,signal,report){
- const check=()=>signal.throwIfAborted()
- const {n,side,bounces}=spec
- const {geometry,dynamic,params}=sceneFrame(s,{city:room.city,side,aspect:w/h,
-   portrait:room.portraitMap,bounces,spectral:room.spectral})
- const geo=primaryTree(s,geometry)
- for(;;){
-   check()
-   let tracer
-   try{
-     const device=spec.device
-     tracer=device?await prepareGPU(room,params,geo,dynamic,device):cpu(room,params,geo,dynamic)
-     check()
-     const out=new Float32Array(3*w*h),stride=Math.max(1,Math.floor(120000/w))
-     let done=0
-     const progress=amount=>{done+=amount;report(done/(w*h*n),device?.label||'WASM')}
-     for(let y=0;y<h;y+=stride){
-       const rows=Math.min(stride,h-y)
-       const strip=await tracer.band(w,h,y,rows,n,progress,check)
-       check()
-       for(let i=0,j=y*w*3;i<strip.length;i++)out[j++]=strip[i]/n
-     }
-     return out
-   }catch(error){
-     check()
-     if(!spec.device||error instanceof RangeError)throw error
-     spec.device=null;spec.fallback=true
-     room.photoFailed=true;room.feedback('device')
-   }finally{tracer?.dispose()}
- }
-}
 export async function shootSequence(room,base,plan,signal,progress,frameReady){
  const frames=sequence(base,plan),spec=resolution(room,plan)
  spec.bounces=room.bounces??10
  const [w,h]=dimensions(room.aspect,plan.side)
- const stack=plan.mode==='stack',s=structuredClone(base)
+ const stack=plan.mode==='stack',long=plan.mode==='long'
  const acc=new Accumulator(w,h,stack)
- const crop=stack?imageScale({...s,focus:plan.near}):1
+ const city=room.city
+ const film={city,ground:{city,map:places.get(base.key)},spec,side:Math.max(960,plan.side),unfiltered:true,canvas:{width:w,height:h}}
+ const crop=stack?imageScale({...base,focus:plan.near}):1
  const start=performance.now()
- if(s.type===10)cloth(s).texture=cloth(room.scene).texture
+ const fps=stack?1:(frames.length-(long?0:1))/plan.duration
+ const sample=frameSampler({room,base,film,signal,frames:stack?1:frames.length,fps,clip:!long,
+   resolvePose:coverage({width:w,height:h}),
+   poseAt:i=>{
+     if(stack)return {time:base.time,focus:frames[Math.round(i)].focus}
+     if(long)return {time:base.time+(i+(base.type===10?1:.5))/fps,shutter:1/fps,echo:0}
+     return {time:base.time+i/fps,...poseAt(base,plan,i/(frames.length-1))}
+   }})
  if(room.exporting)throw Error('The shutter is already open.')
  room.lock()
  try{
    for(const [i,frame] of frames.entries()){
      signal.throwIfAborted()
-     setFrame(s,base,frame,room.city,plan.side)
-     const rgb=await trace(room,s,spec,w,h,signal,(f,backend)=>progress(i,f,backend))
+     const {scene:s}=await sample(i)
+     const {linear:rgb,stats}=await traceShutter(room,{...plan,spectral:room.spectral,bounces:spec.bounces},signal,
+       p=>progress(i,p.done/p.total,p.backend),film)
+     if(stats.fallback)spec.fallback=true
      acc.add(stack?align(rgb,w,h,imageScale(s)/crop):rgb)
      await frameReady(rgb,w,h,i,frame)
    }
@@ -295,59 +249,24 @@ function download(blob,name){
  a.href=URL.createObjectURL(blob);a.download='Lumen-'+name;a.click()
  setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
-const jpeg=c=>new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(Error('JPEG unavailable')),'image/jpeg',.965))
-const getURL=b=>new Promise((ok,no)=>{
- const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=()=>no(f.error);f.readAsDataURL(b)
-})
-// Independent optical previews leave the main viewfinder undisturbed.
 function finder(room,canvas,base){
- const worker=new Worker('./trace-worker.js',{type:'module'})
- const {module,atlas,prints}=room.previewAssets
- worker.postMessage({module,atlas,texture:room.geometry?.art})
- if(prints)worker.postMessage({prints})
- if(room.geometry)syncWorker(worker,room.geometry,room.dynamic)
- let id=0,open=true,next=null,busy=false
- function send(m){busy=true;worker.postMessage(m)}
- worker.onmessage=({data})=>{
-   busy=false
-   if(!open||!next)return
-   if(data.id!==id){send(next.frame);return}
-   const {w,h,sample}=next.frame
-   if(sample===0)next.sum=data.pixels
-   else if(sample>0)for(let i=0;i<data.pixels.length;i++)next.sum[i]+=data.pixels[i]
-   if(sample<0||sample===1||sample===3){
-     const image=new ImageData(w,h)
-     develop(image.data,sample<0?data.pixels:next.sum,w,h,Math.max(1,sample+1),next.scene)
-     canvas.width=w;canvas.height=h
-     canvas.getContext('2d').putImageData(image,0,0)
-   }
-   // The first pass is a fast centre ray. Real pupil samples are necessary
-   // for a useful preview of focus shifts, even on an ideal lens.
-   if(sample<3){
-     next.frame.quality=1
-     next.frame.sample++
-     send(next.frame)
-   }
- }
+ const [width,height]=dimensions(room.aspect,384)
+ const live=room.outlet(canvas)
  return {
    show(frame){
-     if(!open)return
-     const [w,h]=dimensions(room.aspect,384)
-     const scene={...base,...frame}
-     if(scene.type===10)cloth(scene).texture=cloth(base).texture
-     const params=previewParams(scene,room)
-     params[1032]=Math.min(4,params[1032])
-     next={scene,frame:{id:++id,rev:id,w,h,rows:h,y:0,pack:params,sample:-1,quality:0}}
-     if(!busy)send(next.frame)
+     const s=saveFrame(base)
+     setFrame(s,base,{at:0,...frame},room.city,width)
+     if(s.type===10)bindPrint(cloth(s),imageRef(cloth(base),'texture'))
+     live.show(s,width,height,4)
    },
-   stop(){open=false;worker.terminate()}
+   stop(){live.stop()}
  }
 }
 
 export function openBracket({room,scene,dialog,near,save,scale}){
  const unit=scene.field==='drop'?'u':'m'
- const inspect=scene.optic===0&&scene.inspect
- const pinhole=!!inspect?.deep
+ const inspect=detectorDetail(scene)
+ const pinhole=idealPupil(inspect)
  const optics=(pinhole?'Pinhole':'ƒ/'+scene.stop)+(inspect?' · '+fixed(inspect.ratio)+'× inspection':'')
  // Center an odd bracket on the selected focal plane in optical power.
  const center=scene.focus,spread=scene.type===13?.006:scene.type===9?.028:scene.type===7?(scene.lens>=150?.025:.06):.22
@@ -359,7 +278,7 @@ export function openBracket({room,scene,dialog,near,save,scale}){
  const tab=(id,title)=>'<button type="button" data-sequence="'+id+'">'+title+'</button>'
  dialog('Sequences',`
  <div id="bracket">
-   <div class="sqTabs">${Object.entries(modes).map(([k,v])=>tab(k,v)).join('')}${scale?'<button id="sqScale" type="button" title="Film a zoom through the subject at the centre">Scale film</button>':''}</div>
+   <div class="sqTabs">${Object.entries(modes).map(([k,v])=>tab(k,v)).join('')}${scale?'<button id="sqScale" type="button" title="Follow a surface through physical scales">Scale film</button>':''}</div>
    <div class="sqGrid">
      <div class="sqLeft">
        <div class="sqViewer">
@@ -428,7 +347,8 @@ export function openBracket({room,scene,dialog,near,save,scale}){
  }
  const status=str=>{$('sqStatus').textContent=str},badge=str=>{$('sqBadge').textContent=str}
  const base=saveFrame(scene)
- if(scene.type===10)cloth(base).texture=cloth(scene).texture
+ const jpeg=c=>printBlob(c,trackedInfo(base),'image/jpeg',.965)
+ if(scene.type===10)bindPrint(cloth(base),imageRef(cloth(scene),'texture'))
  let mode,job,preview,stamp,result,plan,gradeScene,renderRequest,playback,previewTimer
  let photos=[],urls=[]
  f.count.value=5;f.n.value=room.renderer()?16:4;f.side.value=room.renderer()?768:320
@@ -559,7 +479,7 @@ export function openBracket({room,scene,dialog,near,save,scale}){
    const recipe={...plan,...Object.fromEntries(tone.map(([k])=>[k,gradeScene[k]]))}
    const item={id:Date.now(),raw:room.raw===0?null:result.sensor.raw,scene:storedScene,geo:base.type===6?places.get(base.key):null,stats,sequence:recipe}
    try{
-     item.url=await getURL(await jpeg(canvas))
+     item.url=await dataURL(await jpeg(canvas))
      const ok=await save(item)
      if(live()){b.textContent='Saved';status(ok?'Saved to Gallery. Reopen restores the starting camera.':'Saved for this session. Download a JPEG to keep it.')}
    }catch{if(live()){b.disabled=false;status('Gallery unavailable. Use JPEG to save this print.')}}

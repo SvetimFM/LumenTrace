@@ -1,3 +1,4 @@
+import {benchPane} from './return-fixture.mjs'
 // A glossy wall behind a 4 mm slab, illuminated from the camera side.
 // The lamp is off axis so the optional blocker misses the camera bundle.
 // A glossy finish avoids secondary diffuse paths around the blocker.
@@ -6,7 +7,8 @@ import assert from 'node:assert/strict'
 import {tree} from '../dist/streets.js'
 
 export const lampSetup={lightField:5,lens:165,stop:22,sheet:0,density:0,glassMM:4}
-export function lampFixture({geometry,params},depth,power,block=false,mesh=true){
+export function lampFixture(frame,depth,power,block=false,mesh=true){
+ const {geometry,params}=benchPane(frame)
  const source=tree([[0,2,.074,7, .2,.2,.01,1, 0,0,95,0, 0,0,0,0]])
  const actors=[]
  if(block)actors.push([.063,2,-.03,7, .017,.1,.001,1, 0,0,95,0, 0,0,0,0])

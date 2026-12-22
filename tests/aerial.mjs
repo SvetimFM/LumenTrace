@@ -47,7 +47,7 @@ for(const key of ['seattle','paris','tokyo','venice']){
    const {stats,static:a}=buildCity(s,detailView(s),g)
    assert.equal(stats.footprints+stats.detailed+stats.distant,g.buildings.length,key+' kept one shell per parcel')
    assert(a.every(Number.isFinite)&&a[0]<60000&&a.length<=960004,key+' stayed within the static BVH budget')
-   return {...stats,total:(a[0]+1)/2}
+   return {...stats,total:(a.length-a[1])/16}
  }
  const high=district(4000),near=district(350),oblique=district(120,108)
  assert(near.roofs>1200&&near.roofs>high.roofs)

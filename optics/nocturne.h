@@ -60,29 +60,6 @@ static inline V horizonLight(V d){
  }
  return c;
 }
-static inline V poolNormal(V p,float clock){
- float x=p.x;
- float z=p.z;
- float t=clock*.86f;
- float g=sin(14.f*z+2.1f*x+1.2f*sin(x*4.1f)-t*2.1f);
- float h=sin(33.f*z+5.1f*x+t*4.1f+sin(x*9.2f-t));
- float j=noise(13.1f*x+t,73.7f*z-t*2.f,8192)-.5f;
- float f=noise(3.5f*x,16.f*z+t,8192)-.5f;
- float a=in[91]*(.005f*g+.008f*h+.022f*j+.015f*f);
- float b=in[91]*(.014f*g+.014f*h+.053f*j+.061f*f);
- for(int i=0;i<(int)in[95];i++){
-    int q=104+4*i;
-    float age=clock-in[q+2];
-    if(age<=0.f||age>3.8f)continue;
-    float dx=x-in[q];
-    float dz=z-in[q+1];
-    float r=sqrtf(dx*dx+dz*dz+.00001f);
-    float phase=r-age*1.55f;
-    float amp=in[q+3]*.165f*cosf(phase*33.f)*expf(-10.f*phase*phase-1.36f*age)/r;
-    a+=amp*dx;b+=amp*dz;
- }
- return norm(v(a,1.f,b));
-}
 static inline V dye(V uv,V n,V ray){
  float x=uv.x;
  float y=uv.y;
@@ -115,37 +92,52 @@ static inline V dye(V uv,V n,V ray){
  }
  return col;
 }
+// The water shares the same finite segment, horizon and self-hit
+// thresholds for focus, tracking, reflected and primary rays.
+static inline SurfaceHit silkHit(V p,V d){
+   float dist=80.f;
+   V w=uni(0.f);
+   if(in[1914]>0.f||(d.y<-.00002f&&p.y>.0001f)){
+     w=waterRay(p,d,0.f,0.f,1.f,.0001f,80.f);
+     if(w.x>0.f)dist=w.x;
+   }
+   SurfaceHit hit=subjectHit(p,d,dist,0);
+   if(hit.type<0&&dist<79.999f){
+     hit.type=4;
+     hit.normal=norm(v(-w.y,1.f,-w.z));
+   }
+   return hit;
+}
 // The pose and water clock are fixed once for each exposure sample.
 // Path termination and throughput belong to the shared integrator.
 static inline Event silkStep(V origin,V dir,int depth,int medium,int limit){
    V p=origin;
    V d=dir;
-   float dist=80.f;
-   if(d.y<-.00002f&&p.y>.0001f)dist=lo(80.f,-p.y/d.y);
-   SurfaceHit hit=subjectHit(p,d,dist,0);
+   SurfaceHit hit=silkHit(p,d);
+   float dist=hit.t;
    if(hit.type<0){
-     if(dist>=79.999f){
-       V sky=horizonLight(d);
-       if(depth>0)sky=mul(sky,.84f);
-       return finishPath(sky);
-     }
+     V sky=horizonLight(d);
+     if(depth>0)sky=mul(sky,.84f);
+     return finishPath(sky);
+   }
+   if(hit.type==4){
      p=mad(p,d,dist);
-     V m=poolNormal(p,silkClock);
+     V m=siteNormal(hit.normal,silkRelief(hit,p,d,depth));
      float mu=sat(-dot(d,m));
      float fresnel=waterReflectance(mu);
      if(in[43]>=0.f)fresnel*=.23f+1.31f*sq(cosf(in[43]));
      V base=lerp(v(.0018f,.008f,.018f),v(.023f,.035f,.051f),smooth(4.f,35.f,dist));
      if(depth>=limit)return finishPath(base);
      d=mad(d,m,2.f*mu);
-     d.y=hi(.00002f,fabsf(d.y));
-     p.y=.0005f;
+     p=mad(p,hit.normal,.00012f);
      return scatterPath(base,uni(lo(1.f,fresnel)*.94f),p,norm(d),medium);
    }
    p=mad(p,d,hit.t);
-   V n=hit.normal;
+   Relief weave=silkRelief(hit,p,d,depth);
+   V n=siteNormal(hit.normal,weave);
    if(dot(d,n)>0.f)n=mul(n,-1.f);
    V uv=hit.uv;
-   V color=dye(uv,n,d);
+   V color=mul(dye(uv,n,d),1.f+weave.tint);
    float grazing=power5(1.f-sat(-dot(n,d)));
    float x=uv.x;
    float y=uv.y;

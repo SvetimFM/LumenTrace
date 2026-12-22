@@ -1,11 +1,11 @@
-// Guard the exact byte layout shared by the walking sampler and planetFilm.
+// Guard the exact byte layout shared by the walking sampler and the atmospheric query.
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
-import {unpackMasks,maskBytes,landAt,arcticRows,coasts,coastalLand} from '../dist/earth-coast.js'
+import {unpackMasks,maskBytes,landAt,arcticRows,earthMasks,coasts,coastalLand} from '../dist/earth-coast.js'
 import {installPlanet} from '../dist/earth-film.js'
 
-const bytes=readFileSync(new URL('../dist/earth-masks.bin',import.meta.url))
+const bytes=earthMasks()
+assert.equal(createHash('sha256').update(bytes).digest('hex'),'83a0c40ee79a0620785ab81e139ed6e69d76b2599c7e678e3bc1d4c469dd8750')
 assert(bytes.length<200000)
 assert.throws(()=>unpackMasks(bytes.subarray(0,-1)),/Earth masks/)
 assert.throws(()=>unpackMasks(Uint8Array.of(128)),/Earth masks/)
@@ -31,15 +31,9 @@ assert(heap.subarray(0,offset).every(v=>v===17)&&heap.subarray(offset+size).ever
 // The original 512², six-octave cloud texture must remain byte-identical.
 const noise=heap.subarray(offset+maskBytes,offset+size)
 assert.equal(createHash('sha256').update(noise).digest('hex'),'aa30b8bcade02a52372d88cf9482c91b5a050148213e12408e3679df5019300a')
-let requests=0
-globalThis.fetch=async url=>{
- assert(url.pathname.endsWith('/earth-masks.bin'))
- if(!requests++)return {ok:false}
- return {ok:true,arrayBuffer:async()=>bytes}
-}
-await assert.rejects(coasts(),/unavailable/)
+globalThis.fetch=()=>{throw Error('A ray may not request a map or an Earth download.')}
 const [first,second]=await Promise.all([coasts(),coasts()])
 assert.equal(first,second)
 assert.equal(await coastalLand(47.625,-122.26),false)
-assert.equal(requests,2,'One retry after failure and no repeated Earth downloads')
+assert.equal(first,bytes,'World and flight must use a single atlas')
 console.log('Packed Earth masks, Arctic seam, coastal sampling, cloud texture, bounds and warm reuse passed.')

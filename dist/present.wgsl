@@ -106,8 +106,9 @@ fn displayColor(pos:vec2f)->vec4f{
 }
 
 // Meter the displayed tone curve at regular sample centers. Keep the 4K
-// floating-point accumulator on the GPU and read back only 128 counters.
-@group(0) @binding(2) var<storage,read_write> histogram:array<atomic<u32>,128>;
+// floating-point accumulator on the GPU and read back 128 luminance bins and a convergence counter.
+@group(0) @binding(2) var<storage,read_write> histogram:array<atomic<u32>,129>;
+@group(0) @binding(3) var<storage,read> variance:array<vec2u>;
 @compute @workgroup_size(8,8)
 fn meter(@builtin(global_invocation_id) id:vec3u){
  let uv=(vec2f(id.xy)+.5)/vec2f(256.,192.);
@@ -115,4 +116,8 @@ fn meter(@builtin(global_invocation_id) id:vec3u){
  let rgb=round(displayColor(pos).rgb*255.);
  let bin=min(127u,u32(dot(rgb,vec3f(.21,.72,.07))*.5));
  atomicAdd(&histogram[bin],1u);
+ if(u[1082]>.5&&u[1330]>0.){
+   let j=u32(pos.y)*u32(u[1020])+u32(pos.x);
+   if(variance[j].y>=2u){atomicAdd(&histogram[128],1u);}
+ }
 }

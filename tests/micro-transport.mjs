@@ -1,3 +1,4 @@
+import {legacySlide} from './slide-fixture.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
 import {engine,generate,pack} from '../dist/world.js'
@@ -5,30 +6,28 @@ import {buildSubject,subjectBase} from '../dist/subjects.js'
 import {pollinatorPose} from '../dist/garden.js'
 import {seedBlooms} from '../dist/seasons.js'
 import {garden,bindWorld,universe,surfaceAddress,wingHit,wingId,beeWing} from '../dist/continuum.js'
-import {move,readSlide,slideParams,slideLink,samples,surface} from '../dist/matter.js'
-import {wingProjection,wingGeometry,objective,wingPitch} from '../dist/wing.js'
-import {microscopeRenderer,filterObjective} from '../dist/micro-pass.js'
+import {move,readSlide,slideParams,slideLink,samples} from '../dist/matter.js'
+import {selectSpecimen,travelScale,specimenScene} from '../dist/specimen.js'
+import {sceneFrame} from '../dist/scene-frame.js'
+import {wingGeometry,objective,wingPitch} from '../dist/wing.js'
+import {slideFixture,filterObjective} from './slide-fixture.mjs'
 
 const module=new WebAssembly.Module(read(process.env.LUMEN_MICRO_WASM||'dist/lens.wasm'))
-const a=new WebAssembly.Instance(module,{wasi_snapshot_preview1:{proc_exit(){},random_get(){return 1}}}).exports
+const objectiveLens=engine(module)
 const base='https://example.test/lumen/drop.html'
 const slide=mode=>readSlide(base+'?slide='+mode+'&seed=4294967295')
 const geo=wingGeometry()
 assert(geo.length<=1440012&&geo.every(Number.isFinite))
-new Float32Array(a.memory.buffer,a.blocks(),geo.length).set(geo)
 
 function trace(m,{w=144,h=92,spp=1,limit=4,strips=8}={}){
- const params=new Float32Array(a.memory.buffer,a.input(),26)
- params.set(slideParams(m))
- if(m.mode===8)params.set(wingProjection(m,w,h),20)
- const size=a.microPrepare(w,h,m.seed)
- assert(size>h)
- for(let y=0;y<size;y+=strips)a.microBuild(y,Math.min(strips,size-y))
+ const {params,geometry}=sceneFrame(specimenScene(m),{aspect:w/h,bounces:limit,samples:spp})
+ assert(params.every(Number.isFinite),samples[m.mode]+": non-finite specimen packet at "+m.z)
+ objectiveLens.upload(geometry)
+ objectiveLens.set(params)
  const frame=new Float32Array(w*h*3)
  for(let y=0;y<h;y+=strips){
    const n=Math.min(strips,h-y)
-   a.microTrace(y,n,spp,limit)
-   frame.set(new Float32Array(a.memory.buffer,a.output(),w*n*3),w*y*3)
+   frame.set(objectiveLens.batch(w,h,y,n,0,spp).map(v=>v/spp),w*y*3)
  }
  assert(frame.every(x=>Number.isFinite(x)&&x>=0))
  assert(frame.some(x=>x>.25)&&frame.some(x=>x<.11),samples[m.mode]+' needs contrast')
@@ -52,11 +51,18 @@ for(const mode of samples.keys()){
  }else{
    move(m,4096,.21,.09)
    assert(mae(trace(m),frame)>.01)
+   // Signed 4096-octave saves can still be moved back to the normal
+   // optical range, selected, and recorded without exponent overflow.
+   move(m,-4095,.21,.09)
+   assert(selectSpecimen(m,.21,.09,144,92))
+   travelScale(m,21,.21,.09,0,0,144,92)
+   const q=sceneFrame(specimenScene(m),{aspect:144/92})
+   assert(q.params.every(Number.isFinite))
  }
  console.log(samples[mode],'mean secondary light',energy.toFixed(5))
 }
-assert.equal(a.microPrepare(1921,1,1),0)
-const renderer=microscopeRenderer(module)
+assert.throws(()=>objectiveLens.batch(8192,8192,0,9,0,1),RangeError)
+const renderer=slideFixture(module)
 const snapshot=slide(8),job={w:156,h:100,data:slideParams(snapshot),snapshot,quality:3}
 const photo=await renderer(job)
 assert.equal(photo.backend,'Path tracing')
@@ -92,7 +98,7 @@ const picked=new Map(),counts=new Map()
 for(let x=25;x<225;x+=2)for(let y=15;y<130;y+=2){
  const hit=e.pick(x,y,256,144)
  if(hit[5]!==38)continue
- const m=surface(bee,hit),uv=wingHit(hit[10],hit[11])
+ const m=legacySlide(bee,hit),uv=wingHit(hit[10],hit[11])
  assert.equal(m.mode,8)
  assert.equal(m.z,4)
  assert(uv)

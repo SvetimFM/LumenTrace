@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory() as tmp:
  truth=np.frombuffer(get('truth'),'f').reshape(h,w,3)/16
  hist=[[texture('rgba16float'),texture('rg16float')] for _ in range(2)]
  screen=texture('rgba8unorm')
- bufs=[d.create_buffer_with_data(data=b,usage=wgpu.BufferUsage.STORAGE|wgpu.BufferUsage.COPY_DST|wgpu.BufferUsage.COPY_SRC) for b in [get('static'),bytes(179204*4),get('params0'),bytes(w*h*16),get('atlas'),bytes(w*h*8)]]
+ bufs=[d.create_buffer_with_data(data=b,usage=wgpu.BufferUsage.STORAGE|wgpu.BufferUsage.COPY_DST|wgpu.BufferUsage.COPY_SRC) for b in [get('static'),bytes(max(len(get('moving'+str(i))) for i in range(21))),get('params0'),bytes(w*h*16),get('atlas'),bytes(w*h*8)]]
  g=group(tracer,bufs)
  for i in range(21):
   params=get('params'+str(i))

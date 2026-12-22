@@ -58,7 +58,7 @@ export function translate(s,o,base,t,dx,dy){
    {x:[-1.6,1.6],y:[-.17,1.55],z:[-1.4,1.4]}[key]
  const safe=depth+delta*forward<.02?(.02-depth)/forward:delta
  o[key]=clamp(base[key]+safe,...bounds)
- if(s.ground&&key!=='y')o.y=Math.max(base.y,propFloor(s,o))
+ if(s.type===6&&key!=='y')o.y=Math.max(base.y,propFloor(s,o))
 }
 
 export function gizmo(canvas){

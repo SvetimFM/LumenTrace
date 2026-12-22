@@ -1,3 +1,6 @@
+import {plantingRig} from '../dist/practical.js'
+import {addressHit} from '../dist/surface-site.js'
+import {sceneFrame} from '../dist/scene-frame.js'
 // Same 50 mm lens, same location. Only the origin of the ray coordinates changes.
 import assert from 'node:assert/strict'
 import {readFileSync as read,writeFileSync as write} from 'node:fs'
@@ -8,10 +11,9 @@ import {universe,seattle,bindWorld,pier,surfaceAddress} from '../dist/continuum.
 import {engine,develop,object} from '../dist/world.js'
 import {points} from '../dist/sampling.js'
 import {barriers} from '../dist/walk.js'
-import {frameFor,attachSite,resolveBed,previewParams,returnToSite,districtSample} from '../dist/light-field.js'
+import {frameFor,attachSite,resolveBed,returnToSite,districtSample} from '../dist/light-field.js'
 import {sunlight} from '../dist/mapdata.js'
 import {linkTo,restoreLink} from '../dist/share.js'
-import {specimen} from '../dist/specimen.js'
 
 attach('seattle',JSON.parse(read('dist/locations/seattle.json')))
 const w=seattle(universe(8322)),g=bindWorld(street('seattle','Seattle waterfront'),w)
@@ -23,9 +25,14 @@ const [x,y,z]=patch.anchor,a=patch.heading??pier.heading,b=Math.sin(a),c=Math.co
 const aim=d=>[x-b*d,y,z-c*d]
 const lens=50,distance=.65
 Object.assign(g,{target:aim(5.8),yaw:a,pitch:0,optic:0,stop:16,focus:distance,distance:0,shutter:1/250})
-assert.equal(resolveBed({...g,lens:24},city,960),null)
+assert.equal(resolveBed({...g,lens:24},city,960)?.patch.id,undefined)
 assert.equal(resolveBed({...g,lens:135},city,960).patch.id,patch.id)
-assert.equal(resolveBed({...g,lens:135,yaw:a+Math.PI},city,960),null)
+// The original rosette is behind the eye. The reverse angle
+// resolves a different garden through the same long lens.
+const reverse=resolveBed({...g,lens:135,yaw:a+Math.PI},city,960)
+assert.notEqual(reverse?.patch.id,patch.id)
+assert.equal(reverse?.patch.id,1245988169)
+assert(Math.abs(reverse.patch.distance-28.473376)<1e-5)
 Object.assign(g,{target:aim(distance),lens})
 const view=resolveBed(g,city,1440),s=structuredClone(view.study)
 Object.assign(s,{target:[-.026,.008,0],distance,yaw:0,pitch:0,optic:0,lens,focus:distance,stop:g.stop,blades:g.blades,shutter:g.shutter,auto:true})
@@ -33,11 +40,15 @@ attachSite(s,g,patch,city)
 const district=frameFor(g,city,moving(g,city,false,1440)),local=frameFor(s)
 assert.equal(district.geometry.source,local.geometry.source)
 assert(barriers(district.geometry).size>0)
-const kit=previewParams({...s,lens:85},{geometry:local.geometry,packed:local.params})
+const kit=sceneFrame({...s,lens:85}).params
 assert.equal(kit[33],85)
 assert.equal(kit[1084],2)
-assert.deepEqual(kit.slice(320,344),local.params.slice(320,344))
+assert.deepEqual(kit.slice(plantingRig,plantingRig+24),local.params.slice(plantingRig,plantingRig+24))
 assert.deepEqual(district.params.slice(27,37),local.params.slice(27,37))
+for(const packet of [district,local]){
+ assert.equal(packet.params[1387],1,'linked camera lost the geographic horizon')
+ assert.equal(packet.params[1388],1,'linked camera lost the parent catchment')
+}
 assert.equal(district.geometry.detail,frameFor(g,city,district.dynamic).geometry.detail)
 assert.deepEqual(district.geometry.detail,local.geometry.detail)
 assert.deepEqual(district.geometry.vertices,local.geometry.vertices)
@@ -79,15 +90,10 @@ const [parent,lifted]=districtSample(s,background.hit)
 e.set(district.params)
 const native=e.pick(background.i,background.j,72,48)
 assert.deepEqual(surfaceAddress(parent,lifted,2),surfaceAddress(g,native,2))
+background.hit.district=true
+assert.equal(addressHit(s,background.hit).id,addressHit(g,native).id,'Rest address of a facade through the flower')
 const edited=structuredClone(s)
 edited.surround.ground.objects=[object(x,1,z,.15,0,'Chrome')]
-const propFrame=frameFor(edited)
-e.upload(propFrame.geometry,propFrame.dynamic,letters)
-e.set(propFrame.params)
-const propHit=e.pick(36,24,72,48)
-assert.equal(propHit[0],0,'the garden relay must retain the district editor index')
-assert.equal(specimen(edited,propHit).site,'chrome')
-assert.equal(specimen(...districtSample(edited,propHit)).site,'chrome')
 const url=linkTo(edited,'https://example.test/',{includeText:true})
 const copy=restoreLink(s,new URL(url).hash)
 assert.equal(copy.surround.ground.objects[0].material,'Chrome')

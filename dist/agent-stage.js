@@ -1,3 +1,6 @@
+import {edited} from './world-edits.js'
+import {hereWindow} from './window-frame.js'
+import {appendEntity,removeEntity,maxDistrictProps,propCapacity} from './entity.js'
 // Agent edits use the same local geometry, material tables and light rig as
 // the editor. Only return numeric state and names from our own catalogues.
 import {clamp,filmScale,forms,materials,object} from './world.js'
@@ -17,7 +20,7 @@ export const stageSchema={
  type:'object',additionalProperties:false,required:['action'],
  properties:{
    action:names([...actions,'lamp'],'Add, change or remove one prop. Use lamp to change a studio key, fill or rim light.'),
-   id:integer(0,29,'Zero-based prop or lamp index. Omit for add. Indices change after removal.'),
+   id:integer(0,maxDistrictProps-1,'Zero-based prop or lamp index. Omit for add. Indices change after removal.'),
    shape:names([...shapes,...forms],'See the current stage for supported shapes.'),
    text:{type:'string',minLength:1,maxLength:TEXT_LIMIT,description:'Text sculptures in districts. Uppercase Latin and Cyrillic, digits and simple punctuation.'},
    material:names([...finishes,...tabletop],'District Light emits a gel color. Other district materials can glow.'),
@@ -25,7 +28,7 @@ export const stageSchema={
    screenY:number(0,1,'Fraction from top. Uses the ideal projection, approximate with physical lenses.'),
    depth:number(.02,500,'Forward distance from lens to prop centre in metres. Use with screen coordinates or alone.'),
    x:number(-550,550,'Local X in metres. Use x, y, z instead of screen coordinates.'),
-   y:number(-550,550,'Local Y in metres, positive up. District props are raised to clear terrain.'),
+   y:number(-550,550,'Local Y in metres, positive up. District props clear terrain or the bed of a body of water. Negative elevations can submerge objects.'),
    z:number(-550,550,'Local Z in metres.'),
    radius:number(.01,4,'Shape scale in metres. Studio 0.01–0.48, district 0.06–4.'),
    angle:number(-180,180,'Rotation about the vertical axis in degrees.'),
@@ -45,9 +48,12 @@ export const stageSchema={
 }
 const rad=Math.PI/180
 const rounded=x=>+x.toFixed(5)
-const cityKit={shapes,materials:finishes,maxObjects:24,maxLights:8,radius:[.06,4]}
+function cityKit(s){
+ const n=propCapacity(s)
+ return {shapes,materials:finishes,maxObjects:n,maxLights:n,radius:[.06,4]}
+}
 const studioKit={shapes:forms,materials:tabletop,maxObjects:30,radius:[.01,.48]}
-const kitFor=s=>s.type===6?cityKit:studioKit
+const kitFor=s=>s.type===6?cityKit(s):studioKit
 const poseKeys=['screenX','screenY','depth'],axes=['x','y','z']
 const architecture=['planSeed','modules','rise']
 const lampFields={direction:'direction',elevation:'elevation',range:'range',power:'intensity',diameter:'size'}
@@ -62,6 +68,7 @@ function project(s,o,width,height){
 }
 
 export function describeStage(s,{width,height}={}){
+ if(s.type===13&&s.lightField===hereWindow&&s.paneSite)return {...describeStage(s.paneSite,{width,height}),mounted:true}
  if(asLamp(s))return {actions:['lamp'],gels,lamps:s.lights.map((l,id)=>({
    id,role:['Key','Fill','Rim'][id],gel:gels[l.gel],power:l.intensity,
    direction:l.direction,elevation:l.elevation,diameter:l.size,range:l.range
@@ -106,7 +113,15 @@ function position(s,o,p,w,h,adding){
  }else for(const k of axes)if(p[k]!==undefined)o[k]=p[k]
 }
 
-export function editStage(scene,input,{width,height}={}){
+export function editStage(scene,input,view={}){
+ if(scene.type===13&&scene.lightField===hereWindow&&scene.paneSite){
+   const pane=saveFrame(scene)
+   pane.paneSite=editStage({...pane.paneSite,time:pane.time},input,view)
+   return pane
+ }
+ return edited(scene,changeStage(scene,input,view))
+}
+function changeStage(scene,input,{width,height}){
  const {action,id,...p}=input,keys=Object.keys(p)
  const has=fields=>fields.some(k=>p[k]!==undefined)
  const add=action==='add'
@@ -118,9 +133,7 @@ export function editStage(scene,input,{width,height}={}){
    if(!asLamp(scene)||id>=3)throw Error('Use lamp ids 0–2 in Flowers, Portrait, Macro or Nocturne.')
    if(keys.some(k=>k!=='gel'&&!Object.hasOwn(lampFields,k)))throw Error('Lamps accept direction, elevation, diameter, range, gel and power.')
    if(p.power>4)throw Error('Studio lamp power must be between 0 and 4.')
-   // Capturing a live drape preserves its poses. Constructing a fresh drape
-   // runs 94 simulation ticks, so never initialize one on the source here.
-   const s=scene.type===10&&!scene.time?structuredClone(scene):saveFrame(scene),l=s.lights[id]
+   const s=saveFrame(scene),l=s.lights[id]
    for(const key of keys){
      if(key==='gel')l.gel=gels.indexOf(p.gel)
      else l[lampFields[key]]=p[key]
@@ -134,15 +147,15 @@ export function editStage(scene,input,{width,height}={}){
  if(add&&scene.objects.length>=kit.maxObjects)throw Error('The scene is full. Remove a prop first.')
  const s=saveFrame(scene)
  if(action==='remove'){
-   if(!city&&s.objects.length===1)throw Error('Leave at least one subject in a tabletop scene.')
-   s.objects.splice(id,1)
+   if(!city&&!s.experiment&&s.objects.length===1)throw Error('Leave at least one subject in a tabletop scene.')
+   removeEntity(s,id)
    return s
  }
  if(has(['direction','elevation','diameter','range']))throw Error('Use the lamp action to edit studio lights.')
  const o=add?object(0,0,0,.1,0,'Crystal',s.yaw):s.objects[id]
  if(add){
    if(city)Object.assign(o,{gel:4,energy:2.5,glowPower:0})
-   s.objects.push(o)
+   appendEntity(s,o)
  }
  const shape=p.shape??(p.text!==undefined?'Text':kit.shapes[o.form])
  const material=p.material??(add&&city?'Light':o.material)
@@ -161,7 +174,6 @@ export function editStage(scene,input,{width,height}={}){
    o.r=p.radius
  }
  if(material==='Light'){
-   if(s.objects.filter(t=>t.material==='Light').length>kit.maxLights)throw Error('A district supports up to eight lamps.')
    if(has(['glow','ior','roughness']))throw Error('Use power and gel for a Light.')
    if(p.gel!==undefined)o.gel=gels.indexOf(p.gel)
    if(p.power!==undefined)o.energy=p.power

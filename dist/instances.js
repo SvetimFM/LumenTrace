@@ -1,33 +1,69 @@
+import {plantingTag} from './continuum.js'
+import {compactPlants} from './plant-packet.js'
 // District -> a small threaded tree of instances -> a mesh in each bed's own
 // metre frame. All generated beds are parallel to the local promenade. Keep
 // their vertex positions small even if the district's origin has shifted.
 const coord=[0,1,2],MiB=1048576
 export const maxBeds=8
 let budget=12
-export function setBedBudget(mib){budget=[5,12,24].includes(mib)?mib:12}
+export function setBedBudget(mib){
+ const size=[5,12,24].includes(mib)?mib:12
+ if(size!==budget){budget=size;packets.clear();resident=0}
+}
 export function bedBudget(){return budget*MiB}
-const packets=new WeakMap()
-export function assemble(parts,frame,params,bytes=bedBudget()){
- const entries=[]
+// The worker and GPU keep one current packet. Bound reuse on the CPU
+// as the eye rotates among different first instances. Numeric keys
+// refer to immutable poses without retaining all source hierarchies.
+const packets=new Map(),poseIDs=new WeakMap()
+let sequence=0,resident=0,latest
+export const cachedPlantBytes=()=>resident
+function poseKey({mesh}){
+ if(!poseIDs.has(mesh))poseIDs.set(mesh,++sequence)
+ return poseIDs.get(mesh)
+}
+function keep(key,packet){
+ const bytes=packet.detail.byteLength+packet.vertices.byteLength
+ if(bytes>bedBudget())return
+ while(resident+bytes>bedBudget()){
+   const oldest=packets.keys().next().value
+   resident-=packets.get(oldest).bytes
+   packets.delete(oldest)
+ }
+ packet.bytes=bytes
+ packets.set(key,packet)
+ resident+=bytes
+}
+export function assemble(parts,frame,params,bytes=bedBudget(),distant=false){
+ const entries=parts.slice(0,maxBeds)
+ if(!entries.length)throw RangeError('No planting to assemble')
  const c=Math.cos(frame.heading),b=Math.sin(frame.heading)
- let nodes=0,verts=0,primitives=0
- for(const {patch,anchor,mesh} of parts){
-   if(entries.length===maxBeds)break
-   const n=mesh.static.length,v=mesh.dynamic.length
-   if((nodes+n+verts+v)*4>bytes||nodes+n>5242880||verts+v>1048576)break
+ const first=entries[0].mesh
+ let detail=first.static,vertices=first.dynamic,primitives=0,offsets=[0]
+ // All multi-bed frames share topology. The storage ceiling controls
+ // retention only. It never changes traversal order or visibility.
+ if(entries.length>1||first.base){
+   const key=+distant+'/'+(entries[0].wing||0)+'/'+entries.map(poseKey).join('/')
+   let packet=packets.get(key)
+   if(packet){
+     packets.delete(key)
+     packets.set(key,packet)
+   }else{
+     packet=compactPlants(entries,distant,packets.get(latest))
+     keep(key,packet)
+   }
+   latest=key
+   ;({detail,vertices,offsets}=packet)
+ }
+ for(const [k,{patch,anchor,mesh}] of entries.entries()){
    if((patch.heading??frame.heading)!==frame.heading)throw RangeError('Incompatible planting axes')
    const [x,y,z]=anchor.map((p,i)=>p-frame.anchor[i])
-   const shift=[x*c-z*b,y,x*b+z*c]
-   const k=entries.length
-   // xyz translation to the shared camera frame and index into the packed
-   // node buffer. The corresponding map anchor suppresses only its own proxies.
-   params.set([...shift,nodes,...anchor,0],368+8*k)
-   const min=coord.map(j=>shift[j]+mesh.static[j+4]-.00001)
-   const max=coord.map(j=>shift[j]+mesh.static[j+8]+.00001)
-   entries.push({k,mesh,min,max})
-   nodes+=n;verts+=v;primitives+=(mesh.static[0]+1)/2
+   const shift=[x*c-z*b,y,x*b+z*c],at=offsets[k]
+   params.set([...shift,at,...anchor,plantingTag(patch.id)],368+8*k)
+   const min=coord.map(j=>shift[j]+detail[at+j+4]-.00001)
+   const max=coord.map(j=>shift[j]+detail[at+j+8]+.00001)
+   entries[k]={k,min,max}
+   primitives+=(mesh.static.length-mesh.static[1])/16
  }
- if(!entries.length)throw RangeError('Planting exceeds available memory')
  let cursor=0
  function split(rows){
    const lo=coord.map(i=>Math.min(...rows.map(r=>r.min[i])))
@@ -47,27 +83,7 @@ export function assemble(parts,frame,params,bytes=bedBudget()){
  let signature=0
  for(const id of ids)for(const ch of String(id)+'/')signature=Math.imul(signature^ch.charCodeAt(0),16777619)
  params[1091]=signature&0xffffff
- const first=entries[0].mesh
- let detail=first.static,vertices=first.dynamic
- if(entries.length>1){
-   let packet=packets.get(first.static)
-   if(!packet||packet.sources.length!==entries.length||entries.some(({mesh},i)=>packet.sources[i]!==mesh)){
-     detail=new Float32Array(nodes);vertices=new Float32Array(verts)
-     let base=0,offset=0
-     for(const {mesh} of entries){
-       const a=mesh.static
-       detail.set(a,base);vertices.set(mesh.dynamic,offset)
-       // Child escape pointers and primitive offsets stay local to the
-       // hierarchy. Only triangle vertices index the shared vertex buffer.
-       if(offset)for(let j=base+a[1];j<base+a.length;j+=16)if(!detail[j+7]){
-         detail[j+8]+=offset/8;detail[j+9]+=offset/8;detail[j+10]+=offset/8
-       }
-       base+=a.length;offset+=mesh.dynamic.length
-     }
-     packet={detail,vertices,sources:entries.map(r=>r.mesh)}
-     packets.set(first.static,packet)
-   }
-   detail=packet.detail;vertices=packet.vertices
- }
- return {detail,vertices,ids,primitives,bytes:4*(nodes+verts)}
+ const used=detail.byteLength+vertices.byteLength
+ if(used>bytes||detail.length>5242880||vertices.length>1048576)throw RangeError('Planting exceeds available memory')
+ return {detail,vertices,ids,primitives,bytes:used,distant}
 }

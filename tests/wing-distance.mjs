@@ -22,8 +22,21 @@ for(const speed of [0,4]){
    console.log(file,speed,'m/s coverage MAE at 4, 64, 256 spp',errors,'64 spp matched rays',sameRays)
    assert(sameRays<.0001)
    assert(errors[0]<(speed?.025:.012)&&errors[1]<errors[0]&&errors[2]<.002)
-   // Keep a separate convergence target for motion. The 64-sample
-   // double oracle itself misses it on the present camera sequence.
-   if(!speed||process.argv.includes('--require-convergence'))assert(errors[1]<.002)
+   assert(errors[1]<.002)
  }
+}
+
+// Leave the one-time estimator as a control and change direction, speed
+// and scramble. Changing motion must not change the camera sample count.
+for(const speed of [-6,-2,2,6])for(const seed of [8322,67891]){
+ const lens=engine(new WebAssembly.Module(read('dist/lens.wasm')))
+ const {geometry,dynamic,params}=wingFixture({params:pack(scene)},speed)
+ params[0]=seed
+ lens.upload(geometry,dynamic,read('dist/type.bin'));lens.set(params)
+ const mid=lens.batch(48,32,0,32,0,64)
+ const exact=sampled(speed,64,seed),point=sampled(speed,64,seed,true)
+ const before=point.reduce((err,x,i)=>err+Math.abs(x-exact[i]),0)/exact.length
+ const error=wingError(mid,64,exact)
+ console.log('Crossing',speed,seed,'one time vs interval',before,error)
+ assert(error<.0001&&error<before*.1)
 }

@@ -29,10 +29,13 @@ export const wingNotes=[
  'Tiny hairlike projections called microtrichia catch the light. Change the aperture to see how diffraction limits detail.',
  'Pupal model. These epithelial cells secrete the wing cuticle during development. Select Adult to return to the same point.'
 ]
-export function wingFrame(w,h){
- // The underlying coordinates are shared between portrait and landscape.
- const vertical=h>w*1.08,theta=vertical?-1.23:-.175
- const size=vertical?min(.62,w/h*1.29):min(.86,h/w*1.86)
+export function wingFrame(w,h,m){
+ // Fit the original planform once. After a lock, changing the film
+ // shape crops its short edge without rotating or refitting the optics.
+ const aspect=m?.gateAspect??w/h
+ const vertical=aspect<1/1.08,theta=vertical?-1.23:-.175
+ const size=m?.deep?1e6*wingPitch(hindwing(m))/(m.deep.entry*2**wingLimit):
+   vertical?min(.62,aspect*1.29):min(.86,1.86/aspect)
  const k=cos(theta)/size,l=sin(theta)/size
  return {theta,size,local:(x,y)=>[x*k+y*l,y*k-x*l]}
 }
@@ -223,8 +226,24 @@ export function wingGeometry(hind=false){
  a[2000+bins.length]=j
  return venation[+hind]=a
 }
+// Both chart types remain visible in the same ray tree. The signed
+// rest-UV strip on a triangle selects the corresponding immutable table.
+const secondChart=16384
+export const wingWords=secondChart+10240
+let tables
+export function wingCharts(){
+ if(!tables){
+   const fore=wingGeometry(),hind=wingGeometry(true)
+   if(fore.length>secondChart||hind.length>wingWords-secondChart)
+     throw RangeError('Venation exceeds the lens heap')
+   tables=new Float32Array(wingWords)
+   tables.set(fore)
+   tables.set(hind,secondChart)
+ }
+ return tables
+}
 export function wingProjection(m,w,h){
- const {theta,size}=wingFrame(w,h)
+ const {theta,size}=wingFrame(w,h,m)
  const pixel=1000/(max(w,h)*size*2**m.z)
  return [cos(theta),sin(theta),pixel,anchorX+Number(m.x)*1000/2**m.bits,anchorY+Number(m.y)*1000/2**m.bits,wingLayer(m.z,m.pupal)]
 }
