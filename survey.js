@@ -1,12 +1,12 @@
 // A geographic ray names a site before the finer geometry is resident.
 // Move its origin down the selected line using doubles. Only the short
 // remainder crosses the worker ABI. No second camera or film is created.
-import {chartAt,surveyRay} from './earth-navigation.js?v=5e3975753feb'
-import {filmScale} from './world.js?v=5e3975753feb'
-import {peekMesh,warm} from './stream.js?v=5e3975753feb'
-import {heightAt} from './ground.js?v=5e3975753feb'
-import {startDetail,selection,snapshot,detailZoom} from './inspection.js?v=5e3975753feb'
-import {localPoint,frameBasis} from './spatial.js?v=5e3975753feb'
+import {chartAt,surveyRay} from './earth-navigation.js?v=2dd5bd0e76d4'
+import {filmScale} from './world.js?v=2dd5bd0e76d4'
+import {peekMesh,warm} from './stream.js?v=2dd5bd0e76d4'
+import {heightAt} from './ground.js?v=2dd5bd0e76d4'
+import {startDetail,selection,snapshot,detailZoom} from './inspection.js?v=2dd5bd0e76d4'
+import {localPoint,frameBasis} from './spatial.js?v=2dd5bd0e76d4'
 
 // Reconstruct the same double-precision ray from an exposed frame.
 // The gate may be the physical film or the nominal 640 px picking grid.

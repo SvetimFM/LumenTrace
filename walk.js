@@ -1,6 +1,6 @@
-import {ceiling,terrestrial,orbitLimit,flightHeight,clearance,terrainWeight} from './earth-flight.js?v=5e3975753feb'
-import {heightAt} from './ground.js?v=5e3975753feb'
-import {moveThroughTraffic} from './traffic.js?v=5e3975753feb'
+import {ceiling,terrestrial,orbitLimit,flightHeight,clearance,terrainWeight,touchdown,settling} from './earth-flight.js?v=2dd5bd0e76d4'
+import {heightAt} from './ground.js?v=2dd5bd0e76d4'
+import {moveThroughTraffic} from './traffic.js?v=2dd5bd0e76d4'
 // Index the actual oriented boxes used for walls, including simplified distant buildings.
 const cell=12, radius=.34;
 const key=(x,z)=>Math.floor(x/cell)*10000+Math.floor(z/cell);
@@ -85,7 +85,7 @@ export function constrainAltitude(grid,pos,next){
 export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onExit,takeoff,landed}){
   const $=k=>document.getElementById(k),pad=$('stick'),toggle=$('walk'),nub=pad.firstElementChild;
   let keys=new Set(),joyX=0,joyY=0,held=null,walking=false,speedX=0,speedZ=0,animation=0,stamp=0,moving=false;
-  let grid,source,edge=false,up=0,lift=null,nextSteer=null;
+  let grid,source,edge=false,up=0,lift=null,nextSteer=null,arrival=null;
   function syncWalls(s){
     const geometry=room.geometry?.source||room.geometry
     if(!grid||source!==geometry){source=geometry;grid=barriers(source,s.ground)}
@@ -106,7 +106,7 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
     pad.setAttribute('aria-label',swim?'Drag to swim':'Drag to walk')
   }
   function settle(refine=true){
-    cancelAnimationFrame(animation);animation=0;keys.clear();up=0;lift=null;joyX=joyY=speedX=speedZ=0;held=nextSteer=null;nub.style.transform='';
+    cancelAnimationFrame(animation);animation=0;arrival=null;keys.clear();up=0;lift=null;joyX=joyY=speedX=speedZ=0;held=nextSteer=null;nub.style.transform='';
     if(moving){moving=false;if(refine)finish()}
   }
   function set(on,refine=true){
@@ -140,6 +140,62 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
       }
       return false
   }
+  // Finish a landing that began in orbit. Looking around does not disturb
+  // it. A flight control hands over at the current height, and any other
+  // control first puts the camera on the ground where it is expected.
+  function land(glide){
+    const s=current()
+    if(!glide||!s.landing?.flight)return
+    syncWalls(s)
+    // Settle on the composed view if the sky above it is open. Otherwise
+    // the camera would be held up by a roof over a place it cannot reach.
+    const [x,y,z]=s.landing.target,view=glide.home
+    const open=view&&constrainAltitude(grid,[view.x,s.target[1],view.z],view.y)===view.y
+    const home=open?view:{x,y,z,yaw:s.yaw}
+    s.landing.target=[home.x,home.y,home.z]
+    // The horizon is level when the eye rests, also on a roof terrace.
+    s.landing.flight.rest=s.landing.flight.above=home.y-heightAt(s.ground,home.x,home.z)
+    // Only a district that kept the flight waiting regains speed gently.
+    const pause=performance.now()-(glide.at??-Infinity)
+    arrival={pace:Math.min(1,Math.max(.25,1.2-pause/500)),time:glide.time,end:glide.curve.duration,rest:home.y,height:touchdown(glide,s.target[1],home.y),
+      place:settling({x:s.target[0],y:s.target[1],z:s.target[2],yaw:s.yaw},home)}
+    wake()
+  }
+  // Someone who looks around on the way down keeps their own heading.
+  function stand(a,y){
+    const s=current(),at=a.place(y-a.rest)
+    s.target[0]=at.x;s.target[2]=at.z
+    if(a.yaw!==undefined&&s.yaw!==a.yaw)a.free=true
+    if(!a.free)a.yaw=s.yaw=at.yaw
+  }
+  function descend(dt){
+    const a=arrival
+    a.pace=Math.min(1,a.pace+dt*1.5)
+    a.time+=dt*a.pace
+    const y=a.time<a.end?a.height(a.time):a.rest-.001
+    stand(a,y)
+    altitude(y)
+    if(a.time>=a.end||!current().landing?.flight)arrival=null
+  }
+  function yieldFlight(ground){
+    const a=arrival
+    if(!a)return false
+    arrival=null
+    if(ground){stand(a,a.rest);altitude(a.rest-.001);frame()}
+    return true
+  }
+  const flightKeys=['q','e','w','a','s','d','escape']
+  function interrupt(e){
+    if(!arrival)return
+    if(e.type==='keydown'){
+      const k=e.key.toLowerCase()
+      if(['shift','control','alt','meta','tab'].includes(k)||k.startsWith('arrow'))return
+      yieldFlight(!flightKeys.includes(k))
+      if(k==='escape'){e.preventDefault();e.stopImmediatePropagation()}
+    }else if(e.type==='wheel')yieldFlight(false)
+    else if(e.target.closest?.('button,input,select,a'))yieldFlight(!e.target.closest('#ascend,#descend'))
+  }
+  for(const type of ['keydown','wheel','pointerdown'])addEventListener(type,interrupt,{capture:true,passive:type!=='keydown'})
   function tick(t){
     animation=0;
     if(!enabled()||!room.geometry){settle(false);return}
@@ -160,11 +216,15 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
       const change=terrestrial(s)?height*Math.expm1(step*(keys.has('shift')?2.7:1.14)):0
       altitude(s.target[1]+(Math.abs(change)>Math.abs(speed*step)?change:speed*step))
     }
+    if(arrival){
+      if(horizontal||forward||vertical)arrival=null
+      else descend(dt)
+    }
     const turn=Number(keys.has('arrowright'))-Number(keys.has('arrowleft'));
     const pitch=Number(keys.has('arrowdown'))-Number(keys.has('arrowup'));
     const turnStep=dt*Math.min(1,50/(s.lens||50));
     s.yaw+=turn*turnStep*1.42;if(pitch)s.pitch=clamp(s.pitch+pitch*turnStep*1.16,Math.PI/2);
-    if(Math.hypot(speedX,speedZ)<.012&&!turn&&!pitch&&!forward&&!horizontal&&!vertical){
+    if(Math.hypot(speedX,speedZ)<.012&&!turn&&!pitch&&!forward&&!horizontal&&!vertical&&!arrival){
       if(held===null)settle()
       return
     }
@@ -225,5 +285,5 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
       const s=current();start();if(!altitude(s.target[1]+sign*.5)){frame();finish()}
     }
   }
-  return {handle,set,settle,glide,label,altitude,get active(){return walking}}
+  return {handle,set,settle,glide,label,altitude,land,get landing(){return !!arrival},get active(){return walking}}
 }

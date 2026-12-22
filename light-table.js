@@ -3,9 +3,9 @@
 // a property of the instrument, independent of camera or film resolution.
 // The prescriptive 2D experiment and the annotated editor share engine.js.
 // No UI canvas, presentation colours or photographic samples enter here.
-import {generate} from './world.js?v=5e3975753feb'
-import {cities} from './puzzles.js?v=5e3975753feb'
-import {prepare,world,emit,clamp,C,rad} from './engine.js?v=5e3975753feb'
+import {generate} from './world.js?v=2dd5bd0e76d4'
+import {cities} from './puzzles.js?v=2dd5bd0e76d4'
+import {prepare,world,emit,clamp,C,rad} from './engine.js?v=2dd5bd0e76d4'
 
 const W=1600,H=1000,pitch=.0005
 const maps=new Map(),loading=new Map()
@@ -20,7 +20,7 @@ export async function loadPlan(city){
  if(maps.has(city))return maps.get(city)
  let task=loading.get(city)
  if(!task){
-   task=fetch('./cities/'+city+'.json?v=5e3975753feb').then(r=>{
+   task=fetch('./cities/'+city+'.json?v=2dd5bd0e76d4').then(r=>{
      if(!r.ok)throw Error('Plan unavailable')
      return r.json()
    }).then(registerPlan).finally(()=>loading.delete(city))

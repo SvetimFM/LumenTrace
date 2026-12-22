@@ -3,9 +3,9 @@
 // district BVH and its roof, glass, wetting, shadow and emission models.
 // Work is bounded by the catchment of the bundled charts. Never apply
 // these inferences on top of a streamed survey or a private pin.
-import {rng} from './world.js?v=5e3975753feb'
-import {lotSeed} from './architecture.js?v=5e3975753feb'
-import {inside,spots} from './mapdata.js?v=5e3975753feb'
+import {rng} from './world.js?v=2dd5bd0e76d4'
+import {lotSeed} from './architecture.js?v=2dd5bd0e76d4'
+import {inside,spots} from './mapdata.js?v=2dd5bd0e76d4'
 
 const cache=new WeakMap()
 const {hypot,sin,cos,atan2,min,max}=Math

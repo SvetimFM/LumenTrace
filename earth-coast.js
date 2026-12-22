@@ -1,4 +1,4 @@
-import {earthMasks} from './earth-masks.js?v=5e3975753feb'
+import {earthMasks} from './earth-masks.js?v=2dd5bd0e76d4'
 export {earthMasks}
 // Natural Earth via world-atlas. ISC in earth-atlas.js. See optics/earth-masks.py.
 export function make(w,h=w){

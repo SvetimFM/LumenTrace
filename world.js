@@ -1,16 +1,16 @@
-import {lensCentre} from './spatial.js?v=5e3975753feb'
-import {packWater} from './water.js?v=5e3975753feb'
-import {packetSize} from './practical.js?v=5e3975753feb'
-import {authored,environment} from './environments.js?v=5e3975753feb'
-import {projectObjective} from './objective.js?v=5e3975753feb'
-import {here} from './continuum.js?v=5e3975753feb'
-import {intrinsicSite,packDistrictCoats} from './surface-material.js?v=5e3975753feb'
-import {packSite,surfaceGate} from './surface-frame.js?v=5e3975753feb'
-import {imageScale,zoomSpec} from './zoom.js?v=5e3975753feb';
-import {packStreet} from './stage.js?v=5e3975753feb';
-import {stripDirections} from './sampling.js?v=5e3975753feb';
-import {helios} from './profiles.js?v=5e3975753feb';
-import {subjectSettings,packLights} from './lighting.js?v=5e3975753feb';
+import {lensCentre} from './spatial.js?v=2dd5bd0e76d4'
+import {packWater} from './water.js?v=2dd5bd0e76d4'
+import {packetSize} from './practical.js?v=2dd5bd0e76d4'
+import {authored,environment} from './environments.js?v=2dd5bd0e76d4'
+import {projectObjective} from './objective.js?v=2dd5bd0e76d4'
+import {here} from './continuum.js?v=2dd5bd0e76d4'
+import {intrinsicSite,packDistrictCoats} from './surface-material.js?v=2dd5bd0e76d4'
+import {packSite,surfaceGate} from './surface-frame.js?v=2dd5bd0e76d4'
+import {imageScale,zoomSpec} from './zoom.js?v=2dd5bd0e76d4';
+import {packStreet} from './stage.js?v=2dd5bd0e76d4';
+import {stripDirections} from './sampling.js?v=2dd5bd0e76d4';
+import {helios} from './profiles.js?v=2dd5bd0e76d4';
+import {subjectSettings,packLights} from './lighting.js?v=2dd5bd0e76d4';
 export const formats=[
   ['Full frame',36,24,24,2.1],['APS-C',23.5,15.6,26,2.3],['Micro 4/3',17.3,13,20,2.6],['1-inch',13.2,8.8,20,3.2],['Medium format',43.8,32.9,50,2.0],['Monochrome',36,24,40,1.4]
 ];
@@ -243,7 +243,7 @@ export function pack(s){
   }
   return a
 }
-export {engine} from './lens-module.js?v=5e3975753feb'
+export {engine} from './lens-module.js?v=2dd5bd0e76d4'
 export function exposure(s){
   const bias=Math.log2(s.shutter*250*s.iso/100*16/(s.stop*s.stop));
   return (s.auto?(s.inspect?.meter||0):bias-(s.polar>=0?1:0))+s.ev

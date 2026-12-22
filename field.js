@@ -1,7 +1,7 @@
-import {terminator} from './architecture.js?v=5e3975753feb'
-import {tidalCity,glassQuay} from './harbour.js?v=5e3975753feb'
-import {rng} from './world.js?v=5e3975753feb'
-import {invented,shifted} from './relief.js?v=5e3975753feb'
+import {terminator} from './architecture.js?v=2dd5bd0e76d4'
+import {tidalCity,glassQuay} from './harbour.js?v=2dd5bd0e76d4'
+import {rng} from './world.js?v=2dd5bd0e76d4'
+import {invented,shifted} from './relief.js?v=2dd5bd0e76d4'
 // Fictional locations. Coordinates are lighting references only.
 export const fields=[
  {id:'estuary',name:'Tidal City',lat:47.61,lon:-122.34,hour:20.65,seed:9413},

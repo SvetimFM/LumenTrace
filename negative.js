@@ -1,9 +1,9 @@
-import {projectObjective} from './objective.js?v=5e3975753feb'
+import {projectObjective} from './objective.js?v=2dd5bd0e76d4'
 // Camera response for final photographs. The tracer supplies scene-linear RGB.
 // One simulated native photosite is sampled per output position. The field of
 // view, not the marketing megapixel count, determines diffraction on export.
-import {formats,exposure} from './world.js?v=5e3975753feb'
-import {imageScale,detectorDetail,pinhole as idealPupil} from './zoom.js?v=5e3975753feb'
+import {formats,exposure} from './world.js?v=2dd5bd0e76d4'
+import {imageScale,detectorDetail,pinhole as idealPupil} from './zoom.js?v=2dd5bd0e76d4'
 
 export const blackLevel=512,whiteLevel=16383
 const range=whiteLevel-blackLevel

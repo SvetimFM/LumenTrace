@@ -1,16 +1,16 @@
-import {basinFloor} from './water.js?v=5e3975753feb'
-import {propOffset,lampOffset,indexLights} from './practical.js?v=5e3975753feb'
-import {appendEntity,removeEntity,maxDistrictProps,propCapacity} from './entity.js?v=5e3975753feb'
-import {heightAt} from './ground.js?v=5e3975753feb'
-import {conditions} from './weather.js?v=5e3975753feb'
-import {frameBasis} from './spatial.js?v=5e3975753feb'
+import {basinFloor} from './water.js?v=2dd5bd0e76d4'
+import {propOffset,lampOffset,indexLights} from './practical.js?v=2dd5bd0e76d4'
+import {appendEntity,removeEntity,maxDistrictProps,propCapacity} from './entity.js?v=2dd5bd0e76d4'
+import {heightAt} from './ground.js?v=2dd5bd0e76d4'
+import {conditions} from './weather.js?v=2dd5bd0e76d4'
+import {frameBasis} from './spatial.js?v=2dd5bd0e76d4'
 export {frameBasis}
 // City editing is expressed in world metres. Camera motion leaves props in place.
-import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=5e3975753feb';
-import {sculpture,textLabel,TEXT_FORM} from './lettering.js?v=5e3975753feb';
-import {structural,structureNames,structureRecipe} from './structure-geometry.js?v=5e3975753feb';
-import {shopLights} from './pier-site.js?v=5e3975753feb'
-import {sunlight} from './mapdata.js?v=5e3975753feb';
+import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=2dd5bd0e76d4';
+import {sculpture,textLabel,TEXT_FORM} from './lettering.js?v=2dd5bd0e76d4';
+import {structural,structureNames,structureRecipe} from './structure-geometry.js?v=2dd5bd0e76d4';
+import {shopLights} from './pier-site.js?v=2dd5bd0e76d4'
+import {sunlight} from './mapdata.js?v=2dd5bd0e76d4';
 const {cos,sin,tan,atan2,hypot,PI}=Math,rad=PI/180;
 export const instants=['Clock','Sunrise','Noon','Golden hour','Blue hour','Night','Manual'];
 export const finishes=['Light','Chrome','Crystal','Gold','Amber','Lagoon','Porcelain','Obsidian'];

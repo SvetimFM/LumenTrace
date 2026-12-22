@@ -1,5 +1,5 @@
-import {citySeeds} from './cities.js?v=5e3975753feb'
-import {gardenOffset,worldPoint} from './spatial.js?v=5e3975753feb'
+import {citySeeds} from './cities.js?v=2dd5bd0e76d4'
+import {gardenOffset,worldPoint} from './spatial.js?v=2dd5bd0e76d4'
 // A scene is a projection of one addressed world at a particular instant.
 // Positions are sparse sums of signed dyadic offsets, in east/up/north order.
 // Never add a microscopic offset to an Earth-sized floating-point coordinate.

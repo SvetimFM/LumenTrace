@@ -1,7 +1,7 @@
 // The selected surface is fixed for this take. Never capture the composited
 // page or its overlay. Only render() can supply encoder frames.
-import {videoFormats} from './agent-video.js?v=5e3975753feb'
-import {stops,stopLabels,describeDepth,landmark,minimumField} from './matter-depth.js?v=5e3975753feb'
+import {videoFormats} from './agent-video.js?v=2dd5bd0e76d4'
+import {stops,stopLabels,describeDepth,landmark,minimumField} from './matter-depth.js?v=2dd5bd0e76d4'
 
 const names={earth:'Earth',camera:'Camera',macro:'Macro',current:'Current view',
  ...Object.fromEntries(stops.map((s,i)=>[s,stopLabels[i]]))}
@@ -20,7 +20,7 @@ export function openScaleFilm({room,scene,slide,levels,render,scout,microscope=f
    const link=document.createElement('link')
    link.id='scaleFilmStyle'
    link.rel='stylesheet'
-   link.href=new URL('./scale-controls.css?v=5e3975753feb',import.meta.url).href
+   link.href=new URL('./scale-controls.css?v=2dd5bd0e76d4',import.meta.url).href
    document.head.append(link)
  }
  const source=room.live&&!room.live.hidden?room.live:room.canvas

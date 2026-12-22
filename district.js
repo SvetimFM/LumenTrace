@@ -1,18 +1,18 @@
-import {takePlant} from './subjects.js?v=5e3975753feb'
-import {overlooks} from './overlooks.js?v=5e3975753feb'
-import {extract} from './mapdata.js?v=5e3975753feb'
-import {reliefAt} from './relief.js?v=5e3975753feb'
-import {generateField} from './field.js?v=5e3975753feb'
-import {prepareLand} from './earth-ground.js?v=5e3975753feb'
-import {mappedBiome,syntheticTile} from './pin-terrain.js?v=5e3975753feb'
-import {prepareDistrict} from './streets.js?v=5e3975753feb'
+import {takePlant} from './subjects.js?v=2dd5bd0e76d4'
+import {overlooks} from './overlooks.js?v=2dd5bd0e76d4'
+import {extract} from './mapdata.js?v=2dd5bd0e76d4'
+import {reliefAt} from './relief.js?v=2dd5bd0e76d4'
+import {generateField} from './field.js?v=2dd5bd0e76d4'
+import {prepareLand} from './earth-ground.js?v=2dd5bd0e76d4'
+import {mappedBiome,syntheticTile} from './pin-terrain.js?v=2dd5bd0e76d4'
+import {prepareDistrict} from './streets.js?v=2dd5bd0e76d4'
 
 // The vector streets and the height field have independent coverage and caches.
 // A missing source must never silently substitute a fictional city.
 async function terrain(lat,lon){
  const p=overlooks.find(p=>Math.abs(p.lat-lat)<.000001&&Math.abs(p.lon-lon)<.000001)
  if(p)try{
-   const {relief}=await fetch('./locations/'+p.id+'.json?v=5e3975753feb').then(r=>r.json())
+   const {relief}=await fetch('./locations/'+p.id+'.json?v=2dd5bd0e76d4').then(r=>r.json())
    relief.y=Float32Array.from(relief.y)
    return relief
  }catch{}

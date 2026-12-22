@@ -1,8 +1,8 @@
 // Resolve the optical and illustrative material together. Unknown
 // finishes use the mineral model and must retain the fallback marker.
-import {coatOffset} from './practical.js?v=5e3975753feb'
-import {environment} from './environments.js?v=5e3975753feb'
-import {digest,seedOf,here,wingHit,instanceSeeds} from './continuum.js?v=5e3975753feb'
+import {coatOffset} from './practical.js?v=2dd5bd0e76d4'
+import {environment} from './environments.js?v=2dd5bd0e76d4'
+import {digest,seedOf,here,wingHit,instanceSeeds} from './continuum.js?v=2dd5bd0e76d4'
 const model=[0,1,2,3,3,4,0,0,4]
 export function localMaterial(s,hit){
  const [id,,,,,shape,,,,theme]=hit

@@ -1,13 +1,13 @@
-import {printURL} from './photograph.js?v=5e3975753feb'
-import {minimumZoom,attachedWing,specimenScene,specimenInfo,travelScale,selectSpecimen,pickSpecimen,onSpecimen} from './specimen.js?v=5e3975753feb'
-import {entryField,edgeOf,totalZoom,maxDepth,minimumField,stops,stopLabels,fieldOf,landmark,phase,describeDepth,unitLabel,restoreDepth,writeDepth,shiftDepth,materialOf} from './matter-depth.js?v=5e3975753feb'
-import {runClock} from './clock.js?v=5e3975753feb'
-import {wingSource} from './wing-field.js?v=5e3975753feb'
-import {encodeWorld,decodeWorld} from './continuum.js?v=5e3975753feb'
-import {wingNotes,wingLayer,constrainWing,wingLimit,wingLabel,objective,apertures} from './wing.js?v=5e3975753feb'
+import {printURL} from './photograph.js?v=2dd5bd0e76d4'
+import {minimumZoom,attachedWing,specimenScene,specimenInfo,travelScale,selectSpecimen,pickSpecimen,onSpecimen} from './specimen.js?v=2dd5bd0e76d4'
+import {entryField,edgeOf,totalZoom,maxDepth,minimumField,stops,stopLabels,fieldOf,landmark,phase,describeDepth,unitLabel,restoreDepth,writeDepth,shiftDepth,materialOf} from './matter-depth.js?v=2dd5bd0e76d4'
+import {runClock} from './clock.js?v=2dd5bd0e76d4'
+import {wingSource} from './wing-field.js?v=2dd5bd0e76d4'
+import {encodeWorld,decodeWorld} from './continuum.js?v=2dd5bd0e76d4'
+import {wingNotes,wingLayer,constrainWing,wingLimit,wingLabel,objective,apertures} from './wing.js?v=2dd5bd0e76d4'
 export const samples=['Cell walls','Woven threads','Mineral strata','Thin film','Living water','Wing scales','Leaf pores','Pollen','Bee wing']
-export {move,travelScale} from './specimen.js?v=5e3975753feb'
-export {layers,slideParams} from './specimen.js?v=5e3975753feb'
+export {move,travelScale} from './specimen.js?v=2dd5bd0e76d4'
+export {layers,slideParams} from './specimen.js?v=2dd5bd0e76d4'
 export const zoomLabel=z=>{
  if(z<0)return z< -9?'2^'+Number(z.toFixed(3))+'×':+(2**z).toPrecision(3)+'×'
  const v=2**z

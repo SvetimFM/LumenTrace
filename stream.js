@@ -1,14 +1,14 @@
-import {districtViews,districtMap} from './district-views.js?v=5e3975753feb'
-import {trafficJob,acceptTraffic} from './traffic-time.js?v=5e3975753feb'
-import {shiftEdits} from './world-edits.js?v=5e3975753feb'
-import {heightAt} from './ground.js?v=5e3975753feb'
-import {terrainWeight,ceiling} from './earth-flight.js?v=5e3975753feb'
-import {district} from './district.js?v=5e3975753feb'
-import {places,attach,street,detailView,geometryID} from './streets.js?v=5e3975753feb'
-import {shifted} from './relief.js?v=5e3975753feb'
-import {sunlight,spots} from './mapdata.js?v=5e3975753feb'
-import {overlooks} from './overlooks.js?v=5e3975753feb'
-import {fields,frameField} from './field.js?v=5e3975753feb'
+import {districtViews,districtMap} from './district-views.js?v=2dd5bd0e76d4'
+import {trafficJob,acceptTraffic} from './traffic-time.js?v=2dd5bd0e76d4'
+import {shiftEdits} from './world-edits.js?v=2dd5bd0e76d4'
+import {heightAt} from './ground.js?v=2dd5bd0e76d4'
+import {terrainWeight,ceiling} from './earth-flight.js?v=2dd5bd0e76d4'
+import {district} from './district.js?v=2dd5bd0e76d4'
+import {places,attach,street,detailView,geometryID} from './streets.js?v=2dd5bd0e76d4'
+import {shifted} from './relief.js?v=2dd5bd0e76d4'
+import {sunlight,spots} from './mapdata.js?v=2dd5bd0e76d4'
+import {overlooks} from './overlooks.js?v=2dd5bd0e76d4'
+import {fields,frameField} from './field.js?v=2dd5bd0e76d4'
 
 const pending=new Map(),prepared=new WeakMap(),queue=new WeakMap()
 let worker,seq=0,local=typeof Worker==='undefined'
@@ -17,7 +17,7 @@ export const requestPlant=recipe=>run({kind:'plant',recipe})
 function run(job){
  if(!worker&&!local){
    try{
-     worker=new Worker('./district-worker.js?v=5e3975753feb',{type:'module'})
+     worker=new Worker('./district-worker.js?v=2dd5bd0e76d4',{type:'module'})
      worker.onmessage=({data:{id,value,error}})=>{
        const entry=pending.get(id)
        if(!entry)return
@@ -67,7 +67,7 @@ export function resolveTerrain(home,seed){
  const key=[home.lat,home.lon,home.biome,seed].join(',')
  return shared(terrain,key,{kind:'synthetic',home,seed})
 }
-export {geometryID} from './streets.js?v=5e3975753feb'
+export {geometryID} from './streets.js?v=2dd5bd0e76d4'
 // A mesh belongs to a map, season and optical view. A shutter, pick and
 // preview can join the same worker job. Retain no completed jobs here.
 const underway=new WeakMap()

@@ -1,24 +1,24 @@
-import {experiment,writePlan,readPlan} from './light-table.js?v=5e3975753feb'
-import {siteOwner} from './surface-site.js?v=5e3975753feb'
-import {entityTags,maxDistrictProps,propCapacity} from './entity.js?v=5e3975753feb'
-import {advanceGarden} from './plant-motion.js?v=5e3975753feb'
-import {readForces} from './forces.js?v=5e3975753feb'
-import {waterImpacts,hasFreeSurface} from './water.js?v=5e3975753feb'
-import {snapshot as cameraHome} from './inspection.js?v=5e3975753feb'
-import {siteRecord,readSite} from './site-record.js?v=5e3975753feb'
-import {hereWindow} from './window-frame.js?v=5e3975753feb'
-import {encodeWorld,here} from './continuum.js?v=5e3975753feb'
-import {gateways,isGate,validSeed,groveSpot} from './journey.js?v=5e3975753feb';
+import {experiment,writePlan,readPlan} from './light-table.js?v=2dd5bd0e76d4'
+import {siteOwner} from './surface-site.js?v=2dd5bd0e76d4'
+import {entityTags,maxDistrictProps,propCapacity} from './entity.js?v=2dd5bd0e76d4'
+import {advanceGarden} from './plant-motion.js?v=2dd5bd0e76d4'
+import {readForces} from './forces.js?v=2dd5bd0e76d4'
+import {waterImpacts,hasFreeSurface} from './water.js?v=2dd5bd0e76d4'
+import {snapshot as cameraHome} from './inspection.js?v=2dd5bd0e76d4'
+import {siteRecord,readSite} from './site-record.js?v=2dd5bd0e76d4'
+import {hereWindow} from './window-frame.js?v=2dd5bd0e76d4'
+import {encodeWorld,here} from './continuum.js?v=2dd5bd0e76d4'
+import {gateways,isGate,validSeed,groveSpot} from './journey.js?v=2dd5bd0e76d4';
 // Links contain a bounded numeric recipe. Never serialize Gallery data, user
 // images, file names, imported optical prescriptions or custom map coordinates.
-import {WIDE,LONG,limitZoom,minimumFocus,inspectionNear,imageScale} from './zoom.js?v=5e3975753feb';
-import {overlooks} from './overlooks.js?v=5e3975753feb';
-import {fields} from './field.js?v=5e3975753feb';
-import {spots,sunlight} from './mapdata.js?v=5e3975753feb';
-import {TEXT_FORM,TEXT_LIMIT,textLabel} from './lettering.js?v=5e3975753feb';
-import {structural,restoreStructure,structureRecipe} from './structure-geometry.js?v=5e3975753feb';
-import {instants,finishes,shapes,stageDefaults,setFinish} from './stage.js?v=5e3975753feb';
-import {glass,clamp,object,materials} from './world.js?v=5e3975753feb';
+import {WIDE,LONG,limitZoom,minimumFocus,inspectionNear,imageScale} from './zoom.js?v=2dd5bd0e76d4';
+import {overlooks} from './overlooks.js?v=2dd5bd0e76d4';
+import {fields} from './field.js?v=2dd5bd0e76d4';
+import {spots,sunlight} from './mapdata.js?v=2dd5bd0e76d4';
+import {TEXT_FORM,TEXT_LIMIT,textLabel} from './lettering.js?v=2dd5bd0e76d4';
+import {structural,restoreStructure,structureRecipe} from './structure-geometry.js?v=2dd5bd0e76d4';
+import {instants,finishes,shapes,stageDefaults,setFinish} from './stage.js?v=2dd5bd0e76d4';
+import {glass,clamp,object,materials} from './world.js?v=2dd5bd0e76d4';
 const letterParts=['bell','sun','ring','frame','rim','chime','fin','cap','stone']
 const names={0:'glass',7:'flowers',8:'portrait',9:'macro',10:'nocturne',13:'rain-glass'};
 const finite=(n,a,b)=>Number.isFinite(n)&&n>=a&&n<=b;

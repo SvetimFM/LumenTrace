@@ -1,16 +1,16 @@
-import {sheetCode} from './flower-chart.js?v=5e3975753feb'
-import {blooms,linkedRadius,seedStem,stemProxy,stemPose} from './flower-stem.js?v=5e3975753feb'
-import {bloomCentre} from './spatial.js?v=5e3975753feb'
-import {solverInstant} from './forces.js?v=5e3975753feb'
+import {sheetCode} from './flower-chart.js?v=2dd5bd0e76d4'
+import {blooms,linkedRadius,seedStem,stemProxy,stemPose} from './flower-stem.js?v=2dd5bd0e76d4'
+import {bloomCentre} from './spatial.js?v=2dd5bd0e76d4'
+import {solverInstant} from './forces.js?v=2dd5bd0e76d4'
 // A generated field study in the bundled Seattle east/up/north coordinate frame.
 // The tracked blooms share the close-up garden's first three rosette offsets,
 // face directions and 3.6 s feeding cycle. All distances here are metres.
-import {onCafeLot} from './pier-site.js?v=5e3975753feb'
-import {pier,digest,plantingTag} from './continuum.js?v=5e3975753feb'
-import {beds,waterfrontBed,landingBed} from './beds.js?v=5e3975753feb'
-import {lotSeed} from './architecture.js?v=5e3975753feb'
-import {rng} from './world.js?v=5e3975753feb'
-import {pollinatorFlight,wingAngle} from './bee.js?v=5e3975753feb'
+import {onCafeLot} from './pier-site.js?v=2dd5bd0e76d4'
+import {pier,digest,plantingTag} from './continuum.js?v=2dd5bd0e76d4'
+import {beds,waterfrontBed,landingBed} from './beds.js?v=2dd5bd0e76d4'
+import {lotSeed} from './architecture.js?v=2dd5bd0e76d4'
+import {rng} from './world.js?v=2dd5bd0e76d4'
+import {pollinatorFlight,wingAngle} from './bee.js?v=2dd5bd0e76d4'
 
 const {cos,sin,hypot,atan2,min,max,floor,PI}=Math
 const clamp=x=>min(1,max(0,x))

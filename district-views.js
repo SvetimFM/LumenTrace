@@ -1,7 +1,7 @@
 // Street, aerial, pane, garden, film and picks all use the same resident
 // district geometry. A map object denotes one exact vector/terrain extract.
 // Keep its identity out of recipes and transferable worker packets.
-import {indexInstances} from './actor-id.js?v=5e3975753feb'
+import {indexInstances} from './actor-id.js?v=2dd5bd0e76d4'
 
 const owners=new WeakMap()
 export function identifyDistrict(map,city){

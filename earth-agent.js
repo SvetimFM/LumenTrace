@@ -1,11 +1,11 @@
-import {filmScale} from './world.js?v=5e3975753feb'
-import {nadir} from './spatial.js?v=5e3975753feb'
-import {printURL} from './photograph.js?v=5e3975753feb'
-import {ceiling,orbitHeight,orbitProgress,viewHeading} from './earth-flight.js?v=5e3975753feb'
-import {cameraPatch,describeCamera} from './agent-camera.js?v=5e3975753feb'
-import {edited,replayEdits} from './world-edits.js?v=5e3975753feb'
-import {metricArrival,surveyPose,pinAt,orbitView,surveyRay,conditions,landing,chartAt,chartRadius} from './earth-navigation.js?v=5e3975753feb'
-import {snapshotOrbit,orbitShot} from './earth-record.js?v=5e3975753feb'
+import {filmScale} from './world.js?v=2dd5bd0e76d4'
+import {nadir} from './spatial.js?v=2dd5bd0e76d4'
+import {printURL} from './photograph.js?v=2dd5bd0e76d4'
+import {ceiling,orbitHeight,orbitProgress,viewHeading} from './earth-flight.js?v=2dd5bd0e76d4'
+import {cameraPatch,describeCamera} from './agent-camera.js?v=2dd5bd0e76d4'
+import {edited,replayEdits} from './world-edits.js?v=2dd5bd0e76d4'
+import {metricArrival,surveyPose,pinAt,orbitView,surveyRay,conditions,landing,chartAt,chartRadius} from './earth-navigation.js?v=2dd5bd0e76d4'
+import {snapshotOrbit,orbitShot} from './earth-record.js?v=2dd5bd0e76d4'
 
 const rad=Math.PI/180
 export function orbitPose(state,pose={}){

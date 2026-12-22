@@ -1,9 +1,9 @@
-import {imageRef,imageBytes} from './print-asset.js?v=5e3975753feb'
-import {dynamicWords,tagActor,tagInstance,tagBed} from './actor-id.js?v=5e3975753feb'
-import {maxPacket,packetSize as packetWords} from './practical.js?v=5e3975753feb'
-import {sectionOnly} from './transport.js?v=5e3975753feb'
-import {wingCharts,wingWords} from './wing.js?v=5e3975753feb'
-import {installPlanet} from './earth-film.js?v=5e3975753feb'
+import {imageRef,imageBytes} from './print-asset.js?v=2dd5bd0e76d4'
+import {dynamicWords,tagActor,tagInstance,tagBed} from './actor-id.js?v=2dd5bd0e76d4'
+import {maxPacket,packetSize as packetWords} from './practical.js?v=2dd5bd0e76d4'
+import {sectionOnly} from './transport.js?v=2dd5bd0e76d4'
+import {wingCharts,wingWords} from './wing.js?v=2dd5bd0e76d4'
+import {installPlanet} from './earth-film.js?v=2dd5bd0e76d4'
 // Feature detection uses an empty module returning i8x16.splat(0).
 // Old engines download just the scalar binary. Both have the same ABI.
 const probe=new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,
@@ -18,14 +18,14 @@ async function load(path){
 export async function loadLens(){
  if(WebAssembly.validate(probe)){
    try{
-     const module=await load('./lens.wasm?v=5e3975753feb')
+     const module=await load('./lens.wasm?v=2dd5bd0e76d4')
      accelerated.add(module)
      return module
    }catch(error){
      if(!(error instanceof WebAssembly.CompileError))throw error
    }
  }
- return load('./lens-scalar.wasm?v=5e3975753feb')
+ return load('./lens-scalar.wasm?v=2dd5bd0e76d4')
 }
 
 // Keep this binding dependency-free. Trace workers need the compiled lens
@@ -34,11 +34,17 @@ export function engine(wasm){
   // The portrait, a local textile and the Earth atlas are mutually
   // exclusive users of one WASM allocation. Replacing a resident image
   // does not change the bound portrait or expose private fabric pixels.
-  let coast,portrait,art,resident,chartImage,chartValid
+  let coast,portrait,art,resident,chartImage,chartValid,surveyWords
   const instance=new WebAssembly.Instance(wasm,{wasi_snapshot_preview1:{proc_exit(){},random_get(){return 1}}});
   const api=instance.exports;
-  const data=new Float32Array(api.memory.buffer,api.input(),maxPacket),pixels=new Float32Array(api.memory.buffer,api.output(),512*512*3);
-  const albedo=new Uint8Array(api.memory.buffer,api.portrait(),4194304)
+  let data,pixels,albedo
+  // Growing the memory detaches every view, see earthSurvey().
+  function bind(){
+    data=new Float32Array(api.memory.buffer,api.input(),maxPacket)
+    pixels=new Float32Array(api.memory.buffer,api.output(),512*512*3)
+    albedo=new Uint8Array(api.memory.buffer,api.portrait(),4194304)
+  }
+  bind()
   function bindImage(image){
     if(!coast&&resident===image)return
     if(image)albedo.set(imageBytes(image))
@@ -129,7 +135,15 @@ export function engine(wasm){
     if(nodes)new Float32Array(api.memory.buffer,api.detailBlocks(),5242880).set(nodes)
     if(vertices)new Float32Array(api.memory.buffer,api.detailVerts(),1048576).set(vertices,offset)
    },
-   planet({atlas,chart}){
+   planet({atlas,chart,survey}){
+    // A worker receives the packed words, a direct caller both levels.
+    const words=survey?.base??survey
+    if(words&&words!==surveyWords){
+      const at=api.earthSurvey()
+      if(data.buffer!==api.memory.buffer)bind()
+      if(at)new Uint32Array(api.memory.buffer,at,words.length).set(words)
+      surveyWords=words
+    }
     if(atlas&&atlas!==coast){installPlanet(api,atlas);coast=atlas;resident=art=undefined}
     if(chart&&chart!==chartImage){chartImage=chart;chartValid=false}
    },
@@ -179,7 +193,7 @@ export function engine(wasm){
       new Float32Array(api.memory.buffer,api.venation(),wingWords).set(wingCharts())
       loadedVeins=true
     }
-    api.setup()},pixels,render:api.render,pick(x,y,w,h,surface=false){api.pick(x,y,w,h,+surface)
+    api.setup()},get pixels(){return pixels},render:api.render,pick(x,y,w,h,surface=false){api.pick(x,y,w,h,+surface)
     const hit=pixels.slice(0,12)
     if(pixels[16]<0){
       hit.local=Array.from(pixels.subarray(13,20))

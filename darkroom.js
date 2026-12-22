@@ -1,23 +1,23 @@
-import {districtViews} from './district-views.js?v=5e3975753feb'
-import {lensCentre} from './spatial.js?v=5e3975753feb'
-import {PlantStream,preparePlants} from './plant-stream.js?v=5e3975753feb'
-import {sectionPick} from './surface-frame.js?v=5e3975753feb'
-import {fixedShutter} from './shutter.js?v=5e3975753feb'
-import {tagActor,tagInstance,tagBed} from './actor-id.js?v=5e3975753feb'
-import {Refinement} from './refinement.js?v=5e3975753feb'
-import {spherical,coverage} from './coverage.js?v=5e3975753feb'
-import {deviceProfile,cpuFilm,stripHeight} from './device.js?v=5e3975753feb'
-import {loadLens,lensKernel} from './lens-module.js?v=5e3975753feb'
-import {sceneFrame,primaryTree} from './scene-frame.js?v=5e3975753feb'
-import {dimensions,FilmBudget,passes,sectionOnly,opaqueDistrict} from './transport.js?v=5e3975753feb'
-import {develop,engine,formats} from './world.js?v=5e3975753feb';
-import {districtView,cameraTree,places,detailView,withTraversal} from './streets.js?v=5e3975753feb';
-import {mesh,takeMesh,geometryID,resolveDistrict} from './stream.js?v=5e3975753feb';
-import {loadPortrait} from './subjects.js?v=5e3975753feb';
-import {edgeAA,resolveBounces,resolveChecker} from './antialias.js?v=5e3975753feb';
-import {History} from './temporal.js?v=5e3975753feb';
-import {gpuPreview} from './gpu.js?v=5e3975753feb';
-import {syncWorker,prepareLight,prepareTables} from './residency.js?v=5e3975753feb';
+import {districtViews} from './district-views.js?v=2dd5bd0e76d4'
+import {lensCentre} from './spatial.js?v=2dd5bd0e76d4'
+import {PlantStream,preparePlants} from './plant-stream.js?v=2dd5bd0e76d4'
+import {sectionPick} from './surface-frame.js?v=2dd5bd0e76d4'
+import {fixedShutter} from './shutter.js?v=2dd5bd0e76d4'
+import {tagActor,tagInstance,tagBed} from './actor-id.js?v=2dd5bd0e76d4'
+import {Refinement} from './refinement.js?v=2dd5bd0e76d4'
+import {spherical,coverage} from './coverage.js?v=2dd5bd0e76d4'
+import {deviceProfile,cpuFilm,stripHeight} from './device.js?v=2dd5bd0e76d4'
+import {loadLens,lensKernel} from './lens-module.js?v=2dd5bd0e76d4'
+import {sceneFrame,primaryTree} from './scene-frame.js?v=2dd5bd0e76d4'
+import {dimensions,FilmBudget,passes,sectionOnly,opaqueDistrict} from './transport.js?v=2dd5bd0e76d4'
+import {develop,engine,formats} from './world.js?v=2dd5bd0e76d4';
+import {districtView,cameraTree,places,detailView,withTraversal} from './streets.js?v=2dd5bd0e76d4';
+import {mesh,takeMesh,geometryID,resolveDistrict} from './stream.js?v=2dd5bd0e76d4';
+import {loadPortrait} from './subjects.js?v=2dd5bd0e76d4';
+import {edgeAA,resolveBounces,resolveChecker} from './antialias.js?v=2dd5bd0e76d4';
+import {History} from './temporal.js?v=2dd5bd0e76d4';
+import {gpuPreview} from './gpu.js?v=2dd5bd0e76d4';
+import {syncWorker,prepareLight,prepareTables} from './residency.js?v=2dd5bd0e76d4';
 // The viewfinder stays on WASM while the browser replaces a lost
 // graphics process. Limit both the frequency and the total attempts.
 const adapterDelays=[1000,5000,20000,60000,120000]
@@ -192,7 +192,7 @@ export class Darkroom{
   async init(head=false){
     const [wasm,atlas]=await Promise.all([
       loadLens(),
-      fetch('./type.bin?v=5e3975753feb').then(r=>r.arrayBuffer()).then(x=>new Uint8Array(x)),
+      fetch('./type.bin?v=2dd5bd0e76d4').then(r=>r.arrayBuffer()).then(x=>new Uint8Array(x)),
       head?this.portrait():null
     ]);
     if(this.disposed)return
@@ -256,7 +256,7 @@ export class Darkroom{
     if(this.disposed||!count||this.team.length>=count)return;
     const {module,atlas,prints}=this.previewAssets;
     while(this.team.length<count){
-      const w=new Worker('./trace-worker.js?v=5e3975753feb',{type:'module'});
+      const w=new Worker('./trace-worker.js?v=2dd5bd0e76d4',{type:'module'});
       w.onmessage=({data})=>this.complete(w,data);
       w.onerror=error=>{error.preventDefault?.();this.loseWorker(w,error)}
       w.onmessageerror=w.onerror
@@ -629,7 +629,11 @@ export class Darkroom{
   previewDevice(){
     const device=this.renderer()
     const pending=device?.canPresent&&device.compiling?.(this.geometry,this.packed)
-    if(!pending){this.warming=null;return device}
+    if(!pending){
+      this.warming=null
+      if(this.scene?.orbitProjection)device?.prewarm?.('habitat')
+      return device
+    }
     if(this.warming!==pending){
       this.warming=pending
       const type=this.scene.type

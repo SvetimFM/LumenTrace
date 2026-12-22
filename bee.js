@@ -1,5 +1,5 @@
-import {wingSection,macroVeins,wingAxes,wingPitch} from './wing.js?v=5e3975753feb'
-import {wingStrip,beeWing} from './continuum.js?v=5e3975753feb'
+import {wingSection,macroVeins,wingAxes,wingPitch} from './wing.js?v=2dd5bd0e76d4'
+import {wingStrip,beeWing} from './continuum.js?v=2dd5bd0e76d4'
 // Both detail levels use the same feeding clock and analytic wing angle.
 // The offset is relative to the interpolated flower heads, in garden axes.
 export function pollinatorFlight(t){

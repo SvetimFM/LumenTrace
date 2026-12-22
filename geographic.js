@@ -1,14 +1,15 @@
-import {replayEdits} from './world-edits.js?v=5e3975753feb'
-import {chartSun} from './earth-navigation.js?v=5e3975753feb'
+import {replayEdits} from './world-edits.js?v=2dd5bd0e76d4'
+import {chartSun} from './earth-navigation.js?v=2dd5bd0e76d4'
 // The atlas is a sampled material, not a framebuffer. A view carries its
 // intrinsics independently of the budget and keeps the map out of saves.
-import {planetCamera} from './earth-film.js?v=5e3975753feb'
-import {chartPixels} from './earth-chart.js?v=5e3975753feb'
-import {universe} from './continuum.js?v=5e3975753feb'
-import {siteScene} from './orbit-site.js?v=5e3975753feb'
-import {generate,filmScale} from './world.js?v=5e3975753feb'
-import {districtView,detailView} from './streets.js?v=5e3975753feb'
-import {clouds} from './earth-render.js?v=5e3975753feb'
+import {planetCamera} from './earth-film.js?v=2dd5bd0e76d4'
+import {chartPixels} from './earth-chart.js?v=2dd5bd0e76d4'
+import {universe} from './continuum.js?v=2dd5bd0e76d4'
+import {siteScene} from './orbit-site.js?v=2dd5bd0e76d4'
+import {generate,filmScale} from './world.js?v=2dd5bd0e76d4'
+import {districtView,detailView} from './streets.js?v=2dd5bd0e76d4'
+import {clouds} from './earth-render.js?v=2dd5bd0e76d4'
+import {surveyed} from './earth-survey.js?v=2dd5bd0e76d4'
 
 const charts=new WeakMap()
 function chartFor(source){
@@ -60,7 +61,7 @@ export function geographic(source,settings){
    if(view.focus!=null)scene.focus=view.focus
    scene.optic=0
    scene.orbitProjection={pose,width,height,city:district?.key||null,local:!!input.local,axes:view.axes,surveyFrame:view.surveyFrame,focus:view.focus,chartSun:chartSun(view,sun)}
-   const projection={atlas:assets.atlas,chart:chartState>=2?chartFor(assets.chart):null,city}
+   const projection={atlas:assets.atlas,survey:surveyed(),chart:chartState>=2?chartFor(assets.chart):null,city}
    return {scene,city,projection}
  }
  return {get base(){return sample()},resolve}

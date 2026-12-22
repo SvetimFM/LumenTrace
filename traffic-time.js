@@ -2,10 +2,10 @@
 // integer times on a fixed lattice. A fractional shutter integrates the
 // last short interval in a scratch state, so its history cannot reach
 // the next frame. Reuse across chart detail changes is keyed by map.
-import {resolveTraffic} from './traffic.js?v=5e3975753feb'
-import {circulate} from './circulation.js?v=5e3975753feb'
-import {replayEdits} from './world-edits.js?v=5e3975753feb'
-import {geometryKey} from './stage.js?v=5e3975753feb'
+import {resolveTraffic} from './traffic.js?v=2dd5bd0e76d4'
+import {circulate} from './circulation.js?v=2dd5bd0e76d4'
+import {replayEdits} from './world-edits.js?v=2dd5bd0e76d4'
+import {geometryKey} from './stage.js?v=2dd5bd0e76d4'
 
 const histories=new WeakMap()
 const hz=8

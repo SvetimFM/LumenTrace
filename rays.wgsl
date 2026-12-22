@@ -1438,9 +1438,12 @@ fn atomMean(veil:vec3f,gain:f32,material:i32)->vec3f{
  if(material==2){return nMad(nMul(vec3f(0.201511,0.099291,0.057212),gain),veil,-0.484795);}
  if(material==3){return nMad(nMul(vec3f(0.095265,0.055739,0.055091),gain),veil,-0.293047);}
  if(material==4){return nMad(nMul(vec3f(0.084928,0.066024,0.077347),gain),veil,-0.521276);}
- if(material==6){return nMad(nMul(vec3f(0.256029,0.310118,0.328726),gain),veil,-0.844995);}
- if(material==7){return nMad(nMul(vec3f(0.313659,0.369677,0.428655),gain),veil,-0.845785);}
- if(material==8){return nMad(nMul(vec3f(0.572479,0.248308,0.152292),gain),veil,-0.951138);}
+ // The measured moments belong to the element. Use atomic number so
+ // importing a different saved material order cannot exchange two cells.
+ let charge:i32=elementNumber(material);
+ if(charge==26){return nMad(nMul(vec3f(0.256029,0.310118,0.328726),gain),veil,-0.844995);}
+ if(charge==24){return nMad(nMul(vec3f(0.313659,0.369677,0.428655),gain),veil,-0.845785);}
+ if(charge==29){return nMad(nMul(vec3f(0.572479,0.248308,0.152292),gain),veil,-0.951138);}
  return nMad(nMul(vec3f(0.581080,0.315486,0.104455),gain),veil,-0.949585);
 }
 fn bondMean(veil:vec3f,gain:f32,material:i32)->vec3f{

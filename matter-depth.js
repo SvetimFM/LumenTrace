@@ -1,10 +1,10 @@
-import {compositions} from './composition.js?v=5e3975753feb'
-import {cell} from './continuum.js?v=5e3975753feb'
-import {validSample,coreInfo} from './lattice.js?v=5e3975753feb'
+import {compositions} from './composition.js?v=2dd5bd0e76d4'
+import {cell} from './continuum.js?v=2dd5bd0e76d4'
+import {validSample,coreInfo} from './lattice.js?v=2dd5bd0e76d4'
 // Field widths are in nm along the long edge. Only the wing has an
 // anatomical calibration. Other slides and the lower scales are models.
 // Keep the optical address separate, including the exact source pan.
-import {wingLimit,wingPitch,wingFrame,hindwing} from './wing.js?v=5e3975753feb'
+import {wingLimit,wingPitch,wingFrame,hindwing} from './wing.js?v=2dd5bd0e76d4'
 
 export const minimumField=.65e-6
 // The illustrative instrument in a free inspection starts at 30 µm.

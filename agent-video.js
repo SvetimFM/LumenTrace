@@ -1,4 +1,4 @@
-import {observationLog} from './photograph.js?v=5e3975753feb'
+import {observationLog} from './photograph.js?v=2dd5bd0e76d4'
 // Offline, silent video. The frame index is the only clock. Both containers
 // carry a seek index and an explicit duration, including the last exposure.
 const bytes=(...values)=>Uint8Array.of(...values)

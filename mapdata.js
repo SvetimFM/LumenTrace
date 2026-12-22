@@ -1,5 +1,5 @@
-import {VectorTile,PbfReader,tz} from './geo.js?v=5e3975753feb'
-export {spots} from './cities.js?v=5e3975753feb'
+import {VectorTile,PbfReader,tz} from './geo.js?v=2dd5bd0e76d4'
+export {spots} from './cities.js?v=2dd5bd0e76d4'
 export const rad=Math.PI/180,wrap=x=>((x+180)%360+360)%360-180;
 export function project(lat,lon,z=14){return [(lon+180)/360*2**z,(1-Math.asinh(Math.tan(lat*rad))/Math.PI)*2**(z-1)]}
 export function unproject(x,y,z=14){let n=2**z;return [Math.atan(Math.sinh(Math.PI*(1-2*y/n)))/rad,wrap(x/n*360-180)]}

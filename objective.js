@@ -1,4 +1,4 @@
-import {objective} from './wing.js?v=5e3975753feb'
+import {objective} from './wing.js?v=2dd5bd0e76d4'
 
 // Three separable box passes approximate a Gaussian in linear light.
 // Fractional weights on the outer taps match its variance continuously,

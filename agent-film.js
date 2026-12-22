@@ -1,6 +1,6 @@
-import {places} from './streets.js?v=5e3975753feb'
-import {frameSampler} from './track.js?v=5e3975753feb'
-import {exposeFrame,resolution} from './exposure.js?v=5e3975753feb'
+import {places} from './streets.js?v=2dd5bd0e76d4'
+import {frameSampler} from './track.js?v=2dd5bd0e76d4'
+import {exposeFrame,resolution} from './exposure.js?v=2dd5bd0e76d4'
 
 // A take owns a world snapshot and a single shutter lock. Fractions of a
 // frame are legal pose indices. An offline encoder never advances time.

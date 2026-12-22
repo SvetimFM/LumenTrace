@@ -1,4 +1,4 @@
-import {world,trace,rad,polar,lineFoot,dist,nearest} from './engine.js?v=5e3975753feb';
+import {world,trace,rad,polar,lineFoot,dist,nearest} from './engine.js?v=2dd5bd0e76d4';
 export const cities={
   paris:{name:'Paris, France',place:'Arc de Triomphe',x:3,y:2,span:715,angle:0},
   seattle:{name:'Seattle, USA',place:'Westlake Park',x:236,y:-142,span:370,angle:22},

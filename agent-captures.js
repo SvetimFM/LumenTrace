@@ -1,8 +1,8 @@
-import {printBlob,dataURL} from './photograph.js?v=5e3975753feb'
-import {bool,choice,int,num,obj,motionKeys} from './agent-camera.js?v=5e3975753feb'
-import {createVideo,videoFormats} from './agent-video.js?v=5e3975753feb'
-import {scaleStops,checkScale,scaleSite} from './scale-path.js?v=5e3975753feb'
-import {createTray} from './agent-tray.js?v=5e3975753feb'
+import {printBlob,dataURL} from './photograph.js?v=2dd5bd0e76d4'
+import {bool,choice,int,num,obj,motionKeys} from './agent-camera.js?v=2dd5bd0e76d4'
+import {createVideo,videoFormats} from './agent-video.js?v=2dd5bd0e76d4'
+import {scaleStops,checkScale,scaleSite} from './scale-path.js?v=2dd5bd0e76d4'
+import {createTray} from './agent-tray.js?v=2dd5bd0e76d4'
 
 const shape=(side,maxSamples)=>({
  width:int(32,side,'Output pixels. Supply both dimensions for an exact frame.'),
@@ -80,7 +80,7 @@ export async function exposePlan({room,base,origin,viewport,plan,width,height,sa
    checkScale(base,plan,settings,frames,origin)
    base=await scaleSite(room,base,plan.scale,viewport,signal)
  }
- const [{renderFilm},{captureTrack}]=await Promise.all([import('./agent-film.js?v=5e3975753feb'),import('./track.js?v=5e3975753feb')])
+ const [{renderFilm},{captureTrack}]=await Promise.all([import('./agent-film.js?v=2dd5bd0e76d4'),import('./track.js?v=2dd5bd0e76d4')])
  const track=captureTrack(base,plan,frames,settings,origin)
  const encoder=format?await createVideo({width,height,fps,frames,format,signal}):null
  try{

@@ -1,7 +1,7 @@
-import {worldInputs} from './world-edits.js?v=5e3975753feb'
-import {frameBasis} from './stage.js?v=5e3975753feb'
-import {propOffset,plantingRig} from './practical.js?v=5e3975753feb'
-import {filmScale} from './world.js?v=5e3975753feb'
+import {worldInputs} from './world-edits.js?v=2dd5bd0e76d4'
+import {frameBasis} from './stage.js?v=2dd5bd0e76d4'
+import {propOffset,plantingRig} from './practical.js?v=2dd5bd0e76d4'
+import {filmScale} from './world.js?v=2dd5bd0e76d4'
 
 // One sample per frame. Both axes have zero mean over a full cycle.
 const sequence=[[-3,1],[5,-5],[1,7],[-7,-3],[7,3],[-1,-7],[-5,5],[3,-1]];

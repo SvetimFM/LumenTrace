@@ -1,9 +1,9 @@
-import {imageRef,bindPrint} from './print-asset.js?v=5e3975753feb'
-import {saveFrame,cloth} from './drape.js?v=5e3975753feb'
-import {formats,glass} from './world.js?v=5e3975753feb'
-import {helios,section,profileSpec} from './profiles.js?v=5e3975753feb'
+import {imageRef,bindPrint} from './print-asset.js?v=2dd5bd0e76d4'
+import {saveFrame,cloth} from './drape.js?v=2dd5bd0e76d4'
+import {formats,glass} from './world.js?v=2dd5bd0e76d4'
+import {helios,section,profileSpec} from './profiles.js?v=2dd5bd0e76d4'
 const round=(x,n=1)=>+x.toFixed(n)
-import {atFocal,focalAt,focalGroup,imageScale,objective,zoomSpec,limitZoom} from './zoom.js?v=5e3975753feb'
+import {atFocal,focalAt,focalGroup,imageScale,objective,zoomSpec,limitZoom} from './zoom.js?v=2dd5bd0e76d4'
 const focalStops=[6,16,24,35,50,85,135,300,600,1200,2400]
 const angle=(s,w)=>360/Math.PI*Math.atan(w/(2*s.lens*imageScale(s)*(s.inspect?.ratio||1)))
 export function opticalReadout(s){

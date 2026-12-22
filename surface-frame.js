@@ -1,10 +1,10 @@
 // Local linearization of a picked surface. Coordinates on the terrain and
 // on a prop are evaluated in double precision before crossing the ABI.
 // The chart uses micrometres, the sensor uses metres and model fields use nm.
-import {siteBasis,siteOwner,nameSite,metricChart} from './surface-site.js?v=5e3975753feb'
-import {frameBasis} from './spatial.js?v=5e3975753feb'
-import {nanoOrigin,nanoTicks,metric,displacement,putLattice,moveSample,followCore,screen} from './lattice.js?v=5e3975753feb'
-import {sectionEntrance,scaleInfo} from './matter-depth.js?v=5e3975753feb'
+import {siteBasis,siteOwner,nameSite,metricChart} from './surface-site.js?v=2dd5bd0e76d4'
+import {frameBasis} from './spatial.js?v=2dd5bd0e76d4'
+import {nanoOrigin,nanoTicks,metric,displacement,putLattice,moveSample,followCore,screen} from './lattice.js?v=2dd5bd0e76d4'
+import {sectionEntrance,scaleInfo} from './matter-depth.js?v=2dd5bd0e76d4'
 
 const dot=(v,w)=>v.reduce((s,x,i)=>s+x*w[i],0)
 const unit=v=>v.map(x=>x/(Math.hypot(...v)||1))

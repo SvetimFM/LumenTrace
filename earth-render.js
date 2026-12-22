@@ -1,19 +1,23 @@
-import {planetOffset} from './practical.js?v=5e3975753feb'
-import {frame,instant,localClock,sunlightVector,pins,chartAt,chartRadius,pinAt,chartOffset} from './earth-navigation.js?v=5e3975753feb'
-export {orbitView,sunlightVector} from './earth-navigation.js?v=5e3975753feb'
-export {pier as surface} from './continuum.js?v=5e3975753feb'
-import {coasts,earthMasks} from './earth-coast.js?v=5e3975753feb'
-import {universe,here} from './continuum.js?v=5e3975753feb'
-import {locationFrame,groundPoint} from './roam.js?v=5e3975753feb'
-import {rng,filmScale} from './world.js?v=5e3975753feb'
-import {planetCamera} from './earth-film.js?v=5e3975753feb'
-import {terrestrial} from './earth-flight.js?v=5e3975753feb'
+import {planetOffset} from './practical.js?v=2dd5bd0e76d4'
+import {frame,instant,localClock,sunlightVector,pins,chartAt,chartRadius,pinAt,chartOffset} from './earth-navigation.js?v=2dd5bd0e76d4'
+export {orbitView,sunlightVector} from './earth-navigation.js?v=2dd5bd0e76d4'
+export {pier as surface} from './continuum.js?v=2dd5bd0e76d4'
+import {coasts,earthMasks} from './earth-coast.js?v=2dd5bd0e76d4'
+import {universe,here} from './continuum.js?v=2dd5bd0e76d4'
+import {locationFrame,groundPoint} from './roam.js?v=2dd5bd0e76d4'
+import {rng,filmScale} from './world.js?v=2dd5bd0e76d4'
+import {planetCamera} from './earth-film.js?v=2dd5bd0e76d4'
+import {terrestrial} from './earth-flight.js?v=2dd5bd0e76d4'
+import {surveyed,surveyWithin,onSurvey,refineSurvey,weatherTurn,measuredDeck} from './earth-survey.js?v=2dd5bd0e76d4'
+import {deviceProfile} from './device.js?v=2dd5bd0e76d4'
 
 const {hypot,max,min}=Math
 const clamp=(x,a=0,b=1)=>min(b,max(a,x))
 export function clouds(s){
  const drift=((s.time||0)*(.05+(s.wind||0))*.0008)%512
- return {time:s.time,wind:s.wind,weather:s.weather,phase:rng(s.seed)()*300+(instant(s)/864e5%32)*.7+drift,amount:clamp(s.weather+.12*(s.rain||0))}
+ // Slot 23 of the pose is zero for the procedural planet, otherwise
+ // one plus the rotation of the measured weather in turns.
+ return {time:s.time,wind:s.wind,weather:s.weather,survey:surveyed()?1+weatherTurn(s.date,s.time,s.wind):0,phase:rng(s.seed)()*300+(instant(s)/864e5%32)*.7+drift,amount:clamp(s.weather+.12*(s.rain||0))}
 }
 // The camera can resolve a distant shore from a street. Supply the
 // identical material, weather and world basis before the first pick.
@@ -21,6 +25,7 @@ export function clouds(s){
 // available to a physical material section on the same ray.
 export function installHorizon(params,pose,height,site,surveyFrame){
  params.set([12,+!!site,height,+!!surveyFrame,...pose],planetOffset)
+ params[planetOffset+52]=measuredDeck(pose)
  if(surveyFrame){
    const {rotation,anchor,origin}=surveyFrame
    params.set([...rotation,...anchor,...origin],planetOffset+37)
@@ -35,7 +40,7 @@ export function horizon(s,aspect,params,camera=s){
    width:aspect,height:1,centre:[x*.001,z*.001],yaw:s.yaw,groundSeed:s.seed}
  const pose=planetCamera(view,sunlightVector(source),clouds(source),rng(source.seed)()*119,source.seed,0,aspect,1)
  installHorizon(params,pose,1,true)
- return {atlas:earthMasks()}
+ return {atlas:earthMasks(),survey:surveyed()}
 }
 // The local BVH can cover a resolved district far above the clouds.
 // Cull against its physical footprint, independently of the render grid.
@@ -55,10 +60,21 @@ function sameSite(a,b){
  return a&&b&&a.chart===b.chart&&(a.chart!=='terrain'||
    a.pin.lat===b.pin.lat&&a.pin.lon===b.pin.lon&&a.remote===b.remote)
 }
+// Sharpen the globe to about ten kilometres once the first view is up. A
+// phone keeps the base level, and the CPU tracer always uses that one.
+function refineWhenIdle(signal){
+ if(typeof window==='undefined'||!navigator.gpu)return
+ const {tier,memory}=deviceProfile()
+ if(tier!=='desktop'||memory&&memory<8||navigator.connection?.saveData)return
+ const timer=setTimeout(refineSurvey,2500)
+ signal.addEventListener('abort',()=>clearTimeout(timer),{once:true})
+}
 export async function earthScene(source,signal,redraw=()=>{},resolve){
  const s=source,{localSite}=source
- const atlas=await coasts()
+ const [atlas]=await Promise.all([coasts(),surveyWithin(3500)])
  signal.throwIfAborted()
+ onSurvey(redraw,signal)
+ refineWhenIdle(signal)
  const cache=new Map()
  let pending,active,failed,lastView,loading,localChart
  function returning(pin){
@@ -88,13 +104,13 @@ export async function earthScene(source,signal,redraw=()=>{},resolve){
        // Start the map job first. While the district worker waits for
        // network I/O it can build the provisional terrain. Cached maps
        // win immediately and bypass the provisional build entirely.
-       const {resolvePin,resolveTerrain,cachedPin}=await import('./stream.js?v=5e3975753feb')
+       const {resolvePin,resolveTerrain,cachedPin}=await import('./stream.js?v=2dd5bd0e76d4')
        if(!valid())return
        const lookup=remote?resolve||resolvePin:cachedPin
        const upgrade=lookup(pin.lat,pin.lon)?.then(map=>{
          if(map)install(map)
        },()=>{})
-       const {biomeAt}=await import('./pin-terrain.js?v=5e3975753feb')
+       const {biomeAt}=await import('./pin-terrain.js?v=2dd5bd0e76d4')
        if(!valid())return
        const home={...pin,biome:await biomeAt(pin.lat,pin.lon)}
        if(!valid())return
@@ -103,7 +119,7 @@ export async function earthScene(source,signal,redraw=()=>{},resolve){
        if(valid())pending=null
      }else{
        if(!cache.has(chart)){
-         const asset=new URL('./locations/'+chart+'.json?v=5e3975753feb',import.meta.url)
+         const asset=new URL('./locations/'+chart+'.json?v=2dd5bd0e76d4',import.meta.url)
          cache.set(chart,fetch(asset,{signal}).then(r=>r.json()))
        }
        install(await cache.get(chart))

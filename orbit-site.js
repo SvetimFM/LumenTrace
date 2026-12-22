@@ -1,15 +1,15 @@
-import {installEdits,replayEdits} from './world-edits.js?v=5e3975753feb'
-import {districtEye,nadir} from './spatial.js?v=5e3975753feb'
+import {installEdits,replayEdits} from './world-edits.js?v=2dd5bd0e76d4'
+import {districtEye,nadir} from './spatial.js?v=2dd5bd0e76d4'
 // A mapped site and its orbital survey share the seed, edits and tangent frame.
-import {attach,street} from './streets.js?v=5e3975753feb'
-import {bindWorld} from './continuum.js?v=5e3975753feb'
-import {chartAt} from './earth-navigation.js?v=5e3975753feb'
-import {heightAt} from './ground.js?v=5e3975753feb'
-import {ceiling,flightPose,flightHeight} from './earth-flight.js?v=5e3975753feb'
-import {waterfront} from './seasons.js?v=5e3975753feb'
-import {sunlight,inside} from './mapdata.js?v=5e3975753feb'
-import {filmScale} from './world.js?v=5e3975753feb'
-import {stageDefaults} from './stage.js?v=5e3975753feb'
+import {attach,street} from './streets.js?v=2dd5bd0e76d4'
+import {bindWorld} from './continuum.js?v=2dd5bd0e76d4'
+import {chartAt} from './earth-navigation.js?v=2dd5bd0e76d4'
+import {heightAt} from './ground.js?v=2dd5bd0e76d4'
+import {ceiling,flightPose,flightHeight} from './earth-flight.js?v=2dd5bd0e76d4'
+import {waterfront} from './seasons.js?v=2dd5bd0e76d4'
+import {sunlight,inside} from './mapdata.js?v=2dd5bd0e76d4'
+import {filmScale} from './world.js?v=2dd5bd0e76d4'
+import {stageDefaults} from './stage.js?v=2dd5bd0e76d4'
 
 export function baseScene(site,pose,walk=false){
  const {key,map,world,edits,home}=site

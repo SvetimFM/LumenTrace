@@ -1,4 +1,4 @@
-import {imageRef,imageBytes} from './print-asset.js?v=5e3975753feb'
+import {imageRef,imageBytes} from './print-asset.js?v=2dd5bd0e76d4'
 // A split BVH consists of an immutable district and a short primary-ray
 // traversal. All node and leaf offsets are in floats.
 // Shadow and secondary rays always visit the complete district.
@@ -50,11 +50,12 @@ export function syncWorker(w,geometry,dynamic){
   w.tableBase=dynamic?.base;w.cells=dynamic?.cells
   if(!geometry)return;
   if(geometry.planet){
-    const {atlas,chart}=geometry.planet
+    const {atlas,chart,survey}=geometry.planet
     const delta={}
     if(w.atlas!==atlas){w.atlas=delta.atlas=atlas;w.art=undefined}
     if(chart&&w.chart!==chart){w.chart=delta.chart=chart}
-    if(delta.atlas||delta.chart)w.postMessage({planet:delta})
+    if(survey&&w.survey!==survey.base)w.survey=delta.survey=survey.base
+    if(delta.atlas||delta.chart||delta.survey)w.postMessage({planet:delta})
   }
   const base=geometry.source||geometry,view=geometry.traversal||null;
   if(geometry.detail&&(w.detail!==geometry.detail||w.vertices!==geometry.vertices)){

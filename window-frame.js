@@ -1,19 +1,19 @@
-import {horizon} from './earth-render.js?v=5e3975753feb'
-import {districtViews} from './district-views.js?v=5e3975753feb'
-import {actorFrame} from './actor-frame.js?v=5e3975753feb'
-import {streetLights} from './stage.js?v=5e3975753feb'
+import {horizon} from './earth-render.js?v=2dd5bd0e76d4'
+import {districtViews} from './district-views.js?v=2dd5bd0e76d4'
+import {actorFrame} from './actor-frame.js?v=2dd5bd0e76d4'
+import {streetLights} from './stage.js?v=2dd5bd0e76d4'
 // A wet pane is local to its camera. The outer scene keeps the exact same
 // map, material seed, solar direction, clock, props and actor acceleration
 // structure as a normal district exposure. The cap index follows the
 // resident planting nodes. Both remain visible to secondary rays.
-import {wetSurface} from './rain-glass.js?v=5e3975753feb'
-import {pack} from './world.js?v=5e3975753feb'
-import {districtView,places,street,attach} from './streets.js?v=5e3975753feb'
-import {fields,frameField,generateField} from './field.js?v=5e3975753feb'
-import {fieldDestination} from './stream.js?v=5e3975753feb'
-import {frameFor} from './light-field.js?v=5e3975753feb'
-import {plantingEyes} from './practical.js?v=5e3975753feb'
-import {frameBasis,lensCentre,toGarden,gardenVector,toDistrict,localPoint} from './spatial.js?v=5e3975753feb'
+import {wetSurface} from './rain-glass.js?v=2dd5bd0e76d4'
+import {pack} from './world.js?v=2dd5bd0e76d4'
+import {districtView,places,street,attach} from './streets.js?v=2dd5bd0e76d4'
+import {fields,frameField,generateField} from './field.js?v=2dd5bd0e76d4'
+import {fieldDestination} from './stream.js?v=2dd5bd0e76d4'
+import {frameFor} from './light-field.js?v=2dd5bd0e76d4'
+import {plantingEyes} from './practical.js?v=2dd5bd0e76d4'
+import {frameBasis,lensCentre,toGarden,gardenVector,toDistrict,localPoint} from './spatial.js?v=2dd5bd0e76d4'
 
 export const windowFields=['quay','alpine','canyon','estuary']
 export const hereWindow=3+windowFields.length

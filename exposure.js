@@ -1,15 +1,15 @@
-import {preparePlants} from './plant-stream.js?v=5e3975753feb'
-import {fixedShutter} from './shutter.js?v=5e3975753feb'
-import {detectorDetail,pinhole} from './zoom.js?v=5e3975753feb'
-import {printBlob,printURL} from './photograph.js?v=5e3975753feb'
-import {prepareLight,prepareTables,shutterRevision} from './residency.js?v=5e3975753feb'
-import {observe} from './observation.js?v=5e3975753feb'
-import {specimenInfo} from './specimen.js?v=5e3975753feb'
-import {sceneFrame,primaryTree} from './scene-frame.js?v=5e3975753feb'
-import {trackedInfo} from './surface-frame.js?v=5e3975753feb'
-import {dimensions,passes,opaqueDistrict} from './transport.js?v=5e3975753feb'
-import {reconstruct} from './world.js?v=5e3975753feb'
-import {resolveDistrict} from './stream.js?v=5e3975753feb'
+import {preparePlants} from './plant-stream.js?v=2dd5bd0e76d4'
+import {fixedShutter} from './shutter.js?v=2dd5bd0e76d4'
+import {detectorDetail,pinhole} from './zoom.js?v=2dd5bd0e76d4'
+import {printBlob,printURL} from './photograph.js?v=2dd5bd0e76d4'
+import {prepareLight,prepareTables,shutterRevision} from './residency.js?v=2dd5bd0e76d4'
+import {observe} from './observation.js?v=2dd5bd0e76d4'
+import {specimenInfo} from './specimen.js?v=2dd5bd0e76d4'
+import {sceneFrame,primaryTree} from './scene-frame.js?v=2dd5bd0e76d4'
+import {trackedInfo} from './surface-frame.js?v=2dd5bd0e76d4'
+import {dimensions,passes,opaqueDistrict} from './transport.js?v=2dd5bd0e76d4'
+import {reconstruct} from './world.js?v=2dd5bd0e76d4'
+import {resolveDistrict} from './stream.js?v=2dd5bd0e76d4'
 
 export {dimensions}
 export function resolution(room,spec){
@@ -86,7 +86,7 @@ export function recordSensor(rgb,w,h,scene,choice,signal,composite='',reusable=n
  const options={spectral:!!choice.spectral,coating:choice.coating||0,raw:choice.raw??1}
  return new Promise((resolve,reject)=>{
    signal.throwIfAborted()
-   const worker=reusable?.worker||new Worker('./sensor-worker.js?v=5e3975753feb',{type:'module'})
+   const worker=reusable?.worker||new Worker('./sensor-worker.js?v=2dd5bd0e76d4',{type:'module'})
    if(reusable)reusable.worker=worker
    const abort=()=>finish(signal.reason)
    function finish(error,data){

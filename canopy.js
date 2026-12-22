@@ -1,12 +1,12 @@
 // Tree local axes: +Y along each branch, X/Z along its cross section.
 // The existing oriented-ellipsoid BVH bounds also bound tapered wood and leaf
 // volumes. The ray kernel resolves individual leaves *inside* each volume.
-import {heightAt} from './ground.js?v=5e3975753feb'
-import {settlement,coverAt} from './land-cover.js?v=5e3975753feb'
-import {onWalk} from './seasons.js?v=5e3975753feb'
-import {lotSeed} from './architecture.js?v=5e3975753feb'
-import {inside} from './mapdata.js?v=5e3975753feb'
-import {rng} from './world.js?v=5e3975753feb'
+import {heightAt} from './ground.js?v=2dd5bd0e76d4'
+import {settlement,coverAt} from './land-cover.js?v=2dd5bd0e76d4'
+import {onWalk} from './seasons.js?v=2dd5bd0e76d4'
+import {lotSeed} from './architecture.js?v=2dd5bd0e76d4'
+import {inside} from './mapdata.js?v=2dd5bd0e76d4'
+import {rng} from './world.js?v=2dd5bd0e76d4'
 const {PI,sin,cos,atan2,abs,min,max,hypot,round,floor}=Math
 const smooth=(a,b,v)=>{const t=max(0,min(1,(v-a)/(b-a)));return t*t*(3-2*t)}
 // A climatological approximation, not an observed weather record. Opposite

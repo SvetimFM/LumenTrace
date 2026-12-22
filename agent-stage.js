@@ -1,15 +1,15 @@
-import {edited} from './world-edits.js?v=5e3975753feb'
-import {hereWindow} from './window-frame.js?v=5e3975753feb'
-import {appendEntity,removeEntity,maxDistrictProps,propCapacity} from './entity.js?v=5e3975753feb'
+import {edited} from './world-edits.js?v=2dd5bd0e76d4'
+import {hereWindow} from './window-frame.js?v=2dd5bd0e76d4'
+import {appendEntity,removeEntity,maxDistrictProps,propCapacity} from './entity.js?v=2dd5bd0e76d4'
 // Agent edits use the same local geometry, material tables and light rig as
 // the editor. Only return numeric state and names from our own catalogues.
-import {clamp,filmScale,forms,materials,object} from './world.js?v=5e3975753feb'
-import {pointRay,finishes,shapes,setFinish,halfSizes,propFloor} from './stage.js?v=5e3975753feb'
-import {frameBasis,lensCentre} from './spatial.js?v=5e3975753feb'
-import {TEXT_FORM,TEXT_LIMIT,textLabel} from './lettering.js?v=5e3975753feb'
-import {structural,structureRecipe,restoreStructure} from './structure-geometry.js?v=5e3975753feb'
-import {gels} from './lighting.js?v=5e3975753feb'
-import {saveFrame} from './drape.js?v=5e3975753feb'
+import {clamp,filmScale,forms,materials,object} from './world.js?v=2dd5bd0e76d4'
+import {pointRay,finishes,shapes,setFinish,halfSizes,propFloor} from './stage.js?v=2dd5bd0e76d4'
+import {frameBasis,lensCentre} from './spatial.js?v=2dd5bd0e76d4'
+import {TEXT_FORM,TEXT_LIMIT,textLabel} from './lettering.js?v=2dd5bd0e76d4'
+import {structural,structureRecipe,restoreStructure} from './structure-geometry.js?v=2dd5bd0e76d4'
+import {gels} from './lighting.js?v=2dd5bd0e76d4'
+import {saveFrame} from './drape.js?v=2dd5bd0e76d4'
 
 const tabletop=Object.keys(materials)
 const number=(minimum,maximum,description)=>({type:'number',minimum,maximum,description})

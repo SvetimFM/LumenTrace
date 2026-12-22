@@ -1,14 +1,14 @@
 // The installation is part of the editable scene. Both transports see the
 // same solids, lights and shadows. Place its parts once per address.
-import {appendEntity,maxDistrictProps} from './entity.js?v=5e3975753feb'
-import {edited,installEdits} from './world-edits.js?v=5e3975753feb'
-import {object,filmScale} from './world.js?v=5e3975753feb'
-import {frameBasis,lensCentre} from './spatial.js?v=5e3975753feb'
-import {pier} from './continuum.js?v=5e3975753feb'
-import {pierUV,shop} from './pier-site.js?v=5e3975753feb'
-import {lakeEdge} from './field.js?v=5e3975753feb'
-import {inside} from './mapdata.js?v=5e3975753feb'
-import {orbitHeight} from './earth-flight.js?v=5e3975753feb'
+import {appendEntity,maxDistrictProps} from './entity.js?v=2dd5bd0e76d4'
+import {edited,installEdits} from './world-edits.js?v=2dd5bd0e76d4'
+import {object,filmScale} from './world.js?v=2dd5bd0e76d4'
+import {frameBasis,lensCentre} from './spatial.js?v=2dd5bd0e76d4'
+import {pier} from './continuum.js?v=2dd5bd0e76d4'
+import {pierUV,shop} from './pier-site.js?v=2dd5bd0e76d4'
+import {lakeEdge} from './field.js?v=2dd5bd0e76d4'
+import {inside} from './mapdata.js?v=2dd5bd0e76d4'
+import {orbitHeight} from './earth-flight.js?v=2dd5bd0e76d4'
 
 export const letters=[
  {id:'blue',place:'Earth orbit',name:'A blue edge',image:'cards/earth',destination:'earth',

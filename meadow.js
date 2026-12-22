@@ -2,9 +2,9 @@
 // says whether a half-metre square can hold roots. Four 16-bit words
 // travel in the existing solid record, independent of resolution or time.
 // Complete squares merge without moving a single seed in the child cells.
-import {lotSeed} from './architecture.js?v=5e3975753feb'
-import {pierUV,shop} from './pier-site.js?v=5e3975753feb'
-import {phenology} from './canopy.js?v=5e3975753feb'
+import {lotSeed} from './architecture.js?v=2dd5bd0e76d4'
+import {pierUV,shop} from './pier-site.js?v=2dd5bd0e76d4'
+import {phenology} from './canopy.js?v=2dd5bd0e76d4'
 
 const {ceil,floor,abs,min,max}=Math
 const cache=new WeakMap()

@@ -1,8 +1,8 @@
-import {places} from './places.js?v=5e3975753feb'
-import {inside} from './mapdata.js?v=5e3975753feb'
-import {waterOffset} from './practical.js?v=5e3975753feb'
-import {conditions} from './weather.js?v=5e3975753feb'
-import {digest} from './continuum.js?v=5e3975753feb'
+import {places} from './places.js?v=2dd5bd0e76d4'
+import {inside} from './mapdata.js?v=2dd5bd0e76d4'
+import {waterOffset} from './practical.js?v=2dd5bd0e76d4'
+import {conditions} from './weather.js?v=2dd5bd0e76d4'
+import {digest} from './continuum.js?v=2dd5bd0e76d4'
 
 // A bounded linear free surface in metres. The cache holds immutable Fourier
 // coefficients only. The clock, impulses and camera never enter their seed.

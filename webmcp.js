@@ -1,11 +1,11 @@
-import {edited} from './world-edits.js?v=5e3975753feb'
-import {worldState,stateAt} from './observation.js?v=5e3975753feb'
+import {edited} from './world-edits.js?v=2dd5bd0e76d4'
+import {worldState,stateAt} from './observation.js?v=2dd5bd0e76d4'
 // Registration is per top-level document. This is the only boundary shared
 // by native WebMCP, the local stdio adapter and automated camera tests.
-import {obj,num,int,choice,cameraSchema,cameraPatch,globePose,catalog,destinations,describeCamera,earthPins} from './agent-camera.js?v=5e3975753feb'
-import {stageSchema,describeStage,editStage} from './agent-stage.js?v=5e3975753feb'
-import {scaleStopsFor} from './scale-path.js?v=5e3975753feb'
-import {captures,previewSchema,photoSchema,videoSchema,jobSchema,mediaSchema} from './agent-captures.js?v=5e3975753feb'
+import {obj,num,int,choice,cameraSchema,cameraPatch,globePose,catalog,destinations,describeCamera,earthPins} from './agent-camera.js?v=2dd5bd0e76d4'
+import {stageSchema,describeStage,editStage} from './agent-stage.js?v=2dd5bd0e76d4'
+import {scaleStopsFor} from './scale-path.js?v=2dd5bd0e76d4'
+import {captures,previewSchema,photoSchema,videoSchema,jobSchema,mediaSchema} from './agent-captures.js?v=2dd5bd0e76d4'
 
 // Check the same small JSON Schema vocabulary on every invocation. Hosts
 // differ on whether they check schemas, particularly nested keyframes.

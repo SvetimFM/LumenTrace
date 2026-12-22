@@ -1,18 +1,18 @@
-import {imageRef,bindPrint} from './print-asset.js?v=5e3975753feb'
-import {printBlob,dataURL} from './photograph.js?v=5e3975753feb'
-import {trackedInfo} from './surface-frame.js?v=5e3975753feb'
-import {frameSampler} from './track.js?v=5e3975753feb'
-import {coverage} from './coverage.js?v=5e3975753feb'
+import {imageRef,bindPrint} from './print-asset.js?v=2dd5bd0e76d4'
+import {printBlob,dataURL} from './photograph.js?v=2dd5bd0e76d4'
+import {trackedInfo} from './surface-frame.js?v=2dd5bd0e76d4'
+import {frameSampler} from './track.js?v=2dd5bd0e76d4'
+import {coverage} from './coverage.js?v=2dd5bd0e76d4'
 // All combinations operate on ungraded floating point radiance. Motion and
 // focus changes occur before the ray generators sample each frame.
-import {clamp,develop} from './world.js?v=5e3975753feb'
-import {imageScale,detectorDetail,pinhole as idealPupil} from './zoom.js?v=5e3975753feb'
-import {frameBasis} from './stage.js?v=5e3975753feb'
-import {setFrame} from './clock.js?v=5e3975753feb'
+import {clamp,develop} from './world.js?v=2dd5bd0e76d4'
+import {imageScale,detectorDetail,pinhole as idealPupil} from './zoom.js?v=2dd5bd0e76d4'
+import {frameBasis} from './stage.js?v=2dd5bd0e76d4'
+import {setFrame} from './clock.js?v=2dd5bd0e76d4'
 export {setFrame}
-import {cloth,saveFrame} from './drape.js?v=5e3975753feb'
-import {places} from './streets.js?v=5e3975753feb'
-import {resolution,dimensions,traceShutter,recordSensor} from './exposure.js?v=5e3975753feb'
+import {cloth,saveFrame} from './drape.js?v=2dd5bd0e76d4'
+import {places} from './streets.js?v=2dd5bd0e76d4'
+import {resolution,dimensions,traceShutter,recordSensor} from './exposure.js?v=2dd5bd0e76d4'
 
 const lerp=(a,b,t)=>a+(b-a)*t
 const power=x=>x>=999?0:1/x

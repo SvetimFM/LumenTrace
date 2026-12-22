@@ -1,8 +1,8 @@
 // An aperture is spatial, not a screen-space link. Plane intersections use
 // the same yaw and scale as the model in lettering.js. Destinations are an
 // append-only table. Shared photographs contain an index, never a URL.
-import {heightAt} from './ground.js?v=5e3975753feb'
-import {frameBasis,pointRay} from './stage.js?v=5e3975753feb'
+import {heightAt} from './ground.js?v=2dd5bd0e76d4'
+import {frameBasis,pointRay} from './stage.js?v=2dd5bd0e76d4'
 export const gateways=[
  ['orbit','Far Meridian'],['alpine','Mirror Lake'],['estuary','Tidal City'],
  ['quay','Glass Quay'],['canyon','Red Narrows'],['grove','Maple grove'],

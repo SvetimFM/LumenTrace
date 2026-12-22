@@ -30,6 +30,17 @@ Numerical data from the GOI catalog, 1971, ST01FB06, transcribed by Amarthgul in
 https://github.com/Amarthgul/ZemaxSims/tree/main/Helios/Helios-44
 The effective paraxial focal length of the table is 58.6 mm. No individual 44M specimen was measured.
 
+Measured Earth
+Surface colour, night lights, sea ice and clouds of the globe in earth-surface-*.webp and earth-fields-*.webp.
+We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).
+https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api
+Blue Marble Next Generation, June 2004 · Reto Stöckli, NASA Earth Observatory
+Black Marble 2016 · NASA Earth Observatory, Suomi NPP VIIRS
+Corrected reflectance (true colour), 14 June 2026 · VIIRS on Suomi NPP, NOAA-20 and NOAA-21
+Sea ice · GHRSST Level 4 MUR analysis, JPL
+Relief · Terrain Tiles on AWS, credited below
+Changes: resampled to one grid, clouds separated from the ground by colour and combined over three satellites, gaps filled, slopes derived from elevation. Clouds on any other day are the same measured field, rotated with the wind. Rebuild with optics/earth-survey.py.
+
 Map elevation
 Terrain Tiles on AWS, Terrarium encoding, assembled by Mapzen and contributors.
 https://registry.opendata.aws/terrain-tiles/
