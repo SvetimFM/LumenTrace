@@ -9,6 +9,7 @@ import {siteScene} from './orbit-site.js'
 import {generate,filmScale} from './world.js'
 import {districtView,detailView} from './streets.js'
 import {clouds} from './earth-render.js'
+import {surveyed} from './earth-survey.js'
 
 const charts=new WeakMap()
 function chartFor(source){
@@ -60,7 +61,7 @@ export function geographic(source,settings){
    if(view.focus!=null)scene.focus=view.focus
    scene.optic=0
    scene.orbitProjection={pose,width,height,city:district?.key||null,local:!!input.local,axes:view.axes,surveyFrame:view.surveyFrame,focus:view.focus,chartSun:chartSun(view,sun)}
-   const projection={atlas:assets.atlas,chart:chartState>=2?chartFor(assets.chart):null,city}
+   const projection={atlas:assets.atlas,survey:surveyed(),chart:chartState>=2?chartFor(assets.chart):null,city}
    return {scene,city,projection}
  }
  return {get base(){return sample()},resolve}

@@ -18,6 +18,24 @@ static float orbit[33];
 static int orbitalSite,orbitalHits;
 int planetHits(void){return orbitalHits;}
 static V polarStar;
+// Measured surface, cloud, light and slope. The first word is the width.
+// Two planes of width x width/2 words follow, see dist/earth-survey.js.
+// orbit[23] is zero without a survey, otherwise one plus the rotation of
+// the weather around the axis in turns.
+#define SURVEY_W 2048
+static uint32_t *earthWords;
+// Sixteen megabytes that only a planet needs. A street worker never asks,
+// so its memory stays as it was. Zero means that the browser refused.
+uint32_t *earthSurvey(void){
+#if defined(__wasm__)
+ if(!earthWords){
+   unsigned long at=__builtin_wasm_memory_grow(0,(sizeof(uint32_t)*(1+SURVEY_W*SURVEY_W)+65535)>>16);
+   if(at!=(unsigned long)-1)earthWords=(uint32_t*)(at<<16);
+ }
+#endif
+ return earthWords;
+}
+static inline int hasSurvey(void){return orbit[23]>0&&earthWords&&earthWords[0]>0;}
 #include "descent.h"
 static inline V planetBasis(V n){
  return v(n.x*orbit[3]+n.y*orbit[6]+n.z*orbit[9],n.x*orbit[4]+n.y*orbit[7]+n.z*orbit[10],n.x*orbit[5]+n.y*orbit[8]+n.z*orbit[11]);
@@ -33,6 +51,23 @@ static inline float planetMask(int start,int w,int h,float u,float v1){
  float land=mix(mix(coastBit(start,i),coastBit(start,i+1),fx),
     mix(coastBit(start,i+w),coastBit(start,i+w+1),fx),fy);
  return smooth(.27f,.73f,land);
+}
+typedef struct {int i[4];float x,y;} SurveyCell;
+static inline SurveyCell surveyCell(float turn,float drop){
+ int w=(int)earthWords[0],h=w/2;
+ float x=fract(turn)*w-.5f,y=lo(hi(drop*h-.5f,0),h-1.001f);
+ int a=(int)floorf(x),j=(int)y;
+ int l=(a+w)%w,r=(a+1)%w;
+ return (SurveyCell){{1+l+j*w,1+r+j*w,1+l+(j+1)*w,1+r+(j+1)*w},x-a,y-j};
+}
+static inline float surveyByte(SurveyCell c,int plane,int shift){
+ const uint32_t *q=earthWords+plane*(int)(earthWords[0]*earthWords[0]/2);
+ return mix(mix((float)((q[c.i[0]]>>shift)&255),(float)((q[c.i[1]]>>shift)&255),c.x),
+    mix((float)((q[c.i[2]]>>shift)&255),(float)((q[c.i[3]]>>shift)&255),c.x),c.y)*(1.f/255);
+}
+static inline float surveySlope(SurveyCell c,int shift){
+ float k=(surveyByte(c,1,shift)*255-128)*(1.f/127);
+ return .25f*k*fabsf(k);
 }
 static inline float planetInset(float u,float v1){return smooth(0,.08f,lo(lo(u,1-u),lo(v1,1-v1)));}
 static float planetLand(float x,float y){
@@ -77,8 +112,33 @@ static inline float cloudVolume(float x,float y,float z){
  float u=x+59*plane,v1=y+127*plane;
  return mix(planetField(u,v1,0),planetField(u+59,v1+127,0),smooth(0,1,z-base));
 }
+// Scaled optical depth of the measured deck, as a density of the layer.
+// Below the resolution of the satellite the three procedural octaves
+// erode and thicken the same cloud. They never create one in clear air,
+// except when the weather control asks for more than the day had.
+static float surveyCover(V q,float radius,float footprint){
+ float turn=.5f+atan2f(q.z,q.x)*(.5f/PI)+orbit[23],drop=.5f-asinf(lo(1,hi(-1,q.y)))*(1/PI);
+ float x=q.x*radius,y=q.y*radius,z=q.z*radius;
+ float broad=.5f,core=.5f,fine=.5f,fibre=.5f;
+ if(footprint<34){
+   broad=mix(cloudVolume(.031f*x,.031f*y,.031f*z),.5f,smooth(12,34,footprint));
+   if(footprint<14)core=mix(cloudVolume(.117f*x+2*broad,.117f*y-broad,.117f*z),.5f,smooth(4,14,footprint));
+   if(footprint<3)fine=mix(cloudVolume(.96f*y+3*core,.96f*z-core,.96f*x),.5f,smooth(.7f,3,footprint));
+   if(footprint<.63f)fibre=mix(cloudVolume(4.7f*z+fine,4.7f*x-fine,4.7f*y),.5f,smooth(.15f,.63f,footprint));
+   // Shear the lookup by less than one satellite cell.
+   turn+=.00016f*(core-.5f);drop+=.00032f*(broad-.5f);
+ }
+ float code=surveyByte(surveyCell(turn,drop),0,24),depth=4*code*code;
+ float weather=orbit[17],more=hi(0,weather-.3f);
+ depth*=lo(3.4f,weather*4.244f);
+ if(more>0)depth+=5*more*smooth(.62f-.5f*more,.95f-.4f*more,
+   .6f*cloudVolume(7*q.x+31,7*q.y,7*q.z)+.4f*cloudVolume(23*q.x,23*q.y,23*q.z));
+ float shape=.9f*(broad-.5f)+1.3f*(core-.5f)+1.1f*(fine-.5f)+.7f*(fibre-.5f);
+ return .315f*hi(0,depth*(1+shape)+.35f*shape*smooth(.02f,.5f,depth));
+}
 static float planetCover(V n,float radius,float footprint){
  V q=planetBasis(n);
+ if(hasSurvey())return surveyCover(q,radius,footprint);
  float a=planetFifth(q.x),b=planetFifth(q.y),c=planetFifth(q.z);
  float cover=0;
  if(a>.002f)cover+=a*planetCloud(q.z*24.24f,q.y*24.24f);
@@ -101,8 +161,11 @@ static inline float surveyCoverage(float x,float z){
  float radius=sqrtf(x*x+z*z);
  return 1-smooth(284,447,radius+edge);
 }
+// The slope of the measured terrain under the last diffuse lookup.
+static V planetRelief;
 static V planetDiffuse(V p,V n,float *ocean,float *cities){
  V g=planetBasis(n);
+ float footprint=(pathLength+sqrtf(dot(p,p)))/orbit[14];
  float x=atan2f(g.z,g.x)*180/PI,y=asinf(lo(1,hi(-1,g.y)))*180/PI;
  float land=planetLand(x,y),u=x*77+orbit[18],t=y*111+orbit[18];
  float lat=fabsf(y),a=u+11*(planetField(u*.005f,t*.005f,0)-.5f);
@@ -127,7 +190,35 @@ static V planetDiffuse(V p,V n,float *ocean,float *cities){
  int i=(int)lo(1023,sat((x+180)/360)*1024),j=(int)lo(511,sat((90-y)/180)*512);
  *cities=land*(faceMap[PLANET_CITIES+i+j*1024]/255.f)*(.04f+1.4f*sq(planetField(u*.075f,t*.075f,0)));
  *ocean=1-land;
- float footprint=(pathLength+sqrtf(dot(p,p)))/orbit[14];
+ planetRelief=n;
+ if(hasSurvey()){
+   // The satellite supplies the colour. The vector coast stays sharper
+   // than a 10 km cell, and unresolved relief keeps the mean albedo.
+   SurveyCell c=surveyCell((x+180)*(1.f/360),(90-y)*(1.f/180));
+   V m=v(surveyByte(c,0,0),surveyByte(c,0,8),surveyByte(c,0,16));
+   m=prod(m,m);
+   float near=1-smooth(3,14,footprint),sum=m.x+m.y+m.z;
+   float grain=.83f*(.32f+detail*.89f+ridges*.33f+.30f*planetField(u*.17f,t*.17f,0));
+   // Shallow banks, lakes and pack ice come from the image.
+   float ice=smooth(.35f,1.1f,sum),wet=smooth(1.15f,1.6f,(m.z+.002f)/(m.x+.002f))*(1-ice);
+   float shoal=wet*smooth(.012f,.06f,sum);
+   V sea=lerp(lerp(water,m,shoal),m,ice);
+   float lake=land*wet*(1-smooth(.02f,.06f,sum));
+   V soil=mul(m,mix(1,grain,near*(1-.6f*ice)));
+   color=lerp(sea,lerp(soil,sea,lake),land);
+   *ocean=hi(1-land,lake)*(1-ice);
+   float lamp=surveyByte(c,1,0);
+   *cities=lamp*lamp*(.25f+.75f*land)*mix(1,.10f+3.f*sq(planetField(u*.075f,t*.075f,0)),1-smooth(4,14,footprint));
+   // Minus the gradient, with east (-z, 0, x) and north towards the pole.
+   float flat=sqrtf(hi(1e-9f,g.x*g.x+g.z*g.z));
+   float east=surveySlope(c,8)/flat,north=surveySlope(c,16);
+   float lean=g.y*north/flat;
+   V tilt=v(g.z*east+g.x*lean,-flat*north,g.z*lean-g.x*east);
+   planetRelief=norm(add(n,v(
+     tilt.x*orbit[3]+tilt.y*orbit[4]+tilt.z*orbit[5],
+     tilt.x*orbit[6]+tilt.y*orbit[7]+tilt.z*orbit[8],
+     tilt.x*orbit[9]+tilt.y*orbit[10]+tilt.z*orbit[11])));
+ }
  if(footprint<.06f||orbit[19]>1.5f){
    // Texture phases are fixed to the rotating planet. Recover the local
    // residual before adding the camera's planet-scale position.
@@ -154,11 +245,30 @@ static V planetDiffuse(V p,V n,float *ocean,float *cities){
  }
  return color;
 }
+// Sunlight after Rayleigh, ozone and aerosol extinction, relative to an
+// overhead sun. A point h km up sees past the horizon of the ground.
+static inline V sunAir(float l,float h){
+ float rise=l+.01772f*sqrtf(h),up=hi(0,rise);
+ float mass=expf(-h/8)/(up+.025f*expf(-11*up))-1,seen=smooth(-.016f,.016f,rise);
+ return v(seen*expf(-.075f*mass),seen*expf(-.150f*mass),seen*expf(-.262f*mass));
+}
 static inline V planetCloudLight(float l){
+ if(hasSurvey()){
+   // The last light reaches the tops of the deck after the ground is dark.
+   V direct=mul(sunAir(l,6.5f),.10f+.90f*smooth(-.03f,.62f,l));
+   V sky=mul(v(.030f,.052f,.090f),smooth(-.16f,.12f,l));
+   return add(v(.0035f,.0055f,.0105f),add(sky,prod(v(1.f,1.f,1.02f),direct)));
+ }
  V skyLight=lerp(v(.007f,.012f,.022f),v(.94f,1.01f,1.09f),smooth(-.087f,.55f,l));
  return mad(skyLight,v(.59f,.105f,.012f),expf(-sq((l-.058f)/.12f)));
 }
 static inline V planetScatter(float l){
+ if(hasSurvey()){
+   V direct=prod(sunAir(l,5),mul(v(.088f,.155f,.29f),smooth(-.09f,.30f,l)));
+   // Ozone leaves the twilight blue after the direct beam has gone.
+   V dusk=mul(v(.010f,.022f,.058f),smooth(-.24f,-.02f,l)*(1-smooth(.02f,.30f,l)));
+   return add(v(.0016f,.0030f,.0075f),add(direct,dusk));
+ }
  float lit=smooth(-.20f,.26f,l),warm=expf(-sq(l/.097f));
  return mad(lerp(v(.003f,.006f,.017f),v(.088f,.155f,.29f),lit),v(.49f,.098f,.007f),warm);
 }
@@ -184,6 +294,21 @@ static float cloudOpacity(V p,V d,float start,float end,float footprint,int dire
    if(depth*step>11)return 1;
  }
  return 1-expf(-depth*step*(count==1?.755f:.979f));
+}
+// Height of the deck against the sun. Thicker cloud stands taller, so
+// one step towards the sun gives its slope and a second one its shadow.
+static float cloudRelief(V n,float radius,float footprint,float l){
+ V s=sub(polarStar,mul(n,l));
+ float flat=sqrtf(dot(s,s));
+ if(flat<.03f||l<-.06f)return 1;
+ s=mul(s,1/flat);
+ float grain=hi(1.5f*footprint,9),a=hi(11,1.4f*footprint),b=3.1f*a,rise=hi(.045f,l+.045f);
+ float here=1-expf(-3.2f*planetCover(n,radius,grain));
+ float near=1-expf(-3.2f*planetCover(norm(mad(n,s,a/radius)),radius,grain));
+ float far=1-expf(-3.2f*planetCover(norm(mad(n,s,b/radius)),radius,grain));
+ float facing=(rise-7.5f*(near-here)/a*flat)/rise;
+ float cast=smooth(-.4f,2.4f,7.5f*(far-here)-b*rise/flat);
+ return lo(1.35f,hi(.34f,facing))*(1-.45f*cast);
 }
 static float risingOpacity(V p,V n,V d,float path,float cone){
  float b=PLANET_R*dot(n,d);
@@ -254,6 +379,19 @@ static inline Event planetStep(V p,V d,int depth,int medium,int limit){
    V n=planetNormal(mad(p,d,hi(0,-b)));
    float light=dot(n,polarStar);
    V halo=mul(planetScatter(light),2.37f*expf(-edge/24)+.28f*expf(-edge/76));
+   if(hasSurvey()){
+     // Optical depth of a ray that grazes the exponential atmosphere at
+     // its tangent height. The three channels saturate at different
+     // heights, which leaves the blue rim outside the white one.
+     float thin=70.7f*expf(-edge/8.4f),veil=11*expf(-edge/2.1f);
+     V depth=v(.056f*thin+veil,.128f*thin+veil,.265f*thin+veil);
+     V full=v(1-expf(-depth.x),1-expf(-depth.y),1-expf(-depth.z));
+     V beam=mul(sunAir(light,lo(40,edge)+2),smooth(-.13f,.34f,light));
+     V glow=add(prod(v(.50f,.62f,.80f),beam),mul(v(.012f,.030f,.085f),smooth(-.27f,-.03f,light)));
+     // Airglow, a thin shell near 95 km that is visible against the night.
+     float shell=expf(-sq((edge-95)/7));
+     halo=add(prod(full,glow),mul(v(.0032f,.0068f,.0030f),shell));
+   }
    // Normalize the integral of an exponential atmosphere to the
    // measured sea-level sky. Slant optical depth is finite at the limb.
    float rho=expf(-hi(0,p.z)/8);
@@ -288,6 +426,8 @@ static inline Event planetStep(V p,V d,int depth,int medium,int limit){
    V tr=planetTrans(upper);
    V source=prod(sub(uni(1),tr),planetScatter(cl));
    V cloud=mul(planetCloudLight(cl),opacity*(.65f+.38f*opacity)*(.58f+.42f*smooth(CLOUD_BASE,CLOUD_TOP,p.z)));
+   if(hasSurvey()&&opacity>.004f)
+     cloud=mul(cloud,cloudRelief(cn,PLANET_R+CLOUD_BASE,(start+end)*.5f/orbit[14],cl));
    source=add(source,prod(tr,cloud));
    source=mad(source,planetScatter(cl),1.10f*expf(-mu*14)*(1-expf(-(p.z-CLOUD_BASE)*.13f)));
    return passSegment(source,mul(tr,1-opacity),contact,d,1);
@@ -298,15 +438,20 @@ static inline Event planetStep(V p,V d,int depth,int medium,int limit){
  float ocean,urban;
  V albedo=planetDiffuse(ground,n,&ocean,&urban);
  V lamps=mul(v(1,.46f,.10f),urban*2.4f*(1-smooth(-.17f,.10f,l)));
+ if(hasSurvey())lamps=mul(lerp(v(1,.52f,.17f),v(1,.80f,.52f),sat(urban)),urban*1.7f*(1-smooth(-.14f,.02f,l)));
  float day=smooth(-.19f,.28f,l);
  V solar=lerp(v(1.17f,.38f,.16f),v(1.58f,1.55f,1.52f),smooth(.018f,.33f,l));
  float beam=hi(0,l);
+ if(hasSurvey()){
+   solar=prod(v(1.62f,1.60f,1.56f),sunAir(l,0));
+   beam=l>-.02f?hi(0,dot(planetRelief,polarStar))*smooth(-.02f,.02f,l):0;
+ }
  if(beam>0){
    float shade=risingOpacity(ground,n,polarStar,pathLength+distance,0);
    beam*=1-shade;
    if(orbit[29]>0){
      V spot=sitePoint(ground);
-     beam*=mix(1,cloudShadow(spot),districtAir(spot));
+     beam*=mix(1,cloudShadow(spot),districtAir(spot)*approachShare(pathLength));
    }
  }
  V incident=mad(mad(v(.017f,.022f,.036f),v(.073f,.090f,.110f),day),solar,beam);
@@ -318,7 +463,21 @@ static inline Event planetStep(V p,V d,int depth,int medium,int limit){
    float F=waterReflectance(mu);
    V reflected=mad(d,n,2*mu);
    float glint=powf(sat(dot(reflected,polarStar)),86.f);
-   direct=mad(mul(direct,1-F),solar,38.f*glint*F*beam);
+   if(hasSurvey()){
+     // Cox and Munk slope statistics. Wind roughens the surface in broad
+     // patches, so the glitter shows slicks and streaks, never a disc.
+     V half=norm(sub(polarStar,d));
+     float up=hi(.05f,dot(n,half)),t2=1/(up*up)-1;
+     V at=mul(planetBasis(n),PLANET_R);
+     float gust=.6f*cloudVolume(.0061f*at.x,.0061f*at.y,.0061f*at.z)+.4f*cloudVolume(.037f*at.x,.037f*at.z,.037f*at.y);
+     float mss=.005f+.055f*gust*gust;
+     // Close up the patch breaks into wind lanes and single swells.
+     float detail=1-smooth(.25f,2.5f,(pathLength+distance)/orbit[14]);
+     float lanes=cloudVolume(.9f*at.x+4,.35f*at.y+4,.9f*at.z+4),swell=cloudVolume(5.3f*at.z,3.1f*at.x,4.7f*at.y);
+     float chop=mix(1,.10f+1.5f*lanes*(.35f+1.1f*swell),detail);
+     float energy=waterReflectance(hi(.02f,dot(half,polarStar)))*expf(-t2/mss)/(4*mss*hi(.12f,mu)*sq(sq(up)));
+     direct=mad(mul(direct,1-F),solar,lo(2.6f,energy*chop)*(l>0?beam/hi(l,.02f):0));
+   }else direct=mad(mul(direct,1-F),solar,38.f*glint*F*beam);
    continuation=norm(mad(reflected,cosineRay(n),.092f));
    weight=uni(F);
  }else{
@@ -332,7 +491,7 @@ static inline Event planetStep(V p,V d,int depth,int medium,int limit){
  float reach=distance*1000;
  int low=orbit[29]>0||orbitalSite;
  if(low){
-   float f=airFraction(q,streetVector(d),reach);
+   float f=airFraction(q,streetVector(d),reach)*approachShare(pathLength);
    if(f>0){
      float local=streetTransmittance(reach,hi(0,q.y),0).x;
      float optical=-logf(hi(1e-25f,local))*f;
@@ -343,7 +502,7 @@ static inline Event planetStep(V p,V d,int depth,int medium,int limit){
    }
  }
  Event parent=scatterPath(add(scatter,prod(tr,direct)),prod(tr,weight),ground,continuation,2);
- if(low&&districtAir(q)>0)lowerClouds(q,streetVector(d),reach,&parent);
+ if(low&&districtAir(q)>0)lowerClouds(q,streetVector(d),reach,&parent,pathLength);
  return parent;
 }
 // A map triangle carries its leaf. A bare kind 20 is an unresolved
@@ -382,7 +541,7 @@ static inline Event worldStepHit(V q,V r,int depth,int medium,int limit,SurfaceH
  if(h.type>=0&&(h.type!=20||h.q)&&(region!=2||h.type>0)){
    if(!depth)orbitalHits++;
    Event local=streetStepHit(q,r,depth,medium==SITE_PATH+1?-1:region,limit,h);
-   if(q.y>cloudBase()||q.y+r.y*h.t>cloudBase())lowerClouds(q,r,h.t,&local);
+   if(q.y>cloudBase()||q.y+r.y*h.t>cloudBase())lowerClouds(q,r,h.t,&local,.001f*pathLength);
    return local;
  }
  float length=pathLength;

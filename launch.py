@@ -7,6 +7,8 @@ import webbrowser
 
 
 class Camera(SimpleHTTPRequestHandler):
+    # The camera loads about 170 modules. Reuse connections for them.
+    protocol_version = "HTTP/1.1"
     extensions_map = {
         **SimpleHTTPRequestHandler.extensions_map,
         ".js": "text/javascript",
@@ -16,9 +18,20 @@ class Camera(SimpleHTTPRequestHandler):
         ".frag": "text/plain",
     }
 
+    def end_headers(self):
+        # Revalidate so an edited module never runs beside a cached one.
+        self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
     def log_request(self, code="-", size="-"):
         if str(code).startswith(("4", "5")):
             super().log_request(code, size)
+
+
+class Server(ThreadingHTTPServer):
+    # The default backlog of 5 resets connections during the module burst,
+    # and one missing module stops the camera from starting.
+    request_queue_size = 128
 
 
 def main():
@@ -32,7 +45,7 @@ def main():
     if not 0 <= args.port <= 65535:
         parser.error("Choose a port from 0 to 65535.")
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", args.port), partial(Camera, directory=str(root)))
+        server = Server(("127.0.0.1", args.port), partial(Camera, directory=str(root)))
     except OSError as e:
         parser.error(f"{e}. Try another port with --port 8081.")
     with server:

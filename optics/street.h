@@ -728,7 +728,8 @@ static inline float cloudBase(){return 1370-640*haze;}
 static inline float cloudCover(float x,float z){
  float cells=noise(x*1.74f+z*.87f,z*2.19f-x*1.08f,2048);
  float curls=noise(x*3.9f-z*3.1f+13.7f,z*3.9f+x*3.1f-7.2f,2048);
- return .64f*cells+.36f*curls+.237f*haze;
+ // Slot 1852 matches the deck to the observed cloud. See measuredDeck.
+ return .64f*cells+.36f*curls+.237f*haze+in[1852];
 }
 static inline float cloudShadow(V p){
  if(in[54]!=0||sun.y<.026f)return 1;
@@ -942,6 +943,9 @@ static inline V rockNormal(V n,V bump){
 }
 // Pre-integrate haze once on each ray segment. Its in-scattering belongs
 // to this vertex and the next path weight includes only transmittance.
+// Where the satellites saw an open sky the air is clean as well. Slot
+// 1852 is zero without a survey and returns to zero in a storm.
+static inline float airLoad(void){return 1-.6f*smooth(.12f,.42f,-in[1852]);}
 static inline V streetTransmittance(float t,float y0,float y1){
  if(in[54]<0){
    float water=expf(-t*(.026f+.066f*haze)*(1+.014f*t)),red=expf(-.022f*t);
@@ -951,7 +955,7 @@ static inline V streetTransmittance(float t,float y0,float y1){
  // surface layer. Integrate density along each actual segment, even on a
  // secondary ray. The mean of exp(-z/H) is exp(-low/H)*(1-exp(-q))/q,
  // q = (high-low)/H. A short series protects nearly horizontal rays.
- if(city[3]>0||in[63]>0)return uni(expf(-t*(.000066f+haze*.0011f+rain*.0003f)));
+ if(city[3]>0||in[63]>0)return uni(expf(-t*airLoad()*(.000066f+haze*.0011f+rain*.0003f)));
  float density=.0025f+haze*.013f+rain*.00145f,top=hi(y0,y1)-3.f;
  if(top>0&&in[54]==0){
    float bottom=lo(y0,y1)-3.f,H=29.f+86.f*haze*haze;
@@ -959,9 +963,15 @@ static inline V streetTransmittance(float t,float y0,float y1){
    float mean=expf(-z/H)*(q<.01f?1-q*(.5f-q*.16666667f):(1-expf(-q))/q);
    float fraction=bottom>=0?1:top/(top-bottom);
    float background=.000066f+.0011f*haze*haze+.0003f*rain;
+   // Above the city the remaining aerosol thins out with a scale height
+   // of 1.4 km. Slot 1827 is the survey flag of the planet's pose.
+   if(in[1827]>0){
+     float k=(top-z)/1400.f;
+     background*=expf(-z/1400.f)*(k<.01f?1-.5f*k:(1-expf(-k))/k);
+   }
    density=mix(density,background,fraction*(1-mean));
  }
- return uni(expf(-t*density));
+ return uni(expf(-t*airLoad()*density));
 }
 // Select candidates by the receiving vertex, including for reflection
 // and refraction. The first eight inline slots are part of the old ABI.
@@ -1417,6 +1427,8 @@ static Event districtSurface(V p,V d,int bounce,int medium,int limit,SurfaceHit 
    // Bounded diffuse return from the water column. Paving aggregate
    // belongs only to the substrate under a thin, wet film.
    albedo=city[3]>0||in[63]==4?v(.0101f,.0396f,.0442f):v(.0193f,.1242f,.1555f);
+   // From the air a shore continues into the planet's own open water.
+   if(in[1827]>0)albedo=lerp(albedo,v(.0027f,.027f,.063f),smooth(400,7000,pathLength+h.t));
  }else if(type==3||type==16||type==0){
    float X=pos.x+in[55],Z=pos.z+in[56],texel=streetFootprint(h.t)/hi(.24f,fabsf(d.y));
    V grain=reliefNoise(X*11,Z*11,texel*11);

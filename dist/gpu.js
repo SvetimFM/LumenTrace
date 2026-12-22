@@ -314,15 +314,22 @@ async function createPreview(d,atlas,canvas,texture,onFailure,name,timing){
  // offsets on all terrestrial mounts. This leaves two slots for local
  // BVHs within the baseline eight-buffer WebGPU limit.
  const coastOffset=98304+18*320*180*4,chartOffset=coastOffset+maskBytes+512*512*4
- let coast,chart,prints
+ // The measured Earth follows the largest chart at a fixed address.
+ const surveyOffset=chartOffset+4*1024*1024
+ let coast,chart,prints,survey
  function lettering(planet){
-   const size=planet?chartOffset+(planet.chart?.byteLength||0):coastOffset
+   const words=planet?.survey&&(tier!=='compact'&&planet.survey.fine||planet.survey.base)
+   const size=words?surveyOffset+words.byteLength:planet?chartOffset+(planet.chart?.byteLength||0):coastOffset
    if(!boxes[4]||boxes[4].size<size){
      drop(boxes[4])
      boxes[4]=buffer(size)
      Q.writeBuffer(boxes[4],0,atlas)
      if(prints?.byteLength)Q.writeBuffer(boxes[4],98304,prints)
-     coast=chart=null
+     coast=chart=survey=null
+   }
+   if(words&&words!==survey){
+     Q.writeBuffer(boxes[4],surveyOffset,words)
+     survey=words
    }
    if(planet&&planet.atlas!==coast){
      Q.writeBuffer(boxes[4],coastOffset,planetBytes(planet.atlas))
@@ -502,8 +509,8 @@ async function createPreview(d,atlas,canvas,texture,onFailure,name,timing){
  }
  // Preview, progressive stills and the shutter share compiled pipelines
  // and immutable tables. The shutter only changes the film stripe and samples.
- function kernel(world,data){
-   const file=queryFor(world,data.params)
+ function kernel(world,data){return compiled(queryFor(world,data.params))}
+ function compiled(file){
    if(!pipelines.has(file)){
      const pending=pipeline(file)
      pipelines.set(file,pending)
@@ -512,6 +519,14 @@ async function createPreview(d,atlas,canvas,texture,onFailure,name,timing){
    return pipelines.get(file)
  }
  // Let the camera trace with its worker pool while a new kernel compiles.
+ // A cold driver can need more than a minute for a street kernel. Start
+ // it once while the camera is still in orbit. A failure is reported by
+ // the first frame that really needs this kernel, as without the hint.
+ const hinted=new Set()
+ function prewarm(file){
+   if(hinted.has(file)||lost)return
+   hinted.add(file);compiled(file).catch(()=>{})
+ }
  function compiling(world,params){
    const promise=kernel(world,{params})
    return ready.has(promise)?null:promise
@@ -697,5 +712,5 @@ async function createPreview(d,atlas,canvas,texture,onFailure,name,timing){
    ctx?.unconfigure?.()
    d.destroy()
  }
- return {name,capacity,previewCapacity,releaseFilm,compiling,memory,timeWalk,dispose,motionGrid,label:"WebGPU",live,photo,setPrints,adaptiveStill:true,splitBVH:true,canPresent:!!ctx,get liveCaustics(){return !lightFailed},get lost(){return lost}}
+ return {name,capacity,previewCapacity,releaseFilm,compiling,prewarm,memory,timeWalk,dispose,motionGrid,label:"WebGPU",live,photo,setPrints,adaptiveStill:true,splitBVH:true,canPresent:!!ctx,get liveCaustics(){return !lightFailed},get lost(){return lost}}
 }

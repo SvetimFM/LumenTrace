@@ -11,6 +11,10 @@ import threading
 from urllib.parse import urlparse, parse_qs
 from playwright.sync_api import sync_playwright, expect
 
+# The camera loads about 170 modules at once. The default backlog of 5
+# resets some of those connections and the page never starts.
+ThreadingHTTPServer.request_queue_size = 128
+
 
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self, *args):

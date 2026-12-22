@@ -6,7 +6,7 @@ export function planetCamera(view,sun,clouds,key,seed,chartState,width,height){
  const local=[0,3,6].map(i=>sun.reduce((t,q,j)=>t+q*basis[i+j],0))
  const tile=basis.slice(6).map(n=>(6371*n+key)%16)
  return [...local,...basis,cx*width/view.width,cy*height/view.height,f*height/view.height,h,
-   clouds.phase,clouds.amount,key,chartState,...centre,seed,0,...tile,
+   clouds.phase,clouds.amount,key,chartState,...centre,seed,clouds.survey||0,...tile,
    Math.sin(view.yaw||0),Math.cos(view.yaw||0),view.groundSeed||0,clouds.time||0,clouds.wind||0,clouds.weather||0]
 }
 // One initialization per worker. Generate the same periodic texture directly

@@ -23,3 +23,4 @@
 -Wl,--export=reliefLayout
 -Wl,--export=reliefStrip
 -Wl,--export=sectionData
+-Wl,--export=earthSurvey

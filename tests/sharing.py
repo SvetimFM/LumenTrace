@@ -45,10 +45,15 @@ for page in sorted(root.glob('*.html')):
             assert stream==dict(codec_name='mjpeg',width=1200,height=630),(card,stream)
         cards.add(card)
 assert len(cards)==16
+# The guide is published with the source. A renamed test or header must not
+# leave a command that cannot run.
+guide=Path('README.md').read_text()
+for name in sorted(set(re.findall(r'\b(?:tests|optics|tools)/[\w-]+\.(?:mjs|cjs|py|sh|h)\b',guide))):
+    assert Path(name).is_file(),('README.md',name)
 if root!=Path('dist'):
     versions=set()
     for page in [*root.glob('*.js'),*root.glob('*.html')]:
-        for name,rev in re.findall(r"""['"]((?:\./)?[\w-]*\.(?:js|css|frag|wgsl|bin|wasm))(\?v=[0-9a-f]{12})?['"]""",page.read_text()):
+        for name,rev in re.findall(r"""['"]((?:\./)?[\w-]*\.(?:js|css|frag|wgsl|bin|wasm|webp))(\?v=[0-9a-f]{12})?['"]""",page.read_text()):
             if name=='.wgsl' or (root/name).is_file():
                 assert rev,(page,name)
                 versions.add(rev)

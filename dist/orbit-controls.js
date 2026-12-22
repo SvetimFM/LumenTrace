@@ -5,7 +5,7 @@ import {snapshotOrbit,orbitShot} from './earth-record.js'
 // Preview, still, RAW and offline film all go to the active darkroom.
 export function orbitControls(surface,engine,settings,button,status,report,gallery,room){
  const location=geographic(gallery.source,settings)
- let restore,release,active,closed=false,presented=false
+ let restore,release,active,closed=false,presented=false,finished=false
  const title=button.title
  function show(text){status.hidden=!text;status.textContent=text}
  function attach(){
@@ -15,14 +15,16 @@ export function orbitControls(surface,engine,settings,button,status,report,galle
      if(event==='error')report('Could not display Earth.',true)
      if(event==='ready'&&!active){
        surface.classList.add('efNegative')
-       show('Path traced · '+(room.scene.orbitProjection.city?'District · ':'')+n+' spp')
+       // The preview resumes behind a finished photo. Its size and its
+       // buttons stay until the view changes.
+       if(!finished)show('Path traced · '+(room.scene.orbitProjection.city?'District · ':'')+n+' spp')
      }
    },s=>!!s.orbitProjection)
    release=gallery.bind?.({scene:settings,title:'Earth',attitude:gallery.attitude,update:gallery.request})
  }
  function detach(){restore?.();restore=null;release?.();release=null}
  function clear(){
-   active?.abort();active=null
+   active?.abort();active=null;finished=false
    button.classList.remove('exposing');button.title=title
    button.setAttribute('aria-label',title);show('')
  }
@@ -50,7 +52,7 @@ export function orbitControls(surface,engine,settings,button,status,report,galle
      const item=orbitShot(recipe,gallery.source.districts,{district:film.district?.key,stats,digital:raw},url,stats.seconds)
      const saved=await gallery.onSave?.(item)
      if(abort.signal.aborted)return
-     clear();show(stats.w+' × '+stats.h+' · '+stats.n+' spp')
+     clear();show(stats.w+' × '+stats.h+' · '+stats.n+' spp');finished=true
      if(raw){
        const action=document.createElement('button')
        action.type='button';action.className='efDNG';action.textContent='DNG ↓'
@@ -70,5 +72,5 @@ export function orbitControls(surface,engine,settings,button,status,report,galle
  }
  attach()
  return {trace,attach,detach,dispose,clear,location,get saving(){return !!active},
-   invalidate(){surface.classList.remove('efNegative')}}
+   invalidate(moved=true){if(moved)finished=false;surface.classList.remove('efNegative')}}
 }

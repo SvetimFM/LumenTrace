@@ -28,6 +28,47 @@ export function viewHeading(yaw,km){
  return Math.atan2(Math.sin(yaw),Math.cos(yaw))*(1-smooth(Math.log(km/3)/Math.log(45)))
 }
 const floor=1.62
+// One landing from orbit to eye level. Equal times cover equal factors of
+// height, with an eased start and a long flare before the ground. The
+// orbital view and the walker evaluate the same curve on either side of
+// the handoff, so the change of renderer cannot change the speed.
+const cruise=2.05,launchTime=1.7,flareTime=4.8
+const eased=x=>x*x*x*(1-.5*x)
+export function descent(from){
+ const span=Math.max(0,Math.log(from/floor))
+ const rate=Math.min(cruise,2*span/(launchTime+flareTime))
+ const duration=launchTime+flareTime+(rate?(span-rate*(launchTime+flareTime)/2)/rate:0)
+ // Natural logarithm of the height left above the resting eye.
+ const left=t=>{
+   t=clamp(t,0,duration)
+   if(t>=duration-flareTime)return rate*flareTime*eased((duration-t)/flareTime)
+   return span-(t<launchTime?rate*launchTime*eased(t/launchTime):rate*(t-launchTime/2))
+ }
+ return {from,duration,left,height:t=>floor*Math.exp(left(t))}
+}
+// Continue the curve below the handoff over the actual ground. The offset
+// to a roof or a hill starts with no speed of its own, so the camera keeps
+// its rate through the handoff, and the height falls all the way to rest.
+export function touchdown({curve,time},height,rest){
+ const from=curve.height(time)-floor,drop=height-floor,lift=rest-floor
+ if(from<=0||lift>=drop)return()=>rest
+ const share=Math.max(0,lift/drop),n=Math.max(1,2*share/(1-share))
+ return t=>{
+   const w=(curve.height(t)-floor)/from
+   return floor+drop*w+lift*(1-((n+1)*w-w**(n+1))/n)
+ }
+}
+// The pin is a map coordinate. The view that was composed for the site
+// can stand some metres away and face elsewhere. Drift there while the
+// camera is still above the roofs, along the short arc of the heading.
+export function settling(from,home){
+ const turn=Math.atan2(Math.sin(home.yaw-from.yaw),Math.cos(home.yaw-from.yaw))
+ const high=Math.log(Math.max(60,from.y-home.y)),low=Math.log(45)
+ return above=>{
+   const k=above<=45?1:smooth((high-Math.log(above))/(high-low))
+   return k<1?{x:from.x+(home.x-from.x)*k,z:from.z+(home.z-from.z)*k,yaw:from.yaw+turn*k}:home
+ }
+}
 export function clearance({target:[x,y,z],ground}){
  return y-heightAt(ground,x,z)
 }
@@ -38,7 +79,7 @@ export function clearance({target:[x,y,z],ground}){
 export function terrainWeight(base,y){
  return clamp((200-y)/(200-base-8))
 }
-const fraction=h=>smooth(Math.log(Math.max(floor,h)/floor)/Math.log(ceiling/floor))
+const fraction=(h,rest=floor)=>smooth(Math.log(Math.max(floor,h-rest+floor)/floor)/Math.log(Math.max(2*floor,ceiling-rest+floor)/floor))
 export function flightPose(s,altitude,heading,wide,landing,launch){
  const h=Math.min(altitude,ceiling)
  s.landing={...landing,flight:{wide,pitch:s.pitch,lens:s.lens,focus:s.focus,level:true,auto:true,...launch&&{launch}}}
@@ -85,7 +126,7 @@ export function flightHeight(s,height){
  const from=flight.launch
  const rest=flight.rest??from?.rest??floor
  const launch=from?clamp(from.level,.001,ceiling-1e-6):floor
- const t=from?smooth(Math.log(Math.max(launch,level)/launch)/Math.log(ceiling/launch)):fraction(level)
+ const t=from?smooth(Math.log(Math.max(launch,level)/launch)/Math.log(ceiling/launch)):fraction(level,flight.above)
  if(flight.level)s.pitch=flight.pitch=(from?.pitch??a.pitch)*(1-t)+nadir*t
  if(flight.auto){
    s.lens=flight.lens=(from?.lens??a.lens)*(1-t)+flight.wide*t

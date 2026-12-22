@@ -670,7 +670,8 @@ fn cloudBase()->f32{return 1370.-640.*u[49];}
 fn cloudCover(q:vec2f)->f32{
  let cells=noise(vec2f(1.74*q.x+.87*q.y,2.19*q.y-1.08*q.x),2048u);
  let curls=noise(vec2f(3.9*q.x-3.1*q.y+13.7,3.9*q.y+3.1*q.x-7.2),2048u);
- return .64*cells+.36*curls+.237*u[49];
+ // Slot 1852 matches the deck to the observed cloud. See measuredDeck.
+ return .64*cells+.36*curls+.237*u[49]+u[1852];
 }
 fn cloudShadow(p:vec3f)->f32{
  if(u[54]!=0.||sun.y<.026){return 1.;}
@@ -845,6 +846,9 @@ fn unsampledLamp(id:f32,origin:vec3f,depth:i32)->f32{
  }
  return 1.;
 }
+// Where the satellites saw an open sky the air is clean as well. Slot
+// 1852 is zero without a survey and returns to zero in a storm.
+fn airLoad()->f32{return 1.-.6*smoothstep(.12,.42,-u[1852]);}
 fn streetTransmittance(t:f32,y0:f32,y1:f32)->vec3f{
  if(u[54]<0.){
    let water:f32=exp(-t*(.026+.066*u[49])*(1.+.014*t));
@@ -852,7 +856,7 @@ fn streetTransmittance(t:f32,y0:f32,y1:f32)->vec3f{
    return vec3f(red,.96+.04*red,1.)*water;
  }
  // Match the analytic surface layer integral in street.h.
- if(scene[0].w>0.||u[63]>0.){return vec3f(exp(-t*(.000066+u[49]*.0011+u[48]*.0003)));}
+ if(scene[0].w>0.||u[63]>0.){return vec3f(exp(-t*airLoad()*(.000066+u[49]*.0011+u[48]*.0003)));}
  var density:f32=.0025+u[49]*.013+u[48]*.00145;
  let ceilingY:f32=max(y0,y1)-3.;
  if(ceilingY>0.&&u[54]==0.){
@@ -864,10 +868,16 @@ fn streetTransmittance(t:f32,y0:f32,y1:f32)->vec3f{
    if(q>=.01){mean=(1.-exp(-q))/q;}
    mean*=exp(-z/scaleY);
    let portion:f32=ceilingY/(ceilingY-min(0.,floorY));
-   let background:f32=.000066+.0011*u[49]*u[49]+.0003*u[48];
+   var background:f32=.000066+.0011*u[49]*u[49]+.0003*u[48];
+   // Above the city the remaining aerosol thins out with a scale height
+   // of 1.4 km. Slot 1827 is the survey flag of the planet's pose.
+   if(u[1827]>0.){
+     let k:f32=(ceilingY-z)/1400.;
+     background*=exp(-z/1400.)*select((1.-exp(-k))/max(k,.001),1.-.5*k,k<.01);
+   }
    density=mix(density,background,portion*(1.-mean));
  }
- return vec3f(exp(-t*density));
+ return vec3f(exp(-t*airLoad()*density));
 }
 fn printInk(index:u32)->vec3f{
  let rgba:u32=glyph[index];
@@ -2243,6 +2253,8 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
      n=facetRelief(n,Relief(change*n.y,0.),d,false);
    }
    a=select(vec3f(.0193,.1242,.1555),vec3f(.0101,.0396,.0442),scene[0].w>0.||u[63]==4.);
+   // From the air a shore continues into the planet's own open water.
+   if(u[1827]>0.){a=mix(a,vec3f(.0027,.027,.063),smoothstep(400.,7000.,pathLength+h.t));}
  }else if(t==0||t==3||t==16){
    let q=pos.xz+vec2f(u[55],u[56]);
    let texel:f32=streetFootprint(h.t)/max(.24,abs(d.y));
@@ -2937,6 +2949,31 @@ fn planetMask(start:u32,w:u32,h:u32,uv:vec2f)->f32{
  let b=mix(coastBit(start,i+w),coastBit(start,i+w+1u),f.x);
  return smoothstep(.27,.73,mix(a,b,f.y));
 }
+// Measured surface, cloud, light and slope, packed by earth-survey.js.
+// The address follows the largest survey chart in the same storage.
+const surveyAt=2912768u;
+fn hasSurvey()->bool{return orb(23u)>0.&&arrayLength(&glyph)>surveyAt+1u;}
+struct SurveyCell{i:vec4u,f:vec2f}
+fn surveyCell(uv:vec2f)->SurveyCell{
+ let w=i32(glyph[surveyAt]);let h=w/2;
+ let x=fract(uv.x)*f32(w)-.5;
+ let y=clamp(uv.y*f32(h)-.5,0.,f32(h)-1.001);
+ let a=i32(floor(x));let j=i32(y);
+ let l=(a+w)%w;let q=(a+1)%w;
+ return SurveyCell(vec4u(vec4i(l+j*w,q+j*w,l+(j+1)*w,q+(j+1)*w))+surveyAt+1u,vec2f(x-f32(a),y-f32(j)));
+}
+fn surveyWord(c:SurveyCell,plane:u32)->vec4u{
+ let start=plane*glyph[surveyAt]*glyph[surveyAt]/2u;
+ return vec4u(glyph[c.i.x+start],glyph[c.i.y+start],glyph[c.i.z+start],glyph[c.i.w+start]);
+}
+fn surveyMix(q:vec4u,f:vec2f,shift:u32)->f32{
+ let b=vec4f((q>>vec4u(shift))&vec4u(255u));
+ return mix(mix(b.x,b.y,f.x),mix(b.z,b.w,f.x),f.y)/255.;
+}
+fn surveySlope(q:vec4u,f:vec2f,shift:u32)->f32{
+ let k=(surveyMix(q,f,shift)*255.-128.)/127.;
+ return .25*k*abs(k);
+}
 fn planetInset(p:vec2f)->f32{return smoothstep(0.,.08,min(min(p.x,1.-p.x),min(p.y,1.-p.y)));}
 fn planetLand(x:f32,y:f32)->f32{
  var land=planetMask(0u,4096u,2048u,vec2f((180.+x)/360.,(90.-y)/180.));
@@ -2976,8 +3013,33 @@ fn cloudVolume(p:vec3f)->f32{
  let uv=p.xy+vec2f(59.,127.)*(base-512.*floor(base/512.));
  return mix(planetField(uv,0u),planetField(uv+vec2f(59.,127.),0u),smoothstep(0.,1.,p.z-base));
 }
+// Scaled optical depth of the measured deck, as a density of the layer.
+// Below the resolution of the satellite the procedural octaves erode and
+// thicken the same cloud. See surveyCover in planet-path.h.
+fn surveyCover(q:vec3f,radius:f32,footprint:f32)->f32{
+ var uv=vec2f(.5+atan2(q.z,q.x)/tau+orb(23u),.5-asin(clamp(q.y,-1.,1.))*2./tau);
+ let p=q*radius;
+ var broad=.5;var core=.5;var fine=.5;var fibre=.5;
+ if(footprint<34.){
+   broad=mix(cloudVolume(.031*p),.5,smoothstep(12.,34.,footprint));
+   if(footprint<14.){core=mix(cloudVolume(.117*p+vec3f(2.,-1.,0.)*broad),.5,smoothstep(4.,14.,footprint));}
+   if(footprint<3.){fine=mix(cloudVolume(.96*p.yzx+vec3f(3.,-1.,0.)*core),.5,smoothstep(.7,3.,footprint));}
+   if(footprint<.63){fibre=mix(cloudVolume(4.7*p.zxy+vec3f(fine,-fine,0.)),.5,smoothstep(.15,.63,footprint));}
+   uv+=vec2f(.00016*(core-.5),.00032*(broad-.5));
+ }
+ let c=surveyCell(uv);
+ let code=surveyMix(surveyWord(c,0u),c.f,24u);
+ let weather=orb(17u);let more=max(0.,weather-.3);
+ var depth=4.*code*code*min(3.4,weather*4.244);
+ if(more>0.){
+   depth+=5.*more*smoothstep(.62-.5*more,.95-.4*more,.6*cloudVolume(7.*q+vec3f(31.,0.,0.))+.4*cloudVolume(23.*q));
+ }
+ let shape=.9*(broad-.5)+1.3*(core-.5)+1.1*(fine-.5)+.7*(fibre-.5);
+ return .315*max(0.,depth*(1.+shape)+.35*shape*smoothstep(.02,.5,depth));
+}
 fn planetCover(n:vec3f,radius:f32,footprint:f32)->f32{
  let q=planetBasis(n);
+ if(hasSurvey()){return surveyCover(q,radius,footprint);}
  let m=q*q*q*q*abs(q);
  var deck=0.;
  if(m.x>.002){deck+=m.x*planetCloud(q.zy*24.24);}
@@ -2995,7 +3057,7 @@ fn surveyCoverage(q:vec2f)->f32{
  let edge=(planetField(.007*q,0u)-.5)*62.;
  return 1.-smoothstep(284.,447.,length(q)+edge);
 }
-struct PlanetMaterial{albedo:vec3f,ocean:f32,urban:f32}
+struct PlanetMaterial{albedo:vec3f,ocean:f32,urban:f32,relief:vec3f}
 fn planetDiffuse(p:vec3f,n:vec3f)->PlanetMaterial{
  let g=planetBasis(n);
  let x=atan2(g.z,g.x)*(360./tau);
@@ -3024,8 +3086,30 @@ fn planetDiffuse(p:vec3f,n:vec3f)->PlanetMaterial{
  let i=u32(min(1023.,saturate((x+180.)/360.)*1024.));
  let j=u32(min(511.,saturate((90.-y)/180.)*512.));
  var urban=land*(coastByte(1638400u+i+j*1024u)/255.)*(.04+1.4*sq(planetField(uv*.075,0u)));
- var ocean=1.-land;
+ var ocean=1.-land;var tilted=n;
  let footprint=(pathLength+length(p))/focalPixels();
+ if(hasSurvey()){
+   let c=surveyCell(vec2f((x+180.)/360.,(90.-y)/180.));
+   let a=surveyWord(c,0u);let b=surveyWord(c,1u);
+   var m=vec3f(surveyMix(a,c.f,0u),surveyMix(a,c.f,8u),surveyMix(a,c.f,16u));
+   m*=m;
+   let near=1.-smoothstep(3.,14.,footprint);let sum=m.x+m.y+m.z;
+   let grain=.83*(.32+detail*.89+ridges*.33+.30*planetField(uv*.17,0u));
+   let ice=smoothstep(.35,1.1,sum);
+   let wet=smoothstep(1.15,1.6,(m.z+.002)/(m.x+.002))*(1.-ice);
+   let sea=mix(mix(water,m,wet*smoothstep(.012,.06,sum)),m,ice);
+   let lake=land*wet*(1.-smoothstep(.02,.06,sum));
+   color=mix(sea,mix(m*mix(1.,grain,near*(1.-.6*ice)),sea,lake),land);
+   ocean=max(1.-land,lake)*(1.-ice);
+   let lamp=surveyMix(b,c.f,0u);
+   urban=lamp*lamp*(.25+.75*land)*mix(1.,.10+3.*sq(planetField(uv*.075,0u)),1.-smoothstep(4.,14.,footprint));
+   // Minus the gradient, with east (-z, 0, x) and north towards the pole.
+   let flat=sqrt(max(1.e-9,g.x*g.x+g.z*g.z));
+   let east=surveySlope(b,c.f,8u)/flat;let north=surveySlope(b,c.f,16u);
+   let lean=g.y*north/flat;
+   let tilt=vec3f(g.z*east+g.x*lean,-flat*north,g.z*lean-g.x*east);
+   tilted=normalize(n+vec3f(dot(tilt,rgb(1807u)),dot(tilt,rgb(1810u)),dot(tilt,rgb(1813u))));
+ }
  if(footprint<.06||orb(19u)>1.5){
    let t=rgb(1828u)+planetBasis(p);
    let shade=.5*planetField(t.xy*64.,2u)+.28*planetField(t.zx*450.,2u)+.22*planetField(t.yz*3800.,2u);
@@ -3042,13 +3126,29 @@ fn planetDiffuse(p:vec3f,n:vec3f)->PlanetMaterial{
    }
    color*=1.+1.1*(shade-.53)*(1.-smoothstep(.003,.06,footprint));
  }
- return PlanetMaterial(color,ocean,urban);
+ return PlanetMaterial(color,ocean,urban,tilted);
+}
+// Sunlight after Rayleigh, ozone and aerosol extinction, relative to an
+// overhead sun. A point h km up sees past the horizon of the ground.
+fn sunAir(l:f32,h:f32)->vec3f{
+ let rise=l+.01772*sqrt(h);let up=max(0.,rise);
+ let mass=exp(-h/8.)/(up+.025*exp(-11.*up))-1.;
+ return smoothstep(-.016,.016,rise)*exp(vec3f(-.075,-.150,-.262)*mass);
 }
 fn planetCloudLight(l:f32)->vec3f{
+ if(hasSurvey()){
+   let direct=sunAir(l,6.5)*(.10+.90*smoothstep(-.03,.62,l));
+   return vec3f(.0035,.0055,.0105)+vec3f(.030,.052,.090)*smoothstep(-.16,.12,l)+vec3f(1.,1.,1.02)*direct;
+ }
  let background=mix(vec3f(.007,.012,.022),vec3f(.94,1.01,1.09),smoothstep(-.087,.55,l));
  return background+vec3f(.59,.105,.012)*exp(-sq((l-.058)/.12));
 }
 fn planetScatter(l:f32)->vec3f{
+ if(hasSurvey()){
+   let direct=sunAir(l,5.)*vec3f(.088,.155,.29)*smoothstep(-.09,.30,l);
+   let dusk=vec3f(.010,.022,.058)*(smoothstep(-.24,-.02,l)*(1.-smoothstep(.02,.30,l)));
+   return vec3f(.0016,.0030,.0075)+direct+dusk;
+ }
  let lit=smoothstep(-.20,.26,l);
  return mix(vec3f(.003,.006,.017),vec3f(.088,.155,.29),lit)+vec3f(.49,.098,.007)*exp(-sq(l/.097));
 }
@@ -3069,6 +3169,21 @@ fn cloudOpacity(p:vec3f,d:vec3f,start:f32,end:f32,footprint:f32,direct:bool)->f3
    if(depth*stepKm>11.){return 1.;}
  }
  return 1.-exp(-depth*stepKm*select(.979,.755,count==1));
+}
+// Height of the deck against the sun. Thicker cloud stands taller, so
+// one step towards the sun gives its slope and a second one its shadow.
+fn cloudRelief(n:vec3f,radius:f32,footprint:f32,l:f32)->f32{
+ var s=polarStar()-n*l;
+ let flat=length(s);
+ if(flat<.03||l< -.06){return 1.;}
+ s/=flat;
+ let grain=max(1.5*footprint,9.);let a=max(11.,1.4*footprint);let b=3.1*a;let rise=max(.045,l+.045);
+ let here=1.-exp(-3.2*planetCover(n,radius,grain));
+ let near=1.-exp(-3.2*planetCover(normalize(n+s*(a/radius)),radius,grain));
+ let far=1.-exp(-3.2*planetCover(normalize(n+s*(b/radius)),radius,grain));
+ let facing=(rise-7.5*(near-here)/a*flat)/rise;
+ let shade=smoothstep(-.4,2.4,7.5*(far-here)-b*rise/flat);
+ return clamp(facing,.34,1.35)*(1.-.45*shade);
 }
 fn risingOpacity(p:vec3f,n:vec3f,d:vec3f,path:f32,cone:f32)->f32{
  let b=earthR*dot(n,d);
@@ -3093,9 +3208,17 @@ fn orbitPoint(p:vec3f)->vec3f{
  if(u[1803]!=0.){return rgb(1849u)+orbitVector(p-rgb(1846u))*.001;}
  return p.xzy*.001-vec3f(orb(20u),orb(21u),0.);
 }
-fn lowerClouds(q:vec3f,r:vec3f,reach:f32,eventIn:Event)->Event{
+// From orbit the measured cloud and one planetary atmosphere are all
+// there is. The deck and the haze of the district take over during the
+// descent. Travel is the distance in km from the eye to this segment.
+fn approachShare(travel:f32)->f32{
+ return select(1.,1.-smoothstep(9.,30.,travel),hasSurvey());
+}
+fn lowerClouds(q:vec3f,r:vec3f,reach:f32,eventIn:Event,travel:f32)->Event{
  var e=eventIn;
- let layer=cloudSegment(q,r,reach,false);
+ let share=select(1.,districtAir(q)*approachShare(travel),hasSurvey());
+ if(share<=0.){return e;}
+ let layer=mix(vec4f(0.,0.,0.,1.),cloudSegment(q,r,reach,false),share);
  e.light=layer.xyz+layer.w*e.light;
  e.weight*=layer.w;
  return e;
@@ -3174,7 +3297,16 @@ fn planetStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
    }
    if(edge>310.||medium==1){return finishPath(space);}
    let n=planetNormal(p+d*max(0.,-b));
-   let halo=planetScatter(dot(n,polar))*(2.37*exp(-edge/24.)+.28*exp(-edge/76.));
+   var halo=planetScatter(dot(n,polar))*(2.37*exp(-edge/24.)+.28*exp(-edge/76.));
+   if(hasSurvey()){
+     // Optical depth of a grazing ray at its tangent height. The three
+     // channels saturate at different heights, which leaves a blue rim.
+     let sunny=dot(n,polar);
+     let full=1.-exp(-vec3f(.056,.128,.265)*(70.7*exp(-edge/8.4))-vec3f(11.*exp(-edge/2.1)));
+     let beam=sunAir(sunny,min(40.,edge)+2.)*smoothstep(-.13,.34,sunny);
+     let glow=vec3f(.50,.62,.80)*beam+vec3f(.012,.030,.085)*smoothstep(-.27,-.03,sunny);
+     halo=full*glow+vec3f(.0032,.0068,.0030)*exp(-sq((edge-95.)/7.));
+   }
    let rho=exp(-max(0.,p.z)/8.);
    let tauAir=(.147+.21*u[49])/sqrt(.0016+sq(max(0.,d.z)));
    let tr=exp(-tauAir*rho);
@@ -3201,22 +3333,32 @@ fn planetStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
    let contact=p+d*end;let cl=dot(planetNormal(contact),polar);
    let opacity=cloudOpacity(p,d,start,end,(start+end)*.5/focalPixels(),false);
    let tr=planetTrans((exp(-baseKm/8.)-exp(-p.z/8.))/sqrt(.003+mu*mu));
-   let cloud=planetCloudLight(cl)*(opacity*(.65+.38*opacity)*(.58+.42*smoothstep(baseKm,topKm,p.z)));
+   var cloud=planetCloudLight(cl)*(opacity*(.65+.38*opacity)*(.58+.42*smoothstep(baseKm,topKm,p.z)));
+   if(hasSurvey()&&opacity>.004){
+     cloud*=cloudRelief(planetNormal(contact),earthR+baseKm,(start+end)*.5/focalPixels(),cl);
+   }
    let source=(1.-tr)*planetScatter(cl)+tr*cloud+planetScatter(cl)*(1.10*exp(-mu*14.)*(1.-exp(-(p.z-baseKm)*.13)));
    return passSegment(source,tr*(1.-opacity),contact,d,1);
  }
  if(medium==1){mass=(1.-exp(-baseKm/8.))/sqrt(.0016+mu*mu);}
  var tr=planetTrans(mass);var scatter=(1.-tr)*planetScatter(l);
  let surface=planetDiffuse(ground,n);
- let lamps=vec3f(1.,.46,.10)*(surface.urban*2.4*(1.-smoothstep(-.17,.10,l)));
+ var lamps=vec3f(1.,.46,.10)*(surface.urban*2.4*(1.-smoothstep(-.17,.10,l)));
+ if(hasSurvey()){
+   lamps=mix(vec3f(1.,.52,.17),vec3f(1.,.80,.52),saturate(surface.urban))*(surface.urban*1.7*(1.-smoothstep(-.14,.02,l)));
+ }
  let daylight=smoothstep(-.19,.28,l);
- let solar=mix(vec3f(1.17,.38,.16),vec3f(1.58,1.55,1.52),smoothstep(.018,.33,l));
+ var solar=mix(vec3f(1.17,.38,.16),vec3f(1.58,1.55,1.52),smoothstep(.018,.33,l));
  var beam=max(0.,l);
+ if(hasSurvey()){
+   solar=vec3f(1.62,1.60,1.56)*sunAir(l,0.);
+   beam=select(0.,max(0.,dot(surface.relief,polar))*smoothstep(-.02,.02,l),l> -.02);
+ }
  if(beam>0.){
    beam*=1.-risingOpacity(ground,n,polar,pathLength+t,0.);
    if(orb(29u)>0.){
      let spot=sitePoint(ground);
-     beam*=mix(1.,cloudShadow(spot),districtAir(spot));
+     beam*=mix(1.,cloudShadow(spot),districtAir(spot)*approachShare(pathLength));
    }
  }
  let incident=vec3f(.017,.022,.036)+vec3f(.073,.090,.110)*daylight+solar*beam;
@@ -3226,7 +3368,21 @@ fn planetStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
    let F=waterReflectance(mu);
    let reflected=d+n*(2.*mu);
    let glint=pow(saturate(dot(reflected,polar)),86.);
-   direct=direct*(1.-F)+solar*(38.*glint*F*beam);
+   if(hasSurvey()){
+     // Cox and Munk slope statistics. Wind roughens the surface in broad
+     // patches, so the glitter shows slicks and streaks, never a disc.
+     let middle=normalize(polar-d);
+     let up=max(.05,dot(n,middle));let t2=1./(up*up)-1.;
+     let at=planetBasis(n)*earthR;
+     let gust=.6*cloudVolume(.0061*at)+.4*cloudVolume(.037*at.xzy);
+     let mss=.005+.055*gust*gust;
+     // Close up the patch breaks into wind lanes and single swells.
+     let detail=1.-smoothstep(.25,2.5,(pathLength+t)/focalPixels());
+     let lanes=cloudVolume(at*vec3f(.9,.35,.9)+4.);let swell=cloudVolume(at.zxy*vec3f(5.3,3.1,4.7));
+     let chop=mix(1.,.10+1.5*lanes*(.35+1.1*swell),detail);
+     let energy=waterReflectance(max(.02,dot(middle,polar)))*exp(-t2/mss)/(4.*mss*max(.12,mu)*sq(sq(up)));
+     direct=direct*(1.-F)+solar*(min(2.6,energy*chop)*select(0.,beam/max(l,.02),l>0.));
+   }else{direct=direct*(1.-F)+solar*(38.*glint*F*beam);}
    continuation=normalize(reflected+cosineRay(n)*.092);
    weight=vec3f(F);
  }else{
@@ -3237,7 +3393,7 @@ fn planetStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
  let reach=t*1000.;
  let low=orb(29u)>0.||u[1801]>0.;
  if(low){
-   let f=airFraction(q,streetVector(d),reach);
+   let f=airFraction(q,streetVector(d),reach)*approachShare(pathLength);
    if(f>0.){
      let local=streetTransmittance(reach,max(0.,q.y),0.).x;
      let optical= -log(max(1.e-25,local))*f;
@@ -3248,7 +3404,7 @@ fn planetStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
    }
  }
  let parent=scatterPath(scatter+tr*direct,tr*weight,ground,continuation,2);
- if(low&&districtAir(q)>0.){return lowerClouds(q,streetVector(d),reach,parent);}
+ if(low&&districtAir(q)>0.){return lowerClouds(q,streetVector(d),reach,parent,pathLength);}
  return parent;
 }
 // Route one query to the nearest available material. The local survey
@@ -3261,7 +3417,7 @@ fn worldStepHit(q:vec3f,r:vec3f,depth:i32,medium:i32,limit:i32,h:Hit)->Event{
  if(medium<= -3||!hasPlanet()||(local&&(region!=2||h.kind>0))){
    let mat=select(region,-1,medium==sitePath+1);
    let event=streetStepHit(q,r,depth,mat,limit,h);
-   if(hasPlanet()&&(q.y>cloudBase()||q.y+r.y*h.t>cloudBase())){return lowerClouds(q,r,h.t,event);}
+   if(hasPlanet()&&(q.y>cloudBase()||q.y+r.y*h.t>cloudBase())){return lowerClouds(q,r,h.t,event,.001*pathLength);}
    return event;
  }
  let p=orbitPoint(q);

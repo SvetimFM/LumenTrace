@@ -4,6 +4,11 @@ import {membrane} from './wing-motion-fixture.mjs'
 import {movingShadow} from './motion-shadow-fixture.mjs'
 import {focusSetup,focusFixture,checkFocus,beadLamp,checkBeadLamp,beadLeaf,checkBeadLeaf,layerFixture,checkLayers} from './window-focus-fixture.mjs'
 import {specimenScene} from '../dist/specimen.js'
+import {coverage} from '../dist/coverage.js'
+import {cameraPatch} from '../dist/agent-camera.js'
+import {waterfrontView} from './seattle.mjs'
+import {chartCanvas} from './node-room.mjs'
+import {mountSurvey,globe} from './survey-fixture.mjs'
 import {readSlide} from '../dist/matter.js'
 import {wingFixture,sampled,wingError} from './wing-silhouette.mjs'
 import {diskFixture,diskSetup} from './disk-fixture.mjs'
@@ -20,7 +25,7 @@ import {gpuPreview} from '../dist/gpu.js'
 import {mountWindow} from '../dist/window-frame.js'
 import {frameBasis,setFinish} from '../dist/stage.js'
 import {generate,engine,object,pack} from '../dist/world.js'
-import {attach,street,buildCity,detailView} from '../dist/streets.js'
+import {attach,places,street,buildCity,detailView} from '../dist/streets.js'
 import {district as loadDistrict} from '../dist/district.js'
 import {syntheticTile} from '../dist/pin-terrain.js'
 import {generateField,fields,frameField} from '../dist/field.js'
@@ -317,6 +322,35 @@ try{
      const error=wingError(film,n,sampled(speed,n))
      console.log('WebGPU wing coverage MAE at',speed,'m/s against matched double rays',error)
      assert(error<.0005)
+   }
+ }
+ // The measured Earth on both devices, from the limb to a night city.
+ // One lookup error moves a coast, a cloud and its shadow together.
+ const sites=[['orbit',47.6,-122.3,13500000,20.2],['storm',55,-30,2500000,14],['peaks',28,86,300000,7],
+   ['night',36,138,900000,1],['glint',12,-118,1500000,12],['pole',84,10,3000000,12],['layer',47.6,-122.3,20000,17]]
+ if(process.argv.length===2||sites.some(([id])=>process.argv.includes('earth-'+id))){
+   await mountSurvey()
+   for(const [id,lat,lon,height,hour] of sites){
+     const {scene,projection}=globe(lat,lon,height,hour,w,h)
+     await compare('earth-'+id,scene,null,false,()=>sceneFrame(scene,{aspect:w/h,projection}),4)
+   }
+ }
+ // The same survey over a resident city uses the district's own kernel.
+ const heights=[['roofs',900],['bay',9000]]
+ if(process.argv.length===2||heights.some(([id])=>process.argv.includes('earth-'+id))){
+   globalThis.document??={}
+   chartCanvas()
+   await mountSurvey()
+   const {g,city}=waterfrontView(),gate={width:w,height:h}
+   const solver=coverage(gate),film={side:w,ground:{city,map:places.get(g.key)}}
+   for(const [id,altitude] of heights){
+     const s={...g,...cameraPatch(g,{altitude,pitch:-90,yaw:0},gate)}
+     const {scene,city:mapped,projection}=await solver(s,{},film,AbortSignal.timeout(100000))
+     await compare('earth-'+id,scene,mapped,false,()=>{
+       const frame=sceneFrame(scene,{city:mapped,projection,aspect:w/h})
+       assert(frame.params[1827]>0&&frame.params[1852]<0)
+       return frame
+     },4)
    }
  }
  for(const forecast of [2,3,4]){

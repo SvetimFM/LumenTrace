@@ -31,6 +31,9 @@
 #earthFlight .efActions{gap:10px}
 #earthFlight .efActions button{height:50px;font-size:15px;padding:0 24px}
 #earthFlight .efActions .efGo{min-width:144px;background:var(--ember);color:#171007;border:none;font-weight:630}
+#earthFlight :is(.efHead,.efPlace>:not(.efActions),.efPlaces,.efCredit,.efMarks,.efMark,.efFilm,.efScales,.efShade){transition:opacity .7s}
+#earthFlight.efFlying :is(.efHead,.efPlace>:not(.efActions),.efPlaces,.efCredit,.efMarks,.efMark,.efFilm,.efScales,.efShade){opacity:0;pointer-events:none}
+#earthFlight.efFlying .efActions .efGo{background:#0b1019a6;color:#e3ecf8;border:1px solid #ffffff3d;min-width:0}
 #earthFlight .efActions .efGo:enabled:hover{background:#ffac83}
 #earthFlight .efLevel{width:clamp(230px,21vw,360px);font-size:13px}
 #earthFlight .efLevel>div{justify-content:space-between;color:#e3ecf8}

@@ -42,11 +42,17 @@ class Assets(SimpleHTTPRequestHandler):
         pass
 
 
+class Site(ThreadingHTTPServer):
+    # The camera loads about 170 modules at once. The default backlog of 5
+    # resets some of those connections and the page never starts.
+    request_queue_size = 128
+
+
 @contextmanager
 def site():
     if not (DIST / "glass.html").is_file():
         raise FileNotFoundError("Keep tools/ and dist/ together in the LumenTrace checkout.")
-    with ThreadingHTTPServer(("127.0.0.1", 0), partial(Assets, directory=DIST)) as http:
+    with Site(("127.0.0.1", 0), partial(Assets, directory=DIST)) as http:
         Thread(target=http.serve_forever, daemon=True).start()
         try:
             yield f"http://127.0.0.1:{http.server_port}/"

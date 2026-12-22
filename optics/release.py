@@ -11,11 +11,11 @@ if stage.exists() and any(stage.iterdir()):
     raise SystemExit("Output directory must be empty")
 files=[p for p in sorted(root.rglob('*')) if p.is_file() and p.name!='frame-test.html']
 # Bump the staging format with any change to request rewriting.
-digest=hashlib.sha256(b'LumenTrace Pages 2\0')
+digest=hashlib.sha256(b'LumenTrace Pages 3\0')
 for src in files:
     digest.update(str(src.relative_to(root)).encode()+b'\0'+hashlib.sha256(src.read_bytes()).digest())
 version=digest.hexdigest()[:12]
-asset=re.compile(r"""(['"])((?:\./)?(?:[\w-]*\.(?:js|css|wasm|wgsl|frag|bin|woff2)|portrait\.(?:glb|jpg)|(?:locations|cities)/[\w-]+\.json))\1""")
+asset=re.compile(r"""(['"])((?:\./)?(?:[\w-]*\.(?:js|css|wasm|wgsl|frag|bin|woff2|webp)|portrait\.(?:glb|jpg)|(?:locations|cities)/[\w-]+\.json))\1""")
 # Pin only bundled district data. Remote providers and the user's own
 # downloaded filenames must not inherit a site revision.
 computed=re.compile(r"""(\./(?:locations|cities)/['"]\s*\+\s*[\w.]+\s*\+\s*['"]\.json)(?=['"])""")

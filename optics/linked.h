@@ -61,7 +61,7 @@ static inline Event plantStepHit(V p,V d,V q,V r,int depth,int medium,int limit,
   V tr=streetTransmittance(hit.t,q.y,q.y+hit.t*r.y);
   m.light=lerp(mist,m.light,tr.x);
   m.weight=prod(m.weight,tr);
-  if(q.y>cloudBase()||q.y+hit.t*r.y>cloudBase())lowerClouds(q,r,hit.t,&m);
+  if(q.y>cloudBase()||q.y+hit.t*r.y>cloudBase())lowerClouds(q,r,hit.t,&m,.001f*pathLength);
   return m;
 }
 static inline Event linkedStep(V p,V d,int depth,int medium,int limit){

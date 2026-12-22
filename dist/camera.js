@@ -396,7 +396,7 @@ const walk=walker({
    approach(s,s,{height:s.target[1],yaw:s.yaw,scale:.88*Math.min(pic.clientWidth,pic.clientHeight)},true)
    buttons()
  },
- landed:()=>{buttons();clearTimeout(zoomTimer);zoomTimer=null},
+ landed:()=>{buttons();refreshValues();clearTimeout(zoomTimer);zoomTimer=null},
  onEnter:()=>{if(!inHall()&&!daily&&!playing&&!scene.landing?.flight){$('motion').click();autoPlay=true}},
  onExit:()=>{if(autoPlay)stopMotion()},
  start:()=>{lastFootstep=scene.target.slice();log();reticleOff();if(room.busy)paint(true)},
@@ -2844,6 +2844,13 @@ async function landed(pin){
  s.start=[...s.target,s.yaw,s.pitch,s.lens,s.focus]
  return s
 }
+// Remember the view of the site before the arriving camera replaces it.
+// Only the pin of a bundled city has one. Any other pin is the place.
+function composed(s,pin,bridge){
+ if(!bridge.flight||!pin.city||s.privatePin||s.landing?.flight)return
+ const [x,y,z]=s.target
+ bridge.flight.home={x,y,z,yaw:s.yaw}
+}
 function approach(s,pin,bridge,reuse=false){
  districtApproach(s,places.get(s.key),pin,bridge,pic.getBoundingClientRect(),reuse)
 }
@@ -2872,6 +2879,8 @@ async function flyEarth(seed,restore=null,initialState=null){
  let resumeFilm=room.cover(true)
  room.deferred=scene
  const close=()=>{agentEarth=null;inFlight=false;resumeFilm()}
+ let ahead=null
+ const address=pin=>JSON.stringify([pin.city,pin.lat,pin.lon,pin.date,pin.hour,pin.seed])
  try{
    const {earthFlight}=await import('./earth.js')
    let origin=pier
@@ -2891,6 +2900,8 @@ async function flyEarth(seed,restore=null,initialState=null){
        if(inHall())refreshHall()
        return ok
      },
+     // Fetch and build the destination while the camera is still falling.
+     onApproach:pin=>{ahead={key:address(pin),scene:landed(pin).catch(()=>null)}},
      onLand:async (pin,bridge,settings,districts)=>{
        const frame=presented
        const sameOrigin=Math.abs(pin.lat-origin.lat)<1e-7&&Math.abs(pin.lon-origin.lon)<1e-7
@@ -2911,18 +2922,25 @@ async function flyEarth(seed,restore=null,initialState=null){
          if(bridge){
            log();leaveDetail(scene)
            if(bridge.ray)await trackSurvey(room,scene,bridge.ray)
-           else approach(scene,pin,bridge)
+           else{
+             if(bridge.flight&&!sameOrigin){
+               const [x,y,z,yaw,pitch,lens,focus]=scene.start
+               Object.assign(scene,{target:[x,y,z],yaw,pitch,lens,focus})
+             }
+             composed(scene,pin,bridge)
+             approach(scene,pin,bridge)
+           }
            switchMode('Camera');paint()
          }else if(sameOrigin&&scene.landing?.flight)$('aerial').click()
          else if(pin.city&&Math.hypot(scene.target[0]-scene.start[0],scene.target[2]-scene.start[2])>1)$('resetView').click()
          syncDestination();success=true
        }else{
          await travel(async()=>{
-           const entry=Object.assign(carry(scene,await landed(pin)),detector(settings),{stop:settings.stop})
+           const entry=Object.assign(carry(scene,ahead?.key===address(pin)&&await ahead.scene||await landed(pin)),detector(settings),{stop:settings.stop})
            const prior=districts?.[entry.key]||previousVisit(entry.continuum)?.scene
            installEdits(entry,prior)
            if(bridge?.ray)await trackSurvey(room,entry,bridge.ray)
-           else if(bridge)approach(entry,pin,bridge)
+           else if(bridge){composed(entry,pin,bridge);approach(entry,pin,bridge)}
            await warm(entry)
            visit(entry,false);success=true
          },false,!!bridge)
@@ -2948,6 +2966,7 @@ async function flyEarth(seed,restore=null,initialState=null){
            }
            if(pts.size===2)beginPinch()
          }
+         if(bridge.flight){walk.land(bridge.flight);return}
          if(bridge.ray)notify('Site tracked · Scroll or pinch to approach',2500)
          else if(!scene.home)notify('Q / E or scroll to fly · V to land',2600)
          if(resume)walk.handle({key:'q',shiftKey:fast,preventDefault(){}})

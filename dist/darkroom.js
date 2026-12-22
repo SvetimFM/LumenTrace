@@ -629,7 +629,11 @@ export class Darkroom{
   previewDevice(){
     const device=this.renderer()
     const pending=device?.canPresent&&device.compiling?.(this.geometry,this.packed)
-    if(!pending){this.warming=null;return device}
+    if(!pending){
+      this.warming=null
+      if(this.scene?.orbitProjection)device?.prewarm?.('habitat')
+      return device
+    }
     if(this.warming!==pending){
       this.warming=pending
       const type=this.scene.type

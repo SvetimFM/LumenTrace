@@ -8,12 +8,16 @@ import {locationFrame,groundPoint} from './roam.js'
 import {rng,filmScale} from './world.js'
 import {planetCamera} from './earth-film.js'
 import {terrestrial} from './earth-flight.js'
+import {surveyed,surveyWithin,onSurvey,refineSurvey,weatherTurn,measuredDeck} from './earth-survey.js'
+import {deviceProfile} from './device.js'
 
 const {hypot,max,min}=Math
 const clamp=(x,a=0,b=1)=>min(b,max(a,x))
 export function clouds(s){
  const drift=((s.time||0)*(.05+(s.wind||0))*.0008)%512
- return {time:s.time,wind:s.wind,weather:s.weather,phase:rng(s.seed)()*300+(instant(s)/864e5%32)*.7+drift,amount:clamp(s.weather+.12*(s.rain||0))}
+ // Slot 23 of the pose is zero for the procedural planet, otherwise
+ // one plus the rotation of the measured weather in turns.
+ return {time:s.time,wind:s.wind,weather:s.weather,survey:surveyed()?1+weatherTurn(s.date,s.time,s.wind):0,phase:rng(s.seed)()*300+(instant(s)/864e5%32)*.7+drift,amount:clamp(s.weather+.12*(s.rain||0))}
 }
 // The camera can resolve a distant shore from a street. Supply the
 // identical material, weather and world basis before the first pick.
@@ -21,6 +25,7 @@ export function clouds(s){
 // available to a physical material section on the same ray.
 export function installHorizon(params,pose,height,site,surveyFrame){
  params.set([12,+!!site,height,+!!surveyFrame,...pose],planetOffset)
+ params[planetOffset+52]=measuredDeck(pose)
  if(surveyFrame){
    const {rotation,anchor,origin}=surveyFrame
    params.set([...rotation,...anchor,...origin],planetOffset+37)
@@ -35,7 +40,7 @@ export function horizon(s,aspect,params,camera=s){
    width:aspect,height:1,centre:[x*.001,z*.001],yaw:s.yaw,groundSeed:s.seed}
  const pose=planetCamera(view,sunlightVector(source),clouds(source),rng(source.seed)()*119,source.seed,0,aspect,1)
  installHorizon(params,pose,1,true)
- return {atlas:earthMasks()}
+ return {atlas:earthMasks(),survey:surveyed()}
 }
 // The local BVH can cover a resolved district far above the clouds.
 // Cull against its physical footprint, independently of the render grid.
@@ -55,10 +60,21 @@ function sameSite(a,b){
  return a&&b&&a.chart===b.chart&&(a.chart!=='terrain'||
    a.pin.lat===b.pin.lat&&a.pin.lon===b.pin.lon&&a.remote===b.remote)
 }
+// Sharpen the globe to about ten kilometres once the first view is up. A
+// phone keeps the base level, and the CPU tracer always uses that one.
+function refineWhenIdle(signal){
+ if(typeof window==='undefined'||!navigator.gpu)return
+ const {tier,memory}=deviceProfile()
+ if(tier!=='desktop'||memory&&memory<8||navigator.connection?.saveData)return
+ const timer=setTimeout(refineSurvey,2500)
+ signal.addEventListener('abort',()=>clearTimeout(timer),{once:true})
+}
 export async function earthScene(source,signal,redraw=()=>{},resolve){
  const s=source,{localSite}=source
- const atlas=await coasts()
+ const [atlas]=await Promise.all([coasts(),surveyWithin(3500)])
  signal.throwIfAborted()
+ onSurvey(redraw,signal)
+ refineWhenIdle(signal)
  const cache=new Map()
  let pending,active,failed,lastView,loading,localChart
  function returning(pin){

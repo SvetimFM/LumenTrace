@@ -19,11 +19,6 @@ static inline V orbitPoint(V q){
  if(in[1803])return mad(IN(1849),orbitVector(sub(q,IN(1846))),.001f);
  return v(q.x*.001f-orbit[20],q.z*.001f-orbit[21],q.y*.001f);
 }
-static inline void lowerClouds(V q,V r,float reach,Event *e){
- CloudTransfer layer=cloudSegment(q,r,reach,0);
- e->light=mad(layer.source,e->light,layer.gain);
- e->weight=mul(e->weight,layer.gain);
-}
 // Inside the extract the continuous substrate is the pavement. On
 // its outskirts the spaces between measured buildings and inferred
 // roads belong to whole parcels. Use world cells for pavement as well
@@ -46,6 +41,21 @@ static inline float districtAir(V p){
  if(r2>=sq(53000.f))return 0;
  float envelope=.72f+.28f*noise(.000129f*x,.000129f*z,2048);
  return 1-smooth(5100.f,53000.f*envelope,sqrtf(r2));
+}
+// From orbit the measured cloud and one planetary atmosphere are all
+// there is. The deck and the haze of the district take over during the
+// descent. Travel is the distance in km from the eye to this segment.
+static inline float approachShare(float travel){
+ return hasSurvey()?1-smooth(9,30,travel):1;
+}
+static inline void lowerClouds(V q,V r,float reach,Event *e,float travel){
+ float share=hasSurvey()?districtAir(q)*approachShare(travel):1;
+ if(share<=0)return;
+ CloudTransfer layer=cloudSegment(q,r,reach,0);
+ layer.source=mul(layer.source,share);
+ layer.gain=mix(1,layer.gain,share);
+ e->light=mad(layer.source,e->light,layer.gain);
+ e->weight=mul(e->weight,layer.gain);
 }
 // Clip to the catchment before quadrature. A near-horizontal ray may
 // leave the district tens of km before hitting Earth. Its last point

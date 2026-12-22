@@ -132,7 +132,7 @@ fn plantStepHit(p:vec3f,d:vec3f,q:vec3f,r:vec3f,depth:i32,medium:i32,limit:i32,f
   let tr=streetTransmittance(flower.t,q.y,q.y+r.y*flower.t);
   m.light=mix(mist,m.light,tr.x);
   m.weight*=tr;
-  if(q.y>cloudBase()||q.y+r.y*flower.t>cloudBase()){return lowerClouds(q,r,flower.t,m);}
+  if(q.y>cloudBase()||q.y+r.y*flower.t>cloudBase()){return lowerClouds(q,r,flower.t,m,.001*pathLength);}
   return m;
 }
 fn surfaceStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{

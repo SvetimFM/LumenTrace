@@ -1,5 +1,5 @@
 import {filmScale} from './world.js'
-import {ceiling,transition,orbitProgress,flightSpan,wheelRange} from './earth-flight.js'
+import {ceiling,transition,orbitProgress,flightSpan,wheelRange,descent} from './earth-flight.js'
 import {orbitControls} from './orbit-controls.js'
 import {earthAgent,orbitPose} from './earth-agent.js'
 import {earthScene,surface} from './earth-render.js'
@@ -21,7 +21,7 @@ export async function earthFlight({
  seed=defaults.root,date=defaults.date,hour=defaults.hour,weather=defaults.weather,
  time=defaults.time,wind=defaults.wind,rain=defaults.rain,lat=surface.lat,lon=surface.lon,
  film=0,wb=5400,iso=100,sensor=0,ev=0,raw=1,coating=0,polar=-1,blades=0,auto=true,stop=8,shutter=1/250,bind,refresh,refreshValues,
- room,onShoot,yaw=0,previous=null,localSite=null,districts=null,initialState=null,onSave=null,onReview=null,onExplore=null,onStory=null,onStoryReady=null,onPairs=null,onLand=()=>{},onClose=()=>{},onAgent=null
+ room,onShoot,yaw=0,previous=null,localSite=null,districts=null,initialState=null,onSave=null,onReview=null,onExplore=null,onStory=null,onStoryReady=null,onPairs=null,onLand=()=>{},onApproach=null,onClose=()=>{},onAgent=null
 }={}){
  if(current?.isConnected)return
  if(!document.querySelector('link[data-earth]')){
@@ -88,7 +88,7 @@ export async function earthFlight({
       <div class="efScales"><button data-zoom="0">Orbit</button><button data-zoom=".36">Region</button><button data-zoom=".82">Street</button></div>
     </div>
   </div>
-  <a class="efCredit" href="credits.txt" target="_blank" rel="noopener">Natural Earth · © OpenStreetMap contributors</a>
+  <a class="efCredit" href="credits.txt" target="_blank" rel="noopener">NASA GIBS · Natural Earth · © OpenStreetMap contributors</a>
   <div class="efBackdrop" hidden>
     <section id="efPicker" aria-label="Places">
       <div><h2>Places</h2><button type="button" class="efDismiss" aria-label="Close places">${close}</button></div>
@@ -118,7 +118,7 @@ export async function earthFlight({
  onStoryReady?.()
  function cleanup(){
    if(closed)return
-   closed=true;stopLift();abort.abort();cancelAnimationFrame(raf);clearTimeout(idle);clearTimeout(timer)
+   closed=true;stopLift();stopGlide();abort.abort();cancelAnimationFrame(raf);clearTimeout(idle);clearTimeout(timer)
    exposure?.dispose()
    onAgent?.(null)
    engine=null
@@ -138,7 +138,60 @@ export async function earthFlight({
    onStory(cleanup,()=>manual(0,true))
  }
  $('.efClose').onclick=()=>{if(!landingNow)cleanup()}
- go.onclick=()=>land(pin)
+ // Land by flying there. Pressing again skips ahead, any other input
+ // stops at the current altitude and returns the controls.
+ let glide=null
+ const goLabel=go.innerHTML
+ const still=matchMedia('(prefers-reduced-motion: reduce)')
+ go.onclick=()=>{
+   if(glide||still.matches||!engine||document.hidden){stopGlide();land(pin)}
+   else startGlide()
+ }
+ function stopGlide(){
+   if(!glide)return false
+   cancelAnimationFrame(glide.raf);glide=null
+   box.classList.remove('efFlying');go.innerHTML=goLabel
+   return true
+ }
+ function startGlide(){
+   if(landingNow||closed||exposure?.saving)return
+   stopLift()
+   const view=frame()
+   const curve=descent(Math.max(ceiling+1,view.camera[3]*1000))
+   // A drag or a tilted lens is undone on the way, never in one step.
+   glide={curve,time:0,last:performance.now(),eye:state.eye,pitch:state.pitch,lens:state.lens&&{ratio:state.lens/autoLens()}}
+   delete state.focus
+   box.classList.add('efFlying');go.textContent='Skip flight'
+   msg('');onApproach?.(landing(source,pin))
+   glide.raf=requestAnimationFrame(glideStep)
+ }
+ function glideStep(now){
+   if(!glide||closed||landingNow)return
+   const g=glide
+   g.time=Math.min(g.curve.duration,g.time+clamp((now-g.last)/1000,0,.07));g.last=now
+   const near=clamp(g.time/3.4),k=near*near*near*(10+near*(6*near-15))
+   if(g.eye){
+     const home=orbitView({...state,eye:null},finder.clientWidth,finder.clientHeight).eye
+     const turn=((home.lon-g.eye.lon+540)%360+360)%360-180
+     state.eye=k<1?{lat:g.eye.lat+(home.lat-g.eye.lat)*k,lon:g.eye.lon+turn*k}:null
+   }
+   if(g.pitch!=null){if(k<1)state.pitch=g.pitch+(Math.PI/2-g.pitch)*k;else delete state.pitch}
+   if(g.lens){if(k<1)state.lens=autoLens()*g.lens.ratio**(1-k);else delete state.lens}
+   manual(orbitProgress(g.curve.height(g.time)),false,true)
+   // Queue the next step behind the draw that manual() requested. In the
+   // other order every step would cancel the frame before it is drawn.
+   if(glide===g)g.raf=requestAnimationFrame(glideStep)
+ }
+ const autoLens=()=>{
+   const w=finder.clientWidth,h=finder.clientHeight
+   return orbitView({...state,lens:undefined},w,h).camera[2]/filmScale({lens:1,sensor:settings.sensor},w,h)
+ }
+ for(const type of ['pointerdown','wheel','keydown'])box.addEventListener(type,e=>{
+   if(!glide||go.contains(e.target)&&(type!=='keydown'||e.key==='Enter'||e.key===' '))return
+   if(type==='keydown'&&['Shift','Control','Alt','Meta','Tab'].includes(e.key))return
+   stopGlide()
+   if(e.key==='Escape'){e.preventDefault();e.stopPropagation()}
+ },{capture:true,signal:abort.signal})
  async function land(point,bridge){
    if(landingNow||closed)return
    exposure?.clear()
@@ -260,9 +313,12 @@ export async function earthFlight({
    clearTimeout(idle)
    if(!engine.loadingChart)idle=setTimeout(()=>exposure.trace(),160)
  }
- function request(){
+ function request(){redraw(true)}
+ // New map data sharpens the same view.
+ function sharpen(){redraw(false)}
+ function redraw(moved){
    if(exposure?.saving)return
-   clearTimeout(idle);exposure?.invalidate()
+   clearTimeout(idle);exposure?.invalidate(moved)
    cancelAnimationFrame(raf)
    raf=requestAnimationFrame(()=>{raf=null;draw()})
  }
@@ -285,7 +341,9 @@ export async function earthFlight({
      draw()
      const view=frame()
      const centre=engine?.landingOffset
-     land(centre?pin:point,{height:Math.max(1.62,ceiling*(.04/13500)**(progress-transition)),yaw:view.yaw,scale:view.camera[2],centre})
+     const flight=glide&&{curve:glide.curve,time:glide.time,at:performance.now()}
+     stopGlide()
+     land(centre||flight?pin:point,{height:Math.max(1.62,ceiling*(.04/13500)**(progress-transition)),yaw:view.yaw,scale:view.camera[2],centre,flight})
      return
    }
    state.progress=clamp(progress)
@@ -374,7 +432,7 @@ export async function earthFlight({
    request()
  },{signal:abort.signal})
  try{
-   engine=await earthScene(source,abort.signal,request)
+   engine=await earthScene(source,abort.signal,sharpen)
    if(closed){engine=null;return}
    field=$('.efField')
    exposure=orbitControls(finder,engine,settings,$('.efPhoto'),$('.efFilm'),msg,{

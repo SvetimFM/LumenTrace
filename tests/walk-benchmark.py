@@ -1,17 +1,14 @@
 """Run the actual quality controls, timed walk, local JSON export, and GPU
 timestamp API on an adapter if available. Run from the project root."""
 from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
 import sys
 import threading
 from playwright.sync_api import sync_playwright, expect
-
-class Quiet(SimpleHTTPRequestHandler):
-    def log_message(self, *args):
-        pass
+from convergence import Quiet
 
 def run(page, origin):
     errors = []
