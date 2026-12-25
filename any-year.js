@@ -2,18 +2,18 @@
 // dist/years.js makes the town of that year. So a year is in links, undo and
 // photographs like the hour. The town is built beside the picture, and the old
 // one stays until the new one is ready. Of many wishes only the last one counts.
-import {FIRST,LAST,NOW,yearOf,mapOf,newsOf} from './years.js?v=e4181a4310c5'
-import {places} from './places.js?v=e4181a4310c5'
-import {warm,whatIs} from './stream.js?v=e4181a4310c5'
-import {sunlight} from './mapdata.js?v=e4181a4310c5'
-import {months,seasonOn} from './calendar.js?v=e4181a4310c5'
-import {paths,pathOf,seaLine} from './years-ahead.js?v=e4181a4310c5'
-import {cultureAt} from './cultures.js?v=e4181a4310c5'
-import {countryOf} from './things.js?v=e4181a4310c5'
-import {thingIn} from './bygone-things.js?v=e4181a4310c5'
-import {fleetOf,fleetAt} from './fleets.js?v=e4181a4310c5'
-import {basisOf} from './gazetteer.js?v=e4181a4310c5'
-import {pair} from './then-now.js?v=e4181a4310c5'
+import {FIRST,LAST,NOW,yearOf,mapOf,newsOf} from './years.js?v=21db25e10399'
+import {places} from './places.js?v=21db25e10399'
+import {warm,whatIs} from './stream.js?v=21db25e10399'
+import {sunlight} from './mapdata.js?v=21db25e10399'
+import {months,seasonOn} from './calendar.js?v=21db25e10399'
+import {paths,pathOf,seaLine} from './years-ahead.js?v=21db25e10399'
+import {cultureAt} from './cultures.js?v=21db25e10399'
+import {countryOf} from './things.js?v=21db25e10399'
+import {thingIn} from './bygone-things.js?v=21db25e10399'
+import {fleetOf,fleetAt} from './fleets.js?v=21db25e10399'
+import {basisOf} from './gazetteer.js?v=21db25e10399'
+import {pair} from './then-now.js?v=21db25e10399'
 const {min,max,round,abs}=Math
 const clamp=y=>min(LAST,max(FIRST,round(y)))
 // The town is mapped, and somebody stands in it.
@@ -93,7 +93,7 @@ export async function say(world,{text='',verb,year}){
 export function start(world){
  if(!offered(world))throw Error('go out into a street first')
  const layer=world.layer('years'),undo=[]
- if(!document.getElementById('yearsStyle'))document.head.append(Object.assign(document.createElement('link'),{id:'yearsStyle',rel:'stylesheet',href:new URL('./any-year.css?v=e4181a4310c5',import.meta.url)}))
+ if(!document.getElementById('yearsStyle'))document.head.append(Object.assign(document.createElement('link'),{id:'yearsStyle',rel:'stylesheet',href:new URL('./any-year.css?v=21db25e10399',import.meta.url)}))
  layer.innerHTML=`<div class="yearDesk" role="group" aria-label="Year and season">
   <div class="yearHead"><strong></strong><span class="yearWord"></span><span class="yearKeys"><button type="button" data-do="play" title="A century in ${seconds} seconds"></button><button type="button" data-do="pair" aria-pressed="false" title="This year and another, side by side">Compare</button><button type="button" data-do="today">Today</button><button type="button" data-do="close" aria-label="Close" title="Close · 4">×</button></span></div>
   <div class="yearTape" role="slider" tabindex="0" aria-label="Year" aria-valuemin="${FIRST}" aria-valuemax="${LAST}"><div class="yearScale"></div><i></i></div>

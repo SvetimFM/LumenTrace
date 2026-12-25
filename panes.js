@@ -4,9 +4,9 @@
 // optics/interior.wgsl. The kernels calculate with 32 bits, and where a number
 // is rounded down the last bit decides, so F() follows them there.
 // tests/panes.mjs asks the C kernel whether all of it is true.
-import {substanceId,substanceTable,substanceRow,facadeStyles} from './substance.js?v=e4181a4310c5'
-import {readWall} from './solids.js?v=e4181a4310c5'
-import {programs} from './rooms.js?v=e4181a4310c5'
+import {substanceId,substanceTable,substanceRow,facadeStyles} from './substance.js?v=21db25e10399'
+import {readWall} from './solids.js?v=21db25e10399'
+import {programs} from './rooms.js?v=21db25e10399'
 const {abs,min,max,floor,sqrt,imul,fround:F}=Math
 
 // The slots of a row of the table: NAMES in optics/facade.py, in its order.

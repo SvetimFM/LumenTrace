@@ -1,8 +1,8 @@
-import {poseKey,range} from './autofocus.js?v=e4181a4310c5'
-import {snapshot,selection,aimAt,startDetail,detailZoom,detailLimits,leaveDetail} from './inspection.js?v=e4181a4310c5'
-import {frameBasis,lensCentre} from './spatial.js?v=e4181a4310c5'
-import {pointRay} from './stage.js?v=e4181a4310c5'
-import {limitZoom,imageScale,enlarged,WIDE,LONG} from './zoom.js?v=e4181a4310c5'
+import {poseKey,range} from './autofocus.js?v=21db25e10399'
+import {snapshot,selection,aimAt,startDetail,detailZoom,detailLimits,leaveDetail} from './inspection.js?v=21db25e10399'
+import {frameBasis,lensCentre} from './spatial.js?v=21db25e10399'
+import {pointRay} from './stage.js?v=21db25e10399'
+import {limitZoom,imageScale,enlarged,WIDE,LONG} from './zoom.js?v=21db25e10399'
 // One movement from a wide view down to a grain of pollen, whatever leads
 // it: a wheel or a pinch, in any mode and with any lens. The lens lengthens
 // while the camera turns about its eye, so what is under the pointer stays

@@ -5,7 +5,7 @@
 //
 // Units as everywhere in the cosmos: km from the eye (subtracted in doubles before they
 // come here), luminance in cd/m2 times the exposure, into a float picture.
-import {bodies,order,rad,au,dot,cross,add,sub,scaled,size,unit,flip,angle,daylight,shine,sunLux} from './cosmos-bodies.js?v=e4181a4310c5'
+import {bodies,order,rad,au,dot,cross,add,sub,scaled,size,unit,flip,angle,daylight,shine,sunLux} from './cosmos-bodies.js?v=21db25e10399'
 
 const {PI,min,max,sqrt,abs,exp,log2,ceil,floor}=Math
 export const most=24,words=40

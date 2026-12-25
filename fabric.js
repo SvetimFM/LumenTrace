@@ -2,26 +2,28 @@
 // facts of every building. survey() reads the map once. raise() spends the
 // solids of one view: a box and its cap for what is hidden or tiny, then a few
 // boxes, the true walls, the roof, and everything for what is near.
-import {roofPlan,lotSeed,perWorld} from './architecture.js?v=e4181a4310c5'
-import {cultureAt} from './cultures.js?v=e4181a4310c5'
-import {complete,facadeOf,loops,signed} from './facts.js?v=e4181a4310c5'
-import {finish,dress,solidsOf,setPart} from './parts.js?v=e4181a4310c5'
-import {landmarksIn} from './landmarks.js?v=e4181a4310c5'
-import {covers,coversPoint} from './famous.js?v=e4181a4310c5'
-import {roofOver,circle} from './roofs.js?v=e4181a4310c5'
-import {carriageways,onCarriageway} from './pavement.js?v=e4181a4310c5'
-import {polyBounds,covered} from './habitat.js?v=e4181a4310c5'
-import {programOf} from './rooms.js?v=e4181a4310c5'
-import {openPassages,around,sides,inPassage} from './passages.js?v=e4181a4310c5'
-import {inside} from './mapdata.js?v=e4181a4310c5'
-import {cellAt,put as keep,crossed,covering,away} from './cells.js?v=e4181a4310c5'
-import {blocksOf} from './blocks.js?v=e4181a4310c5'
-import {terraces,openFloor} from './terraces.js?v=e4181a4310c5'
-import {wallWord,turned} from './solids.js?v=e4181a4310c5'
-import {rng} from './world.js?v=e4181a4310c5'
-import {landAt} from './earth-ground.js?v=e4181a4310c5'
-import {levelAt} from './water-levels.js?v=e4181a4310c5'
-import {lift,plinthOf} from './slopes.js?v=e4181a4310c5'
+import {roofPlan,lotSeed,perWorld} from './architecture.js?v=21db25e10399'
+import {cultureAt} from './cultures.js?v=21db25e10399'
+import {complete,facadeOf,loops,signed} from './facts.js?v=21db25e10399'
+import {finish,dress,solidsOf,setPart} from './parts.js?v=21db25e10399'
+import {landmarksIn} from './landmarks.js?v=21db25e10399'
+import {covers,coversPoint} from './famous.js?v=21db25e10399'
+import {roofOver,circle} from './roofs.js?v=21db25e10399'
+import {carriageways,onCarriageway} from './pavement.js?v=21db25e10399'
+import {polyBounds,covered} from './habitat.js?v=21db25e10399'
+import {programOf} from './rooms.js?v=21db25e10399'
+import {substanceId} from './substance.js?v=21db25e10399'
+import {openPassages,around,sides,inPassage} from './passages.js?v=21db25e10399'
+import {inside} from './mapdata.js?v=21db25e10399'
+import {cellAt,put as keep,crossed,covering,away,corners} from './cells.js?v=21db25e10399'
+import {blocksOf} from './blocks.js?v=21db25e10399'
+import {terraces,openFloor} from './terraces.js?v=21db25e10399'
+import {wallWord,turned} from './solids.js?v=21db25e10399'
+import {rng} from './world.js?v=21db25e10399'
+import {formNamed} from './named-forms.js?v=21db25e10399'
+import {landAt} from './earth-ground.js?v=21db25e10399'
+import {levelAt} from './water-levels.js?v=21db25e10399'
+import {lift,plinthOf} from './slopes.js?v=21db25e10399'
 const {abs,min,max,sin,cos,hypot,atan2,sqrt,floor,ceil,round,PI}=Math
 
 // All solids of a building part carry this number, whatever the detail.
@@ -147,6 +149,9 @@ export function survey(g){
  if(g.laser?.roofs)load(g.laser.roofs,map)
  for(const lot of lots)if(lot.f.use==='bridge'&&lot.base>2.2)columns(g,map,lot)
  else if(lot.f.open&&lot.base<.5&&min(lot.plan.w,lot.plan.l)>.8)posts(g,lot)
+ // A slim shaft is an obelisk where a monument of that name stands.
+ for(const kind of ['memorial','artwork','statue'])for(const [x,z,q] of g.things?.[kind]??[])if((q?.is??formNamed(q?.name))==='obelisk')
+   for(const lot of lots){const {plan:{w,l},h,base,edges}=lot,wide=max(w,l);if(hypot(lot.X-x,lot.Z-z)<6&&edges.length===4&&wide<2.6&&h-base>7*wide)lot.needle=true}
  surveys.set(g.buildings,map)
  terraces(g,map)
  return map
@@ -340,6 +345,7 @@ const facet=(A,key,[a,b,c],y,[tone,theme],type=21)=>{
 // What a lot costs, by detail: 0 a box and a cap, 1 a few of them, 2 its true
 // walls and a cap, 3 a plain roof, 4 everything. With or without its passages.
 function parts(lot,level,open){
+ if(lot.needle)return 12
  lot.costs??=[]
  const known=open?5+level:level
  if(lot.costs[known]!==undefined)return lot.costs[known]
@@ -409,7 +415,8 @@ function strayed(g,map){
  const of=lot=>{
    if(known[lot.i]<0){
      const {base,p,plan}=lot
-     known[lot.i]=base>2.2||plan.error<.04*plan.area?0:+astray(p,plan,fitted(lot))
+     // A roof in the air that is bent around a square must not lie over it as a plate.
+     known[lot.i]=base>2.2?+(plan.error>.5*plan.area):plan.error<.04*plan.area?0:+astray(p,plan,fitted(lot))
    }
    return known[lot.i]
  }
@@ -516,33 +523,6 @@ function straightened(lot,slack){
  }
  return out
 }
-// The corners of a ring that Douglas and Peucker keep, from one far end to the
-// other and back. A yard hangs on a seam that is walked twice, and its ends stay.
-function corners(r,slack){
- const n=r.length/2,keep=[],met=new Map,seam=new Set,far=k=>{
-   let best=-1,at=0
-   for(let i=0;i<n;i++){const d=(r[2*i]-r[2*k])**2+(r[2*i+1]-r[2*k+1])**2;if(d>best){best=d;at=i}}
-   return at
- }
- const walk=(i,m)=>{
-   const j=(i+m)%n,x=r[2*i],z=r[2*i+1],dx=r[2*j]-x,dz=r[2*j+1]-z,l=dx*dx+dz*dz||1
-   let most=slack*slack,at=0
-   for(let k=1;k<m;k++){
-     const q=(i+k)%n,X=r[2*q]-x,Z=r[2*q+1]-z,t=max(0,min(1,(X*dx+Z*dz)/l)),d=(X-t*dx)**2+(Z-t*dz)**2
-     if(d>most){most=d;at=k}
-   }
-   if(at){walk(i,at);keep.push((i+at)%n);walk((i+at)%n,m-at)}
- }
- for(let i=0;i<n;i++){
-   const k=r[2*i]*65536+r[2*i+1],o=met.get(k)
-   if(o!==undefined)seam.add(o).add(i)
-   met.set(k,i)
- }
- const a=far(0),ends=seam.size?[...seam].sort((a,b)=>a-b):[a,far(a)]
- ends.forEach((i,k)=>{keep.push(i);walk(i,(ends[(k+1)%ends.length]-i+n)%n)})
- return keep
-}
-
 // A laser finds three times as many parts in a city as the map has houses. If
 // all of them got a box, and then their true walls, nothing would be left for
 // the roofs of the near ones. So a solid goes where it corrects most of the
@@ -839,6 +819,12 @@ function shell(A,box,s,{lot,level,open:pass,box:whole},culture){
    // The higher it lies the more they carry.
    const post=max(.09,.022*low)
    if(level>1)for(const [x,z] of canopyPosts(lot))put(A,box,key,x,low/2,z,7,post,low/2,post,plan.a,.4,226)
+   return
+ }
+ if(lot.needle){
+   // Four faces that lean inwards, and a point.
+   const {x,z,w,l,a}=plan,c=cos(a),d=sin(a),tip=min(.12*(h-base),2.4*min(w,l)),ring=(k,y)=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>[x+c*i*k*w+d*j*k*l,z-d*i*k*w+c*j*k*l,y]),foot=ring(1,base),top=ring(.66,h-tip),look=dress(f.colour==null?substanceId('granite-grey'):f.material,f.colour,.5)
+   for(let i=0;i<4;i++){const j=(i+1)%4;facet(A,key,[foot[i],foot[j],top[j]],0,look);facet(A,key,[foot[i],top[j],top[i]],0,look);facet(A,key,[top[i],top[j],[x,z,h]],0,look)}
    return
  }
  if(isColumn(lot)){

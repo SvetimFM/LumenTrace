@@ -15,12 +15,12 @@
 //            4 cold
 //   text     what is on it, in the words of parts.js, on a trunk that is .43 m wide
 //            and .276 deep, with the waist at 0 and the neck at .4
-import {airOf,conditions} from './weather.js?v=e4181a4310c5'
-import {rng} from './world.js?v=e4181a4310c5'
-import {finish} from './parts.js?v=e4181a4310c5'
-import {finishTone} from './facts.js?v=e4181a4310c5'
-import {substanceId} from './substance.js?v=e4181a4310c5'
-import {eraOf,dressYear,servesAs} from './bygone-dress.js?v=e4181a4310c5'
+import {airOf,conditions} from './weather.js?v=21db25e10399'
+import {rng} from './world.js?v=21db25e10399'
+import {finish} from './parts.js?v=21db25e10399'
+import {finishTone} from './facts.js?v=21db25e10399'
+import {substanceId} from './substance.js?v=21db25e10399'
+import {eraOf,dressYear,servesAs} from './bygone-dress.js?v=21db25e10399'
 const {floor,min,max}=Math
 
 const dull='23262b 2e3440 3a3f45 4a4d50 5b5147 6e675d 8a8478 b5ab9b d8d2c4 efece4 1c2c44 2f4a63 3f5a4a 5a2f35'

@@ -1,10 +1,12 @@
 // The town goes on under the wheels. A map is 600 m wide, and whoever drives towards its
 // edge gets the next one while they drive, as somebody on foot does (advance in stream.js).
-// Its traffic is another one, with other numbers. So the car takes the number of the one
-// that would be nearest there, and keeps its paint, its plate and its driver.
-import {advance,peekMesh,scheduled} from './stream.js?v=e4181a4310c5'
-import {trafficAt} from './streets.js?v=e4181a4310c5'
-import {tapeOf,HZ} from './driven.js?v=e4181a4310c5'
+// Its traffic is another one, but who is in the street goes on there. Where this car did
+// not come along, it takes the number of the one that would be nearest there, never that of
+// a carriage on its rails, and keeps its paint, its plate and its driver.
+import {advance,peekMesh,scheduled} from './stream.js?v=21db25e10399'
+import {trafficAt} from './streets.js?v=21db25e10399'
+import {tapeOf,HZ} from './driven.js?v=21db25e10399'
+import {cameAlong} from './traffic-time.js?v=21db25e10399'
 const {hypot,floor}=Math
 // The town that belongs to the scene. Between two pictures the page still has the last one.
 export function townOf(world,s){
@@ -20,9 +22,10 @@ export function onward(s,body,seed,ask){
  if(!old||!s.stream||!advance(s,undefined,ask))return null
  const dx=x-s.target[0],dz=z-s.target[2]
  body.x-=dx;body.z-=dz
- const city=peekMesh(s)??undefined,free=trafficAt(s,city,undefined,true).filter(a=>a.car&&a.seed!==undefined&&!a.free)
- let next=null,near=Infinity
- for(const a of free){const d=hypot(a.x-body.x,a.z-body.z);if(d<near){near=d;next=a}}
+ const city=peekMesh(s)??undefined,free=trafficAt(s,city,undefined,true).filter(a=>a.car&&a.seed!==undefined&&!a.free&&a.train==null)
+ // Whoever was on the road goes on there with their own number (handover.js), this car too.
+ let next=cameAlong(s,seed)?{seed}:null,near=Infinity
+ if(!next)for(const a of free){const d=hypot(a.x-body.x,a.z-body.z);if(d<near){near=d;next=a}}
  // Nobody drives there. Then there is no car to be.
  if(!next)return {city,dx,dz,tape:null}
  // From the tick on that is running: nobody has worked out one with this car in it.

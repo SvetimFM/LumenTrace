@@ -1,7 +1,7 @@
-import {heightAt} from './ground.js?v=e4181a4310c5'
-import {coverAt} from './land-cover.js?v=e4181a4310c5'
-import {rng} from './world.js?v=e4181a4310c5'
-import {lotSeed} from './architecture.js?v=e4181a4310c5'
+import {heightAt} from './ground.js?v=21db25e10399'
+import {coverAt} from './land-cover.js?v=21db25e10399'
+import {rng} from './world.js?v=21db25e10399'
+import {lotSeed} from './architecture.js?v=21db25e10399'
 
 const {atan,atan2,abs,sin,cos,hypot,min,max,PI}=Math
 // Read only the existing surface and stems. No mesh build or scene edits.

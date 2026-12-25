@@ -32,7 +32,7 @@ const also={
   'street lamp':'lamp',streetlight:'lamp',streetlamp:'lamp',lamppost:'lamp','lamp post':'lamp','street light':'lamp',mailbox:'postbox',letterbox:'postbox','post box':'postbox','mail box':'postbox',
   'fire hydrant':'hydrant','phone box':'phone','telephone box':'phone','phone booth':'phone','telephone booth':'phone',tv:'screen.wall',television:'screen.wall',telly:'screen.wall',
   'teddy bear':'teddy',ramen:'bowl.ramen','bowl of ramen':'bowl.ramen',bowl:'bowl.ramen',noodles:'bowl.ramen',cup:'mug','coffee cup':'mug','potted plant':'plant.tall',plant:'plant.tall',
-  flowers:'flowers.tulips',tulips:'flowers.tulips','bunch of flowers':'flowers.tulips',painting:'painting.square',picture:'painting.square',books:'books.stack','pile of books':'books.stack',book:'books.stack',
+  flowers:'flowers.tulips',flower:'flowers.tulips',tulips:'flowers.tulips','bunch of flowers':'flowers.tulips',painting:'painting.square',picture:'painting.square',books:'books.stack','pile of books':'books.stack',book:'books.stack',
   bottle:'bottle.wine','wine bottle':'bottle.wine',wine:'bottle.wine',champagne:'bottle.champagne','glass of wine':'glass.wine','wine glass':'glass.wine',wineglass:'glass.wine','vending machine':'vending',
   'parking meter':'meter','traffic light':'signal','traffic lights':'signal','traffic signal':'signal',stoplight:'signal','life ring':'lifering',lifebuoy:'lifering','life buoy':'lifering',
   'market stall':'stall.fruit',stall:'stall.fruit','fruit stand':'stand.fruit','food cart':'cart.food','food truck':'cart.food','hot dog stand':'cart.food',bookshelf:'shelf.books',bookcase:'shelf.books',

@@ -1,21 +1,21 @@
-import {filmWay,developHeat,developFlash,developRays,developWaves,nightScreen,oneBand,swingColour,twoCones} from './eyes-film.js?v=e4181a4310c5'
-import {airAt,heatSpan} from './heat.js?v=e4181a4310c5'
-import {callWay} from './waves.js?v=e4181a4310c5'
-import {lensCentre} from './spatial.js?v=e4181a4310c5'
-import {frontDepth,prominent} from './facing.js?v=e4181a4310c5'
-import {packWater} from './water.js?v=e4181a4310c5'
-import {packetSize} from './practical.js?v=e4181a4310c5'
-import {authored,environment} from './environments.js?v=e4181a4310c5'
-import {countedFilm,countPixel,signalGain} from './probe.js?v=e4181a4310c5'
-import {probeField} from './matter-depth.js?v=e4181a4310c5'
-import {here} from './continuum.js?v=e4181a4310c5'
-import {intrinsicSite,packDistrictCoats} from './surface-material.js?v=e4181a4310c5'
-import {packSite,surfaceGate} from './surface-frame.js?v=e4181a4310c5'
-import {imageScale,zoomSpec} from './zoom.js?v=e4181a4310c5';
-import {packStreet} from './stage.js?v=e4181a4310c5';
-import {stripDirections} from './sampling.js?v=e4181a4310c5';
-import {helios} from './profiles.js?v=e4181a4310c5';
-import {subjectSettings,packLights} from './lighting.js?v=e4181a4310c5';
+import {filmWay,developHeat,developFlash,developRays,developWaves,nightScreen,oneBand,swingColour,twoCones} from './eyes-film.js?v=21db25e10399'
+import {airAt,heatSpan} from './heat.js?v=21db25e10399'
+import {callWay} from './waves.js?v=21db25e10399'
+import {lensCentre} from './spatial.js?v=21db25e10399'
+import {frontDepth,prominent} from './facing.js?v=21db25e10399'
+import {packWater} from './water.js?v=21db25e10399'
+import {packetSize} from './practical.js?v=21db25e10399'
+import {authored,environment} from './environments.js?v=21db25e10399'
+import {countedFilm,countPixel,signalGain} from './probe.js?v=21db25e10399'
+import {probeField} from './matter-depth.js?v=21db25e10399'
+import {here} from './continuum.js?v=21db25e10399'
+import {intrinsicSite,packDistrictCoats} from './surface-material.js?v=21db25e10399'
+import {packSite,surfaceGate} from './surface-frame.js?v=21db25e10399'
+import {imageScale,zoomSpec} from './zoom.js?v=21db25e10399';
+import {packStreet} from './stage.js?v=21db25e10399';
+import {stripDirections} from './sampling.js?v=21db25e10399';
+import {helios} from './profiles.js?v=21db25e10399';
+import {subjectSettings,packLights} from './lighting.js?v=21db25e10399';
 // Name, width and height in mm, megapixels, read noise, columns and rows.
 // The photosites decide the shape of every picture. See gate.js.
 export const formats=[
@@ -267,7 +267,7 @@ export function pack(s){
   }
   return a
 }
-export {engine} from './lens-module.js?v=e4181a4310c5'
+export {engine} from './lens-module.js?v=21db25e10399'
 export function exposure(s){
   const bias=Math.log2(s.shutter*250*s.iso/100*16/(s.stop*s.stop));
   return (s.auto?(s.inspect?.meter||0):bias-(s.polar>=0?1:0))+s.ev

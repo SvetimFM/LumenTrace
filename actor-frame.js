@@ -1,13 +1,13 @@
 // A district has one cached set of moving leaves. All entrances (street,
 // pane, survey and flower) ask for the same absolute moment. The opaque
 // dependency key belongs with the geometry, never in the viewfinder.
-import {trafficState} from './traffic-time.js?v=e4181a4310c5'
-import {moving} from './streets.js?v=e4181a4310c5'
-import {facing} from './actors.js?v=e4181a4310c5'
-import {geometryKey} from './stage.js?v=e4181a4310c5'
-import {madeKey} from './made.js?v=e4181a4310c5'
+import {trafficState} from './traffic-time.js?v=21db25e10399'
+import {moving} from './streets.js?v=21db25e10399'
+import {facing} from './actors.js?v=21db25e10399'
+import {geometryKey} from './stage.js?v=21db25e10399'
+import {madeKey} from './made.js?v=21db25e10399'
 
-import {geometrySide} from './spatial.js?v=e4181a4310c5'
+import {geometrySide} from './spatial.js?v=21db25e10399'
 const entries=new WeakMap()
 // eye: the scene whose camera looks at it, when that is known.
 export function actorFrame(s,city,quick,params,eye=null){

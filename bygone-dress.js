@@ -12,10 +12,10 @@
 //   cone   metres from the middle to the hem of a skirt that stands out from the waist
 //   back   what a skirt has behind the hips, hose: colours of stockings
 // Rows without a source of their own are assumed, after dated photographs of streets.
-import {rng} from './world.js?v=e4181a4310c5'
-import {finish} from './parts.js?v=e4181a4310c5'
-import {substanceId} from './substance.js?v=e4181a4310c5'
-import {cultureAt} from './cultures.js?v=e4181a4310c5'
+import {rng} from './world.js?v=21db25e10399'
+import {finish} from './parts.js?v=21db25e10399'
+import {substanceId} from './substance.js?v=21db25e10399'
+import {cultureAt} from './cultures.js?v=21db25e10399'
 const {floor,min,max,abs}=Math
 
 // --- what was counted ---------------------------------------------------

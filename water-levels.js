@@ -4,9 +4,9 @@
 // is the height that all others are counted from. A town still stands on level ground:
 // one beside a harbour or a river becomes a quay, as high above the water as quays are.
 // One on a cliff stays as high above the sea as it is.
-import {boundsOf} from './cells.js?v=e4181a4310c5'
-import {inside} from './mapdata.js?v=e4181a4310c5'
-import {half,n,step} from './ground.js?v=e4181a4310c5'
+import {boundsOf} from './cells.js?v=21db25e10399'
+import {inside} from './mapdata.js?v=21db25e10399'
+import {half,n,step} from './ground.js?v=21db25e10399'
 const {max,min,abs,floor,ceil,hypot,sqrt}=Math
 
 // The level town reaches as far as its lattice. Beyond that the land has its own heights,

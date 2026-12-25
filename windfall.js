@@ -1,8 +1,8 @@
-import {conditions} from './weather.js?v=e4181a4310c5'
-import {phenology} from './canopy.js?v=e4181a4310c5'
-import {places} from './places.js?v=e4181a4310c5'
-import {standsAt} from './pavement.js?v=e4181a4310c5'
-import {rng} from './world.js?v=e4181a4310c5'
+import {conditions} from './weather.js?v=21db25e10399'
+import {phenology} from './canopy.js?v=21db25e10399'
+import {places} from './places.js?v=21db25e10399'
+import {standsAt} from './pavement.js?v=21db25e10399'
+import {rng} from './world.js?v=21db25e10399'
 // Leaves that let go in autumn or in a storm. Each belongs to a crown of the street and has
 // its kind and colour. It sinks, sways, lands and is pushed along by the wind, and all of
 // that follows from the clock alone. A crown in the kernel is a grid of real leaves

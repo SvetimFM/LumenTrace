@@ -1,4 +1,4 @@
-import {conditions} from './weather.js?v=e4181a4310c5'
+import {conditions} from './weather.js?v=21db25e10399'
 // The clouds over a street. One answer for the eye, the shadows on the ground, the glass
 // that mirrors them and the rain that falls out of them. The kernels turn it into shapes
 // (cloudSegment in optics/street.h and dist/viewfinder.wgsl).
@@ -21,14 +21,15 @@ export function cloudsOf(s,sky=conditions(s)){
  const amount=clamp(Math.abs(sky.fall)),level=s.weatherStrength??.8,mode=level>0?s.forecast:0
  if(Number.isFinite(sky.cloud))out.cover=clamp(sky.cloud,.01,.996)
  // Mist and fog hang under a low sheet. Rain and snow come out of a closed layer, showers
- // out of heaps that have grown tall, with bright gaps between them. A record of the
+ // out of heaps that have grown tall, with bright gaps between them. The base of a storm
+ // has thin places, which stand out pale from the dark ones. A record of the
  // weather knows how much of the sky was covered.
  let wet,k=0
  if(mode===1||mode===6){k=clamp(2*level);wet={kind:'stratus',cover:.996,base:mix(420,160,level),depth:320,dense:.02,sheet:1,cirrus:0,veil:.94*level}}
  else if(amount>.02||mode===5){
    k=mode===5?1:clamp(3*amount)
    wet=mode===5||sky.storm>.2
-     ?{kind:'cumulonimbus',cover:.996,base:560,depth:mix(2600,4200,sky.storm??1),dense:.016,sheet:.55,cirrus:0,veil:1}
+     ?{kind:'cumulonimbus',cover:.95,base:560,depth:mix(2600,4200,sky.storm??1),dense:.016,sheet:.55,cirrus:0,veil:1}
      :mode===4||sky.cloud<.8
      ?{kind:'cumulonimbus',cover:.78+.16*amount,base:620,depth:2600,dense:.02,sheet:.2,cirrus:.3,veil:.8*k}
      :{kind:'nimbostratus',cover:.996,base:mix(1000,520,amount),depth:mix(900,2600,amount),dense:.012,sheet:1,cirrus:0,veil:k}

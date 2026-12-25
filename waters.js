@@ -3,8 +3,8 @@
 // light that comes back out of it. So every kind of water on the map takes the
 // middle of all measured waters of that kind (optics/waters.py), and around
 // measured ones the colour of those very waters.
-import {measured,typical} from './water-table.js?v=e4181a4310c5'
-import {tint} from './solids.js?v=e4181a4310c5'
+import {measured,typical} from './water-table.js?v=21db25e10399'
+import {tint} from './solids.js?v=21db25e10399'
 const {cos,hypot,max,min,PI}=Math
 
 // The classes of the map. Every other one is still fresh water.

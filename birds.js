@@ -10,10 +10,10 @@
 //   wing    arm: the share of the arm in the half span, sharp: how pointed, slot: open
 //           fingers at the end
 //   wears   colours of its parts in the order of `places`, a dot for the one before
-import {skinOf,newPose,turnBone,turnOf,aim,carry,bonesOf} from './skin.js?v=e4181a4310c5'
-import {packNormal,packColour,skinFacet} from './skin-words.js?v=e4181a4310c5'
-import {substanceId} from './substance.js?v=e4181a4310c5'
-import {bodyOf} from './flock.js?v=e4181a4310c5'
+import {skinOf,newPose,turnBone,turnOf,aim,carry,bonesOf} from './skin.js?v=21db25e10399'
+import {packNormal,packColour,skinFacet} from './skin-words.js?v=21db25e10399'
+import {substanceId} from './substance.js?v=21db25e10399'
+import {bodyOf} from './flock.js?v=21db25e10399'
 const {abs,atan2,cos,floor,hypot,max,min,PI,sin,sqrt}=Math,TAU=2*PI,RAD=PI/180
 const smooth=x=>{x=max(0,min(1,x));return x*x*(3-2*x)},mix=(a,b,t)=>a+(b-a)*t
 export const places=['crown','face','throat','neck','breast','belly','back','rump','covert','arm','hand','tip','under','tail','band','bill','leg','eye']
@@ -430,4 +430,18 @@ export function drawSpeck(out,at,kit,s,j){
  }
  return at
 }
-import {drawSkin as skin,facetsOf} from './skin.js?v=e4181a4310c5'
+// And whoever is a point or two in a crowd of hundreds: both halves of it, which still beat.
+export const DOT=2
+export function drawDot(out,at,kit,s,j){
+ const {L,M,half,q}=kit,m=kit.stuff??=matter().feather,K=kit.wingInks??=wingInks(q),mode=s[j+9],air=mode>=3&&mode<=6
+ turnOf(R,s[j+6],air?s[j+7]:0,air?s[j+8]:0)
+ turnBone(M,0,-1,R,[0,0,0],[s[j],s[j+1]+(air?0:kit.stand),s[j+2]])
+ count=0
+ const open=air&&s[j+11]>.25,up=open?.1+.9*mix(.2,1.15,s[j+12])*(kit.row.sweeps??1)*sin(TAU*s[j+10]):1.35,far=open?half*mix(.6,1,s[j+11]):.16*L
+ for(const e of [-1,1]){
+   const n=[-e*sin(up),cos(up)],a=corner(M,0,0,0,.42*L,...n,0,K.covert),b=corner(M,0,0,0,-.5*L,...n,0,K.tail),c=corner(M,0,e*far*cos(up),far*sin(up),-.1*L,...n,0,K.arm)
+   skinFacet(out,16*at++,FP,FN,FC,a,b,c,m)
+ }
+ return at
+}
+import {drawSkin as skin,facetsOf} from './skin.js?v=21db25e10399'

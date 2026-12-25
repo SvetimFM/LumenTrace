@@ -3,15 +3,15 @@
 // in them, they cost nothing while somebody looks, and everybody goes round them.
 // Where there is room is measured. That somebody parks there is assumed, as often
 // as `kerb` and `bays` of the place say (fleets.js). Metres and radians.
-import {rng} from './world.js?v=e4181a4310c5'
-import {lotSeed} from './architecture.js?v=e4181a4310c5'
-import {inside} from './mapdata.js?v=e4181a4310c5'
-import {widthAt} from './junctions.js?v=e4181a4310c5'
-import {drivePose,laneOffset} from './lanes.js?v=e4181a4310c5'
-import {boxFree} from './traffic.js?v=e4181a4310c5'
-import {overlap} from './contact.js?v=e4181a4310c5'
-import {vehicles,templateOf,lettersOf,setVehicle,levelOf,nearSide} from './vehicles.js?v=e4181a4310c5'
-import {fleetAt,vehicleFor,landOf} from './fleets.js?v=e4181a4310c5'
+import {rng} from './world.js?v=21db25e10399'
+import {lotSeed} from './architecture.js?v=21db25e10399'
+import {inside} from './mapdata.js?v=21db25e10399'
+import {widthAt} from './junctions.js?v=21db25e10399'
+import {drivePose,laneOffset} from './lanes.js?v=21db25e10399'
+import {boxFree} from './traffic.js?v=21db25e10399'
+import {overlap} from './contact.js?v=21db25e10399'
+import {vehicles,templateOf,lettersOf,setVehicle,levelOf,nearSide} from './vehicles.js?v=21db25e10399'
+import {fleetAt,vehicleFor,landOf} from './fleets.js?v=21db25e10399'
 const {abs,min,max,sin,cos,round,hypot,atan2,PI}=Math
 const wrap=a=>a-2*PI*round(a/(2*PI))
 // Taxis, buses and whoever is on duty do not stand about. A carrier waits with the cart.

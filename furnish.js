@@ -41,14 +41,14 @@
 //   wide5 slim5    only in a room at least 5 m wide, only in one that is not,
 //   deep6 flat6    and the same for its depth
 // Names of dist/interiors.js `sets` are small groups: a table with its chairs.
-import {kinds,parse} from './things.js?v=e4181a4310c5'
-import {drawnAt,setPart} from './parts.js?v=e4181a4310c5'
-import {support} from './solid-outline.js?v=e4181a4310c5'
-import {extents,inTheWay} from './solids.js?v=e4181a4310c5'
-import {substanceId} from './substance.js?v=e4181a4310c5'
-import {sets} from './interiors.js?v=e4181a4310c5'
-import {lotSeed} from './architecture.js?v=e4181a4310c5'
-import {rng} from './world.js?v=e4181a4310c5'
+import {kinds,parse} from './things.js?v=21db25e10399'
+import {drawnAt,setPart} from './parts.js?v=21db25e10399'
+import {support} from './solid-outline.js?v=21db25e10399'
+import {extents,inTheWay} from './solids.js?v=21db25e10399'
+import {substanceId} from './substance.js?v=21db25e10399'
+import {sets} from './interiors.js?v=21db25e10399'
+import {lotSeed} from './architecture.js?v=21db25e10399'
+import {rng} from './world.js?v=21db25e10399'
 const {abs,min,max,sin,cos,floor,ceil,round,hypot}=Math
 const RAD=Math.PI/180,CELL=.1
 // A room upstairs says where its windows are, and the ways into other rooms:

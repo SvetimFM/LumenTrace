@@ -6,9 +6,9 @@
 // Everything is in the frame of the hall behind the door (dist/premises.js): the
 // origin on the line of the wall in the middle of the door, u to the right of
 // whoever comes in, v inward.
-import {rng} from './world.js?v=e4181a4310c5'
-import {lotSeed} from './architecture.js?v=e4181a4310c5'
-import {parapet} from './fabric.js?v=e4181a4310c5'
+import {rng} from './world.js?v=21db25e10399'
+import {lotSeed} from './architecture.js?v=21db25e10399'
+import {parapet} from './fabric.js?v=21db25e10399'
 const {abs,min,max,ceil,floor,round}=Math
 
 // Two risers and a going are a pace of 63 cm (Blondel 1675, DIN 18065). No riser is
@@ -112,7 +112,7 @@ export const storeyAt=({floors},feet)=>{let k=0;for(let j=1;j<floors.length;j++)
 // The rooms of one storey: [{name of its flat, u0,u1,v0,v1, holes}]. A hole is
 // {side,from,to,sill,head,way,out,flat}: in which wall, from where to where along
 // it, a window, a way into the next room or the door of a flat. panes: the windows in
-// the frame of the hall, {front:[...],back:[...]}, each {from,to,sill,head}.
+// the frame of the hall, {front:[...],back:[...],left:[...],right:[...]}, each {from,to,sill,head}.
 const DOOR=.45,HALLWAY=1.35
 export function storeyOf(H,j,panes){
  const {a,b,d,c0,c1,A,B,D}=H,key=j+':'+(panes?1:0)
@@ -169,6 +169,9 @@ export function storeyOf(H,j,panes){
    row(PLASTER,h0-WALL,panes?.front??[],'front',0)
    if(deep)row(h1+WALL,D,panes?.back??[],'back',2)
  }
+ // The rooms at the end of a house that stands free look out to the side, too.
+ for(const r of rooms)if(r.flat>=0)for(const [side,ends] of [['left',r.u0===A],['right',r.u1===B]])if(ends)
+   r.holes.push(...(panes?.[side]??[]).filter(p=>p.to>r.v0+.2&&p.from<r.v1-.2).map(p=>({side,...p,from:max(r.v0,p.from),to:min(r.v1,p.to)})))
  for(const [i,r] of rooms.entries()){r.i=i;r.area=(r.u1-r.u0)*(r.v1-r.v0)}
  H.known.set(key,rooms)
  return rooms

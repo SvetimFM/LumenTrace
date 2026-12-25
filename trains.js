@@ -2,11 +2,11 @@
 // the clock alone: nobody has to be asked what happened before, and to jump to a moment is
 // the same as to have watched. The rules of the street are not for them, since nobody
 // crosses their way. Metres, seconds, radians.
-import {chains,dotted} from './chains.js?v=e4181a4310c5'
-import {compile,drawn,rides} from './ways.js?v=e4181a4310c5'
-import {heightOf} from './pavement.js?v=e4181a4310c5'
-import {inside} from './mapdata.js?v=e4181a4310c5'
-import {vehicles,vehicleId,paintTone} from './vehicles.js?v=e4181a4310c5'
+import {chains,dotted} from './chains.js?v=21db25e10399'
+import {compile,drawn,rides} from './ways.js?v=21db25e10399'
+import {heightOf} from './pavement.js?v=21db25e10399'
+import {inside} from './mapdata.js?v=21db25e10399'
+import {vehicles,vehicleId,paintTone} from './vehicles.js?v=21db25e10399'
 const {min,max,abs,floor,round,sqrt,hypot,atan2,ceil,sin,cos,PI}=Math
 // So far from the middle of a map its lines may just begin: there nobody looks closely.
 const EDGE=380

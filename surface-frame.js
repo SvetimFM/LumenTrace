@@ -1,12 +1,12 @@
 // Local linearization of a picked surface. Coordinates on the terrain and
 // on a prop are evaluated in double precision before crossing the ABI.
 // The chart uses micrometres, the sensor uses metres and model fields use nm.
-import {siteBasis,siteOwner,nameSite,metricChart} from './surface-site.js?v=e4181a4310c5'
-import {frameBasis} from './spatial.js?v=e4181a4310c5'
-import {nanoOrigin,nanoTicks,metric,displacement,putLattice,moveSample,followCore,screen} from './lattice.js?v=e4181a4310c5'
-import {sectionEntrance,scaleInfo} from './matter-depth.js?v=e4181a4310c5'
-import {stageTurn,isModel} from './probe.js?v=e4181a4310c5'
-import {secondChart} from './wing.js?v=e4181a4310c5'
+import {siteBasis,siteOwner,nameSite,metricChart} from './surface-site.js?v=21db25e10399'
+import {frameBasis} from './spatial.js?v=21db25e10399'
+import {nanoOrigin,nanoTicks,metric,displacement,putLattice,moveSample,followCore,screen} from './lattice.js?v=21db25e10399'
+import {sectionEntrance,scaleInfo} from './matter-depth.js?v=21db25e10399'
+import {stageTurn,isModel} from './probe.js?v=21db25e10399'
+import {secondChart} from './wing.js?v=21db25e10399'
 
 const dot=(v,w)=>v.reduce((s,x,i)=>s+x*w[i],0)
 const unit=v=>v.map(x=>x/(Math.hypot(...v)||1))

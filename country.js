@@ -12,9 +12,9 @@
 // the light of cities in green (lightCode() in dist/surroundings.js) and in blue how
 // far the colour of the water is its own and not that of the open sea nearby, all from
 // 0 to 15. Two more cells on every side let a curve pass over the seam.
-import {head,tangent} from './surroundings.js?v=e4181a4310c5'
-import {seaOf} from './ground-wide.js?v=e4181a4310c5'
-import {tiles} from './country-tiles.js?v=e4181a4310c5'
+import {head,tangent} from './surroundings.js?v=21db25e10399'
+import {seaOf} from './ground-wide.js?v=21db25e10399'
+import {tiles} from './country-tiles.js?v=21db25e10399'
 const {min,max,abs,ceil,floor,sin,cos,asin,atan2,sqrt,log2,round,PI}=Math,rad=PI/180,R=6371000
 
 export const tile=1024,rim=2,levels=3,wide=tile+2*rim
@@ -48,11 +48,11 @@ async function pixels(file,w,h){
    return c.getImageData(0,0,w,h).data
  }finally{image.close()}
 }
-const coverOf=file=>pixels('./land/cover-'+file+'.webp?v=e4181a4310c5',wide,wide)
+const coverOf=file=>pixels('./land/cover-'+file+'.webp?v=21db25e10399',wide,wide)
 // The RGBA bytes of a tile. Null is deep sea.
 export async function readTile(z,y,x){
  if(!exists(z,y,x))return null
- const file=name(z,y,x),[ground,cover]=await Promise.all([pixels('./land/ground-'+file+'.webp?v=e4181a4310c5',wide,2*wide),coverOf(file)])
+ const file=name(z,y,x),[ground,cover]=await Promise.all([pixels('./land/ground-'+file+'.webp?v=21db25e10399',wide,2*wide),coverOf(file)])
  return {ground,cover}
 }
 export const readCover=async(z,y,x)=>exists(z,y,x)?coverOf(name(z,y,x)):null

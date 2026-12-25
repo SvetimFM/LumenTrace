@@ -1,9 +1,9 @@
 // Water and street light around a place, drawn from the tiles of the map on the
 // grid of its satellite picture (dist/imagery.js). A picture has the colour of
 // a river, the map knows where its banks are.
-import {vector,project,unproject,meters,features} from './mapdata.js?v=e4181a4310c5'
-import {make} from './earth-coast.js?v=e4181a4310c5'
-import {offset,tangent} from './surroundings.js?v=e4181a4310c5'
+import {vector,project,unproject,meters,features} from './mapdata.js?v=21db25e10399'
+import {make} from './earth-coast.js?v=21db25e10399'
+import {offset,tangent} from './surroundings.js?v=21db25e10399'
 const {min,max,round,floor,log2}=Math
 
 // About four tiles of the map across the square, never finer than the map is.

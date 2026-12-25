@@ -3,8 +3,8 @@
 // Nothing of it is sent anywhere. A record names it by a word made of its bytes, so a
 // link carries the record and its size, and not the model: whoever opens the link
 // elsewhere sees a plain box of the same size and is told why.
-import {register,nameOf} from './made.js?v=e4181a4310c5'
-import {substanceId} from './substance.js?v=e4181a4310c5'
+import {register,nameOf} from './made.js?v=21db25e10399'
+import {substanceId} from './substance.js?v=21db25e10399'
 const {max,min,round,sqrt}=Math
 // In memory: name → {label,levels:[near,middle,far] as Float32Array of 16 words a triangle,size,triangles}
 const held=new Map(),missing=new Set()
@@ -55,7 +55,7 @@ async function wordFor(bytes){
 // an .mtl). picture: for a picture, a function that gives {rgba,width,height} of bytes.
 // Gives {what,size,label,remarks,triangles,why} or {error}.
 export async function bring(file,bytes,others,picture){
- const {read,guess,sized,levels,facets,board,tint}=await import('./bring.js?v=e4181a4310c5')
+ const {read,guess,sized,levels,facets,board,tint}=await import('./bring.js?v=21db25e10399')
  let mesh,why=''
  const image=/\.(png|jpe?g|webp|gif|avif)$/i.test(file)||isPicture(bytes)
  if(image){

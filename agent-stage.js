@@ -1,18 +1,18 @@
-import {edited} from './world-edits.js?v=e4181a4310c5'
-import {hereWindow} from './window-frame.js?v=e4181a4310c5'
-import {appendEntity,removeEntity,maxDistrictProps,propCapacity} from './entity.js?v=e4181a4310c5'
+import {edited} from './world-edits.js?v=21db25e10399'
+import {hereWindow} from './window-frame.js?v=21db25e10399'
+import {appendEntity,removeEntity,maxDistrictProps,propCapacity} from './entity.js?v=21db25e10399'
 // Agent edits use the same local geometry, material tables and light rig as
 // the editor. Only return numeric state and names from our own catalogues.
-import {clamp,filmScale,forms,materials,object} from './world.js?v=e4181a4310c5'
-import {pointRay,finishes,shapes,setFinish,halfSizes,propFloor} from './stage.js?v=e4181a4310c5'
-import {frameBasis,lensCentre} from './spatial.js?v=e4181a4310c5'
-import {TEXT_FORM,TEXT_LIMIT,textLabel} from './lettering.js?v=e4181a4310c5'
-import {structural,structureRecipe,restoreStructure} from './structure-geometry.js?v=e4181a4310c5'
-import {gels} from './lighting.js?v=e4181a4310c5'
-import {groups,isThing,isLamp,catalogue,search,become,stand,takes,rowOfThing,realRadius,sizeOf,sizeText,THING_FORM} from './catalogue.js?v=e4181a4310c5'
-import {substances,substanceId} from './substance.js?v=e4181a4310c5'
-import {saveFrame} from './drape.js?v=e4181a4310c5'
-import {madeActions,madeProperties,editMade,describeMade} from './made-agent.js?v=e4181a4310c5'
+import {clamp,filmScale,forms,materials,object} from './world.js?v=21db25e10399'
+import {pointRay,finishes,shapes,setFinish,halfSizes,propFloor} from './stage.js?v=21db25e10399'
+import {frameBasis,lensCentre} from './spatial.js?v=21db25e10399'
+import {TEXT_FORM,TEXT_LIMIT,textLabel} from './lettering.js?v=21db25e10399'
+import {structural,structureRecipe,restoreStructure} from './structure-geometry.js?v=21db25e10399'
+import {gels} from './lighting.js?v=21db25e10399'
+import {groups,isThing,isLamp,catalogue,search,become,stand,takes,rowOfThing,realRadius,sizeOf,sizeText,THING_FORM} from './catalogue.js?v=21db25e10399'
+import {substances,substanceId} from './substance.js?v=21db25e10399'
+import {saveFrame} from './drape.js?v=21db25e10399'
+import {madeActions,madeProperties,editMade,describeMade} from './made-agent.js?v=21db25e10399'
 
 const tabletop=Object.keys(materials)
 const number=(minimum,maximum,description)=>({type:'number',minimum,maximum,description})

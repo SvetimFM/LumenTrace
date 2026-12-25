@@ -4,10 +4,10 @@
 // dist/cultures.js), what stands in its gardens and what in its woods, and how much of
 // what a wetter country would have. The mixtures are assumed, from the trees that the
 // forest inventories and the floras of these countries name first.
-import {cultureAt} from './cultures.js?v=e4181a4310c5'
-import {coverAt} from './land-cover.js?v=e4181a4310c5'
-import {genera} from './flora.js?v=e4181a4310c5'
-import {lotSeed} from './architecture.js?v=e4181a4310c5'
+import {cultureAt} from './cultures.js?v=21db25e10399'
+import {coverAt} from './land-cover.js?v=21db25e10399'
+import {genera} from './flora.js?v=21db25e10399'
+import {lotSeed} from './architecture.js?v=21db25e10399'
 const {abs,round,floor,min,max}=Math
 
 const dry='olea 5 cupressus 2 citrus 2 pinus 2 laurus 1 morus 1 celtis 1|pinus 5 quercus 3 olea 2 arbutus 2 cupressus 1'

@@ -9,11 +9,11 @@
 //           {moves:{ladder:-.6}} how its joints stand, by the names in vehicles-more.js
 //
 // The height 0 is the ground, and for a boat the water.
-import {vehicles,vehicleId,templateOf,setVehicle,lettersOf,movesOf,roleOf,paintTone,plates} from './vehicles.js?v=e4181a4310c5'
-import {fleetTable} from './fleets.js?v=e4181a4310c5'
-import {finishTone} from './facts.js?v=e4181a4310c5'
-import {substanceId} from './substance.js?v=e4181a4310c5'
-import {register} from './made.js?v=e4181a4310c5'
+import {vehicles,vehicleId,templateOf,setVehicle,lettersOf,movesOf,roleOf,paintTone,plates} from './vehicles.js?v=21db25e10399'
+import {fleetTable} from './fleets.js?v=21db25e10399'
+import {finishTone} from './facts.js?v=21db25e10399'
+import {substanceId} from './substance.js?v=21db25e10399'
+import {register} from './made.js?v=21db25e10399'
 const {hypot,max,min,round,sqrt}=Math
 
 // What else people call the ones whose rows do not say so.

@@ -2,22 +2,22 @@
 // is part of: nothing is played back, and the vehicle would go the same way without
 // them. scene.riding says in which one and on which seat, so that a photograph, an
 // undo and the drawing of the crew (actors.js) all know it.
-import {trafficAt} from './streets.js?v=e4181a4310c5'
-import {vehicles,templateOf} from './vehicles.js?v=e4181a4310c5'
-import {landOf} from './fleets.js?v=e4181a4310c5'
-import {eyesAboard,seatsTaken} from './actors.js?v=e4181a4310c5'
-import {heightAt} from './ground.js?v=e4181a4310c5'
-import {mapOf,streetAt,latin,ahead,lastStop,namedPlaces,findPlace,routeTo} from './wayfinding.js?v=e4181a4310c5'
-import {specOf} from './vehicle-dynamics.js?v=e4181a4310c5'
-import {onRoad} from './traffic.js?v=e4181a4310c5'
-import {HZ,LEAD,park} from './driven.js?v=e4181a4310c5'
-import {takeWheel} from './wheel.js?v=e4181a4310c5'
-import {townOf} from './onward.js?v=e4181a4310c5'
-import {flights,takeOff} from './flying.js?v=e4181a4310c5'
-import {showTheWay,wayOnFoot,wallsOf} from './stroll.js?v=e4181a4310c5'
-import {wished} from './ride-words.js?v=e4181a4310c5'
-import {sightFrom} from './sights.js?v=e4181a4310c5'
-import {nameOf,tileOf,seatsOf,rides,doorstep,wayLeft,near,viewOf} from './seats.js?v=e4181a4310c5'
+import {trafficAt} from './streets.js?v=21db25e10399'
+import {vehicles,templateOf} from './vehicles.js?v=21db25e10399'
+import {landOf} from './fleets.js?v=21db25e10399'
+import {eyesAboard,seatsTaken} from './actors.js?v=21db25e10399'
+import {heightAt} from './ground.js?v=21db25e10399'
+import {mapOf,streetAt,latin,ahead,lastStop,namedPlaces,findPlace,routeTo} from './wayfinding.js?v=21db25e10399'
+import {specOf} from './vehicle-dynamics.js?v=21db25e10399'
+import {onRoad} from './traffic.js?v=21db25e10399'
+import {HZ,LEAD,park} from './driven.js?v=21db25e10399'
+import {takeWheel} from './wheel.js?v=21db25e10399'
+import {townOf} from './onward.js?v=21db25e10399'
+import {flights,takeOff} from './flying.js?v=21db25e10399'
+import {showTheWay,wayOnFoot,wallsOf} from './stroll.js?v=21db25e10399'
+import {wished} from './ride-words.js?v=21db25e10399'
+import {sightFrom} from './sights.js?v=21db25e10399'
+import {nameOf,tileOf,seatsOf,rides,doorstep,wayLeft,near,viewOf} from './seats.js?v=21db25e10399'
 const {min,max,exp,hypot,floor,PI}=Math
 const svg=d=>`<svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`
 const wheels=(...x)=>x.map(x=>`<circle cx="${x}" cy="22.5" r="2.6"/>`).join('')
@@ -38,7 +38,7 @@ export const drawings={
 // The body on its springs is not the head on its neck: whoever sits inside looks ahead
 // a moment later than the vehicle turns.
 const late=.22,EYE=1.64
-const css=new URL('./riding.css?v=e4181a4310c5',import.meta.url).href
+const css=new URL('./riding.css?v=21db25e10399',import.meta.url).href
 const once=()=>new Promise(done=>{
  if(document.querySelector('#rideStyle'))return done()
  const link=Object.assign(document.createElement('link'),{id:'rideStyle',rel:'stylesheet',href:css,onload:done,onerror:done})

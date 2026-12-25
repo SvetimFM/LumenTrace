@@ -5,10 +5,10 @@ const stone='travertine #dccfb4|d2c4a7|e3d7be|cabb9d',white='travertine #e6dbc4'
 const D=-38,F=103.2,{sin,cos,PI,sqrt}=Math // the middle of the dome, the front
 export default {
  id:'st-peters-basilica',name:"St Peter's Basilica",words:'san pietro in vaticano saint peter vatican basilica papal church michelangelo dome cupola',city:'Vatican City',country:'Vatican City',
- at:[41.902164,12.453710],heading:89.5,year:1626,sea:33,foot:{p:[[-57.4,106],[57.4,106],[57.4,86],[36,86],[36,2],[66,-18],[72,-38],[66,-58],[36,-76],[20,-104],[-20,-104],[-36,-76],[-66,-58],[-72,-38],[-66,-18],[-36,2],[-36,86],[-57.4,86]]},
+ at:[41.902164,12.453710],heading:89.5,year:1626,sea:33,foot:{p:[[-57.4,106],[-50,106],[-50,152],[50,152],[50,106],[57.4,106],[57.4,86],[36,86],[36,2],[66,-18],[72,-38],[66,-58],[36,-76],[20,-104],[-20,-104],[-36,-76],[-66,-58],[-72,-38],[-66,-18],[-36,2],[-36,86],[-57.4,86]]},
  source:"Fabbrica di San Pietro; Wikipedia, St. Peter's Basilica (136.6 m to the cross, front 114.7 m wide and 45.5 m high, outer length 220 m, transept 137 m inside)",
  dims:[{what:'height to the top of the cross',m:136.6,along:'y'},{what:'width of the front',m:114.7,along:'u',from:46.5,to:47},{what:'length',m:216.7,along:'v',from:.2,to:1}],
- view:{eye:[-62,1.7,300],look:[-2,52,0],lens:30,hour:10,near:[-16,1.7,137]},
+ view:{eye:[-62,1.7,300],look:[-14,54,0],lens:38,hour:10,near:[-16,1.7,137]},
  // What one walks on: across, along, how far each way, and how high.
  treads:[[0,F+2,56,5,2.4],...Array.from({length:8},(_,i)=>[0,F+4.6-i*.35,37,4-i*.35,.3*(i+1)])],
  build(k){

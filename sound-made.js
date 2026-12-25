@@ -1,11 +1,11 @@
 // What people place in the world and what it sounds like: a fire crackles, a fountain splashes, a
 // clock ticks, a radio plays. A record of scene.made says it by its kind, or with
 // does:{sound:'name'} (sounds below are the names). Only the nearest few are heard.
-import {pascals,levelA} from './acoustics.js?v=e4181a4310c5'
-import {chance} from './sound-impacts.js?v=e4181a4310c5'
-import {waterPower} from './sound-nature.js?v=e4181a4310c5'
-import * as music from './sound-music.js?v=e4181a4310c5'
-import * as bells from './sound-bells.js?v=e4181a4310c5'
+import {pascals,levelA} from './acoustics.js?v=21db25e10399'
+import {chance} from './sound-impacts.js?v=21db25e10399'
+import {waterPower} from './sound-nature.js?v=21db25e10399'
+import * as music from './sound-music.js?v=21db25e10399'
+import * as bells from './sound-bells.js?v=21db25e10399'
 const {hypot,min,max,floor,log10,sin,PI}=Math
 const to=(row,level)=>{const k=level-levelA(row);return row.map(v=>v+k)}
 // A camp fire: a low roar of the flames and the crack of sap that boils in the wood. 52 dB(A) at 1 m (assumed).

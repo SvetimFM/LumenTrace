@@ -1,4 +1,4 @@
-import {clamp,C,TAU,corners,polar,dist,dir} from './engine.js?v=e4181a4310c5';
+import {clamp,C,TAU,corners,polar,dist,dir} from './engine.js?v=21db25e10399';
 // Plan-view handles, solutions and annotations. Photographs come from
 // the actual studio through the camera's ordinary shutter.
 export function diagram(root){

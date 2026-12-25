@@ -3,9 +3,9 @@
 // of rays. Every ray keeps the roof line so far. What does not rise above it
 // is hidden by nearer houses, and one box is enough there. From the air
 // nothing is hidden, and nobody asks.
-import {partAt} from './fabric.js?v=e4181a4310c5'
-import {cellKey} from './cells.js?v=e4181a4310c5'
-import {landAt} from './earth-ground.js?v=e4181a4310c5'
+import {partAt} from './fabric.js?v=21db25e10399'
+import {cellKey} from './cells.js?v=21db25e10399'
+import {landAt} from './earth-ground.js?v=21db25e10399'
 const {abs,min,max,hypot,atan2,sqrt,floor,ceil,sin,cos,PI}=Math
 const most=14,rays=480,eye=1.65
 // Where somebody can stand: a grid, and every lane that crosses the cell, as

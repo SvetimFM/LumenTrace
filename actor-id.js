@@ -1,5 +1,5 @@
-import {styleOf,tinted} from './solids.js?v=e4181a4310c5'
-export {actorLimit,dynamicWords} from './budget.js?v=e4181a4310c5'
+import {styleOf,tinted} from './solids.js?v=21db25e10399'
+export {actorLimit,dynamicWords} from './budget.js?v=21db25e10399'
 // Buffer indices and sort order are temporary. Keep the host mapping
 // only while the exact immutable geometry sent with a pick is resident.
 // At most two 8-word BVH nodes, a 16-word solid and one four-word

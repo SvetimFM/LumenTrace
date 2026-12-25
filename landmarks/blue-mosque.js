@@ -7,7 +7,7 @@ export default {
  at:[41.005407,28.976654],heading:313.8,year:1616,foot:{w:68,l:117},sea:36,
  source:'Wikipedia, Sultan Ahmed Mosque (six minarets of 64 m, dome 43 m high, width 65 m); length and outline from OpenStreetMap; the heights of the lower roofs and of the minarets of the court are assumed',
  dims:[{what:'height of the minarets',m:64,along:'y'},{what:'width',m:65,along:'u',from:3,to:8},{what:'length with the court',m:114.2,along:'v',from:2.5,to:6}],
- view:{eye:[92,1.7,-96],look:[0,23,-10],lens:32,hour:8.5,near:[0,1.7,66]},
+ view:{eye:[105,1.7,-115],look:[-9.6,44.8,-9.6],lens:32,hour:8.5,near:[0,1.7,66]},
  build(k){
    const near=k.level>0,D=-28
    const ball=(u,v,y,r,h,tip=1.6)=>{k.dome(u,v,y,r,h,lead);if(near&&tip){k.cyl(u,v,y+h-.1,y+h+tip*.5,.12,gold);k.ball(u,y+h+tip*.35,v,.26,.26,.26,gold);k.cone(u,v,y+h+tip*.5,y+h+tip,.09,gold)}}

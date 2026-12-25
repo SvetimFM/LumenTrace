@@ -4,9 +4,9 @@
 // water a bridge stays on the level of its banks. A railway keeps its height to
 // the end of its bridge and goes on along a bank. optics/atlas.py does the same
 // for the six cities, where it also counts the steps that lead up to a deck.
-import {put,crossed} from './cells.js?v=e4181a4310c5'
+import {put,crossed} from './cells.js?v=21db25e10399'
 const {abs,min,max,hypot}=Math
-const LEVEL=5.4,cell=30
+const LEVEL=5.4,LANDING=16,cell=30
 // A road climbs slowly, a railway far more slowly, people climb a ramp.
 const slope=way=>way.foot?.3:.065,BANK=.035
 // A bus fits below a bridge.
@@ -72,6 +72,44 @@ export function raise(ways){
      ends(way).forEach((q,i)=>{if(way.up[i]>.2&&!heights.has(q))heights.set(q,way.up[i])})
    }
  }
+ // How high a deck lies where another way meets it in its middle.
+ const deckAt=q=>{
+   const [x,z]=q.split(',').map(Number)
+   let top
+   for(const way of decks)if(way.up&&!landings.has(way)&&!way.rail){
+     let at=0
+     for(const e of segments(way.line)){
+       const u=min(e.l,max(0,(x-e.x)*e.dx+(z-e.z)*e.dz))
+       if(hypot(e.x+e.dx*u-x,e.z+e.dz*u-z)<.5)top=max(top??0,min(way.top,way.up[0]+slope(way)*(at+u),way.up[1]+slope(way)*(long(way)-at-u)))
+       at+=e.l
+     }
+   }
+   return top
+ }
+ // Stairs with landings. Their layers only say which of them lies above which: a short deck that
+ // crosses no street is as high as its stairs make it, between the ground and the bridge above.
+ const landings=new Set(decks.filter(way=>way.up&&way.foot&&(way.long??=long(way))<LANDING&&!meetings(way,o=>o.wheels||o.rail).length))
+ for(const way of landings)if(!ways.some(o=>o.steps&&ends(o).some(q=>ends(way).includes(q))))landings.delete(way)
+ if(landings.size){
+   // All that is level is one node, and the flights lead from one to another.
+   const flights=ways.filter(way=>way.steps),level=new Map(),of=q=>{while(level.has(q))q=level.get(q);return q}
+   for(const way of landings){const [a,b]=ends(way).map(of);if(a!==b)level.set(a,b)}
+   const nodes=new Map(),node=q=>{const k=of(q);if(!nodes.has(k))nodes.set(k,{ends:new Set(),links:[],lands:[]});const p=nodes.get(k);p.ends.add(q);return p}
+   for(const way of landings){node(ends(way)[1]);node(ends(way)[0]).lands.push(way)}
+   for(const way of flights){const [a,b]=ends(way).map(node),l=max(.5,long(way));a.links.push([b,l]);b.links.push([a,l])}
+   const others=new Set(decks.filter(way=>way.up&&!landings.has(way)).flatMap(ends))
+   for(const p of nodes.values())for(const q of p.ends)p.fixed??=ground.has(q)?0:others.has(q)?heights.get(q)??0:deckAt(q)
+   for(const first of nodes.values())if(first.lands.length&&!first.done){
+     const all=[first];first.done=true
+     for(const p of all)for(const [o] of p.links)if(!o.done){o.done=true;all.push(o)}
+     // Nothing up there that anybody knows: half a storey for each of them.
+     const order=p=>min(...p.lands.map(way=>way.layer||0)),layers=[...new Set(all.filter(p=>p.lands.length).map(order))].sort((a,b)=>a-b)
+     if(!all.some(p=>p.fixed>.3))for(const p of all)if(p.lands.length)p.fixed=.5*LEVEL*(layers.indexOf(order(p))+1)
+     for(const p of all)p.h=p.fixed??0
+     for(let i=0;i<400;i++)for(const p of all)if(p.fixed===undefined&&p.links.length){let sum=0,much=0;for(const [o,l] of p.links){sum+=o.h/l;much+=1/l}p.h=sum/much}
+     for(const p of all)for(const way of p.lands){way.up=[p.h,p.h];way.top=p.h;for(const q of ends(way))heights.set(q,p.h)}
+   }
+ }
  // The highest rails first, each as far down as it gets from there.
  const high=new Map()
  for(const way of decks)if(way.rail&&way.up)ends(way).forEach((q,i)=>{if(banks.has(q))high.set(q,max(way.up[i],high.get(q)??0))})
@@ -88,7 +126,7 @@ export function raise(ways){
    if(max(...up)>.3){way.up=up;way.top=max(...up);way.bank=true}
  }
  for(const way of ways)if(way.steps){
-   const up=ends(way).map(q=>ground.has(q)?0:heights.get(q)??0)
+   const up=ends(way).map(q=>ground.has(q)?0:heights.get(q)??deckAt(q)??0)
    if(max(...up)>.3){way.up=up;way.top=max(...up)}
  }
  return ways.flatMap(way=>pieces.get(way)?.some(p=>p.bank)?pieces.get(way):[way])

@@ -9,7 +9,7 @@ export default {
  at:[25.197220,55.274155],heading:305,year:2010,foot:{r:66},sea:5,
  source:'Emaar and Skidmore, Owings & Merrill (828 m, highest floor in use at 585 m, 26 terraces in a spiral); Council on Tall Buildings and Urban Habitat',
  dims:[{what:'height',m:828,along:'y'},{what:'width across two wings (OpenStreetMap)',m:91.8,along:'u',from:45,to:60}],
- view:{eye:[90,1.7,620],look:[0,400,0],lens:20,hour:17,near:[4,1.7,72]},
+ view:{eye:[157,1.7,-432],look:[0,345,0],lens:16,hour:9,near:[4,1.7,72]},
  build(k){
    const near=k.level>0
    for(let w=0;w<3;w++)k.at(0,0,0,120*w,()=>{

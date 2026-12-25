@@ -14,10 +14,10 @@
 // shade of the relief themselves. Then follow the squares, north first. A cell holds
 // red, green and blue (square root code) and in its last byte water and street light,
 // four bits each.
-import {spots} from './cities.js?v=e4181a4310c5'
-import {overlooks} from './overlooks.js?v=e4181a4310c5'
-import {snowDrop} from './relief.js?v=e4181a4310c5'
-import {surveyDay,loadSurvey,wideColour} from './earth-survey.js?v=e4181a4310c5'
+import {spots} from './cities.js?v=21db25e10399'
+import {overlooks} from './overlooks.js?v=21db25e10399'
+import {snowDrop} from './relief.js?v=21db25e10399'
+import {surveyDay,loadSurvey,wideColour} from './earth-survey.js?v=21db25e10399'
 const {sin,cos,asin,atan2,sqrt,round,min,max,abs,log2,PI}=Math,rad=PI/180,R=6371000
 
 export const side=512,cells=[10,20,40,80,160,320,640,1280,2560],fine=5,head=8
@@ -67,11 +67,11 @@ export function packGround(place,colour,cover){
 
 // Whole names, so that optics/release.py can pin them to the site revision.
 const files={
- tokyo:['./ground-tokyo.webp?v=e4181a4310c5','./cover-tokyo.webp?v=e4181a4310c5'],seattle:['./ground-seattle.webp?v=e4181a4310c5','./cover-seattle.webp?v=e4181a4310c5'],
- nyc:['./ground-nyc.webp?v=e4181a4310c5','./cover-nyc.webp?v=e4181a4310c5'],paris:['./ground-paris.webp?v=e4181a4310c5','./cover-paris.webp?v=e4181a4310c5'],
- london:['./ground-london.webp?v=e4181a4310c5','./cover-london.webp?v=e4181a4310c5'],venice:['./ground-venice.webp?v=e4181a4310c5','./cover-venice.webp?v=e4181a4310c5'],
- chamonix:['./ground-chamonix.webp?v=e4181a4310c5','./cover-chamonix.webp?v=e4181a4310c5'],fuji:['./ground-fuji.webp?v=e4181a4310c5','./cover-fuji.webp?v=e4181a4310c5'],
- geiranger:['./ground-geiranger.webp?v=e4181a4310c5','./cover-geiranger.webp?v=e4181a4310c5']
+ tokyo:['./ground-tokyo.webp?v=21db25e10399','./cover-tokyo.webp?v=21db25e10399'],seattle:['./ground-seattle.webp?v=21db25e10399','./cover-seattle.webp?v=21db25e10399'],
+ nyc:['./ground-nyc.webp?v=21db25e10399','./cover-nyc.webp?v=21db25e10399'],paris:['./ground-paris.webp?v=21db25e10399','./cover-paris.webp?v=21db25e10399'],
+ london:['./ground-london.webp?v=21db25e10399','./cover-london.webp?v=21db25e10399'],venice:['./ground-venice.webp?v=21db25e10399','./cover-venice.webp?v=21db25e10399'],
+ chamonix:['./ground-chamonix.webp?v=21db25e10399','./cover-chamonix.webp?v=21db25e10399'],fuji:['./ground-fuji.webp?v=21db25e10399','./cover-fuji.webp?v=21db25e10399'],
+ geiranger:['./ground-geiranger.webp?v=21db25e10399','./cover-geiranger.webp?v=21db25e10399']
 }
 export const places=[...spots.map(([,key,lat,lon])=>({key,lat,lon})),...overlooks.map(({id,lat,lon})=>({key:id,lat,lon}))]
  .filter(({key})=>files[key])
@@ -119,7 +119,7 @@ async function laidOut(place){
  const words=(await loadSurvey())?.base??null
  await turn
  if(wanted.key!==place.key)return null
- if(!worker){worker=new Worker('./country-worker.js?v=e4181a4310c5',{type:'module'});known=null}
+ if(!worker){worker=new Worker('./country-worker.js?v=21db25e10399',{type:'module'});known=null}
  const {lat,lon,layout}=place,job=new Promise((yes,no)=>{
    worker.onmessage=({data:{out,error}})=>error?no(Error(error)):yes(withHead(place,layout,out))
    worker.onerror=e=>{worker.terminate();worker=null;no(Error(e.message||'No worker'))}
@@ -147,7 +147,7 @@ export function seePin(lat,lon,{finest=0}={}){
  }
  loadSurvey().catch(()=>null).then(survey=>{
    if(seeing!==job)return
-   const w=job.worker=new Worker('./satellite-worker.js?v=e4181a4310c5',{type:'module'})
+   const w=job.worker=new Worker('./satellite-worker.js?v=21db25e10399',{type:'module'})
    w.onerror=e=>end(e.message||'No worker')
    w.onmessage=({data:{words,source,error}})=>{
      // What was on its way when somebody chose another pin.

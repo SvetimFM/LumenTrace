@@ -10,17 +10,17 @@
 // Draws are seeded by the address of a building. Only what is mapped is ever
 // lent, never what was inferred, and only within 180 m: then a second map that
 // shows the same block says the same of it.
-import {earcut} from './geo.js?v=e4181a4310c5'
-import {inside} from './mapdata.js?v=e4181a4310c5'
-import {rng} from './world.js?v=e4181a4310c5'
-import {lotSeed,roofPlan} from './architecture.js?v=e4181a4310c5'
-import {citySeed} from './cities.js?v=e4181a4310c5'
-import {substances,substanceId} from './substance.js?v=e4181a4310c5'
-import {cultureAt,storeys,facades,styles,curved,since,frames,towers} from './cultures.js?v=e4181a4310c5'
-import {landmarksIn,factsOf} from './landmarks.js?v=e4181a4310c5'
-import {fitRoads} from './kerbs.js?v=e4181a4310c5'
-import {rgbOf,inkOf} from './earth-buildings.js?v=e4181a4310c5'
-import {tint} from './solids.js?v=e4181a4310c5'
+import {earcut} from './geo.js?v=21db25e10399'
+import {inside} from './mapdata.js?v=21db25e10399'
+import {rng} from './world.js?v=21db25e10399'
+import {lotSeed,roofPlan} from './architecture.js?v=21db25e10399'
+import {citySeed} from './cities.js?v=21db25e10399'
+import {substances,substanceId} from './substance.js?v=21db25e10399'
+import {cultureAt,storeys,facades,styles,curved,since,frames,towers} from './cultures.js?v=21db25e10399'
+import {landmarksIn,factsOf} from './landmarks.js?v=21db25e10399'
+import {fitRoads} from './kerbs.js?v=21db25e10399'
+import {rgbOf,inkOf} from './earth-buildings.js?v=21db25e10399'
+import {tint} from './solids.js?v=21db25e10399'
 const {abs,min,max,sqrt,exp,log,hypot,round,ceil,tan,imul,PI}=Math
 // Mappers write what they see from the street: "red" is the red of a tile or a
 // painted wall, not that of a lamp, and "grey" is concrete in the sun. Whoever
@@ -817,7 +817,9 @@ export function signed(p){
 const rows=facades.map(([style,places,kindsOf,from,to,low,high,made,pitch])=>({style:styles.indexOf(style),
  places:places==='*'?null:new Set(places.split('|')),kinds:kindsOf==='*'?null:new Set(kindsOf.split(' ')),
  from,to,low,high,made:made==='*'?null:new Set(made.split(' ').map(substanceId)),pitch}))
-const rowFor=(f,culture,kind=kindOf(f),floors=f.floors??1,year=f.year??culture.year)=>rows.find(r=>(!r.places||r.places.has(culture.name))&&(!r.kinds||r.kinds.has(kind))&&year>=r.from&&year<=r.to&&
+const tallest=max(...rows.map(r=>r.high))
+// Every house has a front, also one of 260 floors and one of which nobody knows the year.
+const rowFor=(f,culture,kind=kindOf(f),floors=min(tallest,f.floors||1),year=f.year||culture.year)=>rows.find(r=>(!r.places||r.places.has(culture.name))&&(!r.kinds||r.kinds.has(kind))&&year>=r.from&&year<=r.to&&
    floors>=r.low&&floors<=r.high&&(!r.made||r.made.has(f.material)))
 export function facadeOf(f,culture){
  const kind=kindOf(f)

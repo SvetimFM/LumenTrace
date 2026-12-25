@@ -1,12 +1,12 @@
-import {spots,project,unproject,meters,features,roadWidth,zone,vector,timeLabel} from './mapdata.js?v=e4181a4310c5'
-import {street,places,attach} from './streets.js?v=e4181a4310c5'
-import {clamp} from './world.js?v=e4181a4310c5'
-import {pinDestination,pinCamera,warm,breath} from './stream.js?v=e4181a4310c5'
-import {arrive} from './arrive.js?v=e4181a4310c5'
-import {landmarkView} from './landmark-visit.js?v=e4181a4310c5'
-import {buildingOf} from './find.js?v=e4181a4310c5'
-import {overlooks} from './overlooks.js?v=e4181a4310c5'
-import {boxHTML,findBox,builtIn} from './find-box.js?v=e4181a4310c5'
+import {spots,project,unproject,meters,features,roadWidth,zone,vector,timeLabel} from './mapdata.js?v=21db25e10399'
+import {street,places,attach} from './streets.js?v=21db25e10399'
+import {clamp} from './world.js?v=21db25e10399'
+import {pinDestination,pinCamera,warm,breath} from './stream.js?v=21db25e10399'
+import {arrive} from './arrive.js?v=21db25e10399'
+import {landmarkView} from './landmark-visit.js?v=21db25e10399'
+import {buildingOf} from './find.js?v=21db25e10399'
+import {overlooks} from './overlooks.js?v=21db25e10399'
+import {boxHTML,findBox,builtIn} from './find-box.js?v=21db25e10399'
 const {abs}=Math
 // Stand in a place that find() or lookup() of dist/find.js has found. The scene bears its name.
 export async function standAt(place,date,hour){
@@ -32,7 +32,7 @@ const named=(s,p)=>{
 const span={country:6,region:8,island:12,mountain:13,nature:13,water:13}
 export async function destination(i,date,hour){
  const [name,key,,,h]=spots[i];
- if(!places.has(key))attach(key,await fetch('./locations/'+key+'.json?v=e4181a4310c5').then(r=>r.json()));
+ if(!places.has(key))attach(key,await fetch('./locations/'+key+'.json?v=21db25e10399').then(r=>r.json()));
  return warm(street(key,name,date,hour??h))
 }
 const $=id=>document.getElementById(id);

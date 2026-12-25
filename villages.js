@@ -3,13 +3,13 @@
 // region (`homes` in dist/cultures.js), and everybody who asks is told so.
 // Nothing here looks at where a map begins or ends, only at what lies around a
 // place. So two maps that lie over each other get the same houses.
-import {cellAt,cellKey,put,spread,covering,boundsOf} from './cells.js?v=e4181a4310c5'
-import {inside,project,meters} from './mapdata.js?v=e4181a4310c5'
-import {lotSeed,roofPlan} from './architecture.js?v=e4181a4310c5'
-import {rng} from './world.js?v=e4181a4310c5'
-import {cultureAt,homes} from './cultures.js?v=e4181a4310c5'
-import {substanceId} from './substance.js?v=e4181a4310c5'
-import {complete} from './facts.js?v=e4181a4310c5'
+import {cellAt,cellKey,put,spread,covering,boundsOf} from './cells.js?v=21db25e10399'
+import {inside,project,meters} from './mapdata.js?v=21db25e10399'
+import {lotSeed,roofPlan} from './architecture.js?v=21db25e10399'
+import {rng} from './world.js?v=21db25e10399'
+import {cultureAt,homes} from './cultures.js?v=21db25e10399'
+import {substanceId} from './substance.js?v=21db25e10399'
+import {complete} from './facts.js?v=21db25e10399'
 const {min,max,abs,floor,ceil,round,hypot,sin,cos,atan2}=Math
 
 // Buildings of a map are complete for 445 m, so up to here a place knows its

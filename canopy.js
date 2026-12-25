@@ -1,18 +1,18 @@
 // Tree local axes: +Y along each branch, X/Z along its cross section.
 // The existing oriented-ellipsoid BVH bounds also bound tapered wood and leaf
 // volumes. The ray kernel resolves individual leaves *inside* each volume.
-import {heightAt} from './ground.js?v=e4181a4310c5'
-import {settlement,coverAt} from './land-cover.js?v=e4181a4310c5'
-import {onWalk} from './seasons.js?v=e4181a4310c5'
-import {lotSeed} from './architecture.js?v=e4181a4310c5'
-import {inside} from './mapdata.js?v=e4181a4310c5'
-import {openSight} from './famous.js?v=e4181a4310c5'
-import {rng} from './world.js?v=e4181a4310c5'
-import {datesOf} from './phenology.js?v=e4181a4310c5'
-import {extents,inTheWay} from './solids.js?v=e4181a4310c5'
-import {trunkOf,footOf} from './genus.js?v=e4181a4310c5'
-import {dress,autumnOf} from './leaves.js?v=e4181a4310c5'
-import {habitOf,cutBack,pollard} from './habits.js?v=e4181a4310c5'
+import {heightAt} from './ground.js?v=21db25e10399'
+import {settlement,coverAt} from './land-cover.js?v=21db25e10399'
+import {onWalk} from './seasons.js?v=21db25e10399'
+import {lotSeed} from './architecture.js?v=21db25e10399'
+import {inside} from './mapdata.js?v=21db25e10399'
+import {openSight,sown} from './famous.js?v=21db25e10399'
+import {rng} from './world.js?v=21db25e10399'
+import {datesOf} from './phenology.js?v=21db25e10399'
+import {extents,inTheWay} from './solids.js?v=21db25e10399'
+import {trunkOf,footOf} from './genus.js?v=21db25e10399'
+import {dress,autumnOf} from './leaves.js?v=21db25e10399'
+import {habitOf,cutBack,pollard} from './habits.js?v=21db25e10399'
 const {PI,sin,cos,atan2,asin,abs,min,max,hypot,round,floor,sqrt}=Math
 const smooth=(a,b,v)=>{const t=max(0,min(1,(v-a)/(b-a)));return t*t*(3-2*t)}
 // A climatological approximation, not an observed weather record. Opposite
@@ -366,7 +366,10 @@ export function plantCanopy(A,g,s,view,paths,limit,stats){
    // A mixed stand framing the original inlet, with an open path to shore.
    for(const [x,z,h,k] of [[-5.8,1.15,8.6,0],[8.9,2.6,10,1],[-12.1,-1.4,12.8,2],[-12.7,-8.3,6.7,3],[13,-3,15,2]])add(x-ox,z-oz,h,k)
  }
- for(const [x,z,h,v,species,wide,turn,from,air,genus,trunk] of g.trees||[])if(from!=='park'||!openSight(g,x,z))add(x,z,h,species??(arid?4:v<.76?2:v<.92?1:0),mapped&&species!==4,wide,turn,air,genus,trunk)
+ for(const t of g.trees||[])if(!sown(t)||!openSight(g,t[0],t[1])){
+   const [x,z,h,v,species,wide,turn,,air,genus,trunk]=t
+   add(x,z,h,species??(arid?4:v<.76?2:v<.92?1:0),mapped&&species!==4,wide,turn,air,genus,trunk)
+ }
  if(arid&&!g.ground){
    // Dry washes support scatterings of low shrubs and widely separated
    // nurse plants. A fixed grid keeps their root systems on the same land.

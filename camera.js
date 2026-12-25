@@ -1,82 +1,82 @@
-import {experiment,lightTable,loadPlan,loadPlans} from './light-table.js?v=e4181a4310c5'
-import {trackSurvey} from './survey.js?v=e4181a4310c5'
-import {printURL} from './photograph.js?v=e4181a4310c5'
-import {edited,visitStore,tabRecord,saveTab,readTab,replayEdits,districtEdits,installEdits,shiftEdits} from './world-edits.js?v=e4181a4310c5'
-import {appendEntity,removeEntity,propCapacity} from './entity.js?v=e4181a4310c5'
-import {specimenInfo} from './specimen.js?v=e4181a4310c5'
-import {trackedInfo} from './surface-frame.js?v=e4181a4310c5'
-import {filmAspect} from './gate.js?v=e4181a4310c5'
-import {sceneReadout,windowFilm,drawingOffered,irisLabel} from './readout.js?v=e4181a4310c5'
-import {probePanel,passWheel} from './probe-panel.js?v=e4181a4310c5'
-import {probeFacts} from './probe.js?v=e4181a4310c5'
-import {fieldOf,unitLabel,totalZoom} from './matter-depth.js?v=e4181a4310c5'
-import {refreshAnchor,travelBy,dragDetail,visibleWing,pickFrame,setField,endField,selection,anchorLens,snapshot,startDetail,leaveDetail,detailZoom,detailLimits,detailSpan} from './inspection.js?v=e4181a4310c5'
-import {autofocus} from './autofocus.js?v=e4181a4310c5'
-import {approach as zooming} from './approach.js?v=e4181a4310c5'
-import {rides} from './ride.js?v=e4181a4310c5'
-import {focusMark} from './focus-mark.js?v=e4181a4310c5'
-import {facing} from './facing.js?v=e4181a4310c5'
-import {cityPairs,pairsUI} from './city-pairs.js?v=e4181a4310c5'
-import {composeInstallation,witness} from './field-letters.js?v=e4181a4310c5'
-import {lettersUI} from './letters-ui.js?v=e4181a4310c5'
-import {skies as weatherModes,conditions,turned,said} from './weather.js?v=e4181a4310c5'
-import {realAir,seen} from './air.js?v=e4181a4310c5'
-import {gizmo,translate} from './gizmo.js?v=e4181a4310c5'
-import {districtApproach} from './orbit-site.js?v=e4181a4310c5'
-import {bloomCentre,nadir,macroPose} from './spatial.js?v=e4181a4310c5'
-import {surfaceOf,escapeAction,recordStep} from './navigation.js?v=e4181a4310c5'
-import {attachSite,siteLights,leaveBed,enterBed,returnToSite} from './light-field.js?v=e4181a4310c5'
-import {structureParams,previewStructure,commitStructure} from './structures.js?v=e4181a4310c5'
-import {thingParams,previewThing,startWithThings} from './thing-sheet.js?v=e4181a4310c5'
-import {isThing,become,stand,rowOfThing,sizeText,THING_FORM} from './catalogue.js?v=e4181a4310c5'
-import {universe,here,descend,sampleWorld,decodeWorld,bindWorld,seattle,garden,pier,revisit,sameLocation} from './continuum.js?v=e4181a4310c5'
-import {waterfront,findHabitat,nearbyHabitat,hasWorker,habitatView,seedBlooms} from './seasons.js?v=e4181a4310c5'
-import {orbitTitle,orbitData} from './earth-record.js?v=e4181a4310c5'
-import {heightAt} from './ground.js?v=e4181a4310c5'
-import {clearance,terrestrial,wheelRange,liftRange} from './earth-flight.js?v=e4181a4310c5'
-import {chartAt,chartRadius,flyoverView} from './earth-navigation.js?v=e4181a4310c5'
-import {locationFrame,habitatFrame,macroSite,carrySky,groundPoint,compass,visiblePatch} from './roam.js?v=e4181a4310c5'
-import {pollinatorPose} from './garden.js?v=e4181a4310c5'
-import {calendarLabel,dayLabel,seasonPanel,playYear} from './calendar.js?v=e4181a4310c5';
-import {gateways,isGate,gateAt,crossedGate,portalPose,validSeed,grove,groveSpot,seasonStop,worldDate,worldID} from './journey.js?v=e4181a4310c5';
-import {identify,families} from './drop.js?v=e4181a4310c5';
-import {viewpoints,frameAt} from './viewpoints.js?v=e4181a4310c5';
-import {chooseWorld} from './itinerary.js?v=e4181a4310c5';
-import {overlooks} from './overlooks.js?v=e4181a4310c5';
-import {pinhole,minimumFocus,atFocal,focalAt,focalMarks,focalSteps,limitZoom,WIDE,farthest} from './zoom.js?v=e4181a4310c5';
-import {TEXT_FORM,TEXT_LIMIT,textLabel,sculpture} from './lettering.js?v=e4181a4310c5';
-import {instants,finishes,shapes,sunAt,aimSun,sunXY,stageDefaults,halfSizes,propFloor,setFinish,depthOf,moveDepth,moveOnScreen,place} from './stage.js?v=e4181a4310c5';
-import {subjectBase} from './subjects.js?v=e4181a4310c5';
-import {runClock,advanceTo} from './clock.js?v=e4181a4310c5'
-import {grabBloom,plants} from './garden.js?v=e4181a4310c5';
-import {afterRain} from './after-rain.js?v=e4181a4310c5';
-import {route,linkTo,restoreLink} from './share.js?v=e4181a4310c5';
-import {silks,skies,styles,cloth,saveFrame,HZ} from './drape.js?v=e4181a4310c5';
-import {basinFloor} from './water.js?v=e4181a4310c5'
-import {splashAt,liquidHit,waterReading} from './impacts.js?v=e4181a4310c5'
-import {frameSilk,touchSilk,instrument,makePrint,loadPrint} from './nocturne.js?v=e4181a4310c5';
-import {rig,rigs,gels,papers} from './lighting.js?v=e4181a4310c5';
-import {cafeView,cafeRange} from './cafe.js?v=e4181a4310c5'
-import {microscope,samples,zoomLabel,readSlide} from './matter.js?v=e4181a4310c5';
-import {dailyCamera} from './daily.js?v=e4181a4310c5';
-import {kitHTML,wireKit} from './kit.js?v=e4181a4310c5';
-import {helios,profileSpec,parseProfile} from './profiles.js?v=e4181a4310c5';
-import {walker} from './walk.js?v=e4181a4310c5';
-import {quality} from './quality.js?v=e4181a4310c5';
-import {pavilionMap,pavilion,exposePrints,nearGate,PHOTO,catalog} from './pavilion.js?v=e4181a4310c5';
-import {fields} from './field.js?v=e4181a4310c5';
-import {windowFields,hereWindow,mountWindow,prepareWindow} from './window-frame.js?v=e4181a4310c5'
-import {placeCard} from './place-card.js?v=e4181a4310c5';
-import {landmarkNamed,landmarkView} from './landmark-visit.js?v=e4181a4310c5'
-import {whatIs,placeOf,geometryID,warm,pinCamera,terrainCamera,fieldDestination,overlookDestination,advance,scheduled,visitRegion,peopled} from './stream.js?v=e4181a4310c5';
-import {atlas,destination,standAt} from './atlas.js?v=e4181a4310c5';
-import {street,places,attach,wander} from './streets.js?v=e4181a4310c5';
-import {mapOf} from './years.js?v=e4181a4310c5';
-import {spots,timeLabel,sunlight,inside} from './mapdata.js?v=e4181a4310c5';
-import {formats,glass,filmScale,worlds,forms,materials,changeMaterial,generate,startSeed,clamp,object,exposure} from './world.js?v=e4181a4310c5';
-import {Darkroom} from './darkroom.js?v=e4181a4310c5';
-import {shelve,shelfMenu,gestures} from './features.js?v=e4181a4310c5'
-import {viewfinder,readings,say} from './viewfinder.js?v=e4181a4310c5'
+import {experiment,lightTable,loadPlan,loadPlans} from './light-table.js?v=21db25e10399'
+import {trackSurvey} from './survey.js?v=21db25e10399'
+import {printURL} from './photograph.js?v=21db25e10399'
+import {edited,visitStore,tabRecord,saveTab,readTab,replayEdits,districtEdits,installEdits,shiftEdits} from './world-edits.js?v=21db25e10399'
+import {appendEntity,removeEntity,propCapacity} from './entity.js?v=21db25e10399'
+import {specimenInfo} from './specimen.js?v=21db25e10399'
+import {trackedInfo} from './surface-frame.js?v=21db25e10399'
+import {filmAspect} from './gate.js?v=21db25e10399'
+import {sceneReadout,windowFilm,drawingOffered,irisLabel} from './readout.js?v=21db25e10399'
+import {probePanel,passWheel} from './probe-panel.js?v=21db25e10399'
+import {probeFacts} from './probe.js?v=21db25e10399'
+import {fieldOf,unitLabel,totalZoom} from './matter-depth.js?v=21db25e10399'
+import {refreshAnchor,travelBy,dragDetail,visibleWing,pickFrame,setField,endField,selection,anchorLens,snapshot,startDetail,leaveDetail,detailZoom,detailLimits,detailSpan} from './inspection.js?v=21db25e10399'
+import {autofocus} from './autofocus.js?v=21db25e10399'
+import {approach as zooming} from './approach.js?v=21db25e10399'
+import {rides} from './ride.js?v=21db25e10399'
+import {focusMark} from './focus-mark.js?v=21db25e10399'
+import {facing} from './facing.js?v=21db25e10399'
+import {cityPairs,pairsUI} from './city-pairs.js?v=21db25e10399'
+import {composeInstallation,witness} from './field-letters.js?v=21db25e10399'
+import {lettersUI} from './letters-ui.js?v=21db25e10399'
+import {skies as weatherModes,conditions,turned,said} from './weather.js?v=21db25e10399'
+import {realAir,seen} from './air.js?v=21db25e10399'
+import {gizmo,translate} from './gizmo.js?v=21db25e10399'
+import {districtApproach} from './orbit-site.js?v=21db25e10399'
+import {bloomCentre,nadir,macroPose} from './spatial.js?v=21db25e10399'
+import {surfaceOf,escapeAction,recordStep} from './navigation.js?v=21db25e10399'
+import {attachSite,siteLights,leaveBed,enterBed,returnToSite} from './light-field.js?v=21db25e10399'
+import {structureParams,previewStructure,commitStructure} from './structures.js?v=21db25e10399'
+import {thingParams,previewThing,startWithThings} from './thing-sheet.js?v=21db25e10399'
+import {isThing,become,stand,rowOfThing,sizeText,THING_FORM} from './catalogue.js?v=21db25e10399'
+import {universe,here,descend,sampleWorld,decodeWorld,bindWorld,seattle,garden,pier,revisit,sameLocation} from './continuum.js?v=21db25e10399'
+import {waterfront,findHabitat,nearbyHabitat,hasWorker,habitatView,seedBlooms} from './seasons.js?v=21db25e10399'
+import {orbitTitle,orbitData} from './earth-record.js?v=21db25e10399'
+import {heightAt} from './ground.js?v=21db25e10399'
+import {clearance,terrestrial,wheelRange,liftRange} from './earth-flight.js?v=21db25e10399'
+import {chartAt,chartRadius,flyoverView} from './earth-navigation.js?v=21db25e10399'
+import {locationFrame,habitatFrame,macroSite,carrySky,groundPoint,compass,visiblePatch} from './roam.js?v=21db25e10399'
+import {pollinatorPose} from './garden.js?v=21db25e10399'
+import {calendarLabel,dayLabel,seasonPanel,playYear} from './calendar.js?v=21db25e10399';
+import {gateways,isGate,gateAt,crossedGate,portalPose,validSeed,grove,groveSpot,seasonStop,worldDate,worldID} from './journey.js?v=21db25e10399';
+import {identify,families} from './drop.js?v=21db25e10399';
+import {viewpoints,frameAt} from './viewpoints.js?v=21db25e10399';
+import {chooseWorld} from './itinerary.js?v=21db25e10399';
+import {overlooks} from './overlooks.js?v=21db25e10399';
+import {pinhole,minimumFocus,atFocal,focalAt,focalMarks,focalSteps,limitZoom,WIDE,farthest} from './zoom.js?v=21db25e10399';
+import {TEXT_FORM,TEXT_LIMIT,textLabel,sculpture} from './lettering.js?v=21db25e10399';
+import {instants,finishes,shapes,sunAt,aimSun,sunXY,stageDefaults,halfSizes,propFloor,setFinish,depthOf,moveDepth,moveOnScreen,place} from './stage.js?v=21db25e10399';
+import {subjectBase} from './subjects.js?v=21db25e10399';
+import {runClock,advanceTo} from './clock.js?v=21db25e10399'
+import {grabBloom,plants} from './garden.js?v=21db25e10399';
+import {afterRain} from './after-rain.js?v=21db25e10399';
+import {route,linkTo,restoreLink} from './share.js?v=21db25e10399';
+import {silks,skies,styles,cloth,saveFrame,HZ} from './drape.js?v=21db25e10399';
+import {basinFloor} from './water.js?v=21db25e10399'
+import {splashAt,liquidHit,waterReading} from './impacts.js?v=21db25e10399'
+import {frameSilk,touchSilk,instrument,makePrint,loadPrint} from './nocturne.js?v=21db25e10399';
+import {rig,rigs,gels,papers} from './lighting.js?v=21db25e10399';
+import {cafeView,cafeRange} from './cafe.js?v=21db25e10399'
+import {microscope,samples,zoomLabel,readSlide} from './matter.js?v=21db25e10399';
+import {dailyCamera} from './daily.js?v=21db25e10399';
+import {kitHTML,wireKit} from './kit.js?v=21db25e10399';
+import {helios,profileSpec,parseProfile} from './profiles.js?v=21db25e10399';
+import {walker} from './walk.js?v=21db25e10399';
+import {quality} from './quality.js?v=21db25e10399';
+import {pavilionMap,pavilion,exposePrints,nearGate,PHOTO,catalog} from './pavilion.js?v=21db25e10399';
+import {fields} from './field.js?v=21db25e10399';
+import {windowFields,hereWindow,mountWindow,prepareWindow} from './window-frame.js?v=21db25e10399'
+import {placeCard} from './place-card.js?v=21db25e10399';
+import {landmarkNamed,landmarkView} from './landmark-visit.js?v=21db25e10399'
+import {whatIs,placeOf,geometryID,warm,pinCamera,terrainCamera,fieldDestination,overlookDestination,advance,scheduled,visitRegion,peopled} from './stream.js?v=21db25e10399';
+import {atlas,destination,standAt} from './atlas.js?v=21db25e10399';
+import {street,places,attach,wander} from './streets.js?v=21db25e10399';
+import {mapOf} from './years.js?v=21db25e10399';
+import {spots,timeLabel,sunlight,inside} from './mapdata.js?v=21db25e10399';
+import {formats,glass,filmScale,worlds,forms,materials,changeMaterial,generate,startSeed,clamp,object,exposure} from './world.js?v=21db25e10399';
+import {Darkroom} from './darkroom.js?v=21db25e10399';
+import {shelve,shelfMenu,gestures} from './features.js?v=21db25e10399'
+import {viewfinder,readings,say} from './viewfinder.js?v=21db25e10399'
 const $=q=>document.getElementById(q),$$=q=>Array.from(document.querySelectorAll(q)),pic=$('screen'),ctx=pic.getContext('2d');
 const axes=gizmo(pic)
 const room=new Darkroom(pic,feedback);
@@ -140,7 +140,7 @@ async function editTable(){
  if(!scene.experiment||instrumentEditor||saveBusy||!loaded||crossing)return
  stopMotion(false)
  const original=scene
- const {editInstrument}=await import('./app.js?v=e4181a4310c5')
+ const {editInstrument}=await import('./app.js?v=21db25e10399')
  if(original!==scene||instrumentEditor||saveBusy)return
  const draft=saveFrame(scene)
  instrumentEditor=editInstrument(draft,(experiment,png)=>{
@@ -1666,7 +1666,7 @@ async function filmSubject(){
  const isCurrent=()=>original===($('matter')?.camera?.scene??scene)&&!crossing&&!saveBusy&&!inFlight
  try{
    const [{scaleSite,scaleStopsFor},{openScaleFilm},{exposePlan}]=await Promise.all([
-     import('./scale-path.js?v=e4181a4310c5'),import('./scale-controls.js?v=e4181a4310c5'),import('./agent-captures.js?v=e4181a4310c5')])
+     import('./scale-path.js?v=21db25e10399'),import('./scale-controls.js?v=21db25e10399'),import('./agent-captures.js?v=21db25e10399')])
    if(!isCurrent())return
    const {width,height}=room.gate.whole,viewport={width,height}
    const locked=!!original.inspect?.site,initial=saveFrame(original)
@@ -2950,7 +2950,7 @@ sequenceButton.onclick=async()=>{
  if(daily||!loaded||saveBusy||crossing||qualityPanel.busy)return
  const original=scene
  try{
-   const {openBracket}=await import('./bracket.js?v=e4181a4310c5')
+   const {openBracket}=await import('./bracket.js?v=21db25e10399')
    if(original!==scene||saveBusy||crossing)return
    openBracket({room,scene,dialog,near:nearLimit(),scale:scene.landing?.flight?null:filmSubject,save:async item=>{
      roll.unshift(item);rollUI();const ok=await idbPut(item);if(inHall())refreshHall();return ok
@@ -2988,7 +2988,7 @@ function shoreCamera(s){
 }
 async function arrival(w){
  const a=seattle(w)
- if(!places.has('seattle'))attach('seattle',await fetch('./locations/seattle.json?v=e4181a4310c5').then(r=>r.json()))
+ if(!places.has('seattle'))attach('seattle',await fetch('./locations/seattle.json?v=21db25e10399').then(r=>r.json()))
  return warm(shoreCamera(bindWorld(street('seattle','Seattle waterfront',a.date,a.hour),a)))
 }
 function carry(from,to){
@@ -3019,7 +3019,7 @@ async function landed(pin){
      try{
        s=await pinCamera(lat,lon,date,hour,false,true)
      }catch{
-       const {biomeAt}=await import('./pin-terrain.js?v=e4181a4310c5')
+       const {biomeAt}=await import('./pin-terrain.js?v=21db25e10399')
        const home={lat,lon,biome:await biomeAt(lat,lon)}
        s=await terrainCamera(home,w.seed,date,hour)
      }
@@ -3069,7 +3069,7 @@ async function flyEarth(seed,restore=null,initialState=null){
  let ahead=null
  const address=pin=>JSON.stringify([pin.city,pin.lat,pin.lon,pin.date,pin.hour,pin.seed])
  try{
-   const {earthFlight}=await import('./earth.js?v=e4181a4310c5')
+   const {earthFlight}=await import('./earth.js?v=21db25e10399')
    let origin=pier
    if(urban()&&!offEarth()&&!scene.field){
      origin=scene.originCity==='seattle'&&!scene.ox&&!scene.oz&&Math.hypot(scene.target[0]-scene.start[0],scene.target[2]-scene.start[2])<.01&&!scene.privatePin?pier:groundPoint(scene)
@@ -3469,7 +3469,7 @@ if(!daily){
  showShelf()
 }
 if(!daily&&window.top===window){
- const registration=import('./webmcp.js?v=e4181a4310c5').then(({installWebMCP})=>installWebMCP(host))
+ const registration=import('./webmcp.js?v=21db25e10399').then(({installWebMCP})=>installWebMCP(host))
    .catch(error=>console.warn('Lumen agent controls unavailable',error))
  const registry=window.toolManager||document.modelContext
  try{registry?.waitForToolsUntil?.(registration)}

@@ -1,21 +1,21 @@
-import {horizon} from './earth-render.js?v=e4181a4310c5'
-import {districtViews} from './district-views.js?v=e4181a4310c5'
-import {actorFrame} from './actor-frame.js?v=e4181a4310c5'
-import {withBeams} from './beams.js?v=e4181a4310c5'
-import {streetLights} from './stage.js?v=e4181a4310c5'
+import {horizon} from './earth-render.js?v=21db25e10399'
+import {districtViews} from './district-views.js?v=21db25e10399'
+import {actorFrame} from './actor-frame.js?v=21db25e10399'
+import {withBeams} from './beams.js?v=21db25e10399'
+import {streetLights} from './stage.js?v=21db25e10399'
 // A wet pane is local to its camera. The outer scene keeps the exact same
 // map, material seed, solar direction, clock, props and actor acceleration
 // structure as a normal district exposure. The cap index follows the
 // resident planting nodes. Both remain visible to secondary rays.
-import {wetSurface} from './rain-glass.js?v=e4181a4310c5'
-import {pack} from './world.js?v=e4181a4310c5'
-import {districtView,places,street,attach} from './streets.js?v=e4181a4310c5'
-import {mapOf} from './years.js?v=e4181a4310c5'
-import {fields,frameField,generateField} from './field.js?v=e4181a4310c5'
-import {fieldDestination} from './stream.js?v=e4181a4310c5'
-import {frameFor} from './light-field.js?v=e4181a4310c5'
-import {plantingEyes} from './practical.js?v=e4181a4310c5'
-import {frameBasis,lensCentre,toGarden,gardenVector,toDistrict,localPoint} from './spatial.js?v=e4181a4310c5'
+import {wetSurface} from './rain-glass.js?v=21db25e10399'
+import {pack} from './world.js?v=21db25e10399'
+import {districtView,places,street,attach} from './streets.js?v=21db25e10399'
+import {mapOf} from './years.js?v=21db25e10399'
+import {fields,frameField,generateField} from './field.js?v=21db25e10399'
+import {fieldDestination} from './stream.js?v=21db25e10399'
+import {frameFor} from './light-field.js?v=21db25e10399'
+import {plantingEyes} from './practical.js?v=21db25e10399'
+import {frameBasis,lensCentre,toGarden,gardenVector,toDistrict,localPoint} from './spatial.js?v=21db25e10399'
 
 export const windowFields=['quay','alpine','canyon','estuary']
 export const hereWindow=3+windowFields.length

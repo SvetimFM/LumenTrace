@@ -1,9 +1,9 @@
-import {printBlob,dataURL} from './photograph.js?v=e4181a4310c5'
-import {bool,choice,int,num,obj,motionKeys} from './agent-camera.js?v=e4181a4310c5'
-import {createVideo,videoFormats} from './agent-video.js?v=e4181a4310c5'
-import {scaleStops,checkScale,scaleSite} from './scale-path.js?v=e4181a4310c5'
-import {frameAspect,frameSize} from './gate.js?v=e4181a4310c5'
-import {createTray} from './agent-tray.js?v=e4181a4310c5'
+import {printBlob,dataURL} from './photograph.js?v=21db25e10399'
+import {bool,choice,int,num,obj,motionKeys} from './agent-camera.js?v=21db25e10399'
+import {createVideo,videoFormats} from './agent-video.js?v=21db25e10399'
+import {scaleStops,checkScale,scaleSite} from './scale-path.js?v=21db25e10399'
+import {frameAspect,frameSize} from './gate.js?v=21db25e10399'
+import {createTray} from './agent-tray.js?v=21db25e10399'
 
 const shape=(side,maxSamples)=>({
  width:int(32,side,'Output pixels. Supply both dimensions for an exact frame.'),
@@ -83,7 +83,7 @@ function analyze(c){
 async function filmOf(room,base,plan,aspect,seconds,signal){
  if(plan.keyframes||plan.scale)throw Error('A film by the director brings its own keyframes.')
  if(base.type!==6||base.inspect||!room.city)throw Error('Go out into a street first.')
- const [{direct,framesOf},{solids}]=await Promise.all([import('./director.js?v=e4181a4310c5'),import('./film.js?v=e4181a4310c5')])
+ const [{direct,framesOf},{solids}]=await Promise.all([import('./director.js?v=21db25e10399'),import('./film.js?v=21db25e10399')])
  const film=await direct(base,room.city,{take:plan.film.take??0,solids,aspect,seconds,breathe:async()=>{signal.throwIfAborted();await delay(0)}})
  return {film,poseAt:framesOf(film,plan.fps??24)}
 }
@@ -96,13 +96,13 @@ export async function exposePlan({room,base,origin,viewport,plan,width,height,sa
    checkScale(base,plan,settings,frames,origin)
    base=await scaleSite(room,base,plan.scale,viewport,signal)
  }
- const [{renderFilm},{captureTrack}]=await Promise.all([import('./agent-film.js?v=e4181a4310c5'),import('./track.js?v=e4181a4310c5')])
+ const [{renderFilm},{captureTrack}]=await Promise.all([import('./agent-film.js?v=21db25e10399'),import('./track.js?v=21db25e10399')])
  const directed=plan.film?await filmOf(room,base,plan,width/height,frames/fps,signal):null
  const track=captureTrack(base,plan,frames,settings,origin)
  let audio
  if(directed){
    track.poseAt=directed.poseAt
-   const [{audioFormats},{soundOf}]=await Promise.all([import('./agent-video.js?v=e4181a4310c5'),import('./film-sound.js?v=e4181a4310c5')])
+   const [{audioFormats},{soundOf}]=await Promise.all([import('./agent-video.js?v=21db25e10399'),import('./film-sound.js?v=21db25e10399')])
    // Without an encoder for sound the film is silent, as others are. The sound is computed
    // before the first picture: both ask the same traffic, and it does not like to go back.
    if(plan.sound!==false&&format&&(await audioFormats())[format]){

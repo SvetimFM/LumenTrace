@@ -4,15 +4,15 @@
 // Data first: which stand a trade has and who sells at the kerb in which
 // country. One program sets all of them out, in rows with aisles between them,
 // clear of walls, doors, streets, water, trees and whatever else stands there.
-import {filled} from './years.js?v=e4181a4310c5'
-import {canopyPosts,indoorsAt,wallAhead} from './fabric.js?v=e4181a4310c5'
-import {onCarriageway,raisedWays,pierPlaces} from './pavement.js?v=e4181a4310c5'
-import {kinds,parse,footprints} from './things.js?v=e4181a4310c5'
-import {lotSeed,placeSeed} from './architecture.js?v=e4181a4310c5'
-import {inside} from './mapdata.js?v=e4181a4310c5'
-import {polyBounds,covered} from './habitat.js?v=e4181a4310c5'
-import {rng} from './world.js?v=e4181a4310c5'
-import {around,boundsOf,spread} from './cells.js?v=e4181a4310c5'
+import {filled} from './years.js?v=21db25e10399'
+import {canopyPosts,indoorsAt,wallAhead} from './fabric.js?v=21db25e10399'
+import {onCarriageway,raisedWays,pierPlaces} from './pavement.js?v=21db25e10399'
+import {kinds,parse,footprints} from './things.js?v=21db25e10399'
+import {lotSeed,placeSeed} from './architecture.js?v=21db25e10399'
+import {inside} from './mapdata.js?v=21db25e10399'
+import {polyBounds,covered} from './habitat.js?v=21db25e10399'
+import {rng} from './world.js?v=21db25e10399'
+import {around,boundsOf,spread} from './cells.js?v=21db25e10399'
 const {abs,min,max,sin,cos,hypot,atan2,floor,round,ceil,PI}=Math
 
 // Which stand a trade has in the open or under a roof: a row of `kinds` and the

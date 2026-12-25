@@ -2,7 +2,7 @@
 // downloaded tile. Split its centrelines at the actual intersections,
 // then walk the right-hand faces to close the lanes and pavements. The
 // first station is the midpoint of a canonical edge, never a clip point.
-import {lotSeed} from './architecture.js?v=e4181a4310c5'
+import {lotSeed} from './architecture.js?v=21db25e10399'
 
 const {min,max,abs,atan2,hypot}=Math
 const within=(x,z,r)=>max(abs(x),abs(z))<=r

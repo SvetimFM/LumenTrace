@@ -6,17 +6,17 @@
 //
 // They join the shops of dist/shops.js, so that the same programs find the rooms
 // behind them, cut the walls, draw them and tell about them.
-import {openBefore,openRun,partsAt} from './fabric.js?v=e4181a4310c5'
-import {interiors,kindOf} from './interiors.js?v=e4181a4310c5'
-import {tradeProgram} from './rooms.js?v=e4181a4310c5'
-import {inside} from './mapdata.js?v=e4181a4310c5'
-import {covers} from './famous.js?v=e4181a4310c5'
-import {surface} from './parts.js?v=e4181a4310c5'
-import {lotSeed} from './architecture.js?v=e4181a4310c5'
-import {rng} from './world.js?v=e4181a4310c5'
-import {around,cellAt,put} from './cells.js?v=e4181a4310c5'
-import {polyBounds,covered} from './habitat.js?v=e4181a4310c5'
-import {climbs} from './storeys.js?v=e4181a4310c5'
+import {openBefore,openRun,partsAt} from './fabric.js?v=21db25e10399'
+import {interiors,kindOf} from './interiors.js?v=21db25e10399'
+import {tradeProgram} from './rooms.js?v=21db25e10399'
+import {inside} from './mapdata.js?v=21db25e10399'
+import {covers} from './famous.js?v=21db25e10399'
+import {surface} from './parts.js?v=21db25e10399'
+import {lotSeed} from './architecture.js?v=21db25e10399'
+import {rng} from './world.js?v=21db25e10399'
+import {around,cellAt,put} from './cells.js?v=21db25e10399'
+import {polyBounds,covered} from './habitat.js?v=21db25e10399'
+import {climbs} from './storeys.js?v=21db25e10399'
 const {abs,min,max,hypot}=Math
 
 // half and high: the opening. side: how much of the wall the frame around it
@@ -123,6 +123,22 @@ function hang(q,gate,e,at,run,byEdge,most=9,wide=widths(gate)){
  return false
 }
 
+// Where shops take the whole wall of a house, the widest one leaves a place for its door
+// at one of its ends, as the houses of a shopping street have it: as much as two flights
+// of stairs beside each other need. At least 2.4 m of the shop remain. put: hangs the door there, if it can.
+const GIVES=2.2
+function aside({e},own,put){
+ for(const q of own.filter(q=>q.X!==undefined&&!q.gate&&q.level===0&&!q.facts.whole&&!q.roofed&&q.over!=='plate'&&q.over!=='floor'&&2*q.w-GIVES>=2.4).sort((a,b)=>b.w-a.w)){
+   const {m,w,X,Z}=q
+   for(const side of m<e.l/2?[-1,1]:[1,-1]){
+     const at=m+side*(w-GIVES/2+.02)
+     q.w=w-GIVES/2;q.m=m-side*GIVES/2;q.X=X-side*e.dx*GIVES/2;q.Z=Z-side*e.dz*GIVES/2
+     if(put(at))return true
+     Object.assign(q,{m,w,X,Z})
+   }
+ }
+ return false
+}
 // list: the shops with their walls. Turns the plates of offices into doors.
 // gates: the doors that no shop of the map stands for. down: the entrances of
 // the underground that begin in a house, by their number on the map.
@@ -223,12 +239,16 @@ export function gatesOf(g,map,country,list,byEdge,{row,street}){
    tries.sort((a,b)=>b.score-a.score)
    // The door that somebody has mapped, before another place on the same wall: that one
    // is taken by a shop, then.
-   for(const {e,at,run,most} of [...tries.filter(t=>t.known).map(t=>({...t,most:.5})),...tries.map(t=>({...t,most:ROUND}))]){
+   const into=({e,at,run,most},wide)=>{
      const open=openAt(e,at)
-     if(open<2)continue
+     if(open<2)return false
      const q=door('house_door','',{house:true},e.x+e.dx*at,e.z+e.dz*at)
-     if(hang(q,gates.house,e,at,openRun(map,e,[max(run[0],at-ROUND),min(run[1],at+ROUND),run[2]],at),byEdge,most,[.7,.55])){q.open=open;out.push(q);break}
+     if(!hang(q,gates.house,e,at,openRun(map,e,[max(run[0],at-ROUND),min(run[1],at+ROUND),run[2]],at),byEdge,most,wide))return false
+     q.open=open;out.push(q)
+     return true
    }
+   if(![...tries.filter(t=>t.known).map(t=>({...t,most:.5})),...tries.map(t=>({...t,most:ROUND}))].some(t=>into(t,[.7,.55])))
+     tries.some(t=>aside(t,byEdge.get(t.e)??[],at=>into({...t,at,most:.3},[.55])))
  }
  return {gates:out,down}
 }

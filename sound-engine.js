@@ -10,7 +10,7 @@
 // A bank of noise is shared by all: one long loop for each octave, with a level of exactly 1.
 // A voice reads it from places of its own and scales each band. So the spectrum that
 // comes out is the one that was asked for, for sixteen multiplications a sample.
-import {centres,lengths,noiseLoops,dice} from './sound-noise.js?v=e4181a4310c5'
+import {centres,lengths,noiseLoops,dice} from './sound-noise.js?v=21db25e10399'
 const {PI,sin,cos,exp,abs,sqrt,min,max,floor,round,pow,random}=Math
 const N=128,TAU=2*PI
 

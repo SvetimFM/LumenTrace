@@ -2,7 +2,7 @@
 // bench, behind a counter. Each is a row of data, for somebody 1.75 m tall, and
 // people.js bends knees and elbows to it. Metres and radians in the frame of the
 // person: u to the right, y up, v ahead.
-import {doneIn} from './bygone-dress.js?v=e4181a4310c5'
+import {doneIn} from './bygone-dress.js?v=21db25e10399'
 const {abs,min,max,sin,cos,asin,sqrt,floor,PI}=Math
 // The ways to hold a hand: open, closed around something upright or a handle, flat on
 // something, closed over a bar.

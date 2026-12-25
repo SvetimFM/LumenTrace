@@ -1,23 +1,23 @@
-import {basinFloor} from './water.js?v=e4181a4310c5'
-import {propOffset,lampOffset,indexLights,maxPacket} from './practical.js?v=e4181a4310c5'
-import {appendEntity,removeEntity,maxDistrictProps,propCapacity} from './entity.js?v=e4181a4310c5'
-import {heightAt} from './ground.js?v=e4181a4310c5'
-import {conditions,packWeather} from './weather.js?v=e4181a4310c5'
-import {packFlash} from './lightning.js?v=e4181a4310c5'
-import {packAir} from './air.js?v=e4181a4310c5'
-import {packClouds} from './clouds.js?v=e4181a4310c5'
-import {packNight} from './night.js?v=e4181a4310c5'
-import {frameBasis} from './spatial.js?v=e4181a4310c5'
+import {basinFloor} from './water.js?v=21db25e10399'
+import {propOffset,lampOffset,indexLights,maxPacket} from './practical.js?v=21db25e10399'
+import {appendEntity,removeEntity,maxDistrictProps,propCapacity} from './entity.js?v=21db25e10399'
+import {heightAt} from './ground.js?v=21db25e10399'
+import {conditions,packWeather} from './weather.js?v=21db25e10399'
+import {packFlash} from './lightning.js?v=21db25e10399'
+import {packAir} from './air.js?v=21db25e10399'
+import {packClouds} from './clouds.js?v=21db25e10399'
+import {packNight} from './night.js?v=21db25e10399'
+import {frameBasis} from './spatial.js?v=21db25e10399'
 export {frameBasis}
 // City editing is expressed in world metres. Camera motion leaves props in place.
-import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=e4181a4310c5';
-import {sculpture,textLabel,TEXT_FORM} from './lettering.js?v=e4181a4310c5';
-import {structural,structureNames,structureRecipe} from './structure-geometry.js?v=e4181a4310c5';
-import {isThing,thingRecipe,thingLights} from './catalogue.js?v=e4181a4310c5';
-import {lampsOf} from './made.js?v=e4181a4310c5'
-import {shopLights} from './pier-site.js?v=e4181a4310c5'
-import {within} from './premises.js?v=e4181a4310c5'
-import {sunlight} from './mapdata.js?v=e4181a4310c5';
+import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=21db25e10399';
+import {sculpture,textLabel,TEXT_FORM} from './lettering.js?v=21db25e10399';
+import {structural,structureNames,structureRecipe} from './structure-geometry.js?v=21db25e10399';
+import {isThing,thingRecipe,thingLights} from './catalogue.js?v=21db25e10399';
+import {lampsOf} from './made.js?v=21db25e10399'
+import {shopLights} from './pier-site.js?v=21db25e10399'
+import {within} from './premises.js?v=21db25e10399'
+import {sunlight} from './mapdata.js?v=21db25e10399';
 const {cos,sin,tan,atan2,hypot,PI}=Math,rad=PI/180;
 export const instants=['Clock','Sunrise','Noon','Golden hour','Blue hour','Night','Manual'];
 export const finishes=['Light','Chrome','Crystal','Gold','Amber','Lagoon','Porcelain','Obsidian'];
@@ -115,7 +115,7 @@ export function streetLights(s,a,city){
  a[1388]=+!!city?.stats?.neighbourhood
  const t=clamp((s.alt+.14)/.37,0,1),noon=t*t*(3-2*t),dim=(least=1)=>s.neon*(1+(least-1)*noon)
  const indoors=s.neon&&city?.indoors?.length?city.indoors.map(([x,y,z,id,radius,r,g,b,least])=>[x,y,z,id,radius,...[r,g,b].map(v=>v*dim(least))]):null
- const roomy=a=>packNight(openRooms(s,a,city?.rooms??[],dim),s,city)
+ const roomy=a=>packNight(openRooms(s,a,city?.rooms??[],dim,city?.holes??[]),s,city)
  if(!indoors&&!city?.lamps?.length||!s.neon||s.alt>=.18&&!indoors)return roomy(a)
  // Floodlights and lamps of another year bring a size and a colour of their own, and come on with the street.
  const on=s.neon*clamp((.18-s.alt)/.24,0,1),dusk=s.alt<.18?city.lamps.map(q=>q.length>5?[...q.slice(0,5),...q.slice(5).map(v=>v*on)]:q):[]
@@ -130,22 +130,27 @@ export function streetLights(s,a,city){
 // and how many there are.
 export const ROOMS=6,ROOM_WORDS=16
 const FADE=1.5
-function openRooms(s,a,rooms,dim){
+function openRooms(s,a,rooms,dim,ways){
  const [x,y,z]=s.target,near=[]
  for(const r of rooms)if(r.open){
    const [u,v]=within(r,x,z)
    near.push([hypot(Math.max(r.a-u,0,u-r.b),Math.max(-v,0,v-r.d),Math.max(0,y-r.y-r.top,r.above?r.y-y:0)),r])
  }
- const n=Math.min(ROOMS,near.length)
- if(!n||a.length+n*ROOM_WORDS>maxPacket)return a
+ const n=Math.min(ROOMS,near.length),holes=a[1387]?ways:[]
+ if(!n||a.length+n*ROOM_WORDS+holes.length*6>maxPacket)return a
  near.sort((p,q)=>p[0]-q[0]||p[1].i-q[1].i)
- const b=new Float32Array(a.length+n*ROOM_WORDS),next=near[n]?.[0]??Infinity
+ const b=new Float32Array(a.length+n*ROOM_WORDS+holes.length*6),next=near[n]?.[0]??Infinity
  b.set(a);b[1384]=a.length;b[1385]=n
  for(let i=0;i<n;i++){
-   const {X,Z,yaw,a:from,b:to,d,y,top,above,opening:[wide,high],sky,fill:[r,g,l,least]}=near[i][1],own=Math.min(1,(next-near[i][0])/FADE),m=own*dim(least)
-   // The walls, the back and the ceiling belong to it, with their inner faces.
-   b.set([X,Z,cos(yaw),sin(yaw),from-.03,to+.03,d+.03,y+top+.03,wide,high,1+(sky-1)*own,above?y-.3:-1e5,r*m,g*m,l*m],a.length+i*ROOM_WORDS)
+   const {X,Z,yaw,a:from,b:to,d,y,top,above,opening:[wide,high],sky,tunnel=0,fill:[r,g,l,least]}=near[i][1],own=Math.min(1,(next-near[i][0])/FADE),m=own*dim(least)
+   // The walls, the back and the ceiling belong to it, with their inner faces, and the
+   // tunnel at both its ends.
+   b.set([X-tunnel*sin(yaw),Z-tunnel*cos(yaw),cos(yaw),sin(yaw),from-.03,to+.03,d+.03+2*tunnel,y+top+.03,wide,high,1+(sky-1)*own,above?y-.3:-1e5,r*m,g*m,l*m],a.length+i*ROOM_WORDS)
  }
+ // The ways down to a station, where the ground is open (groundOpen in
+ // optics/street.h).
+ for(const [i,h] of holes.entries())b.set(h,a.length+n*ROOM_WORDS+i*6)
+ b[1387]+=holes.length
  // Nothing falls from the sky on whoever is in one.
  if(!near[0][0])b[60]=0
  return b

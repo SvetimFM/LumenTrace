@@ -6,9 +6,9 @@
 // Our frame is x east, y up, z north, and that is left-handed. glTF is right-handed,
 // a thing there looks along +z and has its right side at -x. So x changes its sign and
 // every triangle runs the other way round: what looks north here looks ahead there.
-import {substances,substanceTable,substanceRow} from './substance.js?v=e4181a4310c5'
-import {hulls} from './hull.js?v=e4181a4310c5'
-import {ready,solidsOf,poseOf,pack,unpack,LIMIT} from './made.js?v=e4181a4310c5'
+import {substances,substanceTable,substanceRow} from './substance.js?v=21db25e10399'
+import {hulls} from './hull.js?v=21db25e10399'
+import {ready,solidsOf,poseOf,pack,unpack,LIMIT} from './made.js?v=21db25e10399'
 const {abs,acos,cos,floor,max,min,round,sin,sqrt,PI}=Math
 
 // --- triangles that pile up ----------------------------------------------

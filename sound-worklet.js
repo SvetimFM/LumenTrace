@@ -1,5 +1,5 @@
 // The audio thread of the page. All it does is in sound-engine.js.
-import {Engine} from './sound-engine.js?v=e4181a4310c5'
+import {Engine} from './sound-engine.js?v=21db25e10399'
 registerProcessor('world-sound',class extends AudioWorkletProcessor{
  constructor(){
    super()

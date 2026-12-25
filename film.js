@@ -1,12 +1,12 @@
 // Film this place. The director (director.js) scouts and hands over a film as data. This
 // feature runs it through the finder with the clock of the world, and lets go of the camera
 // as soon as somebody else takes it. The same film becomes a file through lumen_video.
-import {direct,poseOf,shotAt} from './director.js?v=e4181a4310c5'
-import {districtViews} from './district-views.js?v=e4181a4310c5'
-import {detailView} from './streets.js?v=e4181a4310c5'
-import {mapOf} from './years.js?v=e4181a4310c5'
-import {geometryID,warm} from './stream.js?v=e4181a4310c5'
-import {player} from './film-sound.js?v=e4181a4310c5'
+import {direct,poseOf,shotAt} from './director.js?v=21db25e10399'
+import {districtViews} from './district-views.js?v=21db25e10399'
+import {detailView} from './streets.js?v=21db25e10399'
+import {mapOf} from './years.js?v=21db25e10399'
+import {geometryID,warm} from './stream.js?v=21db25e10399'
+import {player} from './film-sound.js?v=21db25e10399'
 
 const {min,max,abs}=Math
 const pose=['target','distance','yaw','pitch','lens','stop','focus','time','ev','hour','az','alt']
@@ -25,7 +25,7 @@ export async function solids(s){
  return districtViews.get(mapOf(s),geometryID(s),detailView(s))??null
 }
 export function styled(){
- if(!document.getElementById('filmStyle'))document.head.append(Object.assign(document.createElement('link'),{id:'filmStyle',rel:'stylesheet',href:new URL('./film.css?v=e4181a4310c5',import.meta.url)}))
+ if(!document.getElementById('filmStyle'))document.head.append(Object.assign(document.createElement('link'),{id:'filmStyle',rel:'stylesheet',href:new URL('./film.css?v=21db25e10399',import.meta.url)}))
 }
 
 // "Make a movie", "a film of this place" (docs/ask.md).

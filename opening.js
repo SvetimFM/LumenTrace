@@ -1,8 +1,8 @@
 // The page opens with a shot of its own. The first picture stands, and then the camera comes
 // down the last few metres to where the visitor will stand. It ends exactly in the view that
 // the page would have shown without it. Whoever touches anything has the camera at once.
-import {blockers} from './blockers.js?v=e4181a4310c5'
-import {smooth,mix} from './moves.js?v=e4181a4310c5'
+import {blockers} from './blockers.js?v=21db25e10399'
+import {smooth,mix} from './moves.js?v=21db25e10399'
 const {atan2,sin,cos,min}=Math,body=.4,far=60
 
 // Metres back, up and to the side of the place where it ends, the finest first.

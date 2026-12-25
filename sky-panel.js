@@ -1,10 +1,10 @@
 // The sky in the hand: what stands in it at this moment, by name and place, the hours that
 // are worth looking up for, and the clouds. A strip at the foot of the picture, so that the
 // sky changes before one's eyes. Places come from dist/heavens.js, clouds from dist/clouds.js.
-import {heavens,known} from './night.js?v=e4181a4310c5'
-import {cloudsOf} from './clouds.js?v=e4181a4310c5'
-import * as weather from './weather.js?v=e4181a4310c5'
-import {sunlight} from './mapdata.js?v=e4181a4310c5'
+import {heavens,known,auroraOf} from './night.js?v=21db25e10399'
+import {cloudsOf} from './clouds.js?v=21db25e10399'
+import * as weather from './weather.js?v=21db25e10399'
+import {sunlight} from './mapdata.js?v=21db25e10399'
 const {PI,atan2,asin,abs,max,min,round}=Math,deg=180/PI
 // What the last weather left on the ground stays when another one comes (dist/weather.js).
 const turned=(s,want)=>weather.turned?.(s,want)??want
@@ -40,7 +40,21 @@ export const wonders=[
    const c=moment(s,c=>c.alt*deg<-7&&(m=>m.phase>.985&&m.seen*deg>14&&m.seen*deg<40)(known().bodies(c)[1]),31),m=c&&known().bodies(c)[1]
    return c&&{...time(c),...toward(m.az,m.seen-.12,35),...fair(s),clouds:{cover:.3,cirrus:.2,halo:0}}}},
  {id:'rainbow',name:'Rainbow',find:s=>{const c=moment(s,between(5,14),1);return c&&{...time(c),...toward(c.az+PI,.42-c.alt*.5,18),...turned(s,{forecast:4,weatherStrength:.8}),record:undefined,clouds:{bow:1,veil:0,cover:.62}}}},
- {id:'halo',name:'Ring around the sun',find:s=>{const c=moment(s,between(16,32),1);return c&&{...time(c),...toward(c.az,c.alt,18),...fair(s),clouds:{cover:.02,cirrus:.3,halo:.85}}}}
+ {id:'halo',name:'Ring around the sun',find:s=>{const c=moment(s,between(16,32),1);return c&&{...time(c),...toward(c.az,c.alt,18),...fair(s),clouds:{cover:.02,cirrus:.3,halo:.85}}}},
+ // The next night of a great shower in which its radiant stands high and the Moon does not.
+ {id:'meteors',name:'Shooting stars',find:s=>{
+   const year=+s.date.slice(0,4),nights=[year,year+1].flatMap(y=>['01-03','05-05','08-12','12-13'].map(d=>y+'-'+d)).filter(d=>d>=s.date)
+   let best
+   for(const date of nights)for(const hour of [22,23,0,1,2,3,4]){
+     const c=when(s,hour,date),q=c.alt*deg<-15&&known().showers(c)[0],m=q&&known().bodies(c)[1]
+     const worth=q?q.rate*(m.seen>0?1-.8*m.phase:1):0
+     if(worth>25&&worth>(best?.worth??0))best={worth,c,q}
+   }
+   return best&&{...time(best.c),...toward(atan2(best.q.dir[0],best.q.dir[2]),.85,18),neon:0,...fair(s),clouds:clear}}},
+ // The night of the tenth of May 2024, for everybody who slept through it.
+ {id:'aurora',name:'Northern lights',find:s=>{
+   const c=[23,0,1,22,2,21,3,20,4,19,5].map(h=>when(s,h,'2024-05-10')).find(c=>c.alt*deg<-9),q=c&&auroraOf(c)
+   return q?.strength>.002&&{...time(c),...toward(atan2(...q.to),q.gap<-150?.9:.45,16),neon:0,...fair(s),clouds:clear}}}
 ]
 // Ends what falls, so that a clear sky is no longer that of the rain which was there before.
 const dry=s=>s.forecast||s.rain?{...turned(s,{forecast:0}),record:undefined,rain:0}:{}
@@ -69,6 +83,9 @@ export function sentence(s){
    return down&&later(s,s.hour)?`The sun sets at ${clock(down.hour)}, in the ${windOf(down.az)}.${stands}`:down?`The sun is climbing. It sets at ${clock(down.hour)}.${stands}`:'The sun does not set today.'
  }
  if(alt>-6)return 'Dusk or dawn.'.replace('Dusk or dawn',later(s,s.hour)?'The sun has just set':'The sun is about to rise')+stands
+ const shower=alt<-12&&c.cover<.6&&m.showers?.(s)[0],lights=alt<-9&&c.cover<.6&&auroraOf(s)
+ if(lights.strength>.004)return `The ${s.lat<0?'southern':'northern'} lights are out tonight.`+stands
+ if(shower?.rate>25)return `The night of the ${shower.name}: about ${round(shower.rate/5)*5} shooting stars an hour.`+stands
  return (alt>-18?'The last light of the sun is still in the air.':'Night.')+(stands||' The Moon is down.')
 }
 // A Moon as small as a letter, with its true face.
@@ -80,7 +97,7 @@ const dot=q=>q.id==='moon'?moonIcon(q):`<i style="background:${q.id==='sun'?'#ff
 
 export async function start(world,given,end=()=>document.querySelector('[data-feature=sky]')?.click()){
  if(!document.getElementById('skyStyle')){
-   const link=Object.assign(document.createElement('link'),{rel:'stylesheet',id:'skyStyle',href:new URL('./sky-panel.css?v=e4181a4310c5',import.meta.url).href})
+   const link=Object.assign(document.createElement('link'),{rel:'stylesheet',id:'skyStyle',href:new URL('./sky-panel.css?v=21db25e10399',import.meta.url).href})
    await new Promise(done=>{link.onload=link.onerror=done;document.head.append(link)})
  }
  const el=document.createElement('section'),came=document.activeElement
@@ -154,4 +171,30 @@ export async function start(world,given,end=()=>document.querySelector('[data-fe
    el.remove()
    if(inside)(came?.isConnected?came:document.getElementById('worldTools'))?.focus?.({preventScroll:true})
  }
+}
+// A sentence about the sky (docs/ask.md): "show me the northern lights", "where is Jupiter?".
+// Returns what was done or seen, or nothing when it is about something else.
+const said=[['aurora',/\b(northern|southern|polar) lights?\b|\baurora/],['meteors',/\bshooting stars?\b|\bmeteors?\b|\bfalling stars?\b/],['rainbow',/\brainbow/],
+ ['halo',/\bhalo\b|\bring around the sun\b|\bsun ?dogs?\b/],['blue',/\bblue hour\b/],['moon',/\bfull moon\b/],['stars',/\bmilky way\b|\bstars\b|\bstarry\b/]]
+const heaven=[[1,/\bclear sk(y|ies)\b|\bno clouds\b|\bcloudless\b/],[2,/\ba few clouds\b/],[5,/\bovercast\b|\bclosed sky\b/],[4,/\bmany clouds\b|\bmore clouds\b/],[3,/\bclouds?\b|\bcloudy\b/]]
+export async function say(world,wish){
+ const s=world.scene(),text=String(wish?.text??'').toLowerCase()
+ if(!hasSky(s))return
+ await heavens()
+ const [id]=said.find(([,r])=>r.test(text))??[],turnTo=q=>world.change(s=>Object.assign(s,toward(q.az,q.up,q.lens),{optic:0,inspect:undefined}))
+ if(id){
+   const w=wonders.find(w=>w.id===id),found=w?.find(s)
+   if(!found)return `No ${w.name.toLowerCase()} here at this time of the year.`
+   world.change(s=>Object.assign(s,{...id==='rainbow'?{}:dry(s),...found,optic:0,inspect:undefined}))
+   return id==='aurora'?'The northern lights of the tenth of May 2024.':`${w.name}, ${found.date??s.date} at ${clock(found.hour??s.hour)}.`
+ }
+ // By its name: what is up, and what is not.
+ const up=present(s).find(q=>text.includes(q.name.toLowerCase().replace(/^the /,'')))
+ if(up){turnTo(up);return `${up.name} stands in the ${windOf(up.az)}, ${round(up.up*deg)} degrees up.`}
+ const below=known().bodies(s).find(b=>new RegExp('\\b'+b.id+'\\b').test(text))
+ if(below)return `${below.id==='moon'||below.id==='sun'?'The ':''}${below.name} is ${below.seen<.03?'below the horizon now':'too faint to be seen now'}.`
+ const [i]=heaven.find(([,r])=>r.test(text))??[]
+ if(i===undefined)return
+ world.change(s=>Object.assign(s,{...dry(s),clouds:covers[i][1]}))
+ return i===1?'A clear sky.':i===5?'A closed sky.':'Clouds.'
 }

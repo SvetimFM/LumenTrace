@@ -1,8 +1,8 @@
 // Somebody else drives: along a way (routeTo in wayfinding.js) with the pedals and the
 // wheel that a visitor has too. They stop at red, and motoring.js brakes for whoever is in
 // the way, as it does for everybody.
-import {follow} from './wayfinding.js?v=e4181a4310c5'
-import {signalAt,gap} from './junctions.js?v=e4181a4310c5'
+import {follow} from './wayfinding.js?v=21db25e10399'
+import {signalAt,gap} from './junctions.js?v=21db25e10399'
 const {abs,min,max,sin,cos,atan,hypot,sqrt,tan}=Math
 const clamp=(v,a,b)=>max(a,min(b,v))
 // The stop lines on a way: how far from its start, and which phase lets one go.

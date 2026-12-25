@@ -14,12 +14,20 @@ const heads=[
 const line=[[-48,40,-3],[-42,47,5],[-36,50,6],[-31,48,2],[-26,44.5,-6],[-20,43,-9],[-14,39,-13],[-8,41,-14],[-2,43.5,-14],[4,46,-10],[10,50,-3],[16,53,2],[22,55,5],[28,55,5.5],[34,52.5,4],[40,51.5,1],[46,54,-1.5],[52,50,-6]]
 export default {
  id:'mount-rushmore',name:'Mount Rushmore',words:'mount rushmore national memorial washington jefferson roosevelt lincoln presidents heads south dakota keystone black hills',city:'Keystone',country:'United States',
- at:[43.878856,-103.458875],heading:135,year:1941,foot:{w:100,l:56},deep:true,sea:1686,
- source:'National Park Service, Mount Rushmore (each head 60 feet high, noses 20 feet, faces southeast); OpenStreetMap (place); the form of the rock around them is assumed',
+ at:[43.878856,-103.458875],heading:135,year:1941,foot:{w:100,l:56},stand:[0,19.5],deep:true,sea:1686,
+ source:'National Park Service, Mount Rushmore (each head 60 feet high, noses 20 feet, faces southeast); OpenStreetMap (place); public elevation tiles (the ground below the heads); the form of the rock around them is assumed',
  dims:[{what:'height of the first head from the chin',m:18.3,along:'y',from:40,to:60,in:{u:[19,33],v:[6,30]}},{what:'height of the last head from the chin',m:18.3,along:'y',from:23.7,to:43,in:{u:[-28,-15],v:[-2,14]}}],
- view:{eye:[18,-14,190],look:[2,30,0],lens:62,hour:10,near:[10,0,80]},
+ view:{eye:[0,1.7,230],look:[2,36,0],lens:80,hour:9,near:[10,0,80]},
  build(k){
    const near=k.level>0,H=18.3
+   // The land in front of the wall, over the foot of the heads.
+   const land=[[-18,-9.5,-2.3,3.6,10.6,16.4,17.7],[-27,-19.6,-13,-8,-4.6,-1,-1],[-35,-28,-22,-18,-16,-16,-17],[-44,-37,-31,-28,-27,-28,-31]]
+   const ground=(u,v)=>{const x=min(5.999,max(0,(u+45)/15)),z=min(2.999,max(0,(v-15)/15)),i=x|0,j=z|0,s=x-i,t=z-j;return (land[j][i]*(1-s)+land[j][i+1]*s)*(1-t)+(land[j+1][i]*(1-s)+land[j+1][i+1]*s)*t}
+   // A block as it came off the mountain: two uneven rings and a lid.
+   const stone=(u,y,v,s,look)=>{
+     const m=5,t=6.3*k.random(),ring=(h,w)=>Array.from({length:m},(_,i)=>{const a=t+(i+.5*k.random())*2*PI/m,r=w*s*(.8+.4*k.random());return [u+r*sin(a),y+h*s+.3*s*(k.random()-.5),v+r*cos(a)]})
+     k.loft([ring(-.8,.95),ring(.05,1.1),ring(.7,.6)],look,{cap:true})
+   }
    // ---- the wall of rock: rows from its deep foot up its front, over the top and down behind
    const n=line.length,r=(i,j)=>sin(i*12.9+j*78.2)*.6+sin(i*3.7-j*5.1)*.4
    if(near){
@@ -35,9 +43,9 @@ export default {
      // The two ends of the wall, closed from the front to the back.
      for(const i of [0,n-1])for(let a=0,b=m-1;a+1<b;)if(a<=(m-1-b)*2){k.tri(all[a][i],all[a+1][i],all[b][i],rock);a++}else{k.tri(all[a][i],all[b-1][i],all[b][i],rock);b--}
      // Boulders on both shoulders of the mountain.
-     for(const [a,b,c,s] of [[-39,46,3,6.5],[-45,38,3,6],[-34,46,3,4.5],[-41,33,9,6],[44,49,-2,7],[49,43,-2,6.5],[39,46,2,5],[47,33,4,7]])k.ball(a,b,c,s,s*.95,s*.8,rock,{turn:a*7,tilt:12})
+     for(const [a,b,c,s] of [[-39,46,3,6.5],[-45,38,3,6],[-34,46,3,4.5],[-41,33,9,6],[44,49,-2,7],[49,43,-2,6.5],[39,46,2,5],[47,33,4,7]])stone(a,b,c,s,rock)
      // The heap of blasted stone at the foot.
-     for(let i=0;i<46;i++){const u=(k.random()-.5)*70+2,q=k.random();k.box(u,20+q*16,-12-q*16,-8.5-q*13+2*k.random(),2+3*k.random(),2+3*k.random(),i%3?old:rock,{turn:90*k.random(),tilt:30*k.random()})}
+     for(let i=0;i<10;i++){const u=(k.random()-.5)*84,q=k.random(),v=21+q*19,s=1.6+2.2*k.random();stone(u,ground(u,v)+s*.35,v,s,i%3?old:rock)}
    }else{
      for(const [a,b,t,v] of [[-49,-31,48,2],[-31,-13,42,-9],[-13,4,42,-13],[4,18,50,-3],[18,36,54,4],[36,53,51,-1]]){k.box((a+b)/2,(v-33)/2,-30,t,b-a,33+v,'granite-grey #ada496');k.wedge((a+b)/2,v+17,-30,28,b-a,34,'granite-grey #a59b8c')}
    }
@@ -62,8 +70,8 @@ export default {
      for(let j=1;j<P.length;j++)for(let i=1;i<A.length;i++){const m=abs(A[i]+A[i-1])/2,t=T[j],l=t>.86||m>62&&t>.2||h.beard==='jaw'&&(t<.2&&m>10||m>50&&t<.5)?hair:face;k.quad(P[j-1][i-1],P[j-1][i],P[j][i],P[j][i-1],l)}
    })
    if(near){
-     // Curls beside Washington's ears, his collar and the edge of his coat.
-     k.at(26,40,12.5,8,()=>{for(const s of [-1,1]){for(let i=0;i<3;i++)k.limb([s*6.3,4+i*2.1,2.2],[s*6.6,4.4+i*2.1,-3],1.15,hair);k.limb([s*1.6,-1,4.6],[s*7.5,-15,8.6],1.1,hair,{top:.6});k.limb([s*4.6,1,2],[s*9.5,-10,5.5],1.3,hair,{top:.8})}k.limb([0,-1,4.4],[0,-13,9],1.5,face,{top:.5})})
+     // Curls beside Washington's ears.
+     k.at(26,40,12.5,8,()=>{for(const s of [-1,1]){for(let i=0;i<3;i++)k.limb([s*6.3,4+i*2.1,2.2],[s*6.6,4.4+i*2.1,-3],1.15,hair);}})
      // The bridge of Roosevelt's glasses, and his moustache.
      k.at(-3.6,24.8,-6.5,-30,()=>{for(const s of [-1,1]){k.beam([s*.8,10.6,8.4],[s*3.6,10.9,7],.35,face);k.limb([s*.5,6.2,8.4],[s*3,5.4,7.1],.75,hair,{top:.35})}})
    }

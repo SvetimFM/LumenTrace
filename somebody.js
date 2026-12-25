@@ -3,17 +3,17 @@
 // something, and she answers from her day as it is (dist/lives.js, dist/days.js,
 // dist/talk.js). Nobody real is meant, nothing leaves this page, and names are
 // written as text, never as markup.
-import {participant,trafficAt} from './streets.js?v=e4181a4310c5'
-import {mapOf} from './years.js?v=e4181a4310c5'
-import {landOf} from './fleets.js?v=e4181a4310c5'
-import {conditions} from './weather.js?v=e4181a4310c5'
-import {airOf,agesOf} from './wardrobe.js?v=e4181a4310c5'
-import {bodyOf} from './people.js?v=e4181a4310c5'
-import {whoIs} from './lives.js?v=e4181a4310c5'
-import {townOf,planOf,whereAt} from './days.js?v=e4181a4310c5'
-import {topics,say as answerOf,topicOf} from './talk.js?v=e4181a4310c5'
-import {leadBy,met} from './followed.js?v=e4181a4310c5'
-import {startWalk,walkOn,walkAt,newWalk} from './gait.js?v=e4181a4310c5'
+import {participant,trafficAt} from './streets.js?v=21db25e10399'
+import {mapOf} from './years.js?v=21db25e10399'
+import {landOf} from './fleets.js?v=21db25e10399'
+import {conditions} from './weather.js?v=21db25e10399'
+import {airOf,agesOf} from './wardrobe.js?v=21db25e10399'
+import {bodyOf} from './people.js?v=21db25e10399'
+import {whoIs} from './lives.js?v=21db25e10399'
+import {townOf,planOf,whereAt} from './days.js?v=21db25e10399'
+import {topics,say as answerOf,topicOf} from './talk.js?v=21db25e10399'
+import {leadBy,met} from './followed.js?v=21db25e10399'
+import {startWalk,walkOn,walkAt,newWalk} from './gait.js?v=21db25e10399'
 
 const {sin,cos,atan2,hypot,exp,PI,floor}=Math
 const put=(parent,tag,text,props={})=>{

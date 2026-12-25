@@ -5,12 +5,13 @@
 // streets.js, pavement.js and fabric.js build as if the town were level is laid on it by
 // drape(). All of it depends on a point of the world and its neighbourhood alone, so two
 // extracts of one town agree where they overlap.
-import {boundsOf,cellAt,put as keep,covering} from './cells.js?v=e4181a4310c5'
-import {inside} from './mapdata.js?v=e4181a4310c5'
-import {heightAt} from './ground.js?v=e4181a4310c5'
-import {within} from './water-levels.js?v=e4181a4310c5'
-import {finish} from './parts.js?v=e4181a4310c5'
-import {substanceId} from './substance.js?v=e4181a4310c5'
+import {boundsOf,cellAt,put as keep,covering} from './cells.js?v=21db25e10399'
+import {inside} from './mapdata.js?v=21db25e10399'
+import {heightAt} from './ground.js?v=21db25e10399'
+import {within} from './water-levels.js?v=21db25e10399'
+import {finish} from './parts.js?v=21db25e10399'
+import {substanceId} from './substance.js?v=21db25e10399'
+import {plots} from './famous.js?v=21db25e10399'
 const {abs,min,max,hypot,floor,ceil,round,sin,cos,atan2,sqrt}=Math
 const clamp=t=>max(0,min(1,t)),smooth=t=>clamp(t)**2*(3-2*clamp(t))
 // The surface: 2 m between two points, 320 m to each side.
@@ -22,14 +23,42 @@ const LEVEL=3.5
 const SHORE=48
 // Half a footway beside a carriageway, and how far a bank beside a street reaches.
 const WALK=2.4,BANK=11
+// How far around a large building a height model still has some of its roof.
+const SMEAR=44
 const area=p=>{let a=0;for(let i=0,j=p.length-2;i<p.length;j=i,i+=2)a+=p[j]*p[i+1]-p[i]*p[j+1];return abs(a)/2}
 
+// Where the public height tiles were flown with lasers or drawn from maps, they show the soil and
+// not the roofs: the United States, England and Wales, Norway, Austria, Mexico, Canada, Australia
+// and New Zealand (Terrain Tiles, data sources). There nothing is to be taken off.
+// [south, north, west, east]
+const soils=[[24.4,60,-141,-52],[51,71.5,-170,-129],[18.8,22.4,-160.5,-154.7],[14.5,32.8,-118.5,-86.7],[50.9,55.8,-5.4,1.8],[49.9,50.9,-5.8,.9],[57.9,64,4.4,11.2],[64,71.3,10,14],[66,71.3,14,20],[47.5,48.8,13.1,17],[46.7,47.5,10,16],[-44,-10,112,154],[-47.6,-34,166,179]]
+export const bareEarth=(lat,lon)=>soils.some(([s,n,w,e])=>lat>=s&&lat<=n&&lon>=w&&lon<=e)
+// Below a famous building, and as far around it as samples of 30 m carry its roof, the ground
+// is what the land around it makes likely: a membrane between the heights at its rim.
+function beneath(y,sites){
+ const mask=[]
+ for(const {p} of sites){
+   const [x0,z0,x1,z1]=boundsOf(p)
+   for(let j=1;j<wide-1;j++)for(let i=1;i<wide-1;i++){
+     const x=(i-most)*cell,z=(j-most)*cell
+     if(x>x0-SMEAR&&x<x1+SMEAR&&z>z0-SMEAR&&z<z1+SMEAR&&off(p,x,z)<SMEAR)mask.push(i+j*wide)
+   }
+ }
+ if(!mask.length)return
+ const cells=[...new Set(mask)],own=new Set(cells);let sum=0,n=0
+ for(const k of cells)for(const d of [1,-1,wide,-wide])if(!own.has(k+d)){sum+=y[k+d];n++}
+ if(!n)return
+ for(const k of cells)y[k]=sum/n
+ for(let t=0;t<400;t++){let most=0;for(const k of cells){const v=(y[k-1]+y[k+1]+y[k-wide]+y[k+wide])/4,d=1.7*(v-y[k]);y[k]+=d;most=max(most,abs(d))}if(most<.01)break}
+}
 // The hill without what stands on it. Radar and lasers from orbit see roofs and crowns.
 // Where houses stand, a bump narrower than 80 m goes, but never more of it than the
 // houses there are high. Then it is smoothed as far as 30 m samples are uncertain.
 const cell=16,most=28,wide=2*most+1
 function hill(g,height){
  let y=Float64Array.from({length:wide*wide},(_,i)=>height((i%wide-most)*cell,(floor(i/wide)-most)*cell))
+ const bare=!g.laser&&bareEarth(g.lat,g.lon)
+ if(!bare)beneath(y,plots(g).filter(q=>!q.court))
  let built=new Float64Array(wide*wide)
  for(const [h,p] of g.buildings){
    let x=0,z=0
@@ -50,8 +79,8 @@ function hill(g,height){
  }
  const reach=(f,pick)=>{for(const [a,b] of [[1,0],[0,1]])f=f.map((v,k)=>{for(let t=-2;t<=2;t++)v=pick(v,at(f,k%wide+a*t,floor(k/wide)+b*t));return v});return f}
  built=pass(built,[.2,.2,.2,.2,.2])
- const open=reach(reach(y,min),max)
- y=even(y.map((v,k)=>max(open[k],v-1.3*built[k])),[1/16,4/16,6/16,4/16,1/16])
+ const open=bare?y:reach(reach(y,min),max)
+ y=even(bare?y:y.map((v,k)=>max(open[k],v-1.3*built[k])),[1/16,4/16,6/16,4/16,1/16])
  // A quadratic spline: its slope has no steps, so neither has a street.
  return (x,z)=>{
    const u=x/cell+most,v=z/cell+most,i=round(u),j=round(v),a=u-i,b=v-j
@@ -141,9 +170,19 @@ export function grade(g,height,{rough=()=>0,dense=()=>1,brink=()=>1.2}={}){
  }
  // The doors know the shore already: a house beside a lake stands on its bank, not below it.
  shores()
+ // A famous building stands on one level, and so does its forecourt. A height model has its
+ // roof in it, and the bump that is left of that would lead up to its door.
+ const sites=plots(g)
+ for(const {p,front,court} of sites){
+   const edge=[...pieces(p,true)].map(e=>[e.x+e.dx*e.l/2,e.z+e.dz*e.l/2]),up=front.filter(([x,z])=>max(abs(x),abs(z))<EDGE).map(q=>level(...q)).sort((a,b)=>a-b),[x0,z0,x1,z1]=boundsOf(p)
+   if(!up.length||edge.filter(([x,z])=>g.water.some(([,q])=>inside(x,z,q))).length*4>edge.length)continue
+   // A court is a gorge that the heights do not know: no path across it climbs over their slope.
+   pad(p,up[up.length>>1],court?90:3,court?4:max(4,min(14,.12*hypot(x1-x0,z1-z0))))
+ }
+ const gone=p=>{const [x0,z0,x1,z1]=boundsOf(p);return sites.some(q=>inside((x0+x1)/2,(z0+z1)/2,q.p))}
  const doors=doorways(g,level,(x,z)=>{const i=round(x/PITCH)+half,j=round(z/PITCH)+half;return i<0||j<0||i>=SIDE||j>=SIDE?0:weight[i+j*SIDE]})
  // Where one outline lies within another, as a cathedral in the block around it, the smaller has the ground.
- const low=g.buildings.filter(b=>!((b[2]||0)>2.2)&&!b[5]?.open&&max(abs(b[1][0]),abs(b[1][1]))<EDGE+60).map(b=>({p:b[1],box:boundsOf(b[1]),up:b[5]?.up??0,size:area(b[1])})).sort((a,b)=>b.size-a.size)
+ const low=g.buildings.filter(b=>!((b[2]||0)>2.2)&&!b[5]?.open&&max(abs(b[1][0]),abs(b[1][1]))<EDGE+60&&!(sites.length&&gone(b[1]))).map(b=>({p:b[1],box:boundsOf(b[1]),up:b[5]?.up??0,size:area(b[1])})).sort((a,b)=>b.size-a.size)
  const owner=new Int32Array(size).fill(-1)
  for(const [i,{p,box:[x0,z0,x1,z1]}] of low.entries()){
    const x=(x0+x1)/2,z=(z0+z1)/2

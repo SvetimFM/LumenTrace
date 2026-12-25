@@ -1,8 +1,8 @@
 // "Put the Eiffel Tower here": famous buildings as things that anybody can make
 // (dist/made.js). A copy has the size of the original, or that of a toy if its record
 // says so, and is loaded when somebody asks for it.
-import {famous} from './landmark-index.js?v=e4181a4310c5'
-import {fetchFile,footReach,solidsAlone} from './famous.js?v=e4181a4310c5'
+import {famous} from './landmark-index.js?v=21db25e10399'
+import {fetchFile,footReach,solidsAlone} from './famous.js?v=21db25e10399'
 const row=what=>famous.find(q=>q.id===what)
 // What else people call them. The search words of the list (dist/landmark-index.js) are no names:
 // with "red square" and "east river" among them, "make it red" would build a cathedral.

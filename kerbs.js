@@ -2,7 +2,7 @@
 // crossing or the class of a street give a first width. What stands beside
 // the street knows better. A row of trees, lamps, hydrants and post boxes
 // follows the kerb, and no house stands on the asphalt.
-import {cellAt,put,covering} from './cells.js?v=e4181a4310c5'
+import {cellAt,put,covering} from './cells.js?v=21db25e10399'
 const {abs,min,max,hypot,floor,ceil,round}=Math
 const beside=['tree','lamp','hydrant','postbox','bench','bin','bollard','column','kiosk','phone','cabinet','bicycles','meter','poster','busstop','subway','vending','board','recycling']
 const size=24,keep=(cells,x,z,item)=>put(cells,cellAt(x,z,size),item)

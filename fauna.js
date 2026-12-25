@@ -1,9 +1,9 @@
 // What frightens the animals. Whoever walks into a flock, a ball that lands and a clap of
 // thunder are written into the scene as `startles`: when, where and how loud. From then on
 // the flight follows from the scene alone, so it can be stopped, sought and photographed.
-import {flocksOf,voicesOf} from './animals.js?v=e4181a4310c5'
-import {STRIDE,MODES} from './flock.js?v=e4181a4310c5'
-import {speciesOf} from './species.js?v=e4181a4310c5'
+import {flocksOf,voicesOf} from './animals.js?v=21db25e10399'
+import {STRIDE,MODES} from './flock.js?v=21db25e10399'
+import {speciesOf} from './species.js?v=21db25e10399'
 const {hypot,min,max}=Math
 const KEEP=24,LONG=500
 const ground=new Set([MODES.stand,MODES.walk,MODES.peck,MODES.preen])

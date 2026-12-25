@@ -6,30 +6,30 @@
 //
 // Three steps, because a city is built in this order: chambers() chooses the
 // rooms, openLots() cuts the walls that raise() draws, buildRooms() draws the rooms.
-import {FRONT,DRUM,settleRooms,isOpen,outOf,within,hasDoor,sameLine,crossing} from './premises.js?v=e4181a4310c5'
-import {isPublic,leafOf,stepsOf} from './gates.js?v=e4181a4310c5'
-import {hallOf,windowsOf,glaze,paneArea} from './halls.js?v=e4181a4310c5'
-import {furnish} from './furnish.js?v=e4181a4310c5'
-import {nameOf} from './things.js?v=e4181a4310c5'
-import {interiors,uses} from './interiors.js?v=e4181a4310c5'
-import {THING_FORM} from './catalogue.js?v=e4181a4310c5'
-import {drawnAt,finish,setPart,surface} from './parts.js?v=e4181a4310c5'
-import {substances,substanceId} from './substance.js?v=e4181a4310c5'
-import {floorAt,raiseFloor} from './pavement.js?v=e4181a4310c5'
-import {heightAt} from './ground.js?v=e4181a4310c5'
-import {sunlight} from './mapdata.js?v=e4181a4310c5'
-import {survey,coarse} from './fabric.js?v=e4181a4310c5'
-import {around,covering,cellAt,put,spread,boundsOf} from './cells.js?v=e4181a4310c5'
-import {extents} from './solids.js?v=e4181a4310c5'
-import {knownRooms} from './district-views.js?v=e4181a4310c5'
-import {sides} from './passages.js?v=e4181a4310c5'
-import {lotSeed,roofPlan} from './architecture.js?v=e4181a4310c5'
-import {glowOf,luxPerUnit} from './practical.js?v=e4181a4310c5'
-import {rng} from './world.js?v=e4181a4310c5'
-import {houseBehind,flatsOn,bandsOf,drawBand,drawShell,drawWell,drawStairs,drawGuard,drawShut,drawShed,drawShaft,cabinOf as cabin,hatchOf,shedOf,floorIn,leafOf as flatLeaf,THICK} from './upstairs.js?v=e4181a4310c5'
-import {storeyAt,storeyOf} from './storeys.js?v=e4181a4310c5'
-import {furnishRoof} from './rooftops.js?v=e4181a4310c5'
-import {inside} from './mapdata.js?v=e4181a4310c5'
+import {FRONT,DRUM,settleRooms,isOpen,outOf,within,hasDoor,sameLine,crossing} from './premises.js?v=21db25e10399'
+import {isPublic,leafOf,stepsOf} from './gates.js?v=21db25e10399'
+import {hallOf,windowsOf,glaze,paneArea} from './halls.js?v=21db25e10399'
+import {furnish} from './furnish.js?v=21db25e10399'
+import {nameOf} from './things.js?v=21db25e10399'
+import {interiors,uses} from './interiors.js?v=21db25e10399'
+import {THING_FORM} from './catalogue.js?v=21db25e10399'
+import {drawnAt,finish,setPart,surface} from './parts.js?v=21db25e10399'
+import {substances,substanceId} from './substance.js?v=21db25e10399'
+import {floorAt,raiseFloor} from './pavement.js?v=21db25e10399'
+import {heightAt} from './ground.js?v=21db25e10399'
+import {sunlight} from './mapdata.js?v=21db25e10399'
+import {survey,coarse} from './fabric.js?v=21db25e10399'
+import {around,covering,cellAt,put,spread,boundsOf} from './cells.js?v=21db25e10399'
+import {extents} from './solids.js?v=21db25e10399'
+import {knownRooms} from './district-views.js?v=21db25e10399'
+import {sides} from './passages.js?v=21db25e10399'
+import {lotSeed,roofPlan} from './architecture.js?v=21db25e10399'
+import {glowOf,luxPerUnit} from './practical.js?v=21db25e10399'
+import {rng} from './world.js?v=21db25e10399'
+import {houseBehind,flatsOn,bandsOf,drawBand,drawShell,drawWell,drawStairs,drawGuard,drawShut,drawShed,drawShaft,cabinOf as cabin,hatchOf,shedOf,floorIn,leafOf as flatLeaf,THICK} from './upstairs.js?v=21db25e10399'
+import {storeyAt,storeyOf} from './storeys.js?v=21db25e10399'
+import {furnishRoof} from './rooftops.js?v=21db25e10399'
+import {inside} from './mapdata.js?v=21db25e10399'
 const {abs,min,max,floor,round,sin,cos,atan2,hypot,PI}=Math
 const RAD=PI/180
 
@@ -78,7 +78,7 @@ export function roomCell(g,s,height){
  if(height>9)return {x:i*CELL,z:j*CELL,hour,weekday,light,high:[x,eye,z],key:['h',i,j,round(eye/2),hour,weekday,light].join('.')}
  for(const r of known){
    const [u,v]=within(r,x,z)
-   if(r.above||eye>r.y+r.top+.3)continue
+   if(r.above||eye>r.y+r.top+.3||eye<r.y-.5)continue
    if(u<r.a||u>r.b||v<-.1||v>r.d)continue
    const part=!interiors[r.kind]?.hall&&(r.b-r.a)*r.d>LARGE?PART:CELL
    const n=max(1,round(r.d/part)),m=max(1,round((r.b-r.a)/part)),p=min(n-1,floor(max(0,v)/r.d*n)),q=min(m-1,floor((u-r.a)/(r.b-r.a)*m)),[X,Z]=outOf(r,r.a+(r.b-r.a)*(q+.5)/m,r.d*(p+.5)/n)

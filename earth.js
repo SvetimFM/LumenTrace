@@ -1,14 +1,14 @@
-import {filmScale} from './world.js?v=e4181a4310c5'
-import {ceiling,transition,orbitProgress,flightSpan,wheelRange,descent,pastEdge} from './earth-flight.js?v=e4181a4310c5'
-import {orbitControls} from './orbit-controls.js?v=e4181a4310c5'
-import {earthAgent,orbitPose} from './earth-agent.js?v=e4181a4310c5'
-import {earthScene,surface} from './earth-render.js?v=e4181a4310c5'
-import {chartAt,chartRadius,instant,landing,localClock,orbitView,panEarth,pickEarth,pinAt,pins,projectPin} from './earth-navigation.js?v=e4181a4310c5'
-import {timeLabel} from './mapdata.js?v=e4181a4310c5'
-import {globeReadout} from './readout.js?v=e4181a4310c5'
-import {probePanel,passWheel} from './probe-panel.js?v=e4181a4310c5'
-import {universe} from './continuum.js?v=e4181a4310c5'
-import {readings} from './viewfinder.js?v=e4181a4310c5'
+import {filmScale} from './world.js?v=21db25e10399'
+import {ceiling,transition,orbitProgress,flightSpan,wheelRange,descent,pastEdge} from './earth-flight.js?v=21db25e10399'
+import {orbitControls} from './orbit-controls.js?v=21db25e10399'
+import {earthAgent,orbitPose} from './earth-agent.js?v=21db25e10399'
+import {earthScene,surface} from './earth-render.js?v=21db25e10399'
+import {chartAt,chartRadius,instant,landing,localClock,orbitView,panEarth,pickEarth,pinAt,pins,projectPin} from './earth-navigation.js?v=21db25e10399'
+import {timeLabel} from './mapdata.js?v=21db25e10399'
+import {globeReadout} from './readout.js?v=21db25e10399'
+import {probePanel,passWheel} from './probe-panel.js?v=21db25e10399'
+import {universe} from './continuum.js?v=21db25e10399'
+import {readings} from './viewfinder.js?v=21db25e10399'
 
 const svg=d=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>'
 const arrow=svg('M12 3v17m-7-7 7 7 7-7'),close=svg('M6 6l12 12M6 18 18 6')
@@ -17,7 +17,7 @@ const decimal=new Intl.NumberFormat('en-US',{maximumFractionDigits:1})
 export function heightLabel(h){
  return h<1?Math.round(h*1000)+' m':decimal.format(h>=20?Math.round(h):h)+' km'
 }
-const sheet=new URL('./earth.css?v=e4181a4310c5',import.meta.url).href
+const sheet=new URL('./earth.css?v=21db25e10399',import.meta.url).href
 const defaults=universe()
 let current
 export async function earthFlight({

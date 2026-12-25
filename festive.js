@@ -2,11 +2,11 @@
 // wall to wall, from late November to the 6th of January, in Japan until Christmas.
 // Regent Street has had them since 1954, other towns from about then. That this
 // street has some is assumed. They glow when it gets dark, like every lamp.
-import {wallAhead} from './fabric.js?v=e4181a4310c5'
-import {standsAt} from './pavement.js?v=e4181a4310c5'
-import {cultureAt} from './cultures.js?v=e4181a4310c5'
-import {rng} from './world.js?v=e4181a4310c5'
-import {lotSeed} from './architecture.js?v=e4181a4310c5'
+import {wallAhead} from './fabric.js?v=21db25e10399'
+import {standsAt} from './pavement.js?v=21db25e10399'
+import {cultureAt} from './cultures.js?v=21db25e10399'
+import {rng} from './world.js?v=21db25e10399'
+import {lotSeed} from './architecture.js?v=21db25e10399'
 const {abs,min,max,round,hypot,sin,cos}=Math
 const keep=/London|British|Paris|France|Central Europe|Bohemia|Alps|Nordic|Italy|Venice|Spain|Greek|Greece|Eastern Europe|Holland|New York|Seattle|San Francisco|United States|North America|Australia/
 export const since=1954

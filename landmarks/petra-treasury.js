@@ -5,9 +5,11 @@ const {sin,cos,abs,max,min,PI}=Math
 export default {
  id:'petra-treasury',name:'Al-Khazneh',words:'petra treasury khazneh khazne wadi musa nabataean rock jordan siq',city:'Wadi Musa',country:'Jordan',
  at:[30.322075,35.451525],heading:69.3,year:30,foot:{p:[[-17,7],[17,7],[17,-12],[-17,-12]]},sea:880,
+ // The court before it is a gorge that the heights of the land know only as a slope.
+ stand:[-24,60],court:[[-26,-1],[26,-1],[34,74],[-36,74]],
  source:'Archnet, Khaznat al-Fir awn (38.77 m to the top of the urn, 24.90 m wide); the urn is 11 feet high (Biblical Archaeology Society); direction from OpenStreetMap; the heights between are assumed',
  dims:[{what:'height to the top of the urn',m:38.77,along:'y',from:0,to:38.78},{what:'width of the front, at its plinth',m:24.9,along:'u',from:-.4,to:0},{what:'height of the urn',m:3.35,along:'y',from:35.42,to:38.78}],
- view:{eye:[-7,1.7,38],look:[1,18.6,0],lens:24,hour:9.5,near:[0,1.7,13]},
+ view:{eye:[-4,1.7,55],look:[2.9,21.8,.3],lens:25.4,hour:9.5,near:[0,1.7,13]},
  build(k){
    const near=k.level>0
    // ---- the rock: a rough skin around the front, which lies back in it

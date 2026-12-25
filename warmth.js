@@ -2,7 +2,7 @@
 // a cold driver needs many seconds for one. So a picture that has come to rest uses the
 // time: it has the kernels of the other worlds compiled, one after the other, the most
 // likely one first. The driver keeps them, so it is done once on a machine.
-import {sparing} from './device.js?v=e4181a4310c5'
+import {sparing} from './device.js?v=21db25e10399'
 export const pauseBefore=4000
 // By what a visitor can open from where: the plants and the portrait, the window in the
 // rain, the glass and the light tubes. The Earth and its streets come first for the rest.

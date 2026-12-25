@@ -127,6 +127,7 @@ var<private> streetUnit:f32=1.;
 var<private> airDust:vec3f;
 var<private> groundLight:vec3f;
 var<private> airGain:f32;
+var<private> tableGain:f32;
 var<private> openFill:vec3f;
 var<private> meanSky:vec3f;
 var<private> sunlight:vec3f;
@@ -197,6 +198,11 @@ fn streetLighting()->f32{
  airDust=mix(vec3f(.813,1.,1.283),vec3f(1.),smoothstep(.07,.4,dust))*dust;
  var sky=skyMean();
  airGain=dot(open*.4672+sky*.36+sunlight*up,weights)/(.02+dot(planetSky(sin(sunHeight()))+sunAir(sin(sunHeight()),0.)*up,weights));
+ if(u[2312]>0.){
+   let all=rgb(u32(u[2312])+1036u);let mean=dot(all,weights);
+   tableGain=3.14159*dot(sky,weights)/mean;
+   sky=all*(dot(sky,weights)/mean);ambient=all*(dot(ambient,weights)/mean);
+ }
  let veil=u[2306];
  if(veil>0.){
    let grey=vec3f(.96,1.,1.05);let under=.36*dot(open*.4672+sky*.36+sunlight*up,weights);

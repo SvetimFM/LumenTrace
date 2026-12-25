@@ -1,29 +1,29 @@
-import {imageRef,imageBytes} from './print-asset.js?v=e4181a4310c5'
-import {writeVertices} from './residency.js?v=e4181a4310c5'
-import {maxPacket} from './practical.js?v=e4181a4310c5'
-import {cloudSlots} from './clouds.js?v=e4181a4310c5'
-import {wingCharts,wingWords} from './wing.js?v=e4181a4310c5'
-import {maskBytes} from './earth-coast.js?v=e4181a4310c5'
-import {planetBytes} from './earth-film.js?v=e4181a4310c5'
-import {groundWords} from './surroundings.js?v=e4181a4310c5'
-import {substanceTable} from './substance.js?v=e4181a4310c5'
-import {hullTable} from './hull.js?v=e4181a4310c5'
-import {named} from './solids.js?v=e4181a4310c5'
-import {deviceProfile,lighter,compileInTurn} from './device.js?v=e4181a4310c5';
-import {passes,sectionOnly,beamOnly,mixedBeam,drawing,shares} from './transport.js?v=e4181a4310c5'
-import {gpuTiming} from './gpu-timing.js?v=e4181a4310c5';
-import {points,Shifts} from './sampling.js?v=e4181a4310c5';
-import {exposure} from './world.js?v=e4181a4310c5';
-import {sceneWords,solidLimit} from './budget.js?v=e4181a4310c5';
-import {placeCasters} from './caster.js?v=e4181a4310c5';
-import {edition,changedSince} from './hidden.js?v=e4181a4310c5'
-import {mirrors,mirrorPlane,mirrorView,mirrorPart,mirroredSolids,holdsPanes,panesInView,viewer} from './mirror.js?v=e4181a4310c5';
-import {defocused,irisTaps,opening,paneSpread,narrow} from './iris.js?v=e4181a4310c5';
-import {FillLight,fillReading} from './fill-light.js?v=e4181a4310c5';
-import {sorted,within} from './draw-lists.js?v=e4181a4310c5';
-import {skySums} from './sky-sums.js?v=e4181a4310c5';
-import {lightState,sameLight,setsToAdd} from './light-map.js?v=e4181a4310c5';
-import {abilities,choosePanel,plainPanel,ready as finished} from './highlights.js?v=e4181a4310c5'
+import {imageRef,imageBytes} from './print-asset.js?v=21db25e10399'
+import {writeVertices} from './residency.js?v=21db25e10399'
+import {maxPacket} from './practical.js?v=21db25e10399'
+import {cloudSlots} from './clouds.js?v=21db25e10399'
+import {wingCharts,wingWords} from './wing.js?v=21db25e10399'
+import {maskBytes} from './earth-coast.js?v=21db25e10399'
+import {planetBytes} from './earth-film.js?v=21db25e10399'
+import {groundWords} from './surroundings.js?v=21db25e10399'
+import {substanceTable} from './substance.js?v=21db25e10399'
+import {hullTable} from './hull.js?v=21db25e10399'
+import {named} from './solids.js?v=21db25e10399'
+import {deviceProfile,lighter,compileInTurn} from './device.js?v=21db25e10399';
+import {passes,sectionOnly,beamOnly,mixedBeam,drawing,shares} from './transport.js?v=21db25e10399'
+import {gpuTiming} from './gpu-timing.js?v=21db25e10399';
+import {points,Shifts} from './sampling.js?v=21db25e10399';
+import {exposure} from './world.js?v=21db25e10399';
+import {sceneWords,solidLimit} from './budget.js?v=21db25e10399';
+import {placeCasters} from './caster.js?v=21db25e10399';
+import {edition,changedSince} from './hidden.js?v=21db25e10399'
+import {mirrors,mirrorPlane,mirrorView,mirrorPart,mirroredSolids,holdsPanes,panesInView,viewer} from './mirror.js?v=21db25e10399';
+import {defocused,irisTaps,opening,paneSpread,narrow} from './iris.js?v=21db25e10399';
+import {FillLight,fillReading} from './fill-light.js?v=21db25e10399';
+import {sorted,within} from './draw-lists.js?v=21db25e10399';
+import {skySums} from './sky-sums.js?v=21db25e10399';
+import {lightState,sameLight,setsToAdd} from './light-map.js?v=21db25e10399';
+import {abilities,choosePanel,plainPanel,ready as finished} from './highlights.js?v=21db25e10399'
 // The motion controller budgets paths. Keep full density in the
 // neighbourhood of the tracked point. Reduce the density linearly with
 // eccentricity, then hold it at 44% per axis even under sustained overload.
@@ -153,7 +153,7 @@ export function queryFor(world,p){
  return p[1]>=7&&p[1]!==12?'subject':'viewfinder'
 }
 async function shader(file){
-  const r=await fetch('./'+file+'.wgsl?v=e4181a4310c5');
+  const r=await fetch('./'+file+'.wgsl?v=21db25e10399');
   if(!r.ok)throw Error(`Failed to load ${file}.wgsl (HTTP ${r.status})`);
   return r.text()
 }

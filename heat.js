@@ -11,12 +11,12 @@
 // a surface looks, and what it is made of. All the rest is worked out here, once for a
 // picture. Temperatures reach them as numbers of film: 0 is 45 degrees below the air, 1 is
 // 50 degrees more. So light and warmth can share every road through the kernels.
-import {sunlight} from './mapdata.js?v=e4181a4310c5'
-import {conditions} from './weather.js?v=e4181a4310c5'
-import {filmWay} from './eyes-film.js?v=e4181a4310c5'
-import {eyeOf,waveWords} from './waves.js?v=e4181a4310c5'
-import {frameBasis} from './spatial.js?v=e4181a4310c5'
-import {eyesOffset} from './practical.js?v=e4181a4310c5'
+import {sunlight} from './mapdata.js?v=21db25e10399'
+import {conditions} from './weather.js?v=21db25e10399'
+import {filmWay} from './eyes-film.js?v=21db25e10399'
+import {eyeOf,waveWords} from './waves.js?v=21db25e10399'
+import {frameBasis} from './spatial.js?v=21db25e10399'
+import {eyesOffset} from './practical.js?v=21db25e10399'
 const {sin,cos,exp,sqrt,max,min,abs,PI,round}=Math
 export const eyesAt=eyesOffset,below=45,scale=50,stefan=5.670374e-8
 export const film=(t,air)=>(t-air+below)/scale

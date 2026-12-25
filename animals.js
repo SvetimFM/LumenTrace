@@ -1,18 +1,18 @@
 // Who lives here now. The map says where animals are at home (roosts.js), the table of
 // species who they are (species.js), and the clock what they do (flock.js). Nothing is
 // remembered from picture to picture: the same scene has the same birds in the same places.
-import {roostsOf,clearance} from './roosts.js?v=e4181a4310c5'
-import {living} from './species.js?v=e4181a4310c5'
-import {squareFlock,airFlock,STRIDE,MODES} from './flock.js?v=e4181a4310c5'
-import {drawAsked} from './made-animal.js?v=e4181a4310c5'
-import {beastOf,beastLevel,drawBeast} from './beasts.js?v=e4181a4310c5'
-import {strollFlock} from './strollers.js?v=e4181a4310c5'
-import {floatFlock} from './afloat.js?v=e4181a4310c5'
-import {birdOf,birdLevel,drawBird,drawSpeck,solidsOf,SPECK} from './birds.js?v=e4181a4310c5'
-import {flutterKit,flutterLevel,drawFlutter,mothAt,batAt} from './flutters.js?v=e4181a4310c5'
-import {clearOf,dryAt,onRoad} from './traffic.js?v=e4181a4310c5'
-import {standsAt} from './pavement.js?v=e4181a4310c5'
-import {spots} from './cities.js?v=e4181a4310c5'
+import {roostsOf,clearance} from './roosts.js?v=21db25e10399'
+import {living} from './species.js?v=21db25e10399'
+import {squareFlock,airFlock,STRIDE,MODES} from './flock.js?v=21db25e10399'
+import {drawAsked} from './made-animal.js?v=21db25e10399'
+import {beastOf,beastLevel,drawBeast} from './beasts.js?v=21db25e10399'
+import {strollFlock} from './strollers.js?v=21db25e10399'
+import {floatFlock} from './afloat.js?v=21db25e10399'
+import {birdOf,birdLevel,drawBird,drawSpeck,solidsOf,SPECK,DOT,drawDot} from './birds.js?v=21db25e10399'
+import {flutterKit,flutterLevel,drawFlutter,mothAt,batAt} from './flutters.js?v=21db25e10399'
+import {clearOf,dryAt,onRoad} from './traffic.js?v=21db25e10399'
+import {standsAt} from './pavement.js?v=21db25e10399'
+import {spots} from './cities.js?v=21db25e10399'
 const {abs,atan2,cos,floor,hypot,max,min,PI,round,sqrt}=Math
 export {roostsOf}
 
@@ -32,7 +32,7 @@ function chosen(list,lot){
  let k=lot*all
  return all>0?list.find(q=>(k-=q.w)<=0)??list.at(-1):null
 }
-const least={square:[8,42],lawn:[3,18],sky:[3,9],water:[2,9],corner:[1,1]}
+const least={wide:[1,1],square:[8,42],lawn:[3,18],sky:[3,9],water:[2,9],corner:[1,1]}
 const kindOf={swift:'swifts','chimney-swift':'swifts','barn-swallow':'swifts','house-martin':'swifts'}
 function whoAt(home,about){
  const {kind,lot}=home
@@ -51,9 +51,18 @@ function whoAt(home,about){
  return chosen(fit,lot)
 }
 
+// Starlings gather before they roost, from October to February in the last light: some three
+// hundred of the thousands that there may be. Geese pass by day in spring and autumn.
+function wideAt(home,town,month,sun,hour,wet){
+ if(wet>.3)return null
+ const local=living(town,month,12,.5),find=what=>local.find(q=>what.test(q.row.name)&&q.row.plan==='bird'&&q.common>.25)
+ if(hour>12&&sun>-.09&&sun<.13&&(month>8||month<2)){const q=find(/starling$/);return q&&{row:q.row,count:320,kind:'murmuration'}}
+ if(sun>.05&&(month>1&&month<4||month>8&&month<11)){const q=find(/^canada-goose$/);return q&&{row:q.row,count:9+floor(home.lot*14),kind:'skein'}}
+ return null
+}
 const flocks=new WeakMap()
 // Flocks that are kept for a city: the plans of a flock are made once.
-function flockAt(city,home,row,count,ground){
+function flockAt(city,home,row,count,ground,kind){
  let kept=flocks.get(city)
  if(!kept)flocks.set(city,kept={list:new Map(),over:clearance(city.roosts.sky)})
  const key=home.seed+home.kind+row.name+count
@@ -61,8 +70,8 @@ function flockAt(city,home,row,count,ground){
  if(!flock){
    const {ox=0,oz=0}=city.roosts,{stand,stride}=birdOf(row),body={...row,stand,stride}
    const free=(x,z)=>clearOf(city,x-ox,z-oz,.12)&&dryAt(city,x-ox,z-oz)&&!onRoad(city,x-ox,z-oz)
-   flock=home.kind==='water'?floatFlock({seed:home.seed,count,row,home:{...home,y:home.y+.004}}):home.kind==='sky'
-     ?airFlock({seed:home.seed,count,row:body,home:{x:home.x,z:home.z,y:home.y,r:home.r},kind:kindOf[row.name]??(/crow/.test(row.name)?'crows':'gulls'),clear:kept.over})
+   flock=home.kind==='water'?floatFlock({seed:home.seed,count,row,home:{...home,y:home.y+.004}}):home.kind==='sky'||kind
+     ?airFlock({seed:home.seed,count,row:body,home:{x:home.x,z:home.z,y:home.y,r:home.r},kind:kind??kindOf[row.name]??(/crow/.test(row.name)?'crows':'gulls'),clear:kept.over})
      :squareFlock({seed:home.seed,count,row:body,home,ground:(x,z)=>ground(x-ox,z-oz),free,perches:home.perches??[],clear:kept.over})
    kept.list.set(key,flock)
  }
@@ -75,7 +84,12 @@ export function flocksOf(s,city,amount=1){
  const ground=city.floorAt??=(x,z)=>max(.003,standsAt(city.ground,city.floor,x,z))
  for(const home of homes){
    const far=hypot(home.x-ox-cx,home.z-oz-cz)
-   if(far>(home.kind==='sky'?320:130))continue
+   if(far>(home.kind==='wide'?500:home.kind==='sky'?320:130))continue
+   if(home.kind==='wide'){
+     const q=wideAt(home,town,monthOf(s.date),sun,s.hour??12,wet),n=round((q?.count??0)*min(1,amount))
+     if(n)out.push({home,row:q.row,count:n,far,flock:flockAt(city,home,q.row,n,ground,q.kind)})
+     continue
+   }
    const who=whoAt(home,about)
    if(!who)continue
    const {row}=who,[low,high]=row.group??[1,6],[a,b]=least[home.kind],room=home.kind==='sky'?1:min(1,(home.r/5.2)**2)
@@ -100,8 +114,9 @@ function drawNight(s,city,scale,parts,at,free,begin,about,amount){
  }
  const bats=about.filter(q=>q.row.plan==='bat'),moth=about.find(q=>/moth/.test(q.row.name)&&q.row.name!=='mammoth')
  if(bats.length)for(const home of city.roosts.homes){
-   if(home.kind==='sky'||home.line||hypot(home.x-ox-cx,home.z-oz-cz)>70)continue
-   const who=chosen(bats.map(({row,common})=>({row,w:common})),home.lot),n=round(home.lot*4.6*amount*min(1,who.w*1.5))
+   if(home.kind==='sky'||home.kind==='wide'||home.line||hypot(home.x-ox-cx,home.z-oz-cz)>70)continue
+   // Rounded by lot. To the nearest number, whatever is rare would never come.
+   const who=chosen(bats.map(({row,common})=>({row,w:common})),home.lot),n=floor(home.lot*4.6*amount*min(1,who.w*1.5)+home.lot*97.3%1)
    for(let i=0;i<n;i++){
      const seed=home.seed%1e6+i*37,ground=home.kind==='water'?home.y:standsAt(city.ground,city.floor,home.x-ox,home.z-oz)
      batAt({x:home.x-ox,z:home.z-oz,y:ground+(home.kind==='water'?2.1:4.6+2.6*home.lot)},seed,s.time,pose)
@@ -199,7 +214,7 @@ export function drawAnimals(s,city,scale,parts,at,free,begin,seen=null,crowd=nul
      const j=i*STRIDE;state[j]-=ox;state[j+2]-=oz
      if(passers.length)makeWay(state,j,passers,kit.stride)
      const x=state[j],y=state[j+1],z=state[j+2],d=max(.12,sqrt((x-cx)**2+(y-cy)**2+(z-cz)**2)),px=scale*q.row.long/d
-     if(px<1.6||seen&&d>14&&!seen(x,y,z,.4+d*.02))continue
+     if(px<(q.home.kind==='wide'?.7:1.6)||seen&&d>14&&!seen(x,y,z,.4+d*.02))continue
      list.push({q,kit,state,j,i,px,x,y,z,folded:state[j+11]<.25})
    }
  }
@@ -208,10 +223,17 @@ export function drawAnimals(s,city,scale,parts,at,free,begin,seen=null,crowd=nul
  // simplest form of all of them first. What is left makes the nearest finer, one after the
  // other, and none of them takes more than a third of it for its feathers.
  const room=free-(at-first)-min(500,.12*free)
- let spare=room,all=list.length
+ let spare=room,all=list.length,dots=all
  for(const b of list)spare-=leastOf(b)
- while(spare<0&&all)spare+=leastOf(list[--all])
+ // The smallest of a crowd become even simpler before anybody has to stay away.
+ while(spare<0&&dots&&tiny(list[dots-1].px)){spare+=SPECK-DOT;dots--}
+ while(spare<0&&all)spare+=--all>=dots?DOT:leastOf(list[all])
  for(let k=0;k<all;k++){
+   if(k>=dots){
+     const b=list[k],end=drawDot(parts,at,b.kit,b.state,b.j)
+     begin(at,end,{name:b.q.row.name,label:b.q.row.label,seed:b.q.home.seed,i:b.i});at=end
+     continue
+   }
    const b=list[k],own=leastOf(b)
    let level=tiny(b.px)?-1:birdLevel(b.px),end
    while(level>0){

@@ -8,7 +8,7 @@
 // words: the choice is a hash of her seed, the question and nothing else.
 // Metres, hours of the clock of the world, radians. Her heading is 0 to the
 // north (+z) and grows to the east (+x).
-import {openAt,weekFrom} from './hours.js?v=e4181a4310c5'
+import {openAt,weekFrom} from './hours.js?v=21db25e10399'
 const {sin,cos,atan2,hypot,round,floor,abs,max,PI}=Math
 
 export const topics=[
@@ -141,7 +141,7 @@ const local={us:{pharmacy:'drugstore',chemist:'drugstore',subway:'subway station
 // What a visitor may call a kind of place.
 const alike={coffee:'cafe',coffee_shop:'cafe',drugstore:'pharmacy',chemist:'pharmacy',metro:'station',subway:'station',tube:'station',train:'station',underground:'station',bookshop:'books',bookstore:'books',food:'restaurant',grocery:'supermarket',groceries:'supermarket',bread:'bakery',boulangerie:'bakery',konbini:'convenience'}
 // What she likes, and the kinds of place that fit it.
-const suits=[[/ramen|noodle|sushi|pizza|pasta|curry|food|cook|eating|dinner|lunch/,/restaurant|ramen|fast_food|izakaya|food/],[/coffee|espresso|tea\b|cake|pastr|croissant/,/cafe|coffee|pastry|tea/],[/bread|baguette/,/bakery/],[/book|read|novel|comic|manga|poetry|poem/,/books|library/],[/river|tree|garden|park|bird|flower|bench|green|fresh air|walk/,/park|garden/],[/film|cinema|movie/,/cinema/],[/theatre|theater|play\b|opera/,/theatre/],[/art|paint|museum|photo|picture/,/museum|gallery/],[/market|fruit|vegetable/,/market|greengrocer/],[/train|railway/,/station/]]
+const suits=[[/ramen|noodle|sushi|pizza|pasta|curry|food|eating|dinner|lunch/,/restaurant|ramen|fast_food|izakaya|food/],[/coffee|espresso|tea\b|cake|pastr|croissant/,/cafe|coffee|pastry|tea/],[/bread|baguette/,/bakery/],[/book|read|novel|comic|manga|poetry|poem/,/books|library/],[/river|tree|garden|park|bird|flower|bench|green|fresh air|walk/,/park|garden/],[/film|cinema|movie/,/cinema/],[/theatre|theater|play\b|opera/,/theatre/],[/art|paint|museum|photo|picture/,/museum|gallery/],[/market|fruit|vegetable/,/^market|marketplace|greengrocer/],[/train|railway/,/station/]]
 // Where nobody is sent, and what nobody names as her own errand: homes, and places
 // that would tell of faith, health, money or politics.
 const homes=/^(home|dwelling|house|apartments?|residential|flat|detached|terrace)$/

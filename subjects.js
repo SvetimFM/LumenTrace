@@ -1,12 +1,12 @@
-import {poseStem,stemSurface,blooms,linkedRadius,stemNodes,stemLeaves,leafSurface} from './flower-stem.js?v=e4181a4310c5'
-import {here} from './continuum.js?v=e4181a4310c5'
-import {addressPlant,patchScale} from './plant-fields.js?v=e4181a4310c5'
-import {rainSubject} from './rain-glass.js?v=e4181a4310c5'
-import {workerBee} from './bee.js?v=e4181a4310c5'
-import {buildDrape} from './drape.js?v=e4181a4310c5'
-import {planting,bend,pollinatorPose,bladeRows,growGrass} from './garden.js?v=e4181a4310c5'
-import {tree} from './streets.js?v=e4181a4310c5'
-import {rng} from './world.js?v=e4181a4310c5'
+import {poseStem,stemSurface,blooms,linkedRadius,stemNodes,stemLeaves,leafSurface} from './flower-stem.js?v=21db25e10399'
+import {here} from './continuum.js?v=21db25e10399'
+import {addressPlant,patchScale} from './plant-fields.js?v=21db25e10399'
+import {rainSubject} from './rain-glass.js?v=21db25e10399'
+import {workerBee} from './bee.js?v=21db25e10399'
+import {buildDrape} from './drape.js?v=21db25e10399'
+import {planting,bend,pollinatorPose,bladeRows,growGrass} from './garden.js?v=21db25e10399'
+import {tree} from './streets.js?v=21db25e10399'
+import {rng} from './world.js?v=21db25e10399'
 // Retain parent and leaf escape addresses. Two or three sibling triangles
 // is cheaper to test directly than to upload and refit its own branch.
 // Collapse into the parent without changing leaf order or material IDs.
@@ -105,7 +105,7 @@ export function readPortrait(buf){
  })
 }
 export async function loadPortrait(){
- const [data,img]=await Promise.all([fetch('./portrait.glb?v=e4181a4310c5').then(r=>r.arrayBuffer()),fetch('./portrait.jpg?v=e4181a4310c5').then(r=>r.blob()).then(b=>createImageBitmap(b))]);
+ const [data,img]=await Promise.all([fetch('./portrait.glb?v=21db25e10399').then(r=>r.arrayBuffer()),fetch('./portrait.jpg?v=21db25e10399').then(r=>r.blob()).then(b=>createImageBitmap(b))]);
  readPortrait(data);
  const surface=document.createElement('canvas');surface.width=surface.height=1024;
  const ctx=surface.getContext('2d');ctx.drawImage(img,0,0);img.close();

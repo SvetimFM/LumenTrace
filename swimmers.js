@@ -10,10 +10,11 @@
 //          a wing and swings so far (radians), arm: every piece follows the wave}
 //   hide   skin and no scales · stiff: how much of the wave its body makes
 //   eyeAt  [v, how high as a share of the radius]
+//   slits  dark lines on the skin of the left side: [v, height] as in eyeAt, from end to end
 //   wears  back, side, belly, fin, eye
-import {skinOf,newPose,turnBone,turnOf,bonesOf,drawSkin} from './skin.js?v=e4181a4310c5'
-import {substanceId} from './substance.js?v=e4181a4310c5'
-import {hash,noise,blend,cells,hex} from './beasts.js?v=e4181a4310c5'
+import {skinOf,newPose,turnBone,turnOf,bonesOf,drawSkin} from './skin.js?v=21db25e10399'
+import {substanceId} from './substance.js?v=21db25e10399'
+import {hash,noise,blend,cells,hex} from './beasts.js?v=21db25e10399'
 const {abs,atan,cos,floor,hypot,max,min,PI,round,sin}=Math,TAU=2*PI
 const smooth=x=>{x=max(0,min(1,x));return x*x*(3-2*x)},mix=(a,b,t)=>a+(b-a)*t
 const spindle=(deep,wide,tail=.022)=>[[-.4,0,tail,.6],[-.3,0,tail*1.35+.2*deep*.3,.6],[-.14,0,.34*deep,wide],[.05,0,.48*deep,wide],[.2,0,.5*deep,wide],[.34,-.004,.4*deep,wide*1.05],[.44,-.008,.22*deep,wide*1.1],[.485,-.012,.08*deep,wide]]
@@ -26,7 +27,8 @@ const looks=[
  {name:'bream',like:'carp',body:spindle(.37,.42,.034),wears:'5f6c70 b9c0c0 e6e6e0 7a8486 d8b84a',coat:'scales'},
  {name:'trout',like:'carp',body:spindle(.22,.6,.04),wears:'4a4a2e 9a8f58 e6dcc0 8a7448 c8a040',coat:'spots'},
  {name:'salmon',like:'trout',wears:'44555c a8b0ae ecebe4 6a7476 c8b060',coat:'spots'},
- {name:'shark',hide:1,body:spindle(.2,.95,.026),fins:[{line:[[0,0,-.385,.034],[0,.075,-.435,.04],[0,.16,-.49,.012]],wide:.14,once:1},{line:[[0,0,-.385,.03],[0,-.05,-.42,.032],[0,-.1,-.45,.01]],wide:.14,once:1},{line:[[0,.06,.08,.075],[0,.12,.035,.048],[0,.18,-.005,.012]],wide:.12,once:1},{line:[[-.06,-.035,.17,.055],[-.13,-.055,.1,.042],[-.2,-.07,.03,.012]],flat:1,thin:.16},{line:[[0,.05,-.25,.018],[0,.065,-.275,.012]],wide:.2,once:1},{line:[[-.03,-.05,-.1,.028],[-.055,-.07,-.14,.018]],flat:1}],
+ // Five gills before the fin, and a mouth under the snout.
+ {name:'shark',hide:1,slits:[...[0,1,2,3,4].map(i=>[[.2+.017*i,.3],[.206+.017*i,-.05],[.203+.017*i,-.42]]),[[.385,-.62],[.405,-.8],[.415,-.985]]],body:spindle(.2,.95,.026),fins:[{line:[[0,0,-.385,.034],[0,.075,-.435,.04],[0,.16,-.49,.012]],wide:.14,once:1},{line:[[0,0,-.385,.03],[0,-.05,-.42,.032],[0,-.1,-.45,.01]],wide:.14,once:1},{line:[[0,.06,.08,.075],[0,.12,.035,.048],[0,.18,-.005,.012]],wide:.12,once:1},{line:[[-.06,-.035,.17,.055],[-.13,-.055,.1,.042],[-.2,-.07,.03,.012]],flat:1,thin:.16},{line:[[0,.05,-.25,.018],[0,.065,-.275,.012]],wide:.2,once:1},{line:[[-.03,-.05,-.1,.028],[-.055,-.07,-.14,.018]],flat:1}],
   wears:'56606a 6a747c e6e6e2 5a646c 0a0a0a',coat:'shaded'},
  {name:'dolphin',fluke:1,body:[[-.42,0,.018,.8],[-.3,0,.04,.7],[-.14,0,.078,.85],[.05,0,.102,.95],[.2,0,.1,1],[.32,.002,.076,1],[.385,-.004,.052,1],[.42,-.02,.024,1.1],[.485,-.028,.014,1.2]],
   fins:[{line:[[-.005,0,-.415,.034],[-.065,0,-.44,.038],[-.125,0,-.48,.012]],flat:1,tail:1},{line:[[0,.075,.06,.056],[0,.115,.015,.038],[0,.155,-.03,.01]],wide:.16,once:1},{line:[[-.07,-.05,.2,.026],[-.125,-.085,.13,.02],[-.155,-.1,.08,.005]],flat:1}],
@@ -125,6 +127,12 @@ export function swimmerKit(row){
  const [ev,ey]=q.eyeAt??(q.fluke?[.37,-.12]:[.41,.22]),e=at(ev),er=(q.eye??(q.fluke?.0055:.013)),E=[-(e[2]*e[3]*Math.sqrt(1-ey*ey)-.4*er)*.96,e[1]+ey*e[2],e[0]]
  A.push({of:'eye',bone:boneAt(E[2]),a:k(E),b:k(E),r:[er*L,er*L],mirror:true})
  tubes.push({sees:['eye'],along:[[E[0]+.7*er,E[1],E[2]],[E[0]-.7*er,E[1],E[2]]].map(k),rings:5,around:8,least:5,melt:.0006*L,matter:gloss,mirror:true,from:2,tone:(u,y,v)=>hypot(y/L-E[1],v/L-E[2])<.6*er?[.005,.005,.005]:K.eye})
+ // A slit is a thin dark thread that lies on the skin.
+ for(const [i,line] of (q.slits??[]).entries()){
+   const of='slit'+i,thin=.0016,p=line.map(([v,h])=>{const [,y,r,w]=at(v);return k([-r*w*Math.sqrt(1-h*h),y+h*r,v])})
+   for(let j=0;j<p.length-1;j++)A.push({of,bone:boneAt(line[j][0]),a:p[j],b:p[j+1],r:[thin*L,thin*L],mirror:true})
+   tubes.push({sees:[of],along:p,rings:4,around:5,least:4,melt:.0004*L,far:6*thin*L,matter:skin,mirror:true,from:3,tone:()=>[.02,.018,.018]})
+ }
  const spec={bones,flesh:A,tubes}
  kit={row,q,L,spec,B:bonesOf(spec),place,wing,shoulder:wing&&[1,-1].map(s=>[0,1].map(i=>{const p=wing.line[i];return k([s*p[0],p[1],p[2]])})),bodies:[],M:newPose(bones.length)}
  kits.set(key,kit)

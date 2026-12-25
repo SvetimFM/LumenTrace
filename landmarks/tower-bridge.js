@@ -7,7 +7,7 @@ export default {
  at:[51.505516,-.075366],heading:293.1,year:1894,afloat:true,foot:{w:290,l:57},sea:3.5,
  source:'City Bridge Foundation and J. E. Tuit, The Tower Bridge, 1894 (towers of 65 m, opening of 200 feet, side spans of 270 feet, piers of 185 by 70 feet, footways 143 feet above high water)',
  dims:[{what:'height above the river',m:65,along:'y'},{what:'length of the piers',m:56.4,along:'v',from:-1,to:3}],
- view:{eye:[-150,3,215],look:[0,30,0],lens:28,hour:18.5,near:[-41,11.9,17]},
+ view:{eye:[130,1.7,225],look:[0,30,0],lens:28,hour:18.5,near:[-41,11.9,17]},
  build(k){
    const near=k.level>0
    k.mirror(()=>{

@@ -1,9 +1,9 @@
-import {pinhole,detectorDetail} from './zoom.js?v=e4181a4310c5'
+import {pinhole,detectorDetail} from './zoom.js?v=21db25e10399'
 // DNG 1.4. A single uncompressed little-endian TIFF strip preserves each
 // simulated 14-bit ADC code exactly, including values below black. No JPEG,
 // demosaicing, private metadata, geographic coordinates or browser APIs here.
-import {blackLevel,whiteLevel} from './negative.js?v=e4181a4310c5'
-import {formats,glass} from './world.js?v=e4181a4310c5'
+import {blackLevel,whiteLevel} from './negative.js?v=21db25e10399'
+import {formats,glass} from './world.js?v=21db25e10399'
 
 const BYTE=1,ASCII=2,SHORT=3,LONG=4,RATIONAL=5,SRATIONAL=10
 const size={[BYTE]:1,[ASCII]:1,[SHORT]:2,[LONG]:4,[RATIONAL]:8,[SRATIONAL]:8}

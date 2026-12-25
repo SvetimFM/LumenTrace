@@ -1,12 +1,12 @@
 // Making by hand: say what should stand there and it stands there. Tap what was made
 // and move it, turn it, size it, colour it, copy it or take it away. Everything here
 // writes records of scene.made (dist/made.js), like a sentence or a script does.
-import * as made from './made.js?v=e4181a4310c5'
-import {editMade,meant,arrange,colours} from './made-agent.js?v=e4181a4310c5'
-import {tapped,pending,REST} from './made-static.js?v=e4181a4310c5'
-import {frameBasis,lensCentre} from './spatial.js?v=e4181a4310c5'
-import {filmScale} from './world.js?v=e4181a4310c5'
-import {drawn,drawing,areaRecord,lineRecord,rowRecords} from './make-tools.js?v=e4181a4310c5'
+import * as made from './made.js?v=21db25e10399'
+import {editMade,meant,arrange,colours} from './made-agent.js?v=21db25e10399'
+import {tapped,pending,REST} from './made-static.js?v=21db25e10399'
+import {frameBasis,lensCentre} from './spatial.js?v=21db25e10399'
+import {filmScale} from './world.js?v=21db25e10399'
+import {drawn,drawing,areaRecord,lineRecord,rowRecords} from './make-tools.js?v=21db25e10399'
 const {max,min,hypot,round,floor,PI,cos,sin,abs}=Math
 
 const css=`
@@ -277,7 +277,7 @@ function studio(world){
    if(tool==='house'){
      // Every house has its own people and its own face.
      first={...first,does:{seed:1+floor(Math.random()*1e6)}}
-     const home=await import('./made-house.js?v=e4181a4310c5').catch(()=>null)
+     const home=await import('./made-house.js?v=21db25e10399').catch(()=>null)
      people=home?.dwellers?.(made.tidy({id:(s.nextMade??1),...first}))??[]
    }
    world.change(s=>{ids=made.add(s,[first,...people])})
@@ -287,7 +287,7 @@ function studio(world){
  // The style of the place: the culture of where the camera stands, if the map knows.
  async function styleHere(s){
    try{
-     const {cultureAt}=await import('./cultures.js?v=e4181a4310c5'),c=s.lat!=null?cultureAt(s.lat,s.lon):null
+     const {cultureAt}=await import('./cultures.js?v=21db25e10399'),c=s.lat!=null?cultureAt(s.lat,s.lon):null
      await made.ready(['house:plain'])
      // The house maker names its styles after the cultures.
      const word=c?.name.toLowerCase().replace(/[^a-z0-9]+/g,'-'),known=made.offer('house').find(n=>n.id===word||n.name===word||n.name===c?.name)
@@ -347,7 +347,7 @@ function studio(world){
    // What somebody took along from here before comes back as it was.
    const packed=list.find(f=>/\.json$/i.test(f.name))
    if(packed&&list.length===1){
-     const {openFile}=await import('./take.js?v=e4181a4310c5'),got=openFile(await packed.text())
+     const {openFile}=await import('./take.js?v=21db25e10399'),got=openFile(await packed.text())
      if(got.error){say(got.error);return}
      await made.ready(got.made)
      let ids=[]
@@ -360,7 +360,7 @@ function studio(world){
    if(!wanted.length){say('This is a file that Lumen can not build from. A GLB, glTF, OBJ, STL or PLY model works, and a picture.');return}
    const others=new Map()
    for(const f of list)if(!wanted.includes(f)||main.length>1&&/\.(bin|mtl)$/i.test(f.name))others.set(f.name,new Uint8Array(await f.arrayBuffer()))
-   const {bring}=await import('./made-mesh.js?v=e4181a4310c5')
+   const {bring}=await import('./made-mesh.js?v=21db25e10399')
    for(const f of wanted.slice(0,8)){
      say('Reading '+f.name+' …')
      const got=await bring(f.name,new Uint8Array(await f.arrayBuffer()),others,picture).catch(error=>({error:'This file could not be read: '+(error.message||'it is not what its name says')+'.'}))
@@ -437,13 +437,13 @@ function studio(world){
    if(!s?.made?.length){say('Nothing is made here yet.');return}
    if(how==='link'){
      // A link holds some thousand numbers. More than that goes into a file.
-     const {linkTo}=await import('./share.js?v=e4181a4310c5'),link=linkTo(s,location.href)
+     const {linkTo}=await import('./share.js?v=21db25e10399'),link=linkTo(s,location.href)
      if(!link){say('That is more than a link can carry. Take it as a file instead.');return}
      try{await navigator.clipboard.writeText(link);say('The link is copied. It opens this place with all '+s.made.length+' things.')}
      catch{history.replaceState(history.state,'',link);say('The address of this page is the link now. Copy it from there.')}
      return
    }
-   const {madeGlb,madeFile}=await import('./take.js?v=e4181a4310c5'),name=(s.name||s.key||'lumen').toString().toLowerCase().replace(/[^a-z0-9]+/g,'-')
+   const {madeGlb,madeFile}=await import('./take.js?v=21db25e10399'),name=(s.name||s.key||'lumen').toString().toLowerCase().replace(/[^a-z0-9]+/g,'-')
    if(how==='file'){
      const text=madeFile(s)
      if(text.error){say(text.error);return}

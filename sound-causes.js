@@ -1,8 +1,8 @@
 // How loud a thing is and why: sound power by octave (63 Hz to 8 kHz) out of what the thing
 // does. Measured or published where a source stands beside it, `assumed` where none does.
 // Decibels over 1 picowatt for a power, over 20 micropascals for a pressure.
-import {bands,levelA,p0,sum} from './acoustics.js?v=e4181a4310c5'
-import {others as oldOthers,wheels as oldWheels,whisper} from './bygone-sound.js?v=e4181a4310c5'
+import {bands,levelA,p0,sum} from './acoustics.js?v=21db25e10399'
+import {others as oldOthers,wheels as oldWheels,whisper} from './bygone-sound.js?v=21db25e10399'
 const {log10,max,min,pow,sin,sqrt,abs,floor}=Math
 
 // --- on wheels -----------------------------------------------------------

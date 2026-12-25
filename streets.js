@@ -1,76 +1,78 @@
-import {compactBounds} from './threaded.js?v=e4181a4310c5'
-import {geometrySide,lensCentre} from './spatial.js?v=e4181a4310c5'
-import {citySeed,citySeeds} from './cities.js?v=e4181a4310c5'
-import {here} from './continuum.js?v=e4181a4310c5'
-import {sheetRoll} from './flower-chart.js?v=e4181a4310c5'
-import {coatDistrict} from './surface-material.js?v=e4181a4310c5'
-import {districtViews,identifyDistrict} from './district-views.js?v=e4181a4310c5'
-import {indexCells} from './actor-id.js?v=e4181a4310c5'
-import {cityLimit,sceneWords,solidLimit} from './budget.js?v=e4181a4310c5'
-import {neighbourhood} from './neighbourhood.js?v=e4181a4310c5'
-import {scout} from './scout.js?v=e4181a4310c5'
-import {heightAt} from './ground.js?v=e4181a4310c5'
-import {groundMesh,surfaceOf,landAt,lawnOf,heldUp,PAVED,BEACH} from './earth-ground.js?v=e4181a4310c5'
-import {drape,bends,strip} from './slopes.js?v=e4181a4310c5'
-import {settlement,coverAt} from './land-cover.js?v=e4181a4310c5'
-import {sheets,shores,footings} from './water-levels.js?v=e4181a4310c5'
-import {quayside} from './harbour.js?v=e4181a4310c5'
-import {buildingRegion,lotStyle} from './earth-buildings.js?v=e4181a4310c5'
-import {shopPlan,fitShop} from './storefront.js?v=e4181a4310c5'
-import {pierCafe} from './cafe.js?v=e4181a4310c5'
-import {seasonalLandscape} from './seasons.js?v=e4181a4310c5'
-import {sediment,plankton} from './drop.js?v=e4181a4310c5'
-import {outcrops} from './scree.js?v=e4181a4310c5'
-import {seedGrass,meadow} from './meadow.js?v=e4181a4310c5'
-import {plantCanopy} from './canopy.js?v=e4181a4310c5'
-import {litter,strewLeaves,lawnOn,lawnGround,tall,worn as bare,isBed,plantBeds,climb,weeds,treePits,windowBoxes} from './verdure.js?v=e4181a4310c5'
-import {createHabitat} from './ecology.js?v=e4181a4310c5'
-import {blockRoads} from './block-roads.js?v=e4181a4310c5'
-import {network,junctions,paintJunctions} from './junctions.js?v=e4181a4310c5';
-import {population,prepareTraffic,solveAhead} from './traffic-time.js?v=e4181a4310c5'
-import {planTraffic} from './ways.js?v=e4181a4310c5'
-import {trainsAt} from './trains.js?v=e4181a4310c5'
-import {flightsAt} from './flights.js?v=e4181a4310c5'
-import {placeParked} from './parking.js?v=e4181a4310c5'
-import {agree} from './loosen.js?v=e4181a4310c5'
-import {hasDoor} from './premises.js?v=e4181a4310c5'
-import {stand} from './traffic.js?v=e4181a4310c5'
-import {hang} from './pavilion.js?v=e4181a4310c5';
-import {bridgeKit,roofKit,roofPlan,lotSeed} from './architecture.js?v=e4181a4310c5';
-import {facade,outward} from './envelope.js?v=e4181a4310c5'
-import {raise,survey,lowWalls,housesBeside} from './fabric.js?v=e4181a4310c5'
-import {lookAround} from './sightline.js?v=e4181a4310c5'
-import {joint,floorAt,onCarriageway,barriersOf,layGround,stopLines,floorOf,standsAt,beach,quayStone,pebbles,wallsOf} from './pavement.js?v=e4181a4310c5'
-import {openSight,raiseFamous,layTreads} from './famous.js?v=e4181a4310c5'
-import {settle,footprints,placeThings,countryOf} from './things.js?v=e4181a4310c5'
-import {settleShops,fitShops} from './shops.js?v=e4181a4310c5'
-import {roomCell,chambers,clearRooms,buildRooms,doorOf,cabinOf} from './chambers.js?v=e4181a4310c5'
-import {outdoors,gatherings,residents} from './spots.js?v=e4181a4310c5'
-import {roostsOf} from './roosts.js?v=e4181a4310c5'
-import {townOf} from './animals.js?v=e4181a4310c5'
-import {treesOf,trunksOf} from './flora.js?v=e4181a4310c5'
-import {keepsLeft,cultureAt} from './cultures.js?v=e4181a4310c5'
-import {fleetOf} from './fleets.js?v=e4181a4310c5'
-import {thingIn} from './bygone-things.js?v=e4181a4310c5'
-import {faces as shapeOf} from './facts.js?v=e4181a4310c5'
-import {finish} from './parts.js?v=e4181a4310c5'
-import {observatory,clearPlatform} from './observatory.js?v=e4181a4310c5';
-import {mountains,seasonalRelief} from './relief.js?v=e4181a4310c5';
-import {actors} from './actors.js?v=e4181a4310c5';
-import {halfSizes,stageDefaults} from './stage.js?v=e4181a4310c5';
-import {earcut} from './geo.js?v=e4181a4310c5'
-import {sunlight,inside} from './mapdata.js?v=e4181a4310c5'
-import {hangLights} from './festive.js?v=e4181a4310c5'
-import {rng,clamp,generate} from './world.js?v=e4181a4310c5'
-import {extents,inTheWay,reachOf,rolled} from './solids.js?v=e4181a4310c5'
-import {places} from './places.js?v=e4181a4310c5'
-import {mapOf,yearOf,NOW} from './years.js?v=e4181a4310c5'
-import {settled,still,compile,tag,stale,hide} from './made-static.js?v=e4181a4310c5'
-import {substanceId} from './substance.js?v=e4181a4310c5'
-import {watersOf} from './waters.js?v=e4181a4310c5'
-import {opening,anyWeather} from './weather.js?v=e4181a4310c5'
-import {castOf} from './followed.js?v=e4181a4310c5'
-export {places,attach} from './places.js?v=e4181a4310c5'
+import {compactBounds} from './threaded.js?v=21db25e10399'
+import {geometrySide,lensCentre} from './spatial.js?v=21db25e10399'
+import {citySeed,citySeeds} from './cities.js?v=21db25e10399'
+import {here} from './continuum.js?v=21db25e10399'
+import {sheetRoll} from './flower-chart.js?v=21db25e10399'
+import {coatDistrict} from './surface-material.js?v=21db25e10399'
+import {districtViews,identifyDistrict} from './district-views.js?v=21db25e10399'
+import {indexCells} from './actor-id.js?v=21db25e10399'
+import {cityLimit,sceneWords,solidLimit} from './budget.js?v=21db25e10399'
+import {neighbourhood} from './neighbourhood.js?v=21db25e10399'
+import {scout} from './scout.js?v=21db25e10399'
+import {heightAt} from './ground.js?v=21db25e10399'
+import {groundMesh,surfaceOf,landAt,lawnOf,heldUp,PAVED,BEACH} from './earth-ground.js?v=21db25e10399'
+import {drape,bends,strip} from './slopes.js?v=21db25e10399'
+import {settlement,coverAt} from './land-cover.js?v=21db25e10399'
+import {sheets,shores,footings} from './water-levels.js?v=21db25e10399'
+import {quayside} from './harbour.js?v=21db25e10399'
+import {buildingRegion,lotStyle} from './earth-buildings.js?v=21db25e10399'
+import {shopPlan,fitShop} from './storefront.js?v=21db25e10399'
+import {pierCafe} from './cafe.js?v=21db25e10399'
+import {seasonalLandscape} from './seasons.js?v=21db25e10399'
+import {sediment,plankton} from './drop.js?v=21db25e10399'
+import {outcrops} from './scree.js?v=21db25e10399'
+import {seedGrass,meadow} from './meadow.js?v=21db25e10399'
+import {plantCanopy} from './canopy.js?v=21db25e10399'
+import {litter,strewLeaves,lawnOn,lawnGround,tall,worn as bare,isBed,plantBeds,climb,weeds,treePits,windowBoxes} from './verdure.js?v=21db25e10399'
+import {createHabitat} from './ecology.js?v=21db25e10399'
+import {blockRoads} from './block-roads.js?v=21db25e10399'
+import {network,junctions,paintJunctions} from './junctions.js?v=21db25e10399';
+import {population,prepareTraffic,solveAhead} from './traffic-time.js?v=21db25e10399'
+import {planTraffic} from './ways.js?v=21db25e10399'
+import {trainsAt} from './trains.js?v=21db25e10399'
+import {flightsAt} from './flights.js?v=21db25e10399'
+import {placeParked} from './parking.js?v=21db25e10399'
+import {agree} from './loosen.js?v=21db25e10399'
+import {hasDoor} from './premises.js?v=21db25e10399'
+import {stand} from './traffic.js?v=21db25e10399'
+import {hang} from './pavilion.js?v=21db25e10399';
+import {bridgeKit,roofKit,roofPlan,lotSeed} from './architecture.js?v=21db25e10399';
+import {facade,outward} from './envelope.js?v=21db25e10399'
+import {raise,survey,lowWalls,housesBeside} from './fabric.js?v=21db25e10399'
+import {lookAround} from './sightline.js?v=21db25e10399'
+import {joint,floorAt,onCarriageway,barriersOf,layGround,stopLines,floorOf,standsAt,beach,quayStone,pebbles,wallsOf} from './pavement.js?v=21db25e10399'
+import {openSight,raiseFamous,layTreads,sown} from './famous.js?v=21db25e10399'
+import {settle,footprints,placeThings,countryOf} from './things.js?v=21db25e10399'
+import {settleShops,fitShops} from './shops.js?v=21db25e10399'
+import {roomCell,chambers,clearRooms,buildRooms,doorOf,cabinOf} from './chambers.js?v=21db25e10399'
+import {outdoors,gatherings,residents} from './spots.js?v=21db25e10399'
+import {roostsOf} from './roosts.js?v=21db25e10399'
+import {townOf} from './animals.js?v=21db25e10399'
+import {stationCell,stationFor,downsOf,buildStation,mown} from './platforms.js?v=21db25e10399'
+import {trainAt} from './metro-trains.js?v=21db25e10399'
+import {treesOf,trunksOf} from './flora.js?v=21db25e10399'
+import {keepsLeft,cultureAt} from './cultures.js?v=21db25e10399'
+import {fleetOf} from './fleets.js?v=21db25e10399'
+import {thingIn} from './bygone-things.js?v=21db25e10399'
+import {faces as shapeOf} from './facts.js?v=21db25e10399'
+import {finish} from './parts.js?v=21db25e10399'
+import {observatory,clearPlatform} from './observatory.js?v=21db25e10399';
+import {mountains,seasonalRelief} from './relief.js?v=21db25e10399';
+import {actors} from './actors.js?v=21db25e10399';
+import {halfSizes,stageDefaults} from './stage.js?v=21db25e10399';
+import {earcut} from './geo.js?v=21db25e10399'
+import {sunlight,inside} from './mapdata.js?v=21db25e10399'
+import {hangLights} from './festive.js?v=21db25e10399'
+import {rng,clamp,generate} from './world.js?v=21db25e10399'
+import {extents,inTheWay,reachOf,rolled} from './solids.js?v=21db25e10399'
+import {places} from './places.js?v=21db25e10399'
+import {mapOf,yearOf,NOW} from './years.js?v=21db25e10399'
+import {settled,still,compile,tag,stale,hide} from './made-static.js?v=21db25e10399'
+import {substanceId} from './substance.js?v=21db25e10399'
+import {watersOf} from './waters.js?v=21db25e10399'
+import {opening,anyWeather} from './weather.js?v=21db25e10399'
+import {castOf} from './followed.js?v=21db25e10399'
+export {places,attach} from './places.js?v=21db25e10399'
 const {hypot,max,min,sin,cos,abs,atan2,PI,floor}=Math;
 const worn=substanceId('asphalt-worn')
 export function lines(paths){
@@ -435,14 +437,18 @@ export function detailView(s){
  const key=[level,x,z,altitude,sector]
  if(instance!=null)key.push('i',instance)
  else if(nearest&&inspect)key.push('p',...inspect)
+ // A station below the street belongs to the view from which one can get to it. Down
+ // there no shop is near.
+ const station=s.target?stationCell(mapOf(s),s):null
+ if(station)key.push(station.key)
  // Rooms open where the eye is, whatever it looks at. A point can be examined
  // without one.
- const rooms=s.target?roomCell(mapOf(s),s,inspect?s.target[1]-heightAt(s.ground,s.target[0],s.target[2]):h):null
+ const rooms=s.target&&!station?.below?roomCell(mapOf(s),s,inspect?s.target[1]-heightAt(s.ground,s.target[0],s.target[2]):h):null
  if(rooms)key.push(rooms.key)
  // What is made and has rested stands in the district's own tree (dist/made-static.js).
  const built=s.made?.length?settled(s).key:''
  if(built)key.push('m',built)
- return {x,z,altitude,sector,inspect,instance,nearest,rooms,pixels:1024*2**level,key:key.join(':'),...(built&&{made:built})}
+ return {x,z,altitude,sector,inspect,instance,nearest,rooms,station,pixels:1024*2**level,key:key.join(':'),...(built&&{made:built})}
 }
 // A view only says *where* to spend detail. A different map, season,
 // sign edit or directed traffic layout cannot reuse those same triangles.
@@ -479,7 +485,7 @@ export function buildCity(s,view=detailView(s),g=mapOf(s)){
  const paths=lines(g.roads),lawn=meadow(g,s,paths)
  // The streets give way for what somebody has made there.
  const built=view.made&&s.made?.length?compile(still(s).records,view,undefined,s):null
- const maxCity=cityLimit-hills.length-lawn.tiles.length-(built?.solids.length??0)
+ const maxCity=max(4000,cityLimit-hills.length-lawn.tiles.length-(built?.solids.length??0))
  // What is built as if the town were level comes to lie on its hills.
  const slopes=!!g.ground?.graded,height=(x,z)=>landAt(g,x,z),lie=from=>{if(slopes)drape(A,from,height,view)}
 
@@ -689,7 +695,7 @@ export function buildCity(s,view=detailView(s),g=mapOf(s)){
  // Live tiles know no trees. Theirs are planted as in the country around.
  const wood=laid&&!g.ground?treesOf(map,s.seed,survey(g),laid):null
  // No tree of a park stands in the sight of a famous building, and no bird sits in one that is not there.
- const planted=wood?.filter(t=>t[7]!=='park'||!openSight(g,t[0],t[1]))
+ const planted=wood?.filter(t=>!sown(t)||!openSight(g,t[0],t[1]))
  if(things)for(const list of [footprints(things),barriersOf(g,survey(g)),trunksOf(planted??[])])for(const v of list)barriers.push(v)
  // All stop lines remain in the simulation. Only the closest
  // markings need resident solids. Preserve a complete crossing.
@@ -731,7 +737,8 @@ export function buildCity(s,view=detailView(s),g=mapOf(s)){
  // From the air the walls of a dense town come before what stands along them.
  // A house that a laser cut into parts is still one.
  const homes=mapped?view.altitude?max(8000,min(18000,9*survey(g).lots.reduce((n,q)=>n+!q.f.wing,0))):8000:0
- if(things)placeThings(A,box,s,g,view,things,laid.floor,min(view.altitude?2000:3400,maxCity-A.length-homes),lamps,stats,(x,z)=>chosen.some(p=>hypot(p.x-x,p.z-z)<24),max(0,min(2600,maxCity-A.length-homes-3400)))
+ const station=laid&&view.station?stationFor(map,view.station):null
+ if(things)placeThings(A,box,s,g,view,things,laid.floor,min(view.altitude?2000:3400,maxCity-A.length-homes),lamps,stats,(x,z)=>chosen.some(p=>hypot(p.x-x,p.z-z)<24),max(0,min(2600,maxCity-A.length-homes-3400)),station)
 
  if(mapped&&laid)hangLights(A,box,s,g,survey(g),view,paths,laid.floor,maxCity-A.length-homes,stats)
  pay('things')
@@ -766,7 +773,7 @@ export function buildCity(s,view=detailView(s),g=mapOf(s)){
  pay('plants')
  const grove=wood?max(min(5000,600+4*wood.length),g.laser&&view.altitude?min(7300,600+3*wood.length):0):min(4200,floor(.22*maxCity))
  // Whoever stands before a tower came for it. It has its solids before the houses.
- if(!map.field)stats.famous=raiseFamous(A,map,view,sight,land,min(4800,floor(max(.6*(maxCity-A.length-(laid?grove:0)),.42*(maxCity-A.length),0))),lamps)
+ if(!map.field)stats.famous=raiseFamous(A,map,view,sight,land,min(4800,floor(max(.6*(maxCity-A.length-(laid?grove:0)),.42*(maxCity-A.length),0))),lamps,min(4800,floor(max(0,.8*(maxCity-A.length)))))
  pay('famous')
  if(laid)raise(A,box,s,g,view,sight,maxCity-A.length-grove,stats,rooms?.opened)
  pay('buildings')
@@ -786,9 +793,12 @@ export function buildCity(s,view=detailView(s),g=mapOf(s)){
  if(rooms)clearRooms(A,rooms)
  const indoors=rooms?buildRooms(A,box,rooms,stats):null
  const spots=stays.map(({p,q})=>{const y=standsAt(g.ground,laid.floor,q.x,q.z,q.f.over);return {...p,y:p.y+y,floor:p.floor+y}}).concat(indoors?.spots??[])
+ // The way down is cut into what is paved by now.
+ const below=station?withStation(indoors,buildStation(A,box,{station,g:map,ground:laid.floor,first:indoors?.indoors.length??0,shut:inWalls?.down,cell:view.station},stats.station={}),laid.floor,spots):null
  pay('rooms')
  const grasses=[]
- seedGrass(grasses,g,s,lawn,stats)
+ const meadows=below?mown(lawn,below.holes):lawn
+ seedGrass(grasses,g,s,meadows,stats)
  // Identity belongs to generator coordinates, before BVH sorting or
  // float32 conversion. Facets of a continuous terrain remain one field.
  const solids=A
@@ -808,10 +818,10 @@ export function buildCity(s,view=detailView(s),g=mapOf(s)){
  const entries=solids.concat(hills,grasses)
  const instances=new Uint32Array(entries.length)
  const order=grasses.length?{deferred:grasses.length}:null
- const geometry=compactDistrict(tree(entries,0,true,null,instances,order),lawn.words)
+ const geometry=compactDistrict(tree(entries,0,true,null,instances,order),meadows.words)
  coatDistrict(s,geometry,instances)
  geometry[3]=hills.length;
- const city=identifyDistrict(map,{key:s.key,geometryID:geometryID(s),loose:A.loose,ground:g.ground,region,...people,water,instances,boundaries,houses,static:geometry,floor:laid?.floor,lamps,habitat,routes:traffic.routes,crosses:traffic.crosses,plan,view,stats,shops,...indoors,spots,roosts,...(built&&{made:built.made,madeTags}),doorsteps:inWalls?doorsteps(inWalls.gates,view,g.ground,laid?.floor):[]})
+ const city=identifyDistrict(map,{key:s.key,geometryID:geometryID(s),loose:A.loose,ground:g.ground,region,...people,water,instances,boundaries,houses,static:geometry,floor:laid?.floor,lamps,habitat,routes:traffic.routes,crosses:traffic.crosses,plan,view,stats,shops,...(below??indoors),spots,roosts,...(built&&{made:built.made,madeTags}),downs:laid&&!view.altitude?downsOf(map,(x,z)=>standsAt(g.ground,laid.floor,x,z)):[],doorsteps:inWalls?doorsteps(inWalls.gates,view,g.ground,laid?.floor):[]})
  agree(city,s)
  return city
 }
@@ -819,7 +829,17 @@ export function buildCity(s,view=detailView(s),g=mapOf(s)){
 // builds knows the view and no camera (recipe in dist/stream.js).
 function doorsteps(gates,{x,z},land,floor){
  const far=q=>(q.X-x)**2+(q.Z-z)**2
- return gates.filter(q=>q.facts.house&&!q.blocked&&q.X!==undefined&&far(q)<250**2).sort((a,b)=>far(a)-far(b)||a.i-b.i).slice(0,24).map(({i,X,Z,nx,nz})=>({i,X,Z,nx,nz,y:standsAt(land,floor,X+nx*2.6,Z+nz*2.6)}))
+ return gates.filter(q=>q.facts.house&&!q.blocked&&q.X!==undefined&&far(q)<250**2).sort((a,b)=>far(a)-far(b)||a.i-b.i).slice(0,24).map(({i,X,Z,nx,nz,open=9})=>{
+   // How far before it one stands: in a narrow lane on this side of the wall over there.
+   const before=Math.min(2.6,open-.4)
+   return {i,X,Z,nx,nz,before,y:standsAt(land,floor,X+nx*before,Z+nz*before)}
+ })
+}
+// A station has two rooms of its own, and its floors lie below those of the street.
+function withStation(indoors,{floors,spots:own,...below},floor,spots){
+ floor.deep=floors
+ for(const q of own)spots.push(q)
+ return {...indoors,...below,rooms:[...indoors?.rooms??[],...below.rooms],indoors:[...indoors?.indoors??[],...below.indoors]}
 }
 // Retain a compact collision and travel chart per resident map. A seek
 // after eviction reconstructs it before resolving the camera's attachment.
@@ -877,10 +897,11 @@ export function participant(s,[seed,car]){
 export function moving(s,city,live=false,side=1440,state,beds,eye=null){
  const {item,build,made:madeItems}=actors(s,side,live,city,live?eye:null);
  for(const [i,o] of s.objects.entries())item(o,i,halfSizes(o));
- for(const r of city.rooms??[]){const door=r.open&&doorOf(r,s.target);if(door)item(door,-1-r.seed);const cabin=r.up&&cabinOf(r,s.target);if(cabin)item(cabin,-1-r.seed)}
+ for(const r of city.rooms??[]){const door=r.open&&r.door&&doorOf(r,s.target);if(door)item(door,-1-r.seed);const cabin=r.up&&cabinOf(r,s.target);if(cabin)item(cabin,-1-r.seed)}
  // What the district holds of the made things and is no longer so leaves it at once.
  const gone=stale(s,city)
  if(gone)hide(city,gone)
+ if(city.station)for(const [i,o] of trainAt(city.station,s,places.get(s.key),city.indoors).entries())item(o,-1-city.station.seed-i)
  // What somebody has made and the district has not built in yet (dist/made.js).
  if(s.made?.length)madeItems(s,city,side)
  if(city.drop){

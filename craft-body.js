@@ -1,8 +1,8 @@
 // What a visitor sees of the craft that carries them: the rim of the basket, the nose and
 // the wing, the gull before them. Drawings in the words of parts.js, set at any angle.
 //   u to the right, y up from where it touches the ground, v ahead, in metres
-import {solidsOf,setPart} from './parts.js?v=e4181a4310c5'
-import {air} from './aircraft.js?v=e4181a4310c5'
+import {solidsOf,setPart} from './parts.js?v=21db25e10399'
+import {air} from './aircraft.js?v=21db25e10399'
 const {cos,sin,hypot,cbrt,max,min}=Math
 const each=(list,line)=>list.map(line).join('\n')
 const both=text=>text+'\n'+text.replace(/^(\s*\w+(?:-\w+)?) (\S+) (.*)$/gm,(all,shape,u,rest)=>`${shape} ${-u} ${rest}`)

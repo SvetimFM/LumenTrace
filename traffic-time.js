@@ -3,21 +3,21 @@
 // between two ticks lies on the line from the one to the next. So a foot
 // that is down stays where it is, and the pictures between two ticks cost no
 // step. Reuse across chart detail changes is keyed by map.
-import {resolveTraffic,obstaclesKey,STRIDE} from './traffic.js?v=e4181a4310c5'
-import {walkAt,newWalk,round} from './gait.js?v=e4181a4310c5'
-import {dogAt,newTrot} from './dogs.js?v=e4181a4310c5'
-import {circulate} from './circulation.js?v=e4181a4310c5'
-import {seat,outlineOf} from './driving.js?v=e4181a4310c5'
-import {sway} from './sway.js?v=e4181a4310c5'
-import {lagOf} from './footways.js?v=e4181a4310c5'
-import {replayEdits} from './world-edits.js?v=e4181a4310c5'
-import {geometryKey} from './stage.js?v=e4181a4310c5'
-import {bustle} from './rhythm.js?v=e4181a4310c5'
-import {partOf} from './company.js?v=e4181a4310c5'
-import {mapOf} from './years.js?v=e4181a4310c5'
-import {shelterOf} from './weather.js?v=e4181a4310c5'
-import {takeOver} from './handover.js?v=e4181a4310c5'
-import {outline,lay,known as written,tail,wordsOf,tapeOf} from './driven.js?v=e4181a4310c5'
+import {resolveTraffic,obstaclesKey,STRIDE} from './traffic.js?v=21db25e10399'
+import {walkAt,newWalk,round} from './gait.js?v=21db25e10399'
+import {dogAt,newTrot} from './dogs.js?v=21db25e10399'
+import {circulate} from './circulation.js?v=21db25e10399'
+import {seat,outlineOf} from './driving.js?v=21db25e10399'
+import {sway} from './sway.js?v=21db25e10399'
+import {lagOf} from './footways.js?v=21db25e10399'
+import {replayEdits} from './world-edits.js?v=21db25e10399'
+import {geometryKey} from './stage.js?v=21db25e10399'
+import {bustle} from './rhythm.js?v=21db25e10399'
+import {partOf} from './company.js?v=21db25e10399'
+import {mapOf} from './years.js?v=21db25e10399'
+import {shelterOf} from './weather.js?v=21db25e10399'
+import {takeOver} from './handover.js?v=21db25e10399'
+import {outline,lay,known as written,tail,wordsOf,tapeOf} from './driven.js?v=21db25e10399'
 
 const {min}=Math
 const histories=new WeakMap()
@@ -88,6 +88,8 @@ export function handOver(s,from,map,city,dx,dz,sample){
  line(map,trafficState(s),city,null,chart)
  return {...found,people:people.length,cars:cars.length}
 }
+// Whether a vehicle came along at the last change of the map. Its first step there is still to come.
+export const cameAlong=(s,seed)=>!!casts.get(s.cast)?.told.cars.some(c=>Math.fround(c.seed)===Math.fround(seed))
 let crowds=0
 // Preserve a coarse grid over the entire seekable interval and keep recent
 // shutter ticks in the remaining slots. Doubling the spacing only discards

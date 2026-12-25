@@ -1,11 +1,11 @@
 // Resolve the substrate locally. A highway on one edge of an extract must
 // have no effect on the soil, trees or street furniture at the other edge.
-import {inside} from './mapdata.js?v=e4181a4310c5'
-import {lotSeed,roofPlan} from './architecture.js?v=e4181a4310c5'
-import {shifted} from './relief.js?v=e4181a4310c5'
-import {rng} from './world.js?v=e4181a4310c5'
-import {heightAt,n as gridSize,step as gridStep} from './ground.js?v=e4181a4310c5'
-import {boundsOf} from './cells.js?v=e4181a4310c5'
+import {inside} from './mapdata.js?v=21db25e10399'
+import {lotSeed,roofPlan} from './architecture.js?v=21db25e10399'
+import {shifted} from './relief.js?v=21db25e10399'
+import {rng} from './world.js?v=21db25e10399'
+import {heightAt,n as gridSize,step as gridStep} from './ground.js?v=21db25e10399'
+import {boundsOf} from './cells.js?v=21db25e10399'
 
 const {min,max,floor,ceil,round,cos,sin,abs,hypot}=Math
 const clamp=x=>min(1,max(0,x))

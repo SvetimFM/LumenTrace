@@ -2,19 +2,19 @@
 // (helm.js) moves a body (motoring.js), its tape tells the town (driven.js), and the eyes
 // go along inside or behind it. trip: {place, route}. Then somebody else drives there, and
 // the visitor sits in the back.
-import {helm,REACH} from './helm.js?v=e4181a4310c5'
-import {motor,others,EDGE} from './motoring.js?v=e4181a4310c5'
-import {specOf,surfaceOf} from './vehicle-dynamics.js?v=e4181a4310c5'
-import {newTape,tapeOf,honk,park,HZ} from './driven.js?v=e4181a4310c5'
-import {eyesAboard} from './actors.js?v=e4181a4310c5'
-import {boxFree,dryAt} from './traffic.js?v=e4181a4310c5'
-import {heightAt} from './ground.js?v=e4181a4310c5'
-import {landOf} from './fleets.js?v=e4181a4310c5'
-import {streetAt} from './wayfinding.js?v=e4181a4310c5'
-import {near,viewOf,opens} from './seats.js?v=e4181a4310c5'
-import {onward,townOf,coming} from './onward.js?v=e4181a4310c5'
-import {chauffeur} from './chauffeur.js?v=e4181a4310c5'
-import {boat,pilot} from './boating.js?v=e4181a4310c5'
+import {helm,REACH} from './helm.js?v=21db25e10399'
+import {motor,others,EDGE} from './motoring.js?v=21db25e10399'
+import {specOf,surfaceOf} from './vehicle-dynamics.js?v=21db25e10399'
+import {newTape,tapeOf,honk,park,HZ} from './driven.js?v=21db25e10399'
+import {eyesAboard} from './actors.js?v=21db25e10399'
+import {boxFree,dryAt} from './traffic.js?v=21db25e10399'
+import {heightAt} from './ground.js?v=21db25e10399'
+import {landOf} from './fleets.js?v=21db25e10399'
+import {streetAt} from './wayfinding.js?v=21db25e10399'
+import {near,viewOf,opens} from './seats.js?v=21db25e10399'
+import {onward,townOf,coming} from './onward.js?v=21db25e10399'
+import {chauffeur} from './chauffeur.js?v=21db25e10399'
+import {boat,pilot} from './boating.js?v=21db25e10399'
 const {abs,min,max,exp,sin,cos,round,sign}=Math
 // What the road is like now.
 const roadOf=s=>surfaceOf({rain:max(s.rain??0,s.weather==='rain'?.6:0),snow:s.weather==='snow'?.8:0})

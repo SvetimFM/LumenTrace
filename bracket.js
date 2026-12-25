@@ -1,21 +1,21 @@
-import {imageRef,bindPrint} from './print-asset.js?v=e4181a4310c5'
-import {printBlob,dataURL} from './photograph.js?v=e4181a4310c5'
-import {trackedInfo} from './surface-frame.js?v=e4181a4310c5'
-import {frameSampler} from './track.js?v=e4181a4310c5'
-import {coverage} from './coverage.js?v=e4181a4310c5'
+import {imageRef,bindPrint} from './print-asset.js?v=21db25e10399'
+import {printBlob,dataURL} from './photograph.js?v=21db25e10399'
+import {trackedInfo} from './surface-frame.js?v=21db25e10399'
+import {frameSampler} from './track.js?v=21db25e10399'
+import {coverage} from './coverage.js?v=21db25e10399'
 // All combinations operate on ungraded floating point radiance. Motion and
 // focus changes occur before the ray generators sample each frame.
-import {clamp,develop} from './world.js?v=e4181a4310c5'
-import {imageScale,detectorDetail,pinhole as idealPupil,dioptres,metres,farthest} from './zoom.js?v=e4181a4310c5'
-import {irisLabel,sceneReadout} from './readout.js?v=e4181a4310c5'
-import {frameBasis} from './stage.js?v=e4181a4310c5'
-import {setFrame} from './clock.js?v=e4181a4310c5'
+import {clamp,develop} from './world.js?v=21db25e10399'
+import {imageScale,detectorDetail,pinhole as idealPupil,dioptres,metres,farthest} from './zoom.js?v=21db25e10399'
+import {irisLabel,sceneReadout} from './readout.js?v=21db25e10399'
+import {frameBasis} from './stage.js?v=21db25e10399'
+import {setFrame} from './clock.js?v=21db25e10399'
 export {setFrame}
-import {cloth,saveFrame} from './drape.js?v=e4181a4310c5'
-import {places} from './places.js?v=e4181a4310c5'
-import {mapOf} from './years.js?v=e4181a4310c5'
-import {resolution,traceShutter,recordSensor} from './exposure.js?v=e4181a4310c5'
-import {frameSize} from './gate.js?v=e4181a4310c5'
+import {cloth,saveFrame} from './drape.js?v=21db25e10399'
+import {places} from './places.js?v=21db25e10399'
+import {mapOf} from './years.js?v=21db25e10399'
+import {resolution,traceShutter,recordSensor} from './exposure.js?v=21db25e10399'
+import {frameSize} from './gate.js?v=21db25e10399'
 
 const lerp=(a,b,t)=>a+(b-a)*t
 // Even optical-power spacing keeps the predicted defocus step roughly

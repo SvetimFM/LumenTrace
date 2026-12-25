@@ -2,8 +2,8 @@
 // stands still, each wider and coarser than the one before, the fourth what
 // moves, the fifth high boxes in the place of the second, and the last what
 // stands still within a few steps, for cups and railings.
-import {viewer} from './mirror.js?v=e4181a4310c5'
-import {edition} from './hidden.js?v=e4181a4310c5'
+import {viewer} from './mirror.js?v=21db25e10399'
+import {edition} from './hidden.js?v=21db25e10399'
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2]
 // The slots of the uniform and the layers that have to be drawn again. What
 // stands still is only drawn when the sun, the city or its own middle moves.

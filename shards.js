@@ -2,9 +2,9 @@
 // hit, so that a link carries a broken bowl in one line, and every reader finds the same
 // pieces: 'shard:["thing:bowl.ramen",1,null,null,[x,y,z,energy,push x,y,z],7,0]'. The last
 // number is 1 for a thing that only got a dent. does.i counts the pieces.
-import {shapeOf,nameOf} from './made.js?v=e4181a4310c5'
-import {shatter,dented} from './shatter.js?v=e4181a4310c5'
-import {turned} from './solids.js?v=e4181a4310c5'
+import {shapeOf,nameOf} from './made.js?v=21db25e10399'
+import {shatter,dented} from './shatter.js?v=21db25e10399'
+import {turned} from './solids.js?v=21db25e10399'
 const mm=v=>Math.round(v*1e4)/1e4||0,three=v=>+v.toPrecision(3)
 const known=new Map()
 // What a blow makes of a record: the name that all pieces share, or null if it holds.

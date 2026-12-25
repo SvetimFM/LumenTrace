@@ -1,26 +1,26 @@
 // Metres, seconds and radians. Paths give free-flow positions. The contact
 // solver owns the positions and velocities consumed by every rendering path.
-import {floorAt} from './pavement.js?v=e4181a4310c5'
-import {heightAt} from './ground.js?v=e4181a4310c5'
-import {levelAt} from './water-levels.js?v=e4181a4310c5'
-import {inPassage} from './passages.js?v=e4181a4310c5'
-import {inside} from './mapdata.js?v=e4181a4310c5'
-import {cellAt,covering,put as file} from './cells.js?v=e4181a4310c5'
-import {extents,inTheWay} from './solids.js?v=e4181a4310c5'
-import {barriers} from './lettering.js?v=e4181a4310c5'
-import {wallsOf,madeKey} from './made.js?v=e4181a4310c5'
-import {halfSizes} from './stage.js?v=e4181a4310c5'
-import {vehicles} from './vehicles.js?v=e4181a4310c5'
-import {startWalk,walkOn} from './gait.js?v=e4181a4310c5'
-import {startDog,goOn} from './dogs.js?v=e4181a4310c5'
-import {gap,separate,overlap,around} from './contact.js?v=e4181a4310c5'
-import {drive,place,seat,recall,record,pullOf,strip,LONG} from './driving.js?v=e4181a4310c5'
-import {sway} from './sway.js?v=e4181a4310c5'
-import {wayOf} from './ways.js?v=e4181a4310c5'
-import {keepTo,through,lagOf,onLap,overRoad,placeOn,roomAt} from './footways.js?v=e4181a4310c5'
-import {abreast,behind,farOf} from './company.js?v=e4181a4310c5'
-import {shelterOf} from './weather.js?v=e4181a4310c5'
-import {tapeOf,active,lay,outline,stands,ahead as onwards} from './driven.js?v=e4181a4310c5'
+import {floorAt} from './pavement.js?v=21db25e10399'
+import {heightAt} from './ground.js?v=21db25e10399'
+import {levelAt} from './water-levels.js?v=21db25e10399'
+import {inPassage} from './passages.js?v=21db25e10399'
+import {inside} from './mapdata.js?v=21db25e10399'
+import {cellAt,covering,put as file} from './cells.js?v=21db25e10399'
+import {extents,inTheWay} from './solids.js?v=21db25e10399'
+import {barriers} from './lettering.js?v=21db25e10399'
+import {wallsOf,madeKey} from './made.js?v=21db25e10399'
+import {halfSizes} from './stage.js?v=21db25e10399'
+import {vehicles} from './vehicles.js?v=21db25e10399'
+import {startWalk,walkOn} from './gait.js?v=21db25e10399'
+import {startDog,goOn} from './dogs.js?v=21db25e10399'
+import {gap,separate,overlap,around} from './contact.js?v=21db25e10399'
+import {drive,place,seat,recall,record,pullOf,strip,LONG} from './driving.js?v=21db25e10399'
+import {sway} from './sway.js?v=21db25e10399'
+import {wayOf} from './ways.js?v=21db25e10399'
+import {keepTo,through,lagOf,onLap,overRoad,placeOn,roomAt} from './footways.js?v=21db25e10399'
+import {abreast,behind,farOf} from './company.js?v=21db25e10399'
+import {shelterOf} from './weather.js?v=21db25e10399'
+import {tapeOf,active,lay,outline,stands,ahead as onwards} from './driven.js?v=21db25e10399'
 export {gap,separate}
 const {abs,min,max,sqrt,hypot,floor,cos,sin,atan2,fround,PI}=Math
 const mod=(t,n)=>t-floor(t/n)*n
@@ -743,7 +743,10 @@ export function resolveTraffic(s,city,queue){
 export function moveThroughTraffic(p,city){
  if(!city?.bodies||p[1]>2.4)return
  const player={x:p[0],z:p[2],radius:.33}
+ // In a station one meets who is there, and in the street who is there.
+ const deep=city.floor?.deep,away=a=>deep&&abs((a.spot?.floor??0)-p[1]+1.6)>2.4
  for(let iter=0;iter<3;iter++)for(const a of city.bodies){
+   if(away(a))continue
    for(const b of a.bodies??[a])if(abs(b.x-player.x)<b.w+b.l+4&&abs(b.z-player.z)<b.w+b.l+4)separate(player,b)
  }
  p[0]=player.x;p[2]=player.z

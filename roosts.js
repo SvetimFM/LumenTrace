@@ -3,13 +3,13 @@
 // in it. The places lie in a grid that is fixed to the land, so a walk that lays the map
 // anew finds the same flocks where it left them. All coordinates here are those of the
 // land (ox and oz of the map are added).
-import {clearOf,dryAt,onRoad} from './traffic.js?v=e4181a4310c5'
-import {indoorsAt} from './fabric.js?v=e4181a4310c5'
-import {inside} from './mapdata.js?v=e4181a4310c5'
-import {heightAt} from './ground.js?v=e4181a4310c5'
-import {widthAt} from './junctions.js?v=e4181a4310c5'
-import {lotSeed} from './architecture.js?v=e4181a4310c5'
-import {rng} from './world.js?v=e4181a4310c5'
+import {clearOf,dryAt,onRoad} from './traffic.js?v=21db25e10399'
+import {indoorsAt} from './fabric.js?v=21db25e10399'
+import {inside} from './mapdata.js?v=21db25e10399'
+import {heightAt} from './ground.js?v=21db25e10399'
+import {widthAt} from './junctions.js?v=21db25e10399'
+import {lotSeed} from './architecture.js?v=21db25e10399'
+import {rng} from './world.js?v=21db25e10399'
 const {abs,ceil,cos,floor,hypot,max,min,PI,round,sin}=Math,TAU=2*PI
 const REACH=230,CELL=38,SKY=150,STEP=6
 
@@ -141,6 +141,9 @@ export function roostsOf(city,g,s,{lots=[],trees,things,level=()=>0,pools=[],wal
    let wet=1e9
    for(const w of city.water??[])wet=min(wet,hypot(max(w.x-x+ox,0,x-ox-w.X),max(w.z-z+oz,0,z-oz-w.Z)))
    homes.push({kind:'sky',x,z,r:55,seed,lot:r(),wet})
+   // What needs the whole sky, a cloud of starlings or geese on their way, has one for
+   // every nine of these.
+   if(i%3===0&&j%3===0)homes.push({kind:'wide',x,z,r:70,seed:lotSeed(s.seed,i,j,1941),lot:r(),wet})
  }
  return {homes,sky:skyline(g,lots,trees,ox,oz)}
 }

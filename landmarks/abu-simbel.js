@@ -4,10 +4,10 @@ const stone='sandstone #c39a6b|bb9163|cba476',plain='sandstone #c39a6b',light='s
 const {sin,PI,abs,max}=Math
 export default {
  id:'abu-simbel',name:'Abu Simbel, Great Temple of Ramesses II',words:'abu simbel great temple ramesses ramses nubia lake nasser egypt colossi',city:'Abu Simbel',country:'Egypt',
- at:[22.33685,31.625558],heading:102,year:-1264,foot:{w:58,l:44},deep:true,sea:197,
+ at:[22.33685,31.625558],heading:102,year:-1264,foot:{w:58,l:44},deep:true,stand:[0,58],court:[[-50,-2],[50,-2],[50,84],[-50,84]],sea:197,
  source:'Wikipedia, Abu Simbel (seated statues of 20 m); Encyclopaedia Britannica (facade 30 m high and 35 m wide, 22 baboons on top); OpenStreetMap (place, direction, 34.8 m wide); the rock around it and the small figures are assumed',
  dims:[{what:'height of a seated king with his crown',m:20,along:'y',from:3,in:{u:[-16.5,-9.5],v:[1.2,14]}},{what:'height of the front',m:30,along:'y',from:0,in:{u:[-1,1],v:[-7,-2.5]}},{what:'width of the front',m:35,along:'u',from:.4,to:1.2,in:{u:[-17.2,17.2],v:[-8,0]}}],
- view:{eye:[17,-1,62],look:[0,13,0],lens:32,hour:8,near:[3,1.7,24]},
+ view:{eye:[17,1.7,62],look:[0,13,0],lens:32,hour:8,near:[3,1.7,24]},
  build(k){
    const near=k.level>0,z=y=>-1.2-y*.115
    // ---- the front: courses that lean back, a round moulding, a cornice, and a row of baboons

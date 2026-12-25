@@ -6,18 +6,18 @@
 //
 // Only the storey one is on has rooms. The stairs go on for one storey up and down,
 // so that nobody walks faster than the next floor is built.
-import {houseOf,storeyOf,roomHigh,inLift,PLASTER,WALL,WELL,THICK,roomId} from './storeys.js?v=e4181a4310c5'
-import {panesOf} from './panes.js?v=e4181a4310c5'
-import {outOf,within} from './premises.js?v=e4181a4310c5'
-import {paintedWall} from './fabric.js?v=e4181a4310c5'
-import {interiors} from './interiors.js?v=e4181a4310c5'
-import {household,share,kindNamed,dress} from './homes.js?v=e4181a4310c5'
-import {finish,surface} from './parts.js?v=e4181a4310c5'
-import {substanceId} from './substance.js?v=e4181a4310c5'
-import {raiseFloor} from './pavement.js?v=e4181a4310c5'
-import {heightAt} from './ground.js?v=e4181a4310c5'
-import {lotSeed} from './architecture.js?v=e4181a4310c5'
-import {rng} from './world.js?v=e4181a4310c5'
+import {houseOf,storeyOf,roomHigh,inLift,PLASTER,WALL,WELL,THICK,roomId} from './storeys.js?v=21db25e10399'
+import {panesOf} from './panes.js?v=21db25e10399'
+import {outOf,within} from './premises.js?v=21db25e10399'
+import {paintedWall} from './fabric.js?v=21db25e10399'
+import {interiors} from './interiors.js?v=21db25e10399'
+import {household,share,kindNamed,dress} from './homes.js?v=21db25e10399'
+import {finish,surface} from './parts.js?v=21db25e10399'
+import {substanceId} from './substance.js?v=21db25e10399'
+import {raiseFloor} from './pavement.js?v=21db25e10399'
+import {heightAt} from './ground.js?v=21db25e10399'
+import {lotSeed} from './architecture.js?v=21db25e10399'
+import {rng} from './world.js?v=21db25e10399'
 const {abs,min,max,sin,cos,atan2,ceil,hypot}=Math
 const SLAB=967,PANE=[0,96],LEAF=2.05
 // The parts of a flight are boxes, a step has the tread of the next one under it.
@@ -30,20 +30,26 @@ export function houseBehind(room){
  const lines=lot.edges.map(e=>[...at(e.x,e.z),...at(e.x+e.dx*e.l,e.z+e.dz*e.l)]),front=at(q.wall.x,q.wall.z)[0],to=at(q.wall.x+q.wall.dx*q.wall.l,q.wall.z+q.wall.dz*q.wall.l)[0]
  return room.house=houseOf({q,a:room.a,b:room.b,d:room.d,y},lines,[min(front,to),max(front,to)])
 }
+// The walls at the ends of a house that stands free, where the flats reach up to them.
+const across=side=>side==='left'||side==='right'
+function sideWall({q,A,B},e){
+ const [u]=within(q,e.x,e.z),[U]=within(q,e.x+e.dx*e.l,e.z+e.dz*e.l)
+ return abs(u-U)>.03?null:abs(u-A+PLASTER)<.03?'left':abs(u-B-PLASTER)<.03?'right':null
+}
 // The windows of a storey in the frame of the hall, as the wall outside has them.
 // Each knows its wall. Where a neighbour leans on it there are none.
 function windowsOn(H,j,seed){
  H.panes??=new Map()
  if(H.panes.has(j))return H.panes.get(j)
- const {q,lot}=H,out={front:[],back:[],walls:[]},foot=lot.base+j*H.tall
+ const {q,lot}=H,out={front:[],back:[],left:[],right:[],walls:[]},foot=lot.base+j*H.tall
  for(const [i,e] of lot.edges.entries()){
-   const side=e===q.wall||abs(within(q,e.x,e.z)[1])<.05&&e.nx*q.nx+e.nz*q.nz>.9998?'front':e.nx*q.nx+e.nz*q.nz<-.9998&&abs(within(q,e.x,e.z)[1]-H.D-PLASTER)<.03?'back':null
+   const side=e===q.wall||abs(within(q,e.x,e.z)[1])<.05&&e.nx*q.nx+e.nz*q.nz>.9998?'front':e.nx*q.nx+e.nz*q.nz<-.9998&&abs(within(q,e.x,e.z)[1]-H.D-PLASTER)<.03?'back':sideWall(H,e)
    if(!side)continue
    for(const run of e.runs??[[0,e.l,e.low]]){
      if(run[2]>foot+.05||run[1]-run[0]<.6)continue
      const wall=paintedWall(lot,e,run),drawn=panesOf(wall,seed,[e.nx,e.nz]),row=drawn.rows.find(r=>abs(lot.base+r.foot-foot)<.3)
      if(!row)continue
-     const place=u=>within(q,wall[0]+drawn.along[0]*u,wall[2]+drawn.along[1]*u)[0]
+     const place=u=>within(q,wall[0]+drawn.along[0]*u,wall[2]+drawn.along[1]*u)[across(side)?1:0]
      const own={i,e,side,run,y0:lot.base+row.foot,y1:lot.base+row.top,panes:[]}
      for(const p of row.panes)if(!p.shut&&p.kind!=='opening'){
        const u=place(p.from),U=place(p.to),sill=max(0,p.sill-row.foot),head=min(roomHigh(H,j)-.04,p.head-row.foot)
@@ -114,10 +120,13 @@ function landingOf(H,j,r,top){
 // Which pieces of the painted walls the storeys that are built take the place of:
 // [{lot, i: number of the edge, u0, u1, y0, y1}], in metres along the edge.
 export function bandsOf(H,j,flats,seed){
- const {q}=H,open=flats?[H.A,H.B]:[H.a,H.b],out=[]
- for(const w of windowsOn(H,j,seed).walls){
+ const {q}=H,out=[],panes=windowsOn(H,j,seed)
+ for(const w of panes.walls){
    if(!flats&&w.side!=='front')continue
-   const along=u=>{const [x,z]=outOf(q,u,w.side==='front'?0:H.D+PLASTER);return (x-w.e.x)*w.e.dx+(z-w.e.z)*w.e.dz},[p,P]=open.map(along)
+   const end=across(w.side),open=end?[PLASTER,H.D]:flats?[H.A,H.B]:[H.a,H.b]
+   // At its ends only where somebody lives: behind the stairs it stays as it is painted.
+   if(end&&!storeyOf(H,j,panes).some(r=>r.flat===(w.side==='left'?0:1)))continue
+   const along=n=>{const [x,z]=end?outOf(q,w.side==='left'?H.A-PLASTER:H.B+PLASTER,n):outOf(q,n,w.side==='front'?0:H.D+PLASTER);return (x-w.e.x)*w.e.dx+(z-w.e.z)*w.e.dz},[p,P]=open.map(along)
    // Whole windows only: what is cut lies on a pier.
    let u0=max(w.run[0]-.035,min(p,P)-PLASTER),u1=min(w.run[1]+.035,max(p,P)+PLASTER)
    const ends=w.panes.map(n=>[along(n.from),along(n.to)].sort((a,b)=>a-b)),inside=ends.filter(([a,b])=>a>=u0-.12&&b<=u1+.12)

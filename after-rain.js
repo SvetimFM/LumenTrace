@@ -1,7 +1,7 @@
 // A still life in a moving city. All elements are editable street props.
-import {appendEntity,maxDistrictProps} from './entity.js?v=e4181a4310c5'
-import {edited,installEdits} from './world-edits.js?v=e4181a4310c5'
-import {frameBasis,place} from './stage.js?v=e4181a4310c5';
+import {appendEntity,maxDistrictProps} from './entity.js?v=21db25e10399'
+import {edited,installEdits} from './world-edits.js?v=21db25e10399'
+import {frameBasis,place} from './stage.js?v=21db25e10399';
 export function afterRain(s,prior){
  if(s.key!=='tokyo')return s;
  if(prior){

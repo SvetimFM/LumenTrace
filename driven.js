@@ -12,8 +12,8 @@
 //   look, paint  the number that it had at first, and its colours: they stay the same when
 //                the map changes and the car with it
 //   live         the same at the moment of the picture, between two ticks
-import {vehicles} from './vehicles.js?v=e4181a4310c5'
-import {heightAt} from './ground.js?v=e4181a4310c5'
+import {vehicles} from './vehicles.js?v=21db25e10399'
+import {heightAt} from './ground.js?v=21db25e10399'
 const {abs,min,max,sin,cos,atan,floor,hypot}=Math
 export const HZ=8,WIDTH=6
 // So many ticks are written ahead: what is on them is where the vehicle will be if

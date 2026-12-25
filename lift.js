@@ -2,8 +2,8 @@
 // dist/upstairs.js), so a ride is a change of the height of the eye and nothing else, and a
 // link or a photograph from between two storeys needs no word of its own. This module has
 // the buttons, which are there while one stands in a cabin, and the motion.
-import {within} from './premises.js?v=e4181a4310c5'
-import {inLift} from './storeys.js?v=e4181a4310c5'
+import {within} from './premises.js?v=21db25e10399'
+import {inLift} from './storeys.js?v=21db25e10399'
 const {abs,max,min,sqrt}=Math
 const EYE=1.6
 // Lifts of houses go a metre a second, in towers up to six (CIBSE Guide D). Nobody

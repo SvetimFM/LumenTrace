@@ -3,11 +3,11 @@
 // language, only syllables that nobody has ever meant: a voice with its partials, vowels that
 // glide into one another, a breath of a consonant. Every syllable follows from the seed of
 // the people and the second of the world, so the same moment always has the same talk.
-import {bands,levelA,pascals,p0} from './acoustics.js?v=e4181a4310c5'
-import {speech} from './sound-causes.js?v=e4181a4310c5'
-import {roomAt,roomSound,letIn} from './sound-rooms.js?v=e4181a4310c5'
-import {interiors} from './interiors.js?v=e4181a4310c5'
-import {bodyOf} from './people.js?v=e4181a4310c5'
+import {bands,levelA,pascals,p0} from './acoustics.js?v=21db25e10399'
+import {speech} from './sound-causes.js?v=21db25e10399'
+import {roomAt,roomSound,letIn} from './sound-rooms.js?v=21db25e10399'
+import {interiors} from './interiors.js?v=21db25e10399'
+import {bodyOf} from './people.js?v=21db25e10399'
 const {PI,abs,min,max,sqrt,pow,log,log2,log10,hypot,floor,round,sin,cos,exp}=Math
 const none=()=>new Float64Array(8)
 const mix=(a,b=0,c=0)=>{let h=Math.imul(a^0x9e3779b9,0x85ebca6b)^Math.imul(b+77,0xc2b2ae35)^Math.imul(c+13,0x165667b1);h^=h>>>15;h=Math.imul(h,0x27d4eb2d);return (h^h>>>13)>>>0}
@@ -212,6 +212,7 @@ export function voices(h,s,{city}={}){
  if(h.at[1]-h.ground>60)return
  const here=roomAt(city,h.at),level=effort(h.used),power=powerAt(level),list=[],rooms=new Map(),{time}=h
  for(const g of gather(city?.population??[],h,st,city)){
+   if(g.room&&!g.room.door&&g.room!==here)continue
    if(g.room&&g.room!==here){const r=rooms.get(g.room);if(r)r.n+=g.people.length;else rooms.set(g.room,{n:g.people.length});continue}
    // Who is inside hears the talk of the room and not that of the street.
    if(here&&g.room!==here)continue

@@ -1,13 +1,14 @@
 // Travel to a famous building. The camera arrives where its file says that it is seen
 // best, on a map around that place, and looks at it. Without a connection the ground
 // is made up, and says so, but the building stands on it as it is.
-import {famous} from './landmark-index.js?v=e4181a4310c5'
-import {pinCamera,terrainCamera,warm} from './stream.js?v=e4181a4310c5'
-import {heightAt} from './ground.js?v=e4181a4310c5'
-import {places} from './places.js?v=e4181a4310c5'
-import {coversPoint,famousIn,fetchFamous,footReach} from './famous.js?v=e4181a4310c5'
-import {clearSpot,lensFor} from './clear-view.js?v=e4181a4310c5'
-import {sunlight} from './mapdata.js?v=e4181a4310c5'
+import {famous} from './landmark-index.js?v=21db25e10399'
+import {pinCamera,terrainCamera,warm} from './stream.js?v=21db25e10399'
+import {heightAt} from './ground.js?v=21db25e10399'
+import {landAt} from './earth-ground.js?v=21db25e10399'
+import {places} from './places.js?v=21db25e10399'
+import {coversPoint,famousIn,fetchFamous,footReach,baseAt} from './famous.js?v=21db25e10399'
+import {clearSpot,lensFor} from './clear-view.js?v=21db25e10399'
+import {sunlight} from './mapdata.js?v=21db25e10399'
 const {atan2,cos,sin,hypot,PI}=Math,RAD=PI/180
 export const landmarkNamed=id=>famous.find(q=>q.id===id)
 // A point of its frame in metres to the east and north of its middle.
@@ -20,8 +21,8 @@ export function standpoint(q,eye){
 // The pose of its view on a map whose middle is where the camera should stand. If a
 // house is in between, it stands where more can be seen (dist/clear-view.js).
 export function aim(s,q,{eye,look,lens=35},g){
- const [x,z]=about(q,eye),[X,Z]=about(q,look),mx=-x,mz=-z,ground=(x,z)=>heightAt(s.ground,x,z),foot=ground(mx,mz)
- const mark=g&&famousIn(g).find(m=>m.id===q.id),wide=q.foot.w?q.foot.w/2:footReach(q)
+ const [x,z]=about(q,eye),[X,Z]=about(q,look),mx=-x,mz=-z,ground=(x,z)=>g?.ground?.y?landAt(g,x,z):heightAt(s.ground,x,z),mark=g&&famousIn(g).find(m=>m.id===q.id),foot=mark?baseAt(mark,ground).base:ground(mx,mz)
+ const wide=q.foot.w?q.foot.w/2:footReach(q)
  let at={x:0,z:0,y:0}
  // On foot it is the ground that counts, from a hill or a boat the height over its foot.
  const own=heightAt(s.ground,0,0,Infinity)
@@ -41,11 +42,11 @@ export function aim(s,q,{eye,look,lens=35},g){
 export async function landmarkView(id,date,hour,place){
  const q=landmarkNamed(id)
  if(!q)throw Error('No such building: '+id)
- const view=place??(await import(`./landmarks/${id}.js?v=e4181a4310c5`)).default.view,{lat,lon}=standpoint(q,view.eye),at=hour??view.hour??15
+ const view=place??(await import(`./landmarks/${id}.js?v=21db25e10399`)).default.view,{lat,lon}=standpoint(q,view.eye),at=hour??view.hour??15
  let s
  try{s=await pinCamera(lat,lon,date,at,false,true)}
  catch{
-   const {biomeAt}=await import('./pin-terrain.js?v=e4181a4310c5')
+   const {biomeAt}=await import('./pin-terrain.js?v=21db25e10399')
    s=await terrainCamera({lat,lon,biome:await biomeAt(lat,lon)},8322,date,at)
  }
  Object.assign(s,{landmark:id,name:q.name,rain:.03,weather:.05})

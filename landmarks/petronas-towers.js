@@ -8,7 +8,7 @@ export default {
  at:[3.157919,101.711791],heading:319.3,year:1998,foot:{w:166,l:112},sea:35,
  source:'Cesar Pelli & Associates and Council on Tall Buildings and Urban Habitat (451.9 m, 88 floors, bridge of 58.4 m at 170 m); plan and heights of the steps from OpenStreetMap',
  dims:[{what:'height',m:451.9,along:'y'},{what:'width of a tower to the 60th floor (OpenStreetMap)',m:58.2,along:'v',from:190,to:238},{what:'width of both (OpenStreetMap)',m:165.5,along:'u',from:190,to:238}],
- view:{eye:[40,1.7,330],look:[0,205,0],lens:20,hour:18.5,near:[0,1.7,34]},
+ view:{eye:[0,1.7,260],look:[0,165,0],lens:18,hour:18.5,near:[0,1.7,34]},
  build(k){
    const near=k.level>0
    k.mirror(()=>k.at(half,0,0,-7,()=>{

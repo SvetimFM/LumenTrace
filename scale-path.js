@@ -1,13 +1,13 @@
 // A named scale move is a shorthand for a camera track. There is no
 // renderer, clock, exposure or file format specific to these bookmarks.
-import {cameraPatch} from './agent-camera.js?v=e4181a4310c5'
-import {detailLimits,pickFrame,selection,startDetail} from './inspection.js?v=e4181a4310c5'
-import {landmark,stops,fieldOf} from './matter-depth.js?v=e4181a4310c5'
-import {specimenInfo} from './specimen.js?v=e4181a4310c5'
-import {orbitLimit,terrestrial} from './earth-flight.js?v=e4181a4310c5'
-import {anchorOf,districtParent,leaveBed} from './light-field.js?v=e4181a4310c5'
-import {toDistrict} from './spatial.js?v=e4181a4310c5'
-import {pier} from './continuum.js?v=e4181a4310c5'
+import {cameraPatch} from './agent-camera.js?v=21db25e10399'
+import {detailLimits,pickFrame,selection,startDetail} from './inspection.js?v=21db25e10399'
+import {landmark,stops,fieldOf} from './matter-depth.js?v=21db25e10399'
+import {specimenInfo} from './specimen.js?v=21db25e10399'
+import {orbitLimit,terrestrial} from './earth-flight.js?v=21db25e10399'
+import {anchorOf,districtParent,leaveBed} from './light-field.js?v=21db25e10399'
+import {toDistrict} from './spatial.js?v=21db25e10399'
+import {pier} from './continuum.js?v=21db25e10399'
 
 export const scaleStops=['earth','camera','macro',...stops,'current']
 export function scaleStopsFor(s){

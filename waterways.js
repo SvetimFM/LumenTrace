@@ -3,16 +3,16 @@
 // the ways lead where boats keep: on the right, clear of the banks. Boats lie along
 // the banks too. Where there is water and what crosses it is mapped, which way
 // somebody takes and that a boat lies there is assumed. Metres.
-import {survey} from './fabric.js?v=e4181a4310c5'
-import {raisedWays,jetties} from './pavement.js?v=e4181a4310c5'
-import {compile,drawn,lanesAlong,prepare,rides} from './ways.js?v=e4181a4310c5'
-import {dotted} from './chains.js?v=e4181a4310c5'
-import {vehicles} from './vehicles.js?v=e4181a4310c5'
-import {fleetAt,vehicleFor} from './fleets.js?v=e4181a4310c5'
-import {lotSeed} from './architecture.js?v=e4181a4310c5'
-import {rng} from './world.js?v=e4181a4310c5'
-import {overlap} from './contact.js?v=e4181a4310c5'
-import {boxFree} from './traffic.js?v=e4181a4310c5'
+import {survey} from './fabric.js?v=21db25e10399'
+import {raisedWays,jetties} from './pavement.js?v=21db25e10399'
+import {compile,drawn,lanesAlong,prepare,rides} from './ways.js?v=21db25e10399'
+import {dotted} from './chains.js?v=21db25e10399'
+import {vehicles} from './vehicles.js?v=21db25e10399'
+import {fleetAt,vehicleFor} from './fleets.js?v=21db25e10399'
+import {lotSeed} from './architecture.js?v=21db25e10399'
+import {rng} from './world.js?v=21db25e10399'
+import {overlap} from './contact.js?v=21db25e10399'
+import {boxFree} from './traffic.js?v=21db25e10399'
 const {abs,min,max,floor,ceil,round,hypot,sin,cos,atan2,sqrt,PI}=Math
 // The grid, how far it reaches, the least half width of a canal that somebody
 // sails through, and what a bridge takes away from the air under it.

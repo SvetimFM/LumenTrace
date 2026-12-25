@@ -6,9 +6,9 @@
 // A step is as long as people of that size make it at that speed. The angles of the
 // foot, the knee and the pelvis are those that were measured (strides.js); knees
 // and hips then follow from where the feet and the pelvis are.
-import {strides,strideSpeed} from './strides.js?v=e4181a4310c5'
-import {bodyOf,skeletonOf} from './people.js?v=e4181a4310c5'
-import {agesOf} from './wardrobe.js?v=e4181a4310c5'
+import {strides,strideSpeed} from './strides.js?v=21db25e10399'
+import {bodyOf,skeletonOf} from './people.js?v=21db25e10399'
+import {agesOf} from './wardrobe.js?v=21db25e10399'
 const {abs,min,max,sqrt,sin,cos,floor,ceil,atan2,PI,hypot}=Math
 const RAD=PI/180
 const smooth=x=>{x=max(0,min(1,x));return x*x*(3-2*x)}

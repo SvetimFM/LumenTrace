@@ -2,14 +2,14 @@
 // about and can be lifted follows the pointer, near as well as far. With the panel open a
 // tap throws what was chosen to where it was tapped. Without it,
 // holding still on something lifts it. What moves is moved by dist/falling.js.
-import * as made from './made.js?v=e4181a4310c5'
-import {falling,heard,look,isLoose,weightOf,thrown,taken} from './falling.js?v=e4181a4310c5'
-import {looseAt} from './loosen.js?v=e4181a4310c5'
-import {frameBasis,lensCentre} from './spatial.js?v=e4181a4310c5'
-import {filmScale} from './world.js?v=e4181a4310c5'
-import {heightAt} from './ground.js?v=e4181a4310c5'
-import {floorAt} from './pavement.js?v=e4181a4310c5'
-import {substances} from './substance.js?v=e4181a4310c5'
+import * as made from './made.js?v=21db25e10399'
+import {falling,heard,look,isLoose,weightOf,thrown,taken} from './falling.js?v=21db25e10399'
+import {looseAt} from './loosen.js?v=21db25e10399'
+import {frameBasis,lensCentre} from './spatial.js?v=21db25e10399'
+import {filmScale} from './world.js?v=21db25e10399'
+import {heightAt} from './ground.js?v=21db25e10399'
+import {floorAt} from './pavement.js?v=21db25e10399'
+import {substances} from './substance.js?v=21db25e10399'
 const {max,min,hypot,sqrt,abs,PI,cos,sin,atan2}=Math
 const add=(a,b,k=1)=>a.map((v,i)=>v+k*b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),size=a=>hypot(...a)
 
@@ -20,10 +20,11 @@ const css=`
 #handsLayer .ring{fill:rgba(255,255,255,.16);stroke:#fff;stroke-width:1.5;filter:drop-shadow(0 0 2px rgba(0,0,0,.7))}
 #handsLayer .word{position:absolute;left:0;top:0;white-space:nowrap;padding:3px 8px;border-radius:7px;background:rgba(22,22,26,.8);font-size:12.5px;pointer-events:none}
 #handsLayer .word:empty{display:none}
-#handsLayer .panel{pointer-events:auto;position:absolute;left:50%;bottom:14px;transform:translateX(-50%);box-sizing:border-box;max-width:calc(100% - 20px);padding:6px;background:rgba(22,22,26,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.14);border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.4)}
-#handsLayer .chips{display:flex;align-items:center;gap:5px;overflow-x:auto;scrollbar-width:none;border-radius:9px;-webkit-mask:linear-gradient(90deg,#000 calc(100% - 26px),transparent);mask:linear-gradient(90deg,#000 calc(100% - 26px),transparent);padding-right:22px}
+#handsLayer .panel{pointer-events:auto;position:absolute;left:50%;bottom:14px;transform:translateX(-50%);box-sizing:border-box;max-width:calc(100% - 20px);display:flex;gap:6px;padding:6px;background:rgba(22,22,26,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.14);border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+#handsLayer .chips{min-width:0;display:flex;align-items:center;gap:5px;overflow-x:auto;scrollbar-width:none;border-radius:9px;-webkit-mask:linear-gradient(90deg,#000 calc(100% - 26px),transparent);mask:linear-gradient(90deg,#000 calc(100% - 26px),transparent);padding-right:22px}
 #handsLayer .chips i{flex:none;font-style:normal;font-size:12.5px;opacity:.65;padding:0 2px 0 10px;margin-left:5px;border-left:1px solid rgba(255,255,255,.25)}
 #handsLayer button{flex:none;font:inherit;color:inherit;background:rgba(255,255,255,.09);border:0;border-radius:10px;min-height:44px;padding:0 12px;white-space:nowrap;cursor:pointer}
+#handsLayer .tidy[hidden]{display:none}
 #handsLayer button:hover{background:rgba(255,255,255,.17)}
 #handsLayer button:focus-visible{outline:2px solid #ffd76a;outline-offset:-2px}
 #handsLayer button[aria-pressed=true]{background:#ffd76a;color:#1b1b1f;font-weight:600}
@@ -53,7 +54,7 @@ function hand(world){
  const layer=world.layer('handsLayer')
  layer.innerHTML='<style>'+css+'</style><svg aria-hidden="true"><path class="drop"/><ellipse class="ring" rx="0" ry="0"/></svg><span class="word"></span>'
  const line=layer.querySelector('.drop'),ring=layer.querySelector('.ring'),word=layer.querySelector('.word')
- let active=false,chosen=0,panel=null,hint=null,armed=null,held=null,stopAfter=false,count=0
+ let active=false,chosen=0,panel=null,hint=null,broom=null,armed=null,held=null,stopAfter=false,count=0
  const scene=()=>world.scene(),city=()=>world.city()
  const street=()=>{const s=scene();return s?.type===6&&!s.inspect&&!s.landing?.flight&&city()}
  const sides=()=>[layer.clientWidth||1,layer.clientHeight||1]
@@ -113,6 +114,14 @@ function hand(world){
    if(name==='Pins')choose(2)
    world.tell(name==='Dominoes'?'Push the first one':name==='Cart'?'Take it by the handle and let it run':'Now throw something at it')
  }
+ // Everything that was thrown, set up or broken goes, and the street has its chairs back.
+ function tidy(){
+   if(!leftovers(scene()).length)return false
+   held=armed=null;falling.clear()
+   world.change(tidied);show()
+   world.tell('Tidied up')
+   return true
+ }
  function choose(i){chosen=i;for(const b of panel?.querySelectorAll('[data-thing]')??[])b.setAttribute('aria-pressed',String(+b.dataset.thing===i))}
 
  // --- what a sentence asks for (docs/ask.md) -----------------------------------
@@ -120,6 +129,7 @@ function hand(world){
  async function wish(text){
    const t=' '+text.toLowerCase().replace(/[^a-z0-9 -]/g,' ')+' '
    if(!street())return 'Things fall and fly in a street. Open a place first.'
+   if(/ tidy /.test(t))return tidy()?'Tidied up':'Nothing lies about.'
    const row=!/ set /.test(t)?null:/ (towers?|stack|crates) /.test(t)?'Tower':/ domino(es)? /.test(t)?'Dominoes':/ (pins?|skittles) /.test(t)?'Pins':/ cart /.test(t)?'Cart':null
    if(row){await setup(row);return true}
    if(/ set /.test(t))return 'I can set up a tower, dominoes, pins or a cart.'
@@ -297,14 +307,17 @@ function hand(world){
    line.setAttribute('d',d)
    ;['cx','cy','rx','ry'].forEach((k,i)=>ring.setAttribute(k,(e?.[i]??0).toFixed(1)))
  }
+ // Asked with every picture, answered only when the list is another one.
+ function sweep(){const s=scene();if(broom&&broom.old!==(s.made??0)){broom.old=s.made??0;broom.hidden=!leftovers(s).length}}
  world.on('step',s=>{
+   sweep()
    if(s.type!==6)return
    if(!falling.follow(s,city())&&!held&&stopAfter){stopAfter=false;queueMicrotask(()=>world.playing()&&world.play(false))}
    // It broke in the hand.
    if(held&&!made.at(s,held.id)){held=null;show()}
    if(held){held.grip.to=reach(held.at);show()}
  })
- world.on('scene',()=>{held=armed=null;falling.clear();show()})
+ world.on('scene',()=>{held=armed=null;falling.clear();show();sweep()})
  // Everybody may hear of a blow: how hard, where, and what struck what.
  heard({hit:(h,s,broken)=>{
    if(h.impulse<.004)return
@@ -327,12 +340,14 @@ function hand(world){
    for(const name in setups){const b=Object.assign(document.createElement('button'),{type:'button',textContent:name==='Cart'?'A cart':name});b.dataset.setup=name;b.onclick=()=>setup(name);one.append(b)}
    // A wheel over the row moves along it.
    one.addEventListener('wheel',e=>{if(!e.deltaX&&one.scrollWidth>one.clientWidth){one.scrollLeft+=e.deltaY;e.preventDefault()}},{passive:false})
+   panel.append(broom=Object.assign(document.createElement('button'),{type:'button',className:'tidy',textContent:'Tidy up',onclick:tidy}))
+   sweep()
    panel.append(hint=Object.assign(document.createElement('p'),{className:'hint',textContent:'Tap where it should fly. Drag a thing to pick it up, flick to throw it.'}))
    layer.append(panel)
    made.ready(['toy','thing','shape','loose','shard'])
  }
- function close(){active=false;panel?.remove();panel=hint=null;hand.over=null;word.textContent=''}
- return shared={open,close,toss,setup,wish,choose,falling,get held(){return held}}
+ function close(){active=false;panel?.remove();panel=hint=broom=null;hand.over=null;word.textContent=''}
+ return shared={open,close,toss,setup,tidy,wish,choose,falling,get held(){return held}}
 }
 // Always there: what lies about can be picked up whether the panel is open or not.
 export function attach(world){hand(world)}
@@ -342,6 +357,13 @@ export function start(world){
 }
 export const hands=world=>hand(world)
 // What a sentence wants from the hands: {act, count, what}, what in plain words or ''.
+// What lies about because of the hands: toys, pieces, what was taken from the street, and
+// whatever fell. What somebody has built and nobody touched stays.
+export const leftovers=s=>(s.made??[]).filter(r=>/^(toy|shard|loose):/.test(r.what)||r.does?.fall)
+export function tidied(s){
+ made.remove(s,leftovers(s).map(r=>r.id))
+ if(s.loosened)s.loosened=[]
+}
 const counted={a:1,an:1,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,some:3,few:3,dozen:12}
 export function readWish(text){
  const words=text.toLowerCase().split(/[^a-z0-9-]+/).filter(Boolean),act=words.some(w=>/^(break|smash|shatter)$/.test(w))?'break':words.includes('drop')?'drop':'throw'

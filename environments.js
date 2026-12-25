@@ -1,8 +1,8 @@
 // The numeric families are the existing scene-link and kernel ABI.
 // Additional setups inherit one of these geometry and simulation rules.
 // Nothing in this registry receives a worker, device, film or canvas.
-import {compositions} from './composition.js?v=e4181a4310c5'
-import {identify} from './entity.js?v=e4181a4310c5'
+import {compositions} from './composition.js?v=21db25e10399'
+import {identify} from './entity.js?v=21db25e10399'
 
 const families=['studio','studio','studio','studio','studio','studio','district',
  'garden','portrait','macro','cloth','specimen','survey','pane']

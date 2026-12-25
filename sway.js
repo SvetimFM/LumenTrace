@@ -7,7 +7,7 @@
 // the solver keeps of each tick (driving.js). Within a tick the pull is the same, and
 // for that there is a formula: any moment is reached without small steps, and the same
 // one whether somebody jumps there or has watched.
-import {frameFrom,frameOf,setFrame,canRoll} from './solids.js?v=e4181a4310c5'
+import {frameFrom,frameOf,setFrame,canRoll} from './solids.js?v=21db25e10399'
 const {exp,cos,sin,sqrt,abs,min,tan,PI}=Math
 const g=9.81
 // roll and pitch: degrees for a pull of one g, hz: how often it would swing in a second,

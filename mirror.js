@@ -4,7 +4,7 @@
 // harbour of a dry quay lies lower, and the eye goes there with it.
 // The panes of a shop front share a plane too, and get such an eye when they
 // fill a good part of the picture.
-import {frameOf} from './solids.js?v=e4181a4310c5'
+import {frameOf} from './solids.js?v=21db25e10399'
 const known=new WeakMap(),level=offset=>({normal:[0,1,0],offset,level:true}),ground=level(0)
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2]
 const about=(tree,find)=>{

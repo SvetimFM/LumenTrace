@@ -4,9 +4,9 @@
 // another with the forces of the step before (soft contacts and a second pass that takes
 // back what pushed them apart, after E. Catto, "Solver2D", 2024). Nothing here asks the
 // clock or a random number: the same start gives the same end, bit by bit.
-import {put,boxOf,meet,ground,touch,together,shifted,FLAT,BALL,ROUND,EGG} from './pieces.js?v=e4181a4310c5'
+import {put,boxOf,meet,ground,touch,together,shifted,FLAT,BALL,ROUND,EGG} from './pieces.js?v=21db25e10399'
 const {abs,sqrt,max,min,PI}=Math
-import {TICK,turnOf} from './throw.js?v=e4181a4310c5'
+import {TICK,turnOf} from './throw.js?v=21db25e10399'
 export {TICK,turnOf}
 const PARTS=4,h=TICK/PARTS
 // Below this speed (m/s) nothing bounces: gravity gives a resting thing as much in a step.

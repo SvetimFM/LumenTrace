@@ -3,9 +3,9 @@
 // benches, walls. One goes up the street and one comes back beside it, so that
 // people keep to their side, and a pair of them is a round: nobody comes out of
 // nowhere, and nobody has a goal inside a post. Metres.
-import {gap,sidewalk,widthAt} from './junctions.js?v=e4181a4310c5'
-import {roomFor,clearOf,onRoad} from './traffic.js?v=e4181a4310c5'
-import {curbLine,drivePose,lanesOf} from './lanes.js?v=e4181a4310c5'
+import {gap,sidewalk,widthAt} from './junctions.js?v=21db25e10399'
+import {roomFor,clearOf,onRoad} from './traffic.js?v=21db25e10399'
+import {curbLine,drivePose,lanesOf} from './lanes.js?v=21db25e10399'
 const {abs,min,max,floor,round,atan2,hypot,sin,cos,sqrt,PI}=Math
 const sat=x=>min(1,max(0,x)),wrap=a=>a-2*PI*round(a/(2*PI))
 // Places across the pavement every quarter of a metre, from the kerb outwards.

@@ -18,27 +18,29 @@
 // /country. The most special row wins. A new thing is a new row. What stands in
 // rooms and what a hand can place has its rows in dist/wares.js, with the words
 // that only they need. It is one table.
-import {wares} from './wares.js?v=e4181a4310c5'
-import {fittings} from './fittings.js?v=e4181a4310c5'
-import {household} from './household.js?v=e4181a4310c5'
-import {bygoneRows,thingIn,lightOf,stallLight} from './bygone-things.js?v=e4181a4310c5'
-import {wallAhead,indoorsAt} from './fabric.js?v=e4181a4310c5'
-import {stalls,setPosts} from './markets.js?v=e4181a4310c5'
-import {terraces} from './terraces.js?v=e4181a4310c5'
-import {drawnAt,finish,solidsOf,setPart} from './parts.js?v=e4181a4310c5'
-import {cultureAt,keepsLeft} from './cultures.js?v=e4181a4310c5'
-import {substanceId} from './substance.js?v=e4181a4310c5'
-import {lotSeed,placeSeed,perWorld} from './architecture.js?v=e4181a4310c5'
-import {settlement} from './land-cover.js?v=e4181a4310c5'
-import {heightAt} from './ground.js?v=e4181a4310c5'
-import {inside,zone} from './mapdata.js?v=e4181a4310c5'
-import {coversPoint} from './famous.js?v=e4181a4310c5'
-import {rng} from './world.js?v=e4181a4310c5'
-import {around} from './cells.js?v=e4181a4310c5'
-import {standsAt,onCarriageway,carriageways} from './pavement.js?v=e4181a4310c5'
-import {waterWords} from './waters.js?v=e4181a4310c5'
-import {openFront,doorIn,outOf} from './premises.js?v=e4181a4310c5'
-import {lanesOf} from './lanes.js?v=e4181a4310c5'
+import {wares} from './wares.js?v=21db25e10399'
+import {fittings} from './fittings.js?v=21db25e10399'
+import {household} from './household.js?v=21db25e10399'
+import {bygoneRows,thingIn,lightOf,stallLight} from './bygone-things.js?v=21db25e10399'
+import {wallAhead,indoorsAt} from './fabric.js?v=21db25e10399'
+import {stalls,setPosts} from './markets.js?v=21db25e10399'
+import {terraces} from './terraces.js?v=21db25e10399'
+import {drawnAt,finish,solidsOf,setPart} from './parts.js?v=21db25e10399'
+import {cultureAt,keepsLeft} from './cultures.js?v=21db25e10399'
+import {substanceId} from './substance.js?v=21db25e10399'
+import {lotSeed,placeSeed,perWorld} from './architecture.js?v=21db25e10399'
+import {settlement} from './land-cover.js?v=21db25e10399'
+import {heightAt} from './ground.js?v=21db25e10399'
+import {inside,zone} from './mapdata.js?v=21db25e10399'
+import {coversPoint} from './famous.js?v=21db25e10399'
+import {rng} from './world.js?v=21db25e10399'
+import {formNamed} from './named-forms.js?v=21db25e10399'
+import {around} from './cells.js?v=21db25e10399'
+import {standsAt,onCarriageway,carriageways} from './pavement.js?v=21db25e10399'
+import {waterWords} from './waters.js?v=21db25e10399'
+import {openFront,doorIn,outOf} from './premises.js?v=21db25e10399'
+import {lanesOf} from './lanes.js?v=21db25e10399'
+import {mouthAt,stretchOf,painted} from './platforms.js?v=21db25e10399'
 const {abs,min,max,sin,cos,hypot,atan2,floor,round,ceil,PI}=Math
 const RAD=PI/180
 
@@ -288,9 +290,9 @@ export const kinds={
    ball 0 1.92 .02 .12 .16 .14 bronze-old`},
  artwork:{high:3,road:true,face:'road',parts:`
    box 0 .15 0 .75 .15 .75 concrete-polished
-   box 0 1 0 .3 .75 .12 ?steel-painted $a43a2c r25
-   box .16 2 .05 .34 .6 .12 ?steel-painted $a43a2c r65 t8
-   log -.1 2.3 0 .55 .09 .55 ?steel-painted $a43a2c o.7 r20`},
+   box 0 1 0 .3 .75 .12 ?bronze-old r25
+   box .16 2 .05 .34 .6 .12 ?bronze-old r65 t8
+   log -.1 2.3 0 .55 .09 .55 ?bronze-old o.7 r20`},
  'artwork.installation':{high:2.8,face:'road',parts:`
    rod -.7 1.3 0 .05 1.3 .05 ?stainless-steel
    rod .1 1.1 .3 .05 1.1 .05 ?stainless-steel
@@ -309,6 +311,29 @@ export const kinds={
    box 0 1.3 0 .7 .7 .7 ?limestone
    rod 0 3.4 0 .55 1.45 .55 ?limestone >.45
    box 0 1.35 .71 .4 .3 .01 bronze @1`},
+ 'memorial.obelisk':{high:9.2,road:true,face:'road',parts:`
+   box 0 .2 0 1.1 .2 1.1 granite-grey
+   box 0 .95 0 .72 .55 .72 ?granite-grey
+   box 0 2.35 0 .47 .85 .47 ?granite-grey
+   box 0 4.05 0 .43 .85 .43 ?granite-grey
+   box 0 5.75 0 .39 .85 .39 ?granite-grey
+   box 0 7.45 0 .35 .85 .35 ?granite-grey
+   hull 0 8.75 0 .35 .45 .35 ?granite-grey =pyramid`},
+ 'memorial.column':{high:11,road:true,face:'road',parts:`
+   box 0 .2 0 1.3 .2 1.3 granite-grey
+   box 0 1.15 0 .8 .75 .8 ?limestone
+   rod 0 5.1 0 .45 3.2 .45 ?limestone >.86
+   box 0 8.45 0 .62 .15 .62 ?limestone
+   ball -.09 9.02 0 .09 .43 .11 bronze-old
+   ball .11 9.02 .06 .09 .43 .11 bronze-old
+   ball 0 9.45 0 .24 .5 .18 bronze-old
+   ball 0 9.95 0 .23 .3 .16 bronze-old
+   ball 0 10.6 .02 .13 .17 .14 bronze-old`},
+ 'memorial.cross':{high:3.7,road:true,face:'road',parts:`
+   box 0 .15 0 .95 .15 .95 ?granite-grey
+   box 0 .45 0 .6 .15 .6 ?granite-grey
+   box 0 2.15 0 .16 1.55 .16 ?limestone
+   box 0 2.8 0 .66 .15 .15 ?limestone`},
  'memorial.stele':{high:2,face:'road',parts:`
    box 0 .1 0 .55 .1 .4 granite-grey
    box 0 1.05 0 .4 .9 .12 ?granite-grey`},
@@ -617,7 +642,8 @@ export const kinds={
    ball 0 .68 0 .5 .22 .5 leaf`}
 }
 // What a mapped word calls the same thing.
-const same={'artwork.statue':'statue','memorial.statue':'statue','memorial.bust':'artwork.bust','artwork.war_memorial':'memorial.war_memorial',
+const same={'artwork.statue':'statue','memorial.statue':'statue','artwork.fountain':'fountain','memorial.fountain':'fountain','artwork.obelisk':'memorial.obelisk',
+ 'artwork.column':'memorial.column','artwork.cross':'memorial.cross','memorial.equestrian_statue':'artwork.equestrian_statue','memorial.bust':'artwork.bust','artwork.war_memorial':'memorial.war_memorial',
  'memorial.stone':'memorial.stele','clock.wall_mounted':'clock.wall','clock.tower':'clock.wall','phone.K2':'phone.K6','lamp.wall_mounted':'lamp.wall',
  'hydrant.pillar':'hydrant','bicycles.building':'','bicycles.shed':''}
 export const countries={us:/New York|Seattle|San Francisco|North America|United States/,uk:/London|British/,fr:/Paris|France/,jp:/Tokyo|Japan/,it:/Venice|Italy/}
@@ -660,7 +686,7 @@ export function rowOf(kind,f,country,year,place){
  const then=thingIn(kind,f,country,year,place)
  if(then===null)return null
  if(then!==undefined){kind=then;f=null}
- const is=f?.shelter&&kind==='busstop'?'shelter':f?.is,special=is?same[kind+'.'+is]??kind+'.'+is:''
+ const is=f?.shelter&&kind==='busstop'?'shelter':f?.is??(kind==='artwork'||kind==='memorial'?formNamed(f?.name):undefined),special=is?same[kind+'.'+is]??kind+'.'+is:''
  for(const name of special?[special+'/'+country,special,kind+'/'+country,kind]:[kind+'/'+country,kind]){
    const row=kinds[name]??bygone[name]
    if(row)return parse(row)
@@ -722,7 +748,15 @@ export const mapped=perWorld((g,world,map,ground,shops)=>{
    list.push(q)
    // The sculptures of a famous building are drawn with it.
    if(/^(?:statue|memorial|artwork|mast)$/.test(kind)&&coversPoint(g,x,z))q.row=null
+   // An obelisk that the map also has as a building is drawn as that.
+   if(q.row===kinds['memorial.obelisk']&&map.lots.some(p=>p.needle&&hypot(p.X-x,p.Z-z)<6))q.row=null
    if(!q.row)return
+   // Where a stair leads down to a station it stands around it (dist/platforms.js).
+   const mouth=kind==='subway'?mouthAt(g,map,x,z):null
+   if(mouth){
+     Object.assign(q,{x:mouth.x,z:mouth.z,yaw:mouth.yaw,su:1,sv:stretchOf(q.row,mouth),copies:1,high:q.row.high,moved:true,mouth})
+     return
+   }
    const random=rng(lotSeed(q.seed,0,0,977))
    let yaw=f.to==null?null:f.to*RAD,road=nearest(roads,x,z,18)
    // To the side of the road where the drivers it is meant for can read it. The
@@ -807,8 +841,14 @@ export const mapped=perWorld((g,world,map,ground,shops)=>{
  // The map does not say what stands on a roof and what below it. A closed house
  // has things only on its roof, and seats are where the garden is.
  const over=(kind,x,z)=>{const t=terraces(g,map).find(({b,on})=>x>b[0]&&x<b[2]&&z>b[1]&&z<b[3]&&on(x,z));return t&&(!t.lot.f.open||/^(?:bench|table|artwork|planter|tap)$/.test(kind))?t.y:null}
+ // The saints of a colonnade stand on it, a step behind its edge.
+ const roofs=map.lots.filter(q=>q.base>2.2&&!q.f.open),aloft=(kind,x,z)=>{
+   if(!/^(?:statue|artwork|memorial)$/.test(kind))return null
+   const on=roofs.filter(q=>hypot(q.X-x,q.Z-z)<q.reach+1&&[[0,0],[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>inside(x+a,z+b,q.p)))
+   return on.length?max(...on.map(q=>q.eave)):null
+ }
  for(const kind in g.things)if(!['tree','crossing','entrance','tactile'].includes(kind))for(const [n,[x,z,f]] of g.things[kind].entries())if(kind!=='subway'||!shops?.down.has(n)){
-   const top=over(kind,x,z)
+   const top=over(kind,x,z)??aloft(kind,x,z)
    take(kind,x,z,top===null?f??{}:{...f,over:top})
  }
  for(const [x,z] of assumedLamps(g,roads,map,left))take('lamp',x,z,{},true)
@@ -897,7 +937,7 @@ export function footprints(list){
 // and where that is the cell of the rooms knows better than the view. What such
 // stalls take comes on top of `room`, up to `spare`: they push nothing aside.
 const LADEN=12,SEEN=34
-export function placeThings(A,box,s,g,view,list,floor,room,lamps,stats,served=()=>false,spare=0){
+export function placeThings(A,box,s,g,view,list,floor,room,lamps,stats,served=()=>false,spare=0,station=null){
  const start=A.length+room,country=countryOf(cultureAt(g.lat,g.lon)),reach=view.altitude?420:260
  const said=stats.things={mapped:0,shown:0,hidden:0,moved:0,assumed:0,kinds:{}},seen=[],small=stallLight(g.year)
  for(const q of list){
@@ -911,7 +951,7 @@ export function placeThings(A,box,s,g,view,list,floor,room,lamps,stats,served=()
  seen.sort((a,b)=>b.px-a.px||a.x-b.x||a.z-b.z)
  let extra=0
  for(const q of seen){
-   const {kind,f,row,x,z,yaw,px,high,su,sv,copies,seed,most,laden}=q,end=start+(laden?spare:extra),random=rng(seed),y=standsAt(g.ground,floor,x,z,f.over)
+   const {kind,f,row,x,z,yaw,px,high,su,sv,copies,seed,most,laden}=q,open=q.mouth&&station?.mouths.includes(q.mouth),end=start+(laden?spare:extra),random=rng(seed),y=standsAt(g.ground,floor,x,z,f.over)
    let level=min(most,px>110?2:px>34?1:0)
    while(level>0&&A.length+row.cost[level]*copies+8>end)level--
    if(A.length+row.cost[level]>end){said.hidden++;continue}
@@ -919,7 +959,7 @@ export function placeThings(A,box,s,g,view,list,floor,room,lamps,stats,served=()
    for(let n=0;n<copies;n++){
      const shift=(n-(copies-1)/2)*stepOf(row),here=random(),tint=random()
      for(const p of row.solids){
-       if(!drawnAt(p,level)||!p.rows&&p.share<=here||A.length>=end)continue
+       if(!drawnAt(p,level)||!p.rows&&p.share<=here||A.length>=end||open&&painted(p))continue
        setPart(A,box,small&&p.shape==='street'&&!p.light?{...p,light:small}:p,{x,y,z,yaw,su,sv,tall,shift,tint,seed},f,lamps)
      }
    }

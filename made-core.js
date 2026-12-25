@@ -1,16 +1,16 @@
 // The kinds of made things that need nothing new: a row of the catalogue, a plain
 // shape, a person, a light and a word. Each returns its solids about its
 // own foot point, and the same for the same record.
-import {catalogue,thingSolids,thingLights,realRadius,isLamp} from './catalogue.js?v=e4181a4310c5'
-import {kinds as rows} from './things.js?v=e4181a4310c5'
-import {solidsOf as written,setPart} from './parts.js?v=e4181a4310c5'
-import {substanceId} from './substance.js?v=e4181a4310c5'
-import {personOf,setPerson,pose,newPose} from './people.js?v=e4181a4310c5'
-import {stand} from './postures.js?v=e4181a4310c5'
-import {signLabel} from './lettering.js?v=e4181a4310c5'
-import {lampLight} from './practical.js?v=e4181a4310c5'
-import {tint} from './solids.js?v=e4181a4310c5'
-import {register,reach} from './made.js?v=e4181a4310c5'
+import {catalogue,thingSolids,thingLights,realRadius,isLamp} from './catalogue.js?v=21db25e10399'
+import {kinds as rows} from './things.js?v=21db25e10399'
+import {solidsOf as written,setPart} from './parts.js?v=21db25e10399'
+import {substanceId} from './substance.js?v=21db25e10399'
+import {personOf,setPerson,pose,newPose} from './people.js?v=21db25e10399'
+import {stand} from './postures.js?v=21db25e10399'
+import {signLabel} from './lettering.js?v=21db25e10399'
+import {lampLight} from './practical.js?v=21db25e10399'
+import {tint} from './solids.js?v=21db25e10399'
+import {register,reach} from './made.js?v=21db25e10399'
 const {cos,sin,max,min,round,PI}=Math
 
 const nameOf=r=>r.what.slice(r.what.indexOf(':')+1)

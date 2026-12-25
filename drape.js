@@ -1,6 +1,6 @@
-import {imageRef,bindPrint} from './print-asset.js?v=e4181a4310c5'
-import {intrinsicSite} from './surface-material.js?v=e4181a4310c5'
-import {solverInstant,startForces,record,replay,drive,inputDrive,same,HOLD,RELEASE,GUST,PLUCK,SPLASH} from './forces.js?v=e4181a4310c5'
+import {imageRef,bindPrint} from './print-asset.js?v=21db25e10399'
+import {intrinsicSite} from './surface-material.js?v=21db25e10399'
+import {solverInstant,startForces,record,replay,drive,inputDrive,same,HOLD,RELEASE,GUST,PLUCK,SPLASH} from './forces.js?v=21db25e10399'
 // Fixed-time position dynamics in metres. X runs across the weft, Y points up.
 // Each vertex is shared between the mechanical solver and the optical mesh.
 export const COLS=42,ROWS=24,STRIDE=COLS+1,COUNT=STRIDE*(ROWS+1),HZ=72;

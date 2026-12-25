@@ -3,23 +3,23 @@
 // power because of its cause (sound-causes.js); distance, air, houses and the head decide
 // what is left of it at each ear (acoustics.js, obstacles.js). No audio and no page here:
 // a node test hears the same street.
-import {bands,p0,pascals,levelA,curveA,airLosses,barrier,softGround,ears,threshold} from './acoustics.js?v=e4181a4310c5'
-import {categoryOf,vehiclePower,engineOf,groundOf,stepEnergy,strike,rainLevel,rateOf,dropsOn,treePower,draught,gust,cityHum} from './sound-causes.js?v=e4181a4310c5'
-import {wordFor,hoofEnergy,hoofRing} from './bygone-sound.js?v=e4181a4310c5'
-import {electricIn} from './bygone-fleets.js?v=e4181a4310c5'
-import {pavedIn} from './bygone-streets.js?v=e4181a4310c5'
-import {obstacles,detour,around,canyon,image} from './obstacles.js?v=e4181a4310c5'
-import {conditions} from './weather.js?v=e4181a4310c5'
-import {frameBasis,lensCentre} from './spatial.js?v=e4181a4310c5'
-import {heightAt} from './ground.js?v=e4181a4310c5'
-import {usual} from './pavement.js?v=e4181a4310c5'
-import {cultureAt} from './cultures.js?v=e4181a4310c5'
-import {substances} from './substance.js?v=e4181a4310c5'
-import {inside} from './mapdata.js?v=e4181a4310c5'
-import {pulse} from './rhythm.js?v=e4181a4310c5'
-import {within} from './premises.js?v=e4181a4310c5'
-import {interiors} from './interiors.js?v=e4181a4310c5'
-import {roomAt,roomSound,letIn,ajar,rainOn,airOf,suit} from './sound-rooms.js?v=e4181a4310c5'
+import {bands,p0,pascals,levelA,curveA,airLosses,barrier,softGround,ears,threshold} from './acoustics.js?v=21db25e10399'
+import {categoryOf,vehiclePower,engineOf,groundOf,stepEnergy,strike,rainLevel,rateOf,dropsOn,treePower,draught,gust,cityHum} from './sound-causes.js?v=21db25e10399'
+import {wordFor,hoofEnergy,hoofRing} from './bygone-sound.js?v=21db25e10399'
+import {electricIn} from './bygone-fleets.js?v=21db25e10399'
+import {pavedIn} from './bygone-streets.js?v=21db25e10399'
+import {obstacles,detour,around,canyon,image} from './obstacles.js?v=21db25e10399'
+import {conditions} from './weather.js?v=21db25e10399'
+import {frameBasis,lensCentre} from './spatial.js?v=21db25e10399'
+import {heightAt} from './ground.js?v=21db25e10399'
+import {usual} from './pavement.js?v=21db25e10399'
+import {cultureAt} from './cultures.js?v=21db25e10399'
+import {substances} from './substance.js?v=21db25e10399'
+import {inside} from './mapdata.js?v=21db25e10399'
+import {pulse} from './rhythm.js?v=21db25e10399'
+import {within} from './premises.js?v=21db25e10399'
+import {interiors} from './interiors.js?v=21db25e10399'
+import {roomAt,roomSound,letIn,ajar,rainOn,airOf,suit} from './sound-rooms.js?v=21db25e10399'
 const {hypot,min,max,abs,sqrt,pow,log10,floor,ceil,round,sin,cos,PI}=Math
 const SPEED=343,OWN=10,ECHOES=3,REACH=260
 // The page's wind of 1 as metres a second: a gentle breeze (assumed). Still air is never quite still.
@@ -120,7 +120,7 @@ export class Hearing{
    return u>=r.a-.3&&u<=r.b+.3&&v>=-.2&&v<=r.d+.3
  }
  // What comes in from outside comes from the front, weaker by what the front keeps out.
- front(y){const r=this.room,u=r.door.u;return [r.X-r.nz*u,r.y+min(1.6,max(.4,y-r.y)),r.Z+r.nx*u]}
+ front(y){const r=this.room,u=r.door?.u??(r.a+r.b)/2;return [r.X-r.nz*u,r.y+min(1.6,max(.4,y-r.y)),r.Z+r.nx*u]}
  // How much louder than the direct sound of a source at a distance the street rings back:
  // 4/A for the ringing, 1/(2 pi d²) for the sound itself.
  back(d){

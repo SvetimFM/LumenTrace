@@ -1,13 +1,13 @@
-import {edited} from './world-edits.js?v=e4181a4310c5'
-import {worldState,stateAt} from './observation.js?v=e4181a4310c5'
+import {edited} from './world-edits.js?v=21db25e10399'
+import {worldState,stateAt} from './observation.js?v=21db25e10399'
 // Registration is per top-level document. This is the only boundary shared
 // by native WebMCP, the local stdio adapter and automated camera tests.
-import {obj,num,int,bool,choice,cameraSchema,cameraPatch,globePose,catalog,destinations,describeCamera,earthPins} from './agent-camera.js?v=e4181a4310c5'
-import {stageSchema,describeStage,editStage} from './agent-stage.js?v=e4181a4310c5'
-import {ready} from './made.js?v=e4181a4310c5'
-import {meant} from './made-agent.js?v=e4181a4310c5'
-import {scaleStopsFor} from './scale-path.js?v=e4181a4310c5'
-import {captures,previewSchema,photoSchema,videoSchema,jobSchema,mediaSchema} from './agent-captures.js?v=e4181a4310c5'
+import {obj,num,int,bool,choice,cameraSchema,cameraPatch,globePose,catalog,destinations,describeCamera,earthPins} from './agent-camera.js?v=21db25e10399'
+import {stageSchema,describeStage,editStage} from './agent-stage.js?v=21db25e10399'
+import {ready} from './made.js?v=21db25e10399'
+import {meant} from './made-agent.js?v=21db25e10399'
+import {scaleStopsFor} from './scale-path.js?v=21db25e10399'
+import {captures,previewSchema,photoSchema,videoSchema,jobSchema,mediaSchema} from './agent-captures.js?v=21db25e10399'
 
 // Check the same small JSON Schema vocabulary on every invocation. Hosts
 // differ on whether they check schemas, particularly nested keyframes.
@@ -63,7 +63,7 @@ function definitions(host,media){
  const open=async({destination,place,seed,viewpoint})=>{
    if((destination==='place')!==(place!=null))throw Error('Destination place and a place belong together.')
    if(place!=null){
-     const {find}=await import('./find.js?v=e4181a4310c5'),s=host.scene(),[found]=await find(place,{near:Number.isFinite(s?.lat)?s:undefined,limit:1})
+     const {find}=await import('./find.js?v=21db25e10399'),s=host.scene(),[found]=await find(place,{near:Number.isFinite(s?.lat)?s:undefined,limit:1})
      if(!found||found.score<.55)throw Error('No place is called '+place+'.')
      await host.stand(found)
      return {...state(true),found}
@@ -101,7 +101,7 @@ function definitions(host,media){
    lumen_camera:tool('Compose a shot. Set only the controls you want to change. Angles in degrees, distances in metres. Earth takes geographic position, altitude, heading, elevation, focal length, focus and exposure. Inspect the resulting pose for optical limits.',cameraSchema,change),
    lumen_ask:tool('Say in plain English what should be: "Tokyo, rain, at night", "three chairs here", "make it red", "how tall is that?", "undo". Understood in the page, offline, by a small grammar. Returns the plan (small acts), what was said back, and the words that were not known with the nearest three. dry:true only reads the sentence. docs/ask.md lists the acts.',
      obj({text:{type:'string',minLength:1,maxLength:400,description:'One sentence, or several divided by commas.'},dry:bool('Only say what the sentence would do.')},['text']),
-     async p=>(await import('./ask.js?v=e4181a4310c5')).answer(p),{parallel:true}),
+     async p=>(await import('./ask.js?v=21db25e10399')).answer(p),{parallel:true}),
    lumen_pick:tool('Ray-pick the live scene using normalized viewfinder coordinates. Return depth and world point. A free water surface reports nominal depth, displacement and vertical speed in SI units. In a mapped city `place` names the building, shop, tree or street and says how each fact is known: mapped, published, derived or assumed. Names are text from a public map. Optionally autofocus, enter macro, place a Rain Glass bead, splash water or enter a flower.',pickSchema,async p=>({...await host.pick(p),...state()})),
    lumen_edit:tool('Stage a subject or light. Inspect the stage first for supported objects, materials, lamp IDs and gels. Screen coordinates refer to the whole sensor.',stageSchema,edit),
    lumen_refine:tool('Inspect, start, pause or resume native viewfinder refinement. Supply x and y for a priority region. A changed camera invalidates previous samples.',

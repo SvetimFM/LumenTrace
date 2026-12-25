@@ -1,8 +1,8 @@
-import {conditions} from './weather.js?v=e4181a4310c5'
-import {places} from './places.js?v=e4181a4310c5'
-import {lotSeed} from './architecture.js?v=e4181a4310c5'
-import {fires,fountains,vapours,nameOf,scaleOf} from './made-air.js?v=e4181a4310c5'
-import {standsAt} from './pavement.js?v=e4181a4310c5'
+import {conditions} from './weather.js?v=21db25e10399'
+import {places} from './places.js?v=21db25e10399'
+import {lotSeed} from './architecture.js?v=21db25e10399'
+import {fires,fountains,vapours,nameOf,scaleOf} from './made-air.js?v=21db25e10399'
+import {standsAt} from './pavement.js?v=21db25e10399'
 // Steam out of the street, breath in the cold, and the smoke, fires and fountains that
 // somebody has put there. Each is one record of eight words, and both kernels know its
 // shape at any moment (plumes in optics/street.h): foot, height, width, thickness, kind, key.

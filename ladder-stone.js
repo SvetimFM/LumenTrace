@@ -1,4 +1,4 @@
-import {um,nm,grey,step,look,cells,core,beds,wave,layer} from './ladder-forms.js?v=e4181a4310c5'
+import {um,nm,grey,step,look,cells,core,beds,wave,layer} from './ladder-forms.js?v=21db25e10399'
 // Everything mineral: walls, roofs, ground and stoneware. dist/ladder.js says
 // what a level is. Things that are one family share a function here, and a row
 // sets only its numbers.
