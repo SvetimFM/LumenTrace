@@ -35,6 +35,8 @@ assert.equal(film(.4).film,conditions({...after,hour:after.hour+.4,time:0}).film
 // Snow lies, and thaws when it is warmer. In June somebody who asks for snow gets it.
 const snow={...home,date:'2026-01-14',forecast:SNOW,weatherStrength:.8},lies={...snow,...turned(snow,{forecast:OFF})}
 assert(conditions(snow).lying>.03&&conditions(snow).fall<0)
+// Flakes fill the ruts again, and the wheels clear them when it is over.
+{const busy={...snow,traffic:.8},over={...busy,...turned(busy,{forecast:OFF})};assert(words(busy)[4]<.8*words(over)[4]&&words(busy)[4]>.4*words(over)[4],'fresh snow fills the ruts')}
 // Nothing falls out of a blue sky: the clouds follow the weather, and without one the satellites.
 assert(deckOf(conditions(snow))+.237*conditions(snow).haze>.25,'snow falls from a closed deck')
 assert.equal(deckOf(conditions({...snow,forecast:0,snow:0,past:undefined})),undefined)

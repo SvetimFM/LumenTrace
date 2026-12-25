@@ -141,6 +141,9 @@ export function roostsOf(city,g,s,{lots=[],trees,things,level=()=>0,pools=[],wal
    let wet=1e9
    for(const w of city.water??[])wet=min(wet,hypot(max(w.x-x+ox,0,x-ox-w.X),max(w.z-z+oz,0,z-oz-w.Z)))
    homes.push({kind:'sky',x,z,r:55,seed,lot:r(),wet})
+   // What needs the whole sky, a cloud of starlings or geese on their way, has one for
+   // every nine of these.
+   if(i%3===0&&j%3===0)homes.push({kind:'wide',x,z,r:70,seed:lotSeed(s.seed,i,j,1941),lot:r(),wet})
  }
  return {homes,sky:skyline(g,lots,trees,ox,oz)}
 }

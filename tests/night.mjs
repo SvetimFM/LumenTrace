@@ -11,7 +11,7 @@ import {sunlight} from '../dist/mapdata.js'
 import {heavens} from '../dist/night.js'
 
 attach('paris',JSON.parse(read('dist/locations/paris.json')))
-const almanac=await heavens({stars:read('dist/stars.bin'),moon:read('dist/moon.bin')})
+const almanac=await heavens({stars:read('dist/stars.bin'),moon:read('dist/moon.bin'),milky:read('dist/milkyway.bin')})
 const lens=engine(new WebAssembly.Module(read('dist/lens.wasm')));lens.upload(tree([]),tree([]))
 const w=120,h=80,scene=o=>{
  const s=Object.assign(street('paris','paris',o.date,o.hour),{rain:0,forecast:0,weather:.03,time:0,stop:16,focus:1000,ev:0,clouds:{cover:.004,cirrus:0},target:[0,1.6,0]},o)

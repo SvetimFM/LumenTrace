@@ -20,7 +20,7 @@ const G=table({
  'v:show':'show me|show us|show|see|let me see|i want see|display|let us see|bring up',
  'v:go':'go to|goto|take me to|take us to|bring me to|fly to|fly me to|travel to|visit|open|jump to|teleport to|teleport me to|head to|go|walk|walk to|run to|go in|travel|take me|warp to|beam me to|drive to|get to|go see|lets go to|let us go to|lets go|let us go|let us visit|i want go|go into|enter|land on|land in|move to|switch to|load|fly|cut to|fly over to|teleport|teleport me|beam me|transport me',
  'v:stand':'stand|go stand|stand me|climb|climb onto|climb on|get on top of|go up to|go on',
- 'v:remove':'remove|delete|erase|destroy|clear away|take away|get rid of|rid of|lose|kill|trash|wipe|eliminate|wipe out|clear out|throw away|take out|no more|dismiss|ditch|delete all|remove all',
+ 'v:remove':'remove|delete|erase|destroy|clear away|take away|get rid of|rid of|lose|kill|trash|wipe|eliminate|wipe out|clear out|throw away|take out|no more|dismiss|ditch|delete all|remove all|cut down|chop down|fell',
  'v:look':'look|look at|face|gaze at|stare at|aim at|point at|point the camera at|focus on|looking|facing|shoot|see|view|point|point the camera|aim|aim the camera|turn the camera|face the camera',
  'v:turn':'turn|rotate|spin|pan|swivel|twist',
  'v:tilt':'tilt|pitch',
@@ -637,6 +637,15 @@ export function understand(text,lex,memory={}){
      if(from&&clause.every(c=>c.c==='w'&&c.t.num==null&&(!c.t.g&&!c.t.e||is(c.t,'f')))&&/^(i want to|i would like to|i would love to|i wish to|i need to|i need|just|i think|i guess|i suppose|if|because)$/.test(clause[0].t.w)&&!clause.some(c=>/^(a|an|some|more|my|another)$/.test(c.t.w))){
        (plan.aside??=[]).push(text.slice(clause[0].from,clause.at(-1).to));continue
      }
+     // A tree without its sort is a common one, once it is said that there should be one more.
+     const tree=clause.asked||clause.some(c=>c.c==='w'&&is(c.t,'neg','q:'))?null:clause.find(c=>c.c==='np'&&c.kind==='tree'&&!c.def)
+     if(tree&&lex.labels.has('tree:oak')&&(tree.count||clause.some(c=>c.c==='w'&&(is(c.t,'v:add','more')||/^a .* of$/.test(c.t.w)))||clause[0]===tree&&/^an? /i.test(text.slice(tree.from,tree.to)))){tree.what='tree:oak';delete tree.kind}
+     // No more than the own words of a feature: "metro" leads down to it, "a metro" is a train to put here.
+     // "Drop" is also how somebody says "put here", but what is dropped from the sky or a roof falls.
+     const heard=clause.filter(c=>c.c!=='w'||!is(c.t,'f')),wish=heard.length?text.slice(heard[0].from,heard.at(-1).to).trim():''
+     const falls=heard[0]?.t?.w==='drop'&&heard.some(c=>c.c==='pp'&&c.rel==='from'||c.c==='w'&&is(c.t,'birdseye'))
+     const owner=!clause.asked&&lex.get(falls?'drop':wish.toLowerCase())?.find(e=>e.t==='feature'&&e.said)
+     if(owner){plan.acts.push(state.last={do:'say',id:owner.id,wish});continue}
      read(clause,state)
      // "two chairs and a table near the water": the place that is said last holds for both.
      const made=plan.acts.slice(from),place=made[0]?.do==='add'&&made.length===1?made[0].where:null
@@ -836,7 +845,7 @@ function read(C,state){
 
  // A feature that has words of its own hears the whole wish.
  const own=C.find((c,k)=>!used.has(k)&&c.c==='w'&&c.t.e?.some(e=>e.t==='feature'&&e.said))
- if(own&&(!v||first===own||['get','go','stand','move'].includes(v))&&!C.some(c=>c.c==='time'||c.c==='weather')){
+ if(own&&(!v||first===own||['get','go','stand','move','show','look'].includes(v))&&!C.some(c=>c.c==='time'||c.c==='weather')){
    const from=C[find(()=>true)].from,to=C.at(-1).to
    push({do:'say',id:own.t.e.find(e=>e.t==='feature'&&e.said).id,wish:state.text.slice(from,to).trim()})
    return

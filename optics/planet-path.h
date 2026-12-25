@@ -586,7 +586,12 @@ static V openAir(V d,V n,float column,GlobeHit ray,float turn,float around,float
 // sun there. ours: how much of the light is that of the place below the eye.
 static V clearOver(V n,V d,float l,float ours){
  V light=mul(planetSky(l),.47f+.48f*sq(1-sat(dot(n,d))));
- return ours>0?lerp(light,clearSky(streetVector(d),1,1),ours):light;
+ if(ours<=0)return light;
+ // The one that the water of a town mirrors as well (planetStep).
+ V up=streetVector(d);
+ V own=add(in[CLOUDS+16]>0?airAt(up):clearSky(up,1,1),townGlow(up.y));
+ // At night also the dim light between the stars.
+ return lerp(light,mad(own,v(.0011f,.0016f,.0024f),expf(-18*day)),ours);
 }
 // The same behind the high clouds, from which the light of their underside comes, and
 // behind those of the place. path: how far away the point is from the eye, in km.
@@ -643,6 +648,54 @@ static V upperAir(V p,V d,float b,float c,float disc,float bright,V *left,float 
  *left=mul(airLeft,1-opacity);*until=end;
  return mul(add(airAdds,add(prod(airGlow,glow),prod(airLeft,cloud))),bright);
 }
+// The Milky Way of optics/milkyway.py: galactic longitude to the right, falling, and 32 degrees of
+// latitude to both sides. e: equatorial, J2000 (Hipparcos catalogue, volume 1, 1.5.11).
+static V milkyWay(V e){
+ int at=(int)in[CLOUDS+28];
+ float up=dot(e,v(-.8676661f,-.1980764f,.4559838f));
+ if(!at||fabsf(up)>=.5299f)return uni(0);
+ float across=dot(e,v(-.0548756f,-.8734371f,-.4838350f)),along=dot(e,v(.4941094f,-.4448296f,.7469822f));
+ float x=(.5f-atan2f(along,across)*.15915494f)*256-.5f,y=(.5f-asinf(up)*(57.29578f/64))*64-.5f;
+ int i=(int)floorf(x),j=(int)lo(62,hi(0,floorf(y)));x-=i;y=sat(y-j);
+ V sum=uni(0);
+ for(int k=0;k<4;k++){
+   int w=(int)in[at+(j+(k>>1))*256+(i+(k&1)&255)];
+   sum=mad(sum,v(sq(w&255),sq(w>>8&255),sq(w>>16&255)),((k&1)?x:1-x)*((k>>1)?y:1-y));
+ }
+ return mul(sum,in[CLOUDS+17]*in[CLOUDS+30]);
+}
+// A shooting star: from the first direction to the second, brightest near its head.
+static V meteor(V d){
+ int at=(int)in[CLOUDS+29];
+ if(!at)return uni(0);
+ V a=IN(at),b=IN(at+3),way=sub(b,a),off=sub(d,a);
+ float x=dot(off,way)/dot(way,way),k=sat(x),wide=hi(.8f/orbit[14],.0005f);
+ V gap=sub(off,mul(way,k));
+ return mul(lerp(v(.75f,1.15f,.95f),v(1.1f,1,.85f),k),in[at+6]*k*k*expf(-lo(40,.5f*dot(gap,gap)/sq(wide)))/wide);
+}
+// The northern lights: five curtains of electrons that fall along the field of the Earth, green
+// from 100 km up, red above 200, violet at the hem of a strong one. dist/night.js says how strong
+// and how far away. A ray meets each curtain once, so there is nothing to step through.
+static V aurora(V d){
+ int at=(int)in[CLOUDS+31];
+ if(!at||d.y<.015f)return uni(0);
+ float k=in[at],time=in[at+4],red=in[at+5],away=d.x*in[at+1]+d.z*in[at+2],side=d.x*in[at+2]-d.z*in[at+1];
+ float steep=fabsf(away),square=smooth(.03f,.3f,steep);
+ V sum=mul(v(.5f,1,.55f),.05f*expf(-sq((160/hi(d.y,.05f)*away-in[at+3])/420)));
+ for(int i=0;i<5;i++){
+   float own=i*37.7f,far=in[at+3]+(i-1.6f)*85,t=far/away;
+   for(int j=0;j<2;j++){float e=t*side;t=(far+34*sinf(e/95+own+.021f*time)+13*sinf(e/38-own-.05f*time))/(away<0?lo(away,-.02f):hi(away,.02f));}
+   if(t<=0||t>2400)continue;
+   float e=t*side,h=t*d.y+t*t/12742;
+   if(h<92||h>420)continue;
+   // Folds and rays that wander along the curtain.
+   float rays=.35f+.65f*noise(e/7+.9f*time+own,own+.11f*time,512),fold=smooth(.25f,.75f,noise(e/160+own-.03f*time,.05f*time+3*own,1024));
+   float foot=smooth(97,107,h),green=foot*expf(-hi(0,h-112)/34),high=smooth(150,240,h)*expf(-hi(0,h-240)/80),hem=smooth(93,99,h)*expf(-hi(0,h-99)/6);
+   V glow=add(add(mul(v(.18f,1,.30f),green),mul(v(1,.10f,.16f),high*(.10f+.6f*red))),mul(v(.75f,.22f,1),hem*.35f+.25f*red*green));
+   sum=mad(sum,glow,rays*fold*square*(1-smooth(1300,2400,t))/hi(.25f,steep));
+ }
+ return mul(sum,k);
+}
 // Space with its stars. dist/heavens.js says how its table is read: a cube of cells, each
 // with the stars whose light can reach it. A star is a point, so its light goes to the
 // pixels around it in the same amounts whatever the lens. What a lens scatters of a bright one
@@ -651,7 +704,7 @@ static V starlight(V d){
  const V empty=v(.0011f,.0016f,.0024f);
  int at=(int)in[CLOUDS+14];
  if(!at)return empty;
- V e=streetVector(d);
+ V e=streetVector(d),streak=add(meteor(e),aurora(e));
  // The air lifts what stands low: by half a degree at the horizon.
  if(e.y>-.03f){e.y-=.000297f/(hi(0,e.y)+.028f)*sat(1-in[1819]/60);e=norm(e);}
  e=v(dot(IN(at),e),dot(IN(at+3),e),dot(IN(at+6),e));
@@ -661,7 +714,7 @@ static V starlight(V d){
  int cx=(int)lo(23,(U+1)*12),cy=(int)lo(23,(W+1)*12),table=at+9;
  int head=(int)in[table+face*576+cy*24+cx],first=head&65535,n=head>>16;
  float pixel=hi(1/orbit[14],.00004f),tight=1/(2*sq(.62f*pixel)),wide=1/(2*sq(2.6f*pixel+.00045f));
- V sum=empty;
+ V sum=add(add(empty,streak),milkyWay(e));
  for(int i=0;i<n;i++){
    int o=table+3456+2*(first+i),w=(int)in[o],look=(int)in[o+1];
    float du=(cx-.25f+(w&4095)*(1.5f/4096))/12-1-U,dw=(cy-.25f+(w>>12)*(1.5f/4096))/12-1-W;
@@ -700,7 +753,12 @@ static inline Event planetStep(V p,V d,int depth,int medium,int limit){
    // Slant optical depth of the air of an invented world is finite at the limb.
    float high=aloft(p.z),rho=expf(-hi(0,p.z)/8),rise=hi(0,d.z);
    float tau=(.147f+.21f*haze)/sqrtf(.0016f+sq(rise)),gone=1-expf(-tau*rho),tr=mix(1-gone,1,high);
-   V daylight=mad(openAir(d,n,gone/(1-expf(-tau)),hit,turn,around,light,bright,high),townGlow(d.z),1-high),left=airLeft;
+   V daylight=openAir(d,n,gone/(1-expf(-tau)),hit,turn,around,light,bright,high),left=airLeft;
+   // Near the ground the table knows it better. From above, the sky begins where the haze of
+   // the land ends, and both have the light of the same air (tests/horizon-limb.mjs).
+   float near=in[CLOUDS+16]>0?1-smooth(.03f,.3f,p.z):0;
+   if(near>0)daylight=lerp(daylight,airAt(streetVector(d)),near);
+   daylight=mad(daylight,townGlow(d.z),1-high);
    HighClouds clouds=escapeCloud(p,d,hit);
    float cloud=1-(1-clouds.near)*(1-clouds.far);
    // From the street the high cloud is behind the local column.
@@ -710,7 +768,7 @@ static inline Event planetStep(V p,V d,int depth,int medium,int limit){
    // Airglow is a thin shell near 95 km that is visible against the night.
    V beyond=mad(mul(prod(lerp(uni(1),left,high),space),expf(-day*18*rho-150/bright*high*dot(daylight,v(.2126f,.7152f,.0722f)))),v(.0032f,.0068f,.0030f),expf(-sq((edge-95)/7))*(1-expf(-hi(0,-b)/194.f))*smooth(8,22,p.z));
    // Above most of the air the sun is white.
-   V disc=mul(lerp(sunColor,mul(sunAir(light,hi(0,p.z)),bright),high),medium==-2?0:sunDisc(streetVector(d),1-high));
+   V disc=mul(lerp(sunColor,mul(sunAir(light,hi(0,p.z)),bright),high),medium==-2?0:sunDisc(streetVector(d),in[CLOUDS+16]>0?0:1-high));
    disc=mad(disc,moon,tr);
    V sky=mad(mad(daylight,mad(disc,beyond,tr),1-cloud),layer,tr);
    if(orbit[29]>0||orbitalSite){

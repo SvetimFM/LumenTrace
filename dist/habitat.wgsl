@@ -402,6 +402,16 @@ fn skinLook(met:Hit,d:vec3f,k:u32,dyn:bool)->Hit{
 }
 // Where a hit is, for whatever starts there.
 fn skinPlace(p:vec3f,d:vec3f,h:Hit)->vec3f{return p+d*h.t+select(vec3f(0.),h.sz.xyz,h.kind==26);}
+// The ways down to a station are holes in the plane. See optics/street.h.
+fn groundOpen(at:vec2f)->bool{
+ var k=u32(u[1384])+16u*u32(u[1385]);
+ let end=k+6u*u32(u[1387]-1.);
+ for(;k<end;k+=6u){
+   let q=at-vec2f(u[k],u[k+1u]);
+   if(abs(q.x*u[k+2u]-q.y*u[k+3u])<u[k+4u]&&abs(q.x*u[k+3u]+q.y*u[k+2u])<u[k+5u]){return true;}
+ }
+ return false;
+}
 fn districtQuery(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32,lamp:u32,receiver:u32,list:u32,below:bool)->Hit{
  let id=1./(d+vec3f(1e-12));
  let far=select(1200.,min(54000.,cutoff),hasPlanet());
@@ -427,7 +437,7 @@ fn districtQuery(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32,lamp:u32,re
        t=oceanRange(base.x,p.y-640.*640./12742000.,base.y,d.x,d.y,d.z);
      }
      h.t=cutoff;h.kind= -1;
-     if(t>=.001&&t<cutoff){
+     if(t>=.001&&t<cutoff&&!(u[1387]>1.&&groundOpen(p.xz+t*d.xz))){
        h.t=t;h.kind=0;
        if(p.y+t*d.y< -.0001){h.n=normalize(vec3f(base.x+t*d.x,6371000.,base.y+t*d.z));}
      }
@@ -715,6 +725,8 @@ var<private> streetUnit:f32=1.;
 var<private> airDust:vec3f;
 var<private> groundLight:vec3f;
 var<private> airGain:f32;
+// What makes the light of the table that of a street that eyes have adapted to.
+var<private> tableGain:f32;
 // The sky on level ground in the open. A still sends a ray for a part of it. Where no
 // ray goes, that part is the mean of the sky one sees (clearSky, tests/open-ground.c).
 var<private> openFill:vec3f;
@@ -1139,8 +1151,23 @@ fn cloudSegment(p:vec3f,d:vec3f,farT:f32,coarse:bool)->vec4f{
  if(byHeat()){return vec4f(vec3f((1.-through)*mix(.9,u[2181],exp(-.0001*entry))),through);}
  return vec4f(lightSum,clamp(gain,0.,1.));
 }
+// Below clouds with gaps the haze is lit in one place and dark in the next: beams that seem
+// to come from the sun, and the shadows of heaps on the air beside it. Looks along the way
+// up to the clouds, and gives their layer the light in front of it.
+fn beamed(layer:vec4f,p:vec3f,d:vec3f)->vec4f{
+ let mu=dot(sun,d);let deck=cloudBase()-p.y;
+ if(mu<.5||u[2296]==0.||u[54]!=0.||u[2314]>0.||sun.y<.03||sun.y>.75||d.y<.01||deck<50.||u[2306]>.5){return layer;}
+ let far=min(14000.,deck/max(.02,d.y));let looks=select(5,12,quick);
+ let shift=select(unit(state^0x51c64e6du),.5,quick);
+ var open=0.;
+ for(var i=0;i<looks;i++){open+=cloudShadow(p+d*(far*(f32(i)+shift)/f32(looks)));}
+ open/=f32(looks);
+ let much=smoothstep(.5,.95,mu)*smoothstep(.03,.1,sun.y)*(1.-smoothstep(.4,.75,sun.y));let hazy=1.-exp(-(.000012+.00006*u[49])*far);
+ let lit=sunlight*(.25*min(5.,dropLobe(mu,.7))*hazy*much*open);
+ return vec4f(layer.xyz+lit*(1.-layer.w),layer.w*(1.-.55*much*(1.-open)*min(1.,6.*hazy)));
+}
 fn cloudLight(background:vec3f,p:vec3f,d:vec3f,farT:f32,coarse:bool)->vec3f{
- let layer=cloudSegment(p,d,farT,coarse);
+ let layer=beamed(cloudSegment(p,d,farT,coarse),p,d);
  return layer.xyz+layer.w*background;
 }
 // Hexagonal needles and plates bend light by 22 degrees at least, red a little less than
@@ -1195,6 +1222,23 @@ fn highIce(p:vec3f,d:vec3f)->vec4f{
  return vec4f(light*cover,1.-cover);
 }
 fn overIce(behind:vec3f,p:vec3f,d:vec3f)->vec3f{let ice=highIce(p,d);return ice.xyz+ice.w*behind;}
+// The light of the clear air from the table of dist/skylight.js, which says how it is read:
+// all orders of scattering, ozone, dust, the shadow of the Earth. It is for one height of
+// the sun, so a row of it goes from the sun around to the other side.
+fn airAt(d:vec3f)->vec3f{
+ let at=u32(u[2312]);
+ let low=sunHeight();let s=select(sun,vec3f(sin(u[2319])*cos(low),sin(low),cos(u[2319])*cos(low)),u[2314]>0.);
+ let y=saturate(d.y);let c=dot(d.xz,s.xz)*inverseSqrt(dot(d.xz,d.xz)*dot(s.xz,s.xz)+1e-12);
+ let q=31.*vec2f(sqrt(max(0.,.5-.5*c)),sqrt(y/(1.+sqrt(1.-y))));
+ let i=min(vec2u(q),vec2u(30u));let f=q-vec2f(i);var mixed=vec3f(0.);
+ for(var k=0u;k<4u;k++){
+   let w=u32(u[at+12u+(i.y+(k>>1u))*32u+i.x+(k&1u)]);
+   mixed+=vec3f(f32(w>>12u),f32((w>>6u)&63u),f32(w&63u))*(select(1.-f.x,f.x,(k&1u)>0u)*select(1.-f.y,f.y,k>1u));
+ }
+ let l=exp(rgb(at)+rgb(at+3u)*mixed);
+ let h=u[at+9u]/(u[at+9u]+max(0.,1.-dot(d,s)));
+ return l.x*vec3f(l.y,1.,l.z)*(1.+rgb(at+6u)*(h*sqrt(h)))*tableGain;
+}
 // The Moon as dist/heavens.js draws it for this eye, and what it covers.
 fn moonSeen(way:vec3f)->vec4f{
  let at=u32(u[2311]);
@@ -3139,7 +3183,7 @@ fn snowOn(up:f32,depth:f32,x:f32,z:f32)->f32{
 }
 // What wheels and feet leave of it. busy: how many of them there are, path: where they go.
 fn snowWorn(busy:f32,path:f32,x:f32,z:f32)->f32{
- return min(1.,max(0.,busy*(.45+1.5*path)-.75*fieldValue(.8*x-.3*z,.8*z+.3*x)-.35*fieldValue(6.3*x,6.3*z)));
+ return min(1.,max(0.,busy*(.45+1.3*path*path)-.75*fieldValue(.8*x-.3*z,.8*z+.3*x)-.35*fieldValue(6.3*x,6.3*z)));
 }
 // One row of steps along u, as wide as a pace: how the edge of a print leans, and where the snow
 // is trodden down. Somebody has gone here or not, and then all along the row.
@@ -6199,7 +6243,7 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
        look.w*=wild;
        if(look.w>0.){
          let seen=look.xyz;let lay=seenSnow(seen);let woods=1.-smoothstep(.048,.085,seen.x);
-         let made=likeSeen(a,select(select(vec3f(.120,.138,.047),vec3f(.174,.168,.086),substrate==6.),vec3f(.470,.222,.095),sandy),seen,1.-.75*smoothstep(.02,.3,texel));
+         let made=patchLikeSeen(a,select(select(vec3f(.120,.138,.047),vec3f(.174,.168,.086),substrate==6.),vec3f(.470,.222,.095),sandy),seen,1.-.75*smoothstep(.02,.3,texel));
          a=mix(a,mix(made,seen*(.8+.4*fleck.x),lay),look.w*(1.-woods*(1.-smoothstep(250.,330.,max(abs(uv.x),abs(uv.y))))));
        }
      }
@@ -6434,7 +6478,7 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
    if(lies>0.){
      let street=t==3||t==16||t==0;
      let worn=select(select(0.,snowWorn(u[weatherAt+5u],0.,q.x,q.y),face>.99&&pos.y<.5),snowWorn(u[weatherAt+4u],select(0.,wheelPath(h.uv.x,h.sz.x),t==3),q.x,q.y),street);
-     snow=mix(vec3f(.975,.995,1.02)*u[weatherAt+3u],.8*a,worn);
+     snow=mix(vec3f(.975,.995,1.02)*u[weatherAt+3u],mix(.8*a,vec3f(.3,.3,.31),.4),worn);
      snow=mix(snow,vec3f(.36,.36,.37),.75*max(0.,1.-abs(2.*worn-.9)));
      if(t!=9&&t!=14){let soft=reliefNoise(q*2.3,2.3*streetFootprint(h.t));n=normalize(mix(n,h.n+.11*vec3f(soft.y,0.,soft.z),lies*min(1.,25.*deep)));}
      if(!street&&face>.99&&pos.y<.5){
@@ -6617,6 +6661,12 @@ fn streetLighting()->f32{
  var sky=skyMean();
  // The sky one sees does not depend on how much of it fills the shadows.
  airGain=dot(open*.4672+sky*.36+sunlight*up,weights)/(.02+dot(planetSky(sin(sunHeight()))+sunAir(sin(sunHeight()),0.)*up,weights));
+ // The air has its colours from the table, and the brightness of the house.
+ if(u[2312]>0.){
+   let all=rgb(u32(u[2312])+1036u);let mean=dot(all,weights);
+   tableGain=3.14159*dot(sky,weights)/mean;
+   sky=all*(dot(sky,weights)/mean);ambient=all*(dot(ambient,weights)/mean);
+ }
  // A closed sheet of cloud lets a quarter of the light through, from everywhere and in
  // no colour. Eyes and cameras open up by some of what it takes.
  let veil=u[2306];
@@ -7113,10 +7163,23 @@ fn countryGrain(pos:vec3f,pixel:f32,seen:f32,cell:f32)->f32{
  let p=orbitPoint(pos);
  return landGrain(rgb(1828u)+planetBasis(p),planetBasis(planetNormal(p)),.001*pixel,seen,cell,select(0.,1.,hasSurvey()));
 }
-// How much of what they saw is snow. A bright desert is red.
-fn seenSnow(seen:vec3f)->f32{return smoothstep(.25,.5,dot(seen,vec3f(.2126,.7152,.0722)))*smoothstep(.7,.9,seen.z/max(.003,seen.x));}
+// How much of what they saw is snow. A bright desert is red, and granite, limestone, plaster and
+// concrete are still a little yellow (optics/measured/reflectance.csv). Old snow has dust on it:
+// the brighter it is, the less blue it needs.
+fn seenSnow(seen:vec3f)->f32{
+ let light=dot(seen,vec3f(.2126,.7152,.0722));
+ return smoothstep(.25,.5,light)*smoothstep(.9,1.,seen.z/max(.003,seen.x)+.12*smoothstep(.5,.75,light));
+}
 // A material with another colour on average. own: how much of its structure it keeps.
 fn likeSeen(made:vec3f,mean:vec3f,seen:vec3f,own:f32)->vec3f{return mix(seen,made*min(vec3f(5.),seen/mean),own);}
+// The same where grass, soil and gravel lie side by side. Above a grey town it is the bare patches
+// that make the average grey. Channel by channel they would become violet, so only the brightness
+// follows all the way, and the hue half of it. Snow of today is white, whatever lay there when
+// the picture was taken.
+fn patchLikeSeen(made:vec3f,mean:vec3f,seen:vec3f,own:f32)->vec3f{
+ let y=vec3f(.2126,.7152,.0722);let m=dot(made,y);let a=dot(mean,y);let b=dot(seen,y);
+ return mix(mix(seen,mix(made*min(5.,b/a),seen*min(5.,m/a),.5),own),made,smoothstep(.45,.65,min(made.x,min(made.y,made.z))));
+}
 // The same for a point of the globe, or of a scene that knows its place.
 fn groundAt(g:vec3f,p:vec3f,footprint:f32)->Ground{
  if(u[1863]>0.){return groundLook(sitePoint(p).xz+vec2f(u[1162],u[1163]),1000.*footprint);}
@@ -7754,7 +7817,12 @@ fn openAir(d:vec3f,n:vec3f,column:f32,b:f32,c:f32,turn:f32,around:f32,light:f32,
 // sun there. ours: how much of the light is that of the place below the eye.
 fn clearOver(n:vec3f,d:vec3f,l:f32,ours:f32)->vec3f{
  var light=planetSky(l)*(.47+.48*sq(1.-saturate(dot(n,d))));
- if(ours>0.){light=mix(light,clearSky(streetVector(d),true,1.),ours);}
+ if(ours>0.){
+   // The one that the water of a town mirrors as well (planetStep).
+   let up=streetVector(d);var own=townGlow(up.y)+vec3f(.0011,.0016,.0024)*exp(-18.*day);
+   if(u[2312]>0.){own+=airAt(up);}else{own+=clearSky(up,true,1.);}
+   light=mix(light,own,ours);
+ }
  return light;
 }
 // The same behind the high clouds, from which the light of their underside comes, and
@@ -7805,6 +7873,54 @@ fn upperAir(p:vec3f,d:vec3f,b:f32,c:f32,disc:f32,bright:f32)->UpperAir{
  // under the clouds has all of its own light already, so none is added to that.
  return UpperAir((airAdds+airGlow*(cloud+landGlow(n,l)*(1.-opacity))+airLeft*cloud)*bright,airLeft*(1.-opacity),end);
 }
+// The Milky Way of optics/milkyway.py: galactic longitude to the right, falling, and 32 degrees of
+// latitude to both sides. e: equatorial, J2000 (Hipparcos catalogue, volume 1, 1.5.11).
+fn milkyWay(e:vec3f)->vec3f{
+ let at=u32(u[2324]);
+ let up=dot(e,vec3f(-.8676661,-.1980764,.4559838));
+ if(at==0u||abs(up)>=.5299){return vec3f(0.);}
+ let q=vec2f((.5-atan2(dot(e,vec3f(.4941094,-.4448296,.7469822)),dot(e,vec3f(-.0548756,-.8734371,-.4838350)))*.15915494)*256.,(.5-asin(up)*(57.29578/64.))*64.)-.5;
+ let i=vec2i(i32(floor(q.x)),clamp(i32(floor(q.y)),0,62));let f=saturate(q-vec2f(i));
+ var sum=vec3f(0.);
+ for(var k=0;k<4;k++){
+   let w=u32(u[at+u32((i.y+(k>>1u))*256+((i.x+(k&1))&255))]);
+   let c=vec3f(vec3u(w,w>>8u,w>>16u)&vec3u(255u));
+   sum+=c*c*(select(1.-f.x,f.x,(k&1)>0)*select(1.-f.y,f.y,k>1));
+ }
+ return sum*(u[2313]*u[2326]);
+}
+// A shooting star: from the first direction to the second, brightest near its head.
+fn meteor(d:vec3f)->vec3f{
+ let at=u32(u[2325]);
+ if(at==0u){return vec3f(0.);}
+ let a=rgb(at);let way=rgb(at+3u)-a;let off=d-a;
+ let k=saturate(dot(off,way)/dot(way,way));let wide=max(.8/focalPixels(),.0005);
+ let gap=off-way*k;
+ return mix(vec3f(.75,1.15,.95),vec3f(1.1,1.,.85),k)*(u[at+6u]*k*k*exp(-min(40.,.5*dot(gap,gap)/sq(wide)))/wide);
+}
+// The northern lights: five curtains of electrons that fall along the field of the Earth, green
+// from 100 km up, red above 200, violet at the hem of a strong one. dist/night.js says how strong
+// and how far away. A ray meets each curtain once, so there is nothing to step through.
+fn aurora(d:vec3f)->vec3f{
+ let at=u32(u[2327]);
+ if(at==0u||d.y<.015){return vec3f(0.);}
+ let k=u[at];let time=u[at+4u];let red=u[at+5u];let away=d.x*u[at+1u]+d.z*u[at+2u];let side=d.x*u[at+2u]-d.z*u[at+1u];
+ let steep=abs(away);let square=smoothstep(.03,.3,steep);
+ var sum=vec3f(.5,1.,.55)*(.05*exp(-sq((160./max(d.y,.05)*away-u[at+3u])/420.)));
+ for(var i=0;i<5;i++){
+   let own=f32(i)*37.7;let far=u[at+3u]+(f32(i)-1.6)*85.;var t=far/away;
+   for(var j=0;j<2;j++){let e=t*side;t=(far+34.*sin(e/95.+own+.021*time)+13.*sin(e/38.-own-.05*time))/select(max(away,.02),min(away,-.02),away<0.);}
+   if(t<=0.||t>2400.){continue;}
+   let e=t*side;let h=t*d.y+t*t/12742.;
+   if(h<92.||h>420.){continue;}
+   // Folds and rays that wander along the curtain.
+   let rays=.35+.65*noise(vec2f(e/7.+.9*time+own,own+.11*time),512u);let fold=smoothstep(.25,.75,noise(vec2f(e/160.+own-.03*time,.05*time+3.*own),1024u));
+   let foot=smoothstep(97.,107.,h);let green=foot*exp(-max(0.,h-112.)/34.);let high=smoothstep(150.,240.,h)*exp(-max(0.,h-240.)/80.);let hem=smoothstep(93.,99.,h)*exp(-max(0.,h-99.)/6.);
+   let glow=vec3f(.18,1.,.30)*green+vec3f(1.,.10,.16)*(high*(.10+.6*red))+vec3f(.75,.22,1.)*(hem*.35+.25*red*green);
+   sum+=glow*(rays*fold*square*(1.-smoothstep(1300.,2400.,t))/max(.25,steep));
+ }
+ return sum*k;
+}
 // Space with its stars. dist/heavens.js says how its table is read: a cube of cells, each
 // with the stars whose light can reach it. A star is a point, so its light goes to the
 // pixels around it in the same amounts whatever the lens. What a lens scatters of a bright one
@@ -7813,10 +7929,11 @@ fn starlight(d:vec3f)->vec3f{
  var sum=vec3f(.0011,.0016,.0024);
  let at=u32(u[2310]);
  if(at==0u){return sum;}
- var e=streetVector(d);
+ var e=streetVector(d);let streak=meteor(e)+aurora(e);
  // The air lifts what stands low: by half a degree at the horizon.
  if(e.y>-.03){e.y-=.000297/(max(0.,e.y)+.028)*saturate(1.-u[1819]/60.);e=normalize(e);}
  e=vec3f(dot(rgb(at),e),dot(rgb(at+3u),e),dot(rgb(at+6u),e));
+ sum+=streak+milkyWay(e);
  let s=abs(e);let a=select(select(2u,1u,s.y>=s.z),0u,s.x>=s.y&&s.x>=s.z);
  let q=vec2f(e[(a+1u)%3u],e[(a+2u)%3u])/s[a];let far=1.+dot(q,q);
  let cell=min(vec2f(23.),floor((q+1.)*12.));let table=at+9u;
@@ -7839,6 +7956,9 @@ fn warmVault(p:vec3f,d:vec3f)->vec3f{
  if(orb(29u)>0.||u[1801]>0.){return cloudLight(clear,sitePoint(p),way,22000.,quick);}
  return clear;
 }
+// Near the ground the table knows the air better than the integral over the planet.
+fn tableShare(p:vec3f)->f32{return select(0.,1.-smoothstep(.03,.3,p.z),u[2312]>0.);}
+fn nearAir(d:vec3f,p:vec3f)->vec3f{let k=tableShare(p);if(k<=0.){return vec3f(0.);}return airAt(streetVector(d))*k;}
 fn planetStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
  let polar=polarStar();let ours=placeShare();let bright=select(1.,airGain,ours>0.);
  if(medium==2){
@@ -7863,7 +7983,7 @@ fn planetStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
    let gone=1.-exp(-tauAir*rho);let tr=mix(1.-gone,1.,high);
    // From above most of the air its edge is thin.
    let fine=smoothstep(8.,22.,p.z);
-   let daylight=openAir(d,n,gone/(1.-exp(-tauAir)),b,c,turn,around,sunny,bright,high)+townGlow(d.z)*(1.-high);
+   let daylight=openAir(d,n,gone/(1.-exp(-tauAir)),b,c,turn,around,sunny,bright,high)*(1.-tableShare(p))+nearAir(d,p)+townGlow(d.z)*(1.-high);
    let left=airLeft;
    let clouds=escapeCloud(p,d,b,disc);
    let cloud=1.-(1.-clouds.x)*(1.-clouds.y);
@@ -7872,7 +7992,7 @@ fn planetStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
    // Airglow is a thin shell near 95 km that is visible against the night.
    let beyond=mix(vec3f(1.),left,high)*space*exp(-day*18.*rho-150./bright*high*dot(daylight,vec3f(.2126,.7152,.0722)))+vec3f(.0032,.0068,.0030)*(exp(-sq((edge-95.)/7.))*(1.-exp(-max(0.,-b)/194.))*fine);
    // Above most of the air the sun is white.
-   let solar=mix(sunlight,sunAir(sunny,max(0.,p.z))*bright,high)*select(sunDisc(streetVector(d),1.-high),0.,medium== -2)+moon.rgb*tr;
+   let solar=mix(sunlight,sunAir(sunny,max(0.,p.z))*bright,high)*select(sunDisc(streetVector(d),select(1.-high,0.,u[2312]>0.)),0.,medium== -2)+moon.rgb*tr;
    var background=daylight+(solar+tr*beyond)*(1.-cloud)+tr*layer;
    if(orb(29u)>0.||u[1801]>0.){
      background=overIce(background,sitePoint(p),streetVector(d));

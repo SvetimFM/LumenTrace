@@ -120,12 +120,21 @@ export async function carry(world,plan,memory={},lex,{sunlight,made:M=null}={}){
    return null
  }
  // A place on the ground, as far as it can be worked out without the map.
- const spot=async where=>{
+ // Many are one place: their middle, as wide as the farthest of them reaches.
+ const whole=ids=>{
+   const each=ids.map(pose).filter(Boolean),n=each.length
+   if(n<2)return each[0]??null
+   const x=each.reduce((a,o)=>a+o.x,0)/n,z=each.reduce((a,o)=>a+o.z,0)/n
+   return {x,z,y:each[0].y,r:Math.max(...each.map(o=>Math.hypot(o.x-x,o.z-z)+o.r)),top:Math.max(...each.map(o=>o.top))}
+ }
+ // room: half the width of what will stand there, so that it stands beside and not within.
+ const spot=async(where,room=0)=>{
    const cam=await camera(),[x,,z]=cam.position,yaw=cam.yaw*rad,f=[Math.sin(yaw),Math.cos(yaw)],r=[f[1],-f[0]]
    const from=(dx,dz)=>({x:x+dx,z:z+dz})
    // "Here" is where one looks: the ground comes into the picture some metres ahead (more
-   // with a long lens, more from high up), and a thing at one's feet would not be seen.
-   const low=Math.atan(12/(cam.lens||24)),seen=clamp(1.8*Math.max(1,cam.position[1]??1.6)/Math.tan(low),4,40)
+   // with a long lens, more from high up), and a thing at one's feet would not be seen. The
+   // field lies over the lower quarter of the picture, so it is a little further than that.
+   const low=Math.atan(12/(cam.lens||24)),seen=clamp(2.6*Math.max(1,cam.position[1]??1.6)/Math.tan(low),4,40)
    if(!where||where.rel==='here')return where?from(f[0]*seen,f[1]*seen):null
    const d=where.dist??4
    if(where.of?.me||!where.of){
@@ -147,7 +156,7 @@ export async function carry(world,plan,memory={},lex,{sunlight,made:M=null}={}){
      const ix=px+f[0]*3,iz=pz+f[1]*3
      return {x:ix,z:iz,y:+((M?.stand(scene(),null,ix,iz,-Infinity)??0)+met.high+(where.rel==='above'?2:0)).toFixed(2)}
    }
-   const of=Array.isArray(where.of)?where.of:[where.of],at=of.map(ref=>find(ref)[0]).map(pose)
+   const of=Array.isArray(where.of)?where.of:[where.of],at=of.map(ref=>ref?.it||ref?.all?whole(find(ref)):pose(find(ref)[0]))
    // Nobody made one here, but the map may have one: "in front of the arch" at the Étoile.
    const built=at.length===1&&!at[0]&&ref?.what?famousNear(ref.what.split(':').pop(),cam):null
    if(built){
@@ -156,7 +165,7 @@ export async function carry(world,plan,memory={},lex,{sunlight,made:M=null}={}){
    }
    if(at.some(o=>!o))return undefined
    if(where.rel==='between'&&at.length===2)return {x:(at[0].x+at[1].x)/2,z:(at[0].z+at[1].z)/2}
-   const o=at[0],gap=where.dist??o.r+1
+   const o=at[0],gap=where.dist??o.r+1+room
    if(where.rel==='left')return {x:o.x-r[0]*gap,z:o.z-r[1]*gap}
    if(where.rel==='right')return {x:o.x+r[0]*gap,z:o.z+r[1]*gap}
    if(where.rel==='front')return {x:o.x-f[0]*gap,z:o.z-f[1]*gap}
@@ -260,21 +269,25 @@ export async function carry(world,plan,memory={},lex,{sunlight,made:M=null}={}){
     if(!listed&&kind!=='thing'&&kind!=='shape')return fail('I can not make '+(label||act.what).toLowerCase()+' yet. Things of the catalogue I can: a chair, a bench, a lamp.')
     if(!needCity('A thing'))return
     // A place that is not found is no reason to make nothing: it stands where one looks.
-    const lost=act.where&&!(await spot(act.where)),where=act.where?await spot(lost?{rel:'here'}:act.where):null
+    const place=async room=>{
+      const lost=act.where&&!(await spot(act.where,room))
+      return {lost,where:act.where?await spot(lost?{rel:'here'}:act.where,room):null}
+    }
     if(listed){
       // Everything that dist/made.js can make goes into its one list, many with one call.
       const count=clamp(Math.round(act.count??1),1,2000),s=scene(),real=M.sizeOf(act.what)
       const factor=act.high!=null&&real[1]?act.high/real[1]:act.size??1,gap=Math.max(.3,1.25*Math.max(real[0]*factor,.2))
       // Few stand in a row across the view. Many stand in a field, and what lives does not line up.
       const layout=act.layout??(count<4?'row':/^(animal|person|plant|tree|bird)/.test(kind)?'scatter':count>8?'grid':'row')
-      const reach=layout==='row'?gap*count/2:gap*Math.sqrt(count)*.7,cam=await camera()
+      const reach=layout==='row'?gap*count/2:gap*Math.sqrt(count)*.7,cam=await camera(),wide=reach+Math.max(real[0],real[2])*factor/2
+      const {lost,where}=await place(wide)
       let at=where??await spot({rel:'here'})
       if(at.y==null){
         // Far enough away for all of them to be in the picture, and where nothing stands yet.
         const dx=at.x-cam.position[0],dz=at.z-cam.position[2],ahead=Math.hypot(dx,dz)||1,need=1.2*reach*(cam.lens||24)/18+Math.max(real[2]*factor,1)
         const free=!act.where||lost||!act.where.of||act.where.of.me
         const k=free&&act.where?.dist==null&&ahead<need?need/ahead:1
-        const [x,z]=M.spare(s,cam.position[0]+dx*k,cam.position[2]+dz*k,reach+Math.max(real[0],real[2])*factor/2)
+        const [x,z]=M.spare(s,cam.position[0]+dx*k,cam.position[2]+dz*k,wide)
         at={x:clamp(x,-540,540),z:clamp(z,-540,540)}
       }
       const input={action:'make',what:act.what,count,layout,x:+at.x.toFixed(2),z:+at.z.toFixed(2)}
@@ -292,7 +305,7 @@ export async function carry(world,plan,memory={},lex,{sunlight,made:M=null}={}){
       if(lost)fail('In front of you: I can not find '+placeWords(act.where)+' on the map yet.')
       return
     }
-    const count=Math.max(1,Math.round(act.count??1)),ids=[]
+    const count=Math.max(1,Math.round(act.count??1)),ids=[],{lost,where}=await place(0)
     let first=null,error=null
     for(let n=0;n<count;n++){
       const input={action:'add',...kind==='thing'?{thing:name}:{shape:name[0].toUpperCase()+name.slice(1)}}

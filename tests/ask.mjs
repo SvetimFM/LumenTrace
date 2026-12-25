@@ -46,7 +46,7 @@ same('half past six in the evening',[{do:'set',hour:18.5}])
 
 // 2. The corpus (A1). What is not right must at least have said so.
 const corpus=JSON.parse(read('ask-corpus.json'))
-assert.equal(corpus.length,400);assert.equal(corpus.filter(e=>e.by==='blind').length,150)
+assert.equal(corpus.length,405);assert.equal(corpus.filter(e=>e.by==='blind').length,150)
 const count={right:0,said:0,wrong:0},blind={right:0,said:0,wrong:0},wrong=[]
 let memory={},slowest=0
 const t0=performance.now()
@@ -173,7 +173,7 @@ if(globalThis.lumenMCP?.listTools?.().some(t=>t.name==='lumen_edit'&&t.inputSche
  const say=async text=>{calls.length=0;return ask(town,text)}
  out=await say('five chairs here')
  assert.equal(s.made?.length,5,'five chairs are five records of the list');assert.equal(calls.filter(([t])=>t==='edit').length,1,'many are one call');assert.match(out.said,/5 × /)
- assert(s.made?.every(r=>r.what==='thing:chair'&&r.at[2]>3),'they stand ahead, where one looks')
+ assert(s.made?.every(r=>r.what==='thing:chair'&&r.at[2]>6),'they stand ahead, where one looks, clear of the field')
  out=await say('make them red');assert(s.made?.every(r=>r.colour?.[0]>.5&&r.colour[1]<.1),'"them" are the five');assert.match(out.said,/Red/)
  out=await say('how tall is it?');assert.match(out.said,/m tall, measured/)
  // A rule lives in the thing that it is about, as the sentence itself. What runs away has a way to go.
@@ -181,6 +181,8 @@ if(globalThis.lumenMCP?.listTools?.().some(t=>t.name==='lumen_edit'&&t.inputSche
  out=await say('it runs away');assert.equal(s.made?.[4]?.does?.path?.length,2,'what runs away has a path');assert(s.made?.[4]?.does?.when,'and keeps its rule')
  out=await say('a ring of six stools');assert.equal(calls.find(([t,i])=>t==='edit')?.[1].layout,'ring');assert.equal(s.made?.length,11);await say('take the stools away');assert.equal(s.made?.length,5,'the stools are gone')
  out=await say('a bus behind them');assert.equal(s.made?.at(-1)?.what.split(':')[0],'vehicle','a bus can be made as well')
+ // Behind is behind: in line with the view, with room for its own length, and not wherever the ground is free.
+ {const bus=s.made?.at(-1),chair=s.made?.[4],off=bus&&chair?[bus.at[0]-chair.at[0],bus.at[2]-chair.at[2]]:[9,0];assert(Math.abs(off[0])<.5&&off[1]>1&&off[1]<14,'the bus stands behind the chair, '+off.map(v=>v.toFixed(1)))}
  out=await say('remove the bus');assert.equal(s.made?.length,5,'the bus is gone and the chairs stay')
  // The roof is the roof of the house that the picture looks at, as high as the map has it.
  out=await say('look at it from the roof')

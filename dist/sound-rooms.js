@@ -16,7 +16,7 @@ const hash=(a,b=0)=>{let h=Math.imul(a^0x9e3779b9,0x85ebca6b)^Math.imul(b+77,0xc
 export function roomAt(city,at){
  for(const r of city?.rooms??[]){
    const x=at[0]-r.X,z=at[2]-r.Z
-   if(x*x+z*z>2500||at[1]<r.y-.3||at[1]>r.y+r.top)continue
+   if(x*x+z*z>max(2500,(r.d+r.b-r.a)**2)||at[1]<r.y-.3||at[1]>r.y+r.top)continue
    const [u,v]=within(r,at[0],at[2])
    if(u>=r.a&&u<=r.b&&v>=0&&v<=r.d)return r
  }
@@ -27,7 +27,7 @@ export function roomAt(city,at){
 const OPEN=2.7,SHUT=4.4
 export function ajar(r,[x,,z]){
  if(r.way==='open')return 1
- if(!r.open||r.way==='revolve')return 0
+ if(!r.open||!r.door||r.way==='revolve')return 0
  const [u,v]=within(r,x,z),t=min(1,max(0,(SHUT-hypot(u-r.door.u,v))/(SHUT-OPEN)))
  return t*t*(3-2*t)
 }
@@ -54,7 +54,7 @@ function thing({name,o,su=1}){
  // formula 4 of ISO 12354-6. What is smaller than a metre may be left out.
  return long>=.6&&h>.05?[pow(w*l*h,2/3),flat]:null
 }
-const flat=Array(8).fill(1)
+const flat=Array(8).fill(1),ballast=[.15,.25,.4,.55,.6,.6,.6,.6]
 const nameOf=text=>text?.replace(/#[0-9a-f]+(?:\|[0-9a-f]{6})*/g,'').match(/[a-z][a-z-]{2,}/)?.[0]??'plaster-smooth'
 // Wood on a wall is a thin panel before air, on a floor it is not.
 const panel=name=>sortOf(name)==='parquet'?'wood':name
@@ -67,9 +67,12 @@ export const panes={single:[14,17,20,26,32,33,26,31],double:[18,21,17,25,35,37,3
 const plain=new Set(['jp','it','gr','ma','vn','th','in'])
 // The gap around a door that is shut, in metres (assumed: no seals, a brush below).
 const GAP=.003
+// A station has no front: what of the street comes down its stairs (assumed).
+const buried=[38,40,42,45,48,50,52,54]
 // The level inside is that outside, less so many decibels: ISO 12354-3, Lin = Lout - R + 10 log(S/A).
 // open: 0 to 1, how far the door is.
 export function letIn({glass,door,pane,area8},open=0){
+ if(glass+door.m2<.05)return buried
  return area8.map((A,b)=>{
    const leaf=(1-open)*door.m2*pow(10,-(door.wood?panes.leaf:panes[pane])[b]/10)+(1-open)*GAP*door.round
    return max(0,-10*log10((glass*pow(10,-panes[pane][b]/10)+leaf+open*door.m2)/A))
@@ -110,15 +113,19 @@ function measured(room,city){
    walls=2*Z*(aisle||spring)+2*W*spring*.95+(aisle?4*Z*max(0,spring-aisle):0)
  }
  // The panes and the door of the front, and what windows a church has (a seventh of its walls, assumed).
- const [half,high]=room.opening??[room.w,min(top,2.6)],tall=min(door.tall,top)
- const leaf={m2:2*door.half*tall,round:2*(2*door.half+tall),wood:!!room.leaf},glass=row.hall?.glass?walls/7:max(0,2*half*max(0,min(high,top)-.42)-leaf.m2)
+ const [half,high]=room.opening??[room.w,min(top,2.6)],tall=door?min(door.tall,top):0
+ const leaf=door?{m2:2*door.half*tall,round:2*(2*door.half+tall),wood:!!room.leaf}:{m2:0,round:0,wood:false},glass=row.hall?.glass?walls/7:max(0,2*half*max(0,min(high,top)-.42)-leaf.m2)
  const dado=row.dado?min(walls*.5,parseFloat(row.dado)*(2*Z+W)):0
  add(floorArea,nameOf(row.floor));add(over,row.tall||/^(pine|oak|walnut|concrete)/.test(nameOf(row.ceil))?panel(nameOf(row.ceil)):board)
  add(glass,'glass');add(leaf.m2,leaf.wood?'wood':'glass');add(dado,panel(nameOf(row.dado)))
- add(max(0,walls-glass-leaf.m2-dado),panel(nameOf(row.walls)))
+ // Below ground, stairs, passages and tunnels are holes that give nothing back, a tenth of the walls
+ // of the platforms and a quarter of those of a hall; beside the platforms lies ballast (all assumed).
+ const holes=door?0:walls*(room.tunnel?.1:.25)
+ add(holes,flat);if(room.tunnel)add(.45*floorArea,ballast)
+ add(max(0,walls-glass-leaf.m2-dado-holes),panel(nameOf(row.walls)))
  if(hall)add(hall.solids.filter(q=>q[3]===22&&q[9]==='column'||row.hall.pillars&&q[9]==='column').reduce((n,q)=>n+(q[3]===22?2*PI*q[4]*2*q[5]:8*q[4]*2*q[5]),0),nameOf(row.hall.column??row.walls))
  // Things of one sort together, so that the list stays short.
- const {items=[]}=furnish({a,b,d,top,door:room.way==='revolve'?{...door,deep:2.76}:door,seed:room.seed,country:city?.shops?.country??'',posts:hall?.posts??[],middle:hall?.middle??null},row.plan)
+ const {items=[]}=!door?{}:furnish({a,b,d,top,door:room.way==='revolve'?{...door,deep:2.76}:door,seed:room.seed,country:city?.shops?.country??'',posts:hall?.posts??[],middle:hall?.middle??null},row.plan)
  const sorts=new Map()
  for(const q of items){const t=thing(q);if(t)sorts.set(t[1],(sorts.get(t[1])??0)+t[0])}
  for(const [what,m2] of sorts)add(m2,what)

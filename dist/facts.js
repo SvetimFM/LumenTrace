@@ -817,7 +817,9 @@ export function signed(p){
 const rows=facades.map(([style,places,kindsOf,from,to,low,high,made,pitch])=>({style:styles.indexOf(style),
  places:places==='*'?null:new Set(places.split('|')),kinds:kindsOf==='*'?null:new Set(kindsOf.split(' ')),
  from,to,low,high,made:made==='*'?null:new Set(made.split(' ').map(substanceId)),pitch}))
-const rowFor=(f,culture,kind=kindOf(f),floors=f.floors??1,year=f.year??culture.year)=>rows.find(r=>(!r.places||r.places.has(culture.name))&&(!r.kinds||r.kinds.has(kind))&&year>=r.from&&year<=r.to&&
+const tallest=max(...rows.map(r=>r.high))
+// Every house has a front, also one of 260 floors and one of which nobody knows the year.
+const rowFor=(f,culture,kind=kindOf(f),floors=min(tallest,f.floors||1),year=f.year||culture.year)=>rows.find(r=>(!r.places||r.places.has(culture.name))&&(!r.kinds||r.kinds.has(kind))&&year>=r.from&&year<=r.to&&
    floors>=r.low&&floors<=r.high&&(!r.made||r.made.has(f.material)))
 export function facadeOf(f,culture){
  const kind=kindOf(f)

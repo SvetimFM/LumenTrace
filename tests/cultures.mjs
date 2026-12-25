@@ -96,4 +96,8 @@ for(const [name,lat,lon,left,country] of places){
  }
 }
 assert.equal(keepsLeft(undefined),false)
+// Every house has a front: of 163 floors, of 260 that somebody made out of 828 metres, and one of
+// which nobody knows the floors or the year.
+for(const [lat,lon] of [[25.197,55.274],[48.86,2.35],[35.6,139.7],[40.7,-74],[0,30]])for(const use of ['house','office','shop','religious',undefined])
+ for(const floors of [undefined,NaN,0,1,9,163,260,900])for(const year of [undefined,NaN,1500,1950,2030])assert(facadeOf({use,floors,year},cultureAt(lat,lon)).pitch>0,`no front for ${floors} floors of ${year}`)
 console.log(`cultures: ${cultures.length} rows with ${looks} looks, ${facades.length} facades, ${places.length} places where they belong`)

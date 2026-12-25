@@ -5,7 +5,7 @@ export default {
  id:'reichstag',name:'Reichstag Building',words:'reichstag bundestag berlin dome glass foster parliament dem deutschen volke',city:'Berlin',country:'Germany',
  at:[52.518596,13.376102],heading:270.3,year:1999,sea:36,foot:{w:137.5,l:104},
  source:'Deutscher Bundestag, facts about the Reichstag Building (dome 38 m across and 23.5 m high, top 47 m over the ground, towers 40 m, 137.4 m long); outline from OpenStreetMap',
- dims:[{what:'height of the dome over the ground',m:47,along:'y'},{what:'length of the front',m:137.4,along:'u',from:6,to:12,in:{u:[-60,60]}},{what:'width of the dome',m:38,along:'u',from:41.2}],
+ dims:[{what:'height of the dome over the ground',m:47,along:'y'},{what:'length of the front',m:137.4,along:'u',from:6,to:12,in:{u:[-60,60]}},{what:'width of the dome',m:38,along:'u',from:31.3,to:33,in:{u:[-25,25],v:[-25,25]}}],
  view:{eye:[52,1.7,132],look:[5,14,20],lens:27,hour:16.5,near:[8,1.7,84]},
  build(k){
    const near=k.level>0

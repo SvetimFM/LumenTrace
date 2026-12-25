@@ -31,9 +31,22 @@ export async function biomeAt(lat,lon,read){
  const land=await banksAround(lat,lon,0,read).then(share=>share(lat,lon)>.5,()=>coastalLand(lat,lon)).catch(()=>true)
  return land?climate(lat,lon,landAround(lat,lon)?.colour):'sea'
 }
+// Where little falls, the snow of the year lies only far up: at 5.7 km in Tibet and on the high
+// plains of the Andes, at 4 km in the Tien Shan and in Colorado. [latitude, metres], rounded from
+// how high glaciers begin there. reliefAt() has the line of wetter mountains, and Lhasa, La Paz
+// and Leh lay in everlasting snow with it. How dry the land is shows its colour.
+const dryLine=[[0,5000],[12,5200],[20,5700],[32,5600],[37,4700],[42,4000],[50,3100],[60,1900]]
+export const parched=c=>c?ramp(c[0]/c[1],1.12,1.22)*ramp(c[0],.07,.11):0
+export function snowLine(line,lat,colour){
+ const at=abs(lat),i=dryLine.findIndex(q=>q[0]>at),dry=parched(colour)
+ if(!dry||i<1)return line
+ const [[a,v],[b,w]]=[dryLine[i-1],dryLine[i]]
+ return line+dry*max(0,v+(w-v)*(at-a)/(b-a)-line)
+}
 // What the globe's map says about a pin goes into its own map.
 export async function mappedBiome(g,colour){
  seenAs(g,colour)
+ if(g.relief)g.relief.snow=snowLine(g.relief.snow,g.lat,colour)
  // The low-resolution mask cannot disprove a small island or coastline.
  // Trust surveyed features first. Reserve open ocean for full water tiles.
  const {lat,lon}=g

@@ -11,7 +11,7 @@ const row=(name,words=[])=>({name,label:name.replace(/-/g,' ').replace(/^./,c=>c
 export const kinds=[
  {kind:'animal',names:['elephant','cat','dog','pigeon','sparrow','crow','seagull','duck','swan','horse','cow','sheep','fox','rat','fish','deer','giraffe','lion','penguin','butterfly'].map(n=>row(n,{seagull:['gull'],dog:['puppy','doggy'],cat:['kitten','kitty'],pigeon:['dove'],horse:['pony']}[n]))},
  {kind:'person',names:[row('person',['human','figure']),row('woman',['lady']),row('man',['guy','gentleman']),row('child',['kid','boy','girl']),row('cyclist'),row('police-officer',['policeman','cop','officer']),row('musician',['busker']),row('waiter',['waitress']),row('tourist')]},
- {kind:'tree',names:['oak','plane','cherry','ginkgo','maple','pine','palm','lime','birch','cypress'].map(n=>row(n,[n+' tree'])).concat([{name:'tree',label:'Tree',words:[]}])},
+ {kind:'tree',names:['oak','plane','cherry','ginkgo','maple','pine','palm','lime','birch','cypress'].map(n=>row(n,[n+' tree']))},
  {kind:'landmark',names:[row('eiffel-tower'),row('tokyo-tower'),row('big-ben'),row('space-needle'),row('empire-state-building',['empire state']),row('rialto-bridge'),row('notre-dame',['notre dame cathedral']),row('tower-bridge'),row('statue-of-liberty',['lady liberty']),row('pyramid',['great pyramid'])]},
  ...['fire','smoke','balloon','light','text','house'].map(kind=>({kind,names:[row(kind,{fire:['campfire','bonfire','flames'],light:['spotlight'],house:['home','cottage']}[kind])]}))
 ]

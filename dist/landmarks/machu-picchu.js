@@ -1,9 +1,10 @@
 // Machu Picchu, what the Inca built on the saddle: terraces of stone with grass on top, the
 // plaza between two quarters of houses without roofs, and the hill of the Intihuatana. Behind
-// it Huayna Picchu, the peak of every picture. The platforms go deep enough to meet the
-// ground of the world.
-const grass=['lawn #7f9148','lawn #768a42','lawn #87994f'],wall='granite-grey #a9a695|a19e8c|b2af9e',step='granite-grey #96937f|8f8c78|a09d8a',path='gravel #b3a78a',thatch='thatch #8f7a50|85714a',dark='granite-grey #33312a',woods='leaf #4c5c37|55663f|44542f|5f6f45'
-const {min,max,sin,cos,PI}=Math
+// it Huayna Picchu, the peak of every picture: the public heights of the land have a gap there
+// and know a saddle of 40 m where it rises by 263. So it is drawn, where the map has its summit.
+// The platforms go deep enough to meet the ground of the world.
+const grass=['lawn #7f9148','lawn #768a42','lawn #87994f'],wall='granite-grey #a9a695|a19e8c|b2af9e',step='granite-grey #96937f|8f8c78|a09d8a',path='gravel #b3a78a',thatch='thatch #8f7a50|85714a',dark='granite-grey #33312a',woods='leaf #3f4c2c|475532|38442a|515c39',rock='granite-grey #6c685c|625f54|757164'
+const {abs,atan2,min,max,sin,cos,hypot,PI}=Math
 // The ground of the world around the plaza (public elevation tiles), in metres above it: from
 // the terraces in the south to the Sacred Rock, on six lines from the east to the west.
 const U=[-100,-60,-20,20,60,100],V=[260,220,180,140,100,20,-60,-140,-180,-220,-280]
@@ -16,21 +17,35 @@ const land=(u,v)=>{
 export default {
  id:'machu-picchu',name:'Machu Picchu',words:'machu picchu machupicchu inca citadel huayna picchu wayna peru andes cusco intihuatana',city:'Aguas Calientes',country:'Peru',
  at:[-13.163141,-72.544963],heading:164.7,year:1450,foot:{p:[[100,-293],[100,240],[-100,240],[-100,-293]]},sea:2430,deep:true,
- source:'UNESCO 274 and Wikipedia (2,430 m, built area of 530 x 200 m, the Intihuatana 1 to 2 m high); K. Wright and A. Valencia, Machu Picchu, 2000; heights of the ground from public elevation tiles; the peaks after the same tiles (summit 2,693 m, 770 m behind the plaza); the single houses are a sketch',
- dims:[{what:'height of Huayna Picchu over the plaza',m:263,along:'y'},{what:'height of the Intihuatana stone, published as 1 to 2 m',m:2,along:'y',from:23.79,to:25.81,in:{v:[-300,300]}},{what:'length of the site',m:530,along:'v',in:{v:[-300,300]}},{what:'width of the site',m:200,along:'u',in:{v:[-300,300]}}],
- view:{eye:[66,58,262],look:[-6,34,-60],lens:28,hour:8,near:[24,8,48]},
+ source:'UNESCO 274 and Wikipedia (2,430 m, built area of 530 x 200 m, the Intihuatana 1 to 2 m high); K. Wright and A. Valencia, Machu Picchu, 2000; heights of the ground from public elevation tiles; summits of Huayna Picchu (2,693 m) and Huchuy Picchu (2,479 m) and their places from OpenStreetMap, their flanks after photographs; the single houses are a sketch',
+ dims:[{what:'height of Huayna Picchu over the plaza',m:263,along:'y'},{what:'height of the Intihuatana stone, published as 1 to 2 m',m:2,along:'y',from:23.79,to:25.81,in:{v:[-300,300]}},{what:'length of the site',m:530,along:'v',in:{u:[-110,110],v:[-262,300]}},{what:'width of the site',m:200,along:'u',in:{u:[-110,110],v:[-190,300]}}],
+ view:{eye:[66,58,262],look:[-2,42,-60],lens:28,hour:8,near:[24,8,48]},
  build(k){
    const near=k.level>0,pick=a=>a[Math.floor(k.random()*a.length)]
-   // ---- the peaks: steep granite with woods on every ledge, and the small one on its left
-   const peak=(u,v,n,rows,lean)=>{
-     if(!near){for(let i=1;i<rows.length;i++)k.cyl(u,v,rows[i-1][0],rows[i][0],rows[i-1][1],'leaf #55663f',{top:rows[i][1]});return}
-     const rings=rows.map(([y,s],j)=>Array.from({length:n},(_,i)=>{const a=2*PI*i/n,q=j&&j<rows.length-1?1+.13*sin(3*a+j*.7)+.09*sin(7*a+j*1.9)+.1*(k.random()-.5):1;return [u+lean*(1-s/rows[0][1])*20+s*q*sin(a),y+(j&&j<rows.length-1?5*(k.random()-.5):0),v+.9*s*q*cos(a)]}))
-     // Bare rock runs down in streaks where it is steepest.
-     for(let j=1;j<rings.length;j++)for(let i=0;i<n;i++){const h=(i+1)%n,bare=sin(i*2.6)+.5*sin(j*1.7+i)>.55
-       k.tri(rings[j-1][i],rings[j-1][h],rings[j][h],bare?wall:woods);k.tri(rings[j-1][i],rings[j][h],rings[j][i],bare&&k.random()<.7?step:woods)}
+   // ---- the peaks: steep granite with woods on every ledge, and gullies that run down
+   const peak=(u,v,high,wide,n,rings,lean)=>{
+     // How wide it is at a height, from its foot 70 m under the plaza: a dome on steep flanks.
+     const half=y=>wide*((high-y)/high)**.72,row=[]
+     for(let j=0;j<=rings;j++){
+       const t=j/rings,y=-70+(high+70)*(1-(1-t)**1.25),r=half(y),shift=lean*wide*(1-r/wide)
+       row.push(Array.from({length:n},(_,i)=>{
+         const a=2*PI*(i+.5*(j%2))/n,rough=j===rings?0:1,q=1+rough*(.12*sin(3*a+.9+y*.006)+.08*sin(5*a-y*.011)+.06*sin(9*a+y*.019)+.07*(k.random()-.5))
+         return [u+shift+r*q*sin(a),y+rough*.3*(high+70)/rings*(k.random()-.5),v+.86*r*q*cos(a)]
+       }))
+     }
+     // Bare rock runs down in streaks where the flank is steepest.
+     const face=(a,b,c)=>{
+       const [p,q]=[[b[0]-a[0],b[1]-a[1],b[2]-a[2]],[c[0]-a[0],c[1]-a[1],c[2]-a[2]]],m=[p[1]*q[2]-p[2]*q[1],p[2]*q[0]-p[0]*q[2],p[0]*q[1]-p[1]*q[0]],up=abs(m[1])/(hypot(...m)||1)
+       const x=(a[0]+b[0]+c[0])/3-u,y=(a[1]+b[1]+c[1])/3,t=atan2(x,(a[2]+b[2]+c[2])/3-v),streak=sin(5*t+1.3)+.7*sin(11*t+.02*y)+.6*sin(.05*y+2*t)
+       k.tri(a,b,c,streak>.75+4*max(0,up-.3)?rock:woods)
+     }
+     for(let j=1;j<=rings;j++)for(let i=0;i<n;i++){
+       const h=(i+1)%n,[lo,hi]=[row[j-1],row[j]]
+       if(j%2){face(lo[i],lo[h],hi[i]);if(j<rings)face(lo[h],hi[h],hi[i])}else{face(lo[i],lo[h],hi[h]);if(j<rings)face(lo[i],hi[h],hi[i])}
+     }
    }
-   peak(-17,-773,18,[[-70,205],[0,172],[45,140],[95,112],[145,84],[190,57],[225,34],[250,15],[263,1]],-1)
-   peak(150,-600,10,[[-70,120],[0,82],[35,50],[58,22],[68,1]],1)
+   if(near){peak(-83,-723,263,176,26,15,.1);peak(119,-283,49,66,14,6,-.1)}
+   else for(const [u,v,h,w] of [[-83,-723,263,176],[119,-283,49,66]])for(let i=0;i<5;i++){const y=[-70,0,.35*h,.7*h,.92*h,h],r=z=>w*max(.004,(h-z)/h)**.72;k.cyl(u,v,y[i],y[i+1],r(y[i]),'leaf #475532',{top:r(y[i+1])})}
    // ---- terraces: a wall of stone with grass on top. They step down from the guard house.
    const lawn=near?null:grass[0],deep=18
    const terrace=(u,v,y,w,l,turn=0)=>{k.box(u,v,y-deep,y,w,l,near?step:'granite-grey #96937f',{turn});k.box(u,v,y,y+.16,w-1,l-1,lawn??pick(grass),{turn})}

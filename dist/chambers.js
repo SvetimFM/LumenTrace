@@ -78,7 +78,7 @@ export function roomCell(g,s,height){
  if(height>9)return {x:i*CELL,z:j*CELL,hour,weekday,light,high:[x,eye,z],key:['h',i,j,round(eye/2),hour,weekday,light].join('.')}
  for(const r of known){
    const [u,v]=within(r,x,z)
-   if(r.above||eye>r.y+r.top+.3)continue
+   if(r.above||eye>r.y+r.top+.3||eye<r.y-.5)continue
    if(u<r.a||u>r.b||v<-.1||v>r.d)continue
    const part=!interiors[r.kind]?.hall&&(r.b-r.a)*r.d>LARGE?PART:CELL
    const n=max(1,round(r.d/part)),m=max(1,round((r.b-r.a)/part)),p=min(n-1,floor(max(0,v)/r.d*n)),q=min(m-1,floor((u-r.a)/(r.b-r.a)*m)),[X,Z]=outOf(r,r.a+(r.b-r.a)*(q+.5)/m,r.d*(p+.5)/n)

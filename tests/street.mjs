@@ -28,8 +28,8 @@ for(const [name,key,lat,lon,hour] of spots){
   checkActors(b)
   assert.deepEqual(b,moving(s,a))
   if(b.length>4)assert.notDeepEqual(b,moving({...s,time:18.1},a))
-   // With nobody about only the doors of the nearest rooms can move.
-   assert.equal(moving({...s,people:0,traffic:0},{...a,rooms:[]}).length,4)
+   // With nobody about, no animal either, only the doors of the nearest rooms can move, and the train below.
+   assert.equal(moving({...s,people:0,traffic:0},{...a,rooms:[],station:null,roosts:null,habitat:null}).length,4)
   e.upload(a.static,b)
   let first=render(s)
   assert.deepEqual(first,render(s))

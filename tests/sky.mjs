@@ -3,12 +3,12 @@
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
 import {heavens} from '../dist/night.js'
-import {wonders,present,sentence,moment,windOf} from '../dist/sky-panel.js'
+import {wonders,present,sentence,moment,windOf,say} from '../dist/sky-panel.js'
 import {street,attach} from '../dist/streets.js'
 import {sunlight,spots} from '../dist/mapdata.js'
 import {cloudsOf} from '../dist/clouds.js'
 
-const deg=180/Math.PI,m=await heavens({stars:read('dist/stars.bin'),moon:read('dist/moon.bin')})
+const deg=180/Math.PI,m=await heavens({stars:read('dist/stars.bin'),moon:read('dist/moon.bin'),milky:read('dist/milkyway.bin')})
 assert.deepEqual([0,90,180,270,-90,359].map(a=>windOf(a/deg)),['north','east','south','west','west','north'])
 let found=0
 for(const key of ['paris','tokyo','nyc','london'].filter(k=>spots.some(p=>p[1]===k))){
@@ -18,6 +18,8 @@ for(const key of ['paris','tokyo','nyc','london'].filter(k=>spots.some(p=>p[1]==
  for(const q of present(s))assert(q.up>0&&Number.isFinite(q.az)&&q.name,key+': '+JSON.stringify(q))
  for(const w of wonders){
    const patch=w.find(s)
+   // Whoever asks for something in the sky while it rains gets a dry one, but for the rainbow.
+   if(patch&&w.id!=='rainbow')assert.equal(w.find({...s,forecast:3,rain:.8}).forecast,0,w.name+' in the rain')
    if(!patch){console.log(key,'has no',w.id);continue}
    found++
    const c=Object.assign({...s},patch);sunlight(c)
@@ -33,3 +35,17 @@ for(const key of ['paris','tokyo','nyc','london'].filter(k=>spots.some(p=>p[1]==
 }
 assert(found>=18,'only '+found+' moments were found')
 console.log(found,'moments found, and each has what it promises.')
+// A sentence does the same as the strip, says what it did, and leaves alone what is not about the sky.
+{
+ attach('paris',JSON.parse(read('dist/locations/paris.json')))
+ const s=street('paris','paris','2026-12-24',22);sunlight(s)
+ const world={scene:()=>s,change:f=>f(s)},ask=text=>say(world,{text})
+ const seen=present(s).find(q=>q.id!=='sun')
+ assert.match(await ask('where is '+seen.name+'?'),/degrees up/);assert(Math.abs(Math.atan2(Math.sin(s.yaw-seen.az),Math.cos(s.yaw-seen.az)))<1e-6)
+ assert.match(await ask('look at the sun'),/below the horizon/)
+ await ask('overcast');assert(cloudsOf(s).cover>.98)
+ assert.match(await ask('clear sky please'),/clear/);assert(cloudsOf(s).cover<.05)
+ assert.match(await ask('show me the northern lights'),/2024/);assert.equal(s.date,'2024-05-10')
+ assert.match(await ask('a rainbow'),/Rainbow/);assert.equal(cloudsOf(s).bow,1)
+ assert.equal(await ask('ten chairs along the street'),undefined)
+}

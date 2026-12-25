@@ -8,7 +8,7 @@ export default {
  at:[29.658028,91.117468],heading:169.8,year:1694,foot:{p:[[190,46],[60,100],[-60,100],[-190,30],[-180,4],[-60,-26],[30,-50],[90,-40],[180,8]]},sea:3716,deep:true,
  source:'CCTV, The Potala Palace (117 m high, 360 m from west to east, 13 storeys); outline from OpenStreetMap; heights of the ground from public elevation tiles; the heights and widths of the single buildings are estimated from pictures',
  dims:[{what:'height from the square to the golden roofs',m:117,along:'y',from:-66,to:60},{what:'width from west to east',m:360,along:'u'}],
- view:{eye:[40,-62,262],look:[4,-10,0],lens:33,hour:10,near:[2,-40,112]},
+ view:{eye:[130,1.7,357],look:[4,-8,0],lens:33,hour:10,near:[2,-40,112]},
  build(k){
    const near=k.level>0
    // A building whose walls lean: v is its front at the foot of the visible wall, b how far it goes back.

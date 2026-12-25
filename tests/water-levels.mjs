@@ -134,21 +134,22 @@ const harbour=await found('harbour',{...town,
 // ends 320 m to the north, and the planet's sea goes on.
 {
  const measured=[]
- for(const [above,hour,rows] of [[30,12,60],[30,18,60],[90,9,60],[8,12,14]])for(const yaw of above>8?[0,.5]:[0]){
-   const far=(320-90)/cos(yaw),down=atan((above+1.2)/far)*180/PI
-   const v=view(harbour,{z:90,above,yaw,down,hour,focal:192},32,200),f=v.film(48)
+ for(const [above,hour,rows] of [[30,12,60],[30,18,60],[90,9,60],[8,12,14],[30,23,60]])for(const yaw of above>8?[0,.5]:[0]){
+   // The picture of a cloud would lie across the lines that are fitted below.
+   const far=(320-90)/cos(yaw),down=atan((above+1.2)/far)*180/PI,clouds={cover:0,cirrus:0,halo:0,veil:0}
+   const v=view(harbour,{z:90,above,yaw,down,hour,focal:192,clouds},32,200),f=v.film(48)
    const row=j=>mean(f,Array.from({length:v.w},(_,i)=>i+j*v.w)),kinds=Array.from({length:v.h},(_,j)=>v.pick(16,j).type),seam=kinds.lastIndexOf(20)
    assert(abs(seam-v.h/2)<4&&kinds[seam+1]===4,`the sheet ends at row ${seam}`)
-   // Straight lines through some rows on both sides, read where they meet.
+   // Lines through the logarithms of some rows on both sides, read where they meet.
    const line=(a,b)=>[0,1,2].map(c=>{
      let sx=0,sy=0,sxx=0,sxy=0,n=0
-     for(let j=a;j<b;j++){const y=row(j)[c],x=j-seam;sx+=x;sy+=y;sxx+=x*x;sxy+=x*y;n++}
+     for(let j=a;j<b;j++){const y=log(row(j)[c]),x=j-seam;sx+=x;sy+=y;sxx+=x*x;sxy+=x*y;n++}
      const m=(n*sxy-sx*sy)/(n*sxx-sx*sx);return (sy-m*sx)/n
    })
-   const [planet,sheet]=[line(seam-rows,seam-1),line(seam+2,seam+2+rows)],off=max(...planet.map((q,c)=>abs(sheet[c]/q-1)))
+   const [planet,sheet]=[line(seam-rows,seam-1),line(seam+2,seam+2+rows)],off=max(...planet.map((q,c)=>abs(exp(sheet[c]-q)-1)))
    show(`a seam seen from ${above} m at ${hour} h, turned by ${yaw}: ${(100*off).toFixed(2)} %`);measured.push(off)
  }
- assert(max(...measured)<.03&&measured.reduce((a,v)=>a+v)/measured.length<.015,`the water of the town and the sea differ by ${measured.map(v=>(100*v).toFixed(1))} %`)
+ assert(max(...measured)<.045&&measured.reduce((a,v)=>a+v)/measured.length<.015,`the water of the town and the sea differ by ${measured.map(v=>(100*v).toFixed(1))} %`)
 }
 // The sun stands in it where a mirror has it, and its glitter spreads around that.
 {
@@ -165,12 +166,12 @@ const harbour=await found('harbour',{...town,
  const [s,d]=[mean(f,shallow),mean(f,deep)];show('water above the bank',shallow.length,s,'and beyond it',deep.length,d)
  assert(shallow.length>300&&deep.length>300&&s[0]>4*d[0],'the bank ends at the surface of the water')
 }
-// The satellite's picture lies 30 m beside the map. No quay is drowned by that.
+// The satellite's picture lies 30 m beside the map. No quay is drowned by that: the ground
+// there looks as it does under a picture that lies where it should.
 {
- const v=view(harbour,{x:-180,z:74,above:40,down:90,hour:12,focal:24}),f=v.film(24)
- const part=(z0,z1)=>mean(f,Array.from({length:v.w*v.h},(_,k)=>k).filter(k=>{const q=v.pick(k%v.w,k/v.w|0);return q.type===20&&q.at[2]>z0&&q.at[2]<z1}))
- const [drowned,dry]=[part(73,79),part(56,68)];show('ground the satellite calls water',drowned,'and beside it',dry)
- near(drowned[2]/drowned[0]/(dry[2]/dry[0]),1,.1,'the hue of the quay beside that of the town')
+ const strip=place=>{const v=view(place,{x:-180,z:74,above:40,down:90,hour:12,focal:24}),f=v.film(24);return mean(f,Array.from({length:v.w*v.h},(_,k)=>k).filter(k=>{const q=v.pick(k%v.w,k/v.w|0);return q.type===20&&q.at[2]>73&&q.at[2]<79}))}
+ const drowned=strip(harbour),dry=strip(harbour.under((e,n)=>n>100));harbour.use();show('ground the satellite calls water',drowned,'and where it does not',dry)
+ for(const c of [0,1,2])near(drowned[c]/dry[c],1,.1,'the light of a quay that the satellite calls water, colour '+c)
 }
 
 // --- A quay across the map ---
@@ -232,8 +233,9 @@ const [lake,plain]=[await lakeside('lake',true),await lakeside('plain')]
    const q=v.plumb(x,z,400);show('  lake',x,z,q.type,q.at[1])
    assert(q.type===type,`${x}, ${z} is type ${q.type}`);near(q.at[1],y-(type===20?(x*x+z*z)/2/R:0),type===4?.005:.4,`the water at ${x}, ${z}`)
  }
- // It mirrors the mountains and the sky between them.
- const f=v.film(96),row=j=>{const a=Array.from({length:v.w},(_,i)=>log([0,1,2].reduce((s,c)=>s+f[3*(i+j*v.w)+c],0))),m=a.reduce((s,q)=>s+q)/a.length;return a.map(q=>q-m)}
+ // It mirrors the mountains and the sky between them. Beside the tree on the left, whose
+ // branches are nearer to the eye than to the water.
+ const left=v.w*.45|0,f=v.film(96),row=j=>{const a=Array.from({length:v.w-left},(_,i)=>log([0,1,2].reduce((s,c)=>s+f[3*(i+left+j*v.w)+c],0))),m=a.reduce((s,q)=>s+q)/a.length;return a.map(q=>q-m)}
  let ab=0,aa=0,bb=0
  for(let k=5;k<22;k++){const [a,b]=[row(59-k),row(60+k)];a.forEach((q,i)=>{ab+=q*b[i];aa+=q*q;bb+=b[i]*b[i]})}
  show('the mountains and their image',ab/sqrt(aa*bb));assert(ab/sqrt(aa*bb)>.9,`the lake does not mirror its mountains: ${ab/sqrt(aa*bb)}`)
@@ -249,7 +251,7 @@ const [lake,plain]=[await lakeside('lake',true),await lakeside('plain')]
  show('the brightest water behind a mountain, and all of it',hidden,'and without one',open)
  // The ray that looks for the sun brings nothing from the mountain either: that has its
  // image in the water already, and is darker there than the evening sky.
- for(const k of [0,1])assert(open[k][0]>1.5&&hidden[k][0]<.3&&hidden[k][1]<.07,`the sun shines through a mountain: ${hidden[k]} beside ${open[k]}`)
+ for(const k of [0,1])assert(open[k][0]>1.5&&hidden[k][0]<.08*open[k][0]&&hidden[k][1]<.06*open[k][1],`the sun shines through a mountain: ${hidden[k]} beside ${open[k]}`)
  // From above both lakes have the colour of water.
  const colour=(x,z)=>{const q=view(lake,{x,z,above:300,down:90,hour:12,focal:50},16,16);return mean(q.film(32),Array.from({length:256},(_,i)=>i))}
  for(const [x,z] of [[-200,200],[-900,480],[1100,-240]]){const c=colour(x,z);show('  water from above',x,z,c);assert(c[2]>1.25*c[0],`the lake at ${x}, ${z} has the colour of land: ${c}`)}

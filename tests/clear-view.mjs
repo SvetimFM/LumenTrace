@@ -14,6 +14,11 @@ const low=clearSpot(town(box(0,190,6,3,4)),at),beside=clearSpot(town(box(0,120,1
 assert(low.seen>.8&&low.y<3,'a hut in front of the camera');assert(beside.moved>10&&beside.seen>.95&&beside.y<3,'the camera did not step aside: '+JSON.stringify(beside))
 assert(Math.abs(Math.hypot(beside.x,beside.z)/200-1)<.5)
 const inside=clearSpot(town(box(0,200,20,20,30)),at);assert(Math.max(Math.abs(inside.x),Math.abs(inside.z-200))>22||inside.y>30,'the camera stands in a house')
+// A ridge between the camera and the building hides it, and so does the deck of a footbridge at eye level.
+const ridge=(x,z)=>Math.abs(x)<60?90*Math.exp(-((z-110)**2)/600):0,hilly=clearSpot({...town(),ground:{y:[1]}},{...at,high:60,ground:ridge})
+assert(hilly.moved>10&&hilly.seen>.9,'the camera looks at a hill: '+JSON.stringify(hilly))
+const deck={...town(),paths:[['footway',4,[-60,30,60,30],{span:[8,8]}]]},squat={x:0,z:0,high:14,wide:8,eye:[0,1.7,60]},under=clearSpot(deck,squat)
+assert(under.moved>5&&under.seen>.9,'a footbridge crosses the picture: '+JSON.stringify(under));assert.equal(clearSpot(town(),squat).moved,0)
 const ring=Array.from({length:40},(_,i)=>box(40*Math.sin(i*Math.PI/20),40*Math.cos(i*Math.PI/20),6,6,60)),above=clearSpot(town(...ring),at)
 assert(above.y>20&&above.seen>.6,'no view over the roofs: '+JSON.stringify(above))
 for(const [d,y,h] of [[30,1.7,100],[200,60,90],[900,2,330]]){const p=Math.atan2(h/2-y,d),l=lensFor(50,d,y,h-y,p);assert(l<=50&&l>=16);if(l>16)assert(Math.atan2(h-y,d)-p<Math.atan(12/l),'its top is cut off')}

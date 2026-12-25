@@ -601,10 +601,10 @@ var<private> cloudNear:f32;
 fn overlay(p:vec3f,d:vec3f,reach:f32)->vec4f{
  cloudNear=-1.;cloudShift=.125;
  var sum=cloudSegment(p,d,reach,false);
- if(cloudNear< -.2){cloudShift=.5;return sum;}
+ if(cloudNear< -.2){cloudShift=.5;return beamed(sum,p,d);}
  for(var i=1;i<4;i++){cloudShift=.125+.25*f32(i);sum+=cloudSegment(p,d,reach,false);}
  cloudShift=.5;
- return .25*sum;
+ return beamed(.25*sum,p,d);
 }
 // The closest direction on one side of the horizon, 1 above and -1 below. There the
 // sky goes on as it is, and so does the air over the ground, so that the pixels right

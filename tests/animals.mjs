@@ -82,7 +82,28 @@ for(const key of towns){
  assert.deepEqual(states({...s,startles:back.startles,time:1.4},near),high)
  const bent=JSON.parse(atob(url.hash.slice(3).replaceAll('-','+').replaceAll('_','/')));bent[17]=[[1,2,3,'x',9]]
  assert(!restoreLink(structuredClone({...s,time:0}),'#v='+btoa(JSON.stringify(bent))).startles,'a link brings anything')
+ // 6c. In the rain most of them are somewhere else, and nobody flies about the lamps.
+ const sum=l=>l.reduce((n,q)=>n+q.count,0),wet={...s,rain:1},dark={...s,hour:23.5,alt:-.35}
+ assert(sum(flocksOf(wet,city))<.45*sum(list),key+': the rain bothers nobody')
+ // 6d. At night the birds of the day sleep, and bats or moths are out. In the rain they are not.
+ const awake=(q,a={})=>{const seen=new Map();drawAnimals({...q,...a},city,1440*28/36,parts,0,4200,(f,e,w)=>seen.set(w.name,(seen.get(w.name)??0)+1));return seen}
+ const plan=name=>species.find(q=>q.name===name).plan,count=(m,p)=>[...m].reduce((n,[name,k])=>n+(p.test(plan(name))?k:0),0)
+ const day=awake(s),night=awake(dark),storm=awake(dark,{rain:1})
+ assert(count(night,/^bird$/)<.5*count(day,/^bird$/),`${key}: ${count(night,/^bird$/)} birds at night, ${count(day,/^bird$/)} by day`)
+ assert(count(night,/bat|insect/)>0&&!count(day,/^bat$/),key+': nobody is out at night');assert.equal(count(storm,/bat|insect/),0)
+ console.log(`${key}: by day ${[...day].map(q=>q.join(' ')).join(', ')}; at night ${[...night].map(q=>q.join(' ')).join(', ')}`)
  console.log(`${key}: ${ground.length} flocks on the ground with ${standing} birds, ${list.filter(q=>q.home.kind==='sky').length} in the air, ${four.length} on four legs, ${up/4} on walls, ${who.length} drawn in ${n} solids, ${flying} of ${near.count} go up`)
+}
+// 6b. In the last light of December starlings gather over the roofs, by day they do not.
+{
+ load('london')
+ const s=street('london','london','2026-12-14',15.8);s.time=20;s.alt=.02
+ const city=buildCity(s),cloud=flocksOf(s,city).filter(q=>/starling/.test(q.row.name)&&q.count>200)
+ assert(cloud.length,'no starlings in the evening');assert(!flocksOf({...s,hour:11,alt:.25},city).some(q=>/starling/.test(q.row.name)&&q.count>200))
+ const parts=new Float32Array(16*8000),who=[]
+ drawAnimals({...s,target:[cloud[0].home.x-(s.ox||0),1.6,cloud[0].home.z-(s.oz||0)-60]},city,1100,parts,0,3000,(a,b,q)=>who.push([q.name,b-a]))
+ const many=who.filter(q=>/starling/.test(q[0]));assert(many.length>200,`${many.length} starlings are drawn`)
+ assert(many.every(q=>q[1]<=60)&&parts.every(Number.isFinite))
 }
 // 7. Every bird of the table has a dress of its own.
 for(const row of species.filter(q=>q.plan==='bird'&&Object.keys(q.lives??{}).length))assert(lookOf(row.name),row.name+' has no plumage')

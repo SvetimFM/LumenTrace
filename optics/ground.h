@@ -84,9 +84,12 @@ static Ground groundLook(float east,float north,float footprint){
 static inline Ground groundUnder(V pos,float footprint,float fall){
  return in[1863]>0?groundLook(pos.x+in[1162],pos.z+in[1163],footprint/sqrtf(hi(.03f,fabsf(fall)))):noGround;
 }
-// How much of what they saw is snow. A bright desert is red.
+// How much of what they saw is snow. A bright desert is red, and granite, limestone, plaster and
+// concrete are still a little yellow (optics/measured/reflectance.csv). Old snow has dust on it:
+// the brighter it is, the less blue it needs.
 static inline float seenSnow(V seen){
- return smooth(.25f,.5f,dot(seen,v(.2126f,.7152f,.0722f)))*smooth(.7f,.9f,seen.z/hi(.003f,seen.x));
+ float light=dot(seen,v(.2126f,.7152f,.0722f));
+ return smooth(.25f,.5f,light)*smooth(.9f,1,seen.z/hi(.003f,seen.x)+.12f*smooth(.5f,.75f,light));
 }
 // What satellites saw at a point of the country, and how far to trust it. The
 // squares around a place show every meadow. Everywhere else there is the map of
@@ -128,4 +131,13 @@ static float countryLook(V pos,float texel,float pixel,float high,V *seen){
 // A material with another colour on average. own: how much of its structure it keeps.
 static inline V likeSeen(V made,V mean,V seen,float own){
  return lerp(seen,v(made.x*lo(5,seen.x/mean.x),made.y*lo(5,seen.y/mean.y),made.z*lo(5,seen.z/mean.z)),own);
+}
+// The same where grass, soil and gravel lie side by side. Above a grey town it is the bare patches
+// that make the average grey. Channel by channel they would become violet, so only the brightness
+// follows all the way, and the hue half of it. Snow of today is white, whatever lay there when
+// the picture was taken.
+static inline V patchLikeSeen(V made,V mean,V seen,float own){
+ const V y=v(.2126f,.7152f,.0722f);
+ float m=dot(made,y),a=dot(mean,y),b=dot(seen,y),snow=smooth(.45f,.65f,lo(made.x,lo(made.y,made.z)));
+ return lerp(lerp(seen,lerp(mul(made,lo(5,b/a)),mul(seen,lo(5,m/a)),.5f),own),made,snow);
 }

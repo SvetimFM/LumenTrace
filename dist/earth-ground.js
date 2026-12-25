@@ -7,7 +7,7 @@ import {lotSeed} from './architecture.js'
 import {enrichCover,settlement,density,coverAt} from './land-cover.js'
 import {inside} from './mapdata.js'
 import {heightAt} from './ground.js'
-import {cellAt,put,covering,crossed,boundsOf,spread} from './cells.js'
+import {cellAt,put,covering,crossed,boundsOf,spread,corners} from './cells.js'
 import {settle,sheets,levelAt} from './water-levels.js'
 import {spans} from './decks.js'
 import {grade,facetsOf,SIDE,PITCH} from './slopes.js'
@@ -142,6 +142,7 @@ export const PAVED=8,BEACH=9
 // ground through the water, and around parks and beaches that rise with it.
 // Returns for a convex piece of land with corners [x, z] nothing if it is all
 // open, or its dry triangles, each with the kind that the map gives it.
+// own: the kind that it has already.
 const wide=32,sees=1200
 function parcelsOf(g,parks){
  const kindOf=what=>what==='sand'?BEACH:g.ground.code+3
@@ -161,13 +162,15 @@ function parcelsOf(g,parks){
  const at=(e,v)=>e.x+(e.X-e.x)*(v-e.z)/(e.Z-e.z)
  // Water wins, then the smallest number of the shapes that lie over each other.
  const kind=list=>{const n=min(...list);return list.some(k=>!shapes[k].kind)?0:n<Infinity?shapes[n].kind:undefined}
- return t=>{
+ return (t,own)=>{
    const xs=t.map(q=>q[0]),zs=t.map(q=>q[1]),x0=min(...xs),x1=max(...xs),z0=min(...zs),z1=max(...zs)
    if(x0>sees||x1<-sees||z0>sees||z1<-sees)return null
    const edges=new Set(),here=new Set()
    for(const k of covering(x0,z0,x1,z1,wide))for(const e of cells.get(k)??[])if(min(e.x,e.X)<x1&&max(e.x,e.X)>x0&&min(e.z,e.Z)<z1&&max(e.z,e.Z)>z0){edges.add(e);here.add(e.n)}
    const mx=xs.reduce((a,v)=>a+v/t.length,0),mz=zs.reduce((a,v)=>a+v/t.length,0),out=[]
    const under=above(mx,mz).filter(n=>!here.has(n)&&holds(shapes[n],mx,mz)),all=kind(under)
+   // A park on open land is open land. Its outline would only cut it to pieces.
+   if([...here,...under].every(n=>shapes[n].kind===own))return null
    if(all===0)return out
    if(!edges.size){
      if(all===undefined)return null
@@ -370,10 +373,24 @@ function rim(side=SIDE,every=step/PITCH){
  for(let i=0;i<last;i+=every)out.push(i*side)
  return out
 }
+// Parks with fewer corners, for whoever has too many of them: the farther away one is, the less
+// of its outline shows. A corner moves by at most this part of the way to it. In the end there are
+// only those around the eye.
+const rougher=[0,.004,.016,.06]
+function coarser(parks,{x:X,z:Z},rough){
+ const out=[]
+ for(const [kind,p,...rest] of parks){
+   const [x0,z0,x1,z1]=boundsOf(p),away=hypot(max(x0-X,X-x1,0),max(z0-Z,Z-z1,0)),slack=(rougher[rough]??.06)*away
+   if(max(x1-x0,z1-z0)<3*slack||!rougher[rough]&&away>60)continue
+   const ring=slack>.15&&p.length>8?corners(p,slack).flatMap(i=>[p[2*i],p[2*i+1]]):p
+   if(ring.length>5)out.push([kind,ring,...rest])
+ }
+ return out
+}
 // Grow the square into nested, rounded rings. The inner boundary vertices
 // are shared by index, so even grazing rays cannot slip through a skirt.
 // view: who looks at it. A graded town has its triangles where they show.
-export function groundMesh(g,date,limit=15000,view,share=1,cutter=g.ground.graded?facetsOf(g.ground,view):null){
+export function groundMesh(g,date,limit=15000,view,share=1,cutter=g.ground.graded?facetsOf(g.ground,view):null,rough=0){
  // Of the country around a pin at sea there is only what lies above the water.
  const {ground:grid}=g,afloat=grid.code===4
  if(afloat&&!g.relief?.shore&&!g.relief?.local)return []
@@ -393,7 +410,7 @@ export function groundMesh(g,date,limit=15000,view,share=1,cutter=g.ground.grade
  // The points of the edge are those of the lattice, whatever lies between them.
  if(graded)for(const k of new Set([...rim(),...cut.flat()])){at.set(k,vertices.length);vertex(PITCH*(k%SIDE-(SIDE-1)/2),grid.y[k]-grid.bed[k],PITCH*(floor(k/SIDE)-(SIDE-1)/2))}
  else for(let j=0;j<n;j++)for(let i=0;i<n;i++)vertex(step*(i-half),afloat?0:grid.y[i+j*n],step*(j-half))
- const mapped=g.version>=2&&!afloat,parcels=mapped?parcelsOf(g,g.green.filter(([,p])=>!lawnOf(g,p))):null
+ const mapped=g.version>=2&&!afloat,parks=mapped?g.green.filter(([,p])=>!lawnOf(g,p)):null,parcels=mapped?parcelsOf(g,rough?coarser(parks,view??{x:0,z:0},rough):parks):null
  // Corners that lie in a large water. Its level is known, unlike that of the height
  // model, and nobody has paved it.
  const water=(x,z)=>mapped&&g.relief?.sea!=null&&hypot(x,z)<5000?levelAt(g,x,z):undefined,wet=new Set()
@@ -411,7 +428,7 @@ export function groundMesh(g,date,limit=15000,view,share=1,cutter=g.ground.grade
    const t=[i,j,k],[A,B,C]=t.map(v=>vertices[v]),pieces=halves([A,B,C].map(p=>[p[0],p[2]]),t.map(v=>paved[v]))
    const D=(B[0]-A[0])*(C[2]-A[2])-(C[0]-A[0])*(B[2]-A[2]),made=[]
    for(const [piece,street] of pieces){
-     const own=street?PAVED:kind,cut=parcels(piece)
+     const own=street?PAVED:kind,cut=parcels(piece,own)
      if(cut)for(const [q,what] of cut)made.push([q,what??own])
      else if(pieces.length<2){add(i,j,k,own,town);return}
      else for(let v=2;v<piece.length;v++)made.push([[piece[0],piece[v-1],piece[v]],own])
@@ -441,7 +458,8 @@ export function groundMesh(g,date,limit=15000,view,share=1,cutter=g.ground.grade
    for(const [t,what] of parcels(corners)??[[corners.slice(0,3)],[[corners[0],corners[2],corners[3]]]])add(...t.map(([x,z])=>vertex(x,0,z)),what??kind,town)
  }
  // Parks and shores cut the triangles into more of them than there is room for.
- if(graded&&share===1&&faces.length>1.15*(limit-2*around*9))return groundMesh(g,date,limit,view,.95*(limit-2*around*9)/faces.length,cutter)
+ const wanted=limit-2*around*9
+ if(graded&&faces.length>(rough?1.5:1.15)*wanted&&rough<4)return groundMesh(g,date,limit,view,max(.25,.95*share*wanted/faces.length),cutter,rough+1)
  // The planet's own sea shows where a country has no land. A triangle on the shore
  // ends halfway between land and sea, and at the height of the water.
  const wetness=v=>distant(land,vertices[v][0],vertices[v][2],land.shore)-.5
@@ -505,6 +523,7 @@ export function groundMesh(g,date,limit=15000,view,share=1,cutter=g.ground.grade
    }
    ring=next
  }
+ if(mapped&&rough<4&&faces.length>1.4*limit)return groundMesh(g,date,limit,view,share,cutter,max(2,rough+1))
  for(const p of vertices)if(p[6]){
    const [i,j,k,u,v]=p[6]
    for(const [q,w] of [[i,1-u-v],[j,u],[k,v]]){

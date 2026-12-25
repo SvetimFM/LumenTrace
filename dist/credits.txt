@@ -230,6 +230,7 @@ stars.bin and star-names.js · places, brightness and colours of the stars · Th
 moon.bin · the face of the Moon · CGI Moon Kit, NASA's Scientific Visualization Studio, from pictures of the Lunar Reconnaissance Orbiter · public domain · https://svs.gsfc.nasa.gov/4720
 milkyway.bin · the light of the Milky Way · Deep Star Maps 2020, NASA's Scientific Visualization Studio, with data of ESA/Gaia/DPAC · public domain · https://svs.gsfc.nasa.gov/4851
 The places of the Sun, the Moon and the planets are worked out here (heavens.js names the theories). Rainbows are traced through round drops of water (optics/bow.mjs).
+Shooting stars fall more often than in nature, so that somebody who looks up for a minute can see one.
 Any year
 
 When the houses of the built-in cities were built:

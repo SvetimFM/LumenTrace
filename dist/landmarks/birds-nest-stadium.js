@@ -10,7 +10,7 @@ export default {
  at:[39.991404,116.390286],heading:90,year:2008,foot:{w:334,l:298},sea:44,
  source:'Herzog & de Meuron and Arup (333 m long, 296 m wide, 69.2 m at the highest point of the rim, 40 m at the lowest, 24 columns)',
  dims:[{what:'height',m:69.2,along:'y'},{what:'length',m:333,along:'u'},{what:'width',m:296.4,along:'v'}],
- view:{eye:[120,1.7,330],look:[0,26,0],lens:24,hour:17,near:[4,1.7,140]},
+ view:{eye:[52,1.7,295],look:[0,26,0],lens:24,hour:17,near:[4,1.7,140]},
  build(k){
    const near=k.level>0,line=(q0,t0,q1,t1,n,r,look)=>{let p=skin(q0,t0);for(let i=1;i<=n;i++){const s=i/n,c=skin(q0+(q1-q0)*s,t0+(t1-t0)*s);k.beam(p,c,r,look,r*.8);p=c}}
    const T=2*Math.PI

@@ -743,7 +743,10 @@ export function resolveTraffic(s,city,queue){
 export function moveThroughTraffic(p,city){
  if(!city?.bodies||p[1]>2.4)return
  const player={x:p[0],z:p[2],radius:.33}
+ // In a station one meets who is there, and in the street who is there.
+ const deep=city.floor?.deep,away=a=>deep&&abs((a.spot?.floor??0)-p[1]+1.6)>2.4
  for(let iter=0;iter<3;iter++)for(const a of city.bodies){
+   if(away(a))continue
    for(const b of a.bodies??[a])if(abs(b.x-player.x)<b.w+b.l+4&&abs(b.z-player.z)<b.w+b.l+4)separate(player,b)
  }
  p[0]=player.x;p[2]=player.z

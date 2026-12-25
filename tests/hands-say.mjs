@@ -4,7 +4,7 @@ import {understand} from '../dist/ask-parse.js'
 import {lexicon} from '../dist/ask-words.js'
 import {tables} from '../dist/ask.js'
 import {shelf} from '../dist/features.js'
-import {readWish} from '../dist/hands.js'
+import {readWish,leftovers,tidied} from '../dist/hands.js'
 import * as made from '../dist/made.js'
 import {isLoose,taken} from '../dist/falling.js'
 // Nothing leaves the street before the module is here that draws it as a thing of its own:
@@ -27,7 +27,15 @@ for(const [text,act,count,what] of [
  assert.deepEqual(readWish(acts[0].wish),{act,count,what},'and arrives whole: '+acts[0].wish)
  if(what!=='ball')assert(made.named(what).some(n=>isLoose({what:n.what})),what+' is something that can be thrown')
 }
-// "Drop" is also how somebody says "put here", and that is what the sentence means so far.
-assert.deepEqual(readWish('drop a piano from the sky'),{act:'drop',count:1,what:'piano'})
+// "Drop" is also how somebody says "put here". What is dropped from somewhere falls.
+{const {acts}=understand('drop a piano from the sky',lex);assert.equal(acts[0].id,'hands');assert.deepEqual(readWish(acts[0].wish),{act:'drop',count:1,what:'piano'})}
+assert.equal(understand('drop a bench here',lex).acts[0]?.do,'add')
 for(const text of ['set up a tower','set up dominoes'])assert.equal(understand(text,lex).acts[0]?.id,'hands',text)
-console.log('hands: a sentence throws, drops, breaks and sets up')
+for(const text of ['tidy up','please tidy'])assert.equal(understand(text,lex).acts[0]?.id,'hands',text)
+// Tidying up takes what the hands have left behind and nothing that somebody has built.
+{
+ const t={type:6,loosened:['chair a']},[bench,,,fallen]=made.add(t,[{what:'thing:bench',at:[0,0,0]},{what:'toy:crate',at:[1,0,0]},{what:'shard:glass',at:[2,0,0]},{what:'thing:football',at:[3,0,0],does:{fall:true}},{what:'loose:chair a',at:[4,0,0]}])
+ assert.equal(leftovers(t).length,4);assert(leftovers(t).some(r=>r.id===fallen))
+ tidied(t);assert.deepEqual(t.made.map(r=>r.id),[bench]);assert.deepEqual(t.loosened,[],'the street has its chair back')
+}
+console.log('hands: a sentence throws, drops, breaks, sets up and tidies')

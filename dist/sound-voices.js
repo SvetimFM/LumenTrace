@@ -212,6 +212,7 @@ export function voices(h,s,{city}={}){
  if(h.at[1]-h.ground>60)return
  const here=roomAt(city,h.at),level=effort(h.used),power=powerAt(level),list=[],rooms=new Map(),{time}=h
  for(const g of gather(city?.population??[],h,st,city)){
+   if(g.room&&!g.room.door&&g.room!==here)continue
    if(g.room&&g.room!==here){const r=rooms.get(g.room);if(r)r.n+=g.people.length;else rooms.set(g.room,{n:g.people.length});continue}
    // Who is inside hears the talk of the room and not that of the street.
    if(here&&g.room!==here)continue

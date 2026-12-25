@@ -120,7 +120,7 @@ export class Hearing{
    return u>=r.a-.3&&u<=r.b+.3&&v>=-.2&&v<=r.d+.3
  }
  // What comes in from outside comes from the front, weaker by what the front keeps out.
- front(y){const r=this.room,u=r.door.u;return [r.X-r.nz*u,r.y+min(1.6,max(.4,y-r.y)),r.Z+r.nx*u]}
+ front(y){const r=this.room,u=r.door?.u??(r.a+r.b)/2;return [r.X-r.nz*u,r.y+min(1.6,max(.4,y-r.y)),r.Z+r.nx*u]}
  // How much louder than the direct sound of a source at a distance the street rings back:
  // 4/A for the ringing, 1/(2 pi d²) for the sound itself.
  back(d){

@@ -745,6 +745,15 @@ fn skinLook(met:Hit,d:vec3f,k:u32,dyn:bool)->Hit{
  return h;
 }
 fn skinPlace(p:vec3f,d:vec3f,h:Hit)->vec3f{return p+d*h.t+select(vec3f(0.),h.sz.xyz,h.kind==26);}
+fn groundOpen(at:vec2f)->bool{
+ var k=u32(fixed[346].x)+16u*u32(fixed[346].y);
+ let end=k+6u*u32(fixed[346].w-1.);
+ for(;k<end;k+=6u){
+   let q=at-vec2f(u[k],u[k+1u]);
+   if(abs(q.x*u[k+2u]-q.y*u[k+3u])<u[k+4u]&&abs(q.x*u[k+3u]+q.y*u[k+2u])<u[k+5u]){return true;}
+ }
+ return false;
+}
 fn tint(x:i32)->vec3f{
  switch(x%7){
  case 0:{return vec3f(1,.038,.048);}case 1:{return vec3f(.075,.72,1);}
@@ -763,6 +772,7 @@ var<private> streetUnit:f32=1.;
 var<private> airDust:vec3f;
 var<private> groundLight:vec3f;
 var<private> airGain:f32;
+var<private> tableGain:f32;
 var<private> openFill:vec3f;
 var<private> meanSky:vec3f;
 var<private> sunlight:vec3f;
@@ -1135,8 +1145,20 @@ fn cloudSegment(p:vec3f,d:vec3f,farT:f32,coarse:bool)->vec4f{
  if(byHeat()){return vec4f(vec3f((1.-through)*mix(.9,fixed[545].y,exp(-.0001*entry))),through);}
  return vec4f(lightSum,clamp(gain,0.,1.));
 }
+fn beamed(layer:vec4f,p:vec3f,d:vec3f)->vec4f{
+ let mu=dot(sun,d);let deck=cloudBase()-p.y;
+ if(mu<.5||fixed[574].x==0.||fixed[13].z!=0.||fixed[578].z>0.||sun.y<.03||sun.y>.75||d.y<.01||deck<50.||fixed[576].z>.5){return layer;}
+ let far=min(14000.,deck/max(.02,d.y));let looks=select(5,12,true);
+ let shift=.5;
+ var open=0.;
+ for(var i=0;i<looks;i++){open+=cloudShadow(p+d*(far*(f32(i)+shift)/f32(looks)));}
+ open/=f32(looks);
+ let much=smoothstep(.5,.95,mu)*smoothstep(.03,.1,sun.y)*(1.-smoothstep(.4,.75,sun.y));let hazy=1.-exp(-(.000012+.00006*fixed[12].y)*far);
+ let lit=sunlight*(.25*min(5.,dropLobe(mu,.7))*hazy*much*open);
+ return vec4f(layer.xyz+lit*(1.-layer.w),layer.w*(1.-.55*much*(1.-open)*min(1.,6.*hazy)));
+}
 fn cloudLight(background:vec3f,p:vec3f,d:vec3f,farT:f32,coarse:bool)->vec3f{
- let layer=cloudSegment(p,d,farT,coarse);
+ let layer=beamed(cloudSegment(p,d,farT,coarse),p,d);
  return layer.xyz+layer.w*background;
 }
 fn iceEdge(x:f32,fall:f32)->vec3f{
@@ -1182,6 +1204,20 @@ fn highIce(p:vec3f,d:vec3f)->vec4f{
  return vec4f(light*cover,1.-cover);
 }
 fn overIce(behind:vec3f,p:vec3f,d:vec3f)->vec3f{let ice=highIce(p,d);return ice.xyz+ice.w*behind;}
+fn airAt(d:vec3f)->vec3f{
+ let at=u32(fixed[578].x);
+ let low=sunHeight();let s=select(sun,vec3f(sin(fixed[579].w)*cos(low),sin(low),cos(fixed[579].w)*cos(low)),fixed[578].z>0.);
+ let y=saturate(d.y);let c=dot(d.xz,s.xz)*inverseSqrt(dot(d.xz,d.xz)*dot(s.xz,s.xz)+1e-12);
+ let q=31.*vec2f(sqrt(max(0.,.5-.5*c)),sqrt(y/(1.+sqrt(1.-y))));
+ let i=min(vec2u(q),vec2u(30u));let f=q-vec2f(i);var mixed=vec3f(0.);
+ for(var k=0u;k<4u;k++){
+   let w=u32(u[at+12u+(i.y+(k>>1u))*32u+i.x+(k&1u)]);
+   mixed+=vec3f(f32(w>>12u),f32((w>>6u)&63u),f32(w&63u))*(select(1.-f.x,f.x,(k&1u)>0u)*select(1.-f.y,f.y,k>1u));
+ }
+ let l=exp(rgb(at)+rgb(at+3u)*mixed);
+ let h=u[at+9u]/(u[at+9u]+max(0.,1.-dot(d,s)));
+ return l.x*vec3f(l.y,1.,l.z)*(1.+rgb(at+6u)*(h*sqrt(h)))*tableGain;
+}
 fn moonSeen(way:vec3f)->vec4f{
  let at=u32(fixed[577].w);
  if(at==0u){return vec4f(0.);}
@@ -2691,7 +2727,7 @@ fn snowOn(up:f32,depth:f32,x:f32,z:f32)->f32{
  return smoothstep(0.,.4,80.*depth-1.1*rough)*smoothstep(.46,.8,up+.16*(rough-.5)+min(.08,depth));
 }
 fn snowWorn(busy:f32,path:f32,x:f32,z:f32)->f32{
- return min(1.,max(0.,busy*(.45+1.5*path)-.75*fieldValue(.8*x-.3*z,.8*z+.3*x)-.35*fieldValue(6.3*x,6.3*z)));
+ return min(1.,max(0.,busy*(.45+1.3*path*path)-.75*fieldValue(.8*x-.3*z,.8*z+.3*x)-.35*fieldValue(6.3*x,6.3*z)));
 }
 fn stepsOf(u:f32,w:f32,busy:f32,key:f32)->vec3f{
  let j:f32=floor(w/.8);
@@ -4625,6 +4661,11 @@ fn streetLighting()->f32{
  airDust=mix(vec3f(.813,1.,1.283),vec3f(1.),smoothstep(.07,.4,dust))*dust;
  var sky=skyMean();
  airGain=dot(open*.4672+sky*.36+sunlight*up,weights)/(.02+dot(planetSky(sin(sunHeight()))+sunAir(sin(sunHeight()),0.)*up,weights));
+ if(fixed[578].x>0.){
+   let all=rgb(u32(fixed[578].x)+1036u);let mean=dot(all,weights);
+   tableGain=3.14159*dot(sky,weights)/mean;
+   sky=all*(dot(sky,weights)/mean);ambient=all*(dot(ambient,weights)/mean);
+ }
  let veil=fixed[576].z;
  if(veil>0.){
    let grey=vec3f(.96,1.,1.05);let under=.36*dot(open*.4672+sky*.36+sunlight*up,weights);
@@ -4748,8 +4789,15 @@ fn countryGrain(pos:vec3f,pixel:f32,seen:f32,cell:f32)->f32{
  let p=orbitPoint(pos);
  return landGrain(vec3f(fixed[457].x,fixed[457].y,fixed[457].z)+planetBasis(p),planetBasis(planetNormal(p)),.001*pixel,seen,cell,select(0.,1.,hasSurvey()));
 }
-fn seenSnow(seen:vec3f)->f32{return smoothstep(.25,.5,dot(seen,vec3f(.2126,.7152,.0722)))*smoothstep(.7,.9,seen.z/max(.003,seen.x));}
+fn seenSnow(seen:vec3f)->f32{
+ let light=dot(seen,vec3f(.2126,.7152,.0722));
+ return smoothstep(.25,.5,light)*smoothstep(.9,1.,seen.z/max(.003,seen.x)+.12*smoothstep(.5,.75,light));
+}
 fn likeSeen(made:vec3f,mean:vec3f,seen:vec3f,own:f32)->vec3f{return mix(seen,made*min(vec3f(5.),seen/mean),own);}
+fn patchLikeSeen(made:vec3f,mean:vec3f,seen:vec3f,own:f32)->vec3f{
+ let y=vec3f(.2126,.7152,.0722);let m=dot(made,y);let a=dot(mean,y);let b=dot(seen,y);
+ return mix(mix(seen,mix(made*min(5.,b/a),seen*min(5.,m/a),.5),own),made,smoothstep(.45,.65,min(made.x,min(made.y,made.z))));
+}
 fn groundAt(g:vec3f,p:vec3f,footprint:f32)->Ground{
  if(fixed[465].w>0.){return groundLook(sitePoint(p).xz+vec2f(fixed[290].z,fixed[290].w),1000.*footprint);}
  if(!hasGround()){return noGround();}
@@ -5277,7 +5325,11 @@ fn openAir(d:vec3f,n:vec3f,column:f32,b:f32,c:f32,turn:f32,around:f32,light:f32,
 }
 fn clearOver(n:vec3f,d:vec3f,l:f32,ours:f32)->vec3f{
  var light=planetSky(l)*(.47+.48*sq(1.-saturate(dot(n,d))));
- if(ours>0.){light=mix(light,clearSky(streetVector(d),true,1.),ours);}
+ if(ours>0.){
+   let up=streetVector(d);var own=townGlow(up.y)+vec3f(.0011,.0016,.0024)*exp(-18.*day);
+   if(fixed[578].x>0.){own+=airAt(up);}else{own+=clearSky(up,true,1.);}
+   light=mix(light,own,ours);
+ }
  return light;
 }
 fn cloudedOver(p:vec3f,n:vec3f,d:vec3f,l:f32,clear:vec3f,a:f32)->vec3f{
@@ -5314,13 +5366,55 @@ fn upperAir(p:vec3f,d:vec3f,b:f32,c:f32,disc:f32,bright:f32)->UpperAir{
  if(hasSurvey()&&opacity>.004){cloud*=cloudRelief(n,earthR+baseKm,footprint,l);}
  return UpperAir((airAdds+airGlow*(cloud+landGlow(n,l)*(1.-opacity))+airLeft*cloud)*bright,airLeft*(1.-opacity),end);
 }
+fn milkyWay(e:vec3f)->vec3f{
+ let at=u32(fixed[581].x);
+ let up=dot(e,vec3f(-.8676661,-.1980764,.4559838));
+ if(at==0u||abs(up)>=.5299){return vec3f(0.);}
+ let q=vec2f((.5-atan2(dot(e,vec3f(.4941094,-.4448296,.7469822)),dot(e,vec3f(-.0548756,-.8734371,-.4838350)))*.15915494)*256.,(.5-asin(up)*(57.29578/64.))*64.)-.5;
+ let i=vec2i(i32(floor(q.x)),clamp(i32(floor(q.y)),0,62));let f=saturate(q-vec2f(i));
+ var sum=vec3f(0.);
+ for(var k=0;k<4;k++){
+   let w=u32(u[at+u32((i.y+(k>>1u))*256+((i.x+(k&1))&255))]);
+   let c=vec3f(vec3u(w,w>>8u,w>>16u)&vec3u(255u));
+   sum+=c*c*(select(1.-f.x,f.x,(k&1)>0)*select(1.-f.y,f.y,k>1));
+ }
+ return sum*(fixed[578].y*fixed[581].z);
+}
+fn meteor(d:vec3f)->vec3f{
+ let at=u32(fixed[581].y);
+ if(at==0u){return vec3f(0.);}
+ let a=rgb(at);let way=rgb(at+3u)-a;let off=d-a;
+ let k=saturate(dot(off,way)/dot(way,way));let wide=max(.8/focalPixels(),.0005);
+ let gap=off-way*k;
+ return mix(vec3f(.75,1.15,.95),vec3f(1.1,1.,.85),k)*(u[at+6u]*k*k*exp(-min(40.,.5*dot(gap,gap)/sq(wide)))/wide);
+}
+fn aurora(d:vec3f)->vec3f{
+ let at=u32(fixed[581].w);
+ if(at==0u||d.y<.015){return vec3f(0.);}
+ let k=u[at];let time=u[at+4u];let red=u[at+5u];let away=d.x*u[at+1u]+d.z*u[at+2u];let side=d.x*u[at+2u]-d.z*u[at+1u];
+ let steep=abs(away);let square=smoothstep(.03,.3,steep);
+ var sum=vec3f(.5,1.,.55)*(.05*exp(-sq((160./max(d.y,.05)*away-u[at+3u])/420.)));
+ for(var i=0;i<5;i++){
+   let own=f32(i)*37.7;let far=u[at+3u]+(f32(i)-1.6)*85.;var t=far/away;
+   for(var j=0;j<2;j++){let e=t*side;t=(far+34.*sin(e/95.+own+.021*time)+13.*sin(e/38.-own-.05*time))/select(max(away,.02),min(away,-.02),away<0.);}
+   if(t<=0.||t>2400.){continue;}
+   let e=t*side;let h=t*d.y+t*t/12742.;
+   if(h<92.||h>420.){continue;}
+   let rays=.35+.65*noise(vec2f(e/7.+.9*time+own,own+.11*time),512u);let fold=smoothstep(.25,.75,noise(vec2f(e/160.+own-.03*time,.05*time+3.*own),1024u));
+   let foot=smoothstep(97.,107.,h);let green=foot*exp(-max(0.,h-112.)/34.);let high=smoothstep(150.,240.,h)*exp(-max(0.,h-240.)/80.);let hem=smoothstep(93.,99.,h)*exp(-max(0.,h-99.)/6.);
+   let glow=vec3f(.18,1.,.30)*green+vec3f(1.,.10,.16)*(high*(.10+.6*red))+vec3f(.75,.22,1.)*(hem*.35+.25*red*green);
+   sum+=glow*(rays*fold*square*(1.-smoothstep(1300.,2400.,t))/max(.25,steep));
+ }
+ return sum*k;
+}
 fn starlight(d:vec3f)->vec3f{
  var sum=vec3f(.0011,.0016,.0024);
  let at=u32(fixed[577].z);
  if(at==0u){return sum;}
- var e=streetVector(d);
+ var e=streetVector(d);let streak=meteor(e)+aurora(e);
  if(e.y>-.03){e.y-=.000297/(max(0.,e.y)+.028)*saturate(1.-fixed[454].w/60.);e=normalize(e);}
  e=vec3f(dot(rgb(at),e),dot(rgb(at+3u),e),dot(rgb(at+6u),e));
+ sum+=streak+milkyWay(e);
  let s=abs(e);let a=select(select(2u,1u,s.y>=s.z),0u,s.x>=s.y&&s.x>=s.z);
  let q=vec2f(e[(a+1u)%3u],e[(a+2u)%3u])/s[a];let far=1.+dot(q,q);
  let cell=min(vec2f(23.),floor((q+1.)*12.));let table=at+9u;
@@ -5337,6 +5431,8 @@ fn starlight(d:vec3f)->vec3f{
  }
  return sum;
 }
+fn tableShare(p:vec3f)->f32{return select(0.,1.-smoothstep(.03,.3,p.z),fixed[578].x>0.);}
+fn nearAir(d:vec3f,p:vec3f)->vec3f{let k=tableShare(p);if(k<=0.){return vec3f(0.);}return airAt(streetVector(d))*k;}
 fn planetGround(p:vec3f,d:vec3f,b:f32,c:f32,disc:f32,t:f32,depth:i32,limit:i32)->Event{
  let polar=polarStar();let ours=placeShare();let bright=select(1.,airGain,ours>0.);
  let ground=p+d*t;
@@ -5488,7 +5584,7 @@ fn leafQuery(p:vec3f,d:vec3f,cutoff:f32,which:i32,node:u32,slack:f32,made:bool)-
        t=oceanRange(base.x,p.y-640.*640./12742000.,base.y,d.x,d.y,d.z);
      }
      h.t=cutoff;h.kind= -1;
-     if(t>=.001&&t<cutoff){
+     if(t>=.001&&t<cutoff&&!(fixed[346].w>1.&&groundOpen(p.xz+t*d.xz))){
        h.t=t;h.kind=0;
        if(p.y+t*d.y< -.0001){h.n=normalize(vec3f(base.x+t*d.x,6371000.,base.y+t*d.z));}
      }
@@ -6254,7 +6350,7 @@ fn ownLook(p:vec3f,d:vec3f,h:Hit,wetMirror:bool)->vec3f{
        look.w*=wild;
        if(look.w>0.){
          let seen=look.xyz;let lay=seenSnow(seen);let woods=1.-smoothstep(.048,.085,seen.x);
-         let made=likeSeen(a,select(select(vec3f(.120,.138,.047),vec3f(.174,.168,.086),substrate==6.),vec3f(.470,.222,.095),sandy),seen,1.-.75*smoothstep(.02,.3,texel));
+         let made=patchLikeSeen(a,select(select(vec3f(.120,.138,.047),vec3f(.174,.168,.086),substrate==6.),vec3f(.470,.222,.095),sandy),seen,1.-.75*smoothstep(.02,.3,texel));
          a=mix(a,mix(made,seen*(.8+.4*fleck.x),lay),look.w*(1.-woods*(1.-smoothstep(250.,330.,max(abs(uv.x),abs(uv.y))))));
        }
      }
@@ -6477,7 +6573,7 @@ fn ownLook(p:vec3f,d:vec3f,h:Hit,wetMirror:bool)->vec3f{
    if(lies>0.){
      let street=t==3||t==16||t==0;
      let worn=select(select(0.,snowWorn(u[weatherAt+5u],0.,q.x,q.y),face>.99&&pos.y<.5),snowWorn(u[weatherAt+4u],select(0.,wheelPath(h.uv.x,h.sz.x),t==3),q.x,q.y),street);
-     snow=mix(vec3f(.975,.995,1.02)*u[weatherAt+3u],.8*a,worn);
+     snow=mix(vec3f(.975,.995,1.02)*u[weatherAt+3u],mix(.8*a,vec3f(.3,.3,.31),.4),worn);
      snow=mix(snow,vec3f(.36,.36,.37),.75*max(0.,1.-abs(2.*worn-.9)));
      if(t!=9&&t!=14){let soft=reliefNoise(q*2.3,2.3*streetFootprint(h.t));n=normalize(mix(n,h.n+.11*vec3f(soft.y,0.,soft.z),lies*min(1.,25.*deep)));}
      if(!street&&face>.99&&pos.y<.5){
@@ -6612,13 +6708,13 @@ fn smoothSky(p:vec3f,d:vec3f)->vec4f{
    let tauAir=(.147+.21*fixed[12].y)/sqrt(.0016+sq(max(0.,d.z)));
    let gone=1.-exp(-tauAir*rho);let tr=mix(1.-gone,1.,high);
    let fine=smoothstep(8.,22.,p.z);
-   let daylight=openAir(d,n,gone/(1.-exp(-tauAir)),b,c,turn,around,sunny,bright,high)+townGlow(d.z)*(1.-high);
+   let daylight=openAir(d,n,gone/(1.-exp(-tauAir)),b,c,turn,around,sunny,bright,high)*(1.-tableShare(p))+nearAir(d,p)+townGlow(d.z)*(1.-high);
    let left=airLeft;
    let clouds=escapeCloud(p,d,b,disc);
    let cloud=1.-(1.-clouds.x)*(1.-clouds.y);
    let layer=mix(planetCloudLight(sunny)*((.32+.47*cloud)*cloud),highDeck(clouds,n,planetCloudLight(sunny),b,c,turn,around,sunny,max(0.,p.z),high)*bright-daylight*cloud,high);
    let beyond=mix(vec3f(1.),left,high)*space*exp(-day*18.*rho-150./bright*high*dot(daylight,vec3f(.2126,.7152,.0722)))+vec3f(.0032,.0068,.0030)*(exp(-sq((edge-95.)/7.))*(1.-exp(-max(0.,-b)/194.))*fine);
-   let solar=mix(sunlight,sunAir(sunny,max(0.,p.z))*bright,high)*select(sunDisc(streetVector(d),1.-high),0.,medium== -2)+moon.rgb*tr;
+   let solar=mix(sunlight,sunAir(sunny,max(0.,p.z))*bright,high)*select(sunDisc(streetVector(d),select(1.-high,0.,fixed[578].x>0.)),0.,medium== -2)+moon.rgb*tr;
    var seen=vec4f(daylight+tr*layer,1.-cloud);
    if(orb(29u)>0.||fixed[450].y>0.){
      let ice=highIce(sitePoint(p),streetVector(d));seen=vec4f(ice.xyz+ice.w*seen.rgb,ice.w*seen.a);
@@ -6646,7 +6742,7 @@ fn openSky(p:vec3f,d:vec3f)->vec4f{
    let gone=1.-exp(-tauAir*rho);let tr=mix(1.-gone,1.,high);
    let fine=smoothstep(8.,22.,p.z);
  let whole=p.z>topKm;var daylight=vec3f(0.);airLeft=vec3f(1.);
- if(whole||(high>0.&&day*rho<.4)){daylight=openAir(d,n,gone/(1.-exp(-tauAir)),b,c,turn,around,sunny,bright,high)+townGlow(d.z)*(1.-high);}
+ if(whole||(high>0.&&day*rho<.4)){daylight=openAir(d,n,gone/(1.-exp(-tauAir)),b,c,turn,around,sunny,bright,high)*(1.-tableShare(p))+nearAir(d,p)+townGlow(d.z)*(1.-high);}
    let left=airLeft;
  var cloud=0.;var layer=vec3f(0.);
  if(whole){
@@ -6655,7 +6751,7 @@ fn openSky(p:vec3f,d:vec3f)->vec4f{
    layer=mix(planetCloudLight(sunny)*((.32+.47*cloud)*cloud),highDeck(clouds,n,planetCloudLight(sunny),b,c,turn,around,sunny,max(0.,p.z),high)*bright-daylight*cloud,high);
  }
    let beyond=mix(vec3f(1.),left,high)*space*exp(-day*18.*rho-150./bright*high*dot(daylight,vec3f(.2126,.7152,.0722)))+vec3f(.0032,.0068,.0030)*(exp(-sq((edge-95.)/7.))*(1.-exp(-max(0.,-b)/194.))*fine);
-   let solar=mix(sunlight,sunAir(sunny,max(0.,p.z))*bright,high)*select(sunDisc(streetVector(d),1.-high),0.,medium== -2)+moon.rgb*tr;
+   let solar=mix(sunlight,sunAir(sunny,max(0.,p.z))*bright,high)*select(sunDisc(streetVector(d),select(1.-high,0.,fixed[578].x>0.)),0.,medium== -2)+moon.rgb*tr;
    var background=daylight+(solar+tr*beyond)*(1.-cloud)+tr*layer;
  if(!whole){background=overcast(solar+tr*beyond);}
    if(orb(29u)>0.||fixed[450].y>0.){
@@ -7164,10 +7260,10 @@ var<private> cloudNear:f32;
 fn overlay(p:vec3f,d:vec3f,reach:f32)->vec4f{
  cloudNear=-1.;cloudShift=.125;
  var sum=cloudSegment(p,d,reach,false);
- if(cloudNear< -.2){cloudShift=.5;return sum;}
+ if(cloudNear< -.2){cloudShift=.5;return beamed(sum,p,d);}
  for(var i=1;i<4;i++){cloudShift=.125+.25*f32(i);sum+=cloudSegment(p,d,reach,false);}
  cloudShift=.5;
- return .25*sum;
+ return beamed(.25*sum,p,d);
 }
 fn besideHorizon(p:vec3f,d:vec3f,side:f32)->vec3f{
  let c=p+vec3f(0.,0.,earthR);let radius=length(c);let up=c/radius;

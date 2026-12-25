@@ -4,8 +4,9 @@
 import {famous} from './landmark-index.js'
 import {pinCamera,terrainCamera,warm} from './stream.js'
 import {heightAt} from './ground.js'
+import {landAt} from './earth-ground.js'
 import {places} from './places.js'
-import {coversPoint,famousIn,fetchFamous,footReach} from './famous.js'
+import {coversPoint,famousIn,fetchFamous,footReach,baseAt} from './famous.js'
 import {clearSpot,lensFor} from './clear-view.js'
 import {sunlight} from './mapdata.js'
 const {atan2,cos,sin,hypot,PI}=Math,RAD=PI/180
@@ -20,8 +21,8 @@ export function standpoint(q,eye){
 // The pose of its view on a map whose middle is where the camera should stand. If a
 // house is in between, it stands where more can be seen (dist/clear-view.js).
 export function aim(s,q,{eye,look,lens=35},g){
- const [x,z]=about(q,eye),[X,Z]=about(q,look),mx=-x,mz=-z,ground=(x,z)=>heightAt(s.ground,x,z),foot=ground(mx,mz)
- const mark=g&&famousIn(g).find(m=>m.id===q.id),wide=q.foot.w?q.foot.w/2:footReach(q)
+ const [x,z]=about(q,eye),[X,Z]=about(q,look),mx=-x,mz=-z,ground=(x,z)=>g?.ground?.y?landAt(g,x,z):heightAt(s.ground,x,z),mark=g&&famousIn(g).find(m=>m.id===q.id),foot=mark?baseAt(mark,ground).base:ground(mx,mz)
+ const wide=q.foot.w?q.foot.w/2:footReach(q)
  let at={x:0,z:0,y:0}
  // On foot it is the ground that counts, from a hill or a boat the height over its foot.
  const own=heightAt(s.ground,0,0,Infinity)

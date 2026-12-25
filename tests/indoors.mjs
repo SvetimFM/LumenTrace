@@ -1,7 +1,7 @@
 // "Go inside" (dist/indoors.js) without a city: which door it takes, on which storey and
 // side somebody is, and where it puts them. tests/upstairs.mjs goes there in real houses.
 import assert from 'node:assert/strict'
-import {nextDoor,before,inHall,atFlat,inRoom,offers,onRoof,houseAt} from '../dist/indoors.js'
+import {nextDoor,before,inHall,atFlat,inRoom,offers,onRoof,houseAt,wishOf,say} from '../dist/indoors.js'
 import {buttonOf,ride,paceOf} from '../dist/lift.js'
 import {roomId} from '../dist/storeys.js'
 import {within} from '../dist/premises.js'
@@ -43,6 +43,14 @@ for(const far of [2.8,12,60,240]){
  assert(abs(ride(far,whole).at-far)<1e-9&&fastest<=paceOf(far)+1e-6&&whole<75,far+' m in '+whole+' s')
 }
 assert.deepEqual([buttonOf(0,'us'),buttonOf(0,'uk'),buttonOf(0,'fr'),buttonOf(3,'jp')],['1','G','0','4'])
+// A sentence leads to the same places as the buttons.
+for(const [text,want] of [['go inside','hall'],['enter','hall'],['step outside','out'],['rooftop','roof'],['Up to the ROOF','roof'],['take the lift','flat'],['next house','next'],['a flat','flat']])assert.equal(wishOf(text),want,text)
+{
+ const asked=[],world={feature:async(id,on)=>{asked.push([id,on])}}
+ assert.equal(await say(world,{text:'step outside'}),'You are outside')
+ assert.deepEqual(asked,[],'nobody is led in who wants to be outside')
+ await say(world,{text:'a flat'});assert.deepEqual(asked,[['indoors',true]])
+}
 console.log('one goes in by the door one sees, up to a flat of the right side, and on to the roof')
 {
  // The worker that builds a city knows the view and no camera. The doors reach the page all the same.

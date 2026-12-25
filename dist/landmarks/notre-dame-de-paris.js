@@ -9,7 +9,7 @@ export default {
  at:[48.853023,2.349931],heading:296.6,year:1345,sea:35,foot:{p:[[-22.5,64.5],[22.5,64.5],[22.5,4],[25,4],[25,-14],[22.5,-14],[22.5,-46],[14,-60],[0,-64.5],[-14,-60],[-22.5,-46],[-22.5,-14],[-25,-14],[-25,4],[-22.5,4]]},
  source:'Rebatir Notre-Dame de Paris, key figures; Wikipedia and Structurae, Notre-Dame de Paris (128 m long, 48 m wide, towers 69 m, spire 96 m)',
  dims:[{what:'height of the spire',m:96,along:'y'},{what:'length',m:128,along:'v'},{what:'width of the transept',m:48,along:'u',from:12,to:30},{what:'height of the vessel with its roof',m:43,along:'y',from:0,to:43.4}],
- view:{eye:[15,1.7,132],look:[0,31,0],lens:28,hour:17.5,near:[4,1.7,70]},
+ view:{eye:[12,1.7,165],look:[20.2,49.3,-.2],lens:29,hour:17.5,near:[4,1.7,70]},
  build(k){
    const near=k.level>0
    const win=(u,v,y,Y,w,look,n=1)=>{if(n>1)k.filled(u,v,y,Y,w,look,{kind:'pointed',n});else{k.box(u,v,y,Y+.02,w,.06,look);k.gable(u,v,Y,w*.87,w,.06,look)}}

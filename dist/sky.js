@@ -17,3 +17,4 @@ export function attach(world){
 }
 // The strip with everything that can be looked for (dist/sky-panel.js).
 export const start=async(...a)=>(await import('./sky-panel.js')).start(...a)
+export const say=async(...a)=>(await import('./sky-panel.js')).say(...a)

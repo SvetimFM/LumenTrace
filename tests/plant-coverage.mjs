@@ -1,7 +1,14 @@
 // A detailed planting suppresses only its own provisional geometry.
 // Exercise delayed installation, a restored proxy and the cached same pose.
 // Compare *all* reachable actor leaves, each of them once, then the actual linear film.
-import assert from 'node:assert/strict'
+import strict from 'node:assert/strict'
+// Of two long lists that differ, node would try for minutes to print the difference.
+const assert=Object.assign((...a)=>strict(...a),strict,{deepEqual(a,b,what=''){
+ if(!(a?.length>999))return strict.deepEqual(a,b,what||undefined)
+ const at=a.length===b.length?a.findIndex((v,i)=>!Object.is(v,b[i])):min(a.length,b.length)
+ if(at>=0)strict.fail(`${what} ${a.length} and ${b.length} long, first apart at ${at}: ${a[at]} and ${b[at]}`)
+}})
+const {min}=Math
 import {readFileSync as read} from 'node:fs'
 import {waterfrontView} from './seattle.mjs'
 import {sceneFrame} from '../dist/scene-frame.js'

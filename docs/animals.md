@@ -21,7 +21,7 @@ A tap on an animal says who it is, with one thing worth knowing about it.
 
 ## Ask for one
 
-`dist/made-animal.js` is the maker of the kind `animal` in `scene.made`: `{what:'animal:asian-elephant',at,turn,scale,does}`. `does.path` sends it along a way, `does.speed` says how fast, `does.loop` closes the way, `does.roam` lets it wander within so many metres.
+`dist/made-animal.js` is the maker of the kind `animal` in `scene.made`: `{what:'animal:indian-elephant',at,turn,size,does}`. `does.path` sends it along a way, `does.speed` says how fast, `does.loop` closes the way, `does.roam` lets it wander within so many metres.
 
 ## Add a species
 

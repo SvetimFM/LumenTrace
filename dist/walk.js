@@ -3,6 +3,7 @@ import {heightAt} from './ground.js'
 import {moveThroughTraffic} from './traffic.js'
 import {extents,inTheWay,roundPost} from './solids.js'
 import {floorAt} from './pavement.js'
+import {footAt,COVERED} from './platforms.js'
 import {edition} from './hidden.js'
 // Index the actual oriented boxes used for walls, including simplified distant buildings.
 const cell=12, radius=.34;
@@ -12,21 +13,34 @@ const key=(x,z)=>Math.floor(x/cell)*10000+Math.floor(z/cell);
 // slope for the eye. reach: nobody lifts a foot higher than that.
 const tread=[[.26,0],[-.26,0],[0,.26],[0,-.26],[.16,.16],[-.16,.16],[.16,-.16],[-.16,-.16]],knee=1.25,edge=.45
 function paved(floor,x,z,reach){
-  const own=floorAt(floor,x,z,reach)
+  const own=footAt(floor,x,z,reach)
   let sum=own
-  for(const [u,v] of tread){const h=floorAt(floor,x+u,z+v,reach);sum+=Math.abs(h-own)<edge?h:own}
+  for(const [u,v] of tread){const h=footAt(floor,x+u,z+v,reach);sum+=Math.abs(h-own)<edge?h:own}
   return sum/9
 }
 // The same above what one stands on: the land, or the deck of a bridge, which has no
 // pavement of the street below it.
 function laid(floor,ground,x,z,y,bed){
   const land=heightAt(ground,x,z)
-  return Math.max(0,land+paved(floor,x,z,y-land-knee)-bed)
+  const h=land+paved(floor,x,z,y-land-knee)-bed
+  // Nothing lies below the street but the way to a station.
+  return floor?.deep?h:Math.max(0,h)
 }
 export function barriers(tree,ground,floor){
   tree=tree?.source||tree;
   const grid=new Map();
   if(!tree?.[0])return grid;
+  const add=(wall,dx,dz)=>{
+    for(let a=Math.max(-320,wall.x-dx);a<Math.min(320,wall.x+dx)+cell;a+=cell){
+      for(let b=Math.max(-320,wall.z-dz);b<Math.min(320,wall.z+dz)+cell;b+=cell){
+        const k=key(a,b);
+        if(!grid.has(k))grid.set(k,[]);
+        grid.get(k).push(wall)
+      }
+    }
+  }
+  // Those of a station are no solids of the street.
+  for(const q of floor?.deep?.walls??[])add(q,Math.abs(q.w*q.c)+Math.abs(q.l*q.s)+radius,Math.abs(q.w*q.s)+Math.abs(q.l*q.c)+radius)
   for(let i=tree[1];i<tree.length;i+=16){
     const type=tree[i+3],theme=tree[i+10]
     const trunk=type===9&&theme>=126&&theme<=128&&tree[i+4]>.045&&tree[i+15]>.93
@@ -49,13 +63,7 @@ export function barriers(tree,ground,floor){
     if(trunk&&y-h>base+2.4)continue
     const wall={x,y,z,w:post?Math.max(w,l):w,h,l,c,s,round,trunk,prop,slab,step};
     const dx=Math.abs(w*c)+Math.abs(l*s)+radius,dz=Math.abs(w*s)+Math.abs(l*c)+radius;
-    for(let a=Math.max(-320,x-dx);a<Math.min(320,x+dx)+cell;a+=cell){
-      for(let b=Math.max(-320,z-dz);b<Math.min(320,z+dz)+cell;b+=cell){
-        const k=key(a,b);
-        if(!grid.has(k))grid.set(k,[]);
-        grid.get(k).push(wall)
-      }
-    }
+    add(wall,dx,dz)
   }
   return grid
 }
@@ -76,8 +84,8 @@ export function move(grid,pos,vx,vz,city,ground=city?.ground){
     let off=null
     if(walks){
       // Nobody steps off the side of a bridge, but one can go along it.
-      const reach=y-bed-knee,own=floorAt(floor,X,Z,reach)
-      off=(u,v)=>floorAt(floor,u,v,reach)<own-edge
+      const reach=y-bed-knee,own=footAt(floor,X,Z,reach)
+      off=(u,v)=>footAt(floor,u,v,reach)<own-edge
       if(off(x,z)){if(!off(x,Z))z=Z;else if(!off(X,z))x=X;else{x=X;z=Z}}
       rise=laid(floor,ground,x,z,y,bed)-level
     }
@@ -145,10 +153,16 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
   function clear([x,y,z],from){
     const s=current(),at=[x,y,z]
     syncWalls(s)
-    if(y<heightAt(s.ground,x,z,y)+.299)return false
+    if(y<lowest(s,x,y,z)+.299)return false
     if(from&&Math.abs(constrainAltitude(grid,from,y)-y)>1e-6)return false
     move(grid,at,0,0,room.city,s.ground)
     return Math.hypot(at[0]-x,at[1]-y,at[2]-z)<1e-4
+  }
+  // The street, or what lies below somebody who is on the way to a station.
+  function lowest(s,x,y,z){
+    const floor=room.city?.floor,land=heightAt(s.ground,x,z,y),foot=floor?.deep?footAt(floor,x,z,y-.25):land
+    // Where no floor is at all the street is the only place to go.
+    return foot>-100?Math.min(land,foot):land
   }
   function label(swim=current().field==='drop'){
     for(const id of ['ascend','descend']){
@@ -181,7 +195,9 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
   function altitude(next){
       const s=current(),swim=s.field==='drop'
       syncWalls(s)
-      const base=heightAt(s.ground,s.target[0],s.target[2],s.target[1])
+      const base=lowest(s,...s.target)
+      // Down there one stays below the ceiling.
+      if(room.city?.floor?.deep&&base<COVERED)next=Math.min(next,base+2.2)
       let y=Math.min(swim?24:terrestrial(s)?orbitLimit:ceiling,Math.max(base+.3,next))
       if(!swim)y=constrainAltitude(grid,s.target,y)
       if(terrestrial(s)&&y>s.target[1]&&y>base+8&&!s.landing?.flight){

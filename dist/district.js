@@ -62,7 +62,8 @@ export async function district(job,vector=extract,elevation=terrain){
  await famous
  // The facts first: how wide a road is decides what is level ground.
  complete(g)
- g.biome=await mappedBiome(g,job.colour)
+ // The colour of the land may come a little later than its streets, but nobody waits long for it.
+ g.biome=await mappedBiome(g,job.later?await Promise.race([job.later,new Promise(done=>setTimeout(done,1500))]):job.colour)
  // Before the land: a garden has other trees than a wood, and a plot is level.
  settleVillages(g,origin)
  return nativeTrees(prepareLand(g))

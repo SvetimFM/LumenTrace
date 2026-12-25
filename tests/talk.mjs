@@ -95,6 +95,26 @@ function person(i){
   carries:[...rain&&r()<.7?['umbrella']:[],...r()<.5?[pick(['backpack','handbag','shopping bag','cup of coffee','briefcase'])]:[]],with:company}
 }
 const statesOf=n=>Array.from({length:n},(_,i)=>person(i))
+// The same from the real modules: who she is (dist/lives.js), her day and where she is
+// on it (dist/days.js), on the pavements of Tokyo. `node tests/talk.mjs town`: it builds
+// a city, which does not fit into the three seconds of the test, so it is asked for.
+async function statesOfTown(n){
+ const [{whoIs},{townOf,planOf,whereAt},{attach,street,buildCity},{onLap}]=await Promise.all(['lives','days','streets','footways'].map(m=>import('../dist/'+m+'.js')))
+ const g=attach('tokyo',JSON.parse(readFileSync(new URL('../dist/locations/tokyo.json',import.meta.url))))
+ const city=buildCity(street('tokyo','tokyo'),{x:0,z:0,altitude:0,pixels:16,key:'small'}),town=townOf(g,city)
+ const laps=city.plan.laps.filter(l=>l.near<260&&l.length>60),r=rng(77)
+ return Array.from({length:n},(_,i)=>{
+  const seed=(i*.6180339887+.013)%1,hour=7+(i*.163+r()*.2)%16,date='2026-06-'+(14+i%7),lap=laps[(7*i)%laps.length]
+  // One in eleven sits or stands where she is.
+  const [x,z,angle]=onLap(lap,lap.length*((.37*i)%1)),pace=i%11===5?0:1.05+.05*(i%8)
+  const who=whoIs(seed,{country:'jp',date}),plan=planOf(who,{seed,x,z,angle,hour,date,pace,role:'',with:null},town),at=whereAt(plan,hour)
+  const far=p=>hypot(p.x-at.x,p.z-at.z),rain=i%3===0?.6:0
+  return {who,plan,now:{hour,date,weekday:new Date(date).getUTCDay()},at:{x:at.x,z:at.z,angle:at.angle},country:'jp',
+   sky:{rain,snow:0,wet:rain?.8:0,air:round(r()*300)/10,dark:hour<6||hour>20.5},
+   near:town.spots.map(s=>s.place).filter(p=>far(p)<160).sort((a,b)=>far(a)-far(b)).slice(0,40),
+   seen:i%4?[{what:'bicycle',did:'fell',x:at.x+30,z:at.z-20,ago:r()*900}]:[],carries:rain?['umbrella']:[],with:undefined}
+ })
+}
 
 // --- The truth, from the state alone.
 const spot=p=>p.door??[p.x,p.z]
@@ -105,7 +125,14 @@ const feelWords=Object.entries(feels).map(([word,range])=>[new RegExp('\\b'+word
 const sides=[[/to my left/gi,'left'],[/to my right/gi,'right'],[/straight on/gi,'ahead'],[/back behind me/gi,'behind']]
 const greetings={fr:h=>h<5||h>=18?'Bonsoir':'Bonjour',it:h=>h<5||h>=17?'Buonasera':'Buongiorno',jp:h=>h<5||h>=18?'こんばんは':h<10.5?'おはようございます':'こんにちは',us:h=>h<5||h>=18?'Evening':h<12?'Morning':'Hey there',uk:h=>h<5||h>=18?'Evening':h<12?'Morning':'Afternoon'}
 // What she likes and the kinds of place that fit: the test's own list.
-const fitting={ramen:/restaurant|ramen|fast_food/,coffee:/cafe/,bread:/bakery/,'the river':/park/,books:/books/,'old films':/cinema/,trees:/park/}
+// What she likes and the kinds of places that go with it, written here and not read
+// from dist/talk.js. Besides these a place fits whose kind is the thing itself.
+const fitting={ramen:/restaurant|ramen|fast_food/,'spicy food':/restaurant|fast_food/,'fresh pasta':/restaurant/,'food trucks':/restaurant|fast_food/,
+ coffee:/cafe/,espresso:/cafe/,tea:/cafe/,'green tea':/cafe/,cakes:/cafe|bakery/,pancakes:/cafe|restaurant/,croissants:/cafe|bakery/,'fresh bread':/bakery/,bread:/bakery/,
+ 'the river':/park/,trees:/park/,'old trees':/park|garden/,'quiet parks':/park/,birds:/park|garden/,gardens:/park|garden/,gardening:/park|garden/,'long walks':/park/,'walks by the sea':/park/,'cherry trees':/park|garden/,
+ books:/books|library/,comics:/books|library/,poetry:/books|library/,'old films':/cinema/,'the cinema':/cinema/,'the theatre':/theatre/,'the opera':/theatre/,museums:/museum|gallery/,photography:/museum|gallery/,
+ trains:/station/,'steam trains':/station/,'ripe fruit':/marketplace|greengrocer/,'flea markets':/marketplace/,'the morning market':/marketplace/,'the market on Sunday':/marketplace/}
+const fits=(like,kind)=>fitting[like]?.test(kind)||kind===like||kind+'s'===like
 const truths=new WeakMap()
 const truthOf=state=>truths.get(state)??truths.set(state,truthFor(state)).get(state)
 function truthFor(state){
@@ -131,7 +158,8 @@ function truthFor(state){
   far:([x,z])=>hypot(x-at.x,z-at.z),part:hour<5||hour>=18?'evening':hour<12?'morning':'afternoon'}
 }
 // 'home' and 'the office' are words, not names.
-const called=p=>[p.name,p.en].filter(n=>n&&/[^a-z ]/.test(n))
+// A real map also has shops called 'hello!': a name has a capital, a figure or a letter of another writing.
+const called=p=>[p.name,p.en].filter(n=>n&&/\p{Lu}|\d|[^\x00-\x7f]/u.test(n))
 const clockIn=text=>[...text.matchAll(/\b(\d{1,2}):(\d\d)( am| pm)?/g)].map(m=>({all:m[0],half:m[3]?.trim(),hour:(m[3]?+m[1]%12+(m[3]===' pm'?12:0):+m[1])+m[2]/60}))
 const near2=(a,b,by)=>abs(a-b)<=by+1e-6
 
@@ -181,7 +209,7 @@ function check(id,state,extra,out){
    }
   }
   else if(head==='work'){
-   if(a==='child'?!t.kid:t.kid||a!==t.who.work.kind||b!==null&&b!==t.who.work.title)no('her work is '+JSON.stringify(t.who.work))
+   if(a==='child'?!t.kid&&t.who.work.kind!=='child':t.kid||a!==t.who.work.kind||b!==null&&b!==t.who.work.title)no('her work is '+JSON.stringify(t.who.work))
   }
   else if(head==='shift'){if(a!==t.who.work.hours?.[0]||b!==t.who.work.hours?.[1])no('her hours are '+t.who.work.hours)}
   else if(head==='name'){if(a!==t.who.given&&a!==t.who.calls||t.kid&&a!==t.who.given)no('she is '+t.who.name)}
@@ -190,7 +218,7 @@ function check(id,state,extra,out){
    if(!p||p.kind!==b||a!==null&&!called(p).includes(a))no('the place that was meant is '+JSON.stringify(p?.name)+', '+p?.kind)
    else if(t.veiled(p))no('nobody points out such a place')
    else if(a!==null&&p.known&&!/^(mapped|measured|from published)/.test(p.known))no('its name is not known')
-   else if(head==='fits'&&(!t.who.likes.includes(c)||!state.near.includes(p)||!fitting[c]?.test(p.kind)))no('that does not fit what she likes')
+   else if(head==='fits'&&(!t.who.likes.includes(c)||!state.near.includes(p)||!fits(c,p.kind)))no('that does not fit what she likes')
   }
   else if(head==='bearing'){
    const turn=aimed&&t.turnTo(aimed),side=aimed&&(abs(turn)<=30?'ahead':abs(turn)>=150?'behind':turn>0?'right':'left')
@@ -217,7 +245,7 @@ function check(id,state,extra,out){
   else if(head==='likes'){if(!t.who.likes.includes(a))no('she likes '+t.who.likes)}
   else if(head==='hurry'){if(!t.rush)no('she has time')}
   else if(head==='guess'){if(!/^assumed/.test(about()?.hoursKnown??''))no('its hours are mapped')}
-  else if(head==='keeps'){if(!extra?.place&&!extra?.to||!t.veiled(extra.place??t.places.find(p=>called(p).includes(extra.to))))no('nothing to keep to herself')}
+  else if(head==='keeps'){const p=extra?.place??t.places.find(p=>called(p).includes(extra?.to)||p.name===extra?.to);if(!p||!t.veiled(p))no('nothing to keep to herself'+(extra?.to?': '+extra.to:''))}
   else if(head==='unknown'){
    const here=!extra?.to&&!extra?.kind&&!extra?.behind&&t.shown.some(p=>!p.far)
    const known={going:t.leg,from:t.before,likes:t.who.likes?.length,time:1,name:1,hello:1,bye:1,weather:1,seen:1,carries:1,work:t.who.work?.kind,near:here,way:here,open:here&&!(t.kid&&/^assumed/.test(about()?.hoursKnown??''))}[a]
@@ -229,11 +257,15 @@ function check(id,state,extra,out){
  // --- The text, read like a stranger would.
  let rest=text
  const stated=facts.flatMap(f=>['goes','from','place','fits','name'].includes(f[0])&&f[1]?[f[1]]:[])
- for(const p of t.places)for(const name of called(p))if(text.includes(name)){
+ // In a real town one name is often a part of another: "Shibuya" in "Shibuya 109". What is left
+ // of the text without the names that the facts give must name nothing more.
+ const bare=[...stated].sort((a,b)=>b.length-a.length).reduce((s,name)=>s.split(name).join(' '),text)
+ for(const p of t.places)for(const name of called(p))if(stated.includes(name)?text.includes(name):bare.includes(name)){
   if(!stated.includes(name))say('names',name,'without a fact for it')
   if(t.veiled(p))say('names a place that nobody names:',name)
  }
- for(const name of [...stated,...has('work').map(f=>f[2]).filter(Boolean),...has('likes').map(f=>f[1]),...has('seen').map(f=>f[1]).filter(Boolean)].sort((a,b)=>b.length-a.length))rest=rest.split(name).join('thing')
+ // A sentence may begin with a name or a liking, and then it has a capital.
+ for(const said of [...stated,...has('work').map(f=>f[2]).filter(Boolean),...has('likes').map(f=>f[1]),...has('seen').map(f=>f[1]).filter(Boolean)].sort((a,b)=>b.length-a.length))for(const name of new Set([said,said[0].toUpperCase()+said.slice(1)]))rest=rest.split(name).join('thing')
  for(const clock of clockIn(rest)){
   const hours=facts.filter(f=>['arrives','time','until','opens'].includes(f[0])).map(f=>f[1]).concat(has('shift').flatMap(f=>[f[1],f[2]]))
   if(!hours.some(h=>near2((h%24+24)%24,clock.hour,.5/60)))say('the clock',clock.all,'is no fact of the answer')
@@ -296,7 +328,7 @@ function check(id,state,extra,out){
 }
 
 // --- A hundred people, every question, and a few asked more closely.
-const people=statesOf(100)
+const real=process.argv.includes('town'),people=real?await statesOfTown(100):statesOf(100),second=real?await statesOfTown(100):null
 function questions(state){
  const t=truthOf(state),list=topics.map(({id})=>[id,undefined])
  const kind=t.shown.find(p=>!p.far&&p.name)?.kind,first=t.shown.find(p=>!p.far)
@@ -353,7 +385,8 @@ for(const answers of asked){
  const mins=[...going.facts,...arrive.facts].find(f=>f[0]==='minutes'),at=[...going.facts,...arrive.facts].find(f=>f[0]==='arrives'),nowIs=time.facts.find(f=>f[0]==='time')[1]
  if(mins&&at)assert(abs(nowIs+mins[1]/60-at[1])<=.5/60+1e-9||mins[1]===1,'the time, the minutes and the arrival do not add up for '+going.text+' / '+arrive.text)
  const own=answers.find(a=>a.id==='way'&&a.extra?.to===t.dest?.name&&t.dest)
- if(own&&!t.own(t.dest)&&!t.dest.far&&!t.kid&&t.far(spot(t.dest))>=12){
+ // Of two shops of one name she points to the nearer one, which need not be hers.
+ if(own&&!t.own(t.dest)&&!t.dest.far&&!t.kid&&t.far(spot(t.dest))>=12&&new Set(t.places.filter(p=>p.name===t.dest.name)).size===1){
   assert.deepEqual(own.out.points,spot(t.dest),'she points elsewhere than she goes')
   const said=own.out.facts.find(f=>f[0]==='minutes')
   assert(/going there|walk along/i.test(own.out.text)&&!/on foot/.test(own.out.text)&&(!said||!mins||said[1]===mins[1]),'the way to where she goes takes another time than her walk: '+own.out.text+' / '+going.text)
@@ -363,7 +396,7 @@ for(const answers of asked){
 
 // T2. The same state gives the same answer: asked again, on a fresh copy, and in another order.
 part('twice the same, small, no network',()=>{
-const again=statesOf(100)
+const again=second??statesOf(100)
 for(let i=asked.length-1;i>=0;i--)for(const a of [...asked[i]].reverse()){
  const extra=a.extra?.place?{place:again[i].near[a.state.near.indexOf(a.extra.place)]}:a.extra
  assert.deepEqual(say(a.id,again[i],extra),a.out,'another answer the second time: '+a.id)
@@ -425,7 +458,7 @@ for(const {state,out,id} of all){
 part('homes and children',()=>{
 for(const {state,out,id,extra} of all){
  const t=truthOf(state),homes=state.plan.filter(l=>l.what==='home').map(l=>l.place)
- for(const home of homes)assert(!out.text.includes(home.name)&&!(out.points&&out.points[0]===home.x&&out.points[1]===home.z),'her home is given away in '+id+': '+out.text)
+ for(const home of homes)assert(!called(home).some(n=>out.text.includes(n))&&!(out.points&&out.points[0]===home.x&&out.points[1]===home.z),'her home is given away in '+id+': '+out.text)
  if(t.dest&&(t.why==='home'||t.own(t.dest))&&['going','arrive'].includes(id))assert(!out.points&&!called(t.dest).some(n=>out.text.includes(n))&&!/\d/.test(id==='going'&&t.why==='home'?out.text:''),'a private errand is given away: '+out.text)
  if(extra?.place&&t.veiled(extra.place))assert(out.facts.some(f=>f[0]==='keeps')&&!out.points,'she shows the way to a home: '+out.text)
 }
@@ -441,7 +474,7 @@ const lies={
  'rain from a clear sky':a=>a.id==='weather'&&!truthOf(a.state).rain&&!truthOf(a.state).snow&&{...a.out,text:"It's raining.",facts:[['rain',true]]},
  'no rain in the rain':a=>a.id==='weather'&&truthOf(a.state).rain&&{...a.out,text:'No rain.',facts:[['rain',false]]},
  'another place':a=>{
-  const f=a.out.facts.find(f=>['goes','place','from'].includes(f[0])&&f[1]),other=a.state.near.find(p=>p.name&&!called(p).includes(f?.[1])&&p.kind!==f?.[2])
+  const f=a.out.facts.find(f=>['goes','place','from'].includes(f[0])&&f[1]),other=a.state.near.find(p=>called(p).length&&!called(p).includes(f?.[1])&&p.kind!==f?.[2])
   return f&&other&&{...a.out,text:a.out.text.replace(f[1],other.en??other.name)}
  },
  'a name out of nowhere':a=>a.id==='near'&&a.out.facts.some(f=>f[0]==='place')&&!truthOf(a.state).kid&&{...a.out,text:a.out.text.replace(/[.!?]$/,', by Marguerite.')},
@@ -463,7 +496,7 @@ for(const [name,lie] of Object.entries(lies)){
  }
  const found=told.filter(([a,out])=>check(a.id,a.state,a.extra,out).length)
  caught[name]=found.length+' of '+told.length
- assert(told.length>0,'the lie "'+name+'" was never told')
+ assert(told.length>0||real,'the lie "'+name+'" was never told')
  assert.equal(found.length,told.length,'the lie "'+name+'" went through: '+told.find(t=>!found.includes(t))?.[1].text)
 }
 })
@@ -491,7 +524,7 @@ part('fast',()=>{
 assert(best<.2,'a sentence takes '+best.toFixed(3)+' ms')
 })
 const took=spent(),wall=performance.now()-began
-if(process.argv[2]==='show'){
+if(process.argv.includes('show')){
  const ask=id=>topics.find(t=>t.id===id).ask
  for(let k=0;k<20;k++){
   const answers=asked[(k*13+2)%100],{state}=answers[0],a=answers[[1,6,3,8,11,4,13,9,10,7,2,12,5,0,14,15][k%16]%answers.length]
@@ -499,10 +532,10 @@ if(process.argv[2]==='show'){
  }
 }
 part('the test is fast',()=>{
-assert(took<3000,'the test takes '+round(took)+' ms')
+assert(real||took<3000,'the test takes '+round(took)+' ms')
 })
 if(failed.length){
  console.error(failed.length+' parts of tests/talk.mjs failed\n\n'+failed.join('\n\n'))
  process.exit(1)
 }
-console.log(`talk: ${people.length} people, ${all.length} answers, ${sentences.length} sentences of the grammar, none contradicts the world or another answer; lies caught: ${Object.entries(caught).map(([k,v])=>k+' '+v).join(', ')}; ${(best*1000).toFixed(0)} µs a sentence, ${round(took)} ms of work (${round(wall)} ms on the wall)`)
+console.log(`talk: ${people.length} people${real?' of dist/lives.js on their days of dist/days.js in Tokyo':''}, ${all.length} answers, ${sentences.length} sentences of the grammar, none contradicts the world or another answer; lies caught: ${Object.entries(caught).map(([k,v])=>k+' '+v).join(', ')}; ${(best*1000).toFixed(0)} µs a sentence, ${round(took)} ms of work (${round(wall)} ms on the wall)`)

@@ -701,6 +701,17 @@ static inline int openSegment(V p,V d,float limit,int lamp,const float *receiver
 // The same boundary applies to camera, focus, attachment and bounce rays.
 // 1..3 have signed terrain, so the old y=0 floor would hide every hollow.
 static inline float oceanRange(float,float,float,float,float,float);
+// A way down to a station is a hole in the plane: a rectangle about x, z of six words,
+// behind the rooms of the packet (openRooms in dist/stage.js). Slot 1387 is 1 and
+// how many of them there are.
+static inline int groundOpen(float x,float z){
+ int k=(int)in[1384]+16*(int)in[1385];
+ for(int end=k+6*((int)in[1387]-1);k<end;k+=6){
+  float u=x-in[k],v=z-in[k+1];
+  if(fabsf(u*in[k+2]-v*in[k+3])<in[k+4]&&fabsf(u*in[k+3]+v*in[k+2])<in[k+5])return 1;
+ }
+ return 0;
+}
 static inline SurfaceHit streetBoundary(V p,V d,float limit){
  if(in[63]>0){
    SurfaceHit h={lo(limit,54000),-1,0,{0,1,0},{0}};
@@ -724,7 +735,7 @@ static inline SurfaceHit streetBoundary(V p,V d,float limit){
    if(sq(x+t*d.x)+sq(z+t*d.z)>640*640)
      t=oceanRange(x,p.y-640.f*640.f/12742000.f,z,d.x,d.y,d.z);
    h.t=limit;h.type=-1;
-   if(t>=.001f&&t<limit){
+   if(t>=.001f&&t<limit&&!(in[1387]>1&&groundOpen(p.x+t*d.x,p.z+t*d.z))){
      h.t=t;h.type=0;
      if(p.y+t*d.y<-.0001f)h.normal=norm(v(x+t*d.x,6371000,z+t*d.z));
    }
@@ -796,6 +807,8 @@ static V airDust,groundLight;
 static float airGain;
 // The sun is up, or the Moon is the light (dist/night.js).
 static inline int sunOrMoon(void){return day>.045f||bolt>0||in[CLOUDS+18]>0;}
+// What makes the light of the table that of a street that eyes have adapted to.
+static float tableGain;
 // The sky on level ground in the open. A still sends a ray for a part of it. Where no
 // ray goes, that part is the mean of the sky one sees (clearSky, tests/open-ground.c).
 static V openFill,meanSky;
@@ -826,6 +839,13 @@ static void lighting(){
  V sky=skyMean();
  // The sky one sees does not depend on how much of it fills the shadows.
  airGain=dot(mad(mad(mul(open,.4672f),sky,.36f),sunColor,up),v(.2126f,.7152f,.0722f))/(.02f+dot(mad(planetSky(low),sunAir(low,0),up),v(.2126f,.7152f,.0722f)));
+ // The air has its colours from the table, and the brightness of the house.
+ if(in[CLOUDS+16]>0){
+   const V luma=v(.2126f,.7152f,.0722f),all=IN((int)in[CLOUDS+16]+1036);
+   float mean=dot(all,luma),much=dot(sky,luma)/mean;
+   tableGain=3.14159f*much;
+   sky=mul(all,much);ambient=mul(all,dot(ambient,luma)/mean);
+ }
  if(veil>0){
    const V luma=v(.2126f,.7152f,.0722f),grey=v(.96f,1,1.05f);
    float under=.36f*dot(mad(mad(mul(open,.4672f),sky,.36f),high,1),luma);
@@ -1188,8 +1208,22 @@ static CloudTransfer cloudSegment(V p,V d,float farT,int coarse){
  if(byHeat())return (CloudTransfer){uni((1-through)*mix(.9f,in[2181],expf(-.0001f*entry))),through};
  return (CloudTransfer){lightSum,sat(gain)};
 }
+// Below clouds with gaps the haze is lit in one place and dark in the next: beams that seem
+// to come from the sun, and the shadows of heaps on the air beside it. Looks along the way
+// up to the clouds, and gives their layer the light in front of it.
+static CloudTransfer beamed(CloudTransfer layer,V p,V d){
+ float mu=dot(sun,d),deck=cloudBase()-p.y;
+ if(mu<.5f||in[CLOUDS]==0||in[54]!=0||in[CLOUDS+18]>0||sun.y<.03f||sun.y>.75f||d.y<.01f||deck<50||in[CLOUDS+10]>.5f)return layer;
+ float far=lo(14000,deck/hi(.02f,d.y)),open=0;int looks=quality?5:12;
+ float shift=quality?hsh(rng^0x51c64e6du):.5f;
+ for(int i=0;i<looks;i++)open+=cloudShadow(mad(p,d,far*(i+shift)/looks));
+ open/=looks;
+ float much=smooth(.5f,.95f,mu)*smooth(.03f,.1f,sun.y)*(1-smooth(.4f,.75f,sun.y)),hazy=1-expf(-(.000012f+.00006f*in[49])*far);
+ V lit=mul(sunColor,.25f*lo(5,dropLobe(mu,.7f))*hazy*much*open);
+ return (CloudTransfer){mad(layer.source,lit,1-layer.gain),layer.gain*(1-.55f*much*(1-open)*lo(1,6*hazy))};
+}
 static inline V cloudLight(V background,V p,V d,float farT,int coarse){
- CloudTransfer layer=cloudSegment(p,d,farT,coarse);
+ CloudTransfer layer=beamed(cloudSegment(p,d,farT,coarse),p,d);
  return mad(layer.source,background,layer.gain);
 }
 // Hexagonal needles and plates bend light by 22 degrees at least, red a little less than
@@ -1248,6 +1282,25 @@ static V highIce(V behind,V p,V d){
 }
 // The illuminated column and the solar disc are distinct: as the
 // observer leaves the air the sky darkens but the source remains.
+// The light of the clear air from the table of dist/skylight.js, which says how it is read:
+// all orders of scattering, ozone, dust, the shadow of the Earth. It is for one height of
+// the sun, so a row of it goes from the sun around to the other side.
+static V airAt(V d){
+ int at=(int)in[CLOUDS+16];
+ V s=in[CLOUDS+18]>0?v(sinf(in[CLOUDS+23])*cosf(alt),sinf(alt),cosf(in[CLOUDS+23])*cosf(alt)):sun;
+ float y=sat(d.y),t=sqrtf(y/(1+sqrtf(1-y)))*31;
+ float c=(d.x*s.x+d.z*s.z)/sqrtf((d.x*d.x+d.z*d.z)*(s.x*s.x+s.z*s.z)+1e-12f),x=sqrtf(hi(0,.5f-.5f*c))*31;
+ int i=(int)lo(30,x),j=(int)lo(30,t);x-=i;t-=j;
+ V mixed=uni(0);
+ for(int k=0;k<4;k++){
+   int w=(int)in[at+12+(j+(k>>1))*32+i+(k&1)];
+   mixed=mad(mixed,v(w>>12,w>>6&63,w&63),((k&1)?x:1-x)*((k>>1)?t:1-t));
+ }
+ V q=add(IN(at),prod(IN(at+3),mixed));
+ q=v(expf(q.x),expf(q.y),expf(q.z));
+ float h=in[at+9]/(in[at+9]+hi(0,1-dot(d,s)));h*=sqrtf(h);
+ return mul(prod(v(q.x*q.y,q.x,q.x*q.z),mad(uni(1),IN(at+6),h)),tableGain);
+}
 // The Moon as dist/heavens.js draws it for this eye, and what it covers.
 static V moonSeen(V way,float *cover){
  int at=(int)in[CLOUDS+15];*cover=0;
@@ -2646,7 +2699,7 @@ static Event districtSurface(V p,V d,int bounce,int medium,int limit,SurfaceHit 
    float share=substrate&&wild>0?wild*countryLook(pos,texel,streetFootprint(h.t),sandy?0:smooth(-407,-73,pos.y+q[10]),&seen):0;
    if(share>0){
      float lay=seenSnow(seen),woods=1-smooth(.048f,.085f,seen.x);
-     V made=likeSeen(albedo,sandy?v(.470f,.222f,.095f):substrate==6?v(.174f,.168f,.086f):v(.120f,.138f,.047f),seen,1-.75f*smooth(.02f,.3f,texel));
+     V made=patchLikeSeen(albedo,sandy?v(.470f,.222f,.095f):substrate==6?v(.174f,.168f,.086f):v(.120f,.138f,.047f),seen,1-.75f*smooth(.02f,.3f,texel));
      albedo=lerp(albedo,lerp(made,mul(seen,.8f+.4f*fleck.x),lay),share*(1-woods*(1-smooth(250,330,hi(fabsf(x),fabsf(z))))));
    }
    n=rockNormal(n,bump);
@@ -2868,7 +2921,7 @@ static Event districtSurface(V p,V d,int bounce,int medium,int limit,SurfaceHit 
    lies=snowOn(face,deep,X,Z)*(type==14?.35f:1);
    if(lies>0){
      float worn=type==3||type==16||type==0?snowWorn(in[WEATHER+4],type==3?wheelPath(uv.x,q[4]):0,X,Z):face>.99f&&pos.y<.5f?snowWorn(in[WEATHER+5],0,X,Z):0;
-     snow=lerp(mul(v(.975f,.995f,1.02f),in[WEATHER+3]),mul(albedo,.8f),worn);
+     snow=lerp(mul(v(.975f,.995f,1.02f),in[WEATHER+3]),lerp(mul(albedo,.8f),v(.3f,.3f,.31f),.4f),worn);
      snow=lerp(snow,v(.36f,.36f,.37f),.75f*hi(0,1-fabsf(2*worn-.9f)));
      if(type!=9&&type!=14){V soft=reliefNoise(X*2.3f,Z*2.3f,2.3f*streetFootprint(h.t));n=norm(lerp(n,mad(h.normal,v(soft.y,0,soft.z),.11f),lies*lo(1,25*deep)));}
      if(type!=3&&type!=16&&type!=0&&face>.99f&&pos.y<.5f){

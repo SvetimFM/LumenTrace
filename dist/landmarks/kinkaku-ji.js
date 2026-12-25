@@ -4,10 +4,10 @@ const gold='gold #e0ae3c',leaf='gold #d0992c|dcaa3a',deep='gold #a87820',wood='p
 const {abs,max,PI,sin}=Math
 export default {
  id:'kinkaku-ji',name:'Kinkaku-ji',words:'kinkakuji golden pavilion rokuon-ji kyoto zen temple phoenix gold',city:'Kyoto',country:'Japan',
- at:[35.03937,135.72924],heading:180,year:1955,foot:{p:[[-11,7.5],[8,7.5],[8,-7.5],[-11,-7.5]]},afloat:true,sea:95,
- source:'Rokuon-ji and Kyoto guides: 12.5 m to the ridge, first and second storeys 11.7 x 8.5 m, third 5.4 m square, phoenix 1.7 m (its heading and the widths of the roofs are assumed)',
+ at:[35.039508,135.728456],heading:182.3,year:1955,foot:{p:[[12,7.5],[-8.6,7.5],[-8.6,-7.5],[12,-7.5]]},afloat:true,sea:95,
+ source:'Rokuon-ji and Kyoto guides: 12.5 m to the ridge, first and second storeys 11.7 x 8.5 m, third 5.4 m square, phoenix 1.7 m; OpenStreetMap (place, heading, the deck to the west); the widths of the roofs are assumed',
  dims:[{what:'height from the stone base to the foot of the phoenix',m:12.5,along:'y',from:.75,to:13.25},{what:'height of the phoenix',m:1.7,along:'y',from:13.42},{what:'width of the second storey, as the first',m:11.7,along:'u',from:5.3,to:5.8},{what:'depth of the first storey',m:8.5,along:'v',from:1.2,to:2.2},{what:'width of the third storey',m:5.4,along:'u',from:9.7,to:10.3}],
- view:{eye:[13,2.2,37],look:[-.5,6.6,0],lens:48,hour:16,near:[2,2,10]},
+ view:{eye:[-32,1.9,57],look:[2,6.2,0],lens:48,hour:16,near:[2,2,10]},
  build(k){
    const near=k.level>0
    // A roof as thin as a leaf: long eaves that hang a little, with corners that rise.
@@ -71,12 +71,12 @@ export default {
    cover(9.3,9.3,11.3,.7,.7,13.25,.38)
    // ---- the phoenix on its dew basin
    k.box(0,0,13.2,13.42,.95,.95,near?gold:leaf)
-   if(!near){k.cone(0,0,13.42,15.12,.42,gold);return}
+   if(!near){k.cone(0,0,13.42,15.12,.42,gold);k.box(9.4,.1,3.1,3.7,5.8,4,roof);return}
    k.cyl(0,0,13.42,13.6,.34,gold,{top:.26});k.ball(0,13.62,0,.3,.16,.3,gold);for(const s of [-1,1])k.limb([s*.07,13.7,0],[s*.07,14.08,.02],.022,gold)
    k.limb([0,14.16,-.12],[0,14.32,.14],.14,gold,{top:.11});k.limb([0,14.36,.18],[0,14.72,.3],.075,gold,{top:.05});k.limb([0,14.72,.3],[0,14.8,.36],.065,gold);k.cone(0,0,14.84,15.12,.03,gold);k.limb([0,14.86,.3],[0,15.02,.1],.03,gold,{top:.012});k.bar([0,14.8,.4],[0,14.75,.55],.035,gold,{top:.008})
    for(const s of [-1,1])for(let i=0;i<5;i++)k.tri([s*.1,14.3,.12-.06*i],[s*(.75-.09*i),14.85-.13*i,-.02-.12*i],[s*(.5-.06*i),14.4-.06*i,-.1-.12*i],i%2?gold:deep)
    for(let i=0;i<5;i++)k.limb([(i-2)*.03,14.2,-.18],[(i-2)*.13,14.82-.05*abs(i-2),-.62],.045,gold,{top:.02})
    // ---- the fishing deck to the west, over the water
-   k.at(-W/2-1.6,0,-1.4,0,()=>{k.box(0,0,.95,1.1,3.2,2.9,wood);for(const s of [-1,1])for(const t of [-1,1])k.box(s*1.3,t*1.25,-.4,3.2,.18,.18,wood);k.gable(0,0,3.2,.95,3.9,4,roof,{turn:90});k.box(0,0,3.08,3.22,3.7,3.8,edge);for(const t of [-1,1])for(const y of [1.5,1.85])k.bar([-1.5,y,t*1.3],[1.4,y,t*1.3],.04,wood)})
+   k.at(9.4,0,.1,0,()=>{k.box(0,0,.95,1.1,5.2,2.9,wood);for(const s of [-1,0,1])for(const t of [-1,1])k.box(s*2.4,t*1.25,-.4,3.2,.18,.18,wood);k.gable(0,0,3.2,.95,5.8,4,roof,{turn:90});k.box(0,0,3.08,3.22,5.6,3.8,edge);for(const t of [-1,1])for(const y of [1.5,1.85])k.bar([-2.4,y,t*1.3],[2.4,y,t*1.3],.04,wood)})
  }
 }

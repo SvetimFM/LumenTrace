@@ -26,8 +26,12 @@ let worker,seq=0,local=typeof Worker==='undefined'
 const numbers=new WeakMap(),sent=new Set()
 let maps=0
 function post(id,job){
- const {g:own,...rest}=job,g=own?.today??own
- if(!g){worker.postMessage({id,job});return}
+ const {g:own,later,...rest}=job,g=own?.today??own
+ if(!g){
+   worker.postMessage({id,job:later?{...rest,awaits:true}:rest})
+   later?.then(colour=>worker?.postMessage({id,colour}))
+   return
+ }
  // The worker makes a map of another year itself, from the map of today.
  if(!numbers.has(g))numbers.set(g,++maps)
  const map=numbers.get(g)
@@ -86,7 +90,10 @@ function shared(cache,key,job){
  return request
 }
 export function resolvePin(lat,lon){
- const map=shared(pins,lat+','+lon,{kind:'map',lat,lon,relief:true,colour:landAround(lat,lon)?.colour})
+ // Whoever comes here by a link is faster than the map of the globe, which knows how dry and
+ // how green the land is. The worker gets that later, and looks for the streets meanwhile.
+ const country=landAround(lat,lon),later=country?null:surveyWithin(5000).then(()=>landAround(lat,lon)?.colour)
+ const map=shared(pins,lat+','+lon,{kind:'map',lat,lon,relief:true,colour:country?.colour,...later&&{later}})
  // Streets first. Then what a satellite saw of the ground around them.
  map.then(()=>{if(generous())seePin(lat,lon,{finest:+deviceProfile().compact})},()=>{})
  return map

@@ -17,13 +17,14 @@ export function nextDoor(list,{target:[x,,z],yaw=0},not=new Set()){
  return list.filter(q=>!not.has(q.i)).sort((a,b)=>cost(a)-cost(b)||a.i-b.i)[0]??null
 }
 // On the pavement before a door.
-export const before=(q,y=(q.y??0)+EYE)=>stand(q,[0,-2.6,y],[0,1,y-.1])
+export const before=(q,y=(q.y??0)+EYE)=>stand(q,[0,-(q.before??2.6),y],[0,1,y-.1])
 // Where one stands in a house: record of its hall with what is above it (planOf in
 // dist/chambers.js).
 export const inHall=r=>stand(r,[r.door.u,1,r.y+EYE],[(r.a+r.b)/2,r.d,r.y+1.5])
 export function onRoof(r){
  const {floors,ring,c0}=r.up,y=floors.at(-1)
- return ring?stand(r,[(r.a+r.b)/2,max(1.1,c0-1.6),y+EYE],[(r.a+r.b)/2,-14,y-1.2]):null
+ // Between the parapet and the door of the stairs, also where that is a narrow place.
+ return ring?stand(r,[(r.a+r.b)/2,c0>2.7?c0-1.6:max(.55,c0-.67),y+EYE],[(r.a+r.b)/2,-14,y-1.2]):null
 }
 // Behind the door of a flat. There is one to the left of the stairs, to the right, or both.
 export function atFlat(r,j,side){
@@ -66,6 +67,17 @@ const style=`
 #house button[aria-current=true]{background:#ffb35c;color:#201508}
 #house button:disabled{opacity:.45;cursor:default}
 @media(max-width:480px){#house button{padding:0 11px}}`
+// What a sentence asks for (docs/ask.md): which of the places below, by its words.
+const asks=[['next',/next|another house|other house/],['out',/\bout\b|outside|leave/],['roof',/roof/],['flat',/flat|apartment|upstairs|lift|elevator/]]
+export const wishOf=text=>asks.find(([,words])=>words.test(String(text).toLowerCase()))?.[0]??'hall'
+const said={hall:'Through the nearest front door',next:'Into the next house',flat:'Up to a flat',roof:'Up to the roof',out:'Out into the street'}
+let grant=null
+export async function say(world,{text}){
+ const want=wishOf(text)
+ if(want==='out'&&!grant)return 'You are outside'
+ if(!grant)await world.feature('indoors',true)
+ return grant?.(want)??null
+}
 let dressed=false
 export function start(world,given,end){
  const calm=matchMedia('(prefers-reduced-motion:reduce)'),tried=new Set()
@@ -73,9 +85,10 @@ export function start(world,given,end){
  const bar=Object.assign(document.createElement('div'),{id:'house',hidden:true})
  bar.setAttribute('role','group');bar.setAttribute('aria-label','This house');world.layer('house-layer').append(bar)
  // What to do as soon as the rooms there are built, and since when one waits for them.
- let then=null,since=0,frame=0,over=false,flats=0
+ let then=null,since=0,frame=0,over=false,flats=0,wish=null
  function go(place,next=null){
    const was=world.playing()
+   cancelAnimationFrame(frame)
    then=next;since=performance.now()
    world.change(s=>{s.target=place.target;s.yaw=place.yaw;s.pitch=place.pitch;s.focus=max(.8,place.far*.7);return s})
    if(was)world.play(true)
@@ -91,16 +104,30 @@ export function start(world,given,end){
      walkIn(r);return true
    })
  }
+ // Whoever asked for a flat or the roof from the street goes on when they are in.
+ function arrive(){
+   const h=here(),k=wish
+   wish=null
+   if(!h||!k||k==='hall'||k==='next')return
+   if(k==='roof'&&!h.r.up.ring)return world.tell('Nobody can stand on this roof')
+   choices[k][1](h)
+ }
+ grant=want=>{
+   if(here()&&want!=='next'){wish=want;if(want==='hall')choices.hall[1](here());else arrive()}
+   else if(want==='out')return 'You are outside'
+   else{wish=want;if(!then)enter()}
+   return said[want]
+ }
  // Through the door on foot. It opens by itself before whoever comes.
  function walkIn(r){
    const to=inHall(r)
-   if(calm.matches)return go(to)
+   if(calm.matches)return go(to,()=>{arrive();return true})
    const from=[...world.scene().target],began=performance.now(),long=hypot(to.target[0]-from[0],to.target[2]-from[2])/1.5*1000
    const tick=now=>{
      if(over)return
      const t=min(1,(now-began)/long),k=t*t*(3-2*t),s=world.scene()
      for(let i=0;i<3;i++)s.target[i]=from[i]+(to.target[i]-from[i])*k
-     if(t<1){world.redraw(true);frame=requestAnimationFrame(tick)}else{world.redraw();show()}
+     if(t<1){world.redraw(true);frame=requestAnimationFrame(tick)}else{world.redraw();show();arrive()}
    }
    cancelAnimationFrame(frame);frame=requestAnimationFrame(tick)
  }
@@ -146,5 +173,5 @@ export function start(world,given,end){
    if(!then)show()
  })
  if(here())show();else enter()
- return ()=>{over=true;cancelAnimationFrame(frame);off();bar.remove()}
+ return ()=>{over=true;grant=null;cancelAnimationFrame(frame);off();bar.remove()}
 }

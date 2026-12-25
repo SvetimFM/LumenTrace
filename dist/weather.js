@@ -126,7 +126,7 @@ function worked(s){
  return {...base,wet:film,haze:m===FOG?1:m===RECORD?max(s.weather,air.fog?1:.3*air.cloud**2+.3*smooth(.8,1,air.humid)):s.weather+(1-s.weather)*amount*dim*(m===MIST?1:.6),
    fall:falls?snow?-amount:amount:0,drift:falls?drift:0,offset:falls?offset:0,
    rain:air.rain,snowing:air.snowing,temp:air.temp,humid:air.humid,cloud:air.cloud,storm:air.storm,breeze:air.wind,gust:air.gust,
-   film,pool:max(base.pool,poolShare(q.pool)),lying:max(base.lying,depthOf(q)),white:snowAlbedo(q.age,smooth(-.5,1.5,air.temp)),sight,
+   film,pool:max(base.pool,poolShare(q.pool)),lying:max(base.lying,depthOf(q)),wheels:base.wheels*(1-.4*smooth(.2,3,air.snowing)),feet:base.feet*(1-.3*smooth(.2,3,air.snowing)),white:snowAlbedo(q.age,smooth(-.5,1.5,air.temp)),sight,
    over:m===RAIN||m===SNOW?.985:m===STORM?.995:m===SHOWERS?.5+.45*amount/max(.01,level):m===RECORD?max(air.cloud??.3,falls?.9:0):undefined,
    shelter:falls?(snow?.3:.92)*smooth(.02,.9,amount):0}
 }

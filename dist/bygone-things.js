@@ -21,6 +21,8 @@ export const lives={
  taxi:{before:'trough',at:{'':[[1912,'=']]},source:'assumed: a rank for cabs with a meter once most of them have a motor'},
  trough:{at:{uk:[[1867,'trough'],[1930,null]],us:[[1867,'trough'],[1930,null]],'':[[1800,null]]},
    source:'Metropolitan Drinking Fountain and Cattle Trough Association, of that name since 1867; the end assumed'},
+ subway:{at:{uk:[[1863,'=']],fr:[[1900,'=']],us:[[1904,'=']],jp:[[1927,'=']],it:[[1955,'=']],Seattle:[[2009,'=']],'':[[1960,'=']]},
+   source:'Metropolitan Railway 10 January 1863, Paris 19 July 1900, New York 27 October 1904, Tokyo 30 December 1927, Rome 9 February 1955, Seattle Link 18 July 2009; the others assumed'},
  signal:{at:{us:[[1920,'=']],fr:[[1923,'=']],uk:[[1926,'=']],jp:[[1930,'=']],it:[[1925,'=']],'':[[1930,'=']]},
    source:'Cleveland August 1914, New York 1920, Paris 1923, London Piccadilly 3 August 1926, Tokyo Hibiya 1930, Milan 1 April 1925; the others assumed'},
  stop:{at:{us:[[1924,'stop.yellow'],[1954,'=']],jp:[[1963,'=']],fr:[[1971,'=']],uk:[[1975,'=']],'':[[1955,'=']]},

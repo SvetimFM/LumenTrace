@@ -86,18 +86,70 @@ export const footReach=({foot:{w,l,r,p}})=>r??(p?max(...p.map(q=>hypot(...q))):h
 const over=(q,x,z,more)=>hypot(x-q.x,z-q.z)<footReach(q)+more&&outside(q,x,z)<=more
 // Is a point of the map part of a building that a file draws?
 export const coversPoint=(g,x,z,more=0)=>famousIn(g).find(q=>over(q,x,z,more))
-// A house of the map with most of its corners there. Some maps draw a wing, a sphere
-// or a terrace a little outside of the foot: `spare` of the file is how far.
-export function covers(g,lot){
- for(const q of famousIn(g)){
-   const more=files.get(q.id).spare??0
-   if(!over(q,lot.X,lot.Z,1+more))continue
+// A house of the map with most of its corners there, or most of its plan. Some maps draw a
+// wing, a sphere or a terrace a little outside of the foot: `spare` of the file is how far.
+// A piece that hangs in the air, a cornice or a gable, has nothing left to hang on near it.
+function stoodOn(rows,X,Z,p,base=0){
+ for(const q of rows){
+   const more=max(files.get(q.id).spare??0,base>2.2?10:0)
+   if(!over(q,X,Z,1+more))continue
    let own=0
-   for(let j=0;j<lot.p.length;j+=2)own+=over(q,lot.p[j],lot.p[j+1],2.5+more)
-   if(own>=.3*lot.p.length)return q
+   for(let j=0;j<p.length;j+=2)own+=over(q,p[j],p[j+1],2.5+more)
+   if(own>=.3*p.length||shareOf(q,p,more)>.5)return q
  }
  return null
 }
+// How much of a plan lies in the foot of a building, from 14 x 14 points.
+function shareOf(q,p,more){
+ let x=Infinity,z=Infinity,X=-Infinity,Z=-Infinity,all=0,own=0
+ for(let i=0;i<p.length;i+=2)if(p[i]===p[i]){x=min(x,p[i]);X=max(X,p[i]);z=min(z,p[i+1]);Z=max(Z,p[i+1])}
+ for(let j=0;j<14;j++)for(let i=0;i<14;i++){
+   const u=x+(X-x)*(i+.5)/14,v=z+(Z-z)*(j+.5)/14
+   if(inside(u,v,p)){all++;own+=over(q,u,v,more)}
+ }
+ return all?own/all:0
+}
+// The map draws many a house in parts that share a number, `of`. Where a file draws most of
+// one, all its parts go: no gable of the old house stays on the new one.
+const wholes=new WeakMap()
+function wholeOf(g,of){
+ const rows=famousIn(g);let known=wholes.get(g)
+ if(known?.rows!==rows.length){
+   const sums=new Map();known={rows:rows.length,by:new Map()};wholes.set(g,known)
+   for(const [,p,base,,,f] of g.buildings??[])if(f?.of){
+     let a=0,x=0,z=0,n=0
+     for(let i=0,j=p.length-2;i<p.length;j=i,i+=2)if(p[i]===p[i]&&p[j]===p[j]){a+=p[j]*p[i+1]-p[i]*p[j+1];x+=p[i];z+=p[i+1];n++}
+     const q=stoodOn(rows,x/n,z/n,p,base),sum=sums.get(f.of)??new Map([[null,0]]);a=abs(a)/2
+     sums.set(f.of,sum.set(null,sum.get(null)+a));if(q)sum.set(q,(sum.get(q)??0)+a)
+   }
+   for(const [of,sum] of sums)for(const [q,a] of sum)if(q&&a>.4*sum.get(null))known.by.set(of,q)
+ }
+ return known.by.get(of)??null
+}
+export function covers(g,lot){
+ const rows=famousIn(g)
+ if(!rows.length)return null
+ // Nobody has built in the gorge before a temple either: what the map has there is the temple once more.
+ const before=()=>rows.find(q=>q.court&&inside(lot.X,lot.Z,q.court.flatMap(placed(q))))
+ return stoodOn(rows,lot.X,lot.Z,lot.p,lot.base)??(lot.f?.of?wholeOf(g,lot.f.of):null)??before()??null
+}
+// The plots that the famous buildings of a map stand on, as outlines in its metres. A building has
+// the height of the ground before its front, where people come to it: a height model
+// has its own roof in it. Known before the files are here.
+const front=({foot:{w,l,r,p},stand})=>{
+ if(stand)return [stand]
+ const half=r??(p?max(...p.map(([u])=>abs(u))):w/2)
+ // How far an outline reaches ahead at one place of its front.
+ const ahead=u=>p?max(...p.flatMap(([a,v],i)=>{const [b,V]=p[(i+1)%p.length];return (a-u)*(b-u)<=0&&a!==b?[v+(V-v)*(u-a)/(b-a)]:[]})):r??l/2
+ return [-.3,0,.3].map(k=>[k*half,ahead(k*half)+2])
+}
+const placed=q=>{const a=q.to*RAD,c=cos(a),s=sin(a);return ([u,v])=>[q.x+u*c+v*s,q.z-u*s+v*c]}
+export const plots=g=>rowsNear(g).filter(q=>(!q.deep||q.court)&&!q.afloat).map(q=>{
+ const {w,l,r,p}=q.foot,to=placed(q)
+ // What is cut into a rock has no plot of its own, but the court before it may be level.
+ const ring=q.court??p??(r?Array.from({length:24},(_,i)=>[r*sin(i*PI/12),r*cos(i*PI/12)]):[[-w/2,-l/2],[w/2,-l/2],[w/2,l/2],[-w/2,l/2]])
+ return {id:q.id,p:ring.flatMap(to),front:front(q).map(to),...(q.court&&{court:true})}
+})
 // A bridge that a file draws is walked on as it is drawn, on its own steps.
 export const treadsIn=g=>g.ground?.y?[]:famousIn(g).flatMap(q=>{
  const {walk,quay=0}=files.get(q.id),c=cos(q.to*RAD),s=sin(q.to*RAD)
@@ -126,6 +178,8 @@ export function onBridge(g,p,up){
  }
  return null
 }
+// A tree as a row of trees: true if only a wood, a park or a satellite says that there are some.
+export const sown=t=>!t[7]||t[7]==='park'
 // The way from where people stand to look at it, wide enough to see all of it. The map
 // does not say where the trees of a park are, so none is made up here.
 export function openSight(g,x,z){
@@ -140,21 +194,21 @@ export function openSight(g,x,z){
  }
  return false
 }
-// How high the ground is where it stands: level for the building, at the height of
-// most of its edge, with masonry below where the ground falls away.
-function footing(g,q,land){
- if(!land)return {base:-(files.get(q.id).quay??0),low:0}
- const r=footReach(q),a=q.to*RAD,ground=(x,z)=>max(abs(x),abs(z))<2300?land(x,z):landAt(g,x,z)
- const {w=2*r,l=2*r}=q.foot,spots=[[0,0]]
- for(let i=0;i<8;i++){
-   const t=i*PI/4,[u,v]=q.foot.r?[r*sin(t),r*cos(t)]:[w/2*round(1.4*sin(t)),l/2*round(1.4*cos(t))]
-   spots.push([u,v])
- }
- const y=spots.map(([u,v])=>ground(q.x+u*cos(a)+v*sin(a),q.z-u*sin(a)+v*cos(a)))
- if(q.afloat)return {base:min(...y),low:0}
- const sorted=y.slice().sort((a,b)=>a-b)
- return {base:sorted[6],low:sorted[6]-sorted[0]}
+// How high the ground is where it stands, ground(x,z) in metres: that before its front, and on a
+// mountain that at its middle, from where its file counts. low: how far the ground falls away
+// below it. What stands on a mountain has walls and rocks of its own that reach down to it.
+export function baseAt(q,ground){
+ if(q.deep&&!q.stand&&!q.afloat)return {base:ground(q.x,q.z),low:0}
+ const r=footReach(q),to=placed(q),{w=2*r,l=2*r}=q.foot,y=[ground(q.x,q.z)]
+ for(let i=0;i<8;i++){const t=i*PI/4;y.push(ground(...to(q.foot.r?[r*sin(t),r*cos(t)]:[w/2*round(1.4*sin(t)),l/2*round(1.4*cos(t))])))}
+ y.sort((a,b)=>a-b)
+ if(q.afloat)return {base:y[0],low:0}
+ const before=front(q).map(p=>ground(...to(p))).sort((a,b)=>a-b),base=before[before.length>>1]
+ // A temple in a rock stands on the ground before it. What is behind is the rock.
+ return {base,low:q.stand?0:max(0,base-y[0])}
 }
+// Level for the building, with masonry below where the ground falls away.
+const footing=(g,q,land)=>land?baseAt(q,(x,z)=>max(abs(x),abs(z))<2300?land(x,z):landAt(g,x,z)):{base:-(files.get(q.id).quay??0),low:0}
 // What people walk on where a landmark has stairs of its own: the map knows of a
 // bridge only that it is one, and how high it may be.
 export function layTreads(g,floor,land){
@@ -164,8 +218,10 @@ export function layTreads(g,floor,land){
  }
 }
 // Draws them into A, the largest in the picture first, with at most `room` solids.
-export function raiseFamous(A,g,view,sight,land,room,lamps){
- const end=A.length+room,rows=famousIn(g).map(q=>{
+// `most` is for the one that fills the picture: whoever stands before it came for it.
+export function raiseFamous(A,g,view,sight,land,room,lamps,most=room){
+ let end=A.length+max(room,most)
+ const rows=famousIn(g).map(q=>{
    const run=max(0,hypot(q.x-view.x,q.z-view.z)-footReach(q)),d=max(3,hypot(run,max(0,(view.altitude||0)-q.high)))
    return {q,run,d,size:view.pixels*q.high/d}
  }).filter(p=>p.size>3).sort((a,b)=>b.size-a.size)
@@ -180,9 +236,10 @@ export function raiseFamous(A,g,view,sight,land,room,lamps){
        const file=files.get(q.id)
        file.build(k)
        // On a meadow the ground itself comes up to it, as a low mound.
-       if(low>.5){const {w,l,r}=q.foot;if(r&&file.mound)k.cyl(0,0,-low-1,-.02,r+3*low+3,file.mound,{top:r});else if(r)k.cyl(0,0,-low-1,-.02,r,'concrete-cast #a8a296');else if(w)k.box(0,0,-low-1,-.02,w,l,'concrete-cast #a8a296')}
+       if(low>.5){const {w,l,r,p}=q.foot;if(r&&file.mound)k.cyl(0,0,-low-1,-.02,r+3*low+3,file.mound,{top:r});else if(r)k.cyl(0,0,-low-1,-.02,r,'concrete-cast #a8a296');else if(w)k.box(0,0,-low-1,-.02,w,l,'concrete-cast #a8a296');else if(p)k.prism(p,-low-1,-.02,'concrete-cast #a8a296')}
      })
      if(A.length+k.out.length>end)continue
+     if(!drawn)end=max(end-max(0,most-room),A.length+k.out.length+400)
      for(const p of k.out){
        p.instance=q.seed
        if(p.lamp){p[11]=-9-lamps.length;lamps.push([p[0],p[1],p[2],p[11]])}

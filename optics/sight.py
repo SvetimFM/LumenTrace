@@ -172,8 +172,9 @@ look=cut(look,'if(t<0){return skyMet;}','if(!named&&t<0){return plainSky(p,d,ind
 # Several starting points for the steps through a cloud, instead of the path's own.
 march=cut(city['cloudSegment'],'let shift=select(unit(state^0x3ba1bc29u),.5,quick);','let shift=cloudShift;')
 march=cut(march,'if(body< -.06){','cloudNear=max(cloudNear,body);\n     if(body< -.06){')
+beams=cut(city['beamed'],'let shift=select(unit(state^0x51c64e6du),.5,quick);','let shift=.5;')
 linked=declarations(Path('optics/linked.wgsl').read_text())
-own=declarations(one+look+march+'\n'+open_sky+plain_sky+'\n'+linked['refinedAt']+Path('optics/sight.wgsl').read_text())
+own=declarations(one+look+march+'\n'+beams+'\n'+open_sky+plain_sky+'\n'+linked['refinedAt']+Path('optics/sight.wgsl').read_text())
 text=reachable(['outline','triangle','face','facet','solid','screen','world','veil','mark','clouds','layers','fore','sorted','paint','globe',
  'eclipse','eclipseFlat','blocker','blockerSolid','sheet','glaze'],rays,city,own)
 # Every pass belongs to a moving view.

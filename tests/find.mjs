@@ -343,8 +343,10 @@ for(const q of famous){
  assert.equal(buildingOf(list[0]??{}),q.id,`${q.name} → ${list.map(name)}`)
  assert.equal(list.filter(p=>buildingOf(p)===q.id).length,1,q.name+' is there twice')
 }
-for(const [text,id] of [['skytree','tokyo-skytree'],['Saint Basils Cathederal','st-basils-cathedral'],['ayasofya','hagia-sophia'],['Big Ben','elizabeth-tower'],['eifel tower, paris','eiffel-tower'],['Paris'],['Red Square'],["St Mark's Square"],['Westminster'],['Agra'],['Liberty'],['tower']])
+for(const [text,id] of [['skytree','tokyo-skytree'],['Saint Basils Cathederal','st-basils-cathedral'],['ayasofya','hagia-sophia'],['Big Ben','elizabeth-tower'],['eifel tower, paris','eiffel-tower'],['Paris'],['Red Square'],["St Mark's Square"],['Westminster'],['Agra'],['Liberty'],['tower','tower-bridge']])
  assert.equal(buildingOf((await find(text))[0]),id,text+' → '+name((await find(text))[0]))
+// A word that many of them have lifts none: Tower Bridge comes first as a sight of the file.
+for(const text of ['tower','bridge','state'])assert((await find(text)).every(p=>!p.building),text+' lifts '+(await find(text)).filter(p=>p.building).map(name))
 assert.equal(asked.length,1)
 
 // The public search: one question for one search, with the text and nothing else.

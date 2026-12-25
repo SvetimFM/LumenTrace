@@ -177,7 +177,7 @@
  {"by":"own","say":"kyoto in the snow","who":"thumbs","want":{"acts":[{"do":"go","name":"kyoto"},{"do":"set","weather":"snow"}],"unknown":[]}},
  {"by":"own","say":"no a blizzard","who":"thumbs","then":true,"want":{"acts":[{"do":"set","weather":"snow","amount":1}],"unknown":[]},"note":"the only wish is a word that no table has; snow with amount 1 would be a kind guess, but nothing is guessed in silence","was":{"acts":[],"unknown":["blizzard"]},"judged":"The words of the weather know a blizzard: heavy snow."},
  {"by":"own","say":"Go to Chandigarh, 1 March 2026, 15:00","who":"architect","want":{"acts":[{"do":"go","name":"Chandigarh"},{"do":"set","date":"2026-03-01","hour":15}],"unknown":[]}},
- {"by":"own","say":"go to Machu Picchu at sunset","who":"player","want":{"acts":[{"do":"go","name":"Machu Picchu"},{"do":"set","sun":"set"}],"unknown":[]}},
+ {"by":"own","say":"go to Machu Picchu at sunset","who":"player","want":{"acts":[{"do":"open","place":"machu-picchu"},{"do":"set","sun":"set"}],"unknown":[]}},
  {"by":"own","say":"paris with a volcano at night","who":"child","want":{"acts":[{"do":"open","place":"paris"},{"do":"set","hour":22}],"unknown":["volcano"]}},
  {"by":"own","say":"Venice, dusk, light mist, a gondola and a zeppelin","who":"director","want":{"acts":[{"do":"open","place":"venice"},{"do":"set","sun":"set"},{"do":"set","weather":"mist","amount":0.3},{"do":"add","what":"vehicle:gondola"}],"unknown":["zeppelin"]},"note":"the boat, not the supermarket shelves that are also called gondola; light: no number is said; any value in the same direction is right"},
  {"by":"own","say":"tokyo at night with lasers","who":"player","want":{"acts":[{"do":"open","place":"tokyo"},{"do":"set","hour":22}],"unknown":["lasers"]}},
@@ -398,5 +398,10 @@
  {"by":"own","say":"What can I say here?","who":"elder","want":{"acts":[{"do":"help"}],"unknown":[]}},
  {"by":"own","say":"what can you do?","who":"tourist","want":{"acts":[{"do":"help"}],"unknown":[]}},
  {"by":"own","say":"How does this work?","who":"plain","want":{"acts":[{"do":"help"}],"unknown":[]}},
- {"by":"own","say":"Help!","who":"child","want":{"acts":[{"do":"help"}],"unknown":[]}}
+ {"by":"own","say":"Help!","who":"child","want":{"acts":[{"do":"help"}],"unknown":[]}},
+ {"by":"own","say":"plant a tree","who":"child","want":{"acts":[{"do":"add","what":"tree:oak"}],"unknown":[]}},
+ {"by":"own","say":"put a tree here","who":"child","want":{"acts":[{"do":"add","what":"tree:oak","where":{"rel":"here"}}],"unknown":[]}},
+ {"by":"own","say":"plant three trees","who":"thumbs","want":{"acts":[{"do":"add","what":"tree:oak","count":3}],"unknown":[]}},
+ {"by":"own","say":"cut down the tree","who":"architect","want":{"acts":[{"do":"remove","of":{"kind":"tree"}}],"unknown":[]}},
+ {"by":"own","say":"look at a tree","who":"tourist","want":{"acts":[{"do":"look","at":{"kind":"tree"}}],"unknown":[]}}
 ]

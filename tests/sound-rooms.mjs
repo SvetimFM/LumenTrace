@@ -32,6 +32,15 @@ for(let i=0;i<20000;i++)found+=roomAt(city,[at[0]+i*1e-6,at[1]+(i%2?90:0),at[2]]
 const cost=Number(process.hrtime.bigint()-t)/2e7
 assert(found===10000&&cost<20,`roomAt takes ${cost} µs`)
 
+// The hall and the platforms of a station have no front to the street. One is in them from end to
+// end, tiles ring for seconds, and the street stays out.
+const below=city.rooms.filter(r=>!r.door);assert.equal(below.length,2,'a station has two rooms')
+for(const r of below){
+ for(const u of [r.a+1,r.b-1])for(const v of [1,r.d-1])assert.equal(roomAt(city,[r.X-r.nz*u-r.nx*v,r.y+1.6,r.Z+r.nx*u-r.nz*v]),r,'the ear is not on the platform')
+ const S=roomSound(r,city,20);assert(S.rt[4]>.8&&S.rt[4]<5,'a station rings '+S.rt[4]);assert(S.facade.every(v=>v>35),'the street is on the platform');assert.equal(rooms.ajar(r,middle(r)),0)
+ note('station',S.rt.map(v=>v.toFixed(1)).join(' '))
+}
+
 // 2. What a room is made of decides how long it rings: a church for seconds, a lobby with a carpet hardly.
 const hall=(kind,w,d,top,more={})=>({i:1,seed:77,X:0,Z:0,nx:0,nz:1,yaw:0,w:w/2,a:-w/2,b:w/2,d,top,y:0,kind,door:{u:0,half:.9,tall:2.3},opening:[w/2,2.6],...more})
 const kinds=Object.entries(interiors),churchKind=kinds.find(([,r])=>r.hall?.roof==='vault'&&r.hall.arch==='pointed')?.[0]??kinds.find(([,r])=>r.hall?.roof==='vault')[0]

@@ -88,6 +88,8 @@ export function handOver(s,from,map,city,dx,dz,sample){
  line(map,trafficState(s),city,null,chart)
  return {...found,people:people.length,cars:cars.length}
 }
+// Whether a vehicle came along at the last change of the map. Its first step there is still to come.
+export const cameAlong=(s,seed)=>!!casts.get(s.cast)?.told.cars.some(c=>Math.fround(c.seed)===Math.fround(seed))
 let crowds=0
 // Preserve a coarse grid over the entire seekable interval and keep recent
 // shutter ticks in the remaining slots. Doubling the spacing only discards

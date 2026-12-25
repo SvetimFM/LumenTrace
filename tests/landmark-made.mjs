@@ -16,7 +16,9 @@ for(const {name,label,words,size} of names){
  assert(far.length&&far.length<=112,`${name} has ${far.length} solids from afar`);assert(near.length>=far.length&&near.length<=3200,`${name} has ${near.length} solids`)
  assert(!near.some(q=>q[3]===8&&q[11]<=-9),name+' brings a street lamp that no street knows')
  const top=Math.max(...near.map(q=>q[3]===21?Math.max(q[1],q[5],q[12]):q[1]+support(q,[0,1,0])))
- assert(Math.abs(top-size[1])<.03*size[1]+1,`${name} is ${top.toFixed(1)} m high and says ${size[1]}`)
+ // What stands on a hill of the map is measured from the foot of that hill.
+ const {dims}=(await import(`../dist/landmarks/${name}.js`)).default,foot=Math.min(0,dims[0].from??0)
+ assert(Math.abs(top-foot-size[1])<.03*size[1]+1,`${name} is ${top.toFixed(1)} m high and says ${size[1]}`)
 }
 console.log(`landmark-made: ${names.length} buildings to put anywhere, ${Math.round(solids/names.length)} solids each`)
 // Until its file is here a building has nothing to show. A street with such a record is

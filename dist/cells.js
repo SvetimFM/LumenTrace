@@ -57,3 +57,29 @@ export function covering(x,z,X,Z,size){
  for(let i=floor(x/size);i<=floor(X/size);i++)for(let j=floor(z/size);j<=floor(Z/size);j++)out.push(i*8192+j)
  return out
 }
+// The corners of a ring that Douglas and Peucker keep, from one far end to the
+// other and back. A yard hangs on a seam that is walked twice, and its ends stay.
+export function corners(r,slack){
+ const n=r.length/2,keep=[],met=new Map,seam=new Set,far=k=>{
+   let best=-1,at=0
+   for(let i=0;i<n;i++){const d=(r[2*i]-r[2*k])**2+(r[2*i+1]-r[2*k+1])**2;if(d>best){best=d;at=i}}
+   return at
+ }
+ const walk=(i,m)=>{
+   const j=(i+m)%n,x=r[2*i],z=r[2*i+1],dx=r[2*j]-x,dz=r[2*j+1]-z,l=dx*dx+dz*dz||1
+   let most=slack*slack,at=0
+   for(let k=1;k<m;k++){
+     const q=(i+k)%n,X=r[2*q]-x,Z=r[2*q+1]-z,t=max(0,min(1,(X*dx+Z*dz)/l)),d=(X-t*dx)**2+(Z-t*dz)**2
+     if(d>most){most=d;at=k}
+   }
+   if(at){walk(i,at);keep.push((i+at)%n);walk((i+at)%n,m-at)}
+ }
+ for(let i=0;i<n;i++){
+   const k=r[2*i]*65536+r[2*i+1],o=met.get(k)
+   if(o!==undefined)seam.add(o).add(i)
+   met.set(k,i)
+ }
+ const a=far(0),ends=seam.size?[...seam].sort((a,b)=>a-b):[a,far(a)]
+ ends.forEach((i,k)=>{keep.push(i);walk(i,(ends[(k+1)%ends.length]-i+n)%n)})
+ return keep
+}

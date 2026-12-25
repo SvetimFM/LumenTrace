@@ -17,6 +17,8 @@ function verify(list){
    for(let j=0;j<i;j++){
      const b=list[j]
      if(Math.abs(a.x-b.x)>16||Math.abs(a.z-b.z)>16)continue
+     // Whoever is in the hall of a station has the cars above them.
+     if(Math.abs((a.spot?.floor??0)-(b.spot?.floor??0))>2.5)continue
      const hit=(a.bodies??[a]).some(p=>(b.bodies??[b]).some(q=>p.radius&&q.radius?Math.hypot(p.x-q.x,p.z-q.z)<p.radius+q.radius-.03:
        overlap(p.radius?q:p,p.radius?{x:p.x,z:p.z,radius:p.radius-.03}:q.radius?{x:q.x,z:q.z,radius:q.radius-.03}:q)))
      if(hit)assert.fail('overlap '+[a.id,b.id,a.x,a.z,b.x,b.z,a.car,b.car].join(' '))

@@ -30,6 +30,10 @@ s.drives=[old,tape]
 const row=vehicles[mine.kind],m=motor(specOf(row),row,surfaceOf({rain:0,snow:0}),{x:150,z:40,angle:Math.PI/2,speed:12})
 m.tell(tape,s.time)
 s.target=[m.body.x,1.6,m.body.z]
+// The picture before the change has everybody in it, this car at its place.
+s.time+=2/HZ;m.tell(tape,s.time)
+const seen=()=>trafficAt(s,city,undefined,true).find(a=>a.seed===mine.seed)
+assert(seen()?.free,'nobody sees it drive')
 // 1. Within reach of the edge the next map is asked for, once, and one drives on meanwhile.
 assert.equal(onward(s,m.body,tape.seed,ask),null);assert.equal(asked.length,1)
 assert.equal(onward(s,m.body,tape.seed,ask),null);assert.equal(asked.length,1)
@@ -56,7 +60,7 @@ const now=trafficAt(s,on.city,undefined,true),me=now.filter(a=>a.car&&a.seed===o
 assert.equal(me.length,1);assert(me[0].free)
 assert(hypot(me[0].x-at.x,me[0].z-at.z)<.01,`it is at ${me[0].x}, ${me[0].z}`)
 assert.equal(me[0].paint,7);assert.equal(me[0].look,.4321);assert.equal(me[0].kind,mine.kind)
-assert(others(now,on.tape.seed).length>10,'nobody else is there')
+assert.equal(on.tape.seed,mine.seed,'it has lost its number, and somebody else has gone for it')
 // 4. It drives on through that town: the traffic knows of it from tick to tick.
 let inside=0
 for(let i=1;i<=HZ*4;i++){
@@ -73,4 +77,4 @@ const walk=Object.assign(street('paris','paris','2026-06-14',11),{time:20,traffi
 advance(walk,undefined,ask);await scheduled(walk)?.ready
 assert(walk.key!=='paris'||advance(walk,undefined,ask),'the walk ends at the edge')
 assert.equal(walk.drives,undefined,'a car that was left behind has come along')
-console.log(`onward: from Paris to the next map at 43 km/h, ${now.length} people and vehicles there, the nearest gave its number`)
+console.log(`onward: from Paris to the next map at 43 km/h, ${now.length} people and vehicles there, and it kept its number`)

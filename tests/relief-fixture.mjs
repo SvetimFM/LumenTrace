@@ -43,7 +43,8 @@ export async function found(name,town,height,wet){
  const get=tilesOf(home,town),g=await district({kind:'map',lat,lon,relief:true},(a,b,_,from)=>extract(a,b,get,from),async()=>height&&reliefAt(lat,lon,elevation(height)))
  attach(name,g)
  const words=wet&&squares(wet),use=(seen=true)=>words&&seen?installGround({key:name,lat,lon},words):installGround()
- return {name,g,use}
+ // The same place under another picture of the satellite.
+ return {name,g,use,under(wet){const words=squares(wet);return {name,g,use:()=>installGround({key:name,lat,lon},words)}}}
 }
 // One view of a place on a dry, empty day. x, z: where the eye stands, above: metres
 // above its streets, seen: with the squares of the satellite.

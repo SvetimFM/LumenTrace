@@ -11,7 +11,7 @@ export default {
  at:[43.723007,10.396633],heading:180,year:1372,sea:2,foot:{r:8.4},
  source:"Opera della Primaziale Pisana; Wikipedia, Leaning Tower of Pisa (55.86 m on the low side, 56.67 m on the high side, base 15.5 m across, leans 3.97 degrees to the south)",
  dims:[{what:'height of the high side',m:56.67,along:'y'},{what:'width of its foot',m:15.5,along:'u',from:3,to:6},{what:'width of a gallery',m:15.5,along:'u',from:16.4,to:17}],
- view:{eye:[-62,1.7,14],look:[0,27,3],lens:34,hour:16.5,near:[-17,1.7,9]},
+ view:{eye:[-80,1.7,20],look:[2,26.3,11.3],lens:30,hour:9.5,near:[-17,1.7,9]},
  build(k){
    const near=k.level>0
    const drum=(y,Y,r,look,o)=>k.bar(T(0,y,0),T(0,Y,0),r,look,o)

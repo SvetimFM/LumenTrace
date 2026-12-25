@@ -430,4 +430,18 @@ export function drawSpeck(out,at,kit,s,j){
  }
  return at
 }
+// And whoever is a point or two in a crowd of hundreds: both halves of it, which still beat.
+export const DOT=2
+export function drawDot(out,at,kit,s,j){
+ const {L,M,half,q}=kit,m=kit.stuff??=matter().feather,K=kit.wingInks??=wingInks(q),mode=s[j+9],air=mode>=3&&mode<=6
+ turnOf(R,s[j+6],air?s[j+7]:0,air?s[j+8]:0)
+ turnBone(M,0,-1,R,[0,0,0],[s[j],s[j+1]+(air?0:kit.stand),s[j+2]])
+ count=0
+ const open=air&&s[j+11]>.25,up=open?.1+.9*mix(.2,1.15,s[j+12])*(kit.row.sweeps??1)*sin(TAU*s[j+10]):1.35,far=open?half*mix(.6,1,s[j+11]):.16*L
+ for(const e of [-1,1]){
+   const n=[-e*sin(up),cos(up)],a=corner(M,0,0,0,.42*L,...n,0,K.covert),b=corner(M,0,0,0,-.5*L,...n,0,K.tail),c=corner(M,0,e*far*cos(up),far*sin(up),-.1*L,...n,0,K.arm)
+   skinFacet(out,16*at++,FP,FN,FC,a,b,c,m)
+ }
+ return at
+}
 import {drawSkin as skin,facetsOf} from './skin.js'

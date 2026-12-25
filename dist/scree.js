@@ -6,6 +6,8 @@ import {inside} from './mapdata.js'
 import {heightAt} from './ground.js'
 import {coverAt,settlement} from './land-cover.js'
 import {packSlope} from './relief.js'
+import {polyBounds,covered} from './habitat.js'
+import {plots} from './famous.js'
 const {sin,cos,hypot,round,min,max,PI}=Math
 
 // Fractured sandstone. A tilted cap shades the steeper shoulders.
@@ -69,12 +71,18 @@ export function outcrops(A,box,g,s,view,limit){
  if(!(dry||lake||g.wild||g.synthetic&&g.biome!=='sea'))return 0
  const start=A.length,cap=min(limit,start+(dry?1410:lake?480:380))
  const {ox=0,oz=0}=g,anchors=[]
+ // Whoever paves a square clears it first, and so is the ground before a famous building.
+ const cleared=polyBounds([...(g.areas??[]).filter(q=>/^(?:pedestrian|footway|square|parking|pitch|track|playground|marketplace|fairground|apron|taxiway|runway|swimming_pool)$/.test(q[0])),...plots(g).map(q=>['court',q.p])])
  const X=ox+view.x,Z=oz+view.z
  function group(x,z,r,k,bank=false){
    const d=hypot(x-X,z-Z,view.altitude||0)
    if(hypot(x-ox,z-oz)>275||d>230||r*view.pixels/max(1,d)<1.4)return
    if(hypot(x,z)<3.5||(!bank&&g.water.some(([,p])=>inside(x-ox,z-oz,p))))return
    if(g.ground&&(settlement(g,x-ox,z-oz)>.14||['road','path','building','water','farmland'].includes(coverAt(g,x-ox,z-oz,Math.min(3,r)))))return
+   if(covered(cleared,x-ox,z-oz,2.2*r))return
+   // Nothing loose lies on a slope of more than 40 degrees.
+   const lie=(u,v)=>heightAt(g.ground,x-ox+u,z-oz+v),q=max(1,r)
+   if(hypot(lie(q,0)-lie(-q,0),lie(0,q)-lie(0,-q))>1.68*q)return
    anchors.push({x:x-ox,z:z-oz,r,d,k})
  }
  // The lake rises around fixed blocks in the moraine. Keep their positions

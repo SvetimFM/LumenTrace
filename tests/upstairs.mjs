@@ -56,7 +56,7 @@ for(const key of ['paris','london','nyc','tokyo','venice','seattle']){
  }
 }
 function climb(scene,room,name){
- const {q}=room,[x,z]=outOf(q,0,-2.6),view={...scene,target:[x,EYE,z],date:'2026-06-17',hour:12,time:0}
+ const {q}=room,[x,z]=outOf(q,0,-min(2.6,q.open-.4)),view={...scene,target:[x,EYE,z],date:'2026-06-17',hour:12,time:0}
  let known=null,city=null,grid=null
  const look=()=>{
    const v=detailView(view)
@@ -105,7 +105,7 @@ function climb(scene,room,name){
    }
    if(j===floors.length-2&&H.up.ring){
      // Out of the little house on the roof, and round the corner of it.
-     go(m,c0+.5,'to the roof');go(m,c0-1.3,'out on the roof');decks++;go(m,c0+.5,'back from the roof');go(left,c0+.5,'back to the stairs')
+     go(m,c0+.5,'to the roof');go(m,max(.5,c0-1.3),'out on the roof');decks++;go(m,c0+.5,'back from the roof');go(left,c0+.5,'back to the stairs')
    }
    if(j<floors.length-2)go(right,c0+.5,'across landing '+(j+1))
  }
@@ -148,7 +148,9 @@ function tour(view,q,room,name,look,grid){
  }
  const step=look().doorsteps.find(p=>p.i===q.i)
  let city=to(before(step),'before the door',step.y),near=nextDoor(city.doorsteps,{target:view.target,yaw:before(step).yaw})
- assert.equal(near?.i,q.i,name+': another door is nearer')
+ // Two doors can be side by side, or before each other in a lane.
+ const away=p=>hypot(p.X-view.target[0],p.Z-view.target[2])
+ assert(near&&(near.i===q.i||away(near)<away(step)+.7),name+': the nearest door is '+near?.i+', '+away(near??step).toFixed(1)+' m away')
  const r=city.rooms.find(r=>r.i===q.i),{floors,n,ring}=r.up
  to(inHall(r),'in the hall',r.y);assert.equal(houseAt(city.rooms,view.target)?.j,0)
  const j=min(n-1,2),flat=atFlat(r,j,1)
@@ -171,15 +173,16 @@ function windowsAgree(city,H,j,seed,name){
    for(const row of drawn.rows)for(const p of row.panes)wall.push({x:w[0]+drawn.along[0]*(p.from+p.to)/2,z:w[2]+drawn.along[1]*(p.from+p.to)/2,wide:p.to-p.from,sill:H.lot.base+p.sill,head:H.lot.base+p.head})
  }
  const y=H.floors[j]
- const all=city.static.source??city.static,ours=[]
- for(let i=all[1];i<all.length;i+=16)if(all[i+3]===7&&all[i+9]===PANE[0]&&all[i+10]===PANE[1]&&all[i+1]>y&&all[i+1]<y+H.tall){
+ const all=city.static.source??city.static,ours=[],off=(p,s)=>hypot(p.x-s[0],p.z-s[2])
+ // The glass of a picture or a shower is not as thin as that of a window (drawBand).
+ for(let i=all[1];i<all.length;i+=16)if(all[i+3]===7&&all[i+9]===PANE[0]&&all[i+10]===PANE[1]&&abs(all[i+6]-.003)<1e-6&&all[i+1]>y&&all[i+1]<y+H.tall){
    const [u,v]=within(H.q,all[i],all[i+2])
-   if(u>H.A-.1&&u<H.B+.1&&(abs(v)<.4||abs(v-H.D)<.4))ours.push(all.subarray(i,i+16))
+   if(u>H.A-.4&&u<H.B+.4&&v>-.4&&v<H.D+.4&&(abs(v)<.4||abs(v-H.D)<.4||u<H.A+.1||u>H.B-.1))ours.push(all.subarray(i,i+16))
  }
  for(const s of ours){
-   const near=wall.filter(p=>hypot(p.x-s[0],p.z-s[2])<.4&&abs((p.sill+p.head)/2-s[1])<.6)[0]
+   const near=wall.filter(p=>off(p,s)<.4&&p.sill<s[1]&&p.head>s[1]).sort((a,b)=>off(a,s)-off(b,s))[0]
    if(!near)assert.fail(name+': a window on '+j+' at '+s[0].toFixed(1)+','+s[1].toFixed(1)+','+s[2].toFixed(1)+' that the wall outside has not: '+[...within(H.q,s[0],s[2]),s[1]-y,s[4],s[5],s[6]].map(n=>n.toFixed(2)).join(' ')+' in '+near0(wall,s))
-   assert(hypot(near.x-s[0],near.z-s[2])<.2&&abs(near.wide/2-s[4])<.1&&(abs((near.sill+near.head)/2-s[1])<.1||near.head>y+H.tall-.4||near.sill<y),name+': a window on '+j+' is off')
+   assert(hypot(near.x-s[0],near.z-s[2])<.2&&abs(near.wide/2-s[4])<.1&&(abs((near.sill+near.head)/2-s[1])<.1||near.head>y+H.tall-.4||near.sill<y),name+': a window on '+j+' is off by '+off(near,s).toFixed(2)+', wide '+(2*s[4]).toFixed(2)+' of '+near.wide.toFixed(2)+', middle '+s[1].toFixed(2)+' of '+((near.sill+near.head)/2).toFixed(2))
    glass++
  }
 }

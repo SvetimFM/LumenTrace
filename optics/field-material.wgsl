@@ -226,7 +226,7 @@ fn snowOn(up:f32,depth:f32,x:f32,z:f32)->f32{
 }
 // What wheels and feet leave of it. busy: how many of them there are, path: where they go.
 fn snowWorn(busy:f32,path:f32,x:f32,z:f32)->f32{
- return min(1.,max(0.,busy*(.45+1.5*path)-.75*fieldValue(.8*x-.3*z,.8*z+.3*x)-.35*fieldValue(6.3*x,6.3*z)));
+ return min(1.,max(0.,busy*(.45+1.3*path*path)-.75*fieldValue(.8*x-.3*z,.8*z+.3*x)-.35*fieldValue(6.3*x,6.3*z)));
 }
 // One row of steps along u, as wide as a pace: how the edge of a print leans, and where the snow
 // is trodden down. Somebody has gone here or not, and then all along the row.

@@ -1213,7 +1213,7 @@ static inline float snowOn(float up, float depth, float x, float z){
 }
 // What wheels and feet leave of it. busy: how many of them there are, path: where they go.
 static inline float snowWorn(float busy, float path, float x, float z){
- return lo(1.f,hi(0.f,busy*(.45f+1.5f*path)-.75f*fieldValue(.8f*x-.3f*z,.8f*z+.3f*x)-.35f*fieldValue(6.3f*x,6.3f*z)));
+ return lo(1.f,hi(0.f,busy*(.45f+1.3f*path*path)-.75f*fieldValue(.8f*x-.3f*z,.8f*z+.3f*x)-.35f*fieldValue(6.3f*x,6.3f*z)));
 }
 // One row of steps along u, as wide as a pace: how the edge of a print leans, and where the snow
 // is trodden down. Somebody has gone here or not, and then all along the row.

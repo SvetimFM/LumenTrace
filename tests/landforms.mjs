@@ -81,6 +81,13 @@ for(const field of ['canyon','alpine']){
  assert.equal(a.length,b.length)
  for(let i=0;i<a.length;i++)for(let j=0;j<16;j++)assert(Math.abs(a[i][j]-b[i][j])<1e-7,'Shifted rock')
 }
+// Whoever paves a square clears it first: no stone reaches into it.
+{
+ const box=(a,x,y,z,t,w,h,l)=>a.push([x,y,z,t,w,h,l]),strewn=areas=>{const A=[];outcrops(A,box,{field:'canyon',ox:0,oz:0,water:[],areas},{seed:7396},{x:0,z:0,pixels:1024},1500);return A}
+ const corner=(q,x,z)=>q[3]===20?[[q[0],q[2]],[q[4],q[6]],[q[8],q[13]]].some(p=>Math.abs(p[0]-x)<30&&Math.abs(p[1]-z)<30):Math.abs(q[0]-x)<30&&Math.abs(q[2]-z)<30
+ const square=[['pedestrian',[-30,-30,30,-30,30,30,-30,30]]],inIt=strewn(undefined).filter(q=>corner(q,0,0)).length
+ assert(inIt>40);assert.equal(strewn(square).filter(q=>corner(q,0,0)).length,0,'stones lie on a paved square');assert(strewn(square).length>100)
+}
 function crowns(pixels){
  const fans=new Map()
  for(const v of rocks('canyon',0,pixels))if(v[3]===20){

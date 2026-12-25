@@ -6,7 +6,7 @@ import {survey} from './fabric.js'
 const {abs,atan2,cos,sin,hypot,log,max,min,tan,PI}=Math
 const TURNS=[0,4,-4,8,-8,13,-13,19,-19,26,-26,35,-35,46,-46,60,-60,80,-80,105,-105,135,-135,180],REACH=[1,.85,1.2,.7,1.45,.55]
 // All that can stand in the way, as [x,z,radius,height,outline or half sizes with yaw,foot,opacity].
-function obstacles(g,own){
+function obstacles(g,own,ground){
  const list=[]
  // Made-up country has no houses and no paths.
  for(const q of g.paths&&g.buildings?.length?survey(g).lots:[])if(!own(q.X,q.Z))list.push({x:q.X,z:q.Z,r:q.reach,h:q.h,b:q.base,p:q.p})
@@ -15,6 +15,14 @@ function obstacles(g,own){
    list.push({x,z,r:hypot(w,l),h:h||9,b:foot||0,p:[...at(-w,-l),...at(w,-l),...at(w,l),...at(-w,l)]})
  }
  for(const [x,z,f] of g.things?.tree??[])if(!own(x,z))list.push({x,z,r:2.6,h:f?.h??9,b:2,veil:.45})
+ // The decks of bridges that run above the land, piece by piece.
+ for(const [ways,line,facts,wide] of [[g.roads,1,4,q=>.56*q[0]],[g.paths,2,3,q=>(q[1]||2.2)/2],[g.rails,1,2,()=>1.7]])for(const q of ways??[]){
+   const up=q[facts]?.span,p=q[line]
+   if(up)for(let k=2;k<p.length;k+=2){
+     const [ax,az,bx,bz]=[p[k-2],p[k-1],p[k],p[k+1]],l=hypot(bx-ax,bz-az),x=(ax+bx)/2,z=(az+bz)/2,w=(wide(q)+.5)/(l||1),nx=(bz-az)*w,nz=(ax-bx)*w,y=(up[k/2-1]+up[k/2])/2-ground(x,z)
+     if(l>.5&&y>2)list.push({x,z,r:l/2+wide(q),h:y+1.3,b:y-1.4,p:[ax+nx,az+nz,bx+nx,bz+nz,bx-nx,bz-nz,ax-nx,az-nz]})
+   }
+ }
  return list
 }
 // Where the way from a to b (0 to 1) runs over an outline: the first and the last.
@@ -34,11 +42,17 @@ function crossing(ax,az,bx,bz,{x,z,r,p}){
 // own: does a point of the map belong to the building? wide: how far it reaches to each
 // side. Heights count from the ground at the place itself, ground(x,z).
 export function clearSpot(g,{x,z,high,wide=8,eye:[ex,ey,ez],own=()=>false,ground=()=>0}){
- const near=1.7*hypot(ex-x,ez-z)+20,all=obstacles(g,own).filter(o=>hypot(o.x-x,o.z-z)<near+o.r),R=hypot(ex-x,ez-z),A=atan2(ex-x,ez-z),foot=ground(x,z)
+ const uneven=!!g.ground?.y?.some?.(v=>v)
+ const near=1.7*hypot(ex-x,ez-z)+20,all=obstacles(g,own,ground).filter(o=>hypot(o.x-x,o.z-z)<near+o.r),R=hypot(ex-x,ez-z),A=atan2(ex-x,ez-z),foot=ground(x,z)
  // How much of the building a place sees, from 0 to 1.
  function seen(px,py,pz){
    if(own(px,pz))return 0
    const l=hypot(px-x,pz-z)||1,sx=(pz-z)/l,sz=(x-px)/l,rays=[[0,.2,1],[0,.45,1.5],[0,.7,1.5],[0,.96,2],[-.7,.4,1],[.7,.4,1]].map(([u,y,share])=>({X:x+u*wide*sx,Z:z+u*wide*sz,Y:foot+y*high,share,open:1}))
+   // A hill in between hides what is lower than it. Its own rock does not.
+   if(uneven){
+     const steps=min(48,Math.ceil(l/9)),end=1-min(.5,.6*wide/l)
+     for(const q of rays)for(let k=1;k<steps&&q.open;k++){const t=end*k/steps;if(ground(px+(q.X-px)*t,pz+(q.Z-pz)*t)>py+(q.Y-py)*t)q.open=0}
+   }
    for(const o of all){
      const d=hypot(o.x-px,o.z-pz),up=ground(o.x,o.z)
      // Nobody stands in a house, or with the nose at its wall.
