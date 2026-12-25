@@ -1,7 +1,7 @@
 // Elevation in metres, east and north in a local tangent frame. Data stays
 // in the map worker. Only a stitched, bounded vertex lattice crosses threads.
-import {half,n,step} from './ground.js?v=2dd5bd0e76d4'
-import {project,meters,unproject,wrap} from './mapdata.js?v=2dd5bd0e76d4'
+import {half,n,step} from './ground.js?v=e4181a4310c5'
+import {project,meters,unproject,wrap} from './mapdata.js?v=e4181a4310c5'
 const {sin,cos,abs,max,min,floor,hypot,PI}=Math
 const clip=(x,a,b)=>min(b,max(a,x)), mix=(a,b,k)=>a+(b-a)*k
 function fade(a,b,x){const t=clip((x-a)/(b-a),0,1);return t*t*(3-2*t)}
@@ -169,6 +169,8 @@ export function landscapeHeight(kind,seed,x,z){
    h+=w*ridge*mask*(i>1?.72**(i-1):1)
    mask=.38+.62*min(1,ridge*2.2)
  }
+ // Ranges and valleys without the pass and the summit of the invented Alps.
+ if(kind==='country'){const rise=2900*(h*.95+.073*a);return rise+82*(scree-.57)+82*(fold-.48)-min(65,.09*rise)*fissure}
  const valley=abs(x+400*sin(z*.0008)+.63*(ux-x))
  const spurs=.53+.45*fade(230,1830,valley)
  const relief=(h*.95+.073*a)*min(4130,r*(.62+.26*a))*spurs
@@ -198,20 +200,62 @@ export function invented(kind,seed,ox=0,oz=0){
  const land=lattice((x,z)=>landscapeHeight(kind,seed,x+ox,z+oz),space?0:desert?1150:1320,space?3:desert?2:1,2400)
  return {...land,terrain:kind,seed,ox,oz}
 }
+// A real country without its map. The globe's map knows how it rises over tens of
+// kilometres and how rough it is between (landAround() in earth-survey.js). Hills
+// smaller than that are invented, as high as they are in such a country: a plain
+// stays a plain. The numbers are the mean and the standard deviation of
+// landscapeHeight() in metres, within 34 km.
+const hills=[1415,558]
+// A smooth surface through the cells of a grid around the origin.
+function between(values,{side,step},x,z){
+ const u=clip(x/step+(side-1)/2,1,side-2.001),v=clip(z/step+(side-1)/2,1,side-2.001),i=floor(u),j=floor(v)
+ const weights=t=>[(1-t)**3,4-6*t*t+3*t**3,1+3*t+3*t*t-3*t**3,t**3],a=weights(u-i),b=weights(v-j)
+ let sum=0
+ for(let n=0;n<4;n++)for(let m=0;m<4;m++)sum+=a[m]*b[n]*values[i-1+m+(j-1+n)*side]
+ return sum/36
+}
+function countryHeight({seed,country},x,z,wet,afloat){
+ const r=hypot(x,z),own=(landscapeHeight('country',seed,x,z)-hills[0])/hills[1]
+ // At the end of the mesh all of it is as high as the planet again.
+ const h=(between(country.heights,country,x,z)+between(country.rough,country,x,z)*own)*fade(314,afloat?700:3000,r)*(1-fade(26000,34500,r))
+ // By the sea nothing lies below the pin, whose own height nobody knows, and the land
+ // rises from the shore.
+ return country.coast?max(3*fade(314,1080,r),h*(1-fade(.1,.5,wet))):h
+}
+// shareOfLand(x,z) is one half on the coast. If it does not know the lakes, country.water
+// has their share. shore keeps how much of each point is water, so that its line can be
+// found between the points, and wet says what is. What the pin stands or floats on
+// reaches as far as its lattice.
+export function countryside(terrain,seed,ox,oz,country,lat,shareOfLand,afloat=false){
+ const land={terrain,seed,ox,oz,country:{...country}},kind=terrain==='canyon'?2:1
+ const shore=new Float32Array((2*R+1)*2*N)
+ for(let i=0,k=0;i<=2*R;i++){
+   const r=radius(i/2),near=fade(330,700,r)
+   for(let j=0;j<2*N;j++,k++){
+     const a=j*PI/N,x=r*sin(a)+ox,z=r*cos(a)+oz
+     shore[k]=afloat*(1-near)+near*max(1-shareOfLand(x,z),country.water?between(country.water,country,x,z):0)
+   }
+ }
+ const wet=Uint8Array.from(shore,v=>+(v>.5))
+ land.country.coast=wet.includes(1)
+ return {...lattice((x,z,k)=>countryHeight(land,x+ox,z+oz,shore[k],afloat),country.base,kind,clip(4400-abs(lat)*43,1050,4800),wet,0),...land,...land.country.coast?{wet,shore}:{}}
+}
 const N=144,R=48
 function surfacePoint(h,r,kind){
  const stage=kind?fade(290,kind===3?560:490,r):1
  return -.16+stage*(h-r*r/(kind===3?3664000:12742000))
 }
-function lattice(height,base,kind,snow){
+export const waterline=(x,z)=>surfacePoint(0,hypot(x,z),1)
+// rings: the scene that the rings are made for. A country has none.
+function lattice(height,base,kind,snow,wet,rings=kind){
  const y=new Float32Array((2*R+1)*2*N)
  // These extra samples cost no additional map tile requests. Only the
  // vertices selected by the error metric reach the traversal buffer.
  for(let i=0;i<=2*R;i++){
-   const r=radius(i/2,kind)
+   const r=radius(i/2,rings)
    for(let j=0;j<2*N;j++){
      const a=j*PI/N
-     y[i*2*N+j]=surfacePoint(height(r*sin(a),r*cos(a)),r,kind)
+     y[i*2*N+j]=surfacePoint(wet?.[i*2*N+j]?0:height(r*sin(a),r*cos(a),i*2*N+j),r,kind)
    }
  }
  return {y,base,kind,snow}
@@ -268,19 +312,24 @@ function angularMesh(land,src,view,level){
  }else for(let j=0;j<W;j++)angles.push(j)
  const dirs=angles.map(k=>[sin(k*PI/N),cos(k*PI/N)])
  if(angles[0]===0&&angles[1]===1&&land.kind!==1&&land.kind!==2)return {y:src,dirs}
+ // Under water where the columns on both sides are. The sea is flat.
+ const wet=land.wet&&Uint8Array.from({length:angles.length*(H+1)},(_,n)=>{
+   const i=floor(n/angles.length)*W,k=angles[n%angles.length]
+   return land.wet[i+floor(k)]&land.wet[i+Math.ceil(k)%W]
+ })
  const y=new Float32Array(angles.length*(H+1))
  for(let i=0;i<=H;i++){
-   const r=radius(i*.5,land.kind)
+   const r=radius(i*.5,land.country?0:land.kind)
    for(let j=0;j<angles.length;j++){
      const k=angles[j],m=floor(k),p=i*W
      let v=src[p+m]
      if(k!==m){
-       if(land.terrain){
+       if(land.terrain&&!land.country){
          const x=r*dirs[j][0]+land.ox,z=r*dirs[j][1]+land.oz
          v=surfacePoint(landscapeHeight(land.terrain,land.seed,x,z),r,land.kind)
        }else v=profile(src[p+(m+W-1)%W],v,src[p+(m+1)%W],src[p+(m+2)%W],k-m)
      }
-     y[i*angles.length+j]=v
+     y[i*angles.length+j]=wet?.[i*angles.length+j]?surfacePoint(0,r,land.kind):v
    }
  }
  // The longer radial edges on the outer rings can alias narrow spurs
@@ -296,31 +345,34 @@ function angularMesh(land,src,view,level){
      filtered[k]=land.kind===1?.739*y[k]+.10*r+.161*t:
        mix(y[k],.48*r+.52*t,.095+.43*fade(19,109,y[k]-max(r,t)))
    }
-   return {y:filtered,dirs}
+   return {y:filtered,dirs,wet}
  }
- return {y,dirs}
+ return {y,dirs,wet}
 }
 // Approximate the lagged temperate snow line, lowering it by up to
 // 1.3 km in late winter. The baseline is near summer solstice. This is
 // synthetic snow cover, independent of measured topographic elevation.
 export function seasonalRelief(land,date,latitude){
- if(!land||land.kind>1||!date||!Number.isFinite(latitude))return land
+ if(!land||land.kind>1||!date||!Number.isFinite(latitude)||!Number.isFinite(Date.parse(date+'T00:00Z')))return land
+ return {...land,snow:max(50,land.snow-snowDrop(date,latitude))}
+}
+// How many metres the season lowers the edge of the snow.
+export function snowDrop(date,latitude){
  const stamp=Date.parse(date+'T00:00Z')
- if(!Number.isFinite(stamp))return land
+ if(!Number.isFinite(stamp)||!Number.isFinite(latitude))return 0
  const year=new Date(stamp).getUTCFullYear()
  const start=Date.UTC(year,0,1)
  const phase=(stamp-start)/(Date.UTC(year+1,0,1)-start)+(latitude<0?.5:0)
  const cooling=.5+.5*cos(2*PI*(phase-.104))
- const snow=max(50,land.snow-1290*fade(14,54,abs(latitude))*cooling)
- return {...land,snow}
+ return 1290*fade(14,54,abs(latitude))*cooling
 }
 export function mountains(land,level=1,view=null,limit=21600){
  if(!land)return []
  const {base,kind,snow}=land,step=level===0?4:2,verts=[],out=[]
  if(kind===3)limit=min(limit,18000)
  const src=land.y.length===(R+1)*N?expand(land.y):land.y
- const {y,dirs}=angularMesh(land,src,view,level),W=dirs.length,H=2*R
- const radii=Array.from({length:H+1},(_,i)=>radius(i*.5,kind))
+ const {y,dirs,wet}=angularMesh(land,src,view,level),W=dirs.length,H=2*R
+ const radii=Array.from({length:H+1},(_,i)=>radius(i*.5,land.country?0:kind))
  const look=Number.isFinite(view?.sector)?view.sector*PI/12:null
  const facing=dirs.map(([s,c])=>look==null?1:.075+.925*fade(.04,.84,s*sin(look)+c*cos(look)))
  // Preserve the ridge or canyon lip running through a quad. Use the
@@ -390,6 +442,8 @@ export function mountains(land,level=1,view=null,limit=21600){
    return verts[id]=[r*s,y[id],r*c,packSlope(-s*radial-c*arc,1,-c*radial+s*arc)]
  }
  function tri(i,j,k){
+   // The planet's own sea shows where there is no land.
+   if(wet?.[i]&wet?.[j]&wet?.[k])return
    const a=vertex(i),b=vertex(j),c=vertex(k)
    out.push([a[0],a[1],a[2],20,b[0],b[1],b[2],a[3],c[0],kind,base-snow,kind,c[1],c[2],b[3],c[3]])
  }

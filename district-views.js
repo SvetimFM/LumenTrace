@@ -1,13 +1,19 @@
 // Street, aerial, pane, garden, film and picks all use the same resident
 // district geometry. A map object denotes one exact vector/terrain extract.
 // Keep its identity out of recipes and transferable worker packets.
-import {indexInstances} from './actor-id.js?v=2dd5bd0e76d4'
+import {indexInstances} from './actor-id.js?v=e4181a4310c5'
 
-const owners=new WeakMap()
+const owners=new WeakMap(),chambers=new WeakMap()
 export function identifyDistrict(map,city){
  owners.set(city,map)
+ // Every city says where rooms are that one can be in. They belong to the map.
+ if(map&&city.rooms?.length){
+   if(!chambers.has(map))chambers.set(map,new Map())
+   for(const r of city.rooms)chambers.get(map).set(r.i,r)
+ }
  return indexInstances(city)
 }
+export const knownRooms=map=>chambers.get(map)?.values()??[]
 export const districtMap=city=>owners.get(city)
 
 // Four entries make a linear scan cheaper than constructing compound keys.

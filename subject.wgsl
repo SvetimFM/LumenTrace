@@ -132,6 +132,10 @@ fn wingRand(i:i32,j:i32,salt:u32)->f32{
 fn wingHashStep(x:f32)->f32{
  return bitcast<f32>(min(bitcast<u32>(x),0xff7fffffu));
 }
+// The same at the four corners of a cell: x and x+1 at y, then both at y+1.
+fn wingSteps(x:vec4f)->vec4f{
+ return bitcast<vec4f>(min(bitcast<vec4u>(x),vec4u(0xff7fffffu)));
+}
 fn wingHash(x:f32,y:f32,k:f32)->f32{
  let a=fract(wingHashStep(x*.1031)+k);
  let b=fract(wingHashStep(y*.103)+k);
@@ -143,7 +147,14 @@ fn wingHash(x:f32,y:f32,k:f32)->f32{
 fn wingNoise(x:f32,y:f32,k:f32)->f32{
  let i=floor(x);let j=floor(y);
  let t=smoothstep(vec2f(0),vec2f(1),fract(vec2f(x,y)));
- return mix(mix(wingHash(i,j,k),wingHash(i+1.,j,k),t.x),mix(wingHash(i,j+1.,k),wingHash(i+1.,j+1.,k),t.x),t.y);
+ let across=vec4f(i,i,i+1.,i+1.);let along=vec4f(j,j+1.,j,j+1.);
+ let a=fract(wingSteps(across*.1031)+k);
+ let b=fract(wingSteps(along*.103)+k);
+ let c=fract(wingSteps(across*.0973)+k);
+ let first=wingSteps(a*(b+33.33))+wingSteps(b*(c+33.33));
+ let d=wingSteps(wingSteps(first)+wingSteps(c*(a+33.33)));
+ let w=fract((wingSteps(a+b)+2.*d)*(c+d));let e=mix(w.xy,w.zw,t.x);
+ return mix(e.x,e.y,t.y);
 }
 // Height in unrolled chart units. y and z are quantized pigment/glow.
 // w is the MicroSite class, with the common 12 marker for free space.
@@ -154,15 +165,36 @@ fn membrane(pos:vec2f,pitch:f32)->vec4f{
  let edge=min(y-mix(veinAt(ix),veinAt(ix+1u),fract(x)),mix(veinAt(1000u+ix),veinAt(1001u+ix),fract(x))-y);
  if(edge<0.){return vec4f(0,0,0,12);}
  let k=wingRand(7,2,0u);
- let folds=wingNoise(x*.046,y*.049,k)+.35*wingNoise(x*.15,y*.12,k)+.11*wingNoise(x*.77,y*.64,k);
- let curl=y+.12*x+14.*sin(.009*x)+8.*folds;
+ // Three widths of folds, then how far the scales follow them, and up close three finer
+ // grains. All come from one call, because a driver copies what a function calls.
+ var folds=0.;var curl=0.;var drift=0.;var fold=0.;var crest=0.;var grain=0.;
+ for(var i=0;i<select(7,4,pitch>=.18);i++){
+   var fine=vec2f(.046,.049);var row=y;
+   switch i{
+     case 1:{fine=vec2f(.15,.12);}
+     case 2:{fine=vec2f(.77,.64);}
+     case 3:{curl=y+.12*x+14.*sin(.009*x)+8.*folds;fine=vec2f(.006,.011);row=curl;}
+     case 4:{fine=vec2f(1.7,1.6);}
+     case 5:{fine=vec2f(.6,3.4);}
+     case 6:{fine=vec2f(4.6,5.1);}
+     default:{}
+   }
+   let w=wingNoise(x*fine.x,row*fine.y,k);
+   switch i{
+     case 0:{folds=w;}
+     case 1:{folds+=.35*w;}
+     case 2:{folds+=.11*w;}
+     case 3:{drift=w;}
+     case 4:{fold=w-.5;}
+     case 5:{crest=w;}
+     default:{grain=w-.5;}
+   }
+ }
  let ripple=.25*cos(curl*.57)+.19*sin(3.*curl)+.1*cos(x*2.8+y*13.+folds*.45);
- var phase=tau*k+3.*wingNoise(x*.006,curl*.011,k)+.023*x+.03*curl+folds*.34;
+ var phase=tau*k+3.*drift+.023*x+.03*curl+folds*.34;
  var z=.21+.91*folds+.066*ripple+.042*cos(phase);
  if(pitch<.18){
-   let fold=wingNoise(x*1.7,y*1.6,k)-.5;
-   let ridge=cos(13.*curl+5.*fold+4.*wingNoise(.6*x,3.4*y,k));
-   let grain=wingNoise(4.6*x,5.1*y,k)-.5;
+   let ridge=cos(13.*curl+5.*fold+4.*crest);
    let coarse=1.-smoothstep(.07,.18,pitch);let fine=1.-smoothstep(.025,.08,pitch);
    z+=coarse*(.058*fold+.016*ridge)+fine*.03*grain;
    phase+=coarse*(1.3*fold+.34*ridge)+fine*.52*grain;
@@ -360,7 +392,52 @@ fn paintSubject(h:Contact,p:vec3f)->vec3f{
  }
  return c;
 }
-fn garden(d:vec3f)->vec3f{
+// Another way to see it (dist/eyes-film.js). Leaves and petals throw back what is just
+// beyond red. In ultraviolet a plant is dark, and only the outer half of a petal shines, as
+// that of a sunflower does: the dark ring is the sign that shows a bee where to land.
+fn beyondSubject(kind:i32,along:f32,c:vec3f)->vec3f{
+ if(u[2168]!=2.&&u[2168]!=3.){return c;}
+ let leaf=kind==33||kind==34||kind==39;let grey=dot(c,vec3f(.3,.59,.11));
+ if(u[2168]==3.){
+   var far=select(.04,.055,leaf);
+   if(kind==31){far=.03+.46*smoothstep(.42,.64,along);}
+   if(kind==37){far=.93;}
+   if(kind==38){far=.03+.4*c.z;}
+   return select(vec3f(c.yz,far),vec3f(far),u[2171]>0.);
+ }
+ var far=min(.75,.24+.8*grey);
+ if(leaf){far=.52+.3*grey;}
+ if(kind==31){far=.6+.25*grey;}
+ if(kind==37){far=.95;}
+ return select(vec3f(far),vec3f(far,c.xy),u[2171]>0.);
+}
+// The bushes far behind: leaves again.
+fn beyondGarden(c:vec3f)->vec3f{
+ if(u[2168]==2.){let far=2.1*c.y;return select(vec3f(far),vec3f(far,c.xy),u[2171]>0.);}
+ if(u[2168]==3.){let far=.22*c.z;return select(vec3f(c.yz,far),vec3f(far),u[2171]>0.);}
+ return c;
+}
+// X-rays of ten kilovolts, as a flower needs them: NIST gives .5329 m2/kg in water. A petal
+// is a fifth of a millimetre of it. The rest is as thick as the ray finds it, and a body
+// of an insect is half air. Nothing scatters, so every surface on the way adds its part.
+fn subjectRays(origin:vec3f,d:vec3f)->Event{
+ var p=origin;var mass=0.;var since=-1.;
+ for(var i=0;i<64;i++){
+   let h=intersect(p,d,30.,false);
+   if(h.kind<0||mass>12.){break;}
+   if(since>=0.){since+=h.t;}
+   let facing=dot(h.n,d);
+   if(h.kind==31||h.kind==34||h.kind==39){mass+=.18/max(.09,abs(facing));}
+   else if(h.kind==38){mass+=.012/max(.09,abs(facing));}
+   else if(facing<0.){since=0.;if(h.kind>=35&&h.kind<=36){mass+=.09/max(.12,-facing);}}
+   else if(since>=0.){mass+=select(select(700.,1000.,h.kind==37||h.kind==33),450.,h.kind>=35&&h.kind<=36)*min(since,.02);since=-1.;}
+   let step=h.t+select(.000004,.0000006,u[1]==9.);
+   p+=d*step;
+ }
+ return finishPath(vec3f(1.8*.5329*mass,0.,0.));
+}
+fn garden(d:vec3f)->vec3f{return beyondGarden(gardenLight(d));}
+fn gardenLight(d:vec3f)->vec3f{
  if(u[1]==8.){return rgb(48u)*(.23+1.45*exp(-9.*(sq(d.x+.1)+sq(d.y-.045))));}
  let a=atan2(d.x,d.z);let b=d.y;let cloud=noise(vec2f(a,b)*12.,8192u);
  var c=mix(vec3f(.004,.017,.019),vec3f(.088,.225,.108),saturate(.14+1.35*b+cloud*.74));
@@ -373,29 +450,82 @@ fn garden(d:vec3f)->vec3f{
  }
  return c;
 }
+// The garden as an open iris shows it (opening() in dist/iris.js). outward:
+// away from the middle of the picture. Every lamp turns into a disc as wide as
+// the iris, with the light of the lamp.
+fn gardenThrough(d:vec3f,open:vec3f,outward:vec2f)->vec3f{
+ if(u[1]==8.){return garden(d);}
+ let a=atan2(d.x,d.z);let b=d.y;var cloud=0.;
+ for(var i=0;i<4;i++){
+   let t=.6+.25*tau*f32(i);
+   cloud+=.25*noise((vec2f(a,b)+.7*open.z*vec2f(cos(t),sin(t)))*12.,8192u);
+ }
+ var c=mix(vec3f(.004,.017,.019),vec3f(.088,.225,.108),saturate(.14+1.35*b+cloud*.74));
+ for(var j=0;j<2;j++){
+   let f=select(8.,12.,u[1]==9.)*(1.+f32(j)*1.5);
+   let xy=vec2f(a,b)*f+vec2f(11.7,28.4);
+   // A lamp has the light of an even disc with this radius, in cells.
+   let lamp=.1204;let iris=max(vec2f(.0001),open.yz*f);
+   let share=min(1.,sq(lamp)/(iris.x*iris.y));
+   // It keeps .18 cells away from the border of its own.
+   let reach=clamp(i32(ceil(max(iris.x,iris.y)+lamp-.135)),0,3);
+   for(var y=-reach;y<=reach;y++){for(var x=-reach;x<=reach;x++){
+     let cell=floor(xy)+vec2f(f32(x),f32(y));
+     let q=vec2u(vec2i(cell));let k=q.x*9323u+q.y*175927u+u32(u[0]);
+     let away=xy-cell-.18-.64*vec2f(unit(k+1u),unit(k+2u))+open.x*f*outward;
+     let r=length(away);let along=dot(away,outward)/max(r,.0001);
+     let rim=inverseSqrt(sq(along/iris.x)+max(0.,1.-along*along)/sq(iris.y));
+     let outer=rim+lamp+.045;let inner=max(0.,abs(rim-lamp)-.045);
+     if(r>=outer){continue;}
+     let t=unit(k);
+     c+=mix(vec3f(.48,.87,.61),vec3f(1,.76,.25),t)*(.08+5.5*t*t*t)*share*(1.-smoothstep(inner,outer,r));
+   }}
+ }
+ return beyondGarden(c);
+}
 // Relief heights in metres. Reciprocal UV basis follows deformed geometry
 // and keeps pores, ridges and veins independent of the camera resolution.
-fn tissueHeight(kind:i32,uv:vec2f)->f32{
+// grain: how much of the pores and cells, the finest part, there is to see.
+fn tissueHeight(kind:i32,uv:vec2f,grain:f32)->f32{
  let x=uv.x-.5;let y=uv.y;
  if(kind==31){
    let arc=x*(6.2+2.5*y)+.125*sin(9.*y+12.*x);
    let vein=1.-smoothstep(0.,.14,abs(wrap(arc)));
    let fork=1.-smoothstep(0.,.12,abs(wrap(3.*arc+.58*sin(13.*y+arc))));
-   return .000083*vein+.000021*fork+.000007*sin(175.*x+8.*y)+.000024*noise(uv*vec2f(141,227),2048u);
+   var z=.000083*vein+.000021*fork+.000007*sin(175.*x+8.*y);
+   if(grain>0.){z+=grain*.000024*noise(uv*vec2f(141,227),2048u);}
+   return z;
  }
  if(kind==34){
    let a=x*86.;let z=abs((y-.5)*25.);let arc=a*.56-z*.67-.023*z*z;
    let vein=1.-smoothstep(0.,.057,abs(wrap(arc)));
    let fork=1.-smoothstep(0.,.091,abs(wrap(arc*4.+z*7.+.2*noise(vec2f(arc*7.,z*4.),4096u))));
-   return .000032*vein+.0000037*fork+.000005*noise(vec2f(a,z)*25.,4096u);
+   var y=.000032*vein+.0000037*fork;
+   if(grain>0.){y+=grain*.000005*noise(vec2f(a,z)*25.,4096u);}
+   return y;
  }
  if(kind==39){return .000075*(1.-smoothstep(0.,.074,abs(x)))+.000012*sin(100.53*uv.x+1.5*noise(uv*vec2f(9,2),512u));}
  if(kind==32){return napHeight(uv.x,uv.y);}
  if(kind==38){return .0000027*noise(uv*vec2f(120,140),4096u)+.0000014*cos(378.*y+2.*sin(520.*uv.x));}
  return .000032*noise(uv*620.,4096u);
 }
+// How far a pixel of the coat reaches over the leaf, as a part of the leaf. A
+// ray goes to a single point.
+var<private> leafStep:vec2f;
 fn tissueNormal(h:Contact,n:vec3f)->vec3f{
  if(mesh[h.primitive+1u].w>0.){return n;}
+ // What is finer than a pixel evens out.
+ var grain=1.;
+ if(painting){
+   var cells=vec2f(620.);var folds=vec2f(620.);
+   if(h.kind==31){cells=vec2f(141.,227.);folds=vec2f(40.,25.);}
+   if(h.kind==34){cells=vec2f(2150.,625.);folds=vec2f(190.,70.);}
+   if(h.kind==38){cells=vec2f(120.,140.);folds=cells;}
+   if(h.kind==39){cells=vec2f(16.,2.);folds=cells;}
+   cells*=leafStep;folds*=leafStep;
+   if(max(folds.x,folds.y)>.9){return n;}
+   grain=1.-smoothstep(.4,.8,max(cells.x,cells.y));
+ }
  let idx=faceCorners(h);
  let a=faceVertex(h,idx.x);let b=faceVertex(h,idx.y);let c=faceVertex(h,idx.z);
  let e=b.xyz-a.xyz;let f=c.xyz-a.xyz;
@@ -403,8 +533,10 @@ fn tissueNormal(h:Contact,n:vec3f)->vec3f{
  if(abs(det)<1e-13){return n;}
  let d=select(.00051,.00013,h.kind==34);
  let u0=vec2f(d,0);let v0=vec2f(0,d);
- let du=tissueHeight(h.kind,h.uv.xy+u0)-tissueHeight(h.kind,h.uv.xy-u0);
- let dv=tissueHeight(h.kind,h.uv.xy+v0)-tissueHeight(h.kind,h.uv.xy-v0);
+ // One call in a loop: a driver copies a function into every place that calls it.
+ var high=vec4f(0.);
+ for(var i=0;i<4;i++){high[i]=tissueHeight(h.kind,h.uv.xy+select(u0,v0,i>1)*(1.-2.*f32(i&1)),grain);}
+ let du=high.x-high.y;let dv=high.z-high.w;
  let av=faceVertex(h,idx.x+1u).w;
  let slope=(t*(du*(b.w-a.w)+dv*(faceVertex(h,idx.y+1u).w-av))+r*(du*(c.w-a.w)+dv*(faceVertex(h,idx.z+1u).w-av)))*(.5/(d*det));
  return normalize(n-slope*min(1.,.52*inverseSqrt(dot(slope,slope)+1e-16)));
@@ -475,6 +607,9 @@ fn skinThrough(p:vec3f,n:vec3f,l:vec3f,color:vec3f,dist:f32,eps:f32,budget:i32)-
 // The material table lies between the threaded bounds and the solids.
 // Both table offsets and part ordinals are local to the winning bed.
 fn subjectRelief(p:vec3f,d:vec3f,depth:i32,h:Contact)->Relief{
+ // The coat has a shader without all this for places where it would find
+ // nothing (dist/gpu.js).
+ if(!grainy||(u[1280]<=0.&&grainPitch(h.t)>=56.)){return Relief(vec3f(0),0.);}
  var tracked=h.kind==i32(u[1312])&&!(h.kind==38&&h.uv.y< -1.5);
  var key=0.;var kind=0.;var uv=vec3f(0);
  var a=vec3f(0);var b=vec3f(0);
@@ -525,11 +660,21 @@ fn subjectRelief(p:vec3f,d:vec3f,depth:i32,h:Contact)->Relief{
 // weight. The adapter which owns the light list can extend the rig,
 // without introducing a second traversal for the same material.
 struct SubjectLight{direction:vec3f,reach:f32,tint:vec3f,gain:f32,wet:vec3f}
+// Where on the lamp this frame looks for shadows, and how far that is. The
+// light itself comes from the whole lamp (rigGloss).
+var<private> lampSpot:vec4f;
+var<private> lampRig:vec2u;
 fn rigLight(j:u32,p:vec3f,q:u32,sky:bool)->SubjectLight{
+ lampSpot=vec4f(0.);lampRig=vec2u(q,select(0u,1u,sky));
  let tint=rgb(q+4u);if(largest(tint)<=0.){return SubjectLight();}
  let plane=normalize(rgb(q));let a=normalize(cross(plane,vec3f(0,1,0)));let b=cross(a,plane);
  var l=select(rgb(q)-p,plane,sky);
- if(!quick||u[1033]>.5){
+ if(watched){
+   let turn=vec2u(hash32(filmIndex*3u+j),hash32(filmIndex*3u+j+90001u))+u32(u[1018])*vec2u(3242174889u,2447445414u);
+   let e=vec2f(turn>>vec2u(8u))/16777216.;
+   let s=l+u[q+3u]*sqrt(e.x)*(a*cos(tau*e.y)+b*sin(tau*e.y));let far=length(s);
+   lampSpot=vec4f(s/far,select(far,270.,sky));
+ }else if(!quick||u[1033]>.5){
    // Keep the dimensions of the following BSDF sample independent
    // of the temporal area light distribution.
    var t=tau*random();var rad=u[q+3u]*sqrt(random());
@@ -543,6 +688,19 @@ fn rigLight(j:u32,p:vec3f,q:u32,sky:bool)->SubjectLight{
  let l2=dot(l,l);let dist=sqrt(l2);
  return SubjectLight(l/dist,select(dist,270.,sky),tint,1./max(.012,l2),vec3f(0));
 }
+// The gloss of a whole lamp: the mean over places on its disc, more of them on
+// a surface that nearly mirrors it.
+fn rigGloss(p:vec3f,q:u32,sky:bool,n:vec3f,d:vec3f,gloss:f32)->f32{
+ let plane=normalize(rgb(q));let a=normalize(cross(plane,vec3f(0,1,0)));let b=cross(a,plane);
+ let l=select(rgb(q)-p,plane,sky);
+ let turn=f32((hash32(filmIndex)+u32(u[1018])*2654435769u)>>8u)/16777216.;
+ var sum=0.;let count=select(4,8,gloss>100.);
+ for(var i=0;i<count;i++){
+   let r=u[q+3u]*sqrt((f32(i)+turn)/f32(count));let t=tau*turn+2.399963*f32(i);
+   sum+=pow(saturate(dot(n,normalize(normalize(l+r*(a*cos(t)+b*sin(t)))-d))),gloss);
+ }
+ return sum/f32(count);
+}
 // BEGIN isolated lights
 fn subjectLights(p:vec3f)->vec3u{return vec3u(0);}
 fn subjectChoice(p:vec3f,n:vec3f,sheet:bool,lights:vec3u,front:vec3f,back:vec3f,diffuse:bool)->vec3f{return vec3f(-1,1,0);}
@@ -550,36 +708,112 @@ fn subjectEmitter(p:vec3f,j:u32,lights:vec3u,budget:i32,material:WetReceiver)->S
  return rigLight(j,p,64u+8u*j,false);
 }
 // END isolated lights
+// What a surface is called in the guide of a moving frame. A planting is
+// negative on the street camera, a street is negative on the plant camera.
+// Both fit exactly in the half-float tag.
+fn subjectName(kind:i32,primitive:u32)->f32{
+ if(kind<0){return 0.;}
+ if(u[1]==10.){return select(1920.,320.,kind==4);}
+ let tag=f32(64*(kind-9));
+ if(u[1]!=7.&&u[1]!=6.){return tag;}
+ let group=mesh[primitive+3u].w;
+ var bed=0u;
+ for(var k=1u;2u*k<=u32(u[1090]);k++){
+   if(4u*primitive<u32(u[371u+8u*k])){break;}
+   bed=k;
+ }
+ // 1..17 are measured head displacements. Codes 18..57 name each bed and one
+ // of its three heads, blades, or pollinator.
+ if(bed==0u&&group>0.&&group<=17.&&u[1]==7.){return tag+group;}
+ let code=18.+5.*f32(bed)+clamp(select(group+2.,group+1.,group>0.),0.,4.);
+ return select(-(tag+code),tag+code,u[1]==7.);
+}
+// A moving view paints every surface as if nothing stood between it and its
+// lights (dist/outline-subject.wgsl sets painting). A ray then only has to
+// bring how much of that light arrives, which no pattern of the surface shows.
+const painting=false;
+const grainy=true;
+var<private> bare:vec3f;
+// The leaf below the beetle is a parabola with a thin midrib (beetleLeaf in
+// dist/subjects.js). So it takes no walk through the tree to know where a ray
+// from above meets it. xyz: the slope there, w: how far away it is, or 0.
+const leafForm=vec4f(-.003,.155,13.,.00036);
+const leafSize=vec2f(.043,.0125);
+const leafTint=vec3f(.126,.272,.021);
+fn leafAhead(p:vec3f,d:vec3f,reach:f32)->vec4f{
+ let a=leafForm.z*d.z*d.z;let b=d.y-leafForm.y*d.x+2.*leafForm.z*p.z*d.z;
+ let c=p.y-leafForm.x-leafForm.y*p.x+leafForm.z*p.z*p.z;
+ // Where it would meet the leaf without a rib.
+ var far=1.e9;let disc=b*b-4.*a*c;
+ if(b<0.&&disc>=0.){far=2.*c/(sqrt(disc)-b);}
+ // It passes the rib before, above its edge or into its near side.
+ let edge=-p.z/d.z;var near=0.;var side=select(-1.,1.,p.z>=0.);
+ if(edge>0.&&edge<far){
+   if((a*edge+b)*edge+c<leafForm.w){far=edge;}else{near=edge;side=-side;}
+ }
+ if(far>1.){return vec4f(0.);}
+ var t=max(0.,far);var rib=0.;
+ for(var i=0;i<4;i++){
+   rib=leafForm.w*exp(-850.*side*(p.z+t*d.z));
+   t=clamp(t-((a*t+b)*t+c-rib)/min(2.*a*t+b+850.*side*d.z*rib,-.01),near,max(near,far));
+ }
+ let z=p.z+t*d.z;if(t>=reach||abs(p.x+t*d.x)>leafSize.x||abs(z)>leafSize.y){return vec4f(0.);}
+ return vec4f(normalize(vec3f(-leafForm.y,1.,2.*leafForm.z*z+850.*side*rib)),max(t,1.e-7));
+}
+// What a shell or a drop shows is the light of something else: of the garden,
+// or of the leaf in front of it, as if nothing stood between that and its lamps.
+// The rays find how much of this is true.
+fn mirrored(p:vec3f,d:vec3f,reach:f32)->vec4f{
+ var leaf=vec4f(0.);if(u[1]==9.){leaf=leafAhead(p,d,reach);}
+ if(leaf.w<=0.){return vec4f(garden(d),0.);}
+ let q=p+d*leaf.w;var lit=vec3f(.085);
+ for(var j=0u;j<3u;j++){
+   let lamp=rigLight(j,q,64u+8u*j,false);lit+=lamp.tint*(lamp.gain*abs(dot(leaf.xyz,lamp.direction)));
+ }
+ var h:Contact;h.kind=34;h.tint=leafTint;
+ return vec4f(saturate(paintSubject(h,q))*lit,1.);
+}
+// The way that a ray of a moving frame takes through a drop, and what it sees
+// in the end. In paint the rim of the drop mirrors, too.
+fn throughDrop(start:vec3f,dir:vec3f,first:vec3f,inside:bool,eps:f32,k:u32)->vec3f{
+ var p=start;var d=dir;var n=first;var wet=inside;var rim=vec3f(0.);var left=.974;
+ let extent=.5*(mesh[k+1u].xyz-mesh[k].xyz);let middle=mesh[k].xyz+extent;let ior=cauchyIndex(1.333,56.);
+ for(var i=0;i<5;i++){
+   let wave=dielectric(select(1.,ior,wet),select(ior,1.,wet),-dot(d,n));let f=unpolarized(wave);
+   if(wave.ct<=0.||f>.54){d=reflect(d,n);p+=n*eps;}
+   else{
+     if(painting&&i==0){rim=f*mirrored(p+n*eps,reflect(d,n),30.).rgb;left*=1.-f;}
+     d=transmitRay(wave,d,n);p-=n*eps;wet=!wet;
+   }
+   // In the water nothing is farther away than the other side of the drop.
+   let a=(p-middle)/extent;let v=d/extent;let il=1./dot(v,v);let mid=-dot(a,v)*il;let perp=a+v*mid;
+   let far=select(30.,mid+sqrt(max(0.,(1.-dot(perp,perp))*il)),wet);
+   let seen=mirrored(p,d,far);if(!wet||seen.a>0.){return rim+left*seen.rgb;}
+   p+=d*far;n=-normalize((a+v*far)/extent);
+ }
+ return rim;
+}
+// The few surfaces of a moving path are used up behind a drop. What lies there
+// is lit through the same water, and light may turn around in it.
+var<private> submerged:bool;
+// The lens blurs this place more than any fold of a leaf is wide.
+var<private> hazy:bool;
 fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contact)->Event{
    var p=origin;var d=dir;
+   submerged=quick&&(h.kind==37||(submerged&&depth>0));
    if(depth==0&&quick&&u[1033]>.5){
-     var tag=f32(64*(h.kind-9));
-     if(h.kind<0){tag=0.;}
-     motionGuide=vec4f(h.t,tag,0.,0.);
-     if((u[1]==7.||u[1]==6.)&&h.kind>=0){
-       // A planting is negative on the street camera. A street is negative
-       // on the plant camera. Both fit exactly in the half-float tag.
-       let group=mesh[h.primitive+3u].w;
-       var bed=0u;
-       for(var k=1u;2u*k<=u32(u[1090]);k++){
-         if(4u*h.primitive<u32(u[371u+8u*k])){break;}
-         bed=k;
-       }
-       if(bed==0u&&group>0.&&group<=17.&&u[1]==7.){
-         let head=128u+3u*(u32(group)-1u);
-         motionGuide=vec4f(h.t,tag+group,u[head],u[head+1u]);
-       }else{
-         // 1..17 are measured head displacements. Codes 18..57 name
-         // each bed and one of its three heads, blades, or pollinator.
-         let code=18.+5.*f32(bed)+clamp(select(group+2.,group+1.,group>0.),0.,4.);
-         motionGuide.y=select(-(tag+code),tag+code,u[1]==7.);
-       }
+     let name=subjectName(h.kind,h.primitive);
+     motionGuide=vec4f(h.t,name,0.,0.);
+     let group=u32(abs(name))%64u;
+     if(u[1]==7.&&name>=64.&&group>0u&&group<=17u){
+       let head=128u+3u*(group-1u);
+       motionGuide.z=u[head];motionGuide.w=u[head+1u];
      }
    }
    if(h.kind<0){if(medium== -2){return finishPath(vec3f(0));}return finishPath(garden(d));}
    p+=d*h.t;let inside=dot(h.n,d)>0.;var n=select(h.n,-h.n,inside);
    let relief=subjectRelief(p,d,depth,h);
-   let color=paintSubject(h,p)*(1.+relief.tint);var light=color*select(.085,.035,h.kind==30)*min(1.,u[68]+u[76]+u[84]);
+   let color=beyondSubject(h.kind,h.uv.y,paintSubject(h,p)*(1.+relief.tint));var light=color*select(.085,.035,h.kind==30)*min(1.,u[68]+u[76]+u[84]);
    var gloss=select(select(30.,190.,h.kind>=35&&h.kind<=37),54.,h.kind==30);
    var shine=select(select(.034,1.45,h.kind>=35&&h.kind<=37),.116,h.kind==30);
    var eps=select(.000012,.0000009,u[1]==9.);
@@ -590,7 +824,7 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
    let rib=h.kind==38&&mesh[h.primitive+2u].w==0.&&h.uv.y< -1.5;
    if(rib){shine=.31;gloss=47.;}
    if(jacket){shine=.074;gloss=43.;}
-   if((tissue||jacket)&&depth==0){shade=tissueNormal(h,h.n);}
+   if((tissue||jacket)&&depth==0&&!hazy){shade=tissueNormal(h,h.n);}
    shade=siteNormal(shade,relief);
    if(inside){shade=-shade;}
    var albedo=select(color,saturate(color),tissue);
@@ -631,6 +865,8 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
    let offer=subjectChoice(p,shade,sheet,lights,reflected,through,depth>1&&medium== -2);
    let single=offer.x== -2.;
    let count=select(select(0u,1u,offer.x>0.),lights.z,offer.x<0.);
+   // Only a mesh that fills a world of its own is painted, no bed in a street.
+   let weigh=painting||(watched&&depth==0&&u[1]>6.&&u[1]<10.);if(weigh){bare=light;}
    for(var index=0u;index<select(3u+count,1u,single);index++){
      let slot=select(index,3u+u32(offer.z),index>=3u&&offer.x>0.);
      let j=select(slot,u32(offer.z),single);
@@ -639,6 +875,7 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
      light+=lamp.wet;
      if(lamp.gain<=0.||largest(lamp.tint)<=0.){continue;}
      let l=lamp.direction;let practical=j>=3u;
+     let toward=select(vec4f(l,lamp.reach),lampSpot,lampSpot.w>0.&&!practical);
      let fine=dot(shade,l);let nd=select(dot(n,l),fine,practical);
      if(nd<0.&&skin){
        if(!quick&&depth==0){light+=lamp.tint*skinThrough(p,n,l,albedo,lamp.reach,eps,limit-depth)*lamp.gain;}
@@ -654,7 +891,8 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
        let direction=select(n,baseNormal,displaced);
        let c=select(nd,dot(baseNormal,l),displaced);
        let source=select(p,site,displaced)+direction*select(eps,-eps,c<0.);
-       let gate=subjectVisibility(source,l,lamp.reach,limit-depth);
+       var gate=vec3f(1.);
+       if(!painting){gate=subjectVisibility(source,toward.xyz,toward.w,max(limit-depth,select(0,2,submerged)));}
        let cosine=select(max(0.,select(fine,-fine,c<0.)),abs(c),displaced);
        let response=select(reflected,through,c<0.)*(cosine*gate);
        if(displaced){diff=mix(diff,response,scatter);}
@@ -665,11 +903,30 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
        continue;
      }
      var spec=0.;
-     if(nd>0.){spec=shine*pow(saturate(dot(shade,normalize(l-d))),gloss);}
+     if(nd>0.){
+       if(toward.w!=lamp.reach){spec=shine*rigGloss(p,lampRig.x,lampRig.y>0u,shade,d,gloss);}
+       else{spec=shine*pow(saturate(dot(shade,normalize(l-d))),gloss);}
+     }
      let highlight=select(vec3f(1.),4.*film,foil)*(spec*vis);
      light+=bandProduct(lamp.tint,diff+highlight)*lamp.gain;
+     if(weigh){
+       let open=select(reflected,through,nd<0.)*max(0.,select(fine,-fine,nd<0.));
+       bare+=lamp.tint*(open+select(vec3f(1.),4.*film,foil)*spec)*lamp.gain;
+     }
    }
-   if(depth>=limit){return finishPath(light);}
+   if(weigh){
+     if(h.kind>=35&&h.kind<=37){
+       let face=facetRelief(n,relief,d,h.kind!=37);
+       if(h.kind==37){bare=bare*.045+throughDrop(p,d,face,inside,eps,h.primitive);}
+       else{
+         let f=.056+.85*pow(saturate(1.+dot(d,face)),5.);
+         bare=mix(bare,mirrored(p+face*eps,reflect(d,face),30.).rgb,f);
+       }
+     }
+     painted=vec4f(max(bare,vec3f(.00002)),2.);
+   }
+   if(painting){return finishPath(painted.rgb);}
+   if(depth>=limit&&!(submerged&&h.kind==37)){return finishPath(light);}
    if(h.kind==37){
      n=facetRelief(n,relief,d,false);
      let ior=cauchyIndex(1.333,56.);
@@ -677,7 +934,7 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
      let f=unpolarized(wave);
      if(wave.ct<=0.||select(random()<f,f>.54,quick)){d=reflect(d,n);p+=n*eps;}
      else{d=transmitRay(wave,d,n);p-=n*eps;}
-     return scatterPath(light*.045,vec3f(.987),p,d,medium);
+     var on=scatterPath(light*.045,vec3f(.987),p,d,medium);on.transfer=submerged&&depth>=limit;return on;
    }
    if(h.kind==35||h.kind==36){
      n=facetRelief(n,relief,d,true);
@@ -716,6 +973,7 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
 
 fn surfaceStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
   if(u[1]==10.){return silkStep(p,d,depth,medium,limit);}
+  if(u[2168]==5.){return subjectRays(p,d);}
   return subjectStepHit(p,d,depth,medium,limit,intersect(p,d,30.,false));
 }
 fn shutterInterval(origin:vec3f,d:vec3f)->vec3f{return vec3f(0);}
@@ -886,35 +1144,11 @@ fn silkHit(p:vec3f,d:vec3f)->Contact{
    }
    return hit;
 }
-// The pose and water clock are fixed once for each exposure sample.
-// Path termination and throughput belong to the shared integrator.
-fn silkStep(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32)->Event{
-   var p:vec3f=origin;
-   var d:vec3f=dir;
-   var hit:Contact=silkHit(p,d);
-   if(depth==0&&quick&&u[1033]>.5){
-     let material=select(0.,select(1920.,320.,hit.kind==4),hit.kind>=0);
-     motionGuide=vec4f(hit.t,material,0.,0.);
-   }
-   var dist:f32=hit.t;
-   if(hit.kind<0){
-     var sky:vec3f=horizonLight(d);
-     if(depth>0){sky=mul(sky,.84);}
-     return finishPath(sky);
-   }
-   if(hit.kind==4){
-     p=mad(p,d,dist);
-     var m:vec3f=siteNormal(hit.n,silkRelief(hit,p,d,depth));
-     var mu:f32=saturate(-dot(d,m));
-     var fresnel:f32=waterReflectance(mu);
-     if(u[43]>=0.){fresnel*=.23+1.31*sq(cos(u[43]));}
-     var base:vec3f=lerp(v(.0018,.008,.018),v(.023,.035,.051),smoothstep(4.,35.,dist));
-     if(depth>=limit){return finishPath(base);}
-     d=mad(d,m,2.*mu);
-     p=mad(p,hit.n,.00012);
-     return scatterPath(base,uni(min(1.,fresnel)*.94),p,normalize(d),medium);
-   }
-   p=mad(p,d,hit.t);
+var<private> silkColor:vec3f;
+var<private> silkNormal:vec3f;
+// The light that a place on the cloth sends back, before any bounce.
+fn silkGlow(origin:vec3f,d:vec3f,hit:Contact,depth:i32)->vec3f{
+   var p:vec3f=mad(origin,d,hit.t);
    var weave:Relief=silkRelief(hit,p,d,depth);
    var n:vec3f=siteNormal(hit.n,weave);
    if(dot(d,n)>0.){n=mul(n,-1.);}
@@ -940,7 +1174,7 @@ fn silkStep(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32)->Event{
      var tint:vec3f=rgb(u32(q+4));
      if(largest(tint)<=0.){continue;}
      var l:vec3f=sub(rgb(u32(q)),p);
-     if((!quick)){
+     if(!quick||watched){
        var plane:vec3f=normalize(sub(rgb(u32(q)),v(0.,1.16,0.)));
        var a:vec3f=normalize(cross(plane,v(0.,1.,0.)));
        var b:vec3f=cross(a,plane);
@@ -952,7 +1186,7 @@ fn silkStep(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32)->Event{
      l=normalize(l);
      var nd:f32=dot(n,l);
      var vis:f32=1.;
-     if((!quick)){
+     if(!quick||watched){
        var shift:f32=.00065;
        if(nd<0.){shift=-.00065;}
        var shadeHit:Contact=intersect(mad(p,n,shift),l,sqrt(l2),true);
@@ -964,6 +1198,88 @@ fn silkStep(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32)->Event{
      var material:vec3f=mad(mul(color,co*.86),lerp(uni(.59),color,.48),sheen);
      light=mad(light,prod(tint,material),vis/l2);
    }
-   if(quick||depth>=limit){return finishPath(light);}
-   return diffusePath(light,mul(color,.47),mad(p,n,.00065),n,medium);
+   silkColor=color;silkNormal=n;
+   return light;
+}
+// The pose and water clock are fixed once for each exposure sample.
+// Path termination and throughput belong to the shared integrator.
+// The lake is a formula as long as no cloth is in the way. The outline pass
+// paints it at every pixel of a moving view (dist/outline-subject.wgsl), and a
+// ray only brings the difference. rgb: the lake with the sky in it, w: the
+// share of what it mirrors.
+struct Lake{light:vec3f,base:vec3f,up:vec3f,gate:f32,image:f32}
+fn silkLake(p:vec3f,d:vec3f,t:f32)->Lake{
+ let planar=length(d.xz);let ahead=select(vec2f(0.,1.),d.xz/planar,planar>1.e-6);
+ let wide=abs(movedBundle(bundle,t).y)*pixelAngle();
+ let w=wavesUnder(p.x+t*d.x,p.z+t*d.z,ahead,wide/max(.0001,-d.y),wide);
+ let polar=select(1.,.23+1.31*sq(cos(u[43])),u[43]>=0.);
+ var o:Lake;
+ o.base=mix(vec3f(.0018,.008,.018),vec3f(.023,.035,.051),smoothstep(4.,35.,t));
+ let level=normalize(vec3f(-w.slope.x,1.,-w.slope.y));let c=saturate(-dot(d,level));
+ o.up=normalize(d+2.*c*level);
+ let rough=sqrt(w.spread);let fine=rough.x+rough.y>.0015;
+ let count=select(1,2,fine);let turn=select(vec2f(.5),vec2f(random(),random()),fine);
+ var sum=vec3f(0.);var share=0.;var all=0.;
+ for(var i=0;i<count;i++){
+   var slope=w.slope;
+   if(fine){
+     let q=clamp(vec2f((f32(i)+turn.x)*.5,fract(turn.y+.618034*f32(i))),vec2f(.02),vec2f(.98));
+     let g=.5513*log(q/(1.-q))*rough;slope+=ahead*g.x+vec2f(-ahead.y,ahead.x)*g.y;
+   }
+   let n=normalize(vec3f(-slope.x,1.,-slope.y));let m=-dot(n,d);if(m<=.0001){continue;}
+   var r=d+2.*m*n;r.y=abs(r.y);
+   let F=min(1.,polar*waterReflectance(saturate(m)))*.94;let visible=m/n.y;
+   sum+=visible*F*horizonLight(r);share+=visible*F;all+=visible;
+ }
+ o.image=select(t,60000.,w.finer>.5);
+ o.gate=share/max(all,1.e-6);o.light=o.base+.84*sum/max(all,1.e-6);
+ return o;
+}
+fn lakeAhead(p:vec3f,d:vec3f)->f32{
+ if(d.y>-.00002||p.y<=.0001){return -1.;}
+ let t=-p.y/d.y;return select(-1.,t,t<80.);
+}
+fn watchedSilk(p:vec3f,d:vec3f)->Event{
+ let t=lakeAhead(p,d);
+ let hit=intersect(p,d,select(80.,t,t>0.),false);
+ motionGuide=vec4f(select(select(80.,t,t>0.),hit.t,hit.kind>=0),0.,0.,0.);
+ if(hit.kind>=0){motionGuide.y=1920.;return finishPath(silkGlow(p,d,hit,0));}
+ if(t<0.){painted=vec4f(horizonLight(d),1.);return finishPath(painted.rgb);}
+ motionGuide.y=320.;
+ let lake=silkLake(p,d,t);painted=vec4f(lake.light,1.);
+ let start=p+t*d+vec3f(0.,.00012,0.);var up=lake.up;up.y=max(abs(up.y),.0001);
+ let cloth=intersect(start,up,80.,false);
+ if(cloth.kind<0){motionGuide.z=lake.image;return finishPath(lake.light);}
+ motionGuide.z=t+cloth.t;pathLength=t;
+ return finishPath(lake.base+lake.gate*silkGlow(start,up,cloth,1));
+}
+fn silkStep(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32)->Event{
+   if(watched){return watchedSilk(origin,dir);}
+   var p:vec3f=origin;
+   var d:vec3f=dir;
+   var hit:Contact=silkHit(p,d);
+   if(depth==0&&quick&&u[1033]>.5){
+     motionGuide=vec4f(hit.t,subjectName(hit.kind,hit.primitive),0.,0.);
+   }
+   var dist:f32=hit.t;
+   if(hit.kind<0){
+     var sky:vec3f=horizonLight(d);
+     if(depth>0){sky=mul(sky,.84);}
+     return finishPath(sky);
+   }
+   if(hit.kind==4){
+     p=mad(p,d,dist);
+     var m:vec3f=siteNormal(hit.n,silkRelief(hit,p,d,depth));
+     var mu:f32=saturate(-dot(d,m));
+     var fresnel:f32=waterReflectance(mu);
+     if(u[43]>=0.){fresnel*=.23+1.31*sq(cos(u[43]));}
+     var base:vec3f=lerp(v(.0018,.008,.018),v(.023,.035,.051),smoothstep(4.,35.,dist));
+     if(depth>=limit){return finishPath(base);}
+     d=mad(d,m,2.*mu);
+     p=mad(p,hit.n,.00012);
+     return scatterPath(base,uni(min(1.,fresnel)*.94),p,normalize(d),medium);
+   }
+   var glow:vec3f=silkGlow(p,d,hit,depth);
+   if(quick||depth>=limit){return finishPath(glow);}
+   return diffusePath(glow,mul(silkColor,.47),mad(mad(p,d,hit.t),silkNormal,.00065),silkNormal,medium);
 }

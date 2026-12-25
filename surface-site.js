@@ -1,25 +1,25 @@
-import {grassSite,grassShear,grassPoint,grassNormal,grassGradient} from './meadow.js?v=2dd5bd0e76d4'
-import {hasFreeSurface,waterAt} from './water.js?v=2dd5bd0e76d4'
-import {flightPose,flightTag} from './flight.js?v=2dd5bd0e76d4'
-import {sampleName,materialPoint,displacement} from './lattice.js?v=2dd5bd0e76d4'
-import {windowGround,windowSample,paneBasis} from './window-frame.js?v=2dd5bd0e76d4'
-import {participant} from './streets.js?v=2dd5bd0e76d4'
-import {actorPose} from './actors.js?v=2dd5bd0e76d4'
-import {plantContact,chartAxes} from './plant-site.js?v=2dd5bd0e76d4'
-import {identify as plankter,cellFrame,cellTag} from './drop.js?v=2dd5bd0e76d4'
-import {localMaterial,staticTag} from './surface-material.js?v=2dd5bd0e76d4'
-import {capSite,capFrame} from './meniscus.js?v=2dd5bd0e76d4'
-import {clothAddress,clothFrame} from './drape.js?v=2dd5bd0e76d4'
+import {grassSite,grassShear,grassPoint,grassNormal,grassGradient} from './meadow.js?v=e4181a4310c5'
+import {hasFreeSurface,waterAt} from './water.js?v=e4181a4310c5'
+import {flightPose,flightTag} from './flight.js?v=e4181a4310c5'
+import {sampleName,materialPoint,displacement} from './lattice.js?v=e4181a4310c5'
+import {windowGround,windowSample,paneBasis} from './window-frame.js?v=e4181a4310c5'
+import {participant} from './streets.js?v=e4181a4310c5'
+import {actorPose} from './actors.js?v=e4181a4310c5'
+import {plantContact,chartAxes} from './plant-site.js?v=e4181a4310c5'
+import {identify as plankter,cellFrame,cellTag} from './drop.js?v=e4181a4310c5'
+import {localMaterial,staticTag} from './surface-material.js?v=e4181a4310c5'
+import {capSite,capFrame} from './meniscus.js?v=e4181a4310c5'
+import {clothAddress,clothFrame} from './drape.js?v=e4181a4310c5'
 // A site has a persistent entity, a chart on the entity and a metric offset.
 // No camera direction, sample count, tessellation index or cache key enters
 // the address. See docs/convergence-plan.md for the nominal material models.
-import {cell,digest,here,wingHit,beeWing,seedOf} from './continuum.js?v=2dd5bd0e76d4'
-import {districtParent,plantedScene,districtSample} from './light-field.js?v=2dd5bd0e76d4'
-import {wingAxes,wingPitch} from './wing.js?v=2dd5bd0e76d4'
-import {worldPoint,localPoint,districtVector,gardenVector,toDistrict,toGarden} from './spatial.js?v=2dd5bd0e76d4'
-import {subjectBase} from './subjects.js?v=2dd5bd0e76d4'
-import {pollinatorPose,pollinatorBasis} from './garden.js?v=2dd5bd0e76d4'
-import {identify} from './entity.js?v=2dd5bd0e76d4'
+import {cell,digest,here,wingHit,beeWing,seedOf} from './continuum.js?v=e4181a4310c5'
+import {districtParent,plantedScene,districtSample} from './light-field.js?v=e4181a4310c5'
+import {wingAxes,wingPitch} from './wing.js?v=e4181a4310c5'
+import {worldPoint,localPoint,districtVector,gardenVector,toDistrict,toGarden} from './spatial.js?v=e4181a4310c5'
+import {subjectBase} from './subjects.js?v=e4181a4310c5'
+import {pollinatorPose,pollinatorBasis} from './garden.js?v=e4181a4310c5'
+import {identify} from './entity.js?v=e4181a4310c5'
 export {identify}
 
 const axes=['x','y','z']
@@ -134,6 +134,8 @@ export function addressHit(s,hit){
  const type=hit[5],theme=hit[9]||0,object=hit[0]>=0?s.objects?.[hit[0]]:null
  const wing=kind.mode===8?wingHit(hit[10],hit[11]):null
  const site={...kind,normal,type,theme}
+ if(hit.tinted)site.tinted=true
+ if(hit.style!=null)site.style=hit.style
  let rest=worldPoint(s,point),tag=['surface',type,theme,hit.patch?.id??0]
  if(hit.instance!=null){
    site.instance=hit.instance

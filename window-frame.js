@@ -1,19 +1,21 @@
-import {horizon} from './earth-render.js?v=2dd5bd0e76d4'
-import {districtViews} from './district-views.js?v=2dd5bd0e76d4'
-import {actorFrame} from './actor-frame.js?v=2dd5bd0e76d4'
-import {streetLights} from './stage.js?v=2dd5bd0e76d4'
+import {horizon} from './earth-render.js?v=e4181a4310c5'
+import {districtViews} from './district-views.js?v=e4181a4310c5'
+import {actorFrame} from './actor-frame.js?v=e4181a4310c5'
+import {withBeams} from './beams.js?v=e4181a4310c5'
+import {streetLights} from './stage.js?v=e4181a4310c5'
 // A wet pane is local to its camera. The outer scene keeps the exact same
 // map, material seed, solar direction, clock, props and actor acceleration
 // structure as a normal district exposure. The cap index follows the
 // resident planting nodes. Both remain visible to secondary rays.
-import {wetSurface} from './rain-glass.js?v=2dd5bd0e76d4'
-import {pack} from './world.js?v=2dd5bd0e76d4'
-import {districtView,places,street,attach} from './streets.js?v=2dd5bd0e76d4'
-import {fields,frameField,generateField} from './field.js?v=2dd5bd0e76d4'
-import {fieldDestination} from './stream.js?v=2dd5bd0e76d4'
-import {frameFor} from './light-field.js?v=2dd5bd0e76d4'
-import {plantingEyes} from './practical.js?v=2dd5bd0e76d4'
-import {frameBasis,lensCentre,toGarden,gardenVector,toDistrict,localPoint} from './spatial.js?v=2dd5bd0e76d4'
+import {wetSurface} from './rain-glass.js?v=e4181a4310c5'
+import {pack} from './world.js?v=e4181a4310c5'
+import {districtView,places,street,attach} from './streets.js?v=e4181a4310c5'
+import {mapOf} from './years.js?v=e4181a4310c5'
+import {fields,frameField,generateField} from './field.js?v=e4181a4310c5'
+import {fieldDestination} from './stream.js?v=e4181a4310c5'
+import {frameFor} from './light-field.js?v=e4181a4310c5'
+import {plantingEyes} from './practical.js?v=e4181a4310c5'
+import {frameBasis,lensCentre,toGarden,gardenVector,toDistrict,localPoint} from './spatial.js?v=e4181a4310c5'
 
 export const windowFields=['quay','alpine','canyon','estuary']
 export const hereWindow=3+windowFields.length
@@ -25,7 +27,7 @@ export function mountWindow(s,ground,city){
  s.time+=s.epoch
  s.paneSite=site
  s.lightField=hereWindow
- if(city?.key===site.key)districtViews.retain(places.get(site.key),city)
+ if(city?.key===site.key)districtViews.retain(mapOf(site),city)
  return s
 }
 const unused=new Float32Array(4)
@@ -93,7 +95,7 @@ export function windowSample(s,hit){
 // by the district even when the attachment is tilted or translated.
 export function paneContext(s){
  const base=fieldOf(s)
- const map=places.get(base.key)
+ const map=mapOf(base)
  if(!map)throw Error('The district behind the pane is unavailable')
  const ground=windowGround(s,base)
  const city=districtView(ground,undefined,map)
@@ -124,7 +126,7 @@ export function windowFrame(s,quick,side,aspect=1.5,available=null){
  const {ground,scene:eye,basis,base,city}=paneContext(s)
  const field=frameFor(eye,city,null,quick,side,aspect,available)
  const {dynamic}=actorFrame(ground,city,quick,field?.params)
- const params=field?.params??streetLights(ground,pack(ground),city),lens=pack(s)
+ const params=withBeams(ground,city,field?.params??streetLights(ground,pack(ground),city)),lens=pack(s)
  params.set(lens.subarray(1280,1324),1280)
  params[1327]=lens[1327]
  params.set(lens.subarray(1389,1395),1389)

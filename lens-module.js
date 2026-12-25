@@ -1,9 +1,9 @@
-import {imageRef,imageBytes} from './print-asset.js?v=2dd5bd0e76d4'
-import {dynamicWords,tagActor,tagInstance,tagBed} from './actor-id.js?v=2dd5bd0e76d4'
-import {maxPacket,packetSize as packetWords} from './practical.js?v=2dd5bd0e76d4'
-import {sectionOnly} from './transport.js?v=2dd5bd0e76d4'
-import {wingCharts,wingWords} from './wing.js?v=2dd5bd0e76d4'
-import {installPlanet} from './earth-film.js?v=2dd5bd0e76d4'
+import {imageRef,imageBytes} from './print-asset.js?v=e4181a4310c5'
+import {tagActor,tagInstance,tagBed} from './actor-id.js?v=e4181a4310c5'
+import {maxPacket,packetSize as packetWords} from './practical.js?v=e4181a4310c5'
+import {sectionOnly} from './transport.js?v=e4181a4310c5'
+import {wingCharts,wingWords} from './wing.js?v=e4181a4310c5'
+import {installPlanet} from './earth-film.js?v=e4181a4310c5'
 // Feature detection uses an empty module returning i8x16.splat(0).
 // Old engines download just the scalar binary. Both have the same ABI.
 const probe=new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,
@@ -18,14 +18,14 @@ async function load(path){
 export async function loadLens(){
  if(WebAssembly.validate(probe)){
    try{
-     const module=await load('./lens.wasm?v=2dd5bd0e76d4')
+     const module=await load('./lens.wasm?v=e4181a4310c5')
      accelerated.add(module)
      return module
    }catch(error){
      if(!(error instanceof WebAssembly.CompileError))throw error
    }
  }
- return load('./lens-scalar.wasm?v=2dd5bd0e76d4')
+ return load('./lens-scalar.wasm?v=e4181a4310c5')
 }
 
 // Keep this binding dependency-free. Trace workers need the compiled lens
@@ -34,7 +34,7 @@ export function engine(wasm){
   // The portrait, a local textile and the Earth atlas are mutually
   // exclusive users of one WASM allocation. Replacing a resident image
   // does not change the bound portrait or expose private fabric pixels.
-  let coast,portrait,art,resident,chartImage,chartValid,surveyWords
+  let coast,portrait,art,resident,chartImage,chartValid,surveyWords,groundWords
   const instance=new WebAssembly.Instance(wasm,{wasi_snapshot_preview1:{proc_exit(){},random_get(){return 1}}});
   const api=instance.exports;
   let data,pixels,albedo
@@ -45,6 +45,13 @@ export function engine(wasm){
     albedo=new Uint8Array(api.memory.buffer,api.portrait(),4194304)
   }
   bind()
+  // The table of what stands or moves. A scene with more than a full street makes it larger.
+  function room(table,words){
+    const at=api[table](words)
+    if(!at)throw new RangeError('This scene holds more than there is room for.')
+    if(data.buffer!==api.memory.buffer)bind()
+    return new Float32Array(api.memory.buffer,at,Math.max(words,4))
+  }
   function bindImage(image){
     if(!coast&&resident===image)return
     if(image)albedo.set(imageBytes(image))
@@ -77,30 +84,17 @@ export function engine(wasm){
      data[1026]=quick
      const copy=(addr,n)=>{const a=new Float32Array(api.memory.buffer,addr,n);return shared?a:a.slice()};
      const obj={params:data.slice(0,packetSize)};
+     // The beam finds the hairs and veins of a wing in its rest chart.
+     if(data[1324]!==11&&data[1366]>0&&data[1372]>0&&data[1373]<1)obj.sites=new Uint32Array(wingCharts().slice().buffer)
      if(sectionOnly(data)&&w&&h){
        // The packed motion grid has fewer pixels at the edges. Load
        // every model resolvable at the highest (tracked) ray density.
        const grid=data[1033]===1&&data[1092]>0
        const n=grid?api.sectionData(Math.max(w,data[1092]),Math.max(h,data[1093])):api.sectionData(w,h)
        if(n<16||n>pixels.length)throw Error('Invalid scientific model')
+       // A GPU carves the relief of a slide by itself (carve in dist/gpu.js).
        obj.model=copy(api.output(),n)
        return obj
-     }
-     if(data[1324]===11&&w&&h){
-       const count=api.reliefLayout(w,h)
-       if(!count)throw Error('Invalid objective dimensions')
-       const field=obj.field=copy(api.output(),count)
-       const [pitch,rows,capacity]=field
-       // Bound the geometry upload even on devices with a much larger
-       // storage limit. Oversize captures use the rolling row cache.
-       if(pitch*rows>2**24)throw Error('Objective relief exceeds the 128 MiB upload budget')
-       const sites=obj.sites=new Uint32Array(pitch*rows*2)
-       for(let first=0;first<rows;first+=capacity){
-         const n=Math.min(capacity,rows-first)
-         const addr=api.reliefStrip(first,n)
-         if(!addr)throw Error('Invalid relief strip')
-         sites.set(new Uint32Array(api.memory.buffer,addr,pitch*n*2),pitch*first*2)
-       }
      }
      if(data[1]<6){
        obj.planes=copy(planes,32*76);
@@ -127,7 +121,7 @@ export function engine(wasm){
      rgb.fill(0,j)
    },
    setTraversal(offset,nodes){
-    const city=new Float32Array(api.memory.buffer,api.blocks(),1440012);
+    const city=room('blocks',nodes&&offset?offset+nodes.length:0)
     if(offset)city.set(nodes,offset);
     city[2]=offset
    },
@@ -135,7 +129,7 @@ export function engine(wasm){
     if(nodes)new Float32Array(api.memory.buffer,api.detailBlocks(),5242880).set(nodes)
     if(vertices)new Float32Array(api.memory.buffer,api.detailVerts(),1048576).set(vertices,offset)
    },
-   planet({atlas,chart,survey}){
+   planet({atlas,chart,survey,ground}){
     // A worker receives the packed words, a direct caller both levels.
     const words=survey?.base??survey
     if(words&&words!==surveyWords){
@@ -144,8 +138,20 @@ export function engine(wasm){
       if(at)new Uint32Array(api.memory.buffer,at,words.length).set(words)
       surveyWords=words
     }
+    const around=ground?.words??ground
+    if(around&&around!==groundWords){
+      const at=api.earthGround(around.length)
+      if(data.buffer!==api.memory.buffer)bind()
+      if(at)new Uint32Array(api.memory.buffer,at,around.length).set(around)
+      groundWords=around
+    }
     if(atlas&&atlas!==coast){installPlanet(api,atlas);coast=atlas;resident=art=undefined}
     if(chart&&chart!==chartImage){chartImage=chart;chartValid=false}
+   },
+   // Single solids of the resident tree, each with its place and its words.
+   rewrite(list){
+    const memory=new Float32Array(api.memory.buffer,api.blocks(),1440012)
+    for(const [k,words] of list){memory.set(words,k);if(instances)(instances.source??instances).set(words,k)}
    },
    upload(blocks,actors,letters,texture){
     const traversal=blocks?.traversal
@@ -156,7 +162,7 @@ export function engine(wasm){
     if(blocks)instances=blocks
     if(!blocks&&texture)portrait=texture
     if(blocks)art=texture??imageRef(blocks)
-    if(blocks)new Float32Array(api.memory.buffer,api.blocks(),1440012).set(blocks);
+    if(blocks)room('blocks',blocks.length).set(blocks)
     if(traversal)this.setTraversal(blocks.length,traversal)
     if(actors?.updates){
       const cells=new Uint32Array(api.memory.buffer,api.detailBlocks(),5242880)
@@ -168,10 +174,10 @@ export function engine(wasm){
       // Omitted data reuses the current hierarchy. An explicitly empty
       // actor packet must never expose leaves from the preceding pose.
       actorBuffer=null
-      new Float32Array(api.memory.buffer,api.actors(),4).fill(0)
+      room('actors',4).fill(0)
     }else if(actors){
       actorBuffer=actors
-      new Float32Array(api.memory.buffer,api.actors(),dynamicWords).set(actors)
+      room('actors',actors.length).set(actors)
     }
     if(letters)new Uint8Array(api.memory.buffer,api.letters(),98304).set(letters)
   },set(p,image=art){
@@ -195,14 +201,16 @@ export function engine(wasm){
     }
     api.setup()},get pixels(){return pixels},render:api.render,pick(x,y,w,h,surface=false){api.pick(x,y,w,h,+surface)
     const hit=pixels.slice(0,12)
+    if(pixels[43]>0)hit.panes=[pixels[42],pixels[43]]
+    hit.ray=Array.from(pixels.subarray(44,50))
     if(pixels[16]<0){
       hit.local=Array.from(pixels.subarray(13,20))
       if(pixels[16]===-3)hit.local.push(...pixels.subarray(28,38))
     }else if(pixels[16])hit.local=Array.from(pixels.subarray(13,17))
     tagBed(patches,hit,pixels[12])
     if(pixels[27]>=0)tagInstance(instances,hit,pixels[27])
-    if(pixels[26]>=0)tagActor(actorBuffer,hit,pixels[26])
     if(pixels[41])hit.actorRest=Array.from(pixels.subarray(38,41))
+    if(pixels[26]>=0)tagActor(actorBuffer,hit,pixels[26])
     if(pixels[21]>0)hit.part=Array.from(pixels.subarray(20,26))
     return hit}}
 }

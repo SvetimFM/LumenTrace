@@ -1,13 +1,16 @@
 // The chart is an input texture for the same optical worker. Rasterize it
 // there on demand, and discard the scratch surfaces before tracing.
-import {flightLots} from './earth-buildings.js?v=2dd5bd0e76d4'
-import {sunlight} from './mapdata.js?v=2dd5bd0e76d4'
-import {chartAt} from './earth-navigation.js?v=2dd5bd0e76d4'
-import {make,path} from './earth-coast.js?v=2dd5bd0e76d4'
-import {rng} from './world.js?v=2dd5bd0e76d4'
+import {flightLots} from './earth-buildings.js?v=e4181a4310c5'
+import {sunlight} from './mapdata.js?v=e4181a4310c5'
+import {chartAt} from './earth-navigation.js?v=e4181a4310c5'
+import {make,path} from './earth-coast.js?v=e4181a4310c5'
+import {rng} from './world.js?v=e4181a4310c5'
 
 const {sin,cos,atan2,min}=Math
+// The chart holds square roots, and the planet shows it at .85 of its brightness.
+const code=colour=>'#'+colour.map(v=>Math.round(255*min(1,Math.sqrt(v/.85))).toString(16).padStart(2,'0')).join('')
 function soil(g){
+ if(g.colour&&g.biome!=='sea')return code(g.colour)
  return g.biome==='sea'?'#0a3456':g.biome==='arid'?'#bb8350':g.biome==='tundra'?'#bfcdd6':'#445b3c'
 }
 // Tint only built areas using the same roof-coverage samples as the
@@ -73,9 +76,9 @@ function district(g,s,custom){
    c.drawImage(mask.canvas,0,0,2048,2048);c.restore()
    mask.canvas.width=mask.canvas.height=1
  }
- for(const [,p,,tone] of buildings){
+ for(const [,p,,tone,,ink] of buildings){
    const n=85+Math.floor(tone*91)
-   path(c,p,'rgb('+n+','+(n-5)+','+(n-10)+')')
+   path(c,p,ink==null?'rgb('+n+','+(n-5)+','+(n-10)+')':'#'+ink.toString(16).padStart(6,'0'))
    path(c,p.concat(p.slice(0,2)),'#272935',.64)
    c.save();c.clip()
    const x=p[0],y=p[1]
@@ -97,8 +100,16 @@ function wilderness(g,s){
  if(g.biome!=='sea')crowns(c,g,s)
  return c.canvas
 }
+// The shaded sides of the crowns, their colours, and the leaves in the sun. What
+// satellites saw of a wood are its crowns. Where it is open they saw the soil, and
+// the plants are as dark as measured ones (optics/measured/plants.csv).
+function leaves(g){
+ if(!g.colour)return g.biome==='tundra'?['#5f6d70','#5f6d70','#d7e5ea']:g.biome==='arid'?['#8c7840','#8c7840','#bda569']:['#1b3e31','#27472e','#607a44']
+ const woods=g.woods??0,plant=g.biome==='arid'?[.105,.092,.052]:[.044,.054,.025],crown=g.colour.map((v,i)=>v*woods+plant[i]*(1-woods))
+ return [.72,.9,1.7].map(k=>code(crown.map(v=>v*k)))
+}
 function crowns(c,g,settings){
- const s={...settings},snow=g.biome==='tundra',arid=g.biome==='arid',next=rng(s.seed)
+ const s={...settings},next=rng(s.seed),[shade,body,light]=leaves(g)
  sunlight(s)
  const dx=-sin(s.az),dy=-cos(s.az)
  const shadow=s.alt>0?Math.min(4,1/Math.tan(s.alt)):.4
@@ -113,9 +124,9 @@ function crowns(c,g,settings){
  }
  for(const [x,z,h] of g.trees){
    const r=Math.max(.5,h*.25)
-   c.fillStyle=snow?'#5f6d70':arid?'#8c7840':next()<.5?'#1b3e31':'#27472e'
+   c.fillStyle=next()<.5?shade:body
    c.beginPath();c.arc(x,z,r,0,Math.PI*2);c.fill()
-   c.fillStyle=snow?'#d7e5ea':arid?'#bda569':'#607a44'
+   c.fillStyle=light
    for(let k=0;k<4;k++){
      const a=k*1.57+next()
      c.beginPath()

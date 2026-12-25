@@ -1,17 +1,17 @@
-import {scalePath} from './scale-path.js?v=2dd5bd0e76d4'
-import {shutterStrata} from './shutter.js?v=2dd5bd0e76d4'
-import {worldState,stateAt} from './observation.js?v=2dd5bd0e76d4'
-import {refreshAnchor,selection,startDetail,pickFrame,detailZoom,setField} from './inspection.js?v=2dd5bd0e76d4'
-import {resolveDistrict} from './stream.js?v=2dd5bd0e76d4'
-import {orbitalRay,trackSurvey} from './survey.js?v=2dd5bd0e76d4'
-import {ceiling} from './earth-flight.js?v=2dd5bd0e76d4'
-import {metricArrival} from './earth-navigation.js?v=2dd5bd0e76d4'
-import {places} from './streets.js?v=2dd5bd0e76d4'
-import {pickSpecimen} from './specimen.js?v=2dd5bd0e76d4'
+import {scalePath} from './scale-path.js?v=e4181a4310c5'
+import {shutterStrata} from './shutter.js?v=e4181a4310c5'
+import {worldState,stateAt} from './observation.js?v=e4181a4310c5'
+import {refreshAnchor,selection,startDetail,pickFrame,detailZoom,setField} from './inspection.js?v=e4181a4310c5'
+import {resolveDistrict} from './stream.js?v=e4181a4310c5'
+import {orbitalRay,trackSurvey} from './survey.js?v=e4181a4310c5'
+import {ceiling} from './earth-flight.js?v=e4181a4310c5'
+import {metricArrival} from './earth-navigation.js?v=e4181a4310c5'
+import {mapOf} from './years.js?v=e4181a4310c5'
+import {pickSpecimen} from './specimen.js?v=e4181a4310c5'
 // Every frame and shutter stratum resolves its own map coverage. A track
 // can use geographic keyframes, district metres, or a field around a pick.
-import {pathFor,cameraPatch} from './agent-camera.js?v=2dd5bd0e76d4'
-import {coverage} from './coverage.js?v=2dd5bd0e76d4'
+import {pathFor,cameraPatch} from './agent-camera.js?v=e4181a4310c5'
+import {coverage} from './coverage.js?v=e4181a4310c5'
 // Resolve a metric destination in the pinned district before building
 // property tracks. The first leg is expressed as a tangent translation
 // and a logarithmic height, with zero translation at the previous key.
@@ -183,7 +183,7 @@ export function captureTrack(base,plan,frames,view,origin=null){
      let start=frame.local??frame.scene
      let city=frame.city,ray
      if(frame.scene.orbitProjection&&part.track){
-       if(part.track.core)throw Error('Choose an illustrative section first.')
+       if(part.track.core)throw Error('Zoom in below 30 µm first.')
        const gate=pickFrame({...part.track,aspect:width/height},view)
        gate.surface=!part.track.throughGlass
        ray=orbitalRay(frame.scene,gate)
@@ -197,7 +197,7 @@ export function captureTrack(base,plan,frames,view,origin=null){
      }
      if(start.orbitProjection)throw Error('Choose an altitude for the district before setting a local position.')
      if(start.type===6&&film.ground?.city?.key!==start.key)
-       film.ground={city,map:places.get(start.key)}
+       film.ground={city,map:mapOf(start)}
      if(part.track){
        const ready=s=>resolveDistrict(s,city,signal,film.ground)
        if(ray)await trackSurvey(room,start,ray,city?ready:null)

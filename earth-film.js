@@ -1,4 +1,4 @@
-import {maskBytes,unpackMasks} from './earth-coast.js?v=2dd5bd0e76d4'
+import {maskBytes,unpackMasks} from './earth-coast.js?v=e4181a4310c5'
 // Film uses the very same pixel space as pickEarth. Scale intrinsics rather
 // than recomposing the frame when the exposure requests a larger sensor.
 export function planetCamera(view,sun,clouds,key,seed,chartState,width,height){
@@ -41,6 +41,18 @@ export function planetBytes(atlas,heap=new Uint8Array(maskBytes+512*512*4)){
      }
    }
    for(let x=0;x<512;x++)data[4*(x+512*y)+2]=row[x]
+ }
+ // How land varies, for landGrain(): cells of 4, 8 and 16 texels of equal strength.
+ for(let y=0;y<512;y++){
+   row.fill(0)
+   for(let k=4;k<=16;k*=2){
+     const y0=y&-k,step=32/k,dy=weight[(y-y0)*step],corner=(x,z)=>data[4*((x+7*k&511)+512*(z+3*k&511))+1]/255-.5
+     for(let x=0;x<512;x+=k){
+       const nw=corner(x,y0),ne=corner(x+k,y0),sw=corner(x,y0+k),se=corner(x+k,y0+k)
+       for(let j=0;j<k;j++)row[x+j]+=mix(mix(nw,ne,weight[j*step]),mix(sw,se,weight[j*step]),dy)
+     }
+   }
+   for(let x=0;x<512;x++)data[4*(x+512*y)+3]=127.5+row[x]*255/2.6
  }
  return heap
 }

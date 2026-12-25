@@ -1,6 +1,6 @@
-import {places} from './streets.js?v=2dd5bd0e76d4'
-import {frameSampler} from './track.js?v=2dd5bd0e76d4'
-import {exposeFrame,resolution} from './exposure.js?v=2dd5bd0e76d4'
+import {mapOf} from './years.js?v=e4181a4310c5'
+import {frameSampler} from './track.js?v=e4181a4310c5'
+import {exposeFrame,resolution} from './exposure.js?v=e4181a4310c5'
 
 // A take owns a world snapshot and a single shutter lock. Fractions of a
 // frame are legal pose indices. An offline encoder never advances time.
@@ -17,7 +17,7 @@ export async function renderFilm({
  const canvas=document.createElement('canvas')
  canvas.width=width;canvas.height=height
  const city=base.type===6&&room.city?{...room.city,walls:null,bodies:[],contactStamp:0}:null
- const film={canvas,city,ground:{city,map:places.get(base.key)},side:Math.max(960,choice.side),spec:resolution(room,choice),readLinear}
+ const film={canvas,city,ground:{city,map:mapOf(base)},side:Math.max(960,choice.side),spec:resolution(room,choice),readLinear}
  const sample=frameSampler({room,base,film,signal,poseAt,resolvePose,frames,fps})
  let completed=0
  room.lock()

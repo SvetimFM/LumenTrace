@@ -1,6 +1,6 @@
-import {imageRef,bindPrint} from './print-asset.js?v=2dd5bd0e76d4'
-import {intrinsicSite} from './surface-material.js?v=2dd5bd0e76d4'
-import {solverInstant,startForces,record,replay,inputDrive,same,HOLD,RELEASE,GUST,PLUCK,SPLASH} from './forces.js?v=2dd5bd0e76d4'
+import {imageRef,bindPrint} from './print-asset.js?v=e4181a4310c5'
+import {intrinsicSite} from './surface-material.js?v=e4181a4310c5'
+import {solverInstant,startForces,record,replay,drive,inputDrive,same,HOLD,RELEASE,GUST,PLUCK,SPLASH} from './forces.js?v=e4181a4310c5'
 // Fixed-time position dynamics in metres. X runs across the weft, Y points up.
 // Each vertex is shared between the mechanical solver and the optical mesh.
 export const COLS=42,ROWS=24,STRIDE=COLS+1,COUNT=STRIDE*(ROWS+1),HZ=72;
@@ -50,6 +50,16 @@ for(let y=0,k=0;y<ROWS;y++)for(let x=0;x<COLS;x++){
  const i=y*STRIDE+x,j=i+STRIDE;
  indices.set((x+y)%2?[i,j,i+1,i+1,j,j+1]:[i,j,j+1,i,j+1,i+1],k);k+=6
 }
+// A pose follows from the seed, the controls at the start and the events so
+// far. Copies of a scene, samples of a shutter and visits to the past resume
+// from what one of them has solved. A course is one such history. Its states
+// share their earlier poses, so nobody may write to a pose in a ring.
+const courses=[],between=12
+const follows=(events,tape,n=tape.length)=>{
+ if(n>events.length)return false
+ for(let i=0;i<n;i++)if(events[i]!==tape[i]&&!same(events[i],tape[i]))return false
+ return true
+}
 export function cloth(s){
  let sim=cache.get(s);if(!sim){sim=new Drape(s);cache.set(s,sim)}
  return sim
@@ -95,7 +105,13 @@ export class Drape{
    const time=s.time
    s.rings=[]
    startForces(s,this,true)
-   this.pins(s,0);
+   if(!this.recall(solverInstant(time,HZ).steps))this.unfold()
+   this.consume()
+   this.seek(time)
+   this.keep()
+ }
+ unfold(){
+   this.pins(this.scene,0);
    const l=this.limits;
    for(let y=0,k=0;y<=ROWS;y++)for(let x=0;x<=COLS;x++){
      const u=x/COLS,v=y/ROWS,t=u*24+.45*v+this.phase;
@@ -104,8 +120,37 @@ export class Drape{
      this.p[k++]=l[2]*(1-u)+l[5]*u+.122*sin(t)+.47*v+.26*sin(6*u+.57)*v
    }
    this.prev.set(this.p);this.ring[0]=this.p.slice();
-   this.consume()
-   this.seek(time)
+ }
+ // The state after this tick. A solver that has resumed from a photograph
+ // lacks the poses before it and keeps nothing.
+ keep(){
+   if(this.past)return
+   const {initial,events}=this.scene.forces,{phase,steps:step,cursor}=this
+   const tape=events.slice(0,cursor)
+   const i=courses.findIndex(c=>c.phase===phase&&same(c.initial,initial)&&(follows(tape,c.tape)||follows(c.tape,tape)))
+   const course=i<0?{phase,initial:initial.slice(),tape,states:[]}:courses.splice(i,1)[0]
+   if(courses.push(course)>3)courses.shift()
+   if(cursor>course.tape.length)course.tape=tape
+   const {states}=course,at=states.findIndex(q=>q.step===step&&q.cursor===cursor)
+   if(states.push(at<0?{step,cursor,p:this.p.slice(),prev:this.prev.slice(),ring:this.ring.slice(),head:this.head,
+     lastContact:this.lastContact,held:this.held?.slice(),drive:this.drive.slice(),
+     rings:this.scene.rings.map(q=>q.slice())}:states.splice(at,1)[0])>26)states.shift()
+ }
+ // Resume from the latest state up to a tick in which nothing has happened
+ // that this scene does not know, nor missed anything that it does.
+ recall(step){
+   const s=this.scene,{initial,events}=s.forces
+   let q
+   for(const c of courses)if(c.phase===this.phase&&same(c.initial,initial))for(const a of c.states)
+     if(a.step<=step&&!(q?.step>=a.step)&&!(events[a.cursor]?.[0]<a.step)&&follows(events,c.tape,a.cursor))q=a
+   if(!q)return false
+   this.p.set(q.p);this.prev.set(q.prev)
+   this.ring=q.ring.slice();this.head=q.head
+   this.steps=q.step;this.cursor=q.cursor;this.lastContact=q.lastContact
+   drive(s,this,q.drive.slice());this.hold(q.held?.slice())
+   s.rings=q.rings.map(a=>a.slice())
+   this.pins(s,q.step*dt)
+   return true
  }
  seek(time){
    const s=this.scene,{steps:n,lag}=solverInstant(time,HZ)
@@ -244,9 +289,10 @@ export class Drape{
      this.splash(s,p[touch],p[touch+2],min(1,vmax*32),t,false);this.lastContact=t
    }
    this.head=(this.head+1)%historySize;
-   (this.ring[this.head]??=new Float32Array(p.length)).set(p);
+   this.ring[this.head]=p.slice()
    this.geometry=null
    this.consume()
+   if(this.steps%between===0)this.keep()
  }
  // Sample age relative to the observed instant. at() uses the solver
  // ring instead, whose head is always the upper fixed-frequency tick.

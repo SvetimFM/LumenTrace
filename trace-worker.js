@@ -1,10 +1,11 @@
-import {spotMeter} from './spot-meter.js?v=2dd5bd0e76d4'
-import {engine} from './lens-module.js?v=2dd5bd0e76d4';
+import {spotMeter} from './spot-meter.js?v=e4181a4310c5'
+import {engine} from './lens-module.js?v=e4181a4310c5';
 let e,art=null,revision=-1;
 onmessage=({data:m})=>{
   if(m.module){e=engine(m.module);e.upload(null,null,m.atlas,m.texture);return}
   if(m.planet){art=null;e.planet(m.planet);return}
   if(m.detail){e.instance(m.detail,m.vertices,m.vertexOffset);return}
+  if(m.edits){e.rewrite(m.edits);return}
   if(m.prints){e.setPrints(m.prints);return}
   if('art' in m){art=m.art;return}
   if(m.blocks||m.actors!==undefined||m.offset!==undefined){
@@ -35,7 +36,7 @@ onmessage=({data:m})=>{
   if(m.pick){
     const result=e.pick(...m.at),bed=e.pixels[12],leaf=e.pixels[26],solid=e.pixels[27]
     const meter=m.spot?spotMeter(e,m.pack,result):0
-    postMessage({pick:m.pick,result,bed,meter,leaf,solid,part:result.part,actorRest:result.actorRest,local:result.local});return
+    postMessage({pick:m.pick,result,bed,meter,leaf,solid,part:result.part,actorRest:result.actorRest,local:result.local,panes:result.panes,ray:result.ray});return
   }
   const start=performance.now();
   e.render(m.w,m.h,m.y,m.rows,m.sample,m.quality);

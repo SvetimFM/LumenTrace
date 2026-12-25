@@ -1,9 +1,9 @@
-import {C,TAU,clamp,rad,dir,dist,polar,lineFoot,corners,contains,world,emit,palettes,buildingAt} from './engine.js?v=2dd5bd0e76d4';
-import {diagram} from './render.js?v=2dd5bd0e76d4'
-import {panel} from './lab-panel.js?v=2dd5bd0e76d4'
-import {loadPlan,instrumentAt} from './light-table.js?v=2dd5bd0e76d4'
-import {runClock} from './clock.js?v=2dd5bd0e76d4'
-import {cities,levels,level} from './puzzles.js?v=2dd5bd0e76d4';
+import {C,TAU,clamp,rad,dir,dist,polar,lineFoot,corners,contains,world,emit,palettes,buildingAt} from './engine.js?v=e4181a4310c5';
+import {diagram} from './render.js?v=e4181a4310c5'
+import {panel} from './lab-panel.js?v=e4181a4310c5'
+import {loadPlan,instrumentAt} from './light-table.js?v=e4181a4310c5'
+import {runClock} from './clock.js?v=e4181a4310c5'
+import {cities,levels,level} from './puzzles.js?v=e4181a4310c5';
 export function editInstrument(scene,commit){
   const host=document.createElement('div')
   host.id='experiment'

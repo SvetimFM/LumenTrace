@@ -1,4 +1,5 @@
-import {lotSeed} from './architecture.js?v=2dd5bd0e76d4'
+import {lotSeed} from './architecture.js?v=e4181a4310c5'
+import {anyWeather} from './weather.js?v=e4181a4310c5'
 export const dailyHome='https://lumen-raylab-7pa.sorason.chatgpt.site/?daily=1'
 export const dateKey=(now=Date.now())=>new Date(now).toISOString().slice(0,10)
 const prompts=[
@@ -135,7 +136,7 @@ export function dailyCamera(dialog,notify,roll){
    async start(destination,fieldDestination,timeLabel){
      meta=await pending;rule=brief(meta?.day||dateKey())
      const s=await (rule.field?fieldDestination(rule.field,rule.seed,rule.day,rule.hour):destination(rule.city,rule.day,rule.hour))
-     Object.assign(s,{rain:rule.rain,weather:rule.weather,stream:false,time:rule.seed%61})
+     Object.assign(s,anyWeather(s,rule.rain),{weather:rule.weather,stream:false,time:rule.seed%61})
      place=s.name+' · '+timeLabel(s.hour)
      get('assignment').textContent='Daily · '+s.name;get('assignment').onclick=get('sheetBtn').onclick=()=>sheet()
      get('assignment').title=rule.title+' · '+rule.tip

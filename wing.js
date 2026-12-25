@@ -3,7 +3,8 @@
 // fig. I). The developmental view illustrates the pupal epithelial stage
 // (PMCID PMC8532292). Distances and colours are illustrative.
 // The comparison represents two developmental stages of the same wing.
-import {wingHit,wingId} from './continuum.js?v=2dd5bd0e76d4'
+import {wingHit,wingId} from './continuum.js?v=e4181a4310c5'
+import {objectiveAt,airyRadius} from './probe.js?v=e4181a4310c5'
 const {min,max,floor,sqrt,sin,cos,PI,round}=Math
 const clamp=(x,a,b)=>max(a,min(x,b))
 const TAU=2*PI
@@ -228,7 +229,7 @@ export function wingGeometry(hind=false){
 }
 // Both chart types remain visible in the same ray tree. The signed
 // rest-UV strip on a triangle selects the corresponding immutable table.
-const secondChart=16384
+export const secondChart=16384
 export const wingWords=secondChart+10240
 let tables
 export function wingCharts(){
@@ -249,14 +250,11 @@ export function wingProjection(m,w,h){
 }
 
 // The zoom is relative to the whole wing. Physical sampling depends on
-// the active canvas, the axis lengths of the mesh and the chosen pupil.
+// the active canvas and the axis lengths of the mesh. The turret supplies
+// the objective, and its iris can only close further.
 export const apertures=[.1,.25,.45]
+export const irisOf=(m,field)=>min(objectiveAt(field).na,m.na??Infinity)
 export function objective(m,w,h){
- const na=m.na??.25
- const pitch=wingProjection(m,w,h)[2]*wingPitch(hindwing(m))
- // Incoherent, circular air objective. Match the Airy core's FWHM with
- // a Gaussian, then add the variance of a geometric defocus disk.
- const radius=Math.abs(m.offset||0)*na/sqrt(1-na*na)
- const sigma=[.63,.55,.46].map(lambda=>Math.hypot(.2183*lambda/na,radius/2)/pitch)
- return {pitch,na,sigma,rayleigh:.61*.55/na}
+ const pitch=wingProjection(m,w,h)[2]*wingPitch(hindwing(m)),na=irisOf(m,pitch*max(w,h)*1e-6)
+ return {pitch,na,rayleigh:airyRadius(na)*1e6}
 }

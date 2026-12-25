@@ -1,0 +1,78 @@
+/* Get in: the card at a vehicle, the tiles, and the bar of whoever sits in one. */
+#ride{z-index:4;color:#fff;font-size:14px}
+.rideCard,.rideSheet,.rideBar{pointer-events:auto;position:absolute;background:#11151bc4;border:1px solid #ffffff38;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:14px;box-shadow:0 8px 30px #0005}
+#ride button{color:inherit;background:none;border:0;font:inherit;cursor:pointer;border-radius:10px}
+#ride button:hover{background:#ffffff1c}
+#ride button:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.rideCard{padding:4px;animation:rideUp .18s ease-out}
+.rideGo{display:grid;grid-template-columns:auto auto;align-items:center;column-gap:10px;padding:7px 15px 7px 9px;text-align:left;line-height:1.25}
+.rideGo svg{grid-row:span 2;width:34px;height:34px}
+.rideGo span{font-weight:560;align-self:end}
+.rideGo small{opacity:.72;font-size:12px;align-self:start}
+.rideSheet{left:50%;bottom:76px;transform:translateX(-50%);padding:5px;max-width:calc(100% - 24px);animation:rideIn .2s ease-out}
+.rideSheet>div{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+.rideSheet>div+div{margin-top:4px;padding-top:4px;border-top:1px solid #ffffff26}
+#ride .rideHold{width:46px;padding:0;background:#ffffff1c;font-size:15px;touch-action:none;user-select:none;-webkit-user-select:none}
+.rideSheet p{margin:10px 14px}
+.rideSheet button{flex:none;display:flex;flex-direction:column;align-items:center;min-width:82px;padding:9px 9px 8px;line-height:1.3;white-space:nowrap}
+.rideSheet svg{width:38px;height:38px;margin-bottom:3px}
+.rideSheet span{font-weight:530;font-size:13px}
+.rideSheet small{opacity:.68;font-size:11.5px;font-variant-numeric:tabular-nums}
+.ridePane{pointer-events:auto;position:absolute;inset:0;touch-action:none;cursor:grab;outline:none}
+.ridePane:active{cursor:grabbing}
+.rideVeil{position:absolute;inset:0;background:#000;opacity:0;transition:opacity .16s ease-in}
+.rideVeil:not(.shut){transition:opacity .45s ease-out}
+.rideVeil.shut{opacity:1}
+.rideBar{left:50%;bottom:22px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:6px 6px 6px 12px;white-space:nowrap}
+.rideBar i{display:grid;margin-right:5px}
+.rideBar i svg{width:30px;height:30px}
+.rideBar div{display:flex;flex-direction:column;line-height:1.3;min-width:150px;margin-right:8px}
+.rideBar strong{font-weight:570}
+.rideWhere{font-size:12.5px;opacity:.8;font-variant-numeric:tabular-nums}
+#ride .rideBar button{height:38px;padding:0 13px}
+#ride .rideOut{background:#ffffff24}
+/* What only somebody on foot needs steps aside. */
+.riding :is(#walk,#stick,#buoyancy,#aerial,#vantage,#worldTools,#worldMenu,#surfaceTool,#sequences,#reticle,#timePlace,#fieldBar,#which){display:none!important}
+.saving #ride{visibility:hidden}
+@keyframes rideUp{from{opacity:0;transform:translateY(6px)}}
+@keyframes rideIn{from{opacity:0;transform:translate(-50%,8px)}}
+@media(max-width:560px){
+ .rideBar{left:10px;right:10px;bottom:14px;transform:none}
+ .rideBar div{flex:1;min-width:0;overflow:hidden}
+ .rideBar strong,.rideWhere{overflow:hidden;text-overflow:ellipsis}
+ .rideSheet{bottom:70px}
+}
+@media(prefers-reduced-motion:reduce){.rideCard,.rideSheet{animation:none}}
+/* At the wheel. */
+.rideCard p{display:flex;align-items:center;gap:9px;margin:3px 12px 3px 8px;font-weight:560}
+.rideCard p svg{width:30px;height:30px}
+#ride .rideGo{display:block;width:100%;padding:9px 12px;text-align:left}
+#ride .rideWheel{background:#ff7a33;color:#1a0d05;font-weight:600}
+#ride .rideWheel:hover{background:#ff914f}
+.rideSpeed{min-width:2.1ch;text-align:right;font-size:31px;font-weight:480;letter-spacing:-.02em;line-height:1;margin-right:10px;font-variant-numeric:tabular-nums}
+.rideSpeed:after{content:'km/h';display:block;font-size:10px;font-weight:500;letter-spacing:.02em;opacity:.62;margin-top:3px}
+.rideDrive i{display:none}
+.rideHint{position:absolute;left:50%;top:18px;transform:translateX(-50%);margin:0;padding:8px 14px;border-radius:10px;background:#11151bb8;font-size:13px;white-space:nowrap;transition:opacity .7s;pointer-events:none}
+.rideHint.gone{opacity:0}
+.rideSight{position:absolute;left:50%;top:18px;transform:translateX(-50%);box-sizing:border-box;width:min(400px,calc(100% - 28px));margin:0;padding:11px 16px 12px;border-radius:13px;background:#11151bd0;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-size:14px;line-height:1.4;transition:opacity .7s;pointer-events:none;animation:rideIn .3s ease-out}
+.rideSight small{display:block;font-size:12px;opacity:.72}
+.rideSight strong{display:block;font-size:17px;font-weight:600;line-height:1.3;margin-bottom:2px}
+.rideSight.gone{opacity:0}
+@media(prefers-reduced-motion:reduce){.rideSight{animation:none}}
+.rideStick{position:absolute;width:0;height:0;pointer-events:none}
+.rideStick:before{content:'';position:absolute;left:-62px;top:-62px;width:124px;height:124px;border-radius:50%;border:1.5px solid #ffffff5e;background:#0b0e1326}
+.rideStick i{position:absolute;left:-25px;top:-25px;width:50px;height:50px;border-radius:50%;background:#ffffffc4;box-shadow:0 2px 12px #0006}
+@media(max-width:560px){.rideHint{white-space:normal;width:78%;text-align:center}}
+.rideMenu{pointer-events:auto;position:absolute;left:50%;bottom:86px;transform:translateX(-50%);width:min(340px,calc(100% - 24px));padding:7px;background:#11151bdc;border:1px solid #ffffff38;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:14px;box-shadow:0 8px 30px #0005;animation:rideIn .2s ease-out}
+.rideMenu input{width:100%;box-sizing:border-box;height:42px;padding:0 12px;border:0;border-radius:9px;background:#ffffff1f;color:#fff;font:inherit;font-size:16px;outline:none}
+.rideMenu input:focus{box-shadow:0 0 0 2px #ffffffb0}
+.rideMenu input::placeholder{color:#ffffffa6}
+.rideMenu div{margin-top:5px;max-height:min(280px,40vh);overflow-y:auto}
+#ride .rideMenu button{display:flex;justify-content:space-between;gap:12px;width:100%;padding:9px 12px;text-align:left}
+.rideMenu span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rideMenu small{opacity:.68;font-variant-numeric:tabular-nums}
+@media(prefers-reduced-motion:reduce){.rideMenu{animation:none}}
+/* What one hears is written above the bar, and not over the places to choose from. */
+.riding .heard{bottom:84px}
+.riding:has(.rideMenu) .heard{visibility:hidden}
+.rideMenu p{margin:8px 12px 4px;font-size:13px;line-height:1.4;color:#ffd2b5}

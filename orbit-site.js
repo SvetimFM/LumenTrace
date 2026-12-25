@@ -1,15 +1,15 @@
-import {installEdits,replayEdits} from './world-edits.js?v=2dd5bd0e76d4'
-import {districtEye,nadir} from './spatial.js?v=2dd5bd0e76d4'
+import {installEdits,replayEdits} from './world-edits.js?v=e4181a4310c5'
+import {districtEye,nadir} from './spatial.js?v=e4181a4310c5'
 // A mapped site and its orbital survey share the seed, edits and tangent frame.
-import {attach,street} from './streets.js?v=2dd5bd0e76d4'
-import {bindWorld} from './continuum.js?v=2dd5bd0e76d4'
-import {chartAt} from './earth-navigation.js?v=2dd5bd0e76d4'
-import {heightAt} from './ground.js?v=2dd5bd0e76d4'
-import {ceiling,flightPose,flightHeight} from './earth-flight.js?v=2dd5bd0e76d4'
-import {waterfront} from './seasons.js?v=2dd5bd0e76d4'
-import {sunlight,inside} from './mapdata.js?v=2dd5bd0e76d4'
-import {filmScale} from './world.js?v=2dd5bd0e76d4'
-import {stageDefaults} from './stage.js?v=2dd5bd0e76d4'
+import {attach,street} from './streets.js?v=e4181a4310c5'
+import {bindWorld} from './continuum.js?v=e4181a4310c5'
+import {chartAt} from './earth-navigation.js?v=e4181a4310c5'
+import {heightAt} from './ground.js?v=e4181a4310c5'
+import {ceiling,flightPose,flightHeight} from './earth-flight.js?v=e4181a4310c5'
+import {waterfront} from './seasons.js?v=e4181a4310c5'
+import {sunlight,inside} from './mapdata.js?v=e4181a4310c5'
+import {filmScale} from './world.js?v=e4181a4310c5'
+import {stageDefaults} from './stage.js?v=e4181a4310c5'
 
 export function baseScene(site,pose,walk=false){
  const {key,map,world,edits,home}=site
@@ -54,7 +54,7 @@ export function districtApproach(s,map,pin,bridge,{width,height},reuse=false){
  const local=chartAt(pin.lat,pin.lon)
  const centre=bridge.centre??(!reuse&&local.chart===s.key?local.centre:null)
  const [x,,z]=centre?districtEye(centre,bridge.height*.001):s.target
- const floor=map.buildings.reduce((y,[roof,poly])=>inside(x,z,poly)?Math.max(roof+1.8,y):y,heightAt(s.ground,x,z)+1.62)
+ const floor=map.buildings.reduce((y,[roof,poly,,,,f])=>inside(x,z,poly)?Math.max(roof+(f?.up||0)+1.8,y):y,heightAt(s.ground,x,z,Infinity)+1.62)
  flightPose(s,bridge.height,bridge.yaw,wide,{...prior,target:[x,floor,z]})
  if(bridge.height>ceiling)flightHeight(s,bridge.height)
  if(bridge.metric)s.target[1]=bridge.height

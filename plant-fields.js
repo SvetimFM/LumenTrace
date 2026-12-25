@@ -1,8 +1,8 @@
 // One chart per anatomical part. A plant has three kinds of moving
 // group, with IDs -2 for grass, -1 for the pollinator and 1..N for the
 // individual flowers. A subdivision introduces no new material sites.
-import {digest,here,seedOf} from './continuum.js?v=2dd5bd0e76d4'
-import {localMaterial} from './surface-material.js?v=2dd5bd0e76d4'
+import {digest,here,seedOf} from './continuum.js?v=e4181a4310c5'
+import {localMaterial} from './surface-material.js?v=e4181a4310c5'
 
 export function patchScale(surface){
  // Fixed cross sections in the undeformed patch, independent of the

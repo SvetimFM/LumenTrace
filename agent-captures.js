@@ -1,8 +1,9 @@
-import {printBlob,dataURL} from './photograph.js?v=2dd5bd0e76d4'
-import {bool,choice,int,num,obj,motionKeys} from './agent-camera.js?v=2dd5bd0e76d4'
-import {createVideo,videoFormats} from './agent-video.js?v=2dd5bd0e76d4'
-import {scaleStops,checkScale,scaleSite} from './scale-path.js?v=2dd5bd0e76d4'
-import {createTray} from './agent-tray.js?v=2dd5bd0e76d4'
+import {printBlob,dataURL} from './photograph.js?v=e4181a4310c5'
+import {bool,choice,int,num,obj,motionKeys} from './agent-camera.js?v=e4181a4310c5'
+import {createVideo,videoFormats} from './agent-video.js?v=e4181a4310c5'
+import {scaleStops,checkScale,scaleSite} from './scale-path.js?v=e4181a4310c5'
+import {frameAspect,frameSize} from './gate.js?v=e4181a4310c5'
+import {createTray} from './agent-tray.js?v=e4181a4310c5'
 
 const shape=(side,maxSamples)=>({
  width:int(32,side,'Output pixels. Supply both dimensions for an exact frame.'),
@@ -18,7 +19,7 @@ const output={
 export const previewSchema=obj(shape(960,32))
 export const photoSchema=obj({...shape(4096,1024),...output,format:choice(['jpeg','png']),
  raw:bool('Also return a DNG negative.'),gallery:bool('Save in the local photo Gallery. Default true.')})
-export const videoSchema=obj({...shape(4096,256),...output,format:choice(['webm','mp4'],'Use a supported WebCodecs format from lumen_inspect. No audio.'),
+export const videoSchema=obj({...shape(4096,256),...output,format:choice(['webm','mp4'],'Use a supported WebCodecs format from lumen_inspect. Only a film by the director has sound.'),
  duration:num(.05,600,'Seconds. Duration × fps is rounded to a whole frame count, from 2 to 36000.'),
  fps:num(1,120,'Frames per second, default 24. Both dimensions must be even.'),
  speed:num(0,8,'Simulation seconds per second. Zero freezes the subject while moving the camera. Default 1.'),
@@ -26,16 +27,18 @@ export const videoSchema=obj({...shape(4096,256),...output,format:choice(['webm'
    from:choice(scaleStops,'Opening bookmark. Check scaleStops in lumen_inspect.'),
    to:choice(scaleStops,'Last bookmark. The nearest tracked site stays fixed in time.'),
    roundTrip:bool('Retrace the move within this duration.'),
-   loop:bool('Earth to quarks and continuously back to Earth, omitting the duplicate last frame.'),
+   loop:bool('Earth to Quarks or Limit and continuously back to Earth, omitting the duplicate last frame.'),
    x:num(0,1,'Horizontal fraction of the viewfinder for an untracked pick.'),
    y:num(0,1,'Vertical fraction of the viewfinder for an untracked pick.')
  },['from','to']),
+ film:obj({take:int(0,999,'Another number, another film of the same place.')},[],'In a district: let the director choose the shots around the camera, five for 20 seconds. Without keyframes or scale.'),
+ sound:bool('For a film by the director: the place and music written for its cuts. Default true.'),
  easing:choice(['smooth','linear','hold'],'Interpolation along each track. Smooth is the default.'),
  keyframes:{type:'array',maxItems:120,description:'Increasing times in seconds. Each property moves independently from the starting pose. Relative moves are always relative to that initial camera. Use altitude to descend, position to walk. Set track at a keyframe to acquire a moving site there. Subsequent field, frameX and frameY follow that exact ray.',
    items:obj({at:num(0,600),...motionKeys,track:obj({
      x:num(0,1,'Left to right fraction in the movie frame.'),
      y:num(0,1,'Top to bottom fraction in the movie frame.'),
-     core:bool('Lock the nearest highlighted model atom at this point if visible.'),
+     core:bool('Lock the centre of the nearest selected atom at this point if visible.'),
      throughGlass:bool('Follow a subject behind a clear window.')
    },['x','y'])},['at'])}
 },['duration'])
@@ -43,10 +46,15 @@ const id={type:'string',minLength:1,maxLength:80}
 export const jobSchema=obj({id,action:choice(['status','cancel','release']),waitMs:int(0,30000,'Optional long poll for completion.')},['id'])
 export const mediaSchema=obj({fileId:id,action:choice(['read','download']),offset:int(0,1024**3),length:int(1,262144)},['fileId','action'])
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))
-function dimensions(input,kind,view){
+function dimensions(input,kind,view,scene){
  const {width:w,height:h}=input,video=kind==='video',preview=kind==='preview'
  const ar=view.width/view.height||1
  const side=preview?384:video?640:1440
+ // Without a size of its own a capture is the sensor, to the pixel.
+ if(!w&&!h&&Math.abs(ar/frameAspect(scene,ar)-1)<1e-6){
+   const [width,height]=frameSize(scene,ar,side)
+   return {width,height}
+ }
  const fit=v=>Math.max(32,video?Math.round(v/2)*2:Math.round(v))
  const width=w??fit(h?h*ar:side*Math.min(ar,1))
  const height=h??fit(width/ar)
@@ -71,6 +79,14 @@ function analyze(c){
  const n=data.length/4
  return {mean:sum/(n*255),nearWhite:white/n,nearBlack:black/n,histogram}
 }
+// The film of the director as a track: the very poses that the finder shows (director.js).
+async function filmOf(room,base,plan,aspect,seconds,signal){
+ if(plan.keyframes||plan.scale)throw Error('A film by the director brings its own keyframes.')
+ if(base.type!==6||base.inspect||!room.city)throw Error('Go out into a street first.')
+ const [{direct,framesOf},{solids}]=await Promise.all([import('./director.js?v=e4181a4310c5'),import('./film.js?v=e4181a4310c5')])
+ const film=await direct(base,room.city,{take:plan.film.take??0,solids,aspect,seconds,breathe:async()=>{signal.throwIfAborted();await delay(0)}})
+ return {film,poseAt:framesOf(film,plan.fps??24)}
+}
 // Both the photographer and WebMCP use the same encoder, shutter and
 // camera track. The caller owns its controls and the resulting file.
 export async function exposePlan({room,base,origin,viewport,plan,width,height,samples,
@@ -80,9 +96,21 @@ export async function exposePlan({room,base,origin,viewport,plan,width,height,sa
    checkScale(base,plan,settings,frames,origin)
    base=await scaleSite(room,base,plan.scale,viewport,signal)
  }
- const [{renderFilm},{captureTrack}]=await Promise.all([import('./agent-film.js?v=2dd5bd0e76d4'),import('./track.js?v=2dd5bd0e76d4')])
+ const [{renderFilm},{captureTrack}]=await Promise.all([import('./agent-film.js?v=e4181a4310c5'),import('./track.js?v=e4181a4310c5')])
+ const directed=plan.film?await filmOf(room,base,plan,width/height,frames/fps,signal):null
  const track=captureTrack(base,plan,frames,settings,origin)
- const encoder=format?await createVideo({width,height,fps,frames,format,signal}):null
+ let audio
+ if(directed){
+   track.poseAt=directed.poseAt
+   const [{audioFormats},{soundOf}]=await Promise.all([import('./agent-video.js?v=e4181a4310c5'),import('./film-sound.js?v=e4181a4310c5')])
+   // Without an encoder for sound the film is silent, as others are. The sound is computed
+   // before the first picture: both ask the same traffic, and it does not like to go back.
+   if(plan.sound!==false&&format&&(await audioFormats())[format]){
+     progress?.(0,'Listening')
+     audio=await soundOf(directed.film,base,room.city,{breathe:async()=>{signal?.throwIfAborted();await delay(0)}})
+   }
+ }
+ const encoder=format?await createVideo({width,height,fps,frames,format,signal,audio}):null
  try{
    await renderFilm({...settings,...track,base,room,frames,fps,progress,
      spectral:plan.spectral,bounces:plan.bounces,
@@ -90,7 +118,10 @@ export async function exposePlan({room,base,origin,viewport,plan,width,height,sa
        await receive(frame,index)
        if(encoder)await encoder.add(frame.canvas,frame.stats.observation)
      }})
-   return encoder?await encoder.finish():null
+   if(!encoder)return null
+   const file=await encoder.finish()
+   // Whether it can be heard, so that a silent film does not pass for one with sound.
+   return Object.assign(file,{sound:encoder.sound??null})
  }finally{encoder?.close()}
 }
 export function captures(host){
@@ -141,7 +172,7 @@ export function captures(host){
  async function start(kind,p,signal){
    const preview=kind==='preview',video=kind==='video',wait=p.wait??!video
    const origin=host.controller(),base=host.snapshot()
-   const viewport=host.size(),{width,height}=dimensions(p,kind,viewport)
+   const viewport=host.size(),{width,height}=dimensions(p,kind,viewport,base)
    const samples=p.samples??(preview||video?2:8),fps=p.fps??24,frames=video?Math.round(fps*p.duration):1
    if(video&&(frames<2||frames>36000))throw Error('A movie needs 2–36000 frames. Adjust duration or fps.')
    const scale=video&&p.scale?{x:.5,y:.5,...p.scale}:null
@@ -197,7 +228,7 @@ export function captures(host){
        const film=await exposePlan({room:host.room,base,origin,viewport,plan:p,width,height,samples,
          frames,fps,format:video?format:null,signal:token,progress,receive})
        token.throwIfAborted()
-       if(video)attach(j,film,format)
+       if(video){attach(j,film,format);if(p.film)j.summary.sound=film.sound}
        else if(!preview){
          const {frame,blob}=still
          if(p.gallery!==false)j.summary.gallery=await host.archive(frame.scene,frame)

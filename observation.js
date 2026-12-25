@@ -1,21 +1,21 @@
-import {imageRef,sealPrint,bindPrint} from './print-asset.js?v=2dd5bd0e76d4'
-import {resolveObjective} from './wing-field.js?v=2dd5bd0e76d4'
-import {flightGate} from './earth-flight.js?v=2dd5bd0e76d4'
-import {specimenInfo} from './specimen.js?v=2dd5bd0e76d4'
+import {imageRef,sealPrint,bindPrint} from './print-asset.js?v=e4181a4310c5'
+import {resolveObjective} from './wing-field.js?v=e4181a4310c5'
+import {flightGate} from './earth-flight.js?v=e4181a4310c5'
+import {specimenInfo} from './specimen.js?v=e4181a4310c5'
 // Value semantics at the shutter boundary. The scene editor and local solvers
 // own mutable state. A request stores an isolated recipe and hands out copies
 // to consumers that need mutable arrays (including WASM upload buffers).
-import {timeline} from './clock.js?v=2dd5bd0e76d4'
-import {worldInputs,scheduleEdit} from './world-edits.js?v=2dd5bd0e76d4'
-import {scheduleDrive} from './forces.js?v=2dd5bd0e76d4'
-import {here,digest} from './continuum.js?v=2dd5bd0e76d4'
-import {frameBasis,lensCentre} from './spatial.js?v=2dd5bd0e76d4'
-import {filmScale} from './world.js?v=2dd5bd0e76d4'
-import {saveFrame,cloth} from './drape.js?v=2dd5bd0e76d4'
+import {timeline} from './clock.js?v=e4181a4310c5'
+import {worldInputs,scheduleEdit} from './world-edits.js?v=e4181a4310c5'
+import {scheduleDrive} from './forces.js?v=e4181a4310c5'
+import {here,digest} from './continuum.js?v=e4181a4310c5'
+import {frameBasis,lensCentre} from './spatial.js?v=e4181a4310c5'
+import {filmScale} from './world.js?v=e4181a4310c5'
+import {saveFrame,cloth} from './drape.js?v=e4181a4310c5'
 
 export const worldVersion=2
 const recipes=new WeakMap()
-export {registerEnvironment,environment} from './environments.js?v=2dd5bd0e76d4'
+export {registerEnvironment,environment} from './environments.js?v=e4181a4310c5'
 function freeze(value){
  if(value&&typeof value==='object'&&!Object.isFrozen(value)){
    for(const item of Object.values(value))freeze(item)

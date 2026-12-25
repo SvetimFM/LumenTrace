@@ -1,7 +1,8 @@
 // A centreline, single-weight drafting alphabet. Every pair is an (x,y)
 // point on a 6 x 8 em grid. Spaces lift the pen between separate strokes.
 // Apertures, reflections, shadows and picking see the same extruded solid.
-import {structural,structureGeometry,structureRecipe} from './structure-geometry.js?v=2dd5bd0e76d4'
+import {structural,structureGeometry,structureRecipe} from './structure-geometry.js?v=e4181a4310c5'
+import {isThing,thingPlan} from './catalogue.js?v=e4181a4310c5'
 export const TEXT_FORM=4,TEXT_LIMIT=16
 const outlines={
  A:'003860 1353', B:'00084857655404 5463615000', C:'6758180701105061',
@@ -39,6 +40,24 @@ for(const [letter,path] of Object.entries(outlines)){
  }
  glyphs.set(letter,strokes)
 }
+// Signs of the map carry whole names. They have letters of their own that a
+// text sculpture never had, so an old link still draws its question marks.
+const extra=new Map([['&','601617283847460201104062'],["'",'3836'],['’','3836'],['·','3434'],['@','4454535242434464 6458280602104061'],['$','6758180705145261501001 3830'],['%','0860 0818 5060']].map(([c,path])=>
+ [c,path.split(' ').flatMap(s=>Array.from({length:s.length/2-1},(_,i)=>[+s[2*i],+s[2*i+1],+s[2*i+2],+s[2*i+3]]))]))
+const folds={ß:'SS',Æ:'AE',Œ:'OE',Ø:'O',Ł:'L',Đ:'D',İ:'I'}
+export function signLabel(value,longest=24){
+ const text=Array.from(value.normalize('NFC').toUpperCase().trim().replace(/\s+/g,' ')).map(c=>glyphs.has(c)||extra.has(c)||c===' '?c:folds[c]??c.normalize('NFD').replace(/[\u0300-\u036f]/g,'')).join('')
+ return Array.from(text).filter(c=>c===' '||glyphs.has(c)||extra.has(c)).slice(0,longest).join('').trim()
+}
+const written=new Map()
+export function inscription(text){
+ const label=signLabel(text)
+ if(!written.has(label)){
+   if(written.size>=512)written.delete(written.keys().next().value)
+   written.set(label,build(TEXT_FORM,label))
+ }
+ return written.get(label)
+}
 export function textLabel(value){
  if(typeof value!=='string')return 'LUMEN'
  const chars=Array.from(value.slice(0,128).normalize('NFC').toUpperCase().trim().replace(/\s+/g,' '))
@@ -67,7 +86,7 @@ function build(form,label){
    const advance=8.25,span=(label.length-1)*advance+6,scale=min(.2,9/(span+1.5))
    for(let j=0;j<label.length;j++){
      const origin=j*advance-span/2
-     for(const [x,y,X,Y] of glyphs.get(label[j])||[])
+     for(const [x,y,X,Y] of glyphs.get(label[j])||extra.get(label[j])||[])
        bar((origin+x)*scale,(y-4)*scale,(origin+X)*scale,(Y-4)*scale,.49*scale,.63*scale,.36*scale)
    }
  }else if(form===5||form===6){
@@ -92,6 +111,7 @@ function build(form,label){
 // Keep immutable normalized geometry across camera moves. Radius, position,
 // angle and material remain per-object so resize and recoat do not tessellate.
 export function sculpture(o){
+ if(isThing(o))return thingPlan(o)
  const plan=structural(o.form)?structureRecipe(o):null
  const label=o.form===TEXT_FORM?textLabel(o.text):'',key=o.form+' '+(plan||label)
  if(!cache.has(key)){
@@ -104,6 +124,11 @@ export function sculpture(o){
 // Project each stroke separately onto the ground plane. Agents can travel
 // through an archway while still respecting either post at the kerb.
 export function barriers(o,emit){
+ if(isThing(o)){
+   const [w,h,l]=sculpture(o).half.map(v=>v*o.r)
+   if(o.y-h<2.2&&o.y+h>.08)emit(o.x,o.z,w,l,cos(o.angle),sin(o.angle),o.y+h)
+   return true
+ }
  if(!(o.form>=TEXT_FORM&&o.form<=9||structural(o.form)))return false
  const c=cos(o.angle),d=sin(o.angle),r=o.r
  for(const [u,y,v,w,h,l,t] of sculpture(o).parts){

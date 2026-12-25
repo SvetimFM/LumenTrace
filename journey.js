@@ -1,8 +1,8 @@
 // An aperture is spatial, not a screen-space link. Plane intersections use
 // the same yaw and scale as the model in lettering.js. Destinations are an
 // append-only table. Shared photographs contain an index, never a URL.
-import {heightAt} from './ground.js?v=2dd5bd0e76d4'
-import {frameBasis,pointRay} from './stage.js?v=2dd5bd0e76d4'
+import {heightAt} from './ground.js?v=e4181a4310c5'
+import {frameBasis,pointRay} from './stage.js?v=e4181a4310c5'
 export const gateways=[
  ['orbit','Far Meridian'],['alpine','Mirror Lake'],['estuary','Tidal City'],
  ['quay','Glass Quay'],['canyon','Red Narrows'],['grove','Maple grove'],
@@ -50,7 +50,7 @@ export function portalPose(s,o){
 }
 export const validSeed=n=>Number.isInteger(n)&&n>=1&&n<=16000000
 export const freshSeed=()=>1+Math.floor(Math.random()*16000000)
-export const worldID=s=>s.experiment?'lab':s.type===6?(s.spot||s.preset||s.overlook||s.field||s.key):s.type
+export const worldID=s=>s.experiment?'lab':s.type===6?(s.spot||s.preset||s.overlook||s.landmark||s.field||s.key):s.type
 export const worldDate=s=>s.field==='pavilion'?s.worldDate||s.date:s.date||s.worldDate
 export const groveSpot=id=>id==='grove'||id==='blossom'
 export function seasonStop(id){

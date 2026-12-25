@@ -1,24 +1,35 @@
-import {packColumns,packWater} from './water.js?v=2dd5bd0e76d4'
-import {waterOffset,waterWords} from './practical.js?v=2dd5bd0e76d4'
-import {fixedShutter} from './shutter.js?v=2dd5bd0e76d4'
-import {opaqueDistrict} from './transport.js?v=2dd5bd0e76d4'
-import {horizon,installHorizon} from './earth-render.js?v=2dd5bd0e76d4'
-import {tableGeometry} from './light-table.js?v=2dd5bd0e76d4'
-import {indexInstances} from './actor-id.js?v=2dd5bd0e76d4'
-import {lightBounds} from './light-bounds.js?v=2dd5bd0e76d4'
-import {actorFrame} from './actor-frame.js?v=2dd5bd0e76d4'
-import {mountObjective} from './wing-field.js?v=2dd5bd0e76d4'
-import {specimenFrame} from './specimen.js?v=2dd5bd0e76d4'
-import {observe,isObservation,environment} from './observation.js?v=2dd5bd0e76d4'
-import {streetLights} from './stage.js?v=2dd5bd0e76d4'
+import {packEyes} from './heat.js?v=e4181a4310c5'
+import {filmWay} from './eyes-film.js?v=e4181a4310c5'
+import {packColumns,packWater} from './water.js?v=e4181a4310c5'
+import {eyesWords,waterOffset,waterWords} from './practical.js?v=e4181a4310c5'
+import {fixedShutter} from './shutter.js?v=e4181a4310c5'
+import {opaqueDistrict} from './transport.js?v=e4181a4310c5'
+import {horizon,installHorizon} from './earth-render.js?v=e4181a4310c5'
+import {tableGeometry} from './light-table.js?v=e4181a4310c5'
+import {indexInstances} from './actor-id.js?v=e4181a4310c5'
+import {lightBounds} from './light-bounds.js?v=e4181a4310c5'
+import {actorFrame} from './actor-frame.js?v=e4181a4310c5'
+import {withBeams} from './beams.js?v=e4181a4310c5'
+import {mountObjective} from './wing-field.js?v=e4181a4310c5'
+import {specimenFrame} from './specimen.js?v=e4181a4310c5'
+import {observe,isObservation,environment} from './observation.js?v=e4181a4310c5'
+import {streetLights} from './stage.js?v=e4181a4310c5'
+import {placeGround} from './surroundings.js?v=e4181a4310c5'
+import {groundPoint} from './roam.js?v=e4181a4310c5'
 // Resolve the world once, before choosing device, film grid or traversal.
 // Keep geometry unculled here so secondary rays, picks and light probes can
 // see exactly the same objects. Only primary rays get a camera-specific tree.
-import {windowFrame} from './window-frame.js?v=2dd5bd0e76d4'
-import {frameFor,plantingEye} from './light-field.js?v=2dd5bd0e76d4'
-import {buildSubject} from './subjects.js?v=2dd5bd0e76d4'
-import {cameraTree} from './streets.js?v=2dd5bd0e76d4'
-import {pack,formats} from './world.js?v=2dd5bd0e76d4'
+import {windowFrame} from './window-frame.js?v=e4181a4310c5'
+import {frameFor,plantingEye} from './light-field.js?v=e4181a4310c5'
+import {buildSubject} from './subjects.js?v=e4181a4310c5'
+import {cameraTree} from './streets.js?v=e4181a4310c5'
+import {packPlumes} from './plumes.js?v=e4181a4310c5'
+import {agree} from './loosen.js?v=e4181a4310c5'
+import {pack,formats,filmScale,exposure} from './world.js?v=e4181a4310c5'
+import {packProbe,isModel} from './probe.js?v=e4181a4310c5'
+import {lensAperture} from './zoom.js?v=e4181a4310c5'
+import {withLevels} from './micro.js?v=e4181a4310c5'
+import {chartPlace} from './surface-frame.js?v=e4181a4310c5'
 
 const empty=new Float32Array(12)
 function studio(s){
@@ -33,16 +44,20 @@ function district(s,{city,quick,side,aspect,available}){
  // Keep the resident fixed surface available to a physical depth probe.
  // Scientific picks use the tracked chart. Film needs neither a second
  // primary traversal nor a new copy of any moving geometry.
+ agree(city,s)
  if(opaqueDistrict(s))return {geometry:city?.static??empty,dynamic:null,params:pack(s)}
+ const fixed=city.static
  const frame=frameFor(s,city,null,quick,side,aspect,available)??
    {geometry:city.static,params:streetLights(s,pack(s),city)}
- const {key,dynamic}=actorFrame(s,city,quick,frame.params)
+ const {key,dynamic}=actorFrame(s,city,quick,frame.params,s.distance||s.optic?null:s)
  frame.dynamic=dynamic
  if(!frame.geometry.detail){
    const planet=horizon(s,aspect,frame.params)
    if(planet){
      const source=frame.geometry
-     if(!landscapes.has(source))landscapes.set(source,{source,planet})
+     // What satellites saw can arrive long after the street.
+     const last=landscapes.get(source)?.planet
+     if(!last||last.survey!==planet.survey||last.ground!==planet.ground)landscapes.set(source,{source,planet})
      frame.geometry=landscapes.get(source)
    }
  }
@@ -54,12 +69,13 @@ function district(s,{city,quick,side,aspect,available}){
 // Solving the earlier phase by subtracting a float shutter offset loses
 // the impact history as well as precision on the shorter wavelengths.
 function flashPacket(s,params,world){
- const a=new Float32Array(waterOffset+3*waterWords)
+ // Another way to see has its words behind the first of the three states.
+ const stride=waterWords+eyesWords,a=new Float32Array(waterOffset+3*stride)
  a.set(params)
- a[94]=waterWords
+ a[94]=stride
  for(const {resolve,channel} of fixedShutter(s,s,1,world)){
    if(channel===2)continue
-   packWater(resolve?.().scene??s,a.subarray((2-channel)*waterWords))
+   packWater(resolve?.().scene??s,a.subarray((2-channel)*stride))
  }
  return a
 }
@@ -93,7 +109,7 @@ function survey(s,{city,projection,quick,side,shift,aspect,available}){
  const ground=plantingEye(s)
  const field=city&&frameFor(ground,city,null,quick,side,aspect,available)
  const dynamic=city?actorFrame(ground,city,quick,field?.params).dynamic:null
- const params=field?.params??streetLights(ground,pack(ground),city)
+ const params=withBeams(ground,city,field?.params??streetLights(ground,pack(ground),city))
  params[1]=12
  params.set([12,+!!city,width,height],1324)
  // 1330..1333 belong exclusively to the adaptive sampler.
@@ -103,7 +119,11 @@ function survey(s,{city,projection,quick,side,shift,aspect,available}){
    const [f,r]=axes
    params.set([...f,...r,1],1336)
  }
- installHorizon(params,pose,height,city,surveyFrame)
+ // A photograph records the whole sensor around a filled finder. The
+ // atmosphere keeps the finder's focal length, not its number of rows.
+ const same=Math.abs(aspect*height-width)<1e-6*width
+ installHorizon(params,pose,same?height:pose[14]/filmScale(s,aspect,1),city,surveyFrame,city?.ground)
+ placeGround(params,city||s.orbitProjection.local?groundPoint({...s,target:[0,0,0]}):null,projection?.ground,s.date)
  if(!city&&!s.orbitProjection.local){
    params[3]=Math.atan2(pose[0],pose[1])
    params[4]=Math.asin(Math.max(-1,Math.min(1,pose[2])))
@@ -118,6 +138,15 @@ function survey(s,{city,projection,quick,side,shift,aspect,available}){
  return {geometry,dynamic,params}
 }
 const geometryFor=Object.freeze({studio,district,garden,portrait:subject,macro:subject,cloth:subject,specimen,survey,pane})
+// The probe that forms the picture at this width. It fits any packet of the
+// scene, whichever builder made it.
+export function setProbe(params,s){
+ const m=s.specimen,wing=m?.mode===8
+ packProbe(params,{model:isModel(s),wing,slide:!!m&&!wing,na:lensAperture(s),...wing&&{na:m.na,offset:m.offset}})
+ // A detector of electrons has its own gain. Only the trim still acts.
+ if(params[1372])params[1311]=2**(s.ev-exposure(s))
+ return params
+}
 export function sceneFrame(input,options={}){
   const request=isObservation(input)?input:observe(input,options)
   const {quick,side,bounces,spectral}=request.budget
@@ -133,15 +162,19 @@ export function sceneFrame(input,options={}){
     frame.params[36]=0
     if(s.type===10)frame.params[92]=0
   }
+  setProbe(frame.params,s)
+  packEyes(frame.params,s,city??projection?.city)
   // There is no free-floating molecule fallback. Validate the packet
   // before a missing chart can silently become a different illustration.
   if(frame.params[1084])frame.params=lightBounds(frame.params,frame.geometry.source)
+  frame.params=withLevels(frame.params,s,chartPlace)
   packColumns(frame)
   const p=frame.params
   if(p[1280]>0&&p[1280]<=450e-9&&(p[1565]!==1||!(p[1568]*p[1571]>p[1569]*p[1570])))
     throw Error('Missing material lattice')
   frame.params[1032]=bounces
-  frame.params[1099]=+!!spectral
+  // The other ways to see have no colours to split.
+  frame.params[1099]=+(!!spectral&&!filmWay(s))
   frame.request=request
   return frame
 }

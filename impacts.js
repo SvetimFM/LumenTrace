@@ -1,5 +1,5 @@
-import {cloth} from './drape.js?v=2dd5bd0e76d4'
-import {hasFreeSurface,waterAt,waterBase,waterImpacts} from './water.js?v=2dd5bd0e76d4'
+import {cloth} from './drape.js?v=e4181a4310c5'
+import {hasFreeSurface,waterAt,waterBase,waterImpacts} from './water.js?v=e4181a4310c5'
 // Input hits come from the same optical query used by autofocus, inspection
 // and film. A rolling district stores the absolute east/north coordinates,
 // exactly once. Its impact centres survive origin shifts and cache eviction.

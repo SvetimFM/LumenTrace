@@ -13,6 +13,17 @@ export function frameBasis({yaw,pitch,orbitProjection}){
  const c=Math.cos(yaw),b=Math.sin(yaw),t=Math.cos(pitch),u=Math.sin(pitch)
  return [[b*t,-u,c*t],[c,0,-b],[b*u,t,c*u]]
 }
+// A picture remembers its surfaces in the axes of the ground under the eye, and over
+// the globe those turn as the eye moves on. This is how they lie in axes that stand
+// still: in those of a mapped place whose point the lens follows, else in the Earth's.
+// The unit is 512 m (airUnit in viewfinder.wgsl).
+export const airUnit=512
+export function aloft({orbitProjection:{pose,surveyFrame}}){
+ const height=pose[15]*1000/airUnit
+ if(surveyFrame)return {fixed:'site',height,eye:surveyFrame.eye.map(v=>v/airUnit),turn:[[1,0,0],[0,1,0],[0,0,1]]}
+ const [east,north,up]=[3,6,9].map(i=>pose.slice(i,i+3))
+ return {fixed:'globe',height,eye:up.map(v=>v*(6371e3/airUnit+height)),turn:[east,up,north]}
+}
 export function lensCentre(camera){
  const [forward]=frameBasis(camera)
  return forward.map((v,i)=>camera.target[i]-camera.distance*v)

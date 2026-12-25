@@ -1,15 +1,29 @@
-import {imageRef,imageBytes} from './print-asset.js?v=2dd5bd0e76d4'
-import {writeVertices} from './residency.js?v=2dd5bd0e76d4'
-import {maxPacket} from './practical.js?v=2dd5bd0e76d4'
-import {wingCharts,wingWords} from './wing.js?v=2dd5bd0e76d4'
-import {pupilTaps} from './objective.js?v=2dd5bd0e76d4'
-import {maskBytes} from './earth-coast.js?v=2dd5bd0e76d4'
-import {planetBytes} from './earth-film.js?v=2dd5bd0e76d4'
-import {deviceProfile} from './device.js?v=2dd5bd0e76d4';
-import {passes,sectionOnly} from './transport.js?v=2dd5bd0e76d4'
-import {gpuTiming} from './gpu-timing.js?v=2dd5bd0e76d4';
-import {points} from './sampling.js?v=2dd5bd0e76d4';
-import {exposure} from './world.js?v=2dd5bd0e76d4';
+import {imageRef,imageBytes} from './print-asset.js?v=e4181a4310c5'
+import {writeVertices} from './residency.js?v=e4181a4310c5'
+import {maxPacket} from './practical.js?v=e4181a4310c5'
+import {cloudSlots} from './clouds.js?v=e4181a4310c5'
+import {wingCharts,wingWords} from './wing.js?v=e4181a4310c5'
+import {maskBytes} from './earth-coast.js?v=e4181a4310c5'
+import {planetBytes} from './earth-film.js?v=e4181a4310c5'
+import {groundWords} from './surroundings.js?v=e4181a4310c5'
+import {substanceTable} from './substance.js?v=e4181a4310c5'
+import {hullTable} from './hull.js?v=e4181a4310c5'
+import {named} from './solids.js?v=e4181a4310c5'
+import {deviceProfile,lighter,compileInTurn} from './device.js?v=e4181a4310c5';
+import {passes,sectionOnly,beamOnly,mixedBeam,drawing,shares} from './transport.js?v=e4181a4310c5'
+import {gpuTiming} from './gpu-timing.js?v=e4181a4310c5';
+import {points,Shifts} from './sampling.js?v=e4181a4310c5';
+import {exposure} from './world.js?v=e4181a4310c5';
+import {sceneWords,solidLimit} from './budget.js?v=e4181a4310c5';
+import {placeCasters} from './caster.js?v=e4181a4310c5';
+import {edition,changedSince} from './hidden.js?v=e4181a4310c5'
+import {mirrors,mirrorPlane,mirrorView,mirrorPart,mirroredSolids,holdsPanes,panesInView,viewer} from './mirror.js?v=e4181a4310c5';
+import {defocused,irisTaps,opening,paneSpread,narrow} from './iris.js?v=e4181a4310c5';
+import {FillLight,fillReading} from './fill-light.js?v=e4181a4310c5';
+import {sorted,within} from './draw-lists.js?v=e4181a4310c5';
+import {skySums} from './sky-sums.js?v=e4181a4310c5';
+import {lightState,sameLight,setsToAdd} from './light-map.js?v=e4181a4310c5';
+import {abilities,choosePanel,plainPanel,ready as finished} from './highlights.js?v=e4181a4310c5'
 // The motion controller budgets paths. Keep full density in the
 // neighbourhood of the tracked point. Reduce the density linearly with
 // eccentricity, then hold it at 44% per axis even under sustained overload.
@@ -48,11 +62,89 @@ export function motionGrid(params,[w,h],[ow,oh],detail,work=Math.max(w,h)){
   if(w===x&&h===y)params.fill(0,1092,1098)
   return [x,y]
 }
-// The storage layout determines the geometry query. Every optical
-// layout carries the same section response, so zooming to a local
-// chart cannot invalidate the compiled optical pipeline.
+// A sparse motion frame does not trace a coarser grid. It spends the same
+// number of rays on the output pixels that know least (optics/recall.py).
+// The list, its bookkeeping and the pixel map live in the idle part of the
+// film and guide storage, which needs at least four output pixels per ray.
+// A section, a microscope image and an objective are views of a regular film,
+// and so is a picture by a beam, which writes to every pixel.
+// A close-up of a substance has something else in every pixel.
+const scanned=params=>params[1372]>0&&params[1373]<1||params[1280]>0&&params[1314]>0
+// Its picture of a tracked place only moves with the window onto that place, and
+// so does everything on a slide.
+export const swept=params=>scanned(params)&&params[1280]>0&&[0,11].includes(params[1324])||relieved(params)
+// The surface of a slide is a function, which the device carves into a table as
+// fine as the picture (optics/relief.py). Below half a micrometre a beam sees
+// atoms and no relief.
+export const relieved=params=>params[1324]===11&&(!sectionOnly(params)||beamOnly(params)&&params[1280]*1e9>500)
+// Everything that the table depends on: the size of the picture, the slide with
+// its clock, but no lamp, and the site in focus, which it holds as well.
+export const reliefInputs=[1148,1149,1281,1282,1325,1326,...Array.from({length:16},(_,i)=>1344+i),1363,1364,1365,1366,1367,1368,1369]
+export function plannable(params,query,ow,oh,world){
+  return !gridKept(params,query,world)&&!paneKept(params,world)&&(!params[1324]||params[1324]===12)&&!scanned(params)&&Math.min(ow,oh)>=64&&Math.max(ow,oh)<=65534&&query!=='section'&&query!=='objective'
+}
+// A ray in a small world is cheap, and its shading leaves little to chance.
+// Such a view traces a complete grid that moves by a part of a cell in every
+// frame, and the picture on the screen gathers its points (optics/persist.wgsl).
+export function gridKept(params,query,world){
+  // Of X-rays there is no surface to paint, so the rays do it all.
+  return !params[1324]&&!scanned(params)&&params[2168]!==5&&(query==='studio'||query==='subject'&&!((world?.source||world)?.[3]<0))
+}
+// If a lens looks at a wet pane, it blurs the street behind by degrees. Then the
+// rays only fill a small picture of all directions, and how the drops, the film
+// and the glass show it is a formula (dist/outline-rain-district.wgsl).
+export function paneKept(params,world){
+  return !!world?.window&&params[1]===13&&!params[1324]&&!(params[1280]>0)&&!params[1342]&&!(params[47]>.5)&&
+    paneBlur(params)>.01
+}
+// Half the angle over which the lens spreads what is far away.
+const paneBlur=p=>Math.min(p[33],950*p[35])*.0005/(p[34]*p[35])
+// How long that picture remembers, in frames: as long as nothing changes, and
+// while the street is alive.
+const paneMemory=[128,10]
+export function planFrame(params,query,w,h,ow,oh,world){
+  params.fill(0,1016,1020)
+  const columns=8*Math.ceil(w/8),rows=8*Math.max(1,Math.floor(w*h/columns/8))
+  if(params[1033]!==1||!plannable(params,query,ow,oh,world)||4*columns*rows>ow*oh)return null
+  params[1016]=columns;params[1017]=rows
+  return [columns,rows]
+}
+// A frame may paint fewer points than the screen has pixels. Every frame moves
+// them, so that a pixel has soon been seen all over (optics/persist.wgsl).
+export function paintedSize(params,share,w,h){
+  const size=[w,h].map(n=>Math.max(1,Math.round(n*share)))
+  return [...size,share===1?1:shareOf(params,size,[w,h])]
+}
+// Points per pixel of the screen along an axis, as the film gate has them.
+const shareOf=(params,...sizes)=>{
+  const [a,b]=sizes.map(s=>Math.max(Math.max(...s)/params[45],Math.min(...s)/params[46]))
+  return a/b
+}
+// The street kernels list their solids in view, and a rectilinear lens keeps
+// their edges straight. There the rasterizer finds the first surface at every
+// output pixel (optics/sight.py), and the rays only have to bring the light. From
+// the air the lens may be shifted.
+export function exactSight(params,query){
+  return (query==='viewfinder'||query==='habitat')&&!(params[47]>.5)&&!(params[2168]>3)&&
+    (params[1]===12&&params[1324]===12||params[1]===6&&!params[1334]&&!params[1335])
+}
+// A close-up has something else in every pixel, which only rays can tell. Whoever
+// calls that paintable lets the camera wait for them without a picture.
+export const paintable=(params,query,world)=>exactSight(params,query)&&plannable(params,query,64,64,world)
+// The globe without a place on it is a formula everywhere. No ray has to look.
+// The painter reads the first words of the packet as a uniform (optics/sight.py).
+const sightWords=4*2360
+export const bare=params=>params[1]===12&&!(params[1801]>0)
+// The finest billows of a low cloud are about 75 m wide, and four texels of a map are
+// enough for one. So many painted pixels may share a texel when the eye is above them.
+export function cloudGrain(params){
+  const above=viewer(params)[1]-(params[cloudSlots]?params[cloudSlots+2]+params[cloudSlots+3]:1645)
+  return above>0?Math.max(1,Math.min(4,2**Math.floor(Math.log2(75*params[1061]/(4*above))))):4
+}
+// The storage layout determines the geometry query. A local chart changes
+// nothing in it, so zooming cannot invalidate the compiled optical pipeline.
 export function queryFor(world,p){
- if(sectionOnly(p))return 'section'
+ if(sectionOnly(p))return beamOnly(p)?'probe':'section'
  if(!world)return 'studio'
  if(p[1324]===11)return 'objective'
  if(world.window)return 'rain-district'
@@ -61,9 +153,19 @@ export function queryFor(world,p){
  return p[1]>=7&&p[1]!==12?'subject':'viewfinder'
 }
 async function shader(file){
-  const r=await fetch('./'+file+'.wgsl?v=2dd5bd0e76d4');
+  const r=await fetch('./'+file+'.wgsl?v=e4181a4310c5');
   if(!r.ok)throw Error(`Failed to load ${file}.wgsl (HTTP ${r.status})`);
   return r.text()
+}
+// The kernel of a small world with the passes that draw its outlines and its
+// coat. A coat takes all light for granted that the rays look for.
+export const outlineSource=(kernel,outline,own)=>[kernel,outline,own].join('\n')
+  .replace('const painting=false;','const painting=true;').replace('const grainy=true;','override grainy:bool=true;')
+// Whether a pixel is fine enough to show the grain of a surface, in a picture
+// that begins a bit in front of the plane of focus. See grainPitch in rays.wgsl.
+export function grainSeen(p){
+  const pixels=Math.max(Math.max(p[1020],p[1021])/p[45],Math.min(p[1020],p[1021])/p[46])/p[1106]
+  return p[1280]>0||.7e6*p[35]/(p[33]*pixels)<40
 }
 // Pop synchronously, before any await. Shader creation can overlap across
 // a scene switch and both error scopes and the shared source are device-wide.
@@ -104,24 +206,38 @@ export async function chooseAdapter(api){
  error.adapterUnavailable=true
  throw error
 }
-// Only two temporary films are needed, regardless of aperture diameter.
-// The unfiltered progressive accumulator remains valid for another sample.
-export function projectPupil(device,cmd,pipes,params,film,scratch,w,h){
- let source=film
- for(let i=0;i<6;i++){
-   const vertical=i>=3,pipe=pipes[+vertical],dest=scratch[i&1]
-   const entries=[source,params,dest].map((buffer,binding)=>({binding,resource:{buffer}}))
-   const group=device.createBindGroup({layout:pipe.getBindGroupLayout(0),entries})
-   const pass=cmd.beginComputePass()
-   pass.setPipeline(pipe);pass.setBindGroup(0,group)
-   pass.dispatchWorkgroups(Math.ceil((vertical?h:w)/256),vertical?w:h)
-   pass.end()
-   source=dest
- }
- return source
+// Only the Model switch loads the coloured drawings, and the section kernel
+// is made of them. What a substance is made of comes with a close-up. Every
+// other pipeline keeps the stubs in rays.wgsl.
+const inPlace=(common,name,source)=>{
+ const [before,rest]=common.split(`// BEGIN ${name} stub\n`)
+ return before+source+rest.split(`// END ${name} stub\n`)[1]
+}
+export const withDrawing=(common,source)=>inPlace(common,'drawing',source)
+export const withLadder=(common,source)=>inPlace(common,'ladder',source)
+// The parts of a kernel that this view needs beyond the light.
+export const partsOf=p=>drawing(p)?'drawing':p[1314]>0?'micro':''
+
+// The other ways to see branch in the innermost loops. The camera's own kernel
+// is compiled without them, so nobody pays for eyes that they do not use.
+// The passes that develop a picture keep the switch: there it costs nothing.
+export const withoutEyes=source=>source.includes('fn surfaceStep')?source.replaceAll('u[2168]','0.'):source
+// X-rays, the bat and the radio end where they meet things, before anything is shaded. Their
+// kernel leaves out all of that and is compiled in a fraction of the time.
+const ends=[['return worldStepHit(q,r,depth,medium,limit,h);','return finishPath(vec3f(0.));'],['(through||asks||!upperTransfer(q,r,depth,medium))','true']]
+export const onlyThrough=source=>ends.reduce((s,[from,to])=>s.replace(from,to),source)
+
+// The same print from another film: the picture that dist/still.wgsl leaves.
+export function calmSource(present){
+ const [before,rest]=present.split('var<storage,read> frame:array<vec4f>;')
+ return before+'var frame:texture_2d<f32>;'+rest.replace('let sum=frame[p.y*size.x+p.x];','var sum=textureLoad(frame,p,0);sum=vec4f(sum.rgb*sum.a,sum.a);')
 }
 
-export async function gpuPreview(atlas,canvas,texture,onFailure){
+// The filter over the first samples of a still (dist/still.wgsl). Off until it has
+// beaten the fading moving picture on real scenes: then nothing of it is compiled or kept.
+export const stills={calm:false}
+
+export async function gpuPreview(atlas,canvas,texture,onFailure,{bright=true,lean=0}={}){
  if(!globalThis.isSecureContext)throw Error('WebGPU requires HTTPS or localhost.');
  const adapter=await chooseAdapter(navigator.gpu);
  const info=adapter.info||{},name=info.description||[info.vendor,info.architecture].filter(Boolean).join(' ')||'WebGPU adapter';
@@ -134,13 +250,15 @@ export async function gpuPreview(atlas,canvas,texture,onFailure){
    throw Object.assign(Error(error.message||'WebGPU device unavailable'),{adapterUnavailable:true})
  }
  try{
-   return await createPreview(d,atlas,canvas,texture,onFailure,name,timing)
+   return await createPreview(d,atlas,canvas,texture,onFailure,name,timing,bright,lean)
  }catch(error){
    d.destroy()
    throw error
  }
 }
-async function createPreview(d,atlas,canvas,texture,onFailure,name,timing){
+async function createPreview(d,atlas,canvas,texture,onFailure,name,timing,bright,lean){
+ const {tier,halvings,last}=lighter(deviceProfile().tier,lean)
+ if(tier==='compact')compileInTurn(d)
  const U=GPUBufferUsage,Q=d.queue;
  let timer;
  function timeWalk(){
@@ -148,26 +266,74 @@ async function createPreview(d,atlas,canvas,texture,onFailure,name,timing){
    const active=timer=gpuTiming(d);
    return ()=>{timer=null;return active.finish()}
  }
- const [common,presentation]=await Promise.all([shader('rays'),shader('present')]),modules=new Map();
- function compile(file,compute=false){
-   if(!modules.has(file))modules.set(file,shader(file).then(source=>checkedShader(d,file,source,compute?common:'')));
-   return modules.get(file)
+ // Planned frames follow the clock of the GPU where it has one.
+ let pulse,gauge=null
+ function clock(){
+   return pulse??=gpuTiming(d,(reading,note)=>{gauge={...reading,...note}})
  }
- async function pipeline(file,entryPoint='main'){
-   const module=await compile(file,true);
-   return d.createComputePipelineAsync({label:'Lumen · '+file+' / '+entryPoint,layout:'auto',compute:{module,entryPoint}})
+ const [common,presentation]=await Promise.all([shader('rays'),shader('present')]),modules=new Map();
+ const prefixes={}
+ const prefixed=part=>!part?common:prefixes[part]??=shader(part).then(source=>(part==='micro'?withLadder:withDrawing)(common,source))
+ // part: what a close-up or the coloured model puts in front of a kernel. eyes: '' the camera,
+ // 'eyes' another way to see, 'through' one without light.
+ function compile(file,compute=false,part='',eyes=''){
+   const key=[file,part,eyes].join('+');
+   if(!modules.has(key))modules.set(key,Promise.all([shader(file),compute?prefixed(part):''])
+     .then(([source,prefix])=>checkedShader(d,file,eyes==='eyes'?source:eyes==='through'?onlyThrough(source):withoutEyes(source),prefix)));
+   return modules.get(key)
+ }
+ async function pipeline(file,entryPoint='main',part='',eyes=''){
+   const module=await compile(file,true,part,eyes);
+   // The probe has no other form, so it needs no other name.
+   const name=file+(part&&file!=='probe'?' + '+part:'')+(eyes&&' + '+eyes)
+   return d.createComputePipelineAsync({label:'Lumen · '+name+' / '+entryPoint,layout:'auto',compute:{module,entryPoint}})
  }
  const pipelines=new Map(),ready=new WeakSet();
  let lost=false;
  const ctx=canvas.getContext('webgpu'),format=navigator.gpu.getPreferredCanvasFormat();
- ctx?.configure({device:d,format,alphaMode:'opaque'});
- const mod=await checkedShader(d,'present',presentation);
- const display=await d.createRenderPipelineAsync({label:'Lumen · present',layout:'auto',vertex:{module:mod,entryPoint:'vertex'},fragment:{module:mod,entryPoint:'fragment',targets:[{format}]}});
+ // What the canvas is set up for (dist/highlights.js), what a view of its own should have,
+ // and what a borrowed one gets, whose pixels go on to an ordinary canvas.
+ let asked
+ const shows=wanted=>{if(!finished.screen)return {wide:false,high:false};const {wide,high}=abilities();return {wide,high:high&&wanted}}
+ function choose(can){asked=can.wide+'/'+can.high;return choosePanel(ctx,d,format,can)}
+ const everyday=plainPanel(format)
+ let panel=choose(shows(bright)),best=panel
+ const mod=await checkedShader(d,'present',presentation),kits={}
+ // The passes that paint on the canvas, for each panel that was needed.
+ const kit=panel=>kits[panel.name]??={
+   display:d.createRenderPipelineAsync({label:'Lumen · present',layout:'auto',vertex:{module:mod,entryPoint:'vertex'},
+     fragment:{module:mod,entryPoint:'fragment',constants:panel.constants,targets:[{format:panel.format}]}})
+ }
+ await kit(best).display
+ function fit(wanted){
+   if(panel.name===wanted.name)return
+   ctx.configure({device:d,...wanted.canvas});panel=wanted
+   // A picture made for the other panel has other numbers.
+   dropPoster()
+ }
+ // The window moved to another screen, or a wish changed. Setting up a canvas clears it:
+ // only do so when there is news. True if the view has to be painted again.
+ function relight(wanted){
+   const can=shows(wanted)
+   if(lost||!ctx||asked===can.wide+'/'+can.high)return false
+   panel=best=choose(can);dropPoster()
+   return true
+ }
  // Track actual application allocations, excluding swapchain, device
  // overhead, readback and temporary photo packets. Sizes are in bytes.
- let allocated=0;
- const buffer=size=>{
-   const b=d.createBuffer({size,usage:U.STORAGE|U.COPY_DST|U.COPY_SRC});
+ let allocated=0,pictures=0;
+ const texelBytes={r8unorm:1,rgba16float:8}
+ // Everything drawn into and read again. Other formats take four bytes.
+ function sheet(o){
+   const t=d.createTexture(o),[w,h,layers=1]=o.size,free=t.destroy.bind(t)
+   let bytes=0
+   for(let i=0;i<(o.mipLevelCount||1);i++)bytes+=Math.max(1,w>>i)*Math.max(1,h>>i)*layers*(texelBytes[o.format]||4)
+   pictures+=bytes
+   t.destroy=()=>{pictures-=bytes;bytes=0;free()}
+   return t
+ }
+ const buffer=(size,usage=0)=>{
+   const b=d.createBuffer({size,usage:U.STORAGE|U.COPY_DST|U.COPY_SRC|usage});
    allocated+=b.size;
    return b
  };
@@ -187,9 +353,10 @@ async function createPreview(d,atlas,canvas,texture,onFailure,name,timing){
  }
  // The hard limit applies to Native. Only automatic preview sizing uses
  // a smaller budget on devices with shared memory or a small screen.
- const {tier}=deviceProfile();
- const capacity=Math.min(3840*2160,Math.floor(Math.min(d.limits.maxBufferSize,d.limits.maxStorageBufferBindingSize)/16));
- const previewCapacity=Math.min(capacity,tier==='compact'?2**20:tier==='balanced'?2**21:capacity);
+ const most=Math.min(3840*2160,Math.floor(Math.min(d.limits.maxBufferSize,d.limits.maxStorageBufferBindingSize)/16));
+ const previewCapacity=Math.min(most,(tier==='compact'?2**20:tier==='balanced'?2**21:most)>>halvings);
+ // After a card ran out of memory Native has an end as well.
+ const capacity=lean?Math.min(most,2*previewCapacity):most;
  const boxes=[null,null,null,null,null];
  // Most cameras need only the fixed headers. Grow in powers of two when
  // the receiver index gains lamps. A rebind invalidates temporal groups,
@@ -197,27 +364,27 @@ async function createPreview(d,atlas,canvas,texture,onFailure,name,timing){
  function reserveParams(params){
    if(!params.byteLength||params.byteLength>maxPacket*4)throw RangeError('Invalid camera packet');
    if(boxes[2]?.size>=params.byteLength)return;
-   dropHistory();bindings.clear();
+   // What the frames remember stays true. Only their bindings are stale.
+   for(const f of frames)f.planned=f.seenBy=0
+   bindings.clear();
    drop(boxes[2]);
-   boxes[2]=buffer(Math.min(4*maxPacket,2**Math.ceil(Math.log2(params.byteLength))));
+   boxes[2]=buffer(Math.min(4*maxPacket,2**Math.ceil(Math.log2(params.byteLength))),U.UNIFORM);
  }
- let guide,pupilPasses,scratch
- function dropPupil(){
-   scratch?.forEach(drop)
-   scratch=null
- }
- function dropHistory(){
-   for(const f of frames)for(const t of f.tex)t.destroy();
+ let guide
+ function dropHistory(still=false){
+   frames.forEach((f,i)=>forget(i))
    frames=[];index=0
+   dropSight();dropPoster();dropScreens();dropMesh();dropShapes();dropBlurs()
+   if(!still)dropCalm()
  }
  function dropFilm(){
-   dropHistory();dropPupil();bindings.clear();
+   dropHistory();dropAround();bindings.clear();
    drop(boxes[3]);drop(guide);boxes[3]=guide=null
  }
  function releaseFilm(){
    // Covering the viewfinder can race a pending pipeline compilation.
    // Leave the canvas and scene intact for an instant return to a still.
-   generation++;dropFilm();dropObjective()
+   generation++;dropFilm();dropSun();dropObjective()
  }
  function reserveFilm(pixels,shrink){
    if(!(pixels>0&&pixels<=capacity))throw RangeError('Film exceeds device capacity');
@@ -230,55 +397,691 @@ async function createPreview(d,atlas,canvas,texture,onFailure,name,timing){
  // History stays in GPU memory at the physical output size. A change of
  // tracing scale does not reallocate it, discard it or resize the canvas.
  let filters,frames=[],index=0;
- const historyFormats=['rgba16float','rg16float'];
- async function renderPipeline(file,formats){
+ const historyFormats=['rgba16float','rg16float'],wishFormat='r8unorm';
+ async function renderPipeline(file,formats,entryPoint='fragment',blend,constants){
    const module=await compile(file);
-   return d.createRenderPipelineAsync({label:'Lumen · '+file,layout:'auto',vertex:{module,entryPoint:'vertex'},
-     fragment:{module,entryPoint:'fragment',targets:formats.map(format=>({format}))}})
+   return d.createRenderPipelineAsync({label:'Lumen · '+file+' / '+entryPoint,layout:'auto',vertex:{module,entryPoint:'vertex'},
+     fragment:{module,entryPoint,constants,targets:formats.map(format=>({format,blend}))}})
+ }
+ // One picture for a moving view, the pause after it and the next move. The
+ // last frame of the moving view stays up (poster) until a still exposure is
+ // worth showing. When the camera moves on, the finished exposure becomes the
+ // memory of the first moving frame.
+ let relay,poster=null,settledFilm=null
+ async function relayPasses(panel=best){
+   const over={srcFactor:'constant',dstFactor:'one-minus-constant',operation:'add'},own=kit(panel)
+   relay??=renderPipeline('recall',historyFormats,'adopt').then(adopt=>({adopt,count:d.createBuffer({size:16,usage:U.UNIFORM|U.COPY_DST})})).catch(()=>null)
+   own.carry??=renderPipeline('motion',[panel.format],'carry',{color:over,alpha:over}).catch(()=>null)
+   const [shared,carry]=await Promise.all([relay,own.carry])
+   return shared&&carry&&{...shared,carry}
+ }
+ function dropPoster(){poster?.tex.destroy();poster=null;settledFilm=null}
+ function keepPoster(cmd,show,f,w,h){
+   if(poster?.w!==w||poster.h!==h){
+     poster?.tex.destroy()
+     const tex=sheet({label:'Lumen · poster',size:[w,h],format:panel.format,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING})
+     poster={w,h,tex,view:tex.createView()}
+   }
+   draw(cmd,show,f.show,[attachment(poster.view)])
+ }
+ // The first samples of a still are noisy, and the picture that has just come to
+ // rest is not, though it takes some light for granted. As long as samples come
+ // in, the screen shows the still through a filter that follows this picture
+ // (dist/still.wgsl). The film never sees it. Compiled behind the first picture.
+ const wide='rgba16float'
+ let calmer,calm=null
+ // What the filter needs to paint on this canvas, once it is compiled.
+ const calmFor=panel=>kits[panel.name]?.calmReady
+ function calmPasses(panel){
+   const own=kit(panel)
+   return own.calm??=(async()=>{
+     const [plain,module,...steps]=await(calmer??=Promise.all([renderPipeline('motion',[wide],'plain'),checkedShader(d,'present',calmSource(presentation)),
+       ...['compare','steady','spread','reveal'].map(entry=>renderPipeline('still',[wide],entry))]))
+     const print=await d.createRenderPipelineAsync({label:'Lumen · still / print',layout:'auto',vertex:{module,entryPoint:'vertex'},
+       fragment:{module,entryPoint:'fragment',constants:panel.constants,targets:[{format:panel.format}]}})
+     return own.calmReady={plain,steps,print}
+   })().catch(error=>{console.warn('A still shows its samples as they come',error);return null})
+ }
+ function dropCalm(){calm?.tex.forEach(t=>t.destroy());calm=null}
+ function calmSheet(name){
+   const t=sheet({label:'Lumen · still '+name,size:[calm.w,calm.h],format:wide,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING})
+   calm.tex.push(t);calm.views.push(t.createView())
+ }
+ function keepPrior(cmd,f,w,h,tools){
+   if(!tools)return
+   if(calm?.w!==w||calm.h!==h){dropCalm();calm={w,h,tex:[],views:[]};calmSheet('prior')}
+   draw(cmd,tools.plain,group(tools.plain,f.parts),[attachment(calm.views[0])])
+ }
+ // share: how much of the filter is left.
+ function calmed(cmd,share,screen,timestampWrites,tools){
+   if(calm.tex.length<3){calmSheet('notes');calmSheet('more notes')}
+   const [prior,...notes]=calm.views,[compare,steady,spread,reveal]=tools.steps,film={buffer:boxes[3]},u={buffer:boxes[2]},none={buffer:null}
+   let at=1
+   const step=(pipe,given,...inputs)=>{
+     const pass=cmd.beginRenderPass({colorAttachments:[attachment(notes[at^=1])]})
+     pass.setPipeline(pipe);pass.setBindGroup(0,group(pipe,inputs));pass.draw(3,1,0,given);pass.end()
+   }
+   step(compare,0,u,film,{buffer:guide},prior)
+   step(steady,0,u,none,none,prior,notes[at])
+   for(const wideness of [1,2,4,8,16])step(spread,wideness,u,none,none,prior,notes[at])
+   step(reveal,Math.round(1000*share),u,film,none,prior,notes[at])
+   draw(cmd,tools.print,group(tools.print,[notes[at],u]),screen,timestampWrites)
+ }
+ // A still that ends early shows its film at once.
+ async function unveil(){
+   if(!calm)return
+   dropCalm();check()
+   const display=await kit(panel).display,cmd=d.createCommandEncoder()
+   draw(cmd,display,bind(display,[boxes[3],boxes[2]]),[attachment(ctx.getCurrentTexture().createView())])
+   Q.submit([cmd.finish()])
  }
  function group(pipe,resources){
    return d.createBindGroup({layout:pipe.getBindGroupLayout(0),entries:resources.map((resource,binding)=>({binding,resource})).filter(e=>e.resource.buffer!==null)})
  }
  const attachment=view=>({view,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,0]});
- function draw(cmd,pipe,group,colorAttachments,timestampWrites){
+ // The planner, the comparison and the recall share one fixed layout. The
+ // unused slots of a single entry point never reach the driver.
+ let planner,tally,blank,frameCount=0
+ function plannerPasses(){
+   return planner??=(async()=>{
+     const [module,recall]=await Promise.all([compile('plan'),renderPipeline('recall',[...historyFormats,wishFormat])])
+     const visibility=GPUShaderStage.COMPUTE
+     const layout=d.createBindGroupLayout({entries:[
+       {binding:0,visibility,buffer:{type:'read-only-storage'}},
+       ...[1,2,3].map(binding=>({binding,visibility,buffer:{type:'storage'}})),
+       ...[4,5,6].map(binding=>({binding,visibility,texture:{sampleType:'unfilterable-float'}})),
+       {binding:7,visibility,texture:{sampleType:'float'}},{binding:8,visibility,sampler:{type:'non-filtering'}},
+       ...[9,10].map(binding=>({binding,visibility,texture:{sampleType:'unfilterable-float'}}))]})
+     const pipelines=d.createPipelineLayout({bindGroupLayouts:[layout]})
+     const steps=await Promise.all(['weigh','settle','choose','compare','digest','assume'].map(entryPoint=>
+       d.createComputePipelineAsync({label:'Lumen · plan / '+entryPoint,layout:pipelines,compute:{module,entryPoint}})))
+     tally=buffer(32)
+     blank=sheet({size:[1,1],format:'rgba16float',usage:GPUTextureUsage.TEXTURE_BINDING})
+     return {layout,steps,recall,cubic:d.createSampler({magFilter:'linear',minFilter:'linear'}),nearest:d.createSampler()}
+   })().then(passes=>({passes}),error=>({error}))
+ }
+ function planGroups(f,old,passes,seen){
+   const buffers=[{buffer:boxes[2]},{buffer:boxes[3]},{buffer:guide}]
+   if(f.planned!==seen){
+     const view=(seen?.guide||blank).createView()
+     f.planned=seen
+     f.plan=d.createBindGroup({layout:passes.layout,entries:[...buffers,{buffer:tally},...old.views,view,old.wishes,passes.nearest,lookView(),firstView('panes','rgba16float')]
+       .map((resource,binding)=>({binding,resource}))})
+     f.recall=group(passes.recall,[...buffers,...old.views,passes.cubic,view,{buffer:null},lookView(),firstView('marks','r8unorm')])
+   }
+   return f
+ }
+ // Compiled in the background. Until it is ready, and on a device without
+ // storage in the vertex stage, frames remember surfaces from traced points.
+ let sight,sightReady,first=null,spare
+ function sightPasses(){
+   return sight??=(async()=>{
+     const module=await compile('sight'),visibility=GPUShaderStage.VERTEX|GPUShaderStage.FRAGMENT
+     // The parameters are bound twice: whole as storage, the fixed ones as uniform.
+     const inputs=(slots,visibility)=>[...slots.map(binding=>({binding,visibility,buffer:{type:'read-only-storage'}})),{binding:8,visibility,buffer:{}}]
+     const glass={binding:14,visibility,buffer:{}}
+     const layout=d.createBindGroupLayout({entries:[...inputs([0,1,2,4,15],visibility),glass]})
+     const shared=d.createPipelineLayout({bindGroupLayouts:[layout]}),all=GPUColorWrite.ALL
+     const vaultLayout=d.createBindGroupLayout({entries:[...inputs([0,1,2,4],GPUShaderStage.FRAGMENT),glass]}),vaults=d.createPipelineLayout({bindGroupLayouts:[vaultLayout]})
+     const vault=(entryPoint,...formats)=>d.createRenderPipelineAsync({label:'Lumen · sight / '+entryPoint,layout:vaults,
+       vertex:{module,entryPoint:'screen'},fragment:{module,entryPoint,targets:formats.map(format=>({format}))}})
+     const canvasLayout=d.createBindGroupLayout({entries:[...inputs([0,1,2,4],GPUShaderStage.FRAGMENT),
+       {binding:9,visibility:GPUShaderStage.FRAGMENT,texture:{}},{binding:10,visibility:GPUShaderStage.FRAGMENT,sampler:{}},
+       {binding:5,visibility:GPUShaderStage.FRAGMENT,texture:{sampleType:'uint'}},
+       {binding:6,visibility:GPUShaderStage.FRAGMENT,texture:{}},{binding:7,visibility:GPUShaderStage.FRAGMENT,texture:{sampleType:'unfilterable-float'}},glass,
+       {binding:11,visibility:GPUShaderStage.FRAGMENT,buffer:{}},
+       {binding:12,visibility:GPUShaderStage.FRAGMENT,texture:{sampleType:'uint',viewDimension:'2d-array'}},
+       {binding:13,visibility:GPUShaderStage.FRAGMENT,sampler:{type:'non-filtering'}},
+       {binding:16,visibility:GPUShaderStage.FRAGMENT,texture:{sampleType:'unfilterable-float'}},
+       ...[17,18,19].map(binding=>({binding,visibility:GPUShaderStage.FRAGMENT,texture:{}}))]})
+     const paneLayout=d.createBindGroupLayout({entries:[...inputs([0,1,2,4,15],visibility),glass,
+       {binding:6,visibility:GPUShaderStage.FRAGMENT,texture:{}},{binding:10,visibility:GPUShaderStage.FRAGMENT,sampler:{}}]})
+     // What the panes mirror adds up, what they let through multiplies.
+     const pane=d.createRenderPipelineAsync({label:'Lumen · sight / glaze',layout:d.createPipelineLayout({bindGroupLayouts:[paneLayout]}),
+       vertex:{module,entryPoint:'sheet'},primitive:{topology:'triangle-strip',cullMode:'front'},
+       fragment:{module,entryPoint:'glaze',targets:[{format:'rgba16float',blend:{color:{srcFactor:'one',dstFactor:'one'},alpha:{srcFactor:'zero',dstFactor:'src-alpha'}}}]},
+       depthStencil:{format:'depth32float',depthWriteEnabled:false,depthCompare:'greater'}})
+     const castLayout=d.createBindGroupLayout({entries:[...inputs([0,1,2,4,15],visibility),{binding:11,visibility,buffer:{}},glass]})
+     const casting=d.createPipelineLayout({bindGroupLayouts:[castLayout]})
+     const caster=(vertex,fragment,topology,constants={})=>d.createRenderPipelineAsync({label:'Lumen · sight / '+fragment,layout:casting,
+       vertex:{module,entryPoint:vertex,constants},primitive:{topology},fragment:{module,entryPoint:fragment,targets:[{format:'r32uint'}]},
+       depthStencil:{format:'depth32float',depthWriteEnabled:true,depthCompare:'greater'}})
+     const make=(vertex,fragment,topology,cullMode,depth={},constants={},masks=[all,0])=>d.createRenderPipelineAsync({
+       label:'Lumen · sight / '+fragment,layout:shared,vertex:{module,entryPoint:vertex,constants},primitive:{topology,cullMode},
+       fragment:{module,entryPoint:fragment,targets:[{format:'r32uint',writeMask:masks[0]},{format:'r8unorm',writeMask:masks[1]},{format:'r8unorm',writeMask:masks[0]}]},
+       depthStencil:{format:'depth32float',depthWriteEnabled:true,depthCompare:'greater',...depth}})
+     const canvas=d.createPipelineLayout({bindGroupLayouts:[canvasLayout]})
+     // level: the depth of the pixels that belong to a painter. sorted() leaves it there.
+     const painter=(entryPoint,level=0,constants={},sorting=false)=>d.createRenderPipelineAsync({label:'Lumen · sight / '+entryPoint,layout:canvas,
+       vertex:{module,entryPoint:'screen',constants:{level}},fragment:{module,entryPoint,constants,targets:['rgba16float','rgb10a2unorm'].map(format=>({format,writeMask:sorting?0:all}))},
+       depthStencil:{format:'depth32float',depthWriteEnabled:sorting,depthCompare:sorting?'always':'equal'}})
+     spare={sorted:()=>painter('sorted',0,{},true),named:()=>painter('paint',1,{named:1}),globe:()=>painter('globe',.5),
+       layers:()=>Promise.all([vault('layers','rgba16float','rgba16float','rg16float'),vault('fore','rgba16float')])}
+     // The far faces of a bounding box remain when the eye is inside it.
+     const [paint,clouds,glaze,blocks,flats,solids,...pipes]=await Promise.all([painter('paint'),vault('clouds','rgba16float'),pane,
+       caster('eclipse','blocker','triangle-strip',{rounded:0}),caster('eclipseFlat','blocker','triangle-list'),
+       caster('eclipse','blockerSolid','triangle-strip',{rounded:1}),
+       make('screen','world','triangle-list','none',{depthCompare:'always'}),
+       make('outline','face','triangle-strip','front',{},{rounded:0}),
+       make('triangle','facet','triangle-list','none'),
+       make('outline','solid','triangle-strip','back',{},{rounded:1}),
+       make('veil','mark','triangle-strip','none',{depthWriteEnabled:false},{},[0,all])])
+     return sightReady={layout,pipes,canvasLayout,paint,vaultLayout,clouds,paneLayout,glaze,castLayout,casters:[[blocks,14],[flats,3],[solids,14]],
+       smooth:d.createSampler({minFilter:'linear',magFilter:'linear'}),plain:d.createSampler()}
+   })().catch(error=>{console.warn('First surfaces are left to the rays',error);return null})
+ }
+ // Solids that name a substance have a painter of their own, and so has the planet
+ // around a place (optics/sight.wgsl). Each is compiled once a scene needs it.
+ const extras={},extraPipes={}
+ function extra(name){
+   sightPasses()
+   return extras[name]??=compile('sight').then(()=>spare[name]()).then(pipe=>extraPipes[name]=pipe)
+     .catch(error=>{console.warn(`The painter ${name} is left to the rays`,error);return null})
+ }
+ const naming=new WeakMap()
+ function namesAny(world,moving){
+   const still=world.source||world
+   if(!naming.has(still))naming.set(still,named(still))
+   return naming.get(still)||named(moving)
+ }
+ // Who gives every pixel its look, in this order. A painter that is alone finds its
+ // own depth everywhere. From above, the clouds and the air before the ground are laid
+ // over it.
+ function coatsOf(world,moving,params){
+   const planet=params[1800]===12&&!params[54]
+   if(bare(params))return ['globe']
+   const names=namesAny(world,moving),coats=[...(planet||names?['sorted']:[]),'paint',...(planet?['globe']:[]),...(names?['named']:[])]
+   return planet&&viewer(params)[1]>700?[...coats,'layers']:coats
+ }
+ // Until the painter of the substances is compiled, the common one stands in for it.
+ const needed=names=>names.filter(name=>name!=='paint'&&name!=='named')
+ // null: something is not ready yet.
+ function paintWith(world,moving,params){
+   const names=coatsOf(world,moving,params),pipe=name=>extraPipes[name]||sightReady.paint
+   sightPasses()
+   names.filter(name=>name!=='paint').forEach(extra)
+   if(!sightReady||!needed(names).every(name=>extraPipes[name]))return null
+   return {lastly:extraPipes.named?-1:names.indexOf('named'),coats:names.filter(name=>name!=='layers').map(pipe),start:names[0]==='globe'?.5:0,layers:names.includes('layers')?extraPipes.layers:null}
+ }
+ // The city as the sun sees it. What stands still is drawn again only when
+ // the sun, the city or the middle of a layer has moved.
+ const castSize=tier==='compact'?1024:2048
+ let casts=null
+ function sunView(cmd,tree,moving,params,glass){
+   // Without a solid nothing throws a shadow.
+   const high=(params[4]>0||params[2206]>0)&&tree[0]>0
+   if(!casts||high&&casts.size===1){
+     dropCasts()
+     const size=high?castSize:1,usage=GPUTextureUsage.RENDER_ATTACHMENT
+     const map=sheet({label:'Lumen · casters',size:[size,size,6],format:'r32uint',usage:usage|GPUTextureUsage.TEXTURE_BINDING})
+     casts={size,map,view:map.createView({dimension:'2d-array'}),data:new Float32Array(32),keys:[],
+       depth:high?sheet({label:'Lumen · caster depth',size:[size,size],format:'depth32float',usage}):null,
+       layers:[0,1,2,3,4,5].map(baseArrayLayer=>map.createView({dimension:'2d',baseArrayLayer,arrayLayerCount:1})),
+       store:d.createBuffer({label:'Lumen · sun',size:128,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST})}
+   }
+   const redrawn=high?placeCasters(casts,params,tree,moving,boxes[0]):(casts.data.fill(0),casts.keys.length=0,[])
+   Q.writeBuffer(casts.store,0,casts.data)
+   if(!redrawn.length)return
+   // Every layer draws what can lie in it, with the softest edge around that.
+   const still=redrawn.filter(layer=>layer!==3),axes=[0,4].map(i=>[...casts.data.subarray(i,i+3)]),parts=[]
+   casts.list=listed(casts.list,still.length*tree[0])
+   let end=0
+   for(const layer of still){
+     const [x,y,scale]=casts.data.subarray(8+4*layer,11+4*layer),half=1/scale
+     const nodes=layer===2?null:found(tree[0]),n=nodes?within(tree,axes,[x,y],half*(1+4/casts.size)+2.1,nodes):tree[0]
+     parts[layer]=sorted(tree,casts.list.nodes,{nodes,n,at:end});end=parts[layer].at(-1)
+   }
+   if(end)Q.writeBuffer(casts.list.store,0,casts.list.nodes,0,end)
+   const group=d.createBindGroup({layout:sightReady.castLayout,entries:[...[0,1,2,4].map(binding=>({binding,resource:{buffer:boxes[binding]}})),{binding:8,resource:{buffer:boxes[2],size:sightWords}},{binding:11,resource:{buffer:casts.store}},{binding:15,resource:{buffer:casts.list.store}},{binding:14,resource:{buffer:glass}}]})
+   for(const layer of redrawn){
+     const pass=cmd.beginRenderPass({label:'Lumen · sun',colorAttachments:[attachment(casts.layers[layer])],
+       depthStencilAttachment:{view:casts.depth.createView(),depthClearValue:0,depthLoadOp:'clear',depthStoreOp:'discard'}})
+     pass.setBindGroup(0,group)
+     sightReady.casters.slice(0,layer===4?1:3).forEach(([pipe,corners],i)=>{
+       const [from,to]=layer===3?[0x1000000,0x1000000+moving[0]]:parts[layer].slice(i,i+2)
+       if(to>from){pass.setPipeline(pipe);pass.draw(corners,to-from,0,layer*0x2000000+from)}
+     })
+     pass.end()
+   }
+ }
+ // What only a district needs: its shadows and the list for its mirror.
+ function dropSun(){dropCasts();for(const list of [ahead,solids,behind,sheets])drop(list?.store);ahead=solids=behind=sheets=null}
+ function dropCasts(){
+   if(casts)for(const t of [casts.map,casts.depth,casts.store,casts.list?.store])t?.destroy()
+   casts=null
+ }
+ // The first surfaces at w x h points of the output, and what they look like.
+ function sightView(label,w,h){
+   const usage=GPUTextureUsage.RENDER_ATTACHMENT
+   const layer=(name,format,size=[w,h])=>sheet({label:'Lumen · '+label+' '+name,size,format,usage:usage|GPUTextureUsage.TEXTURE_BINDING})
+   return {w,h,nodes:layer('node','r32uint'),marks:layer('cover','r8unorm'),
+     guide:layer('surface','rgba16float'),look:layer('look','rgb10a2unorm'),borders:layer('border','r8unorm'),points:layer('points','rgba16float'),witness:layer('witness','rgba16float'),
+     clouds:layer('clouds','rgba16float',[Math.ceil(w/4),Math.ceil(h/4)]),
+     depth:sheet({size:[w,h],format:'depth32float',usage}),
+     glass:d.createBuffer({label:'Lumen · '+label,size:80,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST})}
+ }
+ function dropView(view){
+   if(view)for(const part of ['nodes','marks','guide','look','borders','points','witness','clouds','fore','haze','rest','depth','glass','panes'])view[part]?.destroy()
+ }
+ // The mirrored view has half as many points along each axis: a ripple or a
+ // rough street blurs what it shows.
+ const mirrorScale=2
+ // The solids in front of the eye by their nodes in its own tree, those behind
+ // the ground's mirror and behind that of a pane, and the panes, by their nodes
+ // in the full tree.
+ let ahead=null,solids=null,behind=null,sheets=null,sheen=null
+ // Nodes on their way from a search to a list.
+ let hits=new Uint32Array(0)
+ const found=n=>hits.length<n?hits=new Uint32Array(n):hits
+ function listed(list,n){
+   n=Math.max(4,n)
+   if(list?.nodes.length>=n)return list
+   drop(list?.store)
+   return {nodes:new Uint32Array(n),store:buffer(4*n)}
+ }
+ function look(cmd,w,h,world,moving,params,timestampWrites,mirroring,{coats,start,layers,lastly}){
+   if(first?.w!==w||first.h!==h){dropSight();first=sightView('first',w,h)}
+   const mirrored=label=>sightView(label,Math.ceil(w/mirrorScale),Math.ceil(h/mirrorScale))
+   if(mirroring)first.image??=mirrored('mirrored')
+   const base=world.source||world,image=mirroring?first.image:null
+   const ground=mirrorPlane(base,params),seen=image&&mirrorPart(params,base,mirrorView(params,ground))
+   // Panes are drawn over the picture. The plane with the most glass in view
+   // shows a mirror image, the others only the light of the sky.
+   const glazed=holdsPanes(base)
+   let nodes=[],plane=null
+   if(glazed){
+     first.panes??=sheet({label:'Lumen · panes',size:[w,h],format:'rgba16float',usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING})
+     ;({nodes,plane}=panesInView(params,base,sheen));sheen=plane
+     if(plane)first.room??=mirrored('room')
+     sheets=listed(sheets,nodes.length);sheets.nodes.set(nodes)
+     if(nodes.length)Q.writeBuffer(sheets.store,0,sheets.nodes,0,nodes.length)
+   }
+   // From above there are clouds and air before all of it.
+   const grain=cloudGrain(params)
+   for(const [part,k,format] of [['fore',grain,'rgba16float'],['haze',4,'rgba16float'],['rest',4,'rg16float']]){
+     const size=[w,h].map(n=>Math.ceil(n/k)),old=first[part]
+     if(old&&(!layers||old.width!==size[0]||old.height!==size[1])){old.destroy();first[part]=null;if(first.views)first.views[part]=null}
+     if(layers)first[part]??=sheet({label:'Lumen · first '+part,size,format,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING})
+   }
+   const room=plane&&first.room,opposite=room&&mirrorView(params,plane)
+   const level=[0,1,0,ground.offset],set=(view,...values)=>{const v=new Float32Array(20);v.set(values.flat());Q.writeBuffer(view.glass,0,v)}
+   // Left and right are swapped in a mirror. The image holds nothing beside its part.
+   const swapped=([left,top,right,bottom])=>[w-right,top,w-left,bottom],shows=seen?swapped(seen.part).map((v,i)=>v/mirrorScale+(i<2?.5:-.5)):[0,0,0,0]
+   set(first,1,0,1,seen?mirrorScale:0,level,opposite?[...plane.normal,plane.offset]:[0,0,0,0],mirrorScale,grain,0,0,shows)
+   sunView(cmd,base,moving,params,first.glass)
+   const tree=world.traversal||(base[2]?base.subarray(base[2]):base)
+   ahead=listed(ahead,tree[0])
+   // The order of the view changes when the eye has moved by a few steps.
+   if(ahead.of!==base||ahead.tree!==world.traversal){
+     Object.assign(ahead,{of:base,tree:world.traversal,starts:sorted(tree,ahead.nodes,{solids:base})})
+     Q.writeBuffer(ahead.store,0,ahead.nodes,0,ahead.starts.at(-1))
+   }
+   if(image)solids=listed(solids,base[0])
+   if(room)behind=listed(behind,base[0])
+   const key=[...boxes,casts,image,ahead,solids,room,behind,first.panes,sheets,layers,first.fore]
+   if(first.key?.some((b,i)=>b!==key[i])??true){
+     first.key=key
+     const input=(binding,resource)=>({binding,resource}),store=slots=>[...slots.map(i=>input(i,{buffer:boxes[i]})),input(8,{buffer:boxes[2],size:sightWords})]
+     const nothing=format=>(plain[format]??=sheet({size:[1,1],format,usage:GPUTextureUsage.TEXTURE_BINDING})).createView()
+     for(const view of [image,room,first])if(view){
+       const glass=input(14,{buffer:view.glass}),shown=view===first&&image,list=view===first?ahead:view===room?behind:solids
+       view.group=d.createBindGroup({layout:sightReady.layout,entries:[...store([0,1,2,4]),glass,input(15,{buffer:list.store})]})
+       view.sky=d.createBindGroup({layout:sightReady.vaultLayout,entries:[...store([0,1,2,4]),glass]})
+       view.canvas=d.createBindGroup({layout:sightReady.canvasLayout,entries:[...store([0,1,2,4]),glass,input(5,view.nodes.createView()),
+         input(6,shown?shown.look.createView():nothing('rgb10a2unorm')),input(7,shown?shown.guide.createView():nothing('rgba16float')),
+         input(9,view.clouds.createView()),input(10,sightReady.smooth),input(11,{buffer:casts.store}),input(12,casts.view),input(13,sightReady.plain),
+         input(16,view===first&&glazed?first.panes.createView():nothing('rgba16float')),
+         ...['fore','haze','rest'].map((part,i)=>input(17+i,view===first&&layers?first[part].createView():nothing(part==='rest'?'rg16float':'rgba16float')))]})
+     }
+     if(glazed)first.sheets=d.createBindGroup({layout:sightReady.paneLayout,entries:[...store([0,1,2,4]),input(14,{buffer:first.glass}),input(15,{buffer:sheets.store}),
+       input(6,room?room.look.createView():nothing('rgb10a2unorm')),input(10,sightReady.smooth)]})
+   }
+   const [backdrop,...pipes]=sightReady.pipes,moves=[moving?.[0]||0,0x1000000]
+   const paint=(view,starts,clip,lead)=>{
+     const depth=view.depth.createView(),glass=!clip&&glazed
+     const fresh={view:depth,depthClearValue:0,depthLoadOp:'clear',depthStoreOp:'discard'}
+     const pass=cmd.beginRenderPass({label:'Lumen · '+(clip?'mirrored':'first')+' solids',colorAttachments:[view.nodes,view.marks,view.borders].map(t=>attachment(t.createView())),
+       depthStencilAttachment:{...fresh,depthStoreOp:glass?'store':'discard'},timestampWrites:lead})
+     clip?.(pass,1)
+     pass.setBindGroup(0,view.group)
+     pass.setPipeline(backdrop);pass.draw(3)
+     pipes.slice(0,clip?3:4).forEach((pipe,i)=>{
+       pass.setPipeline(pipe)
+       for(const [count,from] of [[starts[i+1]-starts[i],starts[i]],moves])if(count)pass.draw(i===1?3:14,count,0,from)
+     })
+     if(!clip&&params[1084])pass.draw(14,Math.floor(params[1090]/2)+1,0,0x2000000)
+     pass.end()
+     if(!clip&&layers){
+       draw(cmd,layers[0],view.sky,['clouds','haze','rest'].map(part=>attachment(view[part].createView())))
+       draw(cmd,layers[1],view.sky,[attachment(view.fore.createView())])
+     }else draw(cmd,sightReady.clouds,view.sky,[attachment(view.clouds.createView())],undefined,clip&&(pass=>clip(pass,4)))
+     if(glass){
+       const pass=cmd.beginRenderPass({label:'Lumen · panes',colorAttachments:[{...attachment(first.panes.createView()),clearValue:[0,0,0,1]}],depthStencilAttachment:{view:depth,depthReadOnly:true}})
+       if(nodes.length){pass.setPipeline(sightReady.glaze);pass.setBindGroup(0,first.sheets);pass.draw(14,nodes.length)}
+       pass.end()
+     }
+     // From here on the depth says whose pixel it is, see paintWith().
+     const canvas=cmd.beginRenderPass({colorAttachments:[view.guide,view.look].map(t=>attachment(t.createView())),depthStencilAttachment:{...fresh,depthClearValue:start}})
+     clip?.(canvas,1)
+     canvas.setBindGroup(0,view.canvas)
+     coats.forEach((coat,i)=>{
+       // The one that stands in finds its pixels at the depth of the other.
+       if(i===lastly)canvas.setViewport(0,0,view.look.width,view.look.height,1,1)
+       canvas.setPipeline(coat);canvas.draw(3)
+     })
+     canvas.end()
+   }
+   // One more view, for the eye behind a mirror. Only the part that something
+   // shows is drawn: what lies between two columns and two rows.
+   const reflect=(view,eye,list,[left,top,right,bottom],lead)=>{
+     const nodes=found(base[0]),n=mirroredSolids(base,eye,nodes),starts=sorted(base,list.nodes,{nodes,n})
+     Q.writeBuffer(list.store,0,list.nodes,0,starts.at(-1))
+     set(view,-1,eye.lean,mirrorScale,0,eye.plane.normal,eye.plane.offset,[0,0,0,+!!eye.plane.level])
+     paint(view,starts,(pass,part)=>{
+       const size=[w,h].map(n=>n/mirrorScale/part),whole=[view.w,view.h].map(n=>Math.ceil(n/part))
+       const from=[left,top].map((v,i)=>Math.max(0,Math.min(whole[i],Math.floor(v/mirrorScale/part))-1))
+       const to=[right,bottom].map((v,i)=>Math.min(whole[i],Math.ceil(v/mirrorScale/part)+1))
+       if(part===1)pass.setViewport(0,0,...size,0,1)
+       pass.setScissorRect(...from,Math.max(0,to[0]-from[0]),Math.max(0,to[1]-from[1]))
+     },lead)
+   }
+   if(seen)reflect(image,seen,solids,swapped(seen.part),timestampWrites)
+   if(opposite)reflect(room,opposite,behind,swapped(plane.rect),seen?undefined:timestampWrites)
+   paint(first,ahead.starts,null,seen||opposite?undefined:timestampWrites)
+   return first
+ }
+ function dropSight(){
+   dropView(first?.image);dropView(first?.room);dropView(first)
+   first=null
+ }
+ // The look belongs to the newest planned frame. Without one there is a
+ // single texel that nobody reads.
+ const plain={}
+ function firstView(part,format){
+   if(first?.[part])return (first.views??={})[part]??=first[part].createView()
+   return plain[part]??=sheet({size:[1,1],format,usage:GPUTextureUsage.TEXTURE_BINDING}).createView()
+ }
+ const lookView=()=>firstView('look','rgb10a2unorm')
+ // What the lens blurs in a moving view, at a quarter of the output scale.
+ let iris,irisReady=null,blurs=null
+ function irisPasses(){
+   const formats=Array(3).fill('rgba16float')
+   return iris??=Promise.all([renderPipeline('iris',formats,'collect'),renderPipeline('iris',formats,'halve'),renderPipeline('iris',formats.slice(1),'gather')])
+     .then(([collect,halve,gather])=>irisReady={collect,halve,gather}).catch(()=>null)
+ }
+ function dropBlurs(){
+   if(blurs)for(const t of [...blurs.layers,...blurs.out,blurs.haze,blurs.taps])t.destroy()
+   blurs=null
+ }
+ function reserveBlurs(ow,oh,blades){
+   const w=Math.ceil(ow/4),h=Math.ceil(oh/4)
+   if(blurs?.w!==w||blurs.h!==h){
+     dropBlurs()
+     const levels=1+Math.floor(Math.log2(Math.max(w,h)))
+     const layer=mipLevelCount=>sheet({label:'Lumen · blur',size:[w,h],format:'rgba16float',mipLevelCount,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING})
+     blurs={w,h,levels,layers:[layer(levels),layer(levels),layer(levels)],out:[layer(1),layer(1)],
+       taps:d.createBuffer({label:'Lumen · iris',size:1024,usage:U.UNIFORM|U.COPY_DST})}
+     blurs.haze=layer(1);blurs.veil=blurs.haze.createView()
+     blurs.views=blurs.out.map(t=>t.createView())
+     blurs.at=blurs.layers.map(t=>Array.from({length:levels},(_,baseMipLevel)=>t.createView({baseMipLevel,mipLevelCount:1})))
+   }
+   if(blurs.blades!==blades){blurs.blades=blades;Q.writeBuffer(blurs.taps,0,irisTaps(blades))}
+   return blurs
+ }
+ function defocus(cmd,{collect,halve,gather},f){
+   const skip={buffer:null}
+   draw(cmd,collect,group(collect,[{buffer:boxes[2]},f.picture||f.views[0],f.depth||f.views[1],lookView()]),blurs.at.map(v=>attachment(v[0])))
+   for(let i=1;i<blurs.levels;i++)
+     draw(cmd,halve,group(halve,[...Array(6).fill(skip),...blurs.at.map(v=>v[i-1])]),blurs.at.map(v=>attachment(v[i])))
+   smooth??=d.createSampler({magFilter:'linear',minFilter:'linear',mipmapFilter:'linear'})
+   draw(cmd,gather,group(gather,[{buffer:boxes[2]},...Array(4).fill(skip),{buffer:blurs.taps},...blurs.layers.map(t=>t.createView()),smooth]),blurs.views.map(attachment))
+ }
+ let smooth=null
+ // The passes that show a frame, or read it on a regular grid.
+ function shown(f,[resolve,motion],picture=null,depth=f.views[1]){
+   const view=lookView()
+   if(f.seenBy!==view||f.motion!==motion||f.blurs!==blurs||f.picture!==picture||f.depth!==depth){
+     const old=frames[1-frames.indexOf(f)]
+     f.seenBy=view;f.motion=motion;f.blurs=blurs;f.picture=picture;f.depth=depth
+     smooth??=d.createSampler({magFilter:'linear',minFilter:'linear',mipmapFilter:'linear'})
+     const nothing=()=>(plain.blur??=sheet({size:[1,1],format:'rgba16float',usage:GPUTextureUsage.TEXTURE_BINDING}).createView())
+     f.parts=[{buffer:boxes[2]},picture||f.views[0],depth,view,firstView('borders','r8unorm'),...(blurs?.views||[nothing(),nothing()]),smooth,blurs?.veil||nothing()]
+     f.show=group(motion,f.parts)
+     f.resolve=group(resolve,[{buffer:boxes[2]},{buffer:boxes[3]},{buffer:guide},...old.views,view])
+   }
+   return f
+ }
+ function run(cmd,pipe,bindings,x,y=1,timestampWrites){
+   const pass=cmd.beginComputePass({timestampWrites})
+   pass.setPipeline(pipe);pass.setBindGroup(0,bindings);pass.dispatchWorkgroups(x,y);pass.end()
+ }
+ function draw(cmd,pipe,group,colorAttachments,timestampWrites,clip){
    const pass=cmd.beginRenderPass({colorAttachments,timestampWrites});
+   clip?.(pass)
    pass.setPipeline(pipe);pass.setBindGroup(0,group);pass.draw(3);pass.end()
  }
- function targets(w,h,[resolve,motion]){
-   if(frames[0]?.w===w&&frames[0].h===h)return;
-   dropHistory();
-   frames=[0,1].map(()=>{
-     const tex=historyFormats.map(format=>d.createTexture({size:[w,h],format,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING}));
-     const views=tex.map(t=>t.createView());
-     return {w,h,tex,views,outputs:views.map(attachment),show:group(motion,[{buffer:boxes[2]},...views])}
-   });
-   for(const [i,f] of frames.entries())f.resolve=group(resolve,[{buffer:boxes[2]},{buffer:boxes[3]},{buffer:guide},...frames[1-i].views])
+ function forget(i){
+   const f=frames[i]
+   if(!f)return
+   for(const t of f.tex)t.destroy()
+   if(frames[i^1]?.map!==f.map)f.map.destroy()
+   frames[i]=undefined
+ }
+ // The memory of the last frame, and room for that of this one. A planned
+ // frame reads a memory of any size. A regular grid needs its own.
+ function targets(w,h,any){
+   if(frames.length&&!any&&(frames[index].w!==w||frames[index].h!==h)){frames.forEach((f,i)=>forget(i));frames=[]}
+   const fresh=!frames.length
+   if(fresh)index=0
+   for(const i of [index,index^1]){
+     const f=frames[i]
+     if(f&&(i===index||f.w===w&&f.h===h))continue
+     forget(i)
+     const layer=(format,label)=>sheet({label,size:[w,h],format,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING})
+     // Memories of one size share the map of wishes. It is read before it is written.
+     const other=frames[i^1],tex=historyFormats.map(format=>layer(format)),views=tex.map(t=>t.createView())
+     const map=other?.w===w&&other.h===h?other.map:layer(wishFormat,'Lumen · wishes')
+     frames[i]={w,h,k:1,shift:[0,0],scale:[0,0],tex,views,map,wishes:map.createView(),outputs:views.map(attachment)}
+     for(const f of frames)if(f)f.planned=f.seenBy=0
+   }
+   return fresh
+ }
+ // The picture on the screen, at its own size. One is read, one written.
+ let screens=null,persist,persistReady=null
+ const shifts=new Shifts(),coatShifts=new Shifts()
+ function persistPasses(){
+   return persist??=Promise.all(Object.entries({develop:[wide,wide],fragment:[wide],take:[wide],unroll:historyFormats,confront:[wide],survey:[wide,wide],restore:[wide],scan:[wide]})
+     .map(async([entry,formats])=>[entry,await renderPipeline('persist',formats,entry)])).then(Object.fromEntries).then(pipes=>persistReady=pipes).catch(error=>{console.warn('Pictures are not kept',error);return null})
+ }
+ // The slots of optics/persist.wgsl that one of its passes reads.
+const keptGroup=(pipe,slots)=>group(pipe,Array.from({length:17},(_,i)=>i?slots[i]||{buffer:null}:{buffer:boxes[2]}))
+function dropScreens(){
+   screens?.tex.forEach(t=>t.destroy())
+   screens=null
+ }
+ // The outlines of a small world: which surface every pixel of the screen
+ // shows, and the sky. It reads the geometry that the rays of the kernel read.
+ const outlines=new Map()
+ function outlinePasses(kernel){
+   if(outlines.has(kernel))return outlines.get(kernel).passes
+   const entry={passes:null}
+   outlines.set(kernel,entry)
+   entry.pending=(async()=>{
+     const parts=await Promise.all([kernel,'outline','outline-'+kernel].map(shader))
+     const module=await checkedShader(d,'outline-'+kernel,outlineSource(...parts),common)
+     const slots=kernel==='subject'?[0,1,2,4]:[0,1,2,6],{VERTEX,FRAGMENT}=GPUShaderStage
+     const world=slots.map(binding=>({binding,visibility:VERTEX|FRAGMENT,buffer:{type:'read-only-storage'}}))
+     const seen=[10,11,12].map(binding=>({binding,visibility:FRAGMENT,texture:{sampleType:'unfilterable-float'}}))
+     const layouts=[world,[...world,...seen]].map(entries=>d.createBindGroupLayout({entries}))
+     const [shared,coated]=layouts.map(layout=>d.createPipelineLayout({bindGroupLayouts:[layout]})),targets=[{format:shapeFormat}]
+     const make=(vertex,fragment,topology,depthCompare,constants={})=>d.createRenderPipelineAsync({label:'Lumen · outline / '+fragment,layout:fragment.endsWith('Point')?coated:shared,
+       vertex:{module,entryPoint:vertex},fragment:{module,entryPoint:fragment,constants,targets:fragment.endsWith('Point')?coatFormats.map(format=>({format})):targets},primitive:{topology},
+       ...(kernel==='subject'?{depthStencil:{format:'depth32float',depthWriteEnabled:true,depthCompare}}:null)})
+     const bodies=(all,constants)=>kernel==='subject'?all.map(([vertex,fragment],i)=>make(vertex,fragment,i?'triangle-strip':'triangle-list','greater',constants)):[]
+     const shapesOf=(first,...rest)=>[make(...first,'triangle-list','always'),...bodies(rest,{})]
+     const coatOf=grainy=>bodies([['facetCoat','facePoint'],['boxCoat','ballPoint']],{grainy:+grainy})
+     // Behind the plants lies a garden that is always out of focus.
+     const hazy=kernel==='subject'?d.createRenderPipelineAsync({label:'Lumen · outline / haze',layout:shared,vertex:{module,entryPoint:'screen'},
+       fragment:{module,entryPoint:'haze',targets:[{format:'rgba16float'}]},primitive:{topology:'triangle-list'}}):null
+     const [[backdrop,...drawn],coats,haze]=await Promise.all([
+       shapesOf(['screen','backdrop'],['facet','face'],['box','ball']),
+       [make('screen','paintPoint','triangle-list','always'),...coatOf(false)]].map(all=>Promise.all(all)).concat(hazy))
+     // Only from close by the coat shows grain. The shader that knows it is slower
+     // everywhere, so it is made when it is needed for the first time.
+     let rough=null
+     entry.passes={slots,layouts,backdrop,drawn,haze,coats:near=>{
+       if(near&&!rough){rough=coats;Promise.all(coatOf(true)).then(all=>rough=[coats[0],...all],error=>console.warn('The coat stays without grain',error))}
+       return near&&rough||coats
+     }}
+   })().catch(error=>console.warn('Outlines are left to the rays',error))
+   return null
+ }
+ // The same for a wet pane, whose drops are found one by one. And the passes that
+ // gather what the rays have found around it.
+ let glazing=null
+ function panePasses(){
+   if(glazing)return glazing.passes
+   const entry=glazing={passes:null};
+   (async()=>{
+     const parts=await Promise.all(['rain-district','outline','outline-rain-district'].map(shader))
+     const module=await checkedShader(d,'outline-rain-district',outlineSource(...parts),common)
+     const make=(vertex,fragment,formats,topology='triangle-list',mix)=>d.createRenderPipelineAsync({label:'Lumen · pane / '+fragment,layout:'auto',
+       vertex:{module,entryPoint:vertex},fragment:{module,entryPoint:fragment,targets:formats.map(format=>({format,blend:mix&&{color:mix,alpha:mix}}))},primitive:{topology}})
+     const strip='triangle-strip',operation='add'
+     const [backdrop,bead,paint,beadPaint,faded,sorted,halved,blurring,haze]=await Promise.all([
+       make('screen','backdrop',[shapeFormat]),make('bead','beadShape',[shapeFormat],strip),
+       make('screen','paintPoint',coatFormats),make('beadCoat','beadPoint',coatFormats,strip),
+       make('screen','faded',aroundFormats,'triangle-list',{srcFactor:'zero',dstFactor:'constant',operation}),
+       make('glance','sorted',aroundFormats,'point-list',{srcFactor:'one',dstFactor:'one',operation}),
+       make('screen','halved',aroundFormats),make('screen','blurring',aroundFormats.slice(0,1)),make('screen','haze',['rgba16float'])])
+     entry.passes={shapes:[backdrop,bead],coats:[paint,beadPaint],faded,sorted,halved,blurring,haze}
+   })().catch(error=>console.warn('The pane is left to the rays',error))
+   return null
+ }
+ // The street around the pane as sums over the rays of many frames.
+ const aroundFormats=['rgba16float','r16float'],aroundSize=512,aroundLevels=8
+ let around=null
+ function dropAround(){around?.tex.forEach(t=>t.destroy());around=null}
+ function lookAround(cmd,{faded,sorted,halved,blurring},params,world,rays){
+   if(!around){
+     const usage=GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING
+     const tex=aroundFormats.map((format,i)=>sheet({label:'Lumen · around '+['light','nearness'][i],size:[aroundSize,aroundSize],mipLevelCount:aroundLevels,format,usage}))
+     tex.push(sheet({label:'Lumen · around blurred',size:[aroundSize,aroundSize],format:aroundFormats[0],usage}))
+     around={tex,views:tex.map(t=>t.createView()),levels:Array.from({length:aroundLevels},(_,baseMipLevel)=>tex.slice(0,2).map(t=>t.createView({baseMipLevel,mipLevelCount:1}))),place:null,state:null,source:null}
+   }
+   const place=params.slice(334,341),state=[...params.subarray(2,27),...params.subarray(38,128)],source=world.source||world
+   const alike=(a,b)=>!!a&&a.every((x,i)=>Object.is(x,b[i])),here=around.source===source&&alike(around.place,place)
+   const keep=1-1/paneMemory[+!alike(around.state,state)]
+   Object.assign(around,{place,state,source})
+   const pass=cmd.beginRenderPass({label:'Lumen · pane / gather',colorAttachments:around.levels[0].map(view=>({...attachment(view),loadOp:here?'load':'clear'}))})
+   if(here){pass.setPipeline(faded);pass.setBlendConstant([keep,keep,keep,keep]);pass.draw(3)}
+   pass.setPipeline(sorted);pass.setBindGroup(0,slotGroup(sorted,{2:{buffer:boxes[2]},16:{buffer:boxes[3]},17:{buffer:guide}}));pass.draw(rays);pass.end()
+   for(let k=1;k<aroundLevels;k++){
+     const [light,near]=around.levels[k-1]
+     draw(cmd,halved,slotGroup(halved,{13:light,15:near}),around.levels[k].map(attachment))
+   }
+   draw(cmd,blurring,slotGroup(blurring,{2:{buffer:boxes[2]},13:around.views[0],14:smooth}),[attachment(around.views[2])])
+ }
+ const lookedAround=()=>({13:around.views[0],14:smooth,15:around.views[1],18:around.views[2]})
+ // What a pass reads that asks for rays where there are none: a distance of -1.
+ let empty=null
+ function nowhere(){
+   if(!empty){
+     const texture=sheet({label:'Lumen · nowhere',size:[1,1],format:'rgba16float',usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST})
+     Q.writeTexture({texture},new Uint16Array([0xbc00,0xbc00,0xbc00,0xbc00]),{bytesPerRow:8},[1,1]);empty=texture.createView()
+   }
+   return empty
+ }
+ const slotGroup=(pipe,slots)=>group(pipe,Array.from({length:19},(_,i)=>slots[i]||{buffer:null}))
+ // Drops are drawn as boxes around them, the film between them once.
+ function drawPane(cmd,label,[whole,drops],views,world,params,seen){
+   const pass=cmd.beginRenderPass({label,colorAttachments:views.map(attachment)})
+   for(const pipe of [whole,drops]){
+     pass.setPipeline(pipe);pass.setBindGroup(0,slotGroup(pipe,{2:{buffer:boxes[2]},6:{buffer:nodes},...seen}))
+     pipe===whole?pass.draw(3):pass.draw(4,world.detail[params[342]+3])
+   }
+   pass.end()
+ }
+ const shapeFormat='rg16float',coatFormats=['rgb10a2unorm','rg16float']
+ let shapes=null,coat=null
+ function dropCoat(){coat?.tex.forEach(t=>t.destroy());coat=null}
+ function dropShapes(){dropCoat();shapes?.tex.forEach(t=>t.destroy());shapes=null}
+ function reserveCoat(w,h){
+   if(coat?.w===w&&coat.h===h)return
+   dropCoat()
+   const usage=GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING
+   const tex=[...coatFormats,'depth32float'].map((format,i)=>sheet({label:'Lumen · coat '+['color','place','depth'][i],size:[w,h],format,usage}))
+   coat={w,h,tex,views:tex.map(t=>t.createView())}
+ }
+ function reserveShapes(w,h){
+   if(shapes?.w===w&&shapes.h===h)return
+   dropShapes()
+   const usage=GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING
+   const layer=(name,format)=>sheet({label:'Lumen · outline '+name,size:[w,h],format,usage})
+   const tex=[layer('a',shapeFormat),layer('b',shapeFormat),layer('depth','depth32float')]
+   shapes={w,h,tex,views:tex.map(t=>t.createView()),at:0,filled:false,shake:null}
+ }
+ function outlineGroup({slots,layouts},world,seen=[]){
+   const of=i=>world&&i===4?map:world||i===2?boxes[i]:studioBuffers[i]
+   return d.createBindGroup({layout:layouts[+!!seen.length],entries:[...slots.map(binding=>({binding,resource:{buffer:of(binding)}})),...seen.map((resource,i)=>({binding:10+i,resource}))]})
+ }
+ function outline(cmd,passes,world){
+   const {backdrop,drawn}=passes,depth=shapes.views[2]
+   const pass=cmd.beginRenderPass({label:'Lumen · outline',colorAttachments:[attachment(shapes.views[shapes.at^=1])],
+     depthStencilAttachment:drawn.length?{view:depth,depthClearValue:0,depthLoadOp:'clear',depthStoreOp:'discard'}:undefined})
+   pass.setBindGroup(0,outlineGroup(passes,world))
+   pass.setPipeline(backdrop);pass.draw(3)
+   // A tree with n leaves has 2n-1 nodes.
+   drawn.forEach((pipe,i)=>{pass.setPipeline(pipe);pass.draw(i?14:3,((world.source||world)[0]+1)/2)})
+   pass.end()
+   shapes.filled=true
+ }
+ // What a frame with a complete grid has found out about the kept picture.
+ let mesh=null
+ function dropMesh(){mesh?.tex.forEach(t=>t.destroy());mesh=null}
+ function reserveMesh(w,h){
+   if(mesh?.w===w&&mesh.h===h)return
+   dropMesh()
+   const tex=['witness','least','greatest'].map(name=>sheet({label:'Lumen · grid '+name,size:[w,h],format:'rgba16float',usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING}))
+   mesh={w,h,tex,views:tex.map(t=>t.createView())}
+ }
+ function reserveScreens(w,h){
+   if(screens?.w===w&&screens.h===h)return
+   dropScreens()
+   const tex=[0,1].map(()=>sheet({label:'Lumen · screen',size:[w,h],format:'rgba16float',usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING}))
+   screens={w,h,tex,views:tex.map(t=>t.createView()),at:0,filled:false}
  }
  // Reuse the large immutable panorama while the lens or
  // camera moves. Only the object planes and caustic map can change per pose.
  let tableKey,studioBuffers,previousTables;
- let illumination,lightFailed=false,lightQuick;
+ let illumination,lightFailed=false,lit=null,laid=0;
  async function lightPasses(b){
    const module=await compile('studio',true);
    async function lightKernel(entryPoint,slots){
      const pipeline=await d.createComputePipelineAsync({label:'Lumen · studio / '+entryPoint,layout:'auto',compute:{module,entryPoint}});
      return [pipeline,slots]
    }
-   const kernels=await Promise.all([lightKernel('photons',[0,2,7]),lightKernel('filterLight',[7,8])]);
+   const kernels=await Promise.all([lightKernel('photons',[0,2,7]),lightKernel('filterLight',[2,7,8])]);
    const sums=buffer(384*384*12);
-   return (cmd,quick)=>{
-     cmd.clearBuffer(sums);
+   // It goes to the queue by itself. A frame that is given up before it is sent
+   // off would otherwise leave a wrong count of what lies in the map.
+   return quick=>{
+     const more=setsToAdd(laid,quick);if(!more)return
+     const cmd=d.createCommandEncoder()
+     if(!laid)cmd.clearBuffer(sums);
+     Q.writeBuffer(boxes[2],1136*4,new Float32Array([laid,laid+more]))
      for(const [pipeline,slots] of kernels){
        const inputs=Array(9).fill(null)
        for(const i of slots)inputs[i]=i===7?sums:i===8?b[6]:i===2?boxes[2]:b[i]
        const pass=cmd.beginComputePass();
-       pass.setPipeline(pipeline);pass.setBindGroup(0,bind(pipeline,inputs));pass.dispatchWorkgroups(48,48,!quick&&pipeline===kernels[0][0]?4:1);pass.end()
+       pass.setPipeline(pipeline);pass.setBindGroup(0,bind(pipeline,inputs));pass.dispatchWorkgroups(48,48,pipeline===kernels[0][0]?more:1);pass.end()
      }
+     Q.submit([cmd.finish()]);laid+=more
    }
  }
  let displayCells,lastCells
  function optical(pipe,data,display){
-   const b=studioBuffers??=[buffer(32*76*4),buffer(2048*281*12),null,null,null,null,buffer(384*384*12)];
+   const b=studioBuffers??=[buffer(32*76*4),buffer(2*2048*281*12),null,null,null,null,buffer(384*384*12)];
    // A light table and a caustic pool never occupy the same stage.
    if(display!==lastCells){
      if(displayCells&&display?.byteLength!==displayCells.size){drop(displayCells);displayCells=null}
@@ -294,14 +1097,15 @@ async function createPreview(d,atlas,canvas,texture,onFailure,name,timing){
    const changed=previousTables!==data;
    if(changed)Q.writeBuffer(b[0],0,data.planes);
    const key=data.params.slice(0,3).join('/');
-   if(tableKey!==key){Q.writeBuffer(b[1],0,data.sky);tableKey=key}
+   if(tableKey!==key){Q.writeBuffer(b[1],0,data.sky);Q.writeBuffer(b[1],data.sky.byteLength,skySums(data.sky));tableKey=key}
    if(data.params[1]===4){
      if(data.gpuLight){
-       const quick=data.params[1026]>.5
-       if(!changed&&lightQuick===quick)return [g]
-       previousTables=data;lightQuick=quick
+       previousTables=data
+       const state=changed||!lit?lightState(data.params):lit
+       if(!sameLight(state,lit)){lit=state;laid=0}
+       if(!setsToAdd(laid,true))return [g]
        return [g,illumination??=lightPasses(b).catch(error=>{
-         previousTables=null;lightFailed=true;throw error
+         previousTables=lit=null;lightFailed=true;throw error
        })]
      }
      if(changed)Q.writeBuffer(b[6],0,data.flux)
@@ -309,27 +1113,36 @@ async function createPreview(d,atlas,canvas,texture,onFailure,name,timing){
    previousTables=data;
    return [g]
  }
- // The front of binding 4 is street lettering and gallery prints.
- // Keep the coast, periodic noise and optional chart behind the same
- // offsets on all terrestrial mounts. This leaves two slots for local
- // BVHs within the baseline eight-buffer WebGPU limit.
- const coastOffset=98304+18*320*180*4,chartOffset=coastOffset+maskBytes+512*512*4
- // The measured Earth follows the largest chart at a fixed address.
- const surveyOffset=chartOffset+4*1024*1024
- let coast,chart,prints,survey
+ // The front of binding 4 is street lettering and gallery prints, then the
+ // table of substances that every solid may name and that of the hulls. Their
+ // places are written in optics/hull.py as well. Keep the coast, periodic
+ // noise and optional chart behind the same offsets on all terrestrial
+ // mounts. This leaves two slots for local BVHs within the baseline
+ // eight-buffer WebGPU limit.
+ const tableOffset=98304+18*320*180*4,hullOffset=tableOffset+substanceTable().byteLength,coastOffset=hullOffset+hullTable().byteLength,chartOffset=coastOffset+maskBytes+512*512*4
+ // The ground around a place and then the measured Earth follow the largest
+ // chart at fixed addresses.
+ const groundOffset=chartOffset+4*1024*1024,surveyOffset=groundOffset+4*groundWords
+ let coast,chart,prints,survey,ground
  function lettering(planet){
    const words=planet?.survey&&(tier!=='compact'&&planet.survey.fine||planet.survey.base)
-   const size=words?surveyOffset+words.byteLength:planet?chartOffset+(planet.chart?.byteLength||0):coastOffset
+   const size=words?surveyOffset+words.byteLength:planet?.ground?surveyOffset:planet?chartOffset+(planet.chart?.byteLength||0):coastOffset
    if(!boxes[4]||boxes[4].size<size){
      drop(boxes[4])
      boxes[4]=buffer(size)
      Q.writeBuffer(boxes[4],0,atlas)
      if(prints?.byteLength)Q.writeBuffer(boxes[4],98304,prints)
-     coast=chart=survey=null
+     Q.writeBuffer(boxes[4],tableOffset,substanceTable())
+     Q.writeBuffer(boxes[4],hullOffset,hullTable())
+     coast=chart=survey=ground=null
    }
    if(words&&words!==survey){
      Q.writeBuffer(boxes[4],surveyOffset,words)
      survey=words
+   }
+   if(planet?.ground&&planet.ground.words!==ground){
+     Q.writeBuffer(boxes[4],groundOffset,planet.ground.words)
+     ground=planet.ground.words
    }
    if(planet&&planet.atlas!==coast){
      Q.writeBuffer(boxes[4],coastOffset,planetBytes(planet.atlas))
@@ -384,37 +1197,60 @@ async function createPreview(d,atlas,canvas,texture,onFailure,name,timing){
  }
  const localNodes=localStorage(),localVertices=localStorage(),motion=localStorage()
  const emptyTree=new Float32Array(4)
+ // The nodes of the frame that is being put together. Every call of localNodes
+ // may replace the buffer, and an earlier pass may have bound it already.
+ let nodes=null
  function habitat(pipe,world,params){
-   const nodes=localNodes(world.detail)
+   dropPortrait()
+   nodes=localNodes(world.detail)
    const vertices=localVertices(world.vertices,params[1084]?wingWords*4:0)
    if(params[1084])uploadVeins(vertices,world.vertices.byteLength,params)
    return bind(pipe,[...boxes,guide,nodes,vertices])
  }
  let map,lastTexture;
+ // The picture of a portrait has 4 MB. No other scene reads it.
+ function dropPortrait(){drop(map);map=lastTexture=null}
  function study(pipe,world,params){
    uploadVeins(boxes[1],boxes[1].size-wingWords*4,params)
    const tex=imageRef(world)||texture;
    // The subject shader requires this binding even when there is no
    // portrait in the scene. One texel suffices until its image is loaded.
    const bytes=tex?1024*1024*4:4;
-   if(!map||map.size<bytes){drop(map);map=buffer(bytes)}
+   if(map?.size!==bytes){dropPortrait();map=buffer(bytes)}
    if(tex&&tex!==lastTexture){Q.writeBuffer(map,0,imageBytes(tex));lastTexture=tex}
    return bind(pipe,[...boxes.slice(0,4),map,guide])
  }
- let prev,resident;
- function fail(why,recoverable=false){if(!lost){lost=true;onFailure?.(String(why).slice(0,160),recoverable)}}
+ let prev,resident,edits=0;
+ // Room for the solids of this scene and for the order in which a camera meets them.
+ // It grows by steps, so that a step into the next street rarely asks for another.
+ // What stood in the old one is written again, and every group is bound again.
+ function reserveScene(base){
+   const need=4*(base.length+4+8*base[0]),most=4*sceneWords(solidLimit)
+   if(boxes[0]?.size>=Math.min(need,most))return
+   drop(boxes[0])
+   boxes[0]=buffer(Math.min(most,2**20*Math.ceil(1.1*need/2**20)))
+   prev=resident=null
+ }
+ function fail(why,recoverable=false,scarce=false){if(!lost){lost=true;onFailure?.(String(why).slice(0,160),recoverable,scarce)}}
  d.lost.then(event=>fail(event.message||'WebGPU device lost',true));
- d.addEventListener('uncapturederror',event=>fail(event.error?.message||'WebGPU validation failed'));
+ // Without memory a buffer is an empty shell, and everything after it an error of its own.
+ // The first message counts. A lighter device follows (dist/darkroom.js), until there is
+ // nothing left to leave out.
+ d.addEventListener('uncapturederror',({error})=>{
+   const scarce=!!globalThis.GPUOutOfMemoryError&&error instanceof GPUOutOfMemoryError
+   fail(scarce?'The graphics card has no memory left':error?.message||'WebGPU validation failed',scarce&&!last,scarce)
+ });
  function check(){if(lost)throw Error('GPU device lost')}
  function upload(world,moving,params){
    check();
-   boxes[0]??=buffer(1440012*4)
+   const base=world.source||world
+   reserveScene(base)
    // Only isolated wing studies append the venation table here. District
    // beds keep it in the vertex buffer. Size by the actual moving packet.
    const wing=!world.detail&&(params[1]===7||params[1084])
    boxes[1]=motion(moving||emptyTree,wing?wingWords*4:0)
    if(prev!==world){
-     const base=world.source||world,split=!!world.traversal;
+     const split=!!world.traversal;
      // Slot 2 is the absolute float offset of the primary traversal. The
      // underlying tree is shared with workers and must never be mutated.
      const replaced=base!==resident;
@@ -423,27 +1259,40 @@ async function createPreview(d,atlas,canvas,texture,onFailure,name,timing){
        if(replaced||!prev?.traversal)Q.writeBuffer(boxes[0],8,new Float32Array([base.length]));
        if(replaced||world.traversal!==prev?.traversal)Q.writeBuffer(boxes[0],base.byteLength,world.traversal)
      }else if(!replaced&&prev?.traversal)Q.writeBuffer(boxes[0],8,base.subarray(2,3));
+     if(replaced)edits=edition(base)
      resident=base;prev=world
    }
+   // Single solids that somebody has taken away or put back.
+   for(const k of changedSince(resident,edits))Q.writeBuffer(boxes[0],4*k,resident,k,16)
+   edits=edition(resident)
  }
  // The only change between consecutive bands of a live exposure is the
  // destination row. Write it on the queue *after* submitting the preceding
  // pass. An export always starts at row zero of a band-sized accumulator.
  const row=new Float32Array(1)
- function dispatch(pipe,g,w,h,params,light,timestampWrites,y=0){
+ function dispatch(pipe,g,w,h,params,light,timestampWrites,y=0,setup=null,beam=null,lead=undefined){
    check();
    if(y){
      row[0]=y;Q.writeBuffer(boxes[2],1031*4,row)
    }else{
      params[1031]=0;points(params,params[1024],params[1025]);Q.writeBuffer(boxes[2],0,params)
    }
+   light?.(params[1026]>.5);
    const cmd=d.createCommandEncoder();
-   light?.(cmd,params[1026]>.5);
+   setup?.(cmd);
+   if(relieved(params))carve(cmd,params,params[1022]+y,h,lead);
    const pass=cmd.beginComputePass({timestampWrites});
-   pass.setPipeline(pipe);pass.setBindGroup(0,g);pass.dispatchWorkgroups(Math.ceil(w/8),Math.ceil(h/8));pass.end();
+   pass.setPipeline(pipe);pass.setBindGroup(0,g);pass.dispatchWorkgroups(Math.ceil(w/8),Math.ceil(h/8));
+   if(beam){
+     // The beam adds its share to the film that light has just exposed.
+     pass.setPipeline(beam.pipe);pass.setBindGroup(0,beam.group);pass.dispatchWorkgroups(Math.ceil(w/8),Math.ceil(h/8))
+   }
+   pass.end();
    return cmd
  }
- async function traceBands(pipe,g,w,h,params,turn,obsolete,light,stamp,timingOwner){
+ // A dispatch holds at most 65535 groups along one axis.
+ function tiles(n){const x=Math.min(1024,n);return [x,Math.ceil(n/x)]}
+ async function traceBands(pipe,g,w,h,params,turn,obsolete,light,stamp,timingOwner,setup=null,beam=null){
    // Bound the work in one command buffer, including padded edge lanes.
    // A dense high-DPI view through a wing can otherwise keep a single
    // compute pass running long enough for the GPU watchdog to reset.
@@ -455,7 +1304,7 @@ async function createPreview(d,atlas,canvas,texture,onFailure,name,timing){
      const tail=y+rows>=h,t=stamp?.trace
      const mark=!t||!y&&tail?t:!y?{querySet:t.querySet,beginningOfPassWriteIndex:t.beginningOfPassWriteIndex}:
        tail?{querySet:t.querySet,endOfPassWriteIndex:t.endOfPassWriteIndex}:undefined
-     cmd=dispatch(pipe,g,w,Math.min(rows,h-y),params,y?null:light,mark,y)
+     cmd=dispatch(pipe,g,w,Math.min(rows,h-y),params,y?null:light,mark,y,y?null:setup,beam,y?undefined:stamp?.lead)
      if(tail)break
      Q.submit([cmd.finish()])
      if(y/rows%2===1){
@@ -465,6 +1314,13 @@ async function createPreview(d,atlas,canvas,texture,onFailure,name,timing){
        if(timer!==timingOwner)stamp=null
      }
    }
+   return cmd
+ }
+ // A frame without rays: the same passes in front of it and behind it.
+ function assume(params,setup,step){
+   params[1031]=0;points(params,params[1024],params[1025]);Q.writeBuffer(boxes[2],0,params)
+   const cmd=d.createCommandEncoder()
+   setup(cmd);run(cmd,...step())
    return cmd
  }
  async function submit(cmd,read,size){
@@ -485,8 +1341,9 @@ async function createPreview(d,atlas,canvas,texture,onFailure,name,timing){
  }
  // The scene and reconstruction kernels compile independently. Keep a
  // rejected filter out of the primary pipeline; report it only on demand.
- function motionPasses(){
-   return filters??=Promise.all([renderPipeline('resolve',historyFormats),renderPipeline('motion',[format])])
+ function motionPasses(panel=best){
+   filters??=renderPipeline('resolve',historyFormats)
+   return kit(panel).motion??=Promise.all([filters,renderPipeline('motion',[panel.format],'fragment',undefined,panel.constants)])
      .then(passes=>({passes}),error=>({error}))
  }
  let meterPipeline;
@@ -509,147 +1366,446 @@ async function createPreview(d,atlas,canvas,texture,onFailure,name,timing){
  }
  // Preview, progressive stills and the shutter share compiled pipelines
  // and immutable tables. The shutter only changes the film stripe and samples.
- function kernel(world,data){return compiled(queryFor(world,data.params))}
- function compiled(file){
-   if(!pipelines.has(file)){
-     const pending=pipeline(file)
-     pipelines.set(file,pending)
-     pending.then(()=>ready.add(pending),()=>pipelines.delete(file))
+ function kernel(world,data,quick=data.params[1033]===1){
+   const p=data.params,file=queryFor(world,p)
+   if(file==='probe')return compiled(file,'beam')
+   const part=partsOf(p),other=part!=='drawing'&&p[2168]>0&&['viewfinder','habitat','subject'].includes(file)
+   const eyes=!other?'':file==='viewfinder'&&[5,8,9].includes(p[2168])?'through':'eyes',whole=compiled(file,'main',part,eyes)
+   // Moving pictures go on without the ladder while its kernel compiles. A
+   // still waits for it.
+   if(part==='micro'&&quick&&!ready.has(whole)){
+     const plain=pipelines.get([file,'main','',eyes].join('/'))
+     if(ready.has(plain))return plain
    }
-   return pipelines.get(file)
+   return whole
+ }
+ const line=new Map(),guesses=new Set()
+ let wanted='',running=0,brushing=0
+ // The beam draws substances with the same code as light does.
+ function compiled(file,entryPoint='main',part=file==='probe'?'micro':'',eyes='',guess=false){
+   const key=[file,entryPoint,part,eyes].join('/')
+   if(!pipelines.has(key)){
+     const pending=new Promise((resolve,reject)=>line.set(key,async()=>{
+       // Where a guess can lead, the painters are the first that somebody will need.
+       if(guesses.has(key)&&(file==='viewfinder'||file==='habitat'))await painters(['sorted','paint','globe','named','layers']).catch(()=>{})
+       return pipeline(file,entryPoint,part,eyes).then(resolve,reject)
+     }))
+     pipelines.set(key,pending)
+     pending.then(()=>ready.add(pending),()=>pipelines.delete(key))
+   }
+   if(guess)guesses.add(key)
+   else{guesses.delete(key);wanted=key}
+   forward()
+   return pipelines.get(key)
+ }
+ // A driver shares itself among all that it is asked for, and a street takes it minutes.
+ // So what paints comes first, then the kernel of the view that somebody has. Another
+ // place waits until nothing is on its way, and a guess waits for all of them.
+ function forward(){
+   if(brushing)return
+   const next=line.has(wanted)?wanted:running?null:[...line.keys()].find(key=>!guesses.has(key))??[...line.keys()][0]
+   if(!next)return
+   const start=line.get(next);line.delete(next);running++
+   start().finally(()=>{running--;forward()})
+ }
+ // The electron half of a mixed picture. It reads no table of atoms.
+ async function beamPass(data,world){
+   if(!mixedBeam(data.params))return null
+   const pipe=await compiled('probe','beam')
+   return {pipe,bind:()=>({pipe,group:bind(pipe,[level??=buffer(16),heights(data,world),boxes[2],boxes[3],null,guide])})}
  }
  // Let the camera trace with its worker pool while a new kernel compiles.
  // A cold driver can need more than a minute for a street kernel. Start
  // it once while the camera is still in orbit. A failure is reported by
  // the first frame that really needs this kernel, as without the hint.
- const hinted=new Set()
- function prewarm(file){
-   if(hinted.has(file)||lost)return
-   hinted.add(file);compiled(file).catch(()=>{})
+ const hinted=new Map()
+ function prewarm(file,entryPoint='main'){
+   const key=file+'/'+entryPoint
+   if(hinted.has(key)||lost)return hinted.get(key)
+   hinted.set(key,compiled(file,entryPoint,undefined,'',true).catch(()=>{}))
+   return hinted.get(key)
  }
- function compiling(world,params){
-   const promise=kernel(world,{params})
-   return ready.has(promise)?null:promise
+ // A probe is at most ten octaves from the place where its beam takes over.
+ function prewarmBeam(params){
+   if(params[1372]>0)prewarm('probe','beam')
  }
- let model,lastModel,relief,lighting,lastSites
- function objectiveGroup(pipe,data){
-   const {sites,field}=data
-   if(!sites||!field)throw Error('Missing specimen geometry')
-   if(sites.byteLength>d.limits.maxStorageBufferBindingSize)throw Error('Specimen geometry exceeds WebGPU adapter limit')
-   if(relief?.size!==sites.byteLength){
-     drop(relief);relief=buffer(sites.byteLength);lastSites=null
+ function compiling(world,params,moving,quick=false){
+   // The small passes first. Together they take a fraction of the time.
+   if(exactSight(params,queryFor(world,params)))painters(coatsOf(world,moving,params))
+   const jobs=[kernel(world,{params},quick),mixedBeam(params)&&compiled('probe','beam'),relieved(params)&&carver(params)]
+   return jobs.find(job=>job&&!ready.has(job))||null
+ }
+ // Everything that shows a street without a single ray. True once it is ready
+ // for this view, before that its promise, null where only rays can tell.
+ const brushes={},dry={}
+ function painters(names){
+   const key=names.join(),first=needed(names)
+   if(brushes[key])return brushes[key]
+   brushing++
+   const done=()=>{brushing--;if(names.includes('named'))extra('named');forward()}
+   brushes[key]=Promise.all([sightPasses(),plannerPasses(),persistPasses(),motionPasses(),relayPasses(),...first.map(extra)])
+     .then(([,plan,,motion])=>dry[key]=!!(sightReady&&persistReady&&!plan.error&&!motion.error&&first.every(name=>extraPipes[name])))
+   brushes[key].then(done,done)
+   return brushes[key]
+ }
+ // The promise of the painter of the substances, as long as another one stands in for it.
+ function dressing(world,params,moving){
+   return !extraPipes.named&&coatsOf(world,moving,params).includes('named')?extra('named'):null
+ }
+ function painting(world,params,moving){
+   if(!paintable(params,queryFor(world,params),world))return null
+   const names=coatsOf(world,moving,params),promise=painters(names)
+   return dry[names.join()]||promise
+ }
+ let model,lastModel,wing,lastWing,relief=null,level
+ // What the beam knows about heights: the relief of a slide, the unrolled hairs
+ // and veins of a wing, or nothing where the packet alone answers.
+ function heights({sites,params},world){
+   if(relieved(params))return carving(params,world).table
+   if(!sites)return level??=buffer(16)
+   if(wing?.size!==sites.byteLength){drop(wing);wing=buffer(sites.byteLength);lastWing=null}
+   if(lastWing!==sites){Q.writeBuffer(wing,0,sites);lastWing=sites}
+   return wing
+ }
+ // The table has a rim of 26 sites for the shadows that fall into the picture.
+ // It holds the whole film, or as many rows of a large photograph as fit. Every
+ // slide has a pipeline without the forms of the others.
+ const rim=26,tableSites=Math.min(tier==='desktop'?2**24:2**22,d.limits.maxStorageBufferBindingSize/8)
+ function carver(params){
+   const key='relief/'+params[1359]
+   if(!pipelines.has(key)){
+     const pending=compile('relief').then(module=>d.createComputePipelineAsync({label:'Lumen · relief',layout:'auto',
+       compute:{module,entryPoint:'main',constants:{mode:params[1359]}}}))
+     pipelines.set(key,pending)
+     pending.then(pipe=>{carvers[params[1359]]=pipe;ready.add(pending)},()=>pipelines.delete(key))
    }
-   if(lighting?.size!==field.byteLength){
-     drop(lighting);lighting=buffer(field.byteLength);lastSites=null
+   return pipelines.get(key)
+ }
+ const carvers=[]
+ function carving(params,world){
+   const columns=params[1148]+2*rim+1,rows=params[1149]+2*rim+1,veins=world?.source||world
+   if(!(params[1148]>0&&params[1149]>0))throw RangeError('Invalid objective dimensions')
+   const held=Math.min(rows,Math.floor(tableSites/columns)-1),size=8*columns*(held+1)
+   if(held<2*rim+2)throw RangeError('Objective relief exceeds the device')
+   relief??={table:null,held:0,key:null,first:0,veins:null,chart:null}
+   if(relief.table?.size!==size){drop(relief.table);relief.table=buffer(size);relief.key=null}
+   if(relief.held!==held){relief.held=held;relief.key=null}
+   if(relief.veins!==veins){
+     if(relief.chart?.size!==veins.byteLength){drop(relief.chart);relief.chart=buffer(veins.byteLength)}
+     Q.writeBuffer(relief.chart,0,veins);relief.veins=veins;relief.key=null
    }
-   if(lastSites!==sites){
-     Q.writeBuffer(relief,0,sites);Q.writeBuffer(lighting,0,field)
-     lastSites=sites
-   }
-   return bind(pipe,[relief,lighting,boxes[2],boxes[3],null,guide])
+   return relief
+ }
+ // A film of this size, or the largest of its shape with a table of its own.
+ function tableSize(w,h){
+   const k=Math.min(1,Math.sqrt(tableSites/((w+2*rim+1)*(h+2*rim+2))))
+   return [w,h].map(n=>Math.max(1,Math.floor(n*k)))
+ }
+ const uncarved=params=>!relief?.key||reliefInputs.some((slot,i)=>relief.key[i]!==params[slot])
+ // Carve what these rows of the film can see, unless it is there already.
+ function carve(cmd,params,from,count,timestampWrites){
+   const {table,held}=relief,columns=params[1148]+2*rim+1,rows=params[1149]+2*rim+1,scale=params[1149]/params[1021]
+   let top=Math.floor(from*scale)+rim,end=Math.ceil((from+count)*scale)+rim+1
+   // Shadows reach 70 sites, and so does the light between two surfaces. The
+   // slope of a ray through an open iris can carry it much further.
+   const reach=Math.min(Math.ceil(210+(params[1378]>0?.1*Math.max(params[1148],params[1149])*params[1379]:0)),Math.floor((held-(end-top))/2))
+   top=Math.max(0,top-reach);end=Math.min(rows,end+reach)
+   const stale=uncarved(params)
+   if(stale||top<relief.first||end>relief.first+held){
+     relief.first=Math.min(top,rows-held);relief.key=reliefInputs.map(slot=>params[slot])
+     Q.writeBuffer(boxes[2],1150*4,new Float32Array([relief.first,held]))
+     const pass=cmd.beginComputePass({label:'Lumen · relief',timestampWrites}),pipe=carvers[params[1359]]
+     pass.setPipeline(pipe);pass.setBindGroup(0,bind(pipe,[boxes[2],table,relief.chart]))
+     pass.dispatchWorkgroups(Math.ceil(columns/8),Math.ceil((held+1)/8));pass.end()
+   }else Q.writeBuffer(boxes[2],1150*4,new Float32Array([relief.first,held]))
  }
  function dropObjective(){
-   drop(relief);drop(lighting);relief=lighting=lastSites=null
+   drop(relief?.table);drop(relief?.chart);drop(wing);relief=wing=lastWing=null
  }
  function sceneGroup(pipe,world,moving,data){
    if(!world?.detail||sectionOnly(data.params)||data.params[1324]===11){
      localNodes();localVertices()
    }
+   if(relief&&!relieved(data.params)||wing&&!data.sites)dropObjective()
    if(sectionOnly(data.params)){
-     if(relief)dropObjective()
      if(!data.model)throw Error('Missing scientific geometry')
      if(!model||model.size<data.model.byteLength){drop(model);model=buffer(data.model.byteLength)}
      if(data.model!==lastModel){Q.writeBuffer(model,0,data.model);lastModel=data.model}
-     return [bind(pipe,[model,null,boxes[2],boxes[3],null,guide])]
+     return [bind(pipe,[model,beamOnly(data.params)?heights(data,world):null,boxes[2],boxes[3],null,guide])]
    }
    if(model){drop(model);model=lastModel=null}
-   if(data.params[1324]===11)return [objectiveGroup(pipe,data)]
-   if(relief)dropObjective()
+   if(data.params[1324]===11)return [bind(pipe,[carving(data.params,world).table,null,boxes[2],boxes[3],null,guide])]
    if(!world)return optical(pipe,data,moving?.display);
    upload(world,moving,data.params);
    if(data.params[1]===13&&!world.window)return [bind(pipe,[...boxes.slice(0,4),null,guide])];
    if(!world.detail&&data.params[1]>=7&&data.params[1]!==12)return [study(pipe,world,data.params)];
    lettering(world.planet)
+   if(!pipe)return []
    return [world.detail?habitat(pipe,world,data.params):bind(pipe,[...boxes,guide])]
  }
  let previousFrame,lastFence=0,generation=0;
- async function live(world,moving,params,w,h,scene,first=-1,last=false,tables=null,completed=null,show=null,obsolete=null){
+ // What the surfaces of a street throw at each other. The last rays of every
+ // planned frame bring it to the processor, a frame or two later.
+ const fill=new FillLight(),fillSlots=[]
+ function fillBack(cmd,params){
+   if(params[1138]!==1)return null
+   let slot=fillSlots.find(s=>!s.busy)
+   if(!slot){
+     if(fillSlots.length>2)return null
+     fillSlots.push(slot={store:staging(fillReading)})
+   }
+   slot.busy=true
+   cmd.copyBufferToBuffer(boxes[3],boxes[3].size-fillReading,slot.store,0,fillReading)
+   return ()=>slot.store.mapAsync(GPUMapMode.READ).then(()=>{
+     try{fill.add(new Float32Array(slot.store.getMappedRange()))}finally{slot.store.unmap()}
+   },()=>{}).finally(()=>{slot.busy=false})
+ }
+ async function live(world,moving,params,w,h,scene,first=-1,last=false,tables=null,completed=null,show=null,obsolete=null,rest=null){
    const turn=++generation;
    const temporal=params[1033]===1&&first<0;
-   const ow=temporal?params[1036]:w,oh=temporal?params[1037]:h;
+   const sw=temporal?params[1036]:w,sh=temporal?params[1037]:h;
    // Adapt ray density without switching off visibility or reflection
    // when a grid crosses a particular pixel count.
    params.set([w,h,0,h,Math.max(0,first),1,+(first<0),2**exposure(scene),(scene.wb-5400)/3400,scene.film,+(scene.sensor===5)],1020);
    params[1323]=0
    const data=tables||{params},kernels=kernel(world,data);
-   const pending=temporal?motionPasses():null;
-   const pipe=await kernels;
-   let fx;
+   const list=temporal?planFrame(params,queryFor(world,data.params),w,h,sw,sh,world):null
+   // A borrowed view is copied to an ordinary canvas, which ends at white.
+   const face=show?everyday:best,{display:front}=kit(face)
+   const pending=temporal?[motionPasses(face),list&&plannerPasses()]:null;
+   // Until the kernel of a street is compiled its moving view is only painted.
+   const early=!!list&&(bare(params)||!ready.has(kernels))&&painting(world,params,moving)===true
+   const pipe=early?null:await kernels,mixed=await beamPass(data,world);
+   if(relieved(params))await carver(params)
+   prewarmBeam(params);
+   let fx,plan=null;
    if(temporal){
-     const {passes,error}=await pending;
+     const {passes,error}=await pending[0];
      if(error)throw Object.assign(new Error(error.message),{motionFilter:true});
      fx=passes
+     if(list){
+       const made=await pending[1]
+       if(made.error)throw Object.assign(new Error(made.error.message),{motionFilter:true})
+       plan=made.passes
+     }
    }
    const meter=last?await lightMeter():null;
-   const taps=pupilTaps(scene.specimen,w,h)
-   if(taps){
-     params.set(taps,1376)
-     pupilPasses??=Promise.all(['horizontal','vertical'].map(entryPoint=>compile('pupil').then(module=>
-       d.createComputePipelineAsync({label:'Lumen · pupil / '+entryPoint,layout:'auto',compute:{module,entryPoint}}))))
-   }
-   const focus=taps?await pupilPasses:null
+   const handover=temporal&&(plan||paneKept(params,world)||gridKept(params,queryFor(world,data.params),world)||swept(params))||rest?await relayPasses(face):null,display=await front
    if(turn!==generation)return;
    // Reserve once for this output size, independent of the motion grid.
    reserveParams(params);
-   reserveFilm(Math.max(w*h,ow*oh),temporal||first===0);
+   reserveFilm(Math.max(w*h,sw*sh),temporal||first===0);
+   const exact=list&&exactSight(params,queryFor(world,data.params))&&paintWith(world,moving,params)
+   const query=queryFor(world,data.params)
+   const wet=temporal&&!list&&paneKept(params,world)
+   const small=wet||temporal&&!list&&gridKept(params,query,world),gridded=small&&(wet?panePasses():outlinePasses(query))
+   const beamed=temporal&&!list&&!small&&swept(params)
+   const passes=(exact||small||beamed)&&(persistReady||(persistPasses(),null))
+   const grid=!!gridded&&!!passes,keeping=small&&!grid?null:passes,pane=wet&&grid,scan=beamed&&!!passes
+   if(params[1]!==6&&params[1]!==12)dropSun()
+   if(params[1]!==13)dropAround()
+   // What is painted (ow x oh) can be smaller than what is shown (sw x sh).
+   // The rays of a pane belong to no pixel at all.
+   const rayGrid=pane?[1,1]:[w,h]
+   const [ow,oh,share]=grid||scan?[...rayGrid,shareOf(params,rayGrid,[sw,sh])]:paintedSize(params,keeping?Math.max(shares.at(-1),Math.min(1,params[1106]||1)):1,sw,sh)
+   // In a small world that is the grid of rays. The paint has its own points.
+   const wish=Math.max(shares.at(-1),Math.min(1,params[1106]||1)),paint=grid?paintedSize(params,wish,sw,sh):null
    if(temporal){
-     if(frames[0]?.w!==ow||frames[0].h!==oh)params[1039]=0;
-     targets(ow,oh,fx)
-   }else if(frames.length&&tier!=='desktop')dropHistory();
-   const [g,illuminationPass]=sceneGroup(pipe,world,moving,data);
+     if(screens&&(screens.w!==sw||screens.h!==sh))dropHistory()
+     if(targets(ow,oh,!!list||grid||scan))params[1039]=0
+     if(keeping)reserveScreens(sw,sh)
+     else dropScreens()
+     if(grid){reserveMesh(ow,oh);reserveShapes(sw,sh);reserveCoat(...paint)}
+     else{dropMesh();dropShapes()}
+     const was=frames[index],now=frames[index^1]
+     // A regular grid is compared point by point, at one scale.
+     if(!list&&!grid&&!scan&&Math.abs(was.scale[0]/params[1061]-1)*Math.max(ow,oh)>=1)params[1039]=0
+     params.set([ow,oh],1036);params[1061]*=share;params[1062]*=share
+     params.set([sw,sh,share,was.k,was.w,was.h,...was.shift,...was.scale],1104)
+     if(params[1]===12)params.set(was.lens||[0,0],1160)
+     if(list||grid||scan)params.set(keeping?shifts.next(params,ow,oh,share):[0,0],1034)
+     Object.assign(now,{k:share,shift:list||grid||scan?[params[1034],params[1035]]:[0,0],scale:[params[1061],params[1062]],lens:[params[1334],params[1335]]})
+   }else if(frames.length&&tier!=='desktop')dropHistory(rest?.calm>0);
+   if(!rest||!temporal&&!(rest.calm>0))dropCalm()
+   // The relief is as fine as the screen, also under a coarser grid of rays.
+   if(relieved(params))params.set(temporal?tableSize(sw,sh):[w,h],1148)
+   const [g,illuminationPass]=sceneGroup(pipe,world,moving,data),beam=mixed?.bind();
    const light=illuminationPass?await illuminationPass:null;
    if(turn!==generation||obsolete?.())return false
    const timingOwner=timer
-   const stamp=completed?timer?.reserve():null
-   const cmd=await traceBands(pipe,g,w,h,params,turn,obsolete,light,stamp,timingOwner)
+   const stamp=completed?(timer||(plan||grid||scan?clock():null))?.reserve(!!plan||relieved(params)&&uncarved(params)):null
+   let target=null,setup=null,ofLight=false
+   if(temporal)params.set(opening(params),1124)
+   const lens=temporal&&(pane?paneSpread(params)>narrow:defocused(params,world,moving))?irisReady||(irisPasses(),null):null
+   if(lens)reserveBlurs(sw,sh,params[11])
+   if(plan){
+     // The kernel sees the full output film. Only the list is short.
+     params.fill(0,1092,1098);params[1082]=0
+     params.set([ow,oh,0,list[1]],1020)
+     params[1018]=frameCount=(frameCount+1)%65536
+     // The history of a regular grid carries a plain sample count.
+     // The light alone cannot be shown without the surfaces it fell on.
+     // From high above a street is too small to show what it mirrors.
+     const mirroring=!!exact&&mirrors(world,params)&&(params[1]!==12||!bare(params)&&viewer(params)[1]<1500&&!params[1334]&&!params[1335])
+     if(frames[index].light&&(!exact||frames[index].mirroring!==mirroring))params[1039]=0
+     params[1019]=+(frames[index].listed===false)+2*!!exact+4*!!frames[index].light+8*mirroring+16*!!lens+32*!!keeping+64*!!(keeping&&screens.filled)+128*(!!exact&&holdsPanes(world))+1024*early
+     frames[index^1].mirroring=mirroring
+     ofLight=!!exact
+     params[1138]=+(ofLight&&!early)
+     if(ofLight){fill.at(world.source||world,params[1039]>.5);fill.write(params)}
+     const n=list[0]*list[1],cells=[Math.ceil(ow/64),Math.ceil(oh/64)]
+     setup=cmd=>{
+       const lead=stamp?.lead
+       target=planGroups(frames[index^1],frames[index],plan,exact?look(cmd,ow,oh,world,moving,params,lead,mirroring,exact):null)
+       if(params[1039]<.5)cmd.clearBuffer(tally)
+       cmd.clearBuffer(guide,0,16*n);cmd.clearBuffer(boxes[3],20*n,4*ow*oh)
+       run(cmd,plan.steps[0],target.plan,...cells,exact?undefined:lead);run(cmd,plan.steps[1],target.plan,1)
+       run(cmd,plan.steps[2],target.plan,...cells)
+     }
+   }else if(temporal){
+     params[1138]=0
+     if(grid){
+       const n=frameCount%4096,shake=[(n*.7548776662466927+.5)%1-.5,(n*.5698402909980532+.5)%1-.5]
+       params.set([...shake,...(shapes.shake||shake)],1114);shapes.shake=shake
+       const own=params.slice();for(const i of [1061,1112])own[i]*=paint[2]/(i===1061?share:params[1107]||share)
+       params.set([...paint,...coatShifts.next(own,...paint)],1118)
+       // What a surface returns to another one is soft, and by far the most
+       // expensive part of a ray among leaves: every fourth ray looks for it.
+       if(params[1]>=7&&params[1]<10)params[1082]=-2
+     }
+     params[1018]=frameCount=(frameCount+1)%65536;params[1019]=+!frames[index].listed+4*!!frames[index].light+16*!!lens+288*grid+32*scan+64*(screens?.filled&&(scan||grid&&shapes.filled))+512*(pane||grid&&params[1]>=7&&params[1]<10)
+     if(params[1]===13){
+       const half=Math.atan(.5*Math.hypot(sw,sh)*share/params[1061])
+       params.set([+pane,Math.cos(Math.min(1.5,half+1.5*paneBlur(params)))],1136)
+     }
+   }
+   // The still exposure of this very view is the best memory there is.
+   const finished=settledFilm;settledFilm=null
+   if(plan&&handover&&finished&&params[1039]>.5&&finished.lens.every((v,i)=>v===params[33+i])&&finished.w===sw&&finished.h===sh&&finished.film===boxes[3]&&frames[index].listed&&frames[index].w===ow&&frames[index].h===oh){
+     const aim=setup
+     setup=cmd=>{
+       const from=frames[index],to=frames[index^1]
+       Q.writeBuffer(handover.count,0,new Float32Array([finished.samples,+finished.adaptive,sw,sh]))
+       draw(cmd,handover.adopt,group(handover.adopt,[{buffer:boxes[2]},{buffer:finished.film},{buffer:null},...from.views,{buffer:null},{buffer:null},{buffer:handover.count},lookView()]),to.outputs)
+       // The exposure is the memory now, on the points of the frame it replaces.
+       const {k,shift,scale,lens}=to
+       Object.assign(to,{listed:true,light:from.light,k:from.k,shift:from.shift,scale:from.scale,lens:from.lens})
+       Object.assign(from,{k,shift,scale,lens});index^=1
+       if(keeping&&screens.filled){
+         draw(cmd,keeping.take,keptGroup(keeping.take,{6:screens.views[screens.at],9:to.views[1],10:{buffer:finished.film},11:{buffer:handover.count}}),[attachment(screens.views[screens.at^1])])
+         screens.at^=1
+       }
+       aim(cmd)
+     }
+   }
+   if((scan||grid&&shapes.filled)&&handover&&finished&&params[1039]>.5&&screens.filled&&finished.lens.every((v,i)=>v===params[33+i])&&finished.w===sw&&finished.h===sh&&finished.film===boxes[3])setup=cmd=>{
+     Q.writeBuffer(handover.count,0,new Float32Array([finished.samples,+finished.adaptive,sw,sh]))
+     draw(cmd,keeping.take,keptGroup(keeping.take,{6:screens.views[screens.at],9:scan?nowhere():shapes.views[shapes.at],10:{buffer:finished.film},11:{buffer:handover.count}}),[attachment(screens.views[screens.at^1])])
+     screens.at^=1
+   }
+   const cmd=early?assume(params,setup,()=>[plan.steps[5],target.plan,...tiles(list[0]*list[1]/64),stamp?.trace]):
+     await traceBands(pipe,g,list?list[0]:w,list?list[1]+8*(params[1138]===1):h,params,turn,obsolete,light,stamp,timingOwner,setup,beam)
    if(!cmd||turn!==generation||obsolete?.())return false
    const timing=timer===timingOwner?stamp:null
    // Acquire the canvas only after all awaited work. Post, metering and
    // reprojection run once on a complete exposure, never on a partial band.
-   if(canvas.width!==ow||canvas.height!==oh){canvas.width=ow;canvas.height=oh}
-   let visible=boxes[3]
-   if(focus){
-     scratch??=[buffer(visible.size),buffer(visible.size)]
-     visible=projectPupil(d,cmd,focus,boxes[2],visible,scratch,w,h)
-   }else if(scratch)dropPupil()
-   const screen=[attachment(ctx.getCurrentTexture().createView())];
+   if(canvas.width!==sw||canvas.height!==sh){canvas.width=sw;canvas.height=sh}
+   fit(face)
+   // Settled pixels count their deviations. Without them the filter is blind.
+   const tools=calmFor(face),calming=!temporal&&rest?.calm>0&&tools&&calm?.w===w&&calm.h===h&&params[1082]>.5
+   const covered=!temporal&&!calming&&rest&&handover&&poster?.w===w&&poster.h===h?rest.cover:0
+   const screen=covered<1?[attachment(ctx.getCurrentTexture().createView())]:null;
    if(temporal){
-     const f=frames[index^=1];
-     draw(cmd,fx[0],f.resolve,f.outputs);
+     const f=frames[index^=1]
+     f.listed=!!plan;f.light=ofLight
+     if(plan){
+       run(cmd,plan.steps[3],f.plan,...tiles(list[0]*list[1]/64))
+       run(cmd,plan.steps[4],f.plan,Math.ceil(ow/64),Math.ceil(oh/64))
+       draw(cmd,plan.recall,f.recall,[...f.outputs,attachment(f.wishes)])
+     }else if(grid){
+       const last=shapes.views[shapes.at],[witness,least,greatest]=mesh.views
+       smooth??=d.createSampler({magFilter:'linear',minFilter:'linear',mipmapFilter:'linear'})
+       if(pane){
+         lookAround(cmd,gridded,params,world,w*h)
+         drawPane(cmd,'Lumen · pane / outline',gridded.shapes,[shapes.views[shapes.at^=1]],world,params);shapes.filled=true
+         drawPane(cmd,'Lumen · pane / coat',gridded.coats,coat.views.slice(0,2),world,params,lookedAround())
+       }else{
+       outline(cmd,gridded,world)
+       draw(cmd,keeping.unroll,keptGroup(keeping.unroll,{10:{buffer:boxes[3]},12:{buffer:guide}}),f.outputs)
+       {
+         const [pass]=[cmd.beginRenderPass({label:'Lumen · outline / coat',colorAttachments:coat.views.slice(0,2).map(attachment),
+           depthStencilAttachment:gridded.drawn.length?{view:coat.views[2],depthClearValue:0,depthLoadOp:'clear',depthStoreOp:'discard'}:undefined})]
+         pass.setBindGroup(0,outlineGroup(gridded,world,[...f.views.slice(0,2),shapes.views[shapes.at]]))
+         // The mesh of a lake is a cloth, which only rays know.
+         gridded.coats(grainSeen(params)).slice(0,params[1]===10?1:3).forEach((pipe,i)=>{pass.setPipeline(pipe);i?pass.draw(i>1?14:3,((world.source||world)[0]+1)/2):pass.draw(3)})
+         pass.end()
+       }
+       draw(cmd,keeping.confront,keptGroup(keeping.confront,{1:f.views[0],2:f.views[1],6:screens.views[screens.at],7:smooth,14:last}),[attachment(witness)])
+       draw(cmd,keeping.survey,keptGroup(keeping.survey,{1:f.views[0],2:f.views[1],8:witness}),[attachment(least),attachment(greatest)])
+       }
+       const [ofRays,ofTags]=pane?[nowhere(),nowhere()]:f.views
+       draw(cmd,keeping.restore,keptGroup(keeping.restore,{1:ofRays,2:ofTags,6:screens.views[screens.at],7:smooth,11:greatest,12:least,13:shapes.views[shapes.at],14:last,15:coat.views[0],16:coat.views[1]}),[attachment(screens.views[screens.at^1])])
+       screens.at^=1;screens.filled=true
+     }
+     else if(scan){
+       smooth??=d.createSampler({magFilter:'linear',minFilter:'linear',mipmapFilter:'linear'})
+       draw(cmd,keeping.scan,keptGroup(keeping.scan,{6:screens.views[screens.at],7:smooth,10:{buffer:boxes[3]}}),[attachment(screens.views[screens.at^=1])])
+       screens.filled=true
+     }
+     else draw(cmd,fx[0],shown(f,fx).resolve,f.outputs);
+     if(keeping&&!grid&&!scan){
+       smooth??=d.createSampler({magFilter:'linear',minFilter:'linear',mipmapFilter:'linear'})
+       const {develop,fragment:gather}=keeping,[ground,seen,witness]=['guide','points','witness'].map(part=>firstView(part))
+       const given={2:f.views[1],4:ground,6:screens.views[screens.at],7:smooth,10:firstView('fore','rgba16float')}
+       draw(cmd,develop,keptGroup(develop,{...given,1:f.views[0],3:lookView(),9:frames[index^1].views[1]}),[attachment(seen),attachment(witness)])
+       draw(cmd,gather,keptGroup(gather,{...given,5:seen,8:witness}),[attachment(screens.views[screens.at^=1])])
+       screens.filled=true
+     }
+     shown(f,fx,keeping?screens.views[screens.at]:null,grid?shapes.views[shapes.at]:scan?nowhere():f.views[1])
+     if(lens&&pane)draw(cmd,gridded.haze,slotGroup(gridded.haze,{2:{buffer:boxes[2]},6:{buffer:nodes},...lookedAround()}),[attachment(blurs.veil)])
+     else if(lens&&grid&&params[1]>=7&&params[1]<10){
+       const pass=cmd.beginRenderPass({label:'Lumen · outline / haze',colorAttachments:[attachment(blurs.veil)]})
+       pass.setPipeline(gridded.haze);pass.setBindGroup(0,outlineGroup(gridded,world));pass.draw(3);pass.end()
+     }
+     if(lens)defocus(cmd,lens,f)
      draw(cmd,fx[1],f.show,screen,timing?.display)
-   }else draw(cmd,display,bind(display,[visible,boxes[2]]),screen,timing?.display);
+     if(rest)keepPoster(cmd,fx[1],f,sw,sh)
+     // What is on a slide is measured: its noise is shown as it is.
+     if(stills.calm&&params[1324]!==11&&!sectionOnly(params)){calmPasses(face);if(rest)keepPrior(cmd,f,sw,sh,tools)}
+   }else{
+     if(calming)calmed(cmd,rest.calm,screen,timing?.display,tools)
+     else if(screen)draw(cmd,display,bind(display,[boxes[3],boxes[2]]),screen,timing?.display);
+     if(screen&&covered>0){
+       const pass=cmd.beginRenderPass({colorAttachments:[{...screen[0],loadOp:'load'}]})
+       pass.setPipeline(handover.carry);pass.setBindGroup(0,group(handover.carry,[{buffer:null},poster.view]))
+       pass.setBlendConstant([covered,covered,covered,covered]);pass.draw(3);pass.end()
+     }
+     // A film that another view or a photo writes to is no longer this view.
+     settledFilm=rest&&first>=7?{w,h,film:boxes[3],samples:first+1,adaptive:params[1082]>.5,lens:params.slice(33,36)}:null
+   }
    if(completed){
      // One pending fence plus the just-submitted frame. The next RAF can
      // prepare geometry without blocking on a round trip to the GPU process.
      timing?.resolve(cmd);
-     const prior=previousFrame,film=boxes[3],submitted=performance.now();
-     Q.submit([cmd.finish()]);
-     show?.(canvas);timing?.read(submitted);
+     const measured=temporal?fillBack(cmd,params):null,prior=previousFrame,film=boxes[3],submitted=performance.now();
+     Q.submit([cmd.finish()]);measured?.();
+     show?.(canvas);timing?.read(submitted,{rays:early?0:list?list[0]*list[1]:w*h,share:list?share:grid||scan?wish:1});
      previousFrame=Q.onSubmittedWorkDone().then(()=>{
        check();
        if(film!==boxes[3])return;
        // Resolve timestamps are a CPU-side proxy for service time. Do not
        // charge the preceding packet's queue wait to every following frame.
        const now=performance.now(),service=now-Math.max(submitted,lastFence);
-       lastFence=now;completed(submitted,service)
+       lastFence=now;completed(submitted,service,(plan||grid||scan)&&gauge)
      }).catch(e=>fail(e.message));
      if(prior)await prior;
      return
    }
-   if(meter)return readMeter(cmd,meter,visible);
-   const finished=submit(cmd,null,w*h)
-   show?.(canvas)
-   return finished
+   if(meter)return readMeter(cmd,meter,boxes[3]);
+   const measured=temporal?fillBack(cmd,params):null,done=submit(cmd,null,w*h)
+   measured?.()
+   if(screen)show?.(canvas)
+   return done
  }
  async function photo(data,world,moving,exposure){
    const turn=++generation;
@@ -657,7 +1813,8 @@ async function createPreview(d,atlas,canvas,texture,onFailure,name,timing){
    const temp=[];
    const dispose=()=>temp.forEach(b=>b.destroy());
    try{
-     const pipe=await kernel(world,data);
+     const pipe=await kernel(world,data),mixed=await beamPass(data,world),slide=relieved(data.params);
+     if(slide)await carver(data.params)
      if(turn!==generation)throw Error('Exposure interrupted');
      // An ordered sequence of single-sample shutter instants can leave
      // the linear sum in its original film. The token is private to one
@@ -670,8 +1827,10 @@ async function createPreview(d,atlas,canvas,texture,onFailure,name,timing){
        throw Error('Nonconsecutive shutter samples')
      const size=resident?area:262144
      dropHistory();reserveParams(data.params);reserveFilm(size,true);
-     const [g,illuminationPass]=sceneGroup(pipe,world,moving,data)
-     let light=illuminationPass?await illuminationPass:null
+     // The size of the film decides about the table of a slide.
+     const lay=slide?null:sceneGroup(pipe,world,moving,data)
+     let g=lay?.[0],beam=slide?null:mixed?.bind()
+     let light=lay?.[1]?await lay[1]:null
      if(turn!==generation)throw Error('Exposure interrupted')
      const read=resident&&offset+1<sequence.count?null:staging(size*16)
      if(read)temp.push(read);
@@ -681,6 +1840,7 @@ async function createPreview(d,atlas,canvas,texture,onFailure,name,timing){
        if(resident){
          if(w!==width||h!==height||rows!==h||y||n!==1||start!==offset)throw RangeError('Invalid shutter band')
        }else if(size>262144)throw RangeError('Stripe too large');
+       if(slide){params.set([w,h],1148);[g]=sceneGroup(pipe,world,moving,data);beam=mixed?.bind()}
        let rgb;
        const batchSize=()=>Math.min(16,Math.max(1,Math.floor(budget/size)));
        for(const {sample:first,count:batch,last} of passes(n,batchSize)){
@@ -688,7 +1848,7 @@ async function createPreview(d,atlas,canvas,texture,onFailure,name,timing){
          const begin=performance.now();
          params.set([w,h,y,rows,start+first,batch,0],1020);
          params[1323]=resident?0:start;
-         const cmd=await traceBands(pipe,g,w,rows,params,turn,checkCancel,light)
+         const cmd=await traceBands(pipe,g,w,rows,params,turn,checkCancel,light,null,null,null,beam)
          light=null
          checkCancel()
          if(!cmd||turn!==generation)throw Error('Exposure interrupted')
@@ -703,14 +1863,13 @@ async function createPreview(d,atlas,canvas,texture,onFailure,name,timing){
    }catch(error){dispose();throw error}
  }
  function memory(){
-   const historyBytes=frames.reduce((n,f)=>n+f.w*f.h*12,0);
    const filmBytes=(boxes[3]?.size||0)+(guide?.size||0);
-   return {bufferBytes:allocated,filmBytes,historyBytes,totalBytes:allocated+historyBytes}
+   return {bufferBytes:allocated,filmBytes,historyBytes:pictures,totalBytes:allocated+pictures}
  }
  function dispose(){
    lost=true
    ctx?.unconfigure?.()
    d.destroy()
  }
- return {name,capacity,previewCapacity,releaseFilm,compiling,prewarm,memory,timeWalk,dispose,motionGrid,label:"WebGPU",live,photo,setPrints,adaptiveStill:true,splitBVH:true,canPresent:!!ctx,get liveCaustics(){return !lightFailed},get lost(){return lost}}
+ return {name,capacity,previewCapacity,releaseFilm,relight,get panel(){return best.name},compiling,painting,dressing,prewarm,memory,timeWalk,dispose,motionGrid,plans:(world,params,ow,oh)=>{const query=queryFor(world,params);return gridKept(params,query,world)?'grid':paneKept(params,world)?'pane':plannable(params,query,ow,oh,world)?'list':swept(params)&&'scan'},label:"WebGPU",live,photo,unveil,setPrints,adaptiveStill:true,splitBVH:true,canPresent:!!ctx,get liveCaustics(){return !lightFailed},get lost(){return lost}}
 }

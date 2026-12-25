@@ -1,7 +1,7 @@
 // Independent streams for an entire neighbourhood, an individual parcel and
 // its roof. Sampling order and a floating origin must never change a lot.
-import {rng} from './world.js?v=2dd5bd0e76d4'
-import {inside} from './mapdata.js?v=2dd5bd0e76d4'
+import {rng} from './world.js?v=e4181a4310c5'
+import {inside} from './mapdata.js?v=e4181a4310c5'
 const {sin,cos,min,max,hypot,floor,atan2,abs}=Math
 export function lotSeed(world,i,j,channel=0){
  // For odd inputs, (-a)^(-b) equals a^b in two's complement. Tag
@@ -12,6 +12,18 @@ export function lotSeed(world,i,j,channel=0){
  x=Math.imul(x^x>>>16,0x7feb352d)
  x=Math.imul(x^x>>>15,0x846ca68b)
  return (x^x>>>16)>>>0
+}
+// The seed of what stands at a place of a walk, whichever map shows it. Cells
+// of 5 cm: coordinates have two digits, and none of them lies on a border.
+export const placeSeed=(world,{ox=0,oz=0},x,z,channel)=>lotSeed(world,Math.round(20*(x+ox)),Math.round(20*(z+oz)),channel)
+// What is worked out once for a map in one world. A map outlives a change of the
+// seed, so the seed belongs to what is kept. `kept` only looks.
+export function perWorld(make){
+ const all=new WeakMap(),kept=(g,world)=>{const own=all.get(g);return own?.world===world?own.value:null}
+ return Object.assign((g,world,...rest)=>{
+   if(!kept(g,world))all.set(g,{world,value:make(g,world,...rest)})
+   return all.get(g).value
+ },{kept})
 }
 // Sample each parcel on the global address grid. District coherence comes
 // from a coarser grid; independent setbacks, glazing, color and roof details
@@ -158,12 +170,15 @@ export function estuary(g){
 }
 // Every support lives outside the moving lanes. Keep the original road plane
 // across the river, including the gap-free bank tie-in used by the route solver.
-export function bridgeKit(A,box,x,z,l,a,w,kind,distance,limit,key=0){
+// up: the heights of both ends, if it leans.
+export function bridgeKit(A,box,x,z,l,a,w,kind,distance,limit,key=0,up=null){
  if(distance>340||l<3||A.length+18>=limit)return
  const s=sin(a),c=cos(a),d=w*.56,near=distance<155
  const metal=[90,95,91,90][key%4],r=rng(key)
  const rise=.179+.072*r(),spacing=near?3:6
+ const lean=up?Math.atan2(up[1]-up[0],l):0
  function piece(u,v,y,W,L,H,theme=91,tilt=0,t=7){
+   if(up){y+=up[0]+(up[1]-up[0])*v/l;if(L>H)tilt-=lean}
    box(A,x+s*v+c*u,y,z+c*v-s*u,t,W,H,L,a,.27,theme)
    if(tilt){const b=A.at(-1);b[14]=sin(tilt);b[15]=cos(tilt)}
  }

@@ -1,23 +1,30 @@
-import {districtViews} from './district-views.js?v=2dd5bd0e76d4'
-import {lensCentre} from './spatial.js?v=2dd5bd0e76d4'
-import {PlantStream,preparePlants} from './plant-stream.js?v=2dd5bd0e76d4'
-import {sectionPick} from './surface-frame.js?v=2dd5bd0e76d4'
-import {fixedShutter} from './shutter.js?v=2dd5bd0e76d4'
-import {tagActor,tagInstance,tagBed} from './actor-id.js?v=2dd5bd0e76d4'
-import {Refinement} from './refinement.js?v=2dd5bd0e76d4'
-import {spherical,coverage} from './coverage.js?v=2dd5bd0e76d4'
-import {deviceProfile,cpuFilm,stripHeight} from './device.js?v=2dd5bd0e76d4'
-import {loadLens,lensKernel} from './lens-module.js?v=2dd5bd0e76d4'
-import {sceneFrame,primaryTree} from './scene-frame.js?v=2dd5bd0e76d4'
-import {dimensions,FilmBudget,passes,sectionOnly,opaqueDistrict} from './transport.js?v=2dd5bd0e76d4'
-import {develop,engine,formats} from './world.js?v=2dd5bd0e76d4';
-import {districtView,cameraTree,places,detailView,withTraversal} from './streets.js?v=2dd5bd0e76d4';
-import {mesh,takeMesh,geometryID,resolveDistrict} from './stream.js?v=2dd5bd0e76d4';
-import {loadPortrait} from './subjects.js?v=2dd5bd0e76d4';
-import {edgeAA,resolveBounces,resolveChecker} from './antialias.js?v=2dd5bd0e76d4';
-import {History} from './temporal.js?v=2dd5bd0e76d4';
-import {gpuPreview} from './gpu.js?v=2dd5bd0e76d4';
-import {syncWorker,prepareLight,prepareTables} from './residency.js?v=2dd5bd0e76d4';
+import {districtViews} from './district-views.js?v=e4181a4310c5'
+import {lensCentre} from './spatial.js?v=e4181a4310c5'
+import {PlantStream,preparePlants} from './plant-stream.js?v=e4181a4310c5'
+import {sectionPick} from './surface-frame.js?v=e4181a4310c5'
+import {fixedShutter} from './shutter.js?v=e4181a4310c5'
+import {tagActor,tagInstance,tagBed} from './actor-id.js?v=e4181a4310c5'
+import {Refinement} from './refinement.js?v=e4181a4310c5'
+import {spherical,coverage} from './coverage.js?v=e4181a4310c5'
+import {deviceProfile,cpuFilm,stripHeight} from './device.js?v=e4181a4310c5'
+import {watchScreen} from './highlights.js?v=e4181a4310c5'
+import {filmAspect} from './gate.js?v=e4181a4310c5'
+import {loadLens,lensKernel} from './lens-module.js?v=e4181a4310c5'
+import {sceneFrame,primaryTree} from './scene-frame.js?v=e4181a4310c5'
+import {dimensions,FilmBudget,RayBudget,passes,sectionOnly,opaqueDistrict} from './transport.js?v=e4181a4310c5'
+import {develop,engine,formats} from './world.js?v=e4181a4310c5';
+import {districtView,cameraTree,detailView,withTraversal} from './streets.js?v=e4181a4310c5';
+import {mapOf} from './years.js?v=e4181a4310c5';
+import {mesh,takeMesh,geometryID,resolveDistrict} from './stream.js?v=e4181a4310c5';
+import {loadPortrait} from './subjects.js?v=e4181a4310c5';
+import {edgeAA,resolveBounces,resolveChecker} from './antialias.js?v=e4181a4310c5';
+import {History} from './temporal.js?v=e4181a4310c5';
+import {gpuPreview,queryFor} from './gpu.js?v=e4181a4310c5';
+import {Warmth} from './warmth.js?v=e4181a4310c5'
+import {syncWorker,prepareLight,prepareTables} from './residency.js?v=e4181a4310c5';
+import {terrestrial} from './earth-flight.js?v=e4181a4310c5'
+import {onSurvey} from './earth-survey.js?v=e4181a4310c5'
+import {onGround} from './surroundings.js?v=e4181a4310c5'
 // The viewfinder stays on WASM while the browser replaces a lost
 // graphics process. Limit both the frequency and the total attempts.
 const adapterDelays=[1000,5000,20000,60000,120000]
@@ -44,15 +51,39 @@ export function nativeSide(w,h,dpr=1,capacity=3840*2160){
 }
 // Under sustained load keep the central sampling density independent
 // of the number of traces. Still frames and Native never enter this path.
+// How much of the last moving picture still covers a still exposure of n
+// samples. The first few are noisier than what they replace.
+const cover=n=>n<3?1:n>=9?0:(9-n)/7
+// How much of the filter over the first samples of a still is left after n of
+// them (dist/still.wgsl). The last picture is the bare sum.
+const calm=(n,of)=>Math.max(0,Math.min(1,2-2*n/Math.min(of,24)))
 const motionFloor=side=>Math.max(320,Math.ceil(side/6))
 const motionCenter=side=>Math.min(side,Math.max(480,Math.ceil(.29*side)))
+// A question may leave from elsewhere than the picture: along the straight
+// line, without the glass of a mounted prime and set to infinity where no lens
+// breathes, or from a few steps behind the camera. Or from where the camera
+// is going to stand, with the lens as it will be set there.
+export function posed({ideal,behind,from}={},params){
+ if(!params||!ideal&&!behind&&!from)return null
+ params=params.slice()
+ if(ideal){params[35]=1e7;params[47]=0}
+ behind?.forEach((v,i)=>params[30+i]-=v)
+ if(from){params.set([0,...from.eye],29);params[35]=from.focus}
+ return params
+}
+// The cone of a nearer plane is a little wider and holds every ray of a
+// farther one. One serves while the focus follows its subject.
+export const conePlane=focus=>2**Math.floor(Math.log2(focus))
 export class Darkroom{
   constructor(canvas,feedback){
     this.viewfinder=canvas
     this.canvas=canvas;this.ctx=canvas.getContext('2d',{alpha:false});
     this.feedback=feedback;this.rev=0;this.id=0;this.pendingPick=0;this.team=[];this.tasks=[];
     this.covers=new Set();this.output=null;this.busy=false;this.frame=null;
-    this.history=new History();this.edge=1;this.profile=deviceProfile();
+    this.history=new History();this.edge=1;this.bright=true;this.lean=0;this.profile=deviceProfile();
+    // A card that was short of memory gets no kernels on a guess.
+    this.warmth=new Warmth(this.profile,device=>!this.lean&&!this.busy&&!this.quick&&!this.painting&&!this.disposed&&!globalThis.document?.hidden&&this.device===device)
+    this.closing=new AbortController()
     // All viewports and captures share one district buffer budget.
     districtViews.limit=(this.profile.tier==='desktop'?16:8)*1024**2
     this.plants=new PlantStream(error=>{
@@ -99,7 +130,7 @@ export class Darkroom{
       }
     }else if(action!=='status')throw Error('Unknown refinement control')
     const state=this.geometryError?{status:'failed',message:this.geometryError,samples:0,target:0}:
-      (this.goal??this.pendingGoal)?.read()??{status:this.quick?'moving':this.busy?'rendering':'idle',
+      (this.goal??this.pendingGoal)?.read()??{status:this.quick?'moving':this.busy||this.painting?'rendering':'idle',
       samples:this.quick?0:this.output?.n??this.progressive??0,target:this.quick?0:this.maxSamples}
     const active=this.device&&!this.device.lost?this.device:null
     const backend=active?.label||'WASM'
@@ -128,8 +159,9 @@ export class Darkroom{
     const g=this.gpu;
     return g&&!g.lost&&!g.failed?.has(s?.type)?g:null
   }
-  resolved(label,w,h,output=null){
-    const key=label+' · '+w+'×'+h+(output?' ↑':'');
+  resolved(label,w,h,output=null,planned=false){
+    // A planned frame fills every output pixel. Its rays have no grid.
+    const key=label+' · '+(planned?output.join('×')+' · '+Math.round(w*h/1000)+'k rays':w+'×'+h+(output?' ↑':''));
     this.sourceSize=[w,h];this.frameSize=output||this.sourceSize;
     if(key!==this.frame){this.frame=key;this.feedback('device')}
   }
@@ -168,53 +200,74 @@ export class Darkroom{
     // A driver can lose several replacements before it stabilizes. Delay
     // the second and subsequent attempts. A device that survived 30 s
     // gets a fresh budget, independent of the time spent in retry timers.
-    if(this.lastRecovery!=null&&now-this.lastRecovery<30000)return this.retryAdapter()
+    // A system that is short of memory takes the device away without a reason.
+    // Whoever loses it again so soon asks for less.
+    if(this.lastRecovery!=null&&now-this.lastRecovery<30000&&!lost.scarce){this.lean++;return this.retryAdapter()}
     this.adapterAttempt=0
     this.lastRecovery=now
     this.connectGPU(true)
   }
   // Never mix two estimators in a partially accumulated film. Carry only
   // the photographer's requested sampling target across a device change.
-  redisplay(){
+  redisplay(cleared=false){
     if(!this.scene||this.exporting)return
     const goal=this.goal??this.pendingGoal
     if(goal){
       // A late shader is an opportunity to accelerate a future exposure.
       // Once a requested film has a sample, its estimator owns it. A
       // queued pass will choose its device at begin(), after loading.
-      if(this.next||this.pendingGoal||goal.status==='complete'||goal.n&&(goal.pause||!this.device?.lost))return
+      if(!cleared&&(this.next||this.pendingGoal||goal.status==='complete'||goal.n&&(goal.pause||!this.device?.lost)))return
       const next=new Refinement({samples:goal.limit,noise:goal.noise,...goal.region})
       next.pause=goal.pause
       this.requestedGoal=next
     }
     this.update(this.scene,this.next?.quick??this.quick)
   }
+  // Another screen under the window, or another wish for its highlights. While a photo
+  // is exposed the question waits. The view is painted again after it anyway. A canvas
+  // that was set up anew is empty, so that even a finished exposure starts again.
+  relight(){
+    if(!this.exporting&&this.gpu?.relight?.(this.bright))this.redisplay(true)
+  }
   async init(head=false){
     const [wasm,atlas]=await Promise.all([
       loadLens(),
-      fetch('./type.bin?v=2dd5bd0e76d4').then(r=>r.arrayBuffer()).then(x=>new Uint8Array(x)),
+      fetch('./type.bin?v=e4181a4310c5').then(r=>r.arrayBuffer()).then(x=>new Uint8Array(x)),
       head?this.portrait():null
     ]);
     if(this.disposed)return
+    // Behind a street or a window the Earth goes on. What satellites saw of it
+    // may arrive after the first picture. The globe redraws by itself.
+    const late=()=>{if(this.scene&&terrestrial(this.scene)||this.scene?.type===13)this.redisplay()}
+    onSurvey(late,this.closing.signal);onGround(late,this.closing.signal)
     this.live=document.getElementById('liveGPU');
+    watchScreen(()=>this.relight(),this.closing.signal)
+    // A phone closes pages in the background that hold much memory. The film and the
+    // spare workers go, as under a sheet, and come back with the page.
+    let away
+    document.addEventListener('visibilitychange',()=>{
+      if(document.hidden){if(this.profile.compact)away??=this.cover()}
+      else{away?.();away=null}
+    },{signal:this.closing.signal})
     this.previewAssets={module:wasm,atlas};
     this.connectGPU=async(recovery=false)=>{
       if(this.disposed||this.probing||this.exporting)return;
       if(this.adapterTimer!=null)clearTimeout(this.adapterTimer)
       this.adapterTimer=null;this.adapterPending=false
       if(!recovery||this.adapterAttempt==null)this.adapterAttempt=0
-      if(!recovery)this.lastRecovery=null
+      if(!recovery){this.lastRecovery=null;this.lean=0}
       if(this.gpu?.lost)this.gpu.dispose?.()
       this.probing=true;if(!recovery)this.reason='';this.feedback('device');
       let g
       try{
-        g=await gpuPreview(atlas,this.live,null,(why,recoverable)=>{
+        g=await gpuPreview(atlas,this.live,null,(why,recoverable,scarce)=>{
           if(!g||this.gpu!==g)return;
           this.reason=why;this.feedback('device');
+          if(scarce){this.lean++;g.scarce=true}
           if(recoverable)this.pendingLoss=g
           this.redisplay()
           this.recoverGPU()
-        });
+        },{bright:this.bright,lean:this.lean});
         if(this.disposed){g.dispose();return}
         if(g.lost)throw Object.assign(Error('GPU lost during initialization'),{adapterUnavailable:true})
         if(recovery)this.lastRecovery=performance.now()
@@ -239,8 +292,10 @@ export class Darkroom{
   }
   // Only call on final departure. A cached page must be able to resume.
   dispose(){
+    this.warmth?.stop()
     if(this.disposed)return
     this.disposed=true
+    this.closing.abort()
     if(this.adapterTimer!=null)clearTimeout(this.adapterTimer)
     this.adapterTimer=this.pendingLoss=this.warming=null
     this.adapterPending=false
@@ -256,7 +311,7 @@ export class Darkroom{
     if(this.disposed||!count||this.team.length>=count)return;
     const {module,atlas,prints}=this.previewAssets;
     while(this.team.length<count){
-      const w=new Worker('./trace-worker.js?v=2dd5bd0e76d4',{type:'module'});
+      const w=new Worker('./trace-worker.js?v=e4181a4310c5',{type:'module'});
       w.onmessage=({data})=>this.complete(w,data);
       w.onerror=error=>{error.preventDefault?.();this.loseWorker(w,error)}
       w.onmessageerror=w.onerror
@@ -304,15 +359,24 @@ export class Darkroom{
     if(this.gpu&&!this.gpu.lost)this.gpu.setPrints(bytes);
     for(const w of this.team)w.postMessage({prints:bytes})
   }
+  // Autofocus looks again on its own now and then. It never displaces a
+  // question that the photographer or a tool has asked.
   async pick(x,y,deadline=0,spot=false,gate=null){
+    if(gate?.idle)return this.asked?null:this.depthAt(x,y,deadline,spot,gate)
+    this.asked=(this.asked||0)+1
+    try{return await this.depthAt(x,y,deadline,spot,gate)}
+    finally{this.asked--}
+  }
+  async depthAt(x,y,deadline,spot,gate){
     if(this.chart?.task)await this.chart.task
     if(this.next?.deferred)this.prepareFrame(this.next.scene,true);
     const source=this.observation,projection=this.projection,city=this.scene?.orbitProjection?projection?.city:this.city
     const sensor={x,y,w:this.canvas.clientWidth,h:this.canvas.clientHeight,...gate}
     // A pointer may arrive while the parent still covers an empty
     // resident slot. Resolve the captured request, never a later camera.
+    const other=posed(gate??{},this.packed)
     const hit=this.loadingGeometry&&source?await this.pickAt(source,city,sensor,projection,spot):
-      await this.surfacePick(source,city,sensor,projection,spot,deadline,this.geometry,this.dynamic,this.packed,this.rev)
+      await this.surfacePick(source,city,sensor,projection,spot,deadline,this.geometry,this.dynamic,other??this.packed,other?-2-this.pendingPick:this.rev)
     // The worker can answer several frames after the pointer event.
     // Only surface addressing consumes this snapshot, never a save file.
     if(hit&&source)Object.defineProperty(hit,'observation',{value:source})
@@ -341,7 +405,7 @@ export class Darkroom{
     }finally{if(this.plantPick===controller)this.plantPick=null}
     if(controller.signal.aborted||ticket!==this.pendingPick)return null
     const frame=sceneFrame(s,{city,aspect:w/h,projection,side:Math.max(960,w,h)})
-    return this.surfacePick(frame.request,city,gate,projection,spot,8000,frame.geometry,frame.dynamic,frame.params,-2-this.pendingPick)
+    return this.surfacePick(frame.request,city,gate,projection,spot,8000,frame.geometry,frame.dynamic,posed(gate,frame.params)??frame.params,-2-this.pendingPick)
   }
   async surfacePick(request,city,gate,projection,spot,deadline,geometry,dynamic,params,rev){
     const {x,y}=gate
@@ -352,7 +416,7 @@ export class Darkroom{
       const local=sectionPick(source,gate,pupil)
       if(local)return local
     }
-    if(gate.core)throw Error('Choose an illustrative section first.')
+    if(gate.core)throw Error('Zoom in below 30 µm first.')
     let hit=await this.rayPick(x,y,deadline,spot,gate,geometry,dynamic,params,rev)
     // A coarse crown can omit a twig in front of the stem. Resolve the
     // nearest visible hit on the SAME optical ray and shutter sample before
@@ -360,7 +424,7 @@ export class Darkroom{
     if(!request||!city||hit?.[5]!==9||hit.instance==null||hit[9]<120||hit[9]>128)return hit
     const s=request.scene()
     if(s.type!==6)return hit
-    const base=geometryID(s),g=places.get(s.key),seen=new Set()
+    const base=geometryID(s),g=mapOf(s),seen=new Set()
     if(!g)return hit
     while(hit?.[5]===9&&hit.instance!=null&&hit[9]>=120&&hit[9]<=128&&
           city.view.instance!==hit.instance&&!seen.has(hit.instance)&&seen.size<4){
@@ -371,12 +435,12 @@ export class Darkroom{
       city=districtViews.get(g,base,view)??await mesh(s,g,view)
       if(ticket!==this.pendingPick)return null
       const frame=sceneFrame(request,{city,projection})
-      hit=await this.rayPick(x,y,deadline,spot,gate,frame.geometry,frame.dynamic,frame.params,-2-ticket)
+      hit=await this.rayPick(x,y,deadline,spot,gate,frame.geometry,frame.dynamic,posed(gate,frame.params)??frame.params,-2-ticket)
     }
     return hit
   }
   rayPick(x,y,deadline,spot,gate,geometry,dynamic,params,rev){
-    const w=this.team[0];if(!params||!w)return Promise.resolve(null);
+    const w=this.team[0];if(!params||!w||gate?.idle&&this.asked)return Promise.resolve(null);
     if(this.pickResolve)this.pickResolve(null);
     return new Promise(resolve=>{
       const patches=geometry?.patches
@@ -403,7 +467,10 @@ export class Darkroom{
     districtViews.retain(this.mapData,city)
     this.city=city;this.cityKey=base+'|'+city.view.key;
     this.primary=this.near=this.primaryKey=this.nearKey=this.cone=this.treeSource=this.actorsKey=null;
-    this.history.clear()
+    // More detail on the way through a place leaves its surfaces their names
+    // and places. What rays have found out about them stays. Not so elsewhere.
+    if(this.viewOf!==base||this.viewMap!==this.mapData)this.history.clear()
+    this.viewOf=base;this.viewMap=this.mapData
   }
   refineView(scene,g,base,desired){
     if(this.refining)return;
@@ -458,7 +525,7 @@ export class Darkroom{
       feedback(event,...args)
       if(this.goal)this.onRefinement?.()
     }
-    this.aspect=canvas.clientWidth/Math.max(1,canvas.clientHeight)
+    this.aspect=filmAspect(this.scene,canvas.clientWidth,canvas.clientHeight)
     if(canvas!==this.viewfinder)this.live.hidden=true
     let bound=true
     return ()=>{
@@ -518,7 +585,7 @@ export class Darkroom{
       this.chart={key,controller:new AbortController(),resolve:coverage({width,height})}
     }
     const flight=this.chart
-    flight.next={scene:structuredClone(scene),quick}
+    flight.next={scene:this.asShown(scene,()=>structuredClone(scene)),quick}
     if(flight.task)return flight.task
     const load=async()=>{
       const {signal}=flight.controller
@@ -526,7 +593,7 @@ export class Darkroom{
         while(flight.next&&!signal.aborted){
           const {scene,quick}=flight.next
           flight.next=null
-          const ground={city:this.city,map:places.get(scene.key)}
+          const ground={city:this.city,map:mapOf(scene)}
           const view=await flight.resolve(scene,{},{ground,side:Math.max(960,width,height)},signal)
           if(signal.aborted||flight.next||this.exporting||this.covers.size)continue
           this.projection=view.projection
@@ -550,6 +617,14 @@ export class Darkroom{
     }
     this.prepareFrame(scene,quick,post)
   }
+  // The finder shows a lens on its way to another distance. The scene
+  // always holds the distance it is meant to reach.
+  asShown(scene,draw){
+    const {focus}=scene,{shown}=this
+    if(shown?.scene!==scene)return draw()
+    scene.focus=shown.focus
+    try{return draw()}finally{scene.focus=focus}
+  }
   prepareFrame(scene,quick,post=false){
     this.geometryError=null
     const started=performance.now();
@@ -570,7 +645,7 @@ export class Darkroom{
     if(scene.type===6||scene.type===13)
       this.lodSide=Math.min(3840,Math.max(960,nativeSide(this.canvas.clientWidth||1,this.canvas.clientHeight||1,devicePixelRatio||1)));
     if(scene.type===6){
-       const base=geometryID(scene),desired=detailView(scene),g=places.get(scene.key);
+       const base=geometryID(scene),desired=detailView(scene),g=mapOf(scene);
        const cached=districtViews.get(g,base,desired)
        if(this.district!==base||this.mapData!==g){
          this.refining=null;this.district=base;this.mapData=g;
@@ -586,7 +661,7 @@ export class Darkroom{
        }
     }
     const city=scene.orbitProjection?this.projection?.city:this.city
-    const aspect=this.viewport?this.viewport.width/this.viewport.height:this.canvas.clientWidth/Math.max(1,this.canvas.clientHeight)
+    const {width:W=this.canvas.clientWidth,height:H=this.canvas.clientHeight}=this.viewport??{},aspect=filmAspect(scene,W,H)
     const available=this.plantFallback?null:this.plants.preview(scene,city,aspect,this.lodSide||1440)
     this.requestedQuick=quick
     this.loadingGeometry=waiting||available!==null
@@ -594,9 +669,9 @@ export class Darkroom{
     // Parent coverage may be presented once as a draft. A final
     // accumulation starts from zero on the complete set of children.
     if(this.loadingGeometry){quick=true;this.requestedGoal=null}
-    const frame=sceneFrame(scene,{projection:this.projection,city,quick,portrait:this.portraitMap,
+    const frame=this.asShown(scene,()=>sceneFrame(scene,{projection:this.projection,city,quick,portrait:this.portraitMap,
       side:this.lodSide||1440,aspect,available,
-      bounces:Math.min(10,this.bounces??10)});
+      bounces:Math.min(10,this.bounces??10)}));
     this.actorsKey=frame.actorsKey;
     this.geometry=frame.geometry;this.dynamic=frame.dynamic;
     this.rev++;this.packed=frame.params;this.observation=frame.request;
@@ -626,9 +701,10 @@ export class Darkroom{
     }
     return {geometry,dynamic:snap.dynamic,params:snap.params,scene:at}
   }
-  previewDevice(){
+  previewDevice(quick=false){
     const device=this.renderer()
-    const pending=device?.canPresent&&device.compiling?.(this.geometry,this.packed)
+    this.painting=false
+    const pending=device?.canPresent&&device.compiling?.(this.geometry,this.packed,this.dynamic,quick&&this.temporal)
     if(!pending){
       this.warming=null
       if(this.scene?.orbitProjection)device?.prewarm?.('habitat')
@@ -650,6 +726,21 @@ export class Darkroom{
         this.feedback('device')
       })
     }
+    // The painter of a street is ready long before the kernel of its rays.
+    const painter=this.temporal&&this.detail!=='native'&&!device.motionError?device.painting?.(this.geometry,this.packed,this.dynamic):null
+    if(painter===true){
+      this.painting=true
+      const dressing=device.dressing?.(this.geometry,this.packed,this.dynamic)
+      if(dressing&&this.dressing!==dressing){
+        this.dressing=dressing
+        dressing.then(()=>{if(this.painting&&this.renderer()===device&&!this.covers.size)this.redisplay()})
+      }
+      return device
+    }
+    if(painter&&this.painter!==painter){
+      this.painter=painter
+      painter.then(()=>{if(this.painter===painter&&this.renderer()===device&&!this.covers.size)this.redisplay()})
+    }
     return null
   }
   begin(){
@@ -659,7 +750,7 @@ export class Darkroom{
     }
     this.progressive=0
     let {quick,cpu=0}=this.next;const beginTime=performance.now();this.next=null;
-    const W=this.viewport?.width??this.canvas.clientWidth,H=this.viewport?.height??this.canvas.clientHeight,ar=W/H;
+    const W=this.viewport?.width??this.canvas.clientWidth,H=this.viewport?.height??this.canvas.clientHeight,ar=filmAspect(this.scene,W,H);
     // ResizeObserver also fires as hidden tabs and transient viewports collapse.
     // Leave the queue idle until a drawable viewport returns.
     if(!(W>1&&H>1)){this.busy=false;this.next={quick};return}
@@ -667,7 +758,7 @@ export class Darkroom{
     const previous=this.device;
     // While the shutter is waiting on a cold GPU, existing worker jobs
     // can finish, but the GPU belongs to the upcoming exposure.
-    this.device=this.exporting?null:this.previewDevice();
+    this.device=this.exporting?null:this.previewDevice(quick);
     if(previous&&previous!==this.device)previous.releaseFilm?.();
     this.physicalSide=this.viewport?Math.max(W,H):nativeSide(W,H,devicePixelRatio||1,this.device?.capacity);
     this.displaySide=this.viewport||this.goal||this.detail==='native'||!this.device?.previewCapacity?this.physicalSide:
@@ -675,13 +766,23 @@ export class Darkroom{
     this.full=Math.min(1500,Math.max(910,this.displaySide));
     this.quick=quick;
     this.adaptiveStill=false;
-    this.reconstruct=!!(!this.scene.orbitProjection&&!this.scene.specimen&&this.scene.type!==13&&this.device?.canPresent&&!this.device.motionError&&quick&&this.temporal);
-    if(!this.reconstruct)this.history.clear();
+    // Rain on a window is remembered as long as the lens looks at the window,
+    // and a slide as long as it has a relief.
+    const held={[this.scene.type===13]:'pane',[!!this.scene.specimen]:'scan'}.true
+    const fleeting=held&&this.device?.plans?.(this.geometry,this.packed,1,1)!==held
+    // At native detail every pixel of the globe has a ray, which leaves nothing to chance.
+    const whole=!!this.scene.orbitProjection&&this.detail==='native'
+    const temporal=!!(!whole&&!fleeting&&this.device?.canPresent&&!this.device.motionError&&this.temporal)
+    this.reconstruct=temporal&&!!quick
+    // A view that comes to rest keeps its picture. A photo starts afresh.
+    this.resting=temporal&&!quick&&(!!this.history.last||this.painting)&&!this.exporting
+    if(!this.reconstruct&&!this.resting)this.history.clear();
     this.strata=null
     this.passGeo=this.geometry;this.passDyn=this.dynamic;
     if(this.scene.type===6&&this.geometry){
       const s=this.scene,split=!this.device?.canPresent||!!this.device.splitBVH;
       const source=this.geometry.source||this.geometry,eye=s.distance?lensCentre(s):s.target
+      const focus=this.packed[35]
       if(this.treeSource!==source){
         this.treeSource=source
         this.primary=this.near=this.primaryKey=this.nearKey=this.cone=null
@@ -689,17 +790,18 @@ export class Darkroom{
       if(!quick){
         // Curved lenses disable frustum culling. Only the eye position
         // affects traversal order, so refocusing or turning can reuse it.
-        const optics=s.optic?['full']:[s.yaw,s.pitch,s.lens,s.focus,s.stop,s.sensor,inspectionKey(s)];
+        const optics=s.optic?['full']:[s.yaw,s.pitch,s.lens,focus,s.stop,s.sensor,inspectionKey(s)];
         const key=[this.cityKey,split,...eye,...optics].join('/');
-        if(this.primaryKey!==key){this.primaryKey=key;this.primary=primaryTree(s,source,split)}
+        if(this.primaryKey!==key){this.primaryKey=key;this.primary=primaryTree({...s,focus},source,split)}
         this.passGeo=withTraversal(this.geometry,this.primary)
       }else if(!s.optic){
-        const key=[this.cityKey,split,s.lens,s.sensor,s.stop,s.focus,inspectionKey(s)].join('/');
+        const near=conePlane(focus)
+        const key=[this.cityKey,split,s.lens,s.sensor,s.stop,near,inspectionKey(s)].join('/');
         const c=this.cone;
         if(!c||c.key!==key||Math.abs(s.yaw-c.yaw)+Math.abs(s.pitch-c.pitch)>.15||
           Math.hypot(...eye.map((x,j)=>x-c.origin[j]))>4){
           this.cone={key,origin:eye.slice(),yaw:s.yaw,pitch:s.pitch,
-            tree:cameraTree(source,s,formats[s.sensor||0],true,split)}
+            tree:cameraTree(source,{...s,focus:near},formats[s.sensor||0],true,split)}
         }
         this.passGeo=withTraversal(this.geometry,this.cone.tree)
       }else if(Math.hypot(eye[0],eye[2])>75||eye[1]>50){
@@ -778,6 +880,67 @@ export class Darkroom{
     if(now-this.firstFrame>=360){
       this.feedback('frames',(this.frames-1)*1000/(now-this.firstFrame),height);
       this.frames=1;this.firstFrame=now
+    }
+  }
+  // Rays for the next planned frame. One budget per view keeps its last value
+  // when only the size of the window changes.
+  // kind: how the rays are spread (plans in gpu.js). In a street they bring only
+  // light, which every surface remembers: half of them cost a third of a
+  // decibel. A small world also shows its reflections by them.
+  rayBudget(device,[w,h],kind=this.rayKind){
+    const stage=[this.budgetStage,w,h,this.rayKind=kind].join('/')
+    if(this.rayStage!==stage||this.rayDevice!==device){
+      const old=this.rayDevice===device?this.rays?.pixels:0
+      this.rayStage=stage;this.rayDevice=device
+      // A beam reads one value per pixel, and light only fills in the rest.
+      const max=Math.max(4096,Math.floor(kind==='scan'?w*h:w*h/4)),small=device.previewCapacity&&this.profile.tier!=='desktop'
+      // Until the first frames have been timed, an integrated GPU is assumed.
+      const share=old?this.rays.share:Math.min(1,Math.sqrt(1.6e6/(w*h)))
+      this.rays=new RayBudget({min:Math.min(max,kind==='scan'?max>>4:small?6144:kind==='list'?8192:16384),max,ms:.8*1000/this.target,
+        pixels:Math.min(max,old||(kind==='scan'?max>>1:small?16384:65536)),share})
+      this.gaugeAt=0
+    }
+    return this.rays
+  }
+  // Bring a moving picture to rest: a few more frames of the same view, with
+  // more rays than motion can afford. The last one stays on the screen until
+  // the still exposure behind it is better. False without such a picture.
+  async settleView(device,params,tables,show,obsolete){
+    const out=dimensions(this.aspect,this.displaySide)
+    const kind=this.detail!=='native'&&device.plans?.(this.passGeo,params,...out)
+    if(!kind)return false
+    const rays=this.rayBudget(device,out,kind),area=out[0]*out[1]
+    const grid=new FilmBudget({pixels:kind==='scan'?area:Math.min(area/4,Math.max(3*rays.pixels,area/40)),max:area}).grid(...out)
+    // More readings of a beam resolve more atoms than the list of a moving one.
+    if(sectionOnly(params)){
+      tables=await prepareTables(this,params,this.passGeo,this.passDyn,...grid)
+      if(obsolete())return false
+      params=tables.params
+    }
+    let kept=false
+    // The frames keep their size, so that the still can hand its light back.
+    for(let i=0;i<Math.min(16,8/rays.share);i++){
+      const p=params.slice()
+      if(!this.passGeo)p[10]=0
+      p.set(grid,1020);p[1106]=rays.share
+      // A view that opens at rest has no picture yet. The painter makes one.
+      if(!this.history.write(p,this.scene,...out,device,undefined,true)&&(i||!this.painting)){this.history.clear();return kept}
+      const shown=await device.live(this.passGeo,this.passDyn,p,...grid,this.scene,-1,false,
+        tables&&{...tables,params:p},null,show,obsolete,{})
+      if(shown===false||obsolete())return kept
+      kept=true
+    }
+    return kept
+  }
+  pace(rays,gauge,held,count,ms){
+    // Without a GPU clock the fence is the only witness, and it often waits
+    // for a display tick. Then only react to frames that miss their tick.
+    if(!gauge){
+      const period=1000/this.target
+      if(count)rays.record(count,ms>.8*period&&ms<1.2*period?rays.ms:ms)
+    }else if(gauge.submitted!==this.gaugeAt){
+      this.gaugeAt=gauge.submitted
+      rays.measure(gauge,held)
     }
   }
   adjust(size,ms,gpu,timing){
@@ -882,19 +1045,21 @@ export class Darkroom{
       }
       params[1083]=this.edge===2?1.35:this.edge;
       const out=this.reconstruct?dimensions(ar,this.displaySide):null
+      const kind=out&&this.detail!=='native'&&device.plans?.(this.passGeo,params,...out)
+      const rays=kind?this.rayBudget(device,out,kind):null
       const center=out&&this.relief?Math.max(size,motionCenter(this.displaySide)):size
-      const grid=dimensions(ar,center)
+      const grid=rays?rays.grid(...out):dimensions(ar,center)
       // Jitter follows the central density. The viewfinder and Test walk
       // report the physical dispatch size, including peripheral savings.
-      if(out){params.set(grid,1020);this.history.write(params,this.scene,...out,device)}
-      const [w,h]=out&&device.motionGrid?device.motionGrid(params,grid,out,this.detail,size):grid;
-      if(params[1324]===11||sectionOnly(params)||params[1329]>0||params[1]===13&&params[1342]){
+      if(out){params.set(grid,1020);params[1106]=rays?.share??1;this.history.write(params,this.scene,...out,device,undefined,!!rays)}
+      const [w,h]=out&&!rays&&device.motionGrid?device.motionGrid(params,grid,out,this.detail,size):grid;
+      if(sectionOnly(params)||params[1329]>0||params[1]===13&&params[1342]){
         tables=await prepareTables(this,params,this.passGeo,this.passDyn,w,h,device.liveCaustics)
         if(id!==this.id)return
         params=tables.params
       }
       const stage=this.budgetStage,pipelined=this.quick,plantBytes=this.passGeo?.bytes??0,beds=this.passGeo?.ids?.length??0;
-      const complete=(submitted,service)=>{
+      const complete=(submitted,service,gauge)=>{
         if(!this.quick||this.exporting||this.device!==device||this.scene.type!==sceneType||this.budgetStage!==stage)return;
         const now=performance.now();
         // CPU preparation and GPU execution overlap while walking. Bound
@@ -903,7 +1068,9 @@ export class Darkroom{
         const cost=pipelined&&service>0?Math.min(latency,Math.max(submitted-start+cpu,service,latency*.5)):latency;
         this.measureFrame?.({now,w,h,size:out||[w,h],prepareMs:cpu,submitMs:submitted-start,
           fenceMs:service,latencyMs:latency,costMs:cost,plantBytes,beds})
-        this.adjust(size,cost,true,{now,latency});this.fps(h)
+        if(rays)this.pace(rays,gauge,submitted-start+cpu,params[1019]&1024?0:w*h,cost)
+        else this.adjust(size,cost,true,{now,latency})
+        this.fps(rays?out[1]:h)
       };
       const show=this.canvas!==this.viewfinder?source=>{
         if(id!==this.id)return
@@ -914,22 +1081,29 @@ export class Darkroom{
       // Finish one motion frame even under continuous input. A queued view
       // can preempt a native still between GPU submissions.
       const obsolete=()=>this.id!==id||(!pipelined&&!!this.next)
-      const presented=await device.live(this.passGeo,this.passDyn,params,w,h,this.scene,-1,false,tables,pipelined?complete:null,show,obsolete);
+      const kept=this.resting&&await this.settleView(device,params,tables,show,obsolete)
+      if(this.id!==id)return
+      // A painted view has no rays yet. An exposure would wait for them, minutes
+      // on a new card, and hold up the view that somebody has asked for since.
+      if(this.next&&(kept||this.painting))return this.begin()
+      // The still exposure waits for its kernel. Then the view is shown again.
+      const waits=kept&&this.painting
+      const presented=kept||await device.live(this.passGeo,this.passDyn,params,w,h,this.scene,-1,false,tables,pipelined?complete:null,show,obsolete);
       if(this.id!==id)return;
       if(presented===false&&this.next)return this.begin()
       this.live.hidden=!!show;
       this.pendingFrame=this.output=null;
-      this.resolved(device.label,w,h,out);this.feedback('present');
+      this.resolved(device.label,w,h,out,!!rays);this.feedback('present');
       if(this.next)return this.begin();
       this.releaseWorkers();
-      if(this.quick){this.busy=false;return}
+      if(this.quick||waits){this.busy=false;return}
       const goal=this.goal
       this.adaptiveStill=!!(device.adaptiveStill&&(goal?goal.noise>0:!this.still));
       const roi=goal?.region
       params.set([goal?.noise||0,roi?.x??.5,roi?.y??.5,roi?.radius||0],1330)
       params[1082]=+this.adaptiveStill;
       const [width,height]=dimensions(ar,this.displaySide),n=this.maxSamples=goal?.limit||this.still||(this.scene.preset==='after-rain'?48:this.adaptiveStill?24:16);
-      if((params[1324]===11||sectionOnly(params))&&(width!==w||height!==h)){
+      if(sectionOnly(params)&&(width!==w||height!==h)){
         tables=await prepareTables(this,params,this.passGeo,this.passDyn,width,height)
         if(id!==this.id)return
         params=tables.params
@@ -952,7 +1126,7 @@ export class Darkroom{
             this.camera.set(p)
             tables=this.camera.prepare(true,0,0,device.liveCaustics)
             params=tables.params
-          }else if(!timed.geometry||timed.scene.optic||p[1324]===11||sectionOnly(p)||p[1]===13&&p[1342]){
+          }else if(!timed.geometry||timed.scene.optic||sectionOnly(p)||p[1]===13&&p[1342]){
             tables=await prepareTables(this,p,timed.geometry,timed.dynamic,width,height)
             if(id!==this.id)return
             if(this.next)return this.begin()
@@ -960,7 +1134,7 @@ export class Darkroom{
           }
         }
         const sum=await device.live(timed?.geometry??this.passGeo,timed?.dynamic??this.passDyn,
-          params,width,height,timed?.scene??this.scene,i,meter,tables,null,show,obsolete);
+          params,width,height,timed?.scene??this.scene,i,meter,tables,null,show,obsolete,kept?{cover:cover(i+1),calm:this.adaptiveStill?calm(i+1,n):0}:null);
         if(this.id!==id)return;
         if(this.next)return this.begin();
         this.progressive=i+1
@@ -972,7 +1146,7 @@ export class Darkroom{
           this.output={w:width,h:height,n,rev:this.rev,quality:1,sum,image:new ImageData(width,height)};
           const f=this.output;develop(f.image.data,f.sum,f.w,f.h,f.n,this.scene,0,f.h,false)
         }
-        if(goal?.status==='complete')break
+        if(goal?.status==='complete'){await device.unveil?.();break}
         if(goal?.pause&&this.goal===goal){
           goal.status='paused';this.feedback('device')
           await new Promise(resolve=>{goal.wake=resolve})
@@ -981,6 +1155,7 @@ export class Darkroom{
         }
       }
       this.busy=false;this.feedback('ready',this.progressive,n)
+      if(!this.quick)this.warmth?.rest(device,queryFor(this.geometry,this.packed))
     }catch(error){
       if(this.id!==id)return;
       const message=String(error.message).slice(0,180);
@@ -1012,7 +1187,7 @@ export class Darkroom{
     this.pendingFrame=null;this.output=null;this.spare=null
   }
   unlock(){
-    this.exporting=false;this.busy=false;this.update(this.scene);this.recoverGPU()
+    this.exporting=false;this.busy=false;this.gpu?.relight?.(this.bright);this.update(this.scene);this.recoverGPU()
   }
   start(size,sample,quality){
     this.ensureWorkers();
@@ -1116,7 +1291,7 @@ export class Darkroom{
     }
     if(m.pick){
       if(m.pick===this.pendingPick&&this.pickResolve){
-        for(const key of ['local','part','actorRest'])if(m[key])m.result[key]=m[key]
+        for(const key of ['local','part','actorRest','panes','ray'])if(m[key])m.result[key]=m[key]
         this.pickResolve(m.result,m.bed,m.meter,m.leaf,m.solid)
         this.pickResolve=null
       }

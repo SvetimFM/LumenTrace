@@ -1,0 +1,467 @@
+/* The finder is the sensor. Its shape comes from the camera body, its size
+   from the window, and nothing here depends on a script except the ratio. */
+#view{--surround:#0d0d0d;background:var(--surround)}
+@media(max-aspect-ratio:1/1){#view{--gate-a:2;--gate-b:3}}
+.stage{position:absolute;inset:0;container-type:size;pointer-events:none}
+.gate{
+ --wide:min(100cqw,100cqh*var(--gate-a,3)/var(--gate-b,2));
+ --high:calc(var(--wide)*var(--gate-b,2)/var(--gate-a,3));
+ position:absolute;width:var(--wide);height:var(--high);
+ left:calc((100cqw - var(--wide))/2);top:calc((100cqh - var(--high))/2);
+ transform-origin:0 0;pointer-events:auto
+}
+/* Whole CSS pixels both ways, so the traced grid meets the screen's. */
+@supports(width:round(down,1px,1px)){
+ .gate{
+  --wide:round(down,min(100cqw,100cqh*var(--gate-a,3)/var(--gate-b,2)),calc(var(--gate-a,3)*1px));
+  left:round(down,calc((100cqw - var(--wide))/2),1px);top:round(down,calc((100cqh - var(--high))/2),1px)
+ }
+}
+/* A filled window never crops the sensor's long edge. The field of a slide
+   or a tracked surface is measured along it. A squarer window hides both
+   ends of the frame instead. */
+#view[data-fill] .stage{overflow:hidden}
+#view[data-fill] .gate{--wide:100cqw;--high:100cqh}
+#view[data-fill=wide] .gate{--wide:max(100cqw,100cqh*var(--gate-a)/var(--gate-b))}
+#view[data-fill=tall] .gate{--high:max(100cqh,100cqw*var(--gate-b)/var(--gate-a))}
+#gate>canvas{object-fit:cover}
+#gate>:is(#shade,#gridlines,#flash){inset:0}
+.rail{display:contents}
+#formatSize,#cropMarks{display:none}
+.daily #turn{display:none}
+
+/* Another instrument borrows the finder. Its overlays cover the margins. */
+#view:has(>#earthFlight,>#matter)>:not(.stage,#matter,#earthFlight,#agentTray,#load),
+#view:has(>#earthFlight,>#matter) #gate>:not(#screen,#liveGPU,#flash,#refinePicker){visibility:hidden}
+#view:has(#refinePicker) .rail{visibility:hidden}
+
+/* Free margins carry the controls and the picture stays clean. Two columns
+   stand against the frame: the place on the left, the camera on the right.
+   They are flat and neutral, because a colour beside a photograph changes
+   how it is judged. */
+:is(#timePlace,#globe,#quality,#surfaceWidth) :is(b,i){font:inherit}
+#view[data-beside]{
+ --ink:#e9e9ea;--quiet:#98989b;--chip:#1a1a1a;--edge:#ffffff17;
+ --near:20px;--foot:18px;--row:36px;--space:8px;--column:min(236px,var(--gate-x) - 45px)
+}
+#view[data-margin=slim]{--near:10px;--foot:14px;--row:34px;--column:calc(var(--gate-x) - 20px)}
+#view[data-beside] .rail{
+ position:absolute;top:var(--foot);bottom:var(--foot);width:var(--column);z-index:1;
+ display:flex;flex-direction:column;gap:var(--space);color:var(--ink);
+ pointer-events:none;container-type:size
+}
+#view[data-beside] .rail>*{position:static;flex:none;max-width:none;margin:0;pointer-events:auto}
+#view[data-beside] #railLeft{right:calc(100% - var(--gate-x) + var(--near))}
+#view[data-beside] #railRight{left:calc(var(--gate-x) + var(--gate-w) + var(--near))}
+#view[data-beside] #shade{display:none}
+
+#view[data-beside] :is(#timePlace,#fieldBar,#motion,#clearDabs,#walk,#aerial,#vantage,#worldTools,#surfaceTool,#bag,#sequences,#quality,#lamps,#silkTools,#sunTools,#flowerTools,#surfaceTools,#which,#specimen){
+ background:var(--chip);border:1px solid var(--edge);border-radius:10px;box-shadow:none;
+ backdrop-filter:none;-webkit-backdrop-filter:none;color:var(--ink);text-shadow:none
+}
+#view[data-beside] :is(#timePlace,#globe,#motion,#clearDabs,#walk,#aerial,#vantage,#worldTools,#surfaceTool,#bag,#sequences,#quality){
+ min-width:0;height:var(--row);min-height:0;padding:0 11px;justify-content:flex-start;text-align:left;font-size:13px;font-weight:500;gap:9px;margin:0;max-width:none
+}
+#view[data-beside] :is(#timePlace,#globe,#motion,#clearDabs,#walk,#aerial,#vantage,#worldTools,#surfaceTool,#bag,#sequences,#quality):not(:disabled):hover{background:#262626}
+#view[data-beside] :is(#timePlace,#globe,#motion,#clearDabs,#walk,#aerial,#vantage,#worldTools,#surfaceTool,#bag,#sequences)>svg{width:17px;height:17px;color:inherit;opacity:.82}
+.dropView #view[data-beside] #walk:before{margin:0 2px;opacity:.82}
+#view[data-beside] :is(#walk[aria-pressed=true],#surfaceTool.active){background:var(--accent);border-color:transparent;color:#201007}
+#view[data-beside] .rail :is(#globe,#sequences) span{display:inline;font-size:inherit}
+
+/* The state of the light, without a frame of its own. */
+#view[data-beside] .status{height:20px;padding:0;border:0;background:none;backdrop-filter:none;-webkit-backdrop-filter:none;text-shadow:none;color:var(--ink);font-size:11px}
+#view[data-beside] #railLeft #sceneTools #fps{position:absolute;top:0;right:0;left:auto;height:20px;padding:0;border:0;background:none;backdrop-filter:none;-webkit-backdrop-filter:none;font-size:11.5px;line-height:20px;color:var(--quiet)}
+
+/* Place */
+#view[data-beside] #fieldBar{display:flex;flex-wrap:wrap;gap:3px;padding:3px}
+#view[data-beside] #fieldBar button{height:calc(var(--row) - 8px);border-radius:7px;flex:1}
+#view[data-beside] #fieldBar #globe{flex:1 0 100%;padding:0 8px}
+#view[data-beside] #sceneTools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space)}
+#view[data-beside] #sceneTools>div{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;padding:3px}
+#view[data-beside] #sceneTools>div button{width:auto;min-width:0;height:calc(var(--row) - 8px);min-height:0;padding:0 8px;justify-content:center;border:0;font-size:13px}
+/* One button alone takes the whole line. */
+@media(min-height:591px){#view[data-beside] #sceneTools:not(:has(>button:not([hidden])~button:not([hidden])))>button{grid-column:1/-1}}
+#view[data-beside] #sceneTools>#lamps:has(button+button){grid-template-columns:repeat(3,minmax(0,1fr))}
+#view[data-beside] #sceneTools>#which{grid-template-columns:repeat(4,minmax(0,1fr));align-items:center;text-align:center}
+#view[data-beside] #which :is(#prevObject,#number,#nextObject,#addObject){order:-1}
+/* Without an object there is nothing to browse, copy or remove. */
+#view[data-beside] #which:has(#focusProp[hidden]){grid-template-columns:minmax(0,1fr) repeat(2,auto);padding-right:7px}
+#view[data-beside] #which:has(#focusProp[hidden]) :disabled{display:none}
+#view[data-beside] #which:has(#focusProp[hidden]) #number{padding-left:9px;text-align:left}
+/* A macro has its own tools. Those that play the scene stay where there is room. */
+#view[data-beside] #sceneTools.inspecting>:not(#surfaceTools){display:none}
+@media(min-height:591px){#view[data-margin=side] #sceneTools.inspecting>:is(#silkTools,#flowerTools,#lamps:has(button+button)):not([hidden],#surfaceTools){display:grid}}
+#view[data-beside] #sceneTools>#surfaceTools{grid-template-columns:repeat(3,minmax(0,1fr))}
+#view[data-beside] #surfaceTools button{padding:0 3px;font-size:12px;letter-spacing:-.02em;color:var(--ink);background:none}
+#view[data-beside] #surfaceTools #surfaceFilm svg{display:none}
+#view[data-beside] #surfaceTools button:hover{background:#2a2a2a}
+#view[data-beside] #surfaceTools #surfaceDepth[aria-pressed=true]{background:#2f2f2f}
+#view[data-beside] #surfaceTools :is(#surfaceWidth,#surfaceCore){grid-column:1/-1;order:-1}
+#view[data-beside] #surfaceTools #surfaceCore{order:0}
+#view[data-tight] #sceneTools>button{padding:0 8px;gap:7px}
+#view[data-tight] #sceneTools>#surfaceTools{grid-template-columns:repeat(4,minmax(0,1fr))}
+#view[data-tight] #surfaceTools :is(#surfaceBack,#surfaceDepth){grid-column:span 2}
+#view[data-tight] #surfaceTools #surfaceMicro svg{display:none}
+#view[data-beside] #surfaceWidth{border:0;padding:6px 8px;color:var(--ink);text-align:left;white-space:normal;min-width:0}
+#view[data-beside] #specimen{display:grid;grid-template-columns:1fr 1fr auto;gap:3px;padding:3px}
+#view[data-beside] #specimen #organism{grid-column:1/3;max-width:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;align-self:center}
+#view[data-beside] #specimen #hideSubject{grid-area:1/3}
+/* What a map knows of a place opens over the picture, beside its name, and
+   may cover the other column of a small window. */
+#view[data-beside] #specimen.place{grid-template:auto/minmax(0,1fr) auto auto;width:auto;max-height:none;background:var(--chip)}
+#view[data-beside] #specimen.place #organism{grid-column:1;-webkit-line-clamp:2;white-space:normal}
+#view[data-beside] #specimen.place button{height:calc(var(--row) - 8px);min-width:28px;padding:0 9px;border-radius:7px;background:#ffffff12}
+#view[data-beside] #specimen.place #hideSubject{padding:0;background:none}
+#view:is([data-beside],[data-margin=stack]) #placeFacts{
+ --faint:#b9bfcc;position:absolute;left:calc(100% + var(--near) + 8px);top:calc(var(--gate-y) - var(--foot) + 10px);
+ width:clamp(240px,var(--gate-w) - 16px,350px);max-height:calc(var(--gate-h) - 20px);padding:11px 14px 12px;
+ border:1px solid #ffffff2b;border-radius:13px;background:#10131b;box-shadow:0 8px 30px #0007;color:#eef0f5;font-size:12.5px;line-height:1.45
+}
+#view:is([data-beside],[data-margin=stack]) #placeFacts h2{display:block;margin:0 0 8px;font-size:14px;font-weight:570;overflow-wrap:anywhere}
+
+/* Kit */
+#view[data-beside] #hud{margin-top:auto;display:flex;flex-direction:column;flex:0 1 auto;min-height:0}
+#view[data-beside] #hud>*{flex:none}
+#view[data-beside] .kitRow{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space);margin:0;max-width:none}
+#view[data-beside] #bag #kitBody{display:block;max-width:none;flex:1;color:inherit}
+#view[data-beside] #bag #kitFocal{border:0;padding:0;font-size:inherit}
+#view[data-beside] #bag>svg:last-child{width:12px;margin-left:-4px;opacity:.5}
+#view[data-margin=side] #quality{padding-left:37px;color:var(--quiet);font-variant-numeric:tabular-nums}
+/* The size of the picture is the reading. The renderer's name gives way. */
+#view[data-margin=side] #quality>span{display:flex;min-width:0;white-space:pre}
+#view[data-margin=side] #quality :is(b:last-child,i){flex:none}
+#view[data-margin=side] #quality b:first-child{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#view[data-tight] #quality{padding-left:11px}
+#view[data-tight] #timePlace :is(b:last-child,i:nth-last-child(2)){display:none}
+/* A line breaks between two hints, not inside one. */
+#tip b{display:inline-block;font-weight:inherit}
+#tip b:not(:last-child):after{content:'·';padding:0 3px 0 6px;color:#fff9}
+/* One hint a line instead of a sentence broken anywhere. A hint without room
+   wraps into another column, far outside this one, so none is cut in half. */
+#view[data-beside] #tip b:after{content:none}
+#view[data-beside] #tip{
+ display:flex;flex-flow:column wrap;gap:0 100vw;flex:0 1 auto;min-height:0;overflow:hidden;
+ max-width:none;color:var(--quiet);font-size:12.5px;line-height:1.5;font-weight:450;text-shadow:none
+}
+#view[data-beside] #tip:before{content:'';height:10px}
+
+/* A notice belongs to the picture and keeps clear of the columns. */
+#view[data-beside] #notice{
+ left:calc(var(--gate-x) + var(--gate-w)/2);bottom:calc(100% - var(--gate-y) - var(--gate-h) + 16px);
+ max-width:calc(var(--gate-w) - 24px);text-wrap:balance
+}
+/* Over the picture it stands above whatever the lower corner holds, and
+   clear of the tools. */
+#view:is([data-margin=none],[data-margin=rail]) #notice{bottom:122px;max-width:min(88%,100% - 110px);text-wrap:balance}
+#view:is([data-margin=none],[data-margin=rail]):has(#histogram:not([hidden])) #notice{bottom:170px}
+.walking #view:is([data-margin=none],[data-margin=rail]) #railLeft~#notice{bottom:194px}
+.walking #view:is([data-margin=none],[data-margin=rail]) #histogram{position:relative;left:162px}
+
+/* The walking pad takes the free middle of the column. */
+.walking #view[data-beside] #stick{align-self:flex-start;width:92px;height:92px;margin-top:auto}
+.walking #view[data-beside] #hud{margin-top:0}
+.walking #view[data-beside] #tip{display:none}
+:is(.dropView,.freeView).walking #view[data-beside] #buoyancy{align-self:flex-end;margin:auto 0 calc(-92px - var(--space));z-index:auto}
+:is(.dropView,.freeView).walking #view[data-beside] #buoyancy~#stick{margin-top:0}
+#view[data-beside] #buoyancy button{width:42px;height:42px;backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--chip);border-color:var(--edge)}
+
+/* Camera */
+#view[data-beside] .tools{position:static;background:none;border:0;border-radius:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;padding:0;gap:0}
+#view[data-beside] .tools button{width:auto;height:34px;border-radius:9px;justify-content:flex-start;gap:11px;padding:0 10px;color:var(--ink);font-size:13px;font-weight:500}
+#view[data-beside] .tools button svg{width:18px;height:18px;opacity:.86}
+#view[data-beside] .tools button:not(.active):hover{background:#222}
+#view[data-beside] .tools button.active{background:#ececec;color:#161616}
+/* The icons stand over the exposure scale. */
+#view[data-margin=side] .tools{margin-inline:-11px}
+#view[data-margin=side] .tools button:before{content:attr(aria-label);order:1;flex:1;text-align:left}
+#view[data-margin=side] .tools button[aria-keyshortcuts]:after{content:attr(aria-keyshortcuts);order:2;color:var(--quiet);font-size:11.5px;font-weight:450}
+#view[data-margin=side] .tools button.active:after{color:#5b5b5b}
+#view[data-beside] #evMeter{position:relative;inset:auto;margin:auto 0 0 1px;width:min(100% - 2px,188px);filter:none;color:var(--ink)}
+#view[data-beside] #formatSize{display:block;color:var(--quiet);font-size:11.5px;font-variant-numeric:tabular-nums}
+/* The histogram stands with the meter, both show the exposure. */
+#view[data-beside] #histogram{
+ position:absolute;left:calc(100% + var(--gate-w) + 2*var(--near));bottom:62px;
+ width:var(--column);height:auto;max-height:96px;margin:0;border-radius:10px;background:var(--chip);border-color:var(--edge)
+}
+
+/* What formed the picture is a reading of the camera and stands with them. In
+   a column it has no frame, and the count has a line of its own. --rise is
+   what lies below it in the column. See probe-panel.js. */
+#view[data-beside] .probePanel{
+ --rise:62px;position:absolute;left:calc(100% + var(--gate-w) + 2*var(--near));bottom:var(--rise);transform:none;
+ display:flex;align-items:flex-end;gap:8px;width:var(--column);max-width:none;margin:0;text-shadow:none
+}
+#view[data-beside] .probeLine{
+ flex:1;min-width:0;min-height:0;padding:0;border:0;border-radius:3px;background:none;
+ backdrop-filter:none;-webkit-backdrop-filter:none;color:var(--quiet);font-size:11.5px;font-weight:450;line-height:1.45;letter-spacing:0
+}
+#view[data-beside] .probeLine b:first-child{color:var(--ink)}
+#view[data-beside] .probeLine:is(:hover,[aria-expanded=true]){color:var(--ink);background:none}
+#view[data-beside] .probeLine b:last-child{display:block;white-space:normal}
+#view[data-beside] .probeLine i:nth-last-child(2){display:none}
+#view[data-beside] .probeModel{
+ min-height:22px;padding:1px 8px;border-radius:7px;font-size:11.5px;
+ backdrop-filter:none;-webkit-backdrop-filter:none;color:var(--ink);background:var(--chip);border-color:var(--edge)
+}
+#view[data-beside] .probeModel[aria-pressed=true]{background:#ececec;color:#161616;border-color:transparent}
+#view[data-beside] #histogram:not([hidden])~.probePanel{--rise:calc(70px + min(96px,var(--column)*.41))}
+/* The table opens over the picture, beside its line, and may cover the other
+   column of a small window. */
+#view[data-beside] .probeTable{
+ left:auto;right:calc(100% + var(--near) + 8px);bottom:calc(10px - var(--foot) - var(--rise));transform:none;
+ width:min(430px,100vw - var(--gate-x) - var(--near) - 8px);max-height:min(440px,var(--gate-h) - 20px)
+}
+#view[data-beside] #railLeft:has(:is(.probeTable,#placeFacts):not([hidden])){z-index:2}
+
+/* Register ticks just outside the frame, on the sides that have room. */
+#view:is([data-beside],[data-margin=stack],[data-margin=rail]) #cropMarks{display:block;position:absolute;left:var(--gate-x);top:var(--gate-y);width:var(--gate-w);height:var(--gate-h)}
+#cropMarks i{position:absolute;width:1px;height:11px;background:#ffffff47}
+#cropMarks i:nth-child(odd){left:-7px}
+#cropMarks i:nth-child(even){right:-7px}
+#cropMarks i:nth-child(-n+2){top:0}
+#cropMarks i:nth-child(n+3){bottom:0}
+#view[data-margin=stack] #cropMarks i{width:11px;height:1px}
+#view[data-margin=stack] #cropMarks i:nth-child(odd){left:0}
+#view[data-margin=stack] #cropMarks i:nth-child(even){right:0}
+#view[data-margin=stack] #cropMarks i:nth-child(-n+2){top:-7px}
+#view[data-margin=stack] #cropMarks i:nth-child(n+3){bottom:-7px}
+
+/* The full view leaves the picture and the way back. */
+.clean #view[data-margin=rail] .tools{background:none}
+.clean #view[data-beside] #railLeft,.clean #view #cropMarks,.clean #view[data-beside] #railRight>:not(.tools){display:none}
+
+/* A narrow column sets one reading and one control to a line. */
+#view[data-margin=slim] #railLeft #sceneTools #fps{top:19px;right:auto;left:0}
+#view[data-margin=slim] .status{margin-bottom:15px}
+#view[data-margin=slim] :is(#timePlace,#globe,#motion,#clearDabs,#walk,#aerial,#vantage,#worldTools,#surfaceTool,#bag,#sequences,#quality){padding:0 9px;gap:7px;font-size:12px}
+#view[data-margin=slim] :is(#timePlace,#globe,#quality) i{display:none}
+#view[data-margin=slim] :is(#timePlace,#globe,#quality) b{display:block}
+#view[data-margin=slim] :is(#timePlace,#globe,#quality,#bag){height:auto;padding-block:8px;line-height:1.45;align-items:flex-start}
+#view[data-margin=slim] :is(#sceneTools,#sceneTools>div),#view[data-margin=slim] #sceneTools>#lamps:has(button+button){grid-template-columns:minmax(0,1fr)}
+#view[data-margin=slim] #sceneTools>#surfaceTools{grid-template-columns:repeat(2,minmax(0,1fr))}
+#view[data-margin=slim] #sceneTools>#which{grid-template-columns:repeat(3,minmax(0,1fr))}
+@container (min-width:141px){#view[data-margin=slim] #sceneTools>#which{grid-template-columns:repeat(4,minmax(0,1fr))}}
+#view[data-margin=slim] #surfaceWidth i{display:none}
+#view[data-margin=slim] #surfaceWidth b{display:block}
+#view[data-margin=slim] #surfaceTools :is(#surfaceBack,#surfaceDepth){grid-column:1/-1}
+#view[data-margin=slim] #sceneTools>div button{font-size:12px;padding:0 4px}
+/* The pad fills the column, so rising and sinking stand above it. */
+.walking #view[data-margin=slim] #stick{width:min(92px,100%);height:auto;aspect-ratio:1}
+:is(.dropView,.freeView).walking #view[data-margin=slim] #buoyancy{flex-direction:row;align-self:flex-start;margin:auto 0 0}
+#view[data-margin=slim] #buoyancy button{width:38px}
+#view[data-margin=slim] #specimen{grid-template-columns:minmax(0,1fr)}
+#view[data-margin=slim] #specimen :is(#organism,#hideSubject){grid-area:auto}
+#view[data-margin=slim] #specimen.place{grid-template-columns:minmax(0,1fr) auto}
+#view[data-margin=slim] #specimen.place #organism{grid-column:1/-1;padding:4px 5px 0}
+#view[data-margin=slim] #specimen.place #placeMore{font-size:12px}
+#view[data-margin=slim] #specimen.place #hideSubject{min-width:24px}
+#view[data-margin=slim] #fieldBar #globe{height:auto;padding:5px 6px}
+#view[data-margin=slim] #bag{flex-wrap:wrap;row-gap:0}
+#view[data-margin=slim] #bag #kitBody{flex:1 0 60%;order:1}
+#view[data-margin=slim] #bag #kitFocal{order:2;flex:1 0 100%}
+#view[data-margin=slim] #bag>svg:last-child,#view[data-margin=slim] #bag>svg:first-child{display:none}
+#view[data-margin=slim] #quality{color:var(--quiet)}
+#view[data-margin=slim] .probePanel{flex-direction:column;align-items:flex-start;gap:6px}
+#view[data-margin=slim] .probeLine{flex:none;width:100%}
+#view[data-margin=slim] .probeLine b{display:block;white-space:normal}
+#view[data-margin=slim] .probeLine i{display:none}
+#view[data-margin=slim] #tip{font-size:11.5px;line-height:1.4;row-gap:4px;text-wrap:balance}
+#view[data-margin=slim] #tip:before{height:6px}
+#view[data-margin=slim] .tools button{width:38px;height:38px;justify-content:center;padding:0}
+#view[data-margin=slim] .tools{align-items:flex-start;margin-left:-6px}
+#view[data-margin=slim] #evMeter :is(span){width:1px;height:9px;overflow:hidden;background:currentColor;color:var(--ink)}
+@container (max-width:110px){
+ #view[data-margin=slim] #sceneTools>#which{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #view[data-margin=slim] #which #number{grid-column:1/-1;order:-2;padding:5px 0 3px}
+ #view[data-margin=slim] #which:not(:has(#focusProp[hidden])) #delObject{grid-column:1/-1}
+}
+@container (max-width:104px){
+ #view[data-margin=slim] :is(#motion,#clearDabs,#walk,#aerial,#vantage,#worldTools,#surfaceTool,#bag,#sequences,#quality){padding-inline:7px;font-size:11.5px;letter-spacing:-.02em}
+ #view[data-margin=slim] #formatSize{font-size:10.5px;letter-spacing:-.03em;white-space:nowrap}
+ #view[data-margin=slim] :is(#timePlace,#globe,#motion,#clearDabs,#walk,#aerial,#vantage,#worldTools,#surfaceTool,#sequences)>svg,.dropView #view[data-margin=slim] #walk:before{display:none}
+}
+
+/* The card of a place takes the room of the date, and of the compass where
+   the column is low or the stick of a walk stands in it. */
+.walking #view[data-margin=slim]:has(#specimen.place) #timePlace{display:none}
+@container (max-height:600px){#view[data-margin=slim]:has(#specimen.place) #timePlace,.walking #view[data-margin=slim]:has(#specimen.place) #fieldBar{display:none}}
+@container (max-height:530px){#view[data-margin=slim]:has(#specimen.place) #fieldBar{display:none}}
+@media(max-height:720px){.walking #view[data-margin=side]:has(#specimen.place) #fieldBar{display:none}}
+@media(max-height:660px){#view[data-margin=side]:has(#specimen.place) #timePlace{display:none}}
+@media(max-height:590px){#view[data-margin=side] #specimen.place #organism{-webkit-line-clamp:1}}
+
+/* What a low column gives up, in this order: the hints that have no room, the
+   pictures beside the words, what is out of use, and last the date. */
+@container (max-height:560px){
+ #view[data-margin=slim] #railLeft #sceneTools{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #view[data-margin=slim] #sceneTools>button{justify-content:center;padding:0 3px;white-space:normal;line-height:1.1;text-align:center}
+ #view[data-margin=slim] #sceneTools>button>svg,.dropView #view[data-margin=slim] #walk:before{display:none}
+ #view[data-margin=slim] #sceneTools>#clearDabs{grid-column:1/-1}
+}
+/* On foot the stick stands where the rest of the kit would. */
+@container (max-height:690px){.walking #view[data-margin=slim] .kitRow>:not(#bag){display:none}}
+@container (max-height:500px){
+ #view[data-margin=slim]:has(#sceneTools.inspecting) #timePlace,.walking #view[data-margin=slim] #timePlace{display:none}
+}
+@container (max-height:430px){#view[data-margin=slim]:has(#sceneTools.inspecting) #fieldBar,#view[data-margin=slim]:has(#macroHere:not([hidden])) #timePlace{display:none}}
+/* A low column has room for one of the two. */
+@media(max-height:745px){#view[data-margin=slim] #histogram:not([hidden])~.probePanel{display:none}}
+@media(max-height:710px) and (min-height:661px),(max-height:590px){#view[data-margin=side] #histogram:not([hidden])~.probePanel{display:none}}
+/* The probe and what it resolves, on one line each. */
+@media(max-height:799px){
+ #view[data-margin=slim] .probeLine>:not(b:first-child,b:nth-last-child(3)){display:none}
+ #view[data-margin=slim] .probeLine b:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+@media(max-height:780px){.walking #view[data-margin=side] .kitRow>:not(#bag){display:none}}
+@media(max-height:720px){#view[data-margin=side] #histogram{max-height:64px}#view[data-margin=side] #histogram:not([hidden])~.probePanel{--rise:calc(70px + min(64px,var(--column)*.41))}}
+/* The flowers within reach stand on the line of the compass. */
+@media(max-height:720px){
+ #view[data-margin=side]:has(#macroHere:not([hidden])) #fieldBar #globe{flex:1 1 0;min-width:0}
+ #view[data-margin=side]:has(#macroHere:not([hidden])) #fieldBar #macroHere{flex:none}
+ #view[data-margin=side]:has(#macroHere:not([hidden])) #globe>svg,#view[data-tight]:has(#macroHere:not([hidden])) #globe :is(i,b:last-child){display:none}
+}
+@media(max-height:660px){
+ .walking #view[data-margin=side] #timePlace{display:none}
+ #view[data-margin=side] .kitRow{grid-template-columns:auto minmax(0,1fr)}
+ #view[data-margin=side] #bag{grid-column:1/-1}
+ #view[data-margin=side] .rail #sequences span{display:none}
+ #view[data-margin=side] #quality{padding-left:11px}
+ #view[data-margin=side] .tools{display:grid;grid-template-columns:repeat(4,minmax(0,36px));gap:4px 6px;margin-inline:0}
+ #view[data-margin=side] .tools button{width:auto;height:34px;justify-content:center;padding:0;border:1px solid var(--edge);background:var(--chip)}
+ #view[data-margin=side] .tools button:before,#view[data-margin=side] .tools button[aria-keyshortcuts]:after{content:none}
+}
+/* A phone on its side has width to spare and no height. */
+@media(max-height:590px){
+ #view[data-margin=side]{--row:28px;--space:6px;--foot:9px;--column:min(236px,var(--gate-x) - 22px);--near:11px}
+ #view[data-margin=side] .status{height:16px;font-size:10px}
+ #view[data-margin=side] #railLeft #sceneTools #fps{height:16px;line-height:16px;font-size:11px}
+ #view[data-margin=side] :is(#timePlace,#globe,#motion,#clearDabs,#walk,#aerial,#vantage,#worldTools,#surfaceTool,#bag,#sequences,#quality){font-size:12px;border-radius:8px}
+ #view[data-margin=side] #sceneTools{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+ #view[data-margin=side] :is(#motion,#clearDabs,#walk,#aerial,#vantage,#worldTools,#surfaceTool){font-size:0;gap:0;justify-content:center;padding:0}
+ #view[data-margin=side] #sceneTools>div{grid-column:auto;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding:1px}
+ #view[data-margin=side]:has(#sceneTools.inspecting) :is(#timePlace,#fieldBar){display:none}
+ #view[data-margin=side] #sceneTools>#surfaceTools{grid-auto-flow:row;grid-auto-columns:auto}
+ #view[data-margin=side] :is(#silkTools,#flowerTools) svg{display:none}
+ #view[data-margin=side] #sceneTools>#which{grid-auto-flow:row;grid-template-columns:repeat(4,minmax(0,1fr))}
+ #view[data-margin=side] #sceneTools>#which button{padding:0 7px}
+ #view[data-margin=side] #sceneTools>#sunTools{grid-auto-columns:auto}
+ #view[data-margin=side] #surfaceWidth{padding:3px 6px;font-size:12px}
+ #view[data-margin=side] #tip{display:none}
+ #view[data-margin=side] #histogram{bottom:48px;max-height:60px}
+ #view[data-margin=side] .probePanel{--rise:48px}
+ #view[data-margin=side] .probeLine{font-size:11px;line-height:1.35}
+ #view[data-margin=side] .probeLine b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #view[data-margin=side] .probeLine>:not(b:first-child,b:nth-last-child(3)){display:none}
+ #view[data-margin=side] #notice{bottom:10px;padding:7px 11px;font-size:12px}
+ /* The walking pad and the kit share the last band. */
+ .walking #view[data-margin=side] #timePlace{display:flex}
+ .walking #view[data-margin=side] #stick{width:72px;height:72px}
+ .walking #view[data-margin=side] #hud{position:absolute;left:80px;right:0;bottom:0}
+ .walking #view[data-margin=side] #bag #kitBody{display:none}
+ :is(.dropView,.freeView).walking #view[data-margin=side] #hud{left:122px}
+ :is(.dropView,.freeView).walking #view[data-margin=side] #buoyancy{position:absolute;left:80px;bottom:0;margin:0;gap:4px}
+ :is(.dropView,.freeView).walking #view[data-margin=side] #buoyancy~#stick{margin-top:auto}
+ #view[data-margin=side] #buoyancy button{width:34px;height:34px}
+ /* The smallest phones: words before pictures of them. */
+ @container (max-width:176px){
+  #view[data-margin=side] :is(#timePlace,#globe,#bag)>svg:first-child{display:none}
+  #view[data-margin=side] :is(#timePlace,#globe,#bag,#quality){padding:0 8px;gap:6px;letter-spacing:-.02em}
+  #view[data-margin=side] #sceneTools>#which button{padding:0 2px}
+  #view[data-margin=side] #sceneTools>#sunTools button{padding:0 2px}
+  #view[data-margin=side] #sceneTools>#sunTools{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #view[data-margin=side] #lightShortcut svg,#view[data-margin=side] #quality :is(b:not(:last-child),i){display:none}
+  :is(.dropView,.freeView).walking #view[data-margin=side] #hud{display:none}
+  #view[data-margin=side] :is(#silkTools,#flowerTools) svg{display:block}
+  #view[data-margin=side] #sceneTools>:is(#silkTools,#flowerTools) button{font-size:0;gap:0;padding:0}
+ }
+}
+/* A browser's own bars leave such a phone some 340 pixels. The kit takes one
+   line, with the size of the picture for its quality. */
+@media(max-height:374px){
+ #view[data-margin=side] .kitRow{grid-template-columns:auto auto minmax(0,1fr);gap:5px}
+ #view[data-margin=side] :is(#bag,#sequences,#quality){padding:0 8px;gap:7px}
+ #view[data-margin=side] #bag{grid-column:auto}
+ #view[data-margin=side] #bag #kitBody,#view[data-margin=side] #quality :is(b:not(:last-child),i){display:none}
+ #view[data-margin=side] #histogram{bottom:20px;max-height:44px}
+ #view[data-margin=side] .probePanel{--rise:40px}
+ #view[data-margin=side]:has(#histogram:not([hidden])) #evMeter{visibility:hidden}
+ .walking #view[data-margin=side] :is(#timePlace,.status),.walking #view[data-margin=side] #railLeft #sceneTools #fps{display:none}
+ @container (max-width:215px){
+  #view[data-margin=side] #bag>svg{display:none}
+  #view[data-margin=side] #sceneTools>#sunTools{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}
+ }
+}
+@media(max-height:340px){#view[data-margin=side]{--space:4px}}
+
+/* A wide frame on a tall phone leaves two bands. The place goes above the
+   picture and the camera below it, under the thumb. */
+#view[data-margin=stack] #shade{display:none}
+#view[data-margin=stack] #notice{bottom:calc(var(--gate-y) + 14px);text-wrap:balance}
+#view[data-margin=stack] #railLeft{
+ position:absolute;top:0;left:12px;right:12px;height:var(--gate-y);
+ display:flex;flex-wrap:wrap;align-content:center;align-items:center;gap:7px 6px;pointer-events:none
+}
+#view[data-margin=stack] #railLeft>*{position:static;pointer-events:auto}
+#view[data-margin=stack] #sceneTools{flex:1 0 100%;max-width:none;flex-wrap:wrap}
+#view[data-margin=stack] #railLeft #sceneTools #fps{position:static;margin-left:auto}
+#view[data-margin=stack] #fieldBar{margin-left:auto}
+#view[data-margin=stack] #specimen.place{max-height:none;width:auto;padding:1px 3px;backdrop-filter:none;-webkit-backdrop-filter:none}
+#view[data-margin=stack] #specimen.place #organism{-webkit-line-clamp:1}
+#view[data-margin=stack] #placeFacts{left:0;top:calc(100% + 10px)}
+#view[data-margin=stack] #railLeft #hud{position:absolute;top:calc(100% + var(--gate-h) + 58px);bottom:auto;left:0;right:0}
+#view[data-margin=stack] #histogram{position:absolute;right:0;top:calc(-68px - var(--gate-h)*.02 - 58px);margin:0}
+#view[data-margin=stack] .tools{top:calc(var(--gate-y) + var(--gate-h) + 11px);left:12px;right:12px;flex-direction:row;justify-content:space-between;border-radius:20px}
+.walking #view[data-margin=stack] #railLeft #stick{position:absolute;left:0;bottom:auto;top:calc(100% + var(--gate-h) + 11px)}
+.walking #view[data-margin=stack] .tools{left:114px}
+.walking #view[data-margin=stack] #railLeft #hud{left:102px}
+.walking #view[data-margin=stack] #tip{display:none}
+:is(.dropView,.freeView).walking #view[data-margin=stack] #railLeft #buoyancy{position:absolute;flex-direction:row;left:auto;right:0;bottom:auto;top:calc(100% + var(--gate-h) - 50px)}
+
+/* Over the picture of an upright phone everything starts at one edge, and
+   the samples follow the compass, or stand alone below the first row. */
+@media(max-width:680px) and (orientation:portrait){
+ #view:is([data-margin=none],[data-margin=rail]) :is(.status,#sceneTools,#fieldBar,#hud){left:12px}
+ #view:is([data-margin=none],[data-margin=rail]) #sceneTools:not(.inspecting):has(#surfaceTool:not([hidden])) #fps{top:47px;left:140px}
+ #view:is([data-margin=none],[data-margin=rail]):has(#fieldBar[hidden]) #sceneTools:not(.inspecting):has(#surfaceTool:not([hidden])) #fps{top:38px;left:0}
+}
+@media(max-width:365px) and (orientation:portrait){
+ #view:is([data-margin=none],[data-margin=rail]):has(#fieldBar:not([hidden])) #sceneTools:not(.inspecting):has(#surfaceTool:not([hidden])) #fps{left:49px}
+}
+/* The flowers within reach stand where the samples would. */
+@media(max-width:680px) and (orientation:portrait){
+ #view:is([data-margin=none],[data-margin=rail]):has(#macroHere:not([hidden])) #sceneTools:not(.inspecting):has(#surfaceTool:not([hidden])) #fps{top:85px;left:0}
+}
+
+/* Without a column the card of a place takes the line of the compass. */
+#view:not([data-beside]):has(#specimen.place) #fieldBar,
+#view:is([data-margin=none],[data-margin=rail]):has(#specimen.place) #fps{display:none}
+/* Its facts lie over the stick of a walk, and in a low window over the kit. */
+.walking #view:not([data-beside]):has(#placeFacts:not([hidden])) :is(#stick,#buoyancy){visibility:hidden}
+@media(max-height:700px){
+ #view:is([data-margin=none],[data-margin=rail]) #specimen.place{--below:10px}
+ #view:is([data-margin=none],[data-margin=rail]):has(#placeFacts:not([hidden])) #hud{display:none}
+}
+/* What happens now is said on top of what is known. */
+#view:has(#placeFacts:not([hidden])) #notice{z-index:4}
+
+/* Room for the tools alone. */
+#view[data-margin=rail] .tools{right:max(1px,calc((var(--gate-x) - 42px)/2))}
+
+/* What the world can do beyond the camera (dist/features.js): one button, and the
+   features as a list that opens under it. */
+#worldTools[aria-expanded=true]{border-color:#ff8040aa}
+#worldMenu{display:grid;gap:4px;max-width:236px}
+#worldMenu[hidden]{display:none}
+#worldMenu button{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 12px;border:1px solid #ffffff17;border-radius:10px;
+ background:#1a1a1ae6;color:#e9e9ea;font-family:inherit;font-size:14px;font-weight:500;line-height:1.2;text-align:left;cursor:pointer}
+#worldMenu button svg{width:18px;height:18px;flex:none}
+#worldMenu button span{flex:1}
+#worldMenu button[aria-pressed=true]{border-color:#ff8040;color:#ffb48a}
+#worldMenu kbd{font-family:inherit;font-size:12px;line-height:1;color:#98989b}
+.gate>.layer{position:absolute;inset:0;pointer-events:none}
+#view[data-beside] #sceneTools>#worldMenu:not([hidden]){grid-column:1/-1;padding:0;border:0}
+
+/* What is heard, in words (dist/sound.js). */
+.heard{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);max-width:min(88%,560px);width:max-content;padding:5px 12px;border-radius:9px;background:#0c0c0fb8;color:#ececee;
+ font-size:13px;line-height:1.35;text-align:center;text-wrap:balance}
+.heard[hidden]{display:none}

@@ -2,7 +2,7 @@
 // with its endpoints inside them. Clip that hull against the immutable
 // district tree once. Store only original leaf indices in traversal order.
 // This changes no blocker, material, interface, or sampling decision.
-import {maxPacket,plantingRig,lampOffset} from './practical.js?v=2dd5bd0e76d4'
+import {maxPacket,plantingRig,lampOffset} from './practical.js?v=e4181a4310c5'
 
 const {abs,max,min,floor,fround}=Math
 const cache=new WeakMap(),maxLeaves=48,maxLights=16

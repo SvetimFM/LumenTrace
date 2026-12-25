@@ -1,7 +1,7 @@
-import {filmScale} from './world.js?v=2dd5bd0e76d4'
-import {WIDE} from './zoom.js?v=2dd5bd0e76d4'
-import {nadir} from './spatial.js?v=2dd5bd0e76d4'
-import {heightAt} from './ground.js?v=2dd5bd0e76d4'
+import {filmScale} from './world.js?v=e4181a4310c5'
+import {WIDE} from './zoom.js?v=e4181a4310c5'
+import {nadir} from './spatial.js?v=e4181a4310c5'
+import {heightAt} from './ground.js?v=e4181a4310c5'
 // Orbit is measured in km and the live district in metres. Both systems
 // cover the last few hundred metres, so a handoff never changes altitude.
 export const ceiling=350
@@ -17,6 +17,8 @@ export const transition=orbitProgress(ceiling)
 // Wheel deltaMode is in pixels, lines, or pages. Sum on this axis while
 // a chart is being prepared, including reversals within the same turn.
 export const flightSpan=Math.log(13500/.04)
+// A hand that keeps pulling up at the highest point wants to go beyond it.
+export const pastEdge=(wanted,progress,continuous)=>!!continuous&&progress<=0&&wanted<0
 export const wheelRange=e=>{
  const amount=(e.deltaY||e.deltaX||0)*[1,16,640][e.deltaMode||0]*flightSpan*.00025
  return Number.isFinite(amount)?amount:0
@@ -70,7 +72,7 @@ export function settling(from,home){
  }
 }
 export function clearance({target:[x,y,z],ground}){
- return y-heightAt(ground,x,z)
+ return y-heightAt(ground,x,z,y)
 }
 // Follow a contour for the first eight metres above the local surface.
 // Higher up, each flight level interpolates between that contour and the
@@ -118,7 +120,7 @@ export function flightHeight(s,height){
  if(!flight){s.target[1]=height;return false}
  if(Math.abs(s.pitch-flight.pitch)>.00001)flight.level=false
  if(s.lens!==flight.lens||s.focus!==flight.focus||s.optic)flight.auto=false
- const base=heightAt(s.ground,s.target[0],s.target[2])
+ const base=heightAt(s.ground,s.target[0],s.target[2],height)
  const level=height-base*terrainWeight(base,height)
  // A keyed ascent may start at a flower, a balcony or a rooftop.
  // Establish zero interpolation at that height. Applying the regular

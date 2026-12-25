@@ -1,8 +1,8 @@
-import {places} from './places.js?v=2dd5bd0e76d4'
-import {inside} from './mapdata.js?v=2dd5bd0e76d4'
-import {waterOffset} from './practical.js?v=2dd5bd0e76d4'
-import {conditions} from './weather.js?v=2dd5bd0e76d4'
-import {digest} from './continuum.js?v=2dd5bd0e76d4'
+import {mapOf} from './years.js?v=e4181a4310c5'
+import {inside} from './mapdata.js?v=e4181a4310c5'
+import {waterOffset} from './practical.js?v=e4181a4310c5'
+import {conditions} from './weather.js?v=e4181a4310c5'
+import {digest} from './continuum.js?v=e4181a4310c5'
 
 // A bounded linear free surface in metres. The cache holds immutable Fourier
 // coefficients only. The clock, impulses and camera never enter their seed.
@@ -112,9 +112,10 @@ function depthFor(s,kind){
  return kind==='studio'?s.type===4?max(.002,s.poolDepth??.27):.32:
    kind==='silk'?.53:kind==='sea'?76:kind==='sheltered'?5:8
 }
+const poolAt=(s,x,z)=>mapOf(s)?.water?.find(([,p])=>inside(x,z,p))
 export function basinFloor(s,x,z){
  if(s.type!==6||!hasFreeSurface(s))return null
- if(!marine(s)&&!places.get(s.key)?.water?.some(([,p])=>inside(x,z,p)))return null
+ if(!marine(s)&&!poolAt(s,x,z))return null
  return waterBase(s,x,z)-depthFor(s,profile(s))
 }
 function state(s){
@@ -204,7 +205,8 @@ export function packWater(s,a){
 export function waterBase(s,x,z){
  if(s.type<6)return s.water||0
  if(s.type===10)return 0
- return marine(s)?-(x*x+z*z)/12742000:.004
+ // The third entry of a map's water is its level (dist/water-levels.js).
+ return marine(s)?-(x*x+z*z)/12742000:.004+(poolAt(s,x,z)?.[2]??0)
 }
 // A double-precision point query for material tracking and solver checks.
 // The parameters are identical to those in a shutter packet. No rolling
@@ -245,12 +247,38 @@ export function waterAt(s,x,z,dt=0){
 // The final sixteen words describe occupied intervals inside the water.
 // Cache only the bounds on immutable BVHs. Material, light and time stay
 // in the observation. No separate under-water scene or camera culling.
-const volumes=new WeakMap()
-function occupied(tree,marine){
+const volumes=new WeakMap(),lowered=new WeakMap()
+// Where water lies below its town, whole hills and the houses on them reach below its
+// surface beside it. There only what overlaps the water itself stands in it, as its walls
+// and banks do, and never a hill. These are the triangles of such waters, or null. The
+// boxes of a tree are 4 cm larger than their solids: what only lies beside it on dry
+// ground, as the paving around a pool, is no more than that below its surface.
+const sunk=.06
+function pools(tree){
+ let list=tree?lowered.get(tree):null
+ if(list===undefined){
+   list=[]
+   for(let j=0;j<tree[0];j++){const k=tree[11+8*j];if(k&&tree[k+3]===4)list.push([tree[k+1],tree[k],tree[k+2],tree[k+4],tree[k+5],tree[k+6],tree[k+8]])}
+   if(!list.some(q=>q[0]<-.1))list=null
+   lowered.set(tree,list)
+ }
+ return list
+}
+// Whether a box and a level triangle overlap, seen from above. A line along one of
+// their sides would part them.
+function covers([,ax,az,bx,bz,cx,cz],x0,z0,x1,z1){
+ if(min(ax,bx,cx)>x1||max(ax,bx,cx)<x0||min(az,bz,cz)>z1||max(az,bz,cz)<z0)return false
+ for(const [px,pz,qx,qz,rx,rz] of [[ax,az,bx,bz,cx,cz],[bx,bz,cx,cz,ax,az],[cx,cz,ax,az,bx,bz]]){
+   const u=pz-qz,v=qx-px,own=u*(rx-px)+v*(rz-pz),s=own<0?-1:1
+   if(s*(u*((s*u>0?x1:x0)-px)+v*((s*v>0?z1:z0)-pz))<0)return false
+ }
+ return true
+}
+function occupied(tree,marine,waters){
  if(!tree?.[0])return null
  const known=volumes.get(tree)
- if(known&&known.marine===marine)return known.extent
- const level=marine?8:.006
+ if(known&&known.marine===marine&&known.waters===waters)return known.extent
+ const level=marine?8:waters?max(...waters.map(q=>q[0]))-sunk:.006
  let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity
  for(let j=0;j<tree[0];){
    const k=4+8*j
@@ -262,18 +290,21 @@ function occupied(tree,marine){
    // Only consider geometry that the submerged query can hit. The
    // blade bounds overlap the waterline even though their roots are dry.
    if(type===2||type===4||type===5||type===9&&tree[leaf+10]===129)continue
+   if(waters&&(type===20||!waters.some(q=>tree[k+1]<q[0]-sunk&&covers(q,tree[k],tree[k+2],tree[k+4],tree[k+6]))))continue
    x0=min(x0,tree[k]);y0=min(y0,tree[k+1]);z0=min(z0,tree[k+2])
    x1=max(x1,tree[k+4]);y1=max(y1,min(level,tree[k+5]));z1=max(z1,tree[k+6])
  }
  const extent=x0===Infinity?null:[x0,y0,z0,1,x1,y1,z1,0]
- volumes.set(tree,{marine,extent})
+ volumes.set(tree,{marine,waters,extent})
  return extent
 }
 export function packColumns({params:a,geometry,dynamic}){
  if(!a[waterOffset+4]||!(a[1]===6||a[1]===12||a[1]===13))return
  const start=waterOffset+240,sea=a[63]===4
- const stable=occupied(geometry?.source??geometry,sea)
- const mobile=occupied(dynamic,sea)
+ const still=geometry?.source??geometry
+ const waters=sea?null:pools(still)
+ const stable=occupied(still,sea,waters)
+ const mobile=occupied(dynamic,sea,waters)
  if(stable)a.set(stable,start)
  if(mobile)a.set(mobile,start+8)
 }

@@ -1,23 +1,26 @@
-import {plantingEyes,plantingRig} from './practical.js?v=2dd5bd0e76d4'
-import {horizon} from './earth-render.js?v=2dd5bd0e76d4'
-import {actorFrame} from './actor-frame.js?v=2dd5bd0e76d4'
-import {advanceGarden} from './plant-motion.js?v=2dd5bd0e76d4'
-import {streetLights} from './stage.js?v=2dd5bd0e76d4'
-import {geometrySide,localPoint,toDistrict,toGarden,districtVector,lensCentre} from './spatial.js?v=2dd5bd0e76d4'
+import {plantingEyes,plantingRig} from './practical.js?v=e4181a4310c5'
+import {horizon} from './earth-render.js?v=e4181a4310c5'
+import {actorFrame} from './actor-frame.js?v=e4181a4310c5'
+import {withBeams} from './beams.js?v=e4181a4310c5'
+import {advanceGarden} from './plant-motion.js?v=e4181a4310c5'
+import {streetLights} from './stage.js?v=e4181a4310c5'
+import {geometrySide,localPoint,toDistrict,toGarden,districtVector,lensCentre} from './spatial.js?v=e4181a4310c5'
 // A film exposure sees a hierarchy, independent of the active camera.
 // District vertices stay in the floating map frame. Flower vertices stay
 // within millimetres of their own origin, including at a map tile edge.
-import {assemble,maxBeds} from './instances.js?v=2dd5bd0e76d4'
-import {pack,generate,filmScale} from './world.js?v=2dd5bd0e76d4'
-import {packLights} from './lighting.js?v=2dd5bd0e76d4'
-import {buildSubject,plantInstance,subjectBase} from './subjects.js?v=2dd5bd0e76d4'
-import {districtView,places} from './streets.js?v=2dd5bd0e76d4'
-import {habitatFrame,visiblePatch} from './roam.js?v=2dd5bd0e76d4'
-import {seedBlooms,hasWorker,nearbyHabitat} from './seasons.js?v=2dd5bd0e76d4'
-import {bindWorld,pier,here,sameLocation} from './continuum.js?v=2dd5bd0e76d4'
-import {sunlight} from './mapdata.js?v=2dd5bd0e76d4'
+import {assemble,maxBeds} from './instances.js?v=e4181a4310c5'
+import {pack,generate,filmScale} from './world.js?v=e4181a4310c5'
+import {packLights} from './lighting.js?v=e4181a4310c5'
+import {buildSubject,plantInstance,subjectBase} from './subjects.js?v=e4181a4310c5'
+import {districtView,places} from './streets.js?v=e4181a4310c5'
+import {mapOf} from './years.js?v=e4181a4310c5'
+import {habitatFrame,visiblePatch} from './roam.js?v=e4181a4310c5'
+import {seedBlooms,hasWorker,nearbyHabitat} from './seasons.js?v=e4181a4310c5'
+import {bindWorld,pier,here,sameLocation} from './continuum.js?v=e4181a4310c5'
+import {filmWay} from './eyes-film.js?v=e4181a4310c5'
+import {sunlight} from './mapdata.js?v=e4181a4310c5'
 
-import {districtViews} from './district-views.js?v=2dd5bd0e76d4'
+import {districtViews} from './district-views.js?v=e4181a4310c5'
 const beds=new WeakMap()
 export function anchorOf(s,patch){
  return localPoint(s,patch.anchor)
@@ -27,7 +30,7 @@ export function attachSite(study,parent,patch,city){
  // and can be rebuilt after undo, Gallery recall, or opening a link.
  const ground=structuredClone({...parent,transit:undefined})
  study.surround={ground,patch}
- if(city?.key===ground.key)districtViews.retain(places.get(ground.key),city)
+ if(city?.key===ground.key)districtViews.retain(mapOf(ground),city)
  return study
 }
 export function siteLights(s,ground,heading=pier.heading){
@@ -269,10 +272,12 @@ export function composeFrame(camera,instance,quick=false,side=1440,aspect=1.5){
  geometry.planet=horizon(observer,aspect,params,camera)
  geometry.patches=parts.slice(0,geometry.ids.length).map(item=>item.patch)
  const dynamic=actors===undefined?actorFrame(ground,city,quick,params).dynamic:actors
- return {geometry,dynamic,params}
+ return {geometry,dynamic,params:actors===undefined?withBeams(ground,city,params):params}
 }
 export function frameFor(s,city,actors,quick=false,side=1440,aspect=1.5,available=null){
  side=geometrySide
+ // The kernel of a bed knows no warmth, no echo and no X-rays. Those see it as the street does.
+ if([1,4,5,8,9].includes(filmWay(s)))return null
  let instance
  if(s.type===7&&s.surround)instance=resolvedSite(s)
  if(s.type===6&&city){

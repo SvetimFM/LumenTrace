@@ -1,8 +1,8 @@
 // The camera and pick API use metres. The local surface chart uses mm.
-import {beads,tracks,capChart,capIdentity} from './meniscus.js?v=2dd5bd0e76d4'
-import {intrinsicSite,localMaterial} from './surface-material.js?v=2dd5bd0e76d4'
-import {here,instanceSeeds} from './continuum.js?v=2dd5bd0e76d4'
-import {rainPupil,rainLight} from './rain-light.js?v=2dd5bd0e76d4'
+import {beads,tracks,capChart,capIdentity} from './meniscus.js?v=e4181a4310c5'
+import {intrinsicSite,localMaterial} from './surface-material.js?v=e4181a4310c5'
+import {here,instanceSeeds} from './continuum.js?v=e4181a4310c5'
+import {rainPupil,rainLight} from './rain-light.js?v=e4181a4310c5'
 
 export function rainSettings(seed){
  return {type:13,seed,style:0,objects:[],target:[0,0,0],yaw:0,pitch:0,distance:.21,
@@ -28,6 +28,13 @@ export function packRain(s,a){
 // CSR of swept footprints. The endpoints hold absolute float offsets. A
 // ray visits only tiles touched within the liquid slab.
 // At most 6,400 records, with coarser tiles as a bounded-memory fallback.
+// The name of a cap in a moving picture, for dist/outline-rain-district.wgsl. It
+// comes from where the drop was born, because its place in the list changes with
+// every drop that slides. Names from 2048 on are for those that do. All of them
+// are whole numbers in half precision.
+export function capName({vx,vy},id){
+ return vx||vy?2048+2*(id%1000):400+id%1600
+}
 export function indexCaps(caps,shutter,trails=new Float32Array(256*208),s){
  const {min,max,floor,abs,sqrt}=Math
  const extent=64,side=64,half=.5*min(.2,shutter)
@@ -37,6 +44,8 @@ export function indexCaps(caps,shutter,trails=new Float32Array(256*208),s){
  // Keep the swept records at stride 12 for the visibility solver. After
  // the wetness texture, index two words per cap by its record offset.
  const material=new Float32Array(2*caps.length)
+ // Last, one name each.
+ const names=new Float32Array(caps.length)
  const seed=s&&instanceSeeds(here(s),'cap')
  const mode=s&&localMaterial(s,[-4,0,0,0,0,62]).mode
  let i=0
@@ -45,6 +54,7 @@ export function indexCaps(caps,shutter,trails=new Float32Array(256*208),s){
    const origin=capIdentity(caps[i])
    material[2*i]=origin&&seed?seed(false,origin.ids[0],mode):0
    material[2*i+1]=origin?origin.radius/r:1
+   names[i]=capName(caps[i],origin?origin.ids[0]:i)
    records.set([x,y,r/rx,r/ry,R-h,R,sx,sy,vx,vy,a,b],12*i)
    const w=rx*(1+abs(b*r)*(1+abs(a*r))**2)+half*abs(vx)+.001,extentY=ry*(1+abs(a*r))+half*abs(vy)+.001
    bounds.set([x-w,y-extentY,x+w,y+extentY],4*i++)
@@ -62,11 +72,13 @@ export function indexCaps(caps,shutter,trails=new Float32Array(256*208),s){
    }
    let end=offset
    for(let k=0;k<bins.length;k++)end+=bins[k]
-   if(end+records.length+trails.length+material.length>179204)continue
-   const grid=new Float32Array(end+records.length+trails.length+material.length)
+   const whole=end+records.length+trails.length+material.length+names.length
+   if(whole>179204)continue
+   const grid=new Float32Array(whole)
    grid.set([n,scale,tallest,caps.length]);grid.set(records,end)
    grid.set(trails,end+records.length)
    grid.set(material,end+records.length+trails.length)
+   grid.set(names,whole-names.length)
    let cursor=offset
    for(let k=0;k<bins.length;k++){grid[4+k]=cursor;cursor+=bins[k];bins[k]=grid[4+k]}
    grid[4+bins.length]=end

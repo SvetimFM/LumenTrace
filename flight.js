@@ -1,8 +1,9 @@
 // A flight record is a rest-space address. Lane centres, flower heads
 // and the endpoints of a nectar visit use absolute district metres.
 // Only the fitted size of a primitive can depend on the camera.
-import {rng} from './world.js?v=2dd5bd0e76d4'
-import {districtVector} from './spatial.js?v=2dd5bd0e76d4'
+import {rng} from './world.js?v=e4181a4310c5'
+import {shelterOf} from './weather.js?v=e4181a4310c5'
+import {districtVector} from './spatial.js?v=e4181a4310c5'
 const {PI,cos,sin,max,min,round,hypot,atan2}=Math,TAU=2*PI
 
 export const flightTag=a=>['flight',a[0],a[1],a[2],a[11]]
@@ -133,7 +134,7 @@ export function wildlife(s,habitat,scale,budget,begin,part,finish){
  const day=s.alt>-.05
  if(pinned)emit(pinned,true)
  if(!habitat)return
- if(day&&s.rain<.92)for(const f of habitat.flocks){
+ if(day&&shelterOf(s)<.88)for(const f of habitat.flocks){
    const lane=laneRecord(s,f)
    const n=flightSize(lane,amount)
    for(let i=0;i<n;i++){
@@ -142,7 +143,7 @@ export function wildlife(s,habitat,scale,budget,begin,part,finish){
      emit(path)
    }
  }
- if(s.rain>.64||habitat.desert&&!day||habitat.warm<.09)return
+ if(shelterOf(s)>.45||habitat.desert&&!day||habitat.warm<.09)return
  let drawn=pinned?.[0]===1?1:0
  const nectar=habitat.nectar
  const candidates=nectar.map(([x,y,z],i)=>({i,d:(x-cx)**2+(y-cy)**2+(z-cz)**2})).sort((a,b)=>a.d-b.d)

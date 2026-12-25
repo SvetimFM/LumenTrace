@@ -1,14 +1,15 @@
-import {inspectionNear} from './zoom.js?v=2dd5bd0e76d4'
-import {surfaceGate} from './surface-frame.js?v=2dd5bd0e76d4'
-import {wingPoint} from './bee.js?v=2dd5bd0e76d4'
-import {wingHit} from './continuum.js?v=2dd5bd0e76d4'
+import {inspectionNear,pinhole,dioptres,metres} from './zoom.js?v=e4181a4310c5'
+import {surfaceGate} from './surface-frame.js?v=e4181a4310c5'
+import {wingPoint} from './bee.js?v=e4181a4310c5'
+import {wingHit} from './continuum.js?v=e4181a4310c5'
+import {substanceOf} from './surface-material.js?v=e4181a4310c5'
 // Every scale down to the microscope uses the same district, material and
 // camera projection. Store one chief ray in district metres. Reconstruct
 // from it on each gesture to avoid incremental drift through the surface.
-import {addressHit,resolveSite,resolveSupport} from './surface-site.js?v=2dd5bd0e76d4'
-import {minimumField} from './matter-depth.js?v=2dd5bd0e76d4'
-import {filmScale,formats,glass} from './world.js?v=2dd5bd0e76d4'
-import {frameBasis,lensCentre,nadir} from './spatial.js?v=2dd5bd0e76d4'
+import {addressHit,resolveSite,resolveSupport} from './surface-site.js?v=e4181a4310c5'
+import {minimumField} from './matter-depth.js?v=e4181a4310c5'
+import {filmScale,formats,glass} from './world.js?v=e4181a4310c5'
+import {frameBasis,lensCentre,nadir} from './spatial.js?v=e4181a4310c5'
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 const delta=a=>Math.atan2(Math.sin(a),Math.cos(a))
@@ -26,25 +27,39 @@ export function selection(hit){
  if(!hit||hit[0]===-2||!(hit[1]>=.00025)||!Number.isFinite(hit[1]))return null
  const point=Array.from(hit.slice(2,5)),t=hit[5],k=hit[9]
  if(point.length!==3||point.some(x=>!Number.isFinite(x)||Math.abs(x)>4e6))return null
- const name=hit.flight?(hit.flight[0]?'Insect':'Bird'):hit[0]>=0?'Object':t===9&&k===129?'Grass':t===9&&k>=126&&k<=128?'Bark':t===9&&k>=120&&k<=124?'Foliage':
+ const made=!hit.flight&&(hit[0]<0||t!==18&&t!==19)&&substanceOf(t,k)
+ const name=hit.animal?hit.animal.label:made?made.label:hit.flight?(hit.flight[0]?'Insect':'Bird'):hit[0]>=0?'Object':t===9&&k===129?'Grass':t===9&&k===130?'Leaves':t===9&&k>=126&&k<=128?'Bark':t===9&&k>=120&&k<=124?'Foliage':
     t===-5?'Light table':t===4?'Water':t===-1?'Liquid':k===82?'Stone':t===20?'Ground':t===7?'Structure':'Surface'
  return {point,name,meter:hit.meter||0,hit}
 }
 function focusAt(s,point){
  s.focus=clamp(dot(difference(point,lensCentre(s)),frameBasis(s)[0]),inspectionNear(s),998)
 }
-// Invert the perspective projection, keeping the picked point at the
-// pointer even on a rolled-off, wide-angle edge or portrait viewport.
-export function anchorLens(s,point,{x,y,w,h}){
- const v=difference(point,lensCentre(s)),scale=filmScale(s,w,h)
+// Invert the perspective projection, keeping a direction at the pointer
+// even on a rolled-off, wide-angle edge or portrait viewport. The camera
+// turns about its eye. An orbiting one takes its centre along: turning
+// about that centre would carry the eye sideways, and something else could
+// come between it and the point it was shown.
+export function aimAt(s,v,{x,y,w,h}){
+ const eye=lensCentre(s),scale=filmScale(s,w,h)
  const u=(x-w/2)/scale,b=(h/2-y)/scale
  const sin=v[1]/Math.hypot(...v)*Math.sqrt(1+u*u/(1+b*b))
  s.pitch=clamp(Math.atan(b)-Math.asin(clamp(sin,-1,1)),-nadir,nadir)
  s.yaw+=delta(Math.atan2(v[0],v[2])-Math.atan2(u,Math.cos(s.pitch)+b*Math.sin(s.pitch))-s.yaw)
+ if(!s.distance)return
+ const [axis]=frameBasis(s)
+ // The camera of Rain Glass always looks at the plane of its pane.
+ const wet=s.type===13&&axis[2]>.1
+ if(wet)s.distance=-eye[2]/axis[2]
+ s.target=eye.map((q,i)=>q+s.distance*axis[i])
+ if(wet)s.target[2]=0
+}
+export function anchorLens(s,point,px){
+ aimAt(s,difference(point,lensCentre(s)),px)
  focusAt(s,point)
 }
 export const endField=minimumField/1e9
-export function startDetail(s,chosen,home=snapshot(s),px){
+export function startDetail(s,chosen,home=snapshot(s),px,aside){
  const {name,hit}=chosen,eye=lensCentre(s)
  if(hit?.section&&s.inspect?.site){
    const {site,u,v}=hit.section,d=s.inspect
@@ -56,8 +71,9 @@ export function startDetail(s,chosen,home=snapshot(s),px){
  const source=hit?.observation?.scene()??s
  const site=hit?addressHit(source,hit):null
  // Use the unrounded local address on a moving instance. Its district
- // float32 coordinates may already be several wing cells away.
- const resolved=site&&resolveSupport(source,site)
+ // float32 coordinates may already be several wing cells away, and in a
+ // world that runs it has moved on since the ray was cast.
+ const resolved=site&&(resolveSupport(s,site)??resolveSupport(source,site))
  const point=resolved&&Math.hypot(...difference(resolved,chosen.point))>1e-14?resolved:chosen.point
  const view=px||{x:750,y:500,w:1500,h:1000}
  const {x,y,w,h}=view,long=Math.max(w,h)
@@ -73,6 +89,9 @@ export function startDetail(s,chosen,home=snapshot(s),px){
  // A real chief ray may leave a lens several millimetres away from the
  // nodal point. Keep its lateral residual as well as its axial depth.
  base.offset=[dot(arm,right)-width*base.u,dot(arm,up)-width*base.v]
+ // After a walk the glass shows the point beside the pointer. It comes over
+ // while the pupil closes, together with that residual.
+ if(aside?.some(Boolean))base.aside=aside
  // A refracted image has an exit pupil of its own. The nominal field
  // is measured on the image of the object, not on the pane. Keep the
  // entrance pupil fixed and narrow the ideal relay on the transmitted ray.
@@ -84,9 +103,13 @@ export function startDetail(s,chosen,home=snapshot(s),px){
      base.near=z
    }
  }
+ if(hit?.panes)base.panes=hit.panes
+ // From one surface to the next the pupil of a macro stays closed.
+ if(pinhole(s.inspect))base.closed=true
  base.focus=s.focus
  base.lens=s.lens
- s.inspect={home:s.inspect?.home||home,point,name,site,base,ratio:1,deep:s.inspect?.deep??true,amount:0,relay:0}
+ s.inspect={home:s.inspect?.home||home,point,name,site,base,ratio:1,deep:s.inspect?.deep??true,
+   ...(s.inspect?.view==='model'&&{view:'model'}),amount:0,relay:0}
  s.distance=0;s.target=eye
  base.field=s.inspect.field=width*(base.through?.[13]??1)
  s.inspect.distance=z
@@ -106,6 +129,16 @@ export function setField(s,metres){
  if(!s.inspect?.base?.field)throw RangeError('Pick a tracked surface first')
  if(!Number.isFinite(metres)||metres<=0)throw RangeError('Field must be positive metres')
  detailZoom(s,Math.log2(s.inspect.base.field/metres),true)
+}
+// Glass is clear to the eye and still in the way of the camera. It may go
+// through a window, but it never rests inside a pane or against it.
+const barrel=.03
+function besideGlass({panes,range,near},distance){
+ for(const share of panes||[]){
+   const pane=range*(1-share)
+   if(Math.abs(distance-pane)<barrel)distance=distance<pane&&pane-barrel>=near?pane-barrel:pane+barrel
+ }
+ return distance
 }
 export function relayFraction(amount){
  const t=Math.min(1,Math.abs(amount)*2)
@@ -131,7 +164,7 @@ export function detailZoom(s,amount,travel=false){
  const manual=!d.deep&&d.distance&&Math.abs(s.focus-d.distance)>1e-8
  // Closing the virtual pupil is an optical operation. Keep the full
  // opening pupil at lock, then narrow it continuously over half a stop.
- d.relay=base.focus==null?1:relayFraction(d.amount)
+ d.relay=base.focus==null||base.closed?1:relayFraction(d.amount)
  const bare={...s,inspect:undefined}
  const scale=filmScale({...bare,focus:1000},base.aspect,1)/Math.max(base.aspect,1)
  const close=!s.optic&&(s.type===9||s.type===13)
@@ -140,10 +173,17 @@ export function detailZoom(s,amount,travel=false){
  // Preserve the chief ray at the opening pose even for a defocused
  // positive objective. The residual goes to zero with the field.
  const correction=close&&s.lens===base.lens?(base.range-pupil(base.field))*Math.min(1,field/base.field):0
- const distance=d.distance=base.through?base.range:Math.max(base.near,pupil(field)+correction)
+ const stand=width=>base.through?base.range:besideGlass(base,Math.max(base.near,pupil(width)+correction))
+ const distance=d.distance=stand(field)
  s.yaw=base.yaw;s.pitch=base.pitch
- if(!manual&&!s.optic)s.focus=d.relay===1?distance:d.relay===0?base.focus:
-   1/((1-d.relay)/base.focus+d.relay/distance)
+ // The lens stays on its subject. If it was set to something else at the
+ // start, that error goes away while the pupil closes. Behind a pinhole the
+ // glass of a prime needs no focus, and stays as it is.
+ if(!manual&&!(s.optic&&base.focus==null)){
+   const error=(1-d.relay)*(dioptres(s,base.focus)-dioptres(s,base.range))
+   const subject=s.optic?stand(base.field/2**clamp(d.amount,-.5,.5)):distance
+   s.focus=d.relay===0?base.focus:error?metres(s,dioptres(s,subject)+error):subject
+ }
  const ordinary=distance*Math.max(base.aspect,1)/filmScale({...bare,focus:s.focus},base.aspect,1)
  d.ratio=Math.max(1,ordinary/field*(base.through?.[13]??1))
  refreshAnchor(s)
@@ -173,6 +213,15 @@ export function refreshAnchor(s){
  const residual=base.offset?(1-d.relay)/base.field:0
  const a=u+residual*(base.offset?.[0]||0),b=v+residual*(base.offset?.[1]||0)
  s.target=origin.map((x,i)=>x-axis[i]*distance-(a*right[i]+b*up[i])*field)
+}
+// The same macro on another point of the same ray, once a better look has
+// told where the surface really is.
+export function moveAnchor(s,hit){
+ const d=s.inspect
+ d.site=addressHit(s,hit)
+ d.point=resolveSupport(s,d.site)??Array.from(hit.slice(2,5))
+ delete d.support
+ refreshAnchor(s)
 }
 export function detailSpan(s,w,h){
  if(s.inspect.field)return 1000*s.inspect.field

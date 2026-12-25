@@ -1,11 +1,11 @@
 // Coarse stones and gravel are geometric up to the point at which a
 // footprint-filtered relief normal can stand in for the individual stones.
-import {lotSeed} from './architecture.js?v=2dd5bd0e76d4'
-import {rng} from './world.js?v=2dd5bd0e76d4'
-import {inside} from './mapdata.js?v=2dd5bd0e76d4'
-import {heightAt} from './ground.js?v=2dd5bd0e76d4'
-import {coverAt,settlement} from './land-cover.js?v=2dd5bd0e76d4'
-import {packSlope} from './relief.js?v=2dd5bd0e76d4'
+import {lotSeed} from './architecture.js?v=e4181a4310c5'
+import {rng} from './world.js?v=e4181a4310c5'
+import {inside} from './mapdata.js?v=e4181a4310c5'
+import {heightAt} from './ground.js?v=e4181a4310c5'
+import {coverAt,settlement} from './land-cover.js?v=e4181a4310c5'
+import {packSlope} from './relief.js?v=e4181a4310c5'
 const {sin,cos,hypot,round,min,max,PI}=Math
 
 // Fractured sandstone. A tilted cap shades the steeper shoulders.
@@ -74,7 +74,7 @@ export function outcrops(A,box,g,s,view,limit){
    const d=hypot(x-X,z-Z,view.altitude||0)
    if(hypot(x-ox,z-oz)>275||d>230||r*view.pixels/max(1,d)<1.4)return
    if(hypot(x,z)<3.5||(!bank&&g.water.some(([,p])=>inside(x-ox,z-oz,p))))return
-   if(g.ground&&(settlement(g,x-ox,z-oz)>.14||['road','building','water','farmland'].includes(coverAt(g,x-ox,z-oz,Math.min(3,r)))))return
+   if(g.ground&&(settlement(g,x-ox,z-oz)>.14||['road','path','building','water','farmland'].includes(coverAt(g,x-ox,z-oz,Math.min(3,r)))))return
    anchors.push({x:x-ox,z:z-oz,r,d,k})
  }
  // The lake rises around fixed blocks in the moraine. Keep their positions

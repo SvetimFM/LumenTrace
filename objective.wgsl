@@ -1,13 +1,17 @@
-// The lens worker supplies unlit MicroSite records from the same
-// procedurally generated, padded rows used by scalar and SIMD rays.
+// The relief is a table of unlit sites, carved from the same functions that
+// scalar and SIMD rays read (optics/relief.py). It is as fine as the picture
+// that the screen shows, however few rays a moving frame can afford.
 @group(0) @binding(0) var<storage,read> sites:array<vec2u>;
-@group(0) @binding(1) var<storage,read> field:array<f32>;
-fn source(i:u32)->vec3f{return vec3f(field[i],field[i+1u],field[i+2u]);}
-fn siteIndex(p:vec2f)->u32{return u32(p.y)*u32(field[0])+u32(p.x);}
-fn elevations(p:vec2f)->vec4f{
- let j=siteIndex(p);let k=j+u32(field[0]);
+fn siteColumns()->u32{return u32(u[1148])+53u;}
+fn siteIndex(p:vec2f)->u32{return u32(p.y-u[1150])*siteColumns()+u32(p.x);}
+fn siteCorners(j:u32,below:u32)->vec4f{
+ let k=j+below;
  return bitcast<vec4f>(vec4u(sites[j].x,sites[j+1u].x,sites[k].x,sites[k+1u].x));
 }
+fn elevations(p:vec2f)->vec4f{return siteCorners(siteIndex(p),siteColumns());}
+// The first site of the table, and the last one with neighbours.
+fn reliefStart()->vec2f{return vec2f(0.,u[1150]);}
+fn reliefEnd()->vec2f{return vec2f(u[1148]+52.,u[1150]+u[1151]-1.);}
 fn heightAt(c:vec4f,p:vec2f)->f32{
  let t=fract(p);
  return mix(mix(c.x,c.y,t.x),mix(c.z,c.w,t.x),t.y);
@@ -17,7 +21,7 @@ fn occluder(p:vec3f,d:vec3f,refine:bool)->vec4f{
  var t=.94;
  for(var i=0;i<12;i++){
    let q=p+d*t;
-   if(any(q.xy<vec2f(0))||any(q.xy>=vec2f(field[0],field[1])-1.)){break;}
+   if(any(q.xy<reliefStart())||any(q.xy>=reliefEnd())){break;}
    if(heightAt(elevations(q.xy),q.xy)>q.z+.14){
      if(!refine){return vec4f(q,0.);}
      var lo=max(0.,(t-.72)/1.33);
@@ -31,7 +35,7 @@ fn occluder(p:vec3f,d:vec3f,refine:bool)->vec4f{
  }
  return vec4f(p,1.);
 }
-fn objectiveOffset(p:vec3f)->vec2f{return p.xy-field[3]-.5*vec2f(u[1020],u[1021]);}
+fn objectiveOffset(p:vec3f)->vec2f{return p.xy-26.-.5*vec2f(u[1148],u[1149]);}
 fn backdrop(p:vec3f,side:f32)->vec3f{
  let q=objectiveOffset(p)/side;
  return mix(vec3f(.0004,.001,.004),vec3f(.017,.038,.065),sq(saturate(1.-2.9*dot(q,q))));
@@ -39,9 +43,18 @@ fn backdrop(p:vec3f,side:f32)->vec3f{
 fn wingUV(q:vec2f)->vec2f{
  return vec2f(dot(q,vec2f(u[1364],u[1365])),dot(q,vec2f(-u[1365],u[1364])));
 }
+// The garden supplies the signed incidence on a moving wing, and the colour
+// of its key light. Every other slide lies under the lamp of the bench.
+fn gardenLit()->bool{return u[1359]==8.&&u[1344]==1.;}
+fn benchLamp()->vec3f{
+ var l=vec2f(u[1360],u[1361]);
+ if(u[1359]==8.){l=vec2f(u[1364]*l.x-u[1365]*l.y,u[1364]*l.y+u[1365]*l.x);}
+ if(gardenLit()){return normalize(vec3f(sqrt(max(0.,1.-sq(u[1345])))*l,u[1345]));}
+ return normalize(vec3f(.846*l,.533));
+}
 fn surfaceStep(origin:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
  var p=origin;
- let side=max(u[1020],u[1021]);
+ let side=max(u[1148],u[1149]);
  if(medium==1){
    let distance=(p.z+1.)/max(.1,-d.z);
    let exitPoint=p+d*distance;
@@ -56,6 +69,15 @@ fn surfaceStep(origin:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
    }
    p=hit.xyz;
  }
+ if(depth==0&&u[1378]>0.){
+   // The site under the gate is in focus. Everything above or below it
+   // moves with the slope of the ray and so spreads over the film.
+   let size=vec2f(u[1148],u[1149]);
+   let gate=26.+clamp(.5*size+side*vec2f(u[1281],-u[1282]),vec2f(0.),size-1.);
+   let focus=heightAt(siteCorners(u32(u[1151])*siteColumns(),2u),gate);
+   let lift=heightAt(elevations(p.xy),p.xy)-focus;
+   p=vec3f(clamp(p.xy+lift*lensTilt*vec2f(1.,-1.),reliefStart()+1.,reliefEnd()-2.),p.z);
+ }
  let z=elevations(p.xy);
  let f=fract(p.xy);
  let dx=mix(z.y-z.x,z.w-z.z,f.y);let dy=mix(z.z-z.x,z.w-z.y,f.x);
@@ -68,7 +90,7 @@ fn surfaceStep(origin:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
  }
  let packed=unpack4x8unorm(entry);
  let pigment=packed.x;var glow=packed.y;let extra=packed.w;
- let lamp=normalize(source(4u)+(vec3f(random(),random(),random())-.5)*.108);
+ let lamp=normalize(benchLamp()+(vec3f(random(),random(),random())-.5)*.108);
  let nl=saturate(dot(n,lamp));let nh=saturate(dot(n,normalize(lamp-d)));
  var shadow=1.;
  if(nl>0.&&occluder(p,lamp,false).w==0.){shadow=.15;}
@@ -107,7 +129,7 @@ fn surfaceStep(origin:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
    let phase=tau*pigment+2.9*u[1360]+3.2*(1.-n.z);
    let tint=vec3f(.38+.19*extra,.5,.54-.1*extra)+vec3f(.18,.18,.19)*cos(phase+vec3f(.6,-1.51,-3.18));
    color=tint*tint*(.62+.84*glow);
-   let uv=(vec2f(u[1367],u[1368])+field[12]*wingUV(objectiveOffset(p)))*.001;
+   let uv=(vec2f(u[1367],u[1368])+u[1366]/side*wingUV(objectiveOffset(p)))*.001;
    film=wingReflectance(uv.x,uv.y,u32(u[1325])|(u32(u[1326])<<16u),saturate(abs(dot(n,d))));
    color*=.7+film*3.5;
    shine=.14;gloss=39.;transmitted=.59;
@@ -125,7 +147,7 @@ fn surfaceStep(origin:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
  let spec=shine*pow(nh,gloss)*shadow;
  let back=select(0.,transmitted*saturate(-dot(n,lamp)),kind>=8u);
  let key=color*(1.06*(nl*shadow+back))+spec;
- let direct=emission+(color*.134+source(8u)*key);
+ let direct=emission+(color*.134+select(vec3f(1.),vec3f(u[1346],u[1347],u[1348]),gardenLit())*key);
  if(depth==limit){return finishPath(direct);}
  if(transmitted>0.){
    let w=dielectric(1.,select(1.387,1.55,kind==8u),-dot(n,d));

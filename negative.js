@@ -1,10 +1,12 @@
-import {projectObjective} from './objective.js?v=2dd5bd0e76d4'
 // Camera response for final photographs. The tracer supplies scene-linear RGB.
 // One simulated native photosite is sampled per output position. The field of
 // view, not the marketing megapixel count, determines diffraction on export.
-import {formats,exposure} from './world.js?v=2dd5bd0e76d4'
-import {imageScale,detectorDetail,pinhole as idealPupil} from './zoom.js?v=2dd5bd0e76d4'
+import {formats,exposure,counted} from './world.js?v=e4181a4310c5'
+import {sampleCharge,countPixel,signalGain} from './probe.js?v=e4181a4310c5'
+import {lostLights} from './gain-map.js?v=e4181a4310c5'
+import {imageScale,detectorDetail,pinhole as idealPupil} from './zoom.js?v=e4181a4310c5'
 
+export {sampleCharge}
 export const blackLevel=512,whiteLevel=16383
 const range=whiteLevel-blackLevel
 const wavelengths=[.625,.55,.46] // µm
@@ -82,7 +84,8 @@ function reduced(rgb,w,h,c,q,data){
  return a
 }
 function project(rgb,w,h,c,profile,s,options,scratch){
- const ratio=profile.aperture*wavelengths[c]/profile.pixel
+ // A probe has already spread every ray over the pupil of its own lens.
+ const ratio=options.diffraction===false?0:profile.aperture*wavelengths[c]/profile.pixel
  const q=Math.max(1,Math.ceil(ratio/1.3))
  const W=Math.ceil(w/q),H=Math.ceil(h/q)
  const kernel=diffraction(ratio/q)
@@ -149,41 +152,41 @@ export function projectLens(rgb,w,h,s,options={}){
  return rgb
 }
 
-// Hash a separate stream per photosite so the result is independent of worker
-// count, preview history, scanline cuts, and whether a DNG was requested.
-function hash(z){
- z=Math.imul(z^z>>>16,0x7feb352d)
- z=Math.imul(z^z>>>15,0x846ca68b)
- return (z^z>>>16)>>>0
-}
-export function sampleCharge(expected,read,key){
- const a=hash(key),b=hash(key^0x83d2e49b)
- const gaussian=Math.sqrt(-2*Math.log((a+.5)/4294967296))*Math.cos((b+.5)*1.4629180792671596e-9)
- // Exact Poisson counts in the shadows. At higher signal use the normal
- // approximation to the sum of shot and independent Gaussian read noise.
- if(expected>=24)return expected+gaussian*Math.sqrt(expected+read*read)
- let n=0,u=hash(key^0xbef1a461)
- const p=Math.exp(-expected)
- let product=(u+.5)/4294967296
- while(product>p){
-   n++;u=hash(u+0x9e3779b9)
-   product*=(u+.5)/4294967296
+const level=(rgb,i)=>rgb[i]*.24+rgb[i+1]*.68+rgb[i+2]*.08
+// A detector that counts. One code is one electron or one scattered
+// particle, so the raw file holds the counts themselves.
+function countFilm(rgb,w,h,profile,beam,raw){
+ const codes=raw?new Uint16Array(w*h):null
+ const unit=profile.factor/signalGain
+ let clipped=0
+ for(let k=0;k<w*h;k++){
+   const code=Math.min(whiteLevel,blackLevel+Math.max(0,Math.round(countPixel(beam,level(rgb,3*k)*unit,k))))
+   if(codes)codes[k]=code
+   if(code===whiteLevel)clipped++
+   rgb[3*k]=rgb[3*k+1]=rgb[3*k+2]=(code-blackLevel)*signalGain/beam.counts
  }
- return n+read*gaussian
+ return {rgb,codes,w,h,profile:{...profile,mono:true,counted:true},clip:clipped/(w*h),headroom:range*signalGain/beam.counts}
 }
 export function exposeSensor(rgb,w,h,s,raw=true){
- const profile=response(s,w,h)
+ const profile=response(s,w,h),beam=counted(s,w/h),share=beam?.share??0
+ if(share===1)return countFilm(rgb,w,h,profile,beam,raw)
  const {mono,read,electrons,factor,quantization,saturation}=profile
  const codes=raw?new Uint16Array(w*h):null
  let clipped=0
  for(let y=0,k=0;y<h;y++)for(let x=0;x<w;x++,k++){
    const i=k*3,dx=(x+.5)/w-.5,dy=(y+.5)/h-.5
-   const scale=electrons*factor*(1-1.06*(dx*dx+dy*dy))
+   let scale=electrons*factor*(1-1.06*(dx*dx+dy*dy)*(1-share))
    const site=mono?0:(x&1)+(y&1) // RGGB
+   if(share){
+     const signal=level(rgb,i)*factor/signalGain
+     if(signal>0)scale*=1+share*(countPixel(beam,signal,k)/(signal*beam.counts)-1)
+   }
    if(mono)rgb[i]=rgb[i]*.24+rgb[i+1]*.68+rgb[i+2]*.08
    for(let c=0;c<(mono?1:3);c++){
      const expected=Math.max(0,rgb[i+c]*scale)
-     const charge=sampleCharge(expected,read,Math.imul(i+c,0x9e3779b9)^s.seed)
+     let charge=sampleCharge(expected,read,Math.imul(i+c,0x9e3779b9)^s.seed)
+     // The counted share has its noise already.
+     if(share)charge=expected+Math.sqrt(1-share)*(charge-expected)
      const code=Math.min(whiteLevel,Math.max(0,blackLevel+Math.round(charge/quantization)))
      if(c===site){
        if(codes)codes[k]=code
@@ -196,7 +199,9 @@ export function exposeSensor(rgb,w,h,s,raw=true){
  return {rgb,codes,w,h,profile,clip:clipped/(w*h),headroom:saturation/electrons}
 }
 export function negative(rgb,w,h,s,options={}){
- if(s.specimen)projectObjective(rgb,w,h,s.specimen,true)
- else projectLens(rgb,w,h,s,options)
- return exposeSensor(rgb,w,h,s,options.raw!==0)
+ const beam=counted(s,w/h)
+ if(!s.specimen&&!(beam?.share===1))projectLens(rgb,w,h,s,beam?{...options,diffraction:false}:options)
+ const lights=options.lights&&!beam&&!s.specimen?lostLights(rgb,w,h,s,response(s,w,h)):null
+ const sensor=exposeSensor(rgb,w,h,s,options.raw!==0)
+ return lights?{...sensor,lights}:sensor
 }

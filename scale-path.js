@@ -1,13 +1,13 @@
 // A named scale move is a shorthand for a camera track. There is no
 // renderer, clock, exposure or file format specific to these bookmarks.
-import {cameraPatch} from './agent-camera.js?v=2dd5bd0e76d4'
-import {detailLimits,pickFrame,selection,startDetail} from './inspection.js?v=2dd5bd0e76d4'
-import {landmark,stops,fieldOf} from './matter-depth.js?v=2dd5bd0e76d4'
-import {specimenInfo} from './specimen.js?v=2dd5bd0e76d4'
-import {orbitLimit,terrestrial} from './earth-flight.js?v=2dd5bd0e76d4'
-import {anchorOf,districtParent,leaveBed} from './light-field.js?v=2dd5bd0e76d4'
-import {toDistrict} from './spatial.js?v=2dd5bd0e76d4'
-import {pier} from './continuum.js?v=2dd5bd0e76d4'
+import {cameraPatch} from './agent-camera.js?v=e4181a4310c5'
+import {detailLimits,pickFrame,selection,startDetail} from './inspection.js?v=e4181a4310c5'
+import {landmark,stops,fieldOf} from './matter-depth.js?v=e4181a4310c5'
+import {specimenInfo} from './specimen.js?v=e4181a4310c5'
+import {orbitLimit,terrestrial} from './earth-flight.js?v=e4181a4310c5'
+import {anchorOf,districtParent,leaveBed} from './light-field.js?v=e4181a4310c5'
+import {toDistrict} from './spatial.js?v=e4181a4310c5'
+import {pier} from './continuum.js?v=e4181a4310c5'
 
 export const scaleStops=['earth','camera','macro',...stops,'current']
 export function scaleStopsFor(s){
@@ -23,8 +23,8 @@ export function checkScale(base,p,{width,height},frames,origin){
  if(origin||!available.includes(from)||!available.includes(to))
    throw Error('Choose two stops from scaleStops in lumen_inspect.')
  if(from===to)throw Error('Choose two different scales.')
- if(loop&&(from!=='earth'||to!=='quarks'||roundTrip||frames<12))
-   throw Error('Loop needs Earth to Quarks and at least 12 frames. Omit Return trip.')
+ if(loop&&(from!=='earth'||!['quarks','limit'].includes(to)||roundTrip||frames<12))
+   throw Error('Loop needs Earth to Quarks or Limit and at least 12 frames. Omit Return trip.')
  if(roundTrip&&frames<3)throw Error('A return trip needs at least three frames.')
  if(Math.max(width,height)>1920)throw Error('Scale films support up to 1920 pixels per side.')
  if(p.keyframes||p.easing||p.speed||p.bounces||p.spectral)

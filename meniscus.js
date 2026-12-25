@@ -1,4 +1,4 @@
-import {digest} from './continuum.js?v=2dd5bd0e76d4'
+import {digest} from './continuum.js?v=e4181a4310c5'
 // Millimetres, seconds, microlitres, micronewtons. The pane lies in XY,
 // +Y up. The optical solver sees affine spherical caps, sheared along Z.
 // A reduced contact-line model, with illustrative wetting and drag values.

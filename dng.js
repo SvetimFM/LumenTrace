@@ -1,25 +1,29 @@
-import {pinhole,detectorDetail} from './zoom.js?v=2dd5bd0e76d4'
+import {pinhole,detectorDetail} from './zoom.js?v=e4181a4310c5'
 // DNG 1.4. A single uncompressed little-endian TIFF strip preserves each
 // simulated 14-bit ADC code exactly, including values below black. No JPEG,
 // demosaicing, private metadata, geographic coordinates or browser APIs here.
-import {blackLevel,whiteLevel} from './negative.js?v=2dd5bd0e76d4'
-import {formats,glass} from './world.js?v=2dd5bd0e76d4'
+import {blackLevel,whiteLevel} from './negative.js?v=e4181a4310c5'
+import {formats,glass} from './world.js?v=e4181a4310c5'
 
 const BYTE=1,ASCII=2,SHORT=3,LONG=4,RATIONAL=5,SRATIONAL=10
 const size={[BYTE]:1,[ASCII]:1,[SHORT]:2,[LONG]:4,[RATIONAL]:8,[SRATIONAL]:8}
-const text=s=>[...new TextEncoder().encode(s.replace(/[^ -~]/g,' ')),0]
+// TIFF text is ASCII. Spell out the few signs that a readout uses.
+const spelled={' · ':', ','λ':'wavelength','µ':'u','×':'x','’':"'"}
+const text=s=>[...new TextEncoder().encode(s.replace(/ · |[λµ×’]/g,c=>spelled[c]).replace(/[^ -~]/g,' ')),0]
 const xyzToCamera=[3.2404542,-1.5371385,-.4985314,-.969266,1.8760108,.041556,.0556434,-.2040259,1.0572252]
 export function dng({codes,w,h,profile,headroom},s,source='Simulated exposure'){
  if(!(codes instanceof Uint16Array)||codes.length!==w*h)throw RangeError('Missing raw photosites')
  const camera='LumenTrace '+formats[s.sensor||0][0]
  const inspect=detectorDetail(s)
  if(s.observation){
-   const {material,field,level,atom,note,id,title,unit,science,parent,core,coreDistance}=s.observation
-   source+=' | '+[science?'Illustrative model':'',title,material,field+' m',unit?.replace('µ','u'),level,atom,note,'Site '+id,
+   const {material,field,level,atom,note,id,title,unit,model,probe,parent,core,coreDistance}=s.observation
+   source+=' | '+[model?'Illustrative model':'',probe,title,material,field+' m',unit,level,atom,note,'Site '+id,
      parent&&'Parent '+parent,core&&'Core '+core,core&&'Distance from core '+coreDistance+' m'].filter(Boolean).join(' | ')
  }
- const lens=s.scienceModel?'Illustrative model':pinhole(inspect)?'Pinhole inspection':s.type===11?'Microscope objective':s.optic===6?s.profile.name:glass[s.optic||0][0]
- if(inspect)source+=' | '+(pinhole(inspect)?'Pinhole inspection':'Lens inspection')+' | '+inspect.ratio+'x ray magnification'
+ // Deep focus is an ideal point only where no probe forms the picture.
+ const through=pinhole(inspect)?s.iris??'Pinhole':'Lens',probed=s.counted||through!=='Pinhole'&&through!=='Lens'
+ const lens=s.observation?.model?'Illustrative model':probed?s.observation?.probe?.split(' · ')[0]||'Electron probe':through==='Pinhole'?'Pinhole inspection':s.type===11?'Microscope objective':s.optic===6?s.profile.name:glass[s.optic||0][0]
+ if(inspect)source+=' | '+through+' inspection'+' | '+inspect.ratio+'x ray magnification'
  const mono=profile.mono
  const wb=(s.wb-5400)/3400
  const neutral=[1/(1+.34*wb),1,1/(1-.47*wb)]

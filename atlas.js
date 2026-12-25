@@ -1,11 +1,38 @@
-import {spots,project,unproject,meters,features,roadWidth,zone,vector,timeLabel} from './mapdata.js?v=2dd5bd0e76d4'
-import {street,places,attach} from './streets.js?v=2dd5bd0e76d4'
-import {clamp} from './world.js?v=2dd5bd0e76d4'
-import {pinDestination,warm} from './stream.js?v=2dd5bd0e76d4'
-import {overlooks} from './overlooks.js?v=2dd5bd0e76d4'
+import {spots,project,unproject,meters,features,roadWidth,zone,vector,timeLabel} from './mapdata.js?v=e4181a4310c5'
+import {street,places,attach} from './streets.js?v=e4181a4310c5'
+import {clamp} from './world.js?v=e4181a4310c5'
+import {pinDestination,pinCamera,warm,breath} from './stream.js?v=e4181a4310c5'
+import {arrive} from './arrive.js?v=e4181a4310c5'
+import {landmarkView} from './landmark-visit.js?v=e4181a4310c5'
+import {buildingOf} from './find.js?v=e4181a4310c5'
+import {overlooks} from './overlooks.js?v=e4181a4310c5'
+import {boxHTML,findBox,builtIn} from './find-box.js?v=e4181a4310c5'
+const {abs}=Math
+// Stand in a place that find() or lookup() of dist/find.js has found. The scene bears its name.
+export async function standAt(place,date,hour){
+ const i=builtIn(place)
+ if(i>=0)return destination(i,date,hour)
+ const building=buildingOf(place)
+ if(building)return landmarkView(building,date,hour)
+ const s=named(await pinCamera(place.lat,place.lon,date,hour,true,true),place)
+ await breath()
+ // Who asks for a street wants that street, who asks for a town wants its best one.
+ if(/^(?:town|quarter|island)$/.test(place.kind))arrive(s,places.get(s.key))
+ await breath()
+ return warm(s)
+}
+// Only what stands in the public list may go into a link (linkTo() in share.js). An address
+// or a pair of numbers is somebody's own, like every pin.
+const named=(s,p)=>{
+ if(p?.name&&p.kind!=='point')s.name=p.name
+ if(p&&!/^(?:point|street|address)$/.test(p.kind)&&!p.credit&&p.lat===s.lat&&p.lon===s.lon)s.town={name:p.name,lat:p.lat,lon:p.lon}
+ return s
+}
+// How much of the map a place needs, and whether somebody there wants a street.
+const span={country:6,region:8,island:12,mountain:13,nature:13,water:13}
 export async function destination(i,date,hour){
  const [name,key,,,h]=spots[i];
- if(!places.has(key))attach(key,await fetch('./locations/'+key+'.json?v=2dd5bd0e76d4').then(r=>r.json()));
+ if(!places.has(key))attach(key,await fetch('./locations/'+key+'.json?v=e4181a4310c5').then(r=>r.json()));
  return warm(street(key,name,date,hour??h))
 }
 const $=id=>document.getElementById(id);
@@ -14,9 +41,11 @@ export function atlas(s,modal,visit){
  const city=s.type===6&&!s.field;
  let lat=city?s.lat:spots[0][2],lon=city?s.lon:spots[0][3],z=14,version=0;
  const localZoom=()=>Math.ceil(Math.log2(Math.max(canvas.clientWidth,canvas.clientHeight)*meters(lat)/(875*512)))+14;
+ let found=null;
  let snapToRoad=city?s.snap!==false:true;
  let preset=city?spots.findIndex(a=>a[1]===s.key):0;
  modal('Drop a pin',`<div class="atlas">
+ ${boxHTML}
  <div id="destinations">${spots.map(([name],i)=>'<button class="secondary" data-spot="'+i+'">'+name+'</button>').join('')}</div>
  <div class="overlooks"><span>Terrain</span>${overlooks.map((p,i)=>'<button class="secondary" data-peak="'+i+'">'+p.name+'</button>').join('')}</div>
  <div id="atlasMap"><canvas id="basemap" aria-label="Tap to position your camera, drag to pan or use the coordinate fields"></canvas>
@@ -25,13 +54,13 @@ export function atlas(s,modal,visit){
  <div id="coords">
  <label>Latitude<input id="lat" type="number" min="-85" max="85" step="any"></label>
  <label>Longitude<input id="lon" type="number" min="-180" max="180" step="any"></label>
- <label>Date<input id="shootDay" type="date" min="1900-01-01" max="2199-12-31" value="${(s.field==='pavilion'?s.worldDate:s.date)||s.worldDate||'2026-06-14'}"></label>
+ <label>Date<input id="shootDay" type="date" min="1850-01-01" max="2199-12-31" value="${(s.field==='pavilion'?s.worldDate:s.date)||s.worldDate||'2026-06-14'}"></label>
  <label>Local time<input id="shootHour" type="time" value="${timeLabel(city?s.hour:20.5)}"></label>
  </div>
  <div id="mapInfo"><span id="zone"></span><label><input type="checkbox" id="relief" checked> Elevation</label><label><input type="checkbox" id="snap"> Nearest street</label></div>
  <div id="mapError" role="status"></div>
  <button id="travel" class="primary">${icon('camera')} Open viewfinder</button>
- <small>Custom pins and extended walks load OpenFreeMap streets and optional AWS elevation. Custom terrain uses estimated slopes and vegetation. The six city starts and three mountain height fields are bundled. <a href="./credits.txt" target="_blank" rel="noopener">Terrain credits</a></small>
+ <small>Custom pins and extended walks load OpenFreeMap streets and optional AWS elevation. Custom pins also load some 30 MB of satellite pictures from AWS, unless your browser saves data. Custom terrain uses estimated slopes and vegetation. The six city starts and three mountain height fields are bundled. <a href="./credits.txt" target="_blank" rel="noopener">Terrain credits</a></small>
  </div>`,true);
  const box=$('dialog'),canvas=$('basemap'),ctx=canvas.getContext('2d');
  z=clamp(localZoom(),14,18);
@@ -121,6 +150,14 @@ export function atlas(s,modal,visit){
    const p=overlooks[b.dataset.peak];lat=p.lat;lon=p.lon;preset=-1;z=13;snapToRoad=false;
    $('relief').checked=true;$('shootHour').value=timeLabel(p.hour);$('mapError').textContent='';update()
  };
+ findBox(box,{near:()=>({lat,lon}),choose:p=>{
+   preset=builtIn(p);found=preset<0?p:null;lat=preset<0?p.lat:spots[preset][2];lon=preset<0?p.lon:spots[preset][3]
+   z=preset<0?span[p.kind]??15:clamp(localZoom(),14,18);snapToRoad=!/^(?:mountain|nature|water)$/.test(p.kind)
+   if(preset<0)$('relief').checked=true
+   $('mapError').textContent='';update();$('travel').focus()
+ }})
+ // With a keyboard at hand somebody can type at once. A phone would cover the map with one.
+ if(matchMedia('(pointer:fine)').matches)$('findPlace').focus()
  $('snap').onchange=()=>snapToRoad=$('snap').checked;
  for(let el of $('destinations').children)el.onclick=()=>{
     preset=+el.dataset.spot;lat=spots[preset][2];lon=spots[preset][3];z=clamp(localZoom(),14,18);$('mapError').textContent='';update()
@@ -165,11 +202,16 @@ export function atlas(s,modal,visit){
    try{
      let target;
      if(preset>=0)target=await destination(preset,date,hour);
+     // Untouched since it was found, and to be shown as well as it can.
+     else if(found&&lat===found.lat&&lon===found.lon&&snap&&$('relief').checked)target=await standAt(found,date,hour)
      else{
        target=await pinDestination(lat,lon,date,hour,snap,$('relief').checked,peak());
+       // The name belongs to the town, not to a pin that somebody has put elsewhere since.
+       if(found&&abs(lat-found.lat)+abs(lon-found.lon)<.02)named(target,found)
      }
      if(!ready())return;
-     if(Math.abs(target.lat-lat)>.000001||Math.abs(target.lon-lon)>.000001){msg.textContent='Position changed. Try again.';return}
+     // A famous building is seen from where it is seen best.
+     if(!target.landmark&&(Math.abs(target.lat-lat)>.000001||Math.abs(target.lon-lon)>.000001)){msg.textContent='Position changed. Try again.';return}
      box.close();visit(target)
    }catch{msg.textContent='Map and elevation unavailable here. Try another pin, a city start or a generated world.'}
    finally{button.disabled=false;button.textContent='Open viewfinder'}

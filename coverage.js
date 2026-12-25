@@ -1,16 +1,16 @@
-import {surveyRegions} from './stream.js?v=2dd5bd0e76d4'
-import {places,attach} from './streets.js?v=2dd5bd0e76d4'
-import {frameBasis} from './spatial.js?v=2dd5bd0e76d4'
+import {surveyRegions} from './stream.js?v=e4181a4310c5'
+import {places,attach} from './streets.js?v=e4181a4310c5'
+import {frameBasis} from './spatial.js?v=e4181a4310c5'
 // Resolve only the necessary coverage. Preview, final shutter and
 // automation use identical tangent planes and the same data sources.
-import {orbitView,eyeFromSite,surveyPose,conditions} from './earth-navigation.js?v=2dd5bd0e76d4'
-import {ceiling,terrestrial,orbitProgress,flightGate} from './earth-flight.js?v=2dd5bd0e76d4'
-import {geographic} from './geographic.js?v=2dd5bd0e76d4'
-import {earthScene} from './earth-render.js?v=2dd5bd0e76d4'
-import {here} from './continuum.js?v=2dd5bd0e76d4'
-import {groundPoint} from './roam.js?v=2dd5bd0e76d4'
-import {filmScale} from './world.js?v=2dd5bd0e76d4'
-import {groundScene} from './orbit-site.js?v=2dd5bd0e76d4'
+import {orbitView,eyeFromSite,surveyPose,conditions} from './earth-navigation.js?v=e4181a4310c5'
+import {ceiling,terrestrial,orbitProgress,flightGate} from './earth-flight.js?v=e4181a4310c5'
+import {geographic} from './geographic.js?v=e4181a4310c5'
+import {earthScene} from './earth-render.js?v=e4181a4310c5'
+import {here} from './continuum.js?v=e4181a4310c5'
+import {groundPoint} from './roam.js?v=e4181a4310c5'
+import {filmScale} from './world.js?v=e4181a4310c5'
+import {groundScene} from './orbit-site.js?v=e4181a4310c5'
 
 
 export const spherical=s=>terrestrial(s)&&s.target[1]>=ceiling

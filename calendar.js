@@ -1,9 +1,18 @@
-import {phenology} from './canopy.js?v=2dd5bd0e76d4'
-import {timeLabel,sunlight} from './mapdata.js?v=2dd5bd0e76d4'
-import {sunAt} from './stage.js?v=2dd5bd0e76d4'
-const months='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')
+import {phenology} from './canopy.js?v=e4181a4310c5'
+import {timeLabel,sunlight} from './mapdata.js?v=e4181a4310c5'
+import {sunAt} from './stage.js?v=e4181a4310c5'
+import {NOW} from './stood.js?v=e4181a4310c5'
+export const months='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')
 const $=id=>document.getElementById(id)
 export const calendarLabel=date=>months[+date.slice(5,7)-1]+' '+Number(date.slice(8,10))
+// The year as well, when it is not this one.
+export const dayLabel=date=>calendarLabel(date)+(+date.slice(0,4)===NOW?'':', '+Number(date.slice(0,4)))
+// What the trees do on this day.
+export function seasonOn(date,lat,lon){
+ if(Math.abs(lat)<20)return 'Evergreen canopy'
+ const a=phenology(date,[lat,lon],0),b=phenology(date,[lat,lon],3)
+ return b.bloom>.25?'Cherry blossom':a.leaf<.06?'Bare branches':a.fall>.25?'Autumn color':a.bud<.95?'Spring leaf-out':'Green canopy'
+}
 export function dayOfYear(date){
  const base=date.slice(0,4)+'-01-01'
  return (Date.parse(date)-Date.parse(base))/86400000
@@ -29,7 +38,7 @@ export function seasonPanel(scene,dialog,apply){
  <div id="solar" aria-label="Sun altitude through the day"></div>
  <label class="sunRail">Local time<input id="solarTime" type="range" min="0" max="1439" value="${Math.round(start*60)}"></label>
  <div class="timeStops">${['Sunrise','Solar noon','Golden hour','Blue hour','Night'].map((v,i)=>'<button data-hour="'+(i+1)+'">'+v+'</button>').join('')}</div>
- <div class="annual"><label for="dateEdit">Date</label><input id="dateEdit" type="date" min="1900-01-01" max="2199-12-31" value="${scene.date}"></div>
+ <div class="annual"><label for="dateEdit">Date</label><input id="dateEdit" type="date" min="1850-01-01" max="2199-12-31" value="${scene.date}"></div>
  <input id="annualRail" type="range" aria-label="Day of year" min="0">
  <div id="monthStrip">${months.map((m,i)=>'<button data-month="'+i+'">'+m+'</button>').join('')}</div>
  ${earth?`<div id="leafNote"></div><p>Tree growth and color follow species, latitude and day of year. Local weather is simulated.</p>`:'<p>Lighting uses the station’s reference latitude and clock.</p>'}
@@ -44,9 +53,8 @@ export function seasonPanel(scene,dialog,apply){
      for(const b of $('monthStrip').children)b.setAttribute('aria-pressed',String(+b.dataset.month===+trial.date.slice(5,7)-1))
      graph=solarChart(trial).map((v,i)=>(i?'L':'M')+i*5+' '+(82-.81*v).toFixed(2)).join(' ')
      if(earth){
-       const a=phenology(trial.date,trial.lat,0),b=phenology(trial.date,trial.lat,3)
-       const stage=b.bloom>.25?'Cherry blossom':a.leaf<.06?'Bare branches':a.fall>.25?'Autumn color':a.bud<.95?'Spring leaf-out':'Green canopy'
-       $('leafNote').textContent=Math.abs(trial.lat)<20?'Low latitude · Evergreen canopy':stage+' · Maple leaf cover '+Math.round(a.leaf*100)+'%'
+       const a=phenology(trial.date,[trial.lat,trial.lon],0),stage=seasonOn(trial.date,trial.lat,trial.lon)
+       $('leafNote').textContent=Math.abs(trial.lat)<20?'Low latitude · '+stage:stage+' · Maple leaf cover '+Math.round(a.leaf*100)+'%'
      }
    }
    sunAt(trial,trial.sunMode===6?0:trial.sunMode)

@@ -1,11 +1,11 @@
-import {environment} from './environments.js?v=2dd5bd0e76d4'
-import {replayEdits} from './world-edits.js?v=2dd5bd0e76d4'
+import {environment} from './environments.js?v=e4181a4310c5'
+import {replayEdits} from './world-edits.js?v=e4181a4310c5'
 // Seconds on the world clock are independent of redraws and encoding.
 // The 90 Hz planting and 72 Hz silk solvers consume integer ticks. Retain
 // their velocities at checkpoints and never integrate a negative interval.
-import {advanceGarden} from './plant-motion.js?v=2dd5bd0e76d4'
-import {cloth,saveFrame} from './drape.js?v=2dd5bd0e76d4'
-import {refreshAnchor} from './inspection.js?v=2dd5bd0e76d4'
+import {advanceGarden} from './plant-motion.js?v=e4181a4310c5'
+import {cloth,saveFrame} from './drape.js?v=e4181a4310c5'
+import {refreshAnchor} from './inspection.js?v=e4181a4310c5'
 
 export function advanceTo(s,time,{city,side=1440,hand,advance}={}){
  if(!Number.isFinite(time))throw RangeError('Invalid world time')

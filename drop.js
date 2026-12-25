@@ -1,9 +1,9 @@
 // Apparent lengths live in camera space. This is an imagined aquatic assemblage,
 // not a calibrated specimen. All structures are ray-intersected geometry.
-import {lotSeed} from './architecture.js?v=2dd5bd0e76d4'
-import {rng} from './world.js?v=2dd5bd0e76d4'
-import {here,digest,seedOf} from './continuum.js?v=2dd5bd0e76d4'
-import {localMaterial} from './surface-material.js?v=2dd5bd0e76d4'
+import {lotSeed} from './architecture.js?v=e4181a4310c5'
+import {rng} from './world.js?v=e4181a4310c5'
+import {here,digest,seedOf} from './continuum.js?v=e4181a4310c5'
+import {localMaterial} from './surface-material.js?v=e4181a4310c5'
 const {PI,sin,cos,hypot,atan2,floor,min,max}=Math
 const tau=2*PI
 const plus=([x,y,z],[a,b,c],m=1)=>[x+a*m,y+b*m,z+c*m]

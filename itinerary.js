@@ -1,9 +1,10 @@
-import {fields} from './field.js?v=2dd5bd0e76d4'
-import {spots} from './mapdata.js?v=2dd5bd0e76d4'
-import {worlds} from './world.js?v=2dd5bd0e76d4'
-import {freshSeed,validSeed,worldID} from './journey.js?v=2dd5bd0e76d4'
-import {overlooks} from './overlooks.js?v=2dd5bd0e76d4'
-import {samples} from './matter.js?v=2dd5bd0e76d4'
+import {fields} from './field.js?v=e4181a4310c5'
+import {spots} from './mapdata.js?v=e4181a4310c5'
+import {worlds} from './world.js?v=e4181a4310c5'
+import {freshSeed,validSeed,worldID} from './journey.js?v=e4181a4310c5'
+import {overlooks} from './overlooks.js?v=e4181a4310c5'
+import {samples} from './matter.js?v=e4181a4310c5'
+import {famous} from './landmark-index.js?v=e4181a4310c5'
 const $=id=>document.getElementById(id)
 const studies=['Flowers','Portrait','Macro','Nocturne']
 const regions=['Tokyo','Seattle','New York','Paris','London','Venice']
@@ -31,7 +32,8 @@ export const shelves=[
  ['Discover',featured],
  ['Earth',[sites[0],cafe,...cities,['after-rain','After Rain','cards/after-rain','Shibuya'],...overlooks.map(p=>[p.id,p.name,p.id,'Terrain'])]],
  ['Micro',[drop,...slides]],['Studio',lab],
- ['Worlds',sites.filter(x=>x!==drop&&x!==sites[0])]
+ ['Worlds',sites.filter(x=>x!==drop&&x!==sites[0])],
+ ['Landmarks',famous.map(q=>[q.id,q.name,'cards/landmarks/'+q.id,q.city,q.country+' '+q.words]).sort((a,b)=>a[1].localeCompare(b[1],'en'))]
 ]
 const catalog=[...new Map(shelves.flatMap(([,rows])=>rows.map(row=>[row[0],row]))).values()]
 const fold=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
@@ -42,7 +44,7 @@ export function chooseWorld(s,dialog,visit,trail=[],start=0,layer='camera'){
  dialog('Explore',`<div id="itinerary">
  <div class="finder"><input type="search" aria-label="Find a destination" placeholder="Search all destinations" id="findPlace">
  <button id="continueHere"></button></div>
- <div id="switchWorld" role="group" aria-label="Collections">${[0,1,4,2,3].map(i=>'<button data-shelf="'+i+'">'+shelves[i][0]+'</button>').join('')}</div>
+ <div id="switchWorld" role="group" aria-label="Collections">${[0,1,5,4,2,3].map(i=>'<button data-shelf="'+i+'">'+shelves[i][0]+'</button>').join('')}</div>
  <section id="stops" hidden><h3>Retrace your steps</h3><div></div></section>
  <p id="worldNote" aria-live="polite"></p>
  <div id="landings"></div>
@@ -78,7 +80,8 @@ export function chooseWorld(s,dialog,visit,trail=[],start=0,layer='camera'){
    const note=$('worldNote')
    note.textContent=q?(rows.length?rows.length+' found':'No matches. Try Seattle, wing or portrait.'):[
     'Start anywhere', 'Orbit, streets & viewpoints', 'Living water & microscope slides',
-    'Subjects, lighting & materials','Generated landscapes & architecture'][i]
+    'Subjects, lighting & materials','Generated landscapes & architecture',
+    'Famous buildings at their true place and size'][i]
    if(!q&&i===2&&layer==='camera'){
      const button=document.createElement('button')
      button.id='sampleHere';button.className='secondary';button.textContent='Sample current scene'
@@ -86,7 +89,7 @@ export function chooseWorld(s,dialog,visit,trail=[],start=0,layer='camera'){
    }
    const grid=$('landings')
    grid.innerHTML=rows.map(([id,title,cover,description],k)=>`<button data-place="${k}" data-destination="${id}" aria-pressed="${id===current}" class="placeCard">
-    <img src="${cover}.jpg" alt=""><span><small>${description}</small><strong>${title}</strong></span>${id===current?icon('check'):''}</button>`).join('')
+    <img src="${cover}.jpg" alt="" loading="lazy"><span><small>${description}</small><strong>${title}</strong></span>${id===current?icon('check'):''}</button>`).join('')
    for(const b of grid.children)b.onclick=()=>go(rows[+b.dataset.place][0])
  }
  function go(id,fresh=false){

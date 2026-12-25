@@ -1,5 +1,5 @@
 // The optics editor is an isolated control surface on the main camera.
-export const panel=`<link rel="stylesheet" href="style.css?v=2dd5bd0e76d4"><div id="diagram">
+export const panel=`<link rel="stylesheet" href="style.css?v=e4181a4310c5"><div id="diagram">
 <header>
   <div class="brand"><img src="prism.svg" alt=""><h1>Lumen</h1><button id="camera" title="Photograph this instrument in Light Studio">Camera ↗</button></div>
   <div class="location">

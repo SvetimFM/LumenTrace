@@ -1,15 +1,16 @@
-import {replayEdits} from './world-edits.js?v=2dd5bd0e76d4'
-import {chartSun} from './earth-navigation.js?v=2dd5bd0e76d4'
+import {replayEdits} from './world-edits.js?v=e4181a4310c5'
+import {chartSun} from './earth-navigation.js?v=e4181a4310c5'
 // The atlas is a sampled material, not a framebuffer. A view carries its
 // intrinsics independently of the budget and keeps the map out of saves.
-import {planetCamera} from './earth-film.js?v=2dd5bd0e76d4'
-import {chartPixels} from './earth-chart.js?v=2dd5bd0e76d4'
-import {universe} from './continuum.js?v=2dd5bd0e76d4'
-import {siteScene} from './orbit-site.js?v=2dd5bd0e76d4'
-import {generate,filmScale} from './world.js?v=2dd5bd0e76d4'
-import {districtView,detailView} from './streets.js?v=2dd5bd0e76d4'
-import {clouds} from './earth-render.js?v=2dd5bd0e76d4'
-import {surveyed} from './earth-survey.js?v=2dd5bd0e76d4'
+import {planetCamera} from './earth-film.js?v=e4181a4310c5'
+import {chartPixels} from './earth-chart.js?v=e4181a4310c5'
+import {universe} from './continuum.js?v=e4181a4310c5'
+import {siteScene} from './orbit-site.js?v=e4181a4310c5'
+import {generate,filmScale} from './world.js?v=e4181a4310c5'
+import {districtView,detailView} from './streets.js?v=e4181a4310c5'
+import {clouds} from './earth-render.js?v=e4181a4310c5'
+import {surveyed} from './earth-survey.js?v=e4181a4310c5'
+import {grounded} from './surroundings.js?v=e4181a4310c5'
 
 const charts=new WeakMap()
 function chartFor(source){
@@ -61,7 +62,7 @@ export function geographic(source,settings){
    if(view.focus!=null)scene.focus=view.focus
    scene.optic=0
    scene.orbitProjection={pose,width,height,city:district?.key||null,local:!!input.local,axes:view.axes,surveyFrame:view.surveyFrame,focus:view.focus,chartSun:chartSun(view,sun)}
-   const projection={atlas:assets.atlas,survey:surveyed(),chart:chartState>=2?chartFor(assets.chart):null,city}
+   const projection={atlas:assets.atlas,survey:surveyed(),ground:grounded(),chart:chartState>=2?chartFor(assets.chart):null,city}
    return {scene,city,projection}
  }
  return {get base(){return sample()},resolve}

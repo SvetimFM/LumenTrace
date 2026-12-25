@@ -1,11 +1,15 @@
-import {cpuFilm} from './device.js?v=2dd5bd0e76d4'
-import {setBedBudget} from './instances.js?v=2dd5bd0e76d4'
-import {profile3070,walkTest} from './walk-test.js?v=2dd5bd0e76d4'
-import {response} from './negative.js?v=2dd5bd0e76d4'
-import {capture,resolution,dimensions} from './exposure.js?v=2dd5bd0e76d4'
+import {cpuFilm} from './device.js?v=e4181a4310c5'
+import {setBedBudget} from './instances.js?v=e4181a4310c5'
+import {profile3070,walkTest} from './walk-test.js?v=e4181a4310c5'
+import {response} from './negative.js?v=e4181a4310c5'
+import {capture,resolution} from './exposure.js?v=e4181a4310c5'
+import {native,nativeGrid,ratioLabel} from './gate.js?v=e4181a4310c5'
+import {readings} from './viewfinder.js?v=e4181a4310c5'
+import {abilities,ready} from './highlights.js?v=e4181a4310c5'
+import {irisLabel,sceneReadout} from './readout.js?v=e4181a4310c5'
 const $=id=>document.getElementById(id);
 const stillLevels=[0,4,16,32,64,128,512,4096];
-const sizes=[0,1280,1920,2560,3840],samples=[0,4,8,16,32,64,128,256,512,1024,2048,4096],bounces=[0,1,2,3,4,6,8,10,12,16,24,32];
+const sizes=[0,1280,1920,2560,3840,native],samples=[0,4,8,16,32,64,128,256,512,1024,2048,4096],bounces=[0,1,2,3,4,6,8,10,12,16,24,32];
 const duration=v=>v<60?Math.max(.01,v).toFixed(v<2?2:1)+' s':v<3600?(v/60).toFixed(1)+' min':(v/3600).toFixed(1)+' h';
 const amount=v=>v>=1e9?(v/1e9).toFixed(2)+' billion':(v/1e6).toFixed(1)+' million';
 // Select a sensor position without firing focus, orbit, edit or landing.
@@ -54,7 +58,7 @@ function choosePoint(room,submit){
  cursor.focus({preventScroll:true})
 }
 export function quality(room,dialog,notify,freeze=()=>{}){
- const settings={backend:'auto',detail:'detail',temporal:1,edge:1,still:0,fps:60,side:0,n:0,bounces:10};
+ const settings={backend:'auto',detail:'detail',temporal:1,edge:1,still:0,fps:60,side:0,n:0,bounces:10,fill:0};
  try{
   const obj=JSON.parse(localStorage.lumenEngine);
   if(sizes.includes(obj.side)&&samples.includes(obj.n)&&[30,60,90].includes(obj.fps)&&['auto','cpu','gpu','gl'].includes(obj.backend))Object.assign(settings,obj,{n:!obj.side&&obj.bounces==null?0:obj.n})
@@ -69,9 +73,13 @@ export function quality(room,dialog,notify,freeze=()=>{}){
  if(settings.spectral!==1)settings.spectral=0;
  if(![0,1,2].includes(settings.edge))settings.edge=1;
  if(settings.temporal!==0)settings.temporal=1;
+ if(settings.fill!==1)settings.fill=0;
+ if(settings.bright!==0)settings.bright=1;
  if(![5,12,24].includes(settings.gardenMB))settings.gardenMB=room.profile?.compact?5:12
  function configure(){
    room.coating=settings.coating;room.raw=settings.raw
+   room.bright=!!settings.bright;room.relight()
+   room.fill=!!settings.fill;room.gate?.glide()
    setBedBudget(settings.gardenMB)
    room.spectral=settings.spectral;
    if(settings.cacheMB===16)room.viewBudget=16*1024**2;
@@ -81,7 +89,8 @@ export function quality(room,dialog,notify,freeze=()=>{}){
  }
  function label(){
    const label=room.renderer()?.label||(room.probing&&settings.backend!=='cpu'?'GPU…':'WASM');
-   $('quality').textContent=room.frame||label;
+   if(!$('quality').firstElementChild)$('quality').innerHTML='<span></span>'
+   readings($('quality').firstChild,room.frame||label)
    $('quality').title=room.reconstruct&&room.frameSize?'Temporal · '+room.frameSize.join(' × ')+' output':'Performance and quality';
    if($('qualityBody')&&$('dialog').open)refresh()
  }
@@ -100,7 +109,7 @@ export function quality(room,dialog,notify,freeze=()=>{}){
    refinement()
    const spec=resolution(room,settings);
    const dev=room.renderer(),wanted=settings.backend,city=room.scene?.type===6;
-   const [w,h]=dimensions(room.aspect||1.5,spec.side);
+   const [w,h]=spec.size,upright=w<h,grid=nativeGrid(room.scene,upright);
    const probing=room.probing;
    const desc=room.reason;
    $('adapterState').style.background=dev?'#9cf5b4':'#ffb28d';
@@ -108,7 +117,8 @@ export function quality(room,dialog,notify,freeze=()=>{}){
    const actual=(dev?.canPresent?dev.label:'WASM')+' preview · '+(spec.device?.label||'WASM')+' photos';
    $('deviceDesc').textContent=wanted==='cpu'?'WASM selected':probing?'Checking for accelerated rendering…':actual+
      (desc&&(!dev||room.photoFailed)?' · '+desc:'')+
-     (dev?.motionError?' · Temporal filter off · '+dev.motionError:'');
+     (dev?.motionError?' · Temporal filter off · '+dev.motionError:'')+
+     (dev?.canPresent&&room.lean?' · Smaller viewfinder, the graphics card was short of memory':'');
    $('pathInfo').textContent=room.geometry?.window?
      'Path tracing · Liquid, glass and '+room.geometry.window+' · '+room.geometry.detail[3]+' drops':room.geometry?.detail?
      'Path tracing · District and planting · '+room.geometry.ids.length+' beds · '+room.geometry.primitives.toLocaleString()+' primitives · '+(room.geometry.bytes/1048576).toFixed(1)+' MiB':
@@ -161,9 +171,13 @@ export function quality(room,dialog,notify,freeze=()=>{}){
    }
    const sensor=response(room.scene,w,h)
    $('sensorReadout').textContent=sensor.stops.toFixed(1)+' stops at ISO '+room.scene.iso+' · '+
-     (sensor.pinhole?'Pinhole inspection skips lens diffraction and coating reflections.':
+     (sensor.pinhole?irisLabel(room.scene)==='Pinhole'?'Pinhole inspection skips lens diffraction and coating reflections.':
+       sceneReadout(room.scene,{w,h}).line:
        sensor.airy.toFixed(1)+' µm diffraction disk at 550 nm · '+(sensor.airy/sensor.pixel).toFixed(2)+' output px')
    $('negativeInfo').textContent=settings.raw?'Keep a 14-bit '+(sensor.mono?'monochrome':'Bayer')+' negative in Gallery with each photo. About '+(w*h*2/1e6).toFixed(1)+' MB extra per shot.':'Keep only the developed image in Gallery.'
+   $('sizeInfo').textContent=settings.side!==native?'Photos keep the whole '+ratioLabel(room.scene,upright)+' sensor. Native gives every photosite its own pixel, '+grid.join(' × ')+'.':
+     w<grid[0]?'The sensor has '+grid.join(' × ')+' photosites. This device can hold '+w+' × '+h+'.':
+     'One pixel per photosite, traced in tiles. Test speed before a long exposure.'
    $('frameInfo').textContent=w+' × '+h+'  ·  '+spec.n+' samples/pixel';
    $('rayInfo').textContent=amount(w*h*spec.n)+' camera samples · '+settings.bounces+' secondary bounces max';
    for(let b of $('qualityBody').querySelectorAll('[data-option]')){
@@ -194,6 +208,10 @@ export function quality(room,dialog,notify,freeze=()=>{}){
    group('Motion target','fps',[30,60,90],v=>v+' fps')+
    group('Live filtering','temporal',[1,0],v=>v?'Temporal':'Single frame')+'<small id="motionInfo"></small>'+
    (room.scene.type===6?'<div class="testRow" id="walkRow"><span id="walkResult" role="status"></span><button class="secondary" id="walkBench">Test walk</button></div><button id="saveWalk" class="secondary" hidden>Save report · JSON</button><a target="_blank" class="learnLink" href="research.html#motion">Compare the same frame ↗</a>':'')+
+   group('Viewfinder · frame','fill',[0,1],v=>v?'Fill window':'Whole sensor')+
+   '<small>Fill window shows the middle of the sensor from edge to edge. Photos always record the whole sensor.</small>'+
+   (ready.screen&&abilities().high&&(!settings.bright||room.gpu?.panel==='bright')?group('Viewfinder · bright lights','bright',[1,0],v=>v?'Brighter than white':'Up to white')+
+   '<small>Sun and neon may shine brighter than white on this screen. Photos keep their own light.</small>':'')+
    group('Viewfinder · edge antialiasing','edge',[0,1,2],v=>['Off','Fine','Smooth'][v])+
    '<small>Soften stair steps on diagonal edges. Fine protects texture. The filter fades as optical samples accumulate and leaves saved photos untouched.</small>'+
    group('Viewfinder · samples when still','still',stillLevels,v=>v||'Auto')+'<small id="stillInfo"></small>'+
@@ -204,7 +222,7 @@ export function quality(room,dialog,notify,freeze=()=>{}){
    group('Photo · file format','raw',[1,0],v=>v?'JPEG + DNG':'JPEG')+'<small id="negativeInfo"></small>'+
    group('Photo · lens coating','coating',[0,1,2],v=>['As fitted','Multicoated','Uncoated'][v])+
    '<small id="sensorReadout"></small>'+
-   group('Photo · long edge','side',sizes,v=>v||'Auto')+
+   group('Photo · long edge','side',sizes,v=>v===native?'Native':v||'Auto')+'<small id="sizeInfo"></small>'+
    group('Photo · samples per pixel','n',samples,v=>v||'Auto')+group('Maximum bounces per path','bounces',bounces)+
    group('Photo · light transport','spectral',[0,1],v=>v?'12 bands':'RGB')+
    '<small>With 12 bands, trace three wavelengths per sample across 410–685 nm every four samples. Estimated material spectra increase render time.</small>'+

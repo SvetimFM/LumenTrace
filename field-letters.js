@@ -1,14 +1,14 @@
 // The installation is part of the editable scene. Both transports see the
 // same solids, lights and shadows. Place its parts once per address.
-import {appendEntity,maxDistrictProps} from './entity.js?v=2dd5bd0e76d4'
-import {edited,installEdits} from './world-edits.js?v=2dd5bd0e76d4'
-import {object,filmScale} from './world.js?v=2dd5bd0e76d4'
-import {frameBasis,lensCentre} from './spatial.js?v=2dd5bd0e76d4'
-import {pier} from './continuum.js?v=2dd5bd0e76d4'
-import {pierUV,shop} from './pier-site.js?v=2dd5bd0e76d4'
-import {lakeEdge} from './field.js?v=2dd5bd0e76d4'
-import {inside} from './mapdata.js?v=2dd5bd0e76d4'
-import {orbitHeight} from './earth-flight.js?v=2dd5bd0e76d4'
+import {appendEntity,maxDistrictProps} from './entity.js?v=e4181a4310c5'
+import {edited,installEdits} from './world-edits.js?v=e4181a4310c5'
+import {object,filmScale} from './world.js?v=e4181a4310c5'
+import {frameBasis,lensCentre} from './spatial.js?v=e4181a4310c5'
+import {pier} from './continuum.js?v=e4181a4310c5'
+import {pierUV,shop} from './pier-site.js?v=e4181a4310c5'
+import {lakeEdge} from './field.js?v=e4181a4310c5'
+import {inside} from './mapdata.js?v=e4181a4310c5'
+import {orbitHeight} from './earth-flight.js?v=e4181a4310c5'
 
 export const letters=[
  {id:'blue',place:'Earth orbit',name:'A blue edge',image:'cards/earth',destination:'earth',
@@ -148,7 +148,8 @@ export async function witness(s,w,h,pick){
  const {px,py,index,cell}=shot.probe
  const hit=await pick(px,py)
  const ok=cell?hit?.[5]===9&&hit[9]>=140&&hit[9]<=149&&hit[9]!==148:hit?.[0]===index
- return ok?shot:{id:shot.id,ok:false,tip:cell?'Centre a swimmer or try Views → Diatom disc':'The lamp is hidden. Try a clear angle.'}
+ // A question that was lost says nothing about the picture.
+ return ok?shot:{id:shot.id,ok:false,lost:!hit,tip:cell?'Centre a swimmer or try Views → Diatom disc':'The lamp is hidden. Try a clear angle.'}
 }
 export function letterOf(item){
  if(item.daily||item.matter)return

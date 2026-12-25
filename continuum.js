@@ -1,12 +1,12 @@
-import {citySeeds} from './cities.js?v=2dd5bd0e76d4'
-import {gardenOffset,worldPoint} from './spatial.js?v=2dd5bd0e76d4'
+import {citySeeds} from './cities.js?v=e4181a4310c5'
+import {gardenOffset,worldPoint} from './spatial.js?v=e4181a4310c5'
 // A scene is a projection of one addressed world at a particular instant.
 // Positions are sparse sums of signed dyadic offsets, in east/up/north order.
 // Never add a microscopic offset to an Earth-sized floating-point coordinate.
 const kinds=['earth','street','flower','bee','wing','slide','drop','world']
 const seedOK=n=>Number.isInteger(n)&&n>0&&n<=16e6
 const finite=(x,a,b)=>Number.isFinite(x)&&x>=a&&x<=b
-const civil=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&finite(Date.parse(d),-2208988800000,7258118400000)&&new Date(d).toISOString().slice(0,10)===d
+const civil=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&finite(Date.parse(d),-3786912000000,7258118400000)&&new Date(d).toISOString().slice(0,10)===d
 export const pier={lat:47.60777757,lon:-122.34273194,anchor:[-160,1,-214],heading:Math.atan2(-42,23)}
 function foldAddress(h,text){
  for(const c of text)h=Math.imul(h^c.charCodeAt(0),16777619)
