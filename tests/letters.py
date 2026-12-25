@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import threading
 from playwright.sync_api import expect, sync_playwright
+import instrument  # noqa: F401  The camera is remembered: these tests are about the instrument.
 from convergence import Quiet
 
 def visit(page, origin):
@@ -53,6 +54,17 @@ def visit(page, origin):
             click('[data-view="1"]')
         else:
             expect(ui('#letterHint')).to_have_attribute('data-ready','true',timeout=20000)
+        if name=='eclipse':
+            # The exposure can start while finer geometry still loads, and
+            # cancel the ray that looks for the lamp.
+            page.evaluate("""async()=>{
+                const {Darkroom:{prototype:room}}=await import('./darkroom.js'),{pick}=room
+                room.pick=function(x,y,deadline,...rest){
+                    if(deadline!==1300)return pick.call(this,x,y,deadline,...rest)
+                    room.pick=pick
+                    return Promise.resolve(null)
+                }
+            }""")
         click('#shoot')
         ui('body:not(.saving) #shoot:enabled').wait_for()
         print('Photo',name,ui('#notice').text_content(),flush=True)

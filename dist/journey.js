@@ -50,7 +50,7 @@ export function portalPose(s,o){
 }
 export const validSeed=n=>Number.isInteger(n)&&n>=1&&n<=16000000
 export const freshSeed=()=>1+Math.floor(Math.random()*16000000)
-export const worldID=s=>s.experiment?'lab':s.type===6?(s.spot||s.preset||s.overlook||s.field||s.key):s.type
+export const worldID=s=>s.experiment?'lab':s.type===6?(s.spot||s.preset||s.overlook||s.landmark||s.field||s.key):s.type
 export const worldDate=s=>s.field==='pavilion'?s.worldDate||s.date:s.date||s.worldDate
 export const groveSpot=id=>id==='grove'||id==='blossom'
 export function seasonStop(id){

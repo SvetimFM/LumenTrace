@@ -24,3 +24,13 @@
 -Wl,--export=reliefStrip
 -Wl,--export=sectionData
 -Wl,--export=earthSurvey
+-Wl,--export=earthGround
+-Wl,--export=finishProbe
+-Wl,--export=wallProbe
+-Wl,--export=paneProbe
+-Wl,--export=lifeProbe
+-Wl,--export=roadProbe
+-Wl,--export=glossProbe
+-Wl,--export=skyProbe
+-Wl,--export=beamProbe
+-Wl,--export=finishRows

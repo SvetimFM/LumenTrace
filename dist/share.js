@@ -1,3 +1,7 @@
+import {knownClouds} from './clouds.js'
+import {knownPast} from './weather.js'
+import {packRecord,unpackRecord} from './weather-now.js'
+import {pack as packMade,unpack as unpackMade} from './made.js'
 import {experiment,writePlan,readPlan} from './light-table.js'
 import {siteOwner} from './surface-site.js'
 import {entityTags,maxDistrictProps,propCapacity} from './entity.js'
@@ -11,19 +15,25 @@ import {encodeWorld,here} from './continuum.js'
 import {gateways,isGate,validSeed,groveSpot} from './journey.js';
 // Links contain a bounded numeric recipe. Never serialize Gallery data, user
 // images, file names, imported optical prescriptions or custom map coordinates.
-import {WIDE,LONG,limitZoom,minimumFocus,inspectionNear,imageScale} from './zoom.js';
+import {WIDE,LONG,limitZoom,minimumFocus,inspectionNear,imageScale,farthest} from './zoom.js';
 import {overlooks} from './overlooks.js';
+import {paths} from './years-ahead.js';
+import {NOW} from './stood.js';
+import {famous} from './landmark-index.js'
 import {fields} from './field.js';
 import {spots,sunlight} from './mapdata.js';
 import {TEXT_FORM,TEXT_LIMIT,textLabel} from './lettering.js';
 import {structural,restoreStructure,structureRecipe} from './structure-geometry.js';
 import {instants,finishes,shapes,stageDefaults,setFinish} from './stage.js';
+import {isThing,thingRecipe,restoreThing,THING_FORM} from './catalogue.js'
+import {readEyes,writeEyes} from './eyes-film.js'
 import {glass,clamp,object,materials} from './world.js';
 const letterParts=['bell','sun','ring','frame','rim','chime','fin','cap','stone']
 const names={0:'glass',7:'flowers',8:'portrait',9:'macro',10:'nocturne',13:'rain-glass'};
 const finite=(n,a,b)=>Number.isFinite(n)&&n>=a&&n<=b;
-const knownDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&finite(Date.parse(d),-2208988800000,7258118400000);
-const ranges={lens:[WIDE,LONG],stop:[1,32],focus:[.06,1000],shutter:[1/8000,4],iso:[50,12800],wb:[2500,9000],ev:[-3,3],polar:[-1,180],blades:[0,16],yaw:[-200,200],pitch:[-Math.PI/2,Math.PI/2],distance:[0,50],sensor:[0,5],optic:[0,5],film:[0,3],wind:[0,2.5],az:[-6.29,6.29],alt:[-1.58,1.58],power:[0,5],rain:[0,1],weather:[0,1],people:[0,1.5],traffic:[0,1.5],time:[0,2800],sunMode:[0,instants.length-1],neon:[0,4],fill:[0,4],finish:[0,4],skyMode:[0,3],pin:[0,2],echo:[0,2],gravity:[0,2],waves:[0,2],glow:[0,3],speed:[.1,2],backdrop:[0,5],rig:[-1,4],poolDepth:[.04,.62],water:[-.12,.28],liquid:[1.01,2.5],disp:[0,3],stiffness:[.3,2.5],damping:[1,10],wildlife:[0,1],rate:[.125,4],forecast:[0,4],weatherStrength:[0,1]};
+const knownDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&finite(Date.parse(d),-3786912000000,7258118400000);
+const ranges={lens:[WIDE,LONG],stop:[1,32],focus:[.06,farthest],shutter:[1/8000,4],iso:[50,12800],wb:[2500,9000],ev:[-3,3],polar:[-1,180],blades:[0,16],yaw:[-200,200],pitch:[-Math.PI/2,Math.PI/2],distance:[0,50],sensor:[0,5],optic:[0,5],film:[0,3],wind:[0,2.5],az:[-6.29,6.29],alt:[-1.58,1.58],power:[0,5],rain:[0,1],weather:[0,1],people:[0,1.5],traffic:[0,1.5],time:[0,2800],sunMode:[0,instants.length-1],neon:[0,4],fill:[0,4],finish:[0,4],skyMode:[0,3],pin:[0,2],echo:[0,2],gravity:[0,2],waves:[0,2],glow:[0,3],speed:[.1,2],backdrop:[0,5],rig:[-1,4],poolDepth:[.04,.62],water:[-.12,.28],liquid:[1.01,2.5],disp:[0,3],stiffness:[.3,2.5],damping:[1,10],wildlife:[0,1],rate:[.125,4],forecast:[0,7],weatherStrength:[0,1]};
+const knownLies=a=>({past:knownPast(a?.[0])?a[0]:undefined,snow:finite(a?.[1],0,3)?a[1]:0,warmer:finite(a?.[2],-30,30)?a[2]:0,record:unpackRecord(a?.[3])??undefined})
 const ids=new Set(['forecast','sensor','optic','film','blades','sunMode','finish','skyMode','pin','echo','backdrop','rig']);
 // JSON keeps the shortest number that round-trips exactly. Six decimal
 // places can move a prop several hundred pixels at a microscopic field.
@@ -46,6 +56,8 @@ function loadBloom(a,nodes){
 }
 const keys=Object.keys(ranges);
 const localXYZ=(p,limit)=>Array.isArray(p)&&p.length===3&&p.every(x=>finite(x,-limit,limit));
+// Over a town one may be as high as a balloon goes (flying.js), but not beside its map.
+const inTown=p=>localXYZ(p,45000)&&finite(p[0],-500,500)&&finite(p[2],-500,500)&&p[1]>=-500
 // Optional v1 extension. Keep the picked point in the same signed, local
 // coordinate frame as the eye. Never put the return pose or hit payload in a URL.
 function inspection(s,p,a,tracked=null){
@@ -59,15 +71,18 @@ function inspection(s,p,a,tracked=null){
  const id=param('optic'),prime=glass[id]
  if(id!==0&&(!tracked||!Number.isInteger(id)||!prime||prime[1]!==param('lens')||
     param('focus')<prime[3]||param('stop')<prime[2]))return null
- if(param('distance')!==0||!finite(param('focus'),inspectionNear(s),tracked?4e9:1000)||
+ if(param('distance')!==0||!finite(param('focus'),inspectionNear(s),tracked?4e9:farthest)||
    !Number.isInteger(param('sensor'))||!finite(param('sensor'),...ranges.sensor)||
    !['lens','stop','pitch','yaw'].every(k=>finite(param(k),...ranges[k])))return null;
  const point=a.slice(0,3),[,,,ratio,name,deep]=a;
  if(!localXYZ(point,tracked?2e6:typed?54551:550)||!tracked&&!finite(Math.hypot(...point.map((v,i)=>v-s.target[i])),inspectionNear(s),54001)||
    !finite(ratio,1,tracked?1e24:100000)||typeof name!=='string'||
-   !/^[A-Za-z][A-Za-z -]{0,27}$/.test(name)||(deep!==0&&deep!==1))return null;
- return {point,ratio,name,deep:!!deep,...tracked,...(a.length>=7?{meter:a[6]}:{})}
+   !/^[A-Za-z][A-Za-z -]{0,27}$/.test(name)||![0,1,2,3].includes(deep))return null;
+ // The second bit asks for the drawing. Older links have only the first.
+ return {point,ratio,name,deep:!!(deep&1),...(deep&2&&{view:'model'}),...tracked,...(a.length>=7?{meter:a[6]}:{})}
 }
+// A town as a link may carry it, or null.
+const townOf=t=>t&&typeof t.name==='string'&&t.name.length>0&&t.name.length<=80&&!/[<>\p{Cc}]/u.test(t.name)&&finite(t.lat,-85,85)&&finite(t.lon,-180,180)?{name:t.name,lat:t.lat,lon:t.lon}:null
 export function route(search,original){
  const q=new URLSearchParams(search),slug=q.get('scene')||original;
  const named=Object.keys(names).find(k=>names[k]===slug);
@@ -77,7 +92,8 @@ export function route(search,original){
  const offset=k=>{const v=+q.get(k);return Number.isInteger(v)&&Math.abs(v)<=1000000&&v%192===0?v:0};
  const lab=slug==='lab'?readPlan(q.get('plan'))??experiment():null
  if(lab)type=2
- return {type,...(lab?{lab}:{}),overlook:overlooks.find(o=>o.id===q.get('view'))?.id,field:fields.find(f=>f.id===(q.get('field')||slug))?.id,ox:offset('east'),oz:offset('north'),seed:Number.isInteger(seed)&&finite(seed,1,16000000)?seed:null,city:Math.max(i,0),hour:q.has('hour')&&finite(hour,0,23.99999)?hour:undefined,date:knownDate(date)?date:undefined}
+ const town=q.has('town')&&q.get('lat')&&q.get('lon')?townOf({name:q.get('town'),lat:+q.get('lat'),lon:+q.get('lon')}):null
+ return {type,...(lab?{lab}:{}),...(town?{town}:{}),overlook:overlooks.find(o=>o.id===q.get('view'))?.id,landmark:famous.find(o=>o.id===q.get('landmark'))?.id,field:fields.find(f=>f.id===(q.get('field')||slug))?.id,ox:offset('east'),oz:offset('north'),seed:Number.isInteger(seed)&&finite(seed,1,16000000)?seed:null,city:Math.max(i,0),hour:q.has('hour')&&finite(hour,0,23.99999)?hour:undefined,date:knownDate(date)?date:undefined,...Object.hasOwn(paths,q.get('ahead')??'')&&{ahead:q.get('ahead')}}
 }
 export function linkTo(s,base,{includeText=false}={}){
  if(s.privatePin)return null;
@@ -90,9 +106,12 @@ export function linkTo(s,base,{includeText=false}={}){
      if(s.field==='alpine'&&groveSpot(s.spot))q.set('spot',s.spot)
      if(s.ox)q.set('east',s.ox);if(s.oz)q.set('north',s.oz)
    }else if(overlooks.some(p=>s.overlook===p.id&&s.lat===p.lat&&s.lon===p.lon))q.set('view',s.overlook);
+   else if(famous.some(p=>s.landmark===p.id))q.set('landmark',s.landmark)
    else if(spots.some(a=>s.key===a[1]))q.set('city',s.key);
+   // A town out of the public list. Its name and middle say nothing about a person.
+   else if(townOf(s.town)&&!s.ox&&!s.oz){q.set('town',s.town.name);q.set('lat',s.town.lat);q.set('lon',s.town.lon)}
    else return null;
-   q.set('date',s.date);q.set('hour',+s.hour.toFixed(8))
+   q.set('date',s.date);if(s.ahead&&+s.date.slice(0,4)>NOW)q.set('ahead',s.ahead);q.set('hour',+s.hour.toFixed(8))
  }else{
    if(s.experiment){
      const plan=writePlan(s.experiment)
@@ -115,7 +134,7 @@ export function linkTo(s,base,{includeText=false}={}){
  let detail;
  if(close){
    if(s.optic!==0&&(!tracked||s.optic>=6)||!localXYZ(s.target,tracked?4e9:550)||!localXYZ(close.point,tracked?2e6:54551)||typeof close.deep!=='boolean')return null;
-   detail=[...close.point,close.ratio,close.name,+close.deep];
+   detail=[...close.point,close.ratio,close.name,+close.deep+2*(close.view==='model')];
    if(!tracked&&(s.type!==6||!localXYZ(close.point,550))){
      detail[3]*=imageScale(s)
      detail.push(close.meter??0,s.type)
@@ -133,6 +152,7 @@ export function linkTo(s,base,{includeText=false}={}){
      if(label)e.push(Array.from(label,c=>c.charCodeAt(0)))
      if(isGate(o)){e[11]??=0;e[12]=null;e[13]=o.gate}
      if(structural(o.form)){e[11]??=0;e[12]=structureRecipe(o)}
+     if(isThing(o)){e[11]??=0;e[12]=thingRecipe(o)}
      if(o.rainPart)e[14]=-1
      else if(letterParts.includes(o.letterPart))e[14]=letterParts.indexOf(o.letterPart)
    }
@@ -178,18 +198,39 @@ export function linkTo(s,base,{includeText=false}={}){
    const impacts=waterImpacts(s)
    if(impacts.length)snapshot[13]=impacts.slice(-8).map(([x,z,t,power])=>[x,z,t,power])
  }
- const recipe=JSON.stringify(snapshot);
+ // Only a camera the photographer turned. Others follow the window.
+ if(typeof s.upright==='boolean')snapshot[14]=+s.upright
+ // Another way to see.
+ if(s.eyes>0)snapshot[17]=writeEyes(s)
+ // What lies on the ground from an earlier weather, and the hours of a real one: whoever
+ // opens the link sees them and asks nobody. Place 15 belongs to what is made (dist/made.js).
+ const real=s.forecast===7&&s.record?packRecord(s.record):null
+ if(s.past||s.snow||s.warmer||real)snapshot[18]=[s.past??null,s.snow||0,s.warmer||0,...real?[real]:[]]
+ // The last frights: the flock in the picture is in the air because of them.
+ const frights=s.type===6&&s.startles?.filter(q=>q.time<=s.time&&s.time-q.time<500).slice(-6)
+ if(frights?.length)snapshot[20]=frights.map(q=>[q.time,...q.at,q.loud])
+ // What somebody has made there, as dist/made.js packs it. Old links end before it.
+ const things=s.type===6?packMade(s):null
+ if(things)snapshot[15]=things
+ // The clouds that somebody has chosen (dist/clouds.js). 15 and 16 belong to what is made and what is taken out.
+ if(knownClouds(s.clouds))snapshot[19]=s.clouds
+ // What somebody has taken out of the street, as dist/loosen.js names it.
+ if(s.type===6&&s.loosened?.length)snapshot[16]=s.loosened
+ // btoa takes Latin letters only: a word in any other script goes as its numbers.
+ const recipe=JSON.stringify(snapshot).replace(/[\u0080-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
  url.hash='v='+btoa(recipe).replace(/=+$/,'').replaceAll('+','-').replaceAll('/','_');
  return url.hash.length<=16500?url.href:null
 }
 export function restoreLink(s,hash){
  if(!hash.startsWith('#v=')||hash.length>16500)return s;
  try{
-   const [version,p,xyz,items,lamps,auto,garden,district,liquid,detail,record,entities,inputs,impacts]=JSON.parse(atob(hash.slice(3).replaceAll('-','+').replaceAll('_','/')));
+   const [version,p,xyz,items,lamps,auto,garden,district,liquid,detail,record,entities,inputs,impacts,held,things,loosened,eyes,lies,clouds,frights]=JSON.parse(atob(hash.slice(3).replaceAll('-','+').replaceAll('_','/')));
    const tracked=version===2?readSite(s,record):null
-   if(version!==1&&(!tracked||!detail)||!Array.isArray(p)||!localXYZ(xyz,tracked?4e9:detail==null?500:550))return s;
-   const copy={...s,target:xyz,auto:!!auto};
+   if(version!==1&&(!tracked||!detail)||!Array.isArray(p)||!(s.type===6&&!tracked&&detail==null?inTown(xyz):localXYZ(xyz,tracked?4e9:detail==null?500:550)))return s;
+   const copy={...s,target:xyz,auto:!!auto,upright:held===1?true:held===0?false:undefined};
    delete copy.inspect;delete copy.journal;
+   copy.clouds=knownClouds(clouds)
+   Object.assign(copy,knownLies(lies))
    if(detail!=null){
      copy.inspect=inspection(copy,p,detail,tracked);
      if(!copy.inspect)return s;
@@ -212,6 +253,12 @@ export function restoreLink(s,hash){
           finite(row[1],-4e9,4e9)&&finite(row[2],0,1e8)&&finite(row[3],.01,2)))return s
      copy.ripples=impacts
      delete copy.ripple
+   }
+   delete copy.eyes;delete copy.eyesPalette;delete copy.eyesSpan;delete copy.eyesTime;delete copy.eyesFrom
+   if(eyes!=null){
+     const seen=readEyes(eyes)
+     if(!seen)return s
+     Object.assign(copy,seen)
    }
    if(inputs!=null){
      const forces=readForces(s.type,inputs)
@@ -268,6 +315,7 @@ export function restoreLink(s,hash){
          else if(Number.isInteger(part)&&letterParts[part]&&['canyon','alpine'].includes(s.field))o.letterPart=letterParts[part]
          o.glowPower=finite(glow,0,10)?glow:0;
          if(structural(shape))restoreStructure(o,label);
+         if(shape===THING_FORM)restoreThing(o,label);
          if(shape===7&&Number.isInteger(gate)&&gateways[gate])o.gate=gate;
          if(shape===TEXT_FORM&&Array.isArray(label)&&label.length<=TEXT_LIMIT&&label.every(c=>Number.isInteger(c)&&finite(c,32,65535)))
            o.text=textLabel(String.fromCharCode(...label));
@@ -288,6 +336,19 @@ export function restoreLink(s,hash){
      copy.objects=copy.objects.map((o,i)=>({...o,entity:tags[i]}))
      copy.nextEntity=next
    }
+   if(frights!=null){
+     if(!Array.isArray(frights)||frights.length>6||!frights.every(q=>Array.isArray(q)&&q.length===5&&finite(q[0],0,2800)&&localXYZ(q.slice(1,4),2e6)&&finite(q[4],0,2)))return s
+     copy.startles=frights.map(([time,x,y,z,loud])=>({time,at:[x,y,z],loud}))
+   }
+   if(things!=null){
+     const list=unpackMade(things)
+     if(!list)return s
+     Object.assign(copy,list)
+   }
+   if(loosened!=null){
+     if(!Array.isArray(loosened)||loosened.length>2000||!loosened.every(k=>typeof k==='string'&&k.length<80))return s
+     copy.loosened=loosened
+   }else delete copy.loosened
    if(tracked?.site.object!=null){
      const o=siteOwner(copy,tracked.site).objects.find((o,i)=>(o.entity??i)===tracked.site.object)
      if(!o)return s

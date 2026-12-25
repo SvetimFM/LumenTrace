@@ -8,6 +8,7 @@ import sys
 import threading
 
 from playwright.sync_api import sync_playwright
+import instrument  # noqa: F401  The camera is remembered: these tests are about the instrument.
 from unified import Quiet, SLIDE, probe
 
 
@@ -79,7 +80,8 @@ def check(browser, origin, role, width, height, scale, side):
         page.locator('#exposeLayer').click()
         page.wait_for_function("""!document.querySelector('#exposeLayer').disabled &&
              document.querySelector('.scopeToast').textContent.includes('Saved')""")
-        assert page.evaluate('films.at(-1)') == dims
+        # A draft comes first, then the picture from before the exposure.
+        page.wait_for_function('([w,h])=>films.at(-1)[0]===w&&films.at(-1)[1]===h', arg=dims)
         assert 'Saved' in page.locator('.scopeToast').text_content()
     assert not errors, errors
     print(role, 'motion and settled sizes', frames, 'new traces on refocus', passes, flush=True)

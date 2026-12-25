@@ -1,6 +1,7 @@
 import {earthMasks} from './earth-masks.js'
 export {earthMasks}
-// Natural Earth via world-atlas. ISC in earth-atlas.js. See optics/earth-masks.py.
+// The coast of the globe is that of the tiles in dist/country.js, that of the north west of
+// America comes from Natural Earth (earth-atlas.js). See optics/earth-masks.py.
 export function make(w,h=w){
  if(typeof document==='undefined')return new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true})
  const canvas=document.createElement('canvas')
@@ -13,19 +14,6 @@ export function path(c,p,fill,width=0){
  if(width){c.strokeStyle=fill;c.lineWidth=width;c.stroke()}
  else{c.fillStyle=fill;c.fill()}
 }
-// Wrangel Island straddles ±180°. Its unwrapped polygon otherwise fills
-// almost an entire latitude band. Half-open land intervals from the same
-// Natural Earth geometry, rescanned by optics/arctic.cjs at cell centres.
-export const arcticRows=[
- [0,19,641,676,702,710,711,726,734,736,738,860,918,932,960,986,1024,1076,1086,1193,1194,1197,1198,1206,1207,1210,1213,1216,1217,1218,1219,1234,1416,1435,1448,1459,1463,1738,1739,1744,1747,1748,1749,1750,1752,1753,1757,1792,2637,2642,2643,2644,2647,2651,2652,2653,2655,2683,2820,2865,2881,2906,2920,2992,2999,3518,3551,3566,3583,3605,3608,3631,3641,3753,3755,3758,3759,3762,4094,4096],
- [0,22,642,662,665,669,702,711,712,715,728,861,918,931,954,956,961,988,1025,1082,1084,1198,1199,1205,1206,1210,1212,1213,1214,1217,1218,1236,1418,1421,1423,1432,1446,1454,1456,1757,1760,1792,1794,1801,2649,2651,2654,2685,2817,2866,2879,2904,2926,2992,2997,3520,3550,3571,3581,3609,3617,3761,4090,4096],
- [0,26,264,267,643,660,722,859,923,928,952,959,961,990,1027,1082,1083,1204,1206,1211,1213,1215,1217,1238,1443,1452,1453,1458,1461,1759,1762,1766,1768,1792,1794,1802,2642,2649,2650,2651,2655,2657,2658,2686,2812,2868,2883,2906,2930,2933,2935,2986,2996,3521,3550,3612,3619,3620,3622,3759,3761,3762,3763,3772,4087,4096],
- [0,29,262,272,644,656,715,860,951,991,1043,1046,1049,1076,1084,1195,1196,1215,1217,1238,1436,1439,1443,1449,1452,1455,1457,1755,1757,1758,1768,1801,2647,2653,2657,2687,2809,2871,2885,2913,2939,2984,2994,3524,3551,3617,3619,3756,3757,3774,4084,4096],
- [0,28,261,278,283,284,645,652,707,858,950,991,1049,1069,1072,1209,1210,1236,1434,1441,1454,1731,1732,1756,1770,1800,1953,1958,2339,2340,2341,2342,2648,2653,2663,2689,2808,2874,2886,2933,2938,2985,2995,3524,3548,3615,3619,3776,4082,4096],
- [0,24,259,277,282,288,703,858,951,991,1030,1033,1053,1066,1068,1081,1083,1207,1208,1228,1229,1231,1240,1245,1436,1440,1458,1459,1463,1731,1733,1752,1754,1756,1772,1794,1797,1801,1952,1957,2328,2330,2336,2343,2361,2363,2366,2367,2368,2370,2650,2652,2657,2661,2662,2692,2806,2874,2887,2934,2940,2941,2942,2985,2996,3529,3547,3778,3818,3843,4080,4096],
- [3,12,256,272,279,289,701,861,950,991,1033,1043,1054,1082,1084,1227,1228,1236,1238,1245,1455,1457,1460,1465,1468,1725,1731,1734,1735,1747,1749,1757,1773,1798,1799,1801,1949,1951,1952,1953,2321,2322,2328,2329,2338,2343,2359,2361,2362,2373,2651,2652,2659,2694,2805,2806,2808,2875,2889,2935,2941,2946,2947,2984,2997,3529,3546,3774,3804,3851,4081,4095]
-]
-
 // LSB-first masks and city intensity in the exact order used by planet-path.h.
 // Store only packed bits on the main thread, shared by every trip to Earth.
 export const maskBytes=2162688
@@ -61,19 +49,29 @@ export function coverage(lat,lon,sample){
  if(!k)return regional
  return (1-k)*regional+k*sample('sound',x,y)
 }
+const cubic=t=>[t*(-.5+t*(1-.5*t)),1+t*t*(-2.5+1.5*t),t*(.5+t*(2-1.5*t)),.5*t*t*(t-1)]
 const layers={globe:[0,4096,2048],region:[1048576,2048,1536],sound:[1441792,1024,1536]}
-export function landAt(atlas,lat,lon){
- // Match the bilinear footprint, edge clamp and transition of planetMask.
+// How much of the ground at a point is land. The coast runs where it is one half.
+export function landShare(atlas,lat,lon){
+ // The same line as planetMask draws, with a wider bank.
  return coverage(lat,lon,(key,u,v)=>{
-   const [start,w,h]=layers[key]
-   const x=Math.max(0,Math.min(w-1.001,u*w-.5)),y=Math.max(0,Math.min(h-1.001,v*h-.5))
-   const i=Math.floor(x)+w*Math.floor(y),fx=x%1,fy=y%1
-   const bit=j=>(atlas[start+(j>>3)]>>(j&7))&1
-   const row=j=>(1-fx)*bit(j)+fx*bit(j+1)
-   return smooth(((1-fy)*row(i)+fy*row(i+w)-.27)/.46)
- })>.5
+   const [start,w,h]=layers[key],x=u*w-.5,y=v*h-.5,i=Math.floor(x),j=Math.floor(y),a=cubic(x-i),b=cubic(y-j)
+   let land=0
+   for(let r=0;r<4;r++)for(let c=0;c<4;c++){
+     const k=w*Math.max(0,Math.min(h-1,j-1+r))+(i-1+c+w)%w
+     land+=b[r]*a[c]*(atlas[start+(k>>3)]>>(k&7)&1)
+   }
+   return smooth((land-.27)/.46)
+ })
 }
-export async function coastalLand(lat,lon){
+export const landAt=(atlas,lat,lon)=>landShare(atlas,lat,lon)>.5
+export async function shores(){
  const source=await coasts()
- return landAt(decoded??=unpackMasks(source),lat,lon)
+ decoded??=unpackMasks(source)
+ return (lat,lon)=>landShare(decoded,lat,lon)
 }
+export async function coastline(){
+ const land=await shores()
+ return (lat,lon)=>land(lat,lon)>.5
+}
+export const coastalLand=async(lat,lon)=>(await coastline())(lat,lon)

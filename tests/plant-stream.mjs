@@ -32,7 +32,8 @@ if(!isMainThread){
  const {sceneFrame}=await import('../dist/scene-frame.js')
  const {engine}=await import('../dist/world.js')
  attach('seattle',JSON.parse(read('dist/locations/seattle.json')))
- const s={...street('seattle','Seattle'),people:0,traffic:0,wildlife:1,weather:0,rain:0,
+ // Beds grow where the map has soil, here in a mapped strip of scrub.
+ const s={...street('seattle','Seattle'),target:[-127,1.25,-174],people:0,traffic:0,wildlife:1,weather:0,rain:0,
    time:.72,alt:.8,yaw:0,pitch:0,distance:0,optic:0,lens:90}
  const city=buildCity(s),patches=city.habitat.patches.slice(1,6)
  assert(patches.length>=4)

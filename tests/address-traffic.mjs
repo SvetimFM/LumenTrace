@@ -10,7 +10,8 @@ for(const key of ['seattle','tokyo','nyc']){
    let s={...base,time,target}
    city??=buildCity(s,detailView(s,side))
    moving(s,city,false,side)
-   const poses=new Map((city.population||city.bodies).map(a=>[a.seed,[a.x,a.z,a.vx,a.vz,!!a.car]]))
+   // Rooms are laid where the camera sees into them, and their people with them.
+   const poses=new Map((city.population||city.bodies).filter(a=>!a.spot?.room).map(a=>[a.seed,[a.x,a.z,a.vx,a.vz,!!a.car]]))
    return {s,poses}
  }
  const t=1.34375

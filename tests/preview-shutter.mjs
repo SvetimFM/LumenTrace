@@ -9,7 +9,7 @@ import {selection,startDetail,detailZoom} from '../dist/inspection.js'
 import {saveFrame} from '../dist/drape.js'
 import {warm} from '../dist/stream.js'
 
-const width=96,height=54,n=4,signal=AbortSignal.timeout(90000)
+const width=96,height=64,n=4,signal=AbortSignal.timeout(90000)
 const room=await nodeRoom(generate(7),width,height,2)
 const check=async s=>{
  s.shutter=.125

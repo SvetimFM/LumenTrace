@@ -61,12 +61,13 @@ fn moleculePlate(xy:vec2f,nm:f32,material:i32)->MolContact{
    }
    n=normal/r;kind=typeID;top=z;cap=contact;focus=kind!=6&&dot(a,a)==0.&&r2<.023;
  }
- let cue=1./(1.+r2/select(.0044,.023,material>=5));
+ let metal=plateOf(material)==5;
+ let cue=1./(1.+r2/select(.0044,.023,metal));
  let ground=vec3f(.003,.008,.018)+vec3f(.112,.052,.019)*sq(cue);
  let spot=.815;
  if(kind<0){return MolContact(ground*(.48+.92*spot),kind);}
- let pigments=array<vec3f,7>(vec3f(.081,.254,.282),vec3f(.89,.115,.064),vec3f(.84,.88,.89),
-   vec3f(.064,.31,.91),vec3f(.94,.542,.156),vec3f(.94,.48,.087),vec3f(.24,.36,.404));
+ let pigments=array<vec3f,8>(vec3f(.081,.254,.282),vec3f(.89,.115,.064),vec3f(.84,.88,.89),
+   vec3f(.064,.31,.91),vec3f(.94,.542,.156),vec3f(.94,.48,.087),vec3f(.24,.36,.404),vec3f(.93,.74,.10));
  let pigment=select(pigments[kind],metalColour(material),kind==5);let lamp=model3(8u);
  let ndl=dot(n,lamp);let horizon=sq(1.-n.z);
  var vis=0.;
@@ -81,7 +82,7 @@ fn moleculePlate(xy:vec2f,nm:f32,material:i32)->MolContact{
  let v=vec3f(0,0,-1)+n*(2.*n.z);
  let edge=smoothstep(.815,.95,-v.y)*(1.-smoothstep(.43,.79,abs(v.x)));
  let strip=smoothstep(.56,.89,v.x-.32*v.y);
- if(material>=5){
+ if(metal){
    let warm=smoothstep(.43,.97,v.x+.24*v.y);
    let grad=smoothstep(.34,.69,v.y+.13*v.x);
    color=pigment*(.024+.155*fill+.68*warm+.99*edge+.23*grad+direct*.83);
@@ -91,7 +92,7 @@ fn moleculePlate(xy:vec2f,nm:f32,material:i32)->MolContact{
  color+=vec3f(.26,.69,.92)*(.088*rim+.17*horizon);
  if(focus){
    let edgeGain=1.-n.z*n.z;
-   color+=vec3f(1,.64,.26)*((.025+.72*sq(sq(edgeGain)))*select(1.,.54,material>=5));
+   color+=vec3f(1,.64,.26)*((.025+.72*sq(sq(edgeGain)))*select(1.,.54,metal));
  }
  let brightness=.18+1.05*spot;
  let signal=mix(ground,color*(cap*brightness),.11+.89*smoothstep(-.79,.105,top));
@@ -116,26 +117,28 @@ fn atomMarks(v:vec2f,pitch:f32,px:f32,key:u32)->f32{
 fn atomOrbital(v:vec2f,r:f32,px:f32,Z:i32,key:u32,lighting:f32)->vec3f{
  var rho=0.;var f=0.;var angular=v.x/r;
  var hue=vec3f(.046,.683,1);var shadow=vec3f(.014,.081,.235);
- if(Z==79){
-   rho=r*.074;f=.081*sq(rho)*(sq(rho)-14.*rho+42.);
+ if(Z>=79){
+   rho=r*(.074+.0027*f32(Z-79));f=.081*sq(rho)*(sq(rho)-14.*rho+42.);
    angular=(v.x-v.y)*(v.x+v.y)/sq(r);
    hue=vec3f(1,.437,.083);shadow=vec3f(.205,.027,.009);
- }else if(Z>=24){
+ }else if(Z==47){
+   rho=r*.074;f=.22*sq(rho)*(6.-rho);
+   angular=(v.x-v.y)*(v.x+v.y)/sq(r);
+ }else if(Z>=22){
    rho=r*(.077+.003*f32(Z-24));f=.464*sq(rho);
    angular=(v.x-v.y)*(v.x+v.y)/sq(r);
-   hue=select(select(vec3f(.43,.48,.98),vec3f(.342,.636,.89),Z==26),vec3f(1,.347,.103),Z==29);
-   shadow=hue*.126;
- }else if(Z==14){
-   rho=r*.052;f=.94*rho*(4.-rho);
+ }else if(Z>=13){
+   rho=r*(.052+.0095*f32(Z-14));f=.94*rho*(4.-rho);
    hue=vec3f(.37,.275,1);shadow=vec3f(.067,.023,.196);
  }else{
    rho=r*select(.0614,.086,Z==8);f=1.36*rho;
    if(Z==8){hue=vec3f(1,.175,.066);shadow=vec3f(.237,.023,.090);}
  }
+ if(Z>8&&Z!=14&&Z!=79){hue=elementHue(Z);shadow=hue*.126;}
  let val=sq(f)*exp(-rho);let density=val*sq(angular);
  let core=exp(-r*(f32(Z)-.3)*.0378);
  let vLight=density/(density+.15);let cLight=core/(core+.22);let veil=val/(val+.3);
- let grain=atomMarks(v,select(2.3,3.3,Z==79),px,key);
+ let grain=atomMarks(v,select(2.3,3.3,Z>=47),px,key);
  let fine=atomMarks(v,.29,px,key+337u);
  let scatter=mix(grain,fine,.81*smoothstep(0.,48.,59.-r))*.75+.25;
  let fibres=atomMarks(v,.032,px,key+156u);
@@ -143,7 +146,7 @@ fn atomOrbital(v:vec2f,r:f32,px:f32,Z:i32,key:u32,lighting:f32)->vec3f{
  let light=mix(shadow,hue,.19+.69*sky);
  var tone=light*((.26*vLight+.43*density/(1.+density))*(.26+.74*scatter));
  tone+=shadow*(.12*veil+.07*val/(.07+density)*.02);
- let highlight=select(vec3f(1,.512,.188),vec3f(.25,.913,1),Z==79||Z==8);
+ let highlight=select(vec3f(1,.512,.188),vec3f(.25,.913,1),Z>=79||Z==8);
  let detail=mix(fine,fibres,.82*(1.-smoothstep(1.,10.,r)));
  tone+=highlight*((.09*cLight+.48*sq(core))*(.19+.43*sky+.38*detail));
  tone+=vec3f(.67,.844,1)*(.15*sq(vLight)*scatter+.15*sq(core)*detail);

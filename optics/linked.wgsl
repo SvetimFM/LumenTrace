@@ -129,10 +129,10 @@ fn linkedHit(p:vec3f,d:vec3f,q:vec3f,r:vec3f,launch:bool,primary:bool,reach:f32,
 fn plantStepHit(p:vec3f,d:vec3f,q:vec3f,r:vec3f,depth:i32,medium:i32,limit:i32,flower:Contact)->Event{
   var m=subjectStepHit(p,d,depth,select(medium,-1,medium==sitePath+1),limit,flower);
   if(medium<= -3){return submergedSegment(flower.t,m,medium,flower.kind);}
-  let tr=streetTransmittance(flower.t,q.y,q.y+r.y*flower.t);
-  m.light=mix(mist,m.light,tr.x);
+  let tr=streetAir(flower.t,q.y,q.y+r.y*flower.t,dot(r,sun));
+  m.light=mix(airColour,m.light,tr);
   m.weight*=tr;
-  if(q.y>cloudBase()||q.y+r.y*flower.t>cloudBase()){return lowerClouds(q,r,flower.t,m,.001*pathLength);}
+  if(q.y>cloudBase()||q.y+r.y*flower.t>cloudBase()){return behindClouds(lowerClouds(q,r,flower.t,false),m);}
   return m;
 }
 fn surfaceStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
@@ -140,7 +140,7 @@ fn surfaceStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
   let q=select(districtPoint(p),districtPupil,launch);
   let r=select(toDistrict(d),districtRay,launch);
   var street=distantHit();
-  if(!upperTransfer(q,depth,medium)){
+  if(!upperTransfer(q,r,depth,medium)){
     let hit=linkedHit(p,d,q,r,launch,launch&&u[1]==6.,54000.,medium<= -3);
     if(hit.small){return plantStepHit(p,d,q,r,depth,medium,limit,hit.plant);}
     street=hit.street;

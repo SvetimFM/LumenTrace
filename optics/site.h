@@ -2,7 +2,13 @@
 // point. For a tracked site, use the high precision differential carried
 // beside the camera ray to retain submicron detail at district distances.
 #include "detail.h"
+#include "ladder.h"
+// The colour of the picked substance where the camera meets it.
+static V ladderTone;
 static float siteU,siteV,sensorU,sensorV,sitePitch,streetPixel;
+// The slope of this ray through the objective, over its chief ray and along
+// the film.
+static float tiltU,tiltV;
 typedef struct { V slope; float tint; } Relief;
 static inline V siteNormal(V n,Relief r){
  if(dot(r.slope,r.slope)==0)return n;
@@ -43,6 +49,7 @@ static inline Relief chartRelief(V point,V normal,V d,float t,int depth,int trac
  Relief empty={0};
  V n;
  float x,y,du,dv;
+ int near=0;
  float px=((pathLength+t)*streetPixel+t*diffuseCone)*1e6f;
  float radius=hi(.00016f,4*in[1280]);
  V offset=sub(point,IN(1296));
@@ -59,6 +66,7 @@ static inline Relief chartRelief(V point,V normal,V d,float t,int depth,int trac
    grainX=in[1389];grainPageX=in[1390];grainY=in[1391];grainPageY=in[1392];
    x=in[1284];y=in[1285];
    if(!depth){
+     near=1;
      float dx=(siteU*in[1286]+siteV*in[1288])*in[1280];
      float dy=(siteU*in[1287]+siteV*in[1289])*in[1280];
      x+=1e6f*dx;y+=1e6f*dy;
@@ -69,6 +77,18 @@ static inline Relief chartRelief(V point,V normal,V d,float t,int depth,int trac
    }else{
      x+=1e6f*dot(offset,a);y+=1e6f*dot(offset,b);
    }
+   if(in[1314]>0){
+     // Straight from the film where that is finer than the chart can say.
+     float px1=x-in[1284],py1=y-in[1285];
+     if(near&&precision>=1){
+       px1=1e6f*in[1280]*(siteU*in[1286]+siteV*in[1288]);
+       py1=1e6f*in[1280]*(siteU*in[1287]+siteV*in[1289]);
+     }
+     Matter m=ladderForm(px1,py1,px);
+     if(!depth)ladderTone=v(m.r,m.g,m.b);
+     float side=dot(n,normal)<0?-1:1;
+     return (Relief){mul(mad(mul(a,m.gx),b,m.gy),side),0};
+   }
  }else{
    if(key<=0||px>=56)return empty;
    n=normal;
@@ -78,8 +98,13 @@ static inline Relief chartRelief(V point,V normal,V d,float t,int depth,int trac
  }
  float cosine=hi(.14f,fabsf(dot(d,n)));
  du=dot(d,a)/cosine;dv=dot(d,b)/cosine;
+ if(near){
+   du+=tiltU*in[1286]+tiltV*in[1288];
+   dv+=tiltU*in[1287]+tiltV*in[1289];
+ }
  V r=reliefQuery(x,y,px,grainSeed,material,du,dv);
- float gain=material==3?.035f:material>=5?.26f:1;
+ const int kind=reliefOf(material);
+ float gain=kind==3?.035f:kind==5?.26f:1;
  if(dot(n,normal)<0)gain=-gain;
  return (Relief){mul(mad(mul(a,r.x),b,r.y),gain),r.z};
 }

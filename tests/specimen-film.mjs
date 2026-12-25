@@ -8,7 +8,8 @@ import {renderFilm} from '../dist/agent-film.js'
 import {exposeFrame} from '../dist/exposure.js'
 import {endField} from '../dist/inspection.js'
 
-const width=128,height=80,aspect=width/height,frames=13,signal=new AbortController().signal
+// A photograph is the whole sensor. The film has the same shape.
+const width=126,height=84,aspect=width/height,frames=13,signal=new AbortController().signal
 const m=readSlide('https://example.org/?slide=8&seed=8322')
 m.aspect=aspect
 const base=specimenScene(m),start=describeCamera(base).field
@@ -30,7 +31,8 @@ try{
      assert.equal(specimenInfo(scene.specimen,aspect).field,stats.observation.field)
      const bytes=Buffer.from(await raw.arrayBuffer())
      if(i===6){
-       for(const tag of ['Illustrative model','Quarks and gluons','Carbon-12','0.65 fm'])assert(bytes.includes(tag),tag)
+       for(const tag of ['Deep inelastic scattering','The smallest scale measured','Carbon-12','0.5 am'])assert(bytes.includes(tag),tag)
+       assert(!bytes.includes('Illustrative model'))
      }
      result.push({bytes,pixels:canvas.image.data.slice()})
    }})

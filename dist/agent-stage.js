@@ -9,7 +9,10 @@ import {frameBasis,lensCentre} from './spatial.js'
 import {TEXT_FORM,TEXT_LIMIT,textLabel} from './lettering.js'
 import {structural,structureRecipe,restoreStructure} from './structure-geometry.js'
 import {gels} from './lighting.js'
+import {groups,isThing,isLamp,catalogue,search,become,stand,takes,rowOfThing,realRadius,sizeOf,sizeText,THING_FORM} from './catalogue.js'
+import {substances,substanceId} from './substance.js'
 import {saveFrame} from './drape.js'
+import {madeActions,madeProperties,editMade,describeMade} from './made-agent.js'
 
 const tabletop=Object.keys(materials)
 const number=(minimum,maximum,description)=>({type:'number',minimum,maximum,description})
@@ -19,9 +22,13 @@ const actions=['add','update','remove']
 export const stageSchema={
  type:'object',additionalProperties:false,required:['action'],
  properties:{
-   action:names([...actions,'lamp'],'Add, change or remove one prop. Use lamp to change a studio key, fill or rim light.'),
+   action:names([...actions,'lamp',...madeActions],'Add, change or remove one prop. Use lamp to change a studio key, fill or rim light. In a street, make puts anything there by its name (thousands are possible), remake changes, unmake removes and throw lets something fly and fall.'),
+   ...madeProperties,
    id:integer(0,maxDistrictProps-1,'Zero-based prop or lamp index. Omit for add. Indices change after removal.'),
    shape:names([...shapes,...forms],'See the current stage for supported shapes.'),
+   thing:{type:'string',minLength:2,maxLength:40,description:'Name of a thing for the shape Thing in a district, at its real size: chair, lamp.arc, bicycle. The stage lists all of them.'},
+   substance:{type:'string',minLength:2,maxLength:30,description:'What a thing is made of, such as oak or brass, where it leaves the choice. original takes the choice back.'},
+   colour:{type:'string',minLength:7,maxLength:8,description:'Colour of a thing as #rrggbb, where it leaves the choice. original takes the choice back.'},
    text:{type:'string',minLength:1,maxLength:TEXT_LIMIT,description:'Text sculptures in districts. Uppercase Latin and Cyrillic, digits and simple punctuation.'},
    material:names([...finishes,...tabletop],'District Light emits a gel color. Other district materials can glow.'),
    screenX:number(0,1,'Fraction from left, in the current viewfinder. Defaults to centre for new objects.'),
@@ -30,7 +37,7 @@ export const stageSchema={
    x:number(-550,550,'Local X in metres. Use x, y, z instead of screen coordinates.'),
    y:number(-550,550,'Local Y in metres, positive up. District props clear terrain or the bed of a body of water. Negative elevations can submerge objects.'),
    z:number(-550,550,'Local Z in metres.'),
-   radius:number(.01,4,'Shape scale in metres. Studio 0.01–0.48, district 0.06–4.'),
+   radius:number(.01,4,'Shape scale in metres. Studio 0.01–0.48, district 0.06–4. A thing has its real size unless you give half its longest side here.'),
    angle:number(-180,180,'Rotation about the vertical axis in degrees.'),
    roughness:number(0,.45,'Surface roughness.'),
    ior:number(1.01,2.5,'Index of refraction of a glass material.'),
@@ -50,8 +57,10 @@ const rad=Math.PI/180
 const rounded=x=>+x.toFixed(5)
 function cityKit(s){
  const n=propCapacity(s)
- return {shapes,materials:finishes,maxObjects:n,maxLights:n,radius:[.06,4]}
+ return {shapes,materials:finishes,maxObjects:n,maxLights:n,radius:[.06,4],things:thingList()}
 }
+// All the names, by group.
+const thingList=()=>Object.fromEntries(groups.map(g=>[g,catalogue().filter(row=>row.group===g).map(row=>row.name)]).filter(([,list])=>list.length))
 const studioKit={shapes:forms,materials:tabletop,maxObjects:30,radius:[.01,.48]}
 const kitFor=s=>s.type===6?cityKit(s):studioKit
 const poseKeys=['screenX','screenY','depth'],axes=['x','y','z']
@@ -75,7 +84,7 @@ export function describeStage(s,{width,height}={}){
  }))}
  if(s.type>6)return {actions:[],hint:'Set up props in a district before mounting Rain Glass.'}
  const kit=kitFor(s)
- return {actions,...kit,...(s.type===6?{gels}:{}),objects:s.objects.map((o,id)=>{
+ return {actions:s.type===6?[...actions,...madeActions]:actions,...kit,...(s.type===6?{gels,made:describeMade(s)}:{}),objects:s.objects.map((o,id)=>{
    const pose=project(s,o,width,height)
    const data={id,shape:kit.shapes[o.form],material:kit.materials.find(m=>m===o.material),
      x:rounded(o.x),y:rounded(o.y),z:rounded(o.z),radius:rounded(o.r),
@@ -88,6 +97,14 @@ export function describeStage(s,{width,height}={}){
      if(s.type===6)data.glow=o.glowPower||0
    }
    if(structural(o.form))[data.planSeed,data.modules,data.rise]=structureRecipe(o)
+   if(isThing(o)){
+     const row=rowOfThing(o),scale=o.r/realRadius(o.thing)
+     for(const k of ['material','roughness','ior','glow'])delete data[k]
+     Object.assign(data,{thing:o.thing,title:row.title,size:sizeOf(o.thing,scale).map(rounded),realSize:Math.abs(scale-1)<.02,sizeFrom:row.source||'usual size, not published'})
+     if(o.substance!=null)data.substance=substances[o.substance].name
+     if(o.colour!=null)data.colour='#'+o.colour.toString(16).padStart(6,'0')
+     if(isLamp(o.thing))data.power=o.energy
+   }
    return data
  })}
 }
@@ -113,12 +130,65 @@ function position(s,o,p,w,h,adding){
  }else for(const k of axes)if(p[k]!==undefined)o[k]=p[k]
 }
 
+// A thing of the catalogue: at its real size, standing on the ground, unless
+// the agent says otherwise.
+function changeThing(s,o,p,has,add,w,h){
+ if(p.text!==undefined||has(architecture)||has(['material','glow','ior','roughness','gel']))throw Error('A thing takes thing, substance, colour, power, angle, radius and a position.')
+ const name=p.thing??(isThing(o)?o.thing:undefined)
+ if(name===undefined)throw Error('Name a thing. The stage lists them under things.')
+ const rows=catalogue(),row=rows.find(row=>row.name===name)
+ if(!row){
+   const close=search(name).slice(0,8)
+   throw Error('No thing is called '+name.slice(0,40)+'. '+(close.length?'Close to it: '+close.map(q=>q.name).join(', ')+'.':'The stage lists them under things.'))
+ }
+ const bottom=o.y-halfSizes(o)[1],kept=isThing(o)&&o.thing===name?{colour:o.colour,substance:o.substance}:{},can=takes(name)
+ const wish={...kept},power=isThing(o)&&o.thing===name?o.energy:undefined,size=isThing(o)&&o.thing===name?o.r:undefined
+ if(p.substance!==undefined){
+   const id=p.substance==='original'?null:substanceId(p.substance)
+   if(id===undefined)throw Error('No substance is called '+p.substance+'. '+substances.map(q=>q.name).join(', ')+'.')
+   if(!can.substance)throw Error('A '+row.title.toLowerCase()+' has the substances it is made of.')
+   wish.substance=id
+ }
+ if(p.colour!==undefined){
+   if(p.colour!=='original'&&!/^#[0-9a-f]{6}$/i.test(p.colour))throw Error('Give a colour as #rrggbb.')
+   if(!can.colour)throw Error('A '+row.title.toLowerCase()+' has the colours of its substances.')
+   wish.colour=p.colour==='original'?null:parseInt(p.colour.slice(1),16)
+ }
+ if(o.material==='Light')setFinish(o,'Porcelain')
+ become(o,name,wish)
+ if(power!==undefined)o.energy=power
+ if(p.power!==undefined){
+   if(!isLamp(name))throw Error('Only a lamp has power.')
+   o.energy=p.power
+ }
+ if(p.radius!==undefined)o.r=p.radius
+ else if(size!==undefined)o.r=size
+ if(add&&!has(poseKeys)&&!has(axes)){
+   if(!(w>0&&h>0))throw Error('A visible viewfinder is required to place a prop.')
+   stand(s,o,w,h)
+ }else{
+   position(s,o,add?{...p,radius:o.r}:p,w,h,add)
+   if(p.y===undefined&&!has(['screenY','depth'])&&(add||has(axes)))o.y=propFloor(s,o)
+   else if(!add&&p.y===undefined&&!has(poseKeys)&&!has(axes))o.y=bottom+halfSizes(o)[1]
+ }
+ if(p.angle!==undefined)o.angle=p.angle*rad
+ o.y=Math.max(o.y,propFloor(s,o))
+ return within(s,o)
+}
+function within(s,o){
+ if(!axes.every(k=>Number.isFinite(o[k]))||Math.max(Math.abs(o.x),Math.abs(o.y),Math.abs(o.z))>550)
+   throw Error('Position exceeds the local scene. Move closer or choose a smaller depth.')
+ return s
+}
+
 export function editStage(scene,input,view={}){
  if(scene.type===13&&scene.lightField===hereWindow&&scene.paneSite){
    const pane=saveFrame(scene)
    pane.paneSite=editStage({...pane.paneSite,time:pane.time},input,view)
    return pane
  }
+ // What is made in a street lives in scene.made, whoever makes it.
+ if(madeActions.includes(input.action))return edited(scene,editMade(saveFrame(scene),input,view))
  return edited(scene,changeStage(scene,input,view))
 }
 function changeStage(scene,input,{width,height}){
@@ -157,9 +227,11 @@ function changeStage(scene,input,{width,height}){
    if(city)Object.assign(o,{gel:4,energy:2.5,glowPower:0})
    appendEntity(s,o)
  }
- const shape=p.shape??(p.text!==undefined?'Text':kit.shapes[o.form])
+ const shape=p.shape??(p.text!==undefined?'Text':p.thing!==undefined?'Thing':kit.shapes[o.form])
  const material=p.material??(add&&city?'Light':o.material)
  if(!kit.shapes.includes(shape)||!kit.materials.includes(material))throw Error('Unsupported shape or material. Check the current stage options.')
+ if(city&&shape===shapes[THING_FORM])return changeThing(s,o,p,has,add,width,height)
+ if(has(['thing','substance','colour']))throw Error('Use the shape Thing for a thing, its substance and its colour.')
  o.form=kit.shapes.indexOf(shape)
  if(material!==o.material)setFinish(o,material)
  if(o.form===TEXT_FORM){
@@ -187,7 +259,5 @@ function changeStage(scene,input,{width,height}){
  }
  position(s,o,p,width,height,add)
  if(city)o.y=Math.max(o.y,propFloor(s,o))
- if(!axes.every(k=>Number.isFinite(o[k]))||Math.max(Math.abs(o.x),Math.abs(o.y),Math.abs(o.z))>550)
-   throw Error('Position exceeds the local scene. Move closer or choose a smaller depth.')
- return s
+ return within(s,o)
 }

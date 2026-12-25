@@ -116,5 +116,7 @@ try{
  }
  console.log({count,id,fieldError,eyeError,px,probes,models:[...models]})
  assert(fieldError<1e-9&&eyeError<1e-9&&px<=1)
- assert(log.some(a=>a.field===6.5e-16))
+ // The quarks are a stop on the way now, so this width passes through
+ // an exponential and carries its rounding.
+ assert(log.some(a=>Math.abs(a.field/6.5e-16-1)<1e-12))
 }finally{await close()}

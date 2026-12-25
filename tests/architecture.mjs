@@ -3,6 +3,7 @@ import {lotSeed,bridgeKit} from '../dist/architecture.js'
 import {generateField,frameField} from '../dist/field.js'
 import {attach,street,buildCity,detailView} from '../dist/streets.js'
 import {earcut} from '../dist/geo.js'
+import {solidLimit} from '../dist/budget.js'
 
 // Signed coordinate symmetry used to clone 854 lots in this neighbourhood.
 const streams=new Set()
@@ -54,7 +55,7 @@ for(const id of ['estuary','quay','orbit']){
    const c=buildCity(s,detailView(s))
    const n=(c.static.length-c.static[1])/16
    geometries.push(n)
-   assert(n<=30000&&c.static.every(Number.isFinite))
+   assert(n<=solidLimit&&c.static.every(Number.isFinite))
    if(id==='orbit')assert(c.stats.instruments>1600)
    if(id==='estuary')assert(c.stats.bridges>2)
  }

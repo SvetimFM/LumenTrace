@@ -5,8 +5,11 @@
 import {coverAt,settlement} from './land-cover.js'
 import {heightAt} from './ground.js'
 import {inside} from './mapdata.js'
+import {lawnsOf,covered} from './habitat.js'
 import {lotSeed} from './architecture.js'
+import {grounds} from './facts.js'
 import {pier} from './continuum.js'
+import {extents,inTheWay} from './solids.js'
 
 const starts={
  tokyo:[1.0625,-6.125],seattle:[-5.25,-.75],nyc:[-4.5,4.3125],
@@ -31,6 +34,9 @@ function bounds(polygons,x,z){
 export function beds(A,g,s,view,avoid){
  const {ox=0,oz=0,field}=g,cx=view.x+ox,cz=view.z+oz
  const wild=!g.ground&&(g.wild||g.synthetic||field==='alpine'||field==='canyon')
+ // A mapped city has soil where the map has a park or a flower bed. Only the
+ // surveyed first planter stands on the pavement.
+ const mapped=g.version>=2,lawns=mapped?lawnsOf(g):null,soil=(x,z)=>covered(lawns,x,z,0)
  // The root catalogue is a property of the parcel. Height can
  // change the representation, never which roots a lens may search.
  if(g.biome==='sea'||g.ground?.code===4)return []
@@ -42,8 +48,8 @@ export function beds(A,g,s,view,avoid){
    // Plant in soil outside developed parcels. A road crossing a field
    // should not turn every cluster into a row of concrete planters.
    const cover=g.ground?coverAt(g,x-ox,z-oz,.47):null
-   if(cover==='sand'||cover==='farmland'||cover==='water'||cover==='building'||cover==='road')return
-   const planter=g.ground?!cover&&settlement(g,x-ox,z-oz)>.2:!wild
+   if(cover==='sand'||cover==='farmland'||cover==='water'||cover==='building'||cover==='road'||cover==='path')return
+   const planter=g.ground?!cover&&settlement(g,x-ox,z-oz)>.2:!wild&&!(mapped&&soil(x-ox,z-oz))
    const y=heightAt(g.ground,x-ox,z-oz)
    out.push({id,anchor:[x,y+1,z],heading:pier.heading,waterfront:false,priority,d,planter})
  }
@@ -55,12 +61,13 @@ export function beds(A,g,s,view,avoid){
    const c=Math.cos(pier.heading),b=Math.sin(pier.heading)
    add(round(16*(pier.anchor[0]+1.06*c+.82*b))/16,round(16*(pier.anchor[2]-1.06*b+.82*c))/16,true)
  }
- const obstacles=bounds(g.buildings.concat(g.water),view.x,view.z)
+ const obstacles=bounds(grounds(g).concat(g.water),view.x,view.z)
  const roads=[]
  for(const a of A){
-   const [,y,,kind,w,h,l]=a
-   if(kind!==3&&kind!==7&&kind!==16||y-h>1.8||y+h<.02)continue
-   if(abs(a[0]-view.x)<w+l+80&&abs(a[2]-view.z)<w+l+80)roads.push(a)
+   const [,y,,kind]=a,[w,h,l]=extents(a)
+   // Nothing flowers under the deck of a bridge or a flight of steps.
+   if(kind!==3&&!inTheWay(kind)&&kind!==16||y-h>1.8&&!(mapped&&w*l>.5)||y+h<.02)continue
+   if(abs(a[0]-view.x)<w+l+80&&abs(a[2]-view.z)<w+l+80)roads.push([a,w,l])
  }
  const safe=(x,z)=>{
    for(const {l,r,t,b,p} of obstacles){
@@ -68,9 +75,9 @@ export function beds(A,g,s,view,avoid){
      if(inside(x,z,p)||inside(x+.75,z-.4,p)||inside(x-.42,z,p)||
         inside(x,z+.42,p)||inside(x+.42,z,p)||inside(x,z-.42,p))return false
    }
-   for(const a of roads){
+   for(const [a,w,l] of roads){
      const u=x-a[0],v=z-a[2]
-     if(abs(u*a[7]-v*a[8])<a[4]+.47&&abs(u*a[8]+v*a[7])<a[6]+.47)return false
+     if(abs(u*a[7]-v*a[8])<w+.47&&abs(u*a[8]+v*a[7])<l+.47)return false
    }
    return true
  }
@@ -83,7 +90,7 @@ export function beds(A,g,s,view,avoid){
        const key=lotSeed(s.seed,i,j,293+k)
        const x=i*pitch+2+(key%321)/16,z=j*pitch+2+((key>>>16)%321)/16
        if(start&&hypot(x-start[0],z-start[1])<5||avoid(x,z))continue
-       if(!safe(x-ox,z-oz))continue
+       if(mapped&&!soil(x-ox,z-oz)||!safe(x-ox,z-oz))continue
        add(x,z)
        break
      }

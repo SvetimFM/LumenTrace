@@ -1,5 +1,6 @@
 // Walk and photograph through the same room. PROOFS=/tmp/proofs with
 // SAMPLES=32 also reproduces the three 456 × 240 Seattle views as PPMs.
+import {cityLimit,treeWords} from '../dist/budget.js'
 import assert from 'node:assert/strict'
 import {readFileSync as read,writeFileSync as write,mkdirSync} from 'node:fs'
 import {join} from 'node:path'
@@ -24,7 +25,7 @@ Object.assign(s,cafeView(s),{seed:w.seed})
 sunlight(s)
 const city=buildCity(s)
 const grid=barriers(city.static)
-assert(city.stats.cafe>200&&city.static.length<=960004)
+assert(city.stats.cafe>200&&city.static.length<=treeWords(cityLimit))
 const near=(a,b)=>assert(Math.abs(a-b)<.0001,a+' vs '+b)
 const paneErrors=[]
 // A shade and the light sampled by every receiver must have the same ID.
@@ -131,7 +132,7 @@ for(const id of ['quay','estuary']){
  for(const lens of [8,1200]){
    const district=buildCity({...scene,lens})
    const index=barriers(district.static)
-   assert(district.shops.length>=2&&district.static.length<=960004)
+   assert(district.shops.length>=2&&district.static.length<=treeWords(cityLimit))
    if(!first)first=district.shops
    else assert.deepEqual(district.shops,first,'The lens must not move doors')
    for(const shop of district.shops){

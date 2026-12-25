@@ -23,7 +23,8 @@ for(const key of ['dusk','behind','through','film']){
  const s=mountWindow({...generate(13,13130),lens:110,shutter:1/250,sheet:key==='film'?.28:0,time:1},ground,city)
  if(key!=='dusk'){
    s.paneSite.az=ground.yaw+(key==='behind'?0:Math.PI)
-   s.paneSite.alt=.36
+   // Lower than this, a tower 286 m away stands before the sun.
+   s.paneSite.alt=process.argv.includes('--shade')?.36:.5
    s.paneSite.weather=0
  }
  const {geometry,dynamic,params}=sceneFrame(s,{aspect:w/h,bounces:9})

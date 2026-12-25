@@ -3,6 +3,7 @@
 import {pins,pinAt,chartOffset} from './earth-navigation.js'
 import {orbitHeight,ceiling} from './earth-flight.js'
 import {path} from './earth-coast.js'
+import {unpack} from './facts.js'
 
 const prompts={
  seattle:'Follow the line of the piers. Find its echo in a railing.',
@@ -52,7 +53,7 @@ async function sketch(canvas,pin){
  try{
    const response=await fetch(new URL('./locations/'+pin.city+'.json',import.meta.url))
    if(!response.ok||!canvas.isConnected)return
-   const g=await response.json()
+   const g=unpack(await response.json())
    if(!canvas.isConnected)return
    const c=canvas.getContext('2d')
    const [x,z]=chartOffset(...pin.origin,pin.lat,pin.lon)

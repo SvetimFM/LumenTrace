@@ -7,6 +7,7 @@ import re
 import sys
 import threading
 from playwright.sync_api import sync_playwright
+import instrument  # noqa: F401  The camera is remembered: these tests are about the instrument.
 from convergence import Quiet
 
 CHECK = r"""
@@ -20,7 +21,8 @@ async revision => {
  room.workerBudget=2
  // Suppress unrelated live previews while retaining the real camera workers.
  const uncover=room.cover(true)
- const width=96,height=54,samples=2,bounces=4
+ // The shutter records the whole 3:2 sensor, so the takes it is compared with do too.
+ const width=96,height=64,samples=2,bounces=4
  room.aspect=width/height
  room.physicalSide=960
  const digest=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data))).join('.')
@@ -82,7 +84,7 @@ async revision => {
  slide.aspect=width/height
  const base=room.scene=specimenScene(slide)
  const look=await run({raw:true})
- const limit=6.5e-16
+ const limit=5e-19
  const plan={fps:12,duration:1,speed:0,easing:'linear',keyframes:[
    {at:1/12,field:look[0].field},{at:.5,field:limit},{at:11/12,field:look[0].field}]}
  const scale=await run({raw:true,frames:13,fps:12,...captureTrack(base,plan,13,{width,height})})
@@ -90,7 +92,7 @@ async revision => {
  check(Math.abs(scale[6].field/limit-1)<1e-9&&scale[6].linear!==look[0].linear,'scale crossing')
  uncover(false)
  room.team.forEach(w=>w.terminate())
- return 'Shutter / DNG equality, camera paths, cancellation, GPU retry, optical to 0.65 fm round trip, flower, silk, wet-glass and Quay replay passed.'
+ return 'Shutter / DNG equality, camera paths, cancellation, GPU retry, optical to 0.5 am round trip, flower, silk, wet-glass and Quay replay passed.'
 }
 """
 

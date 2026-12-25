@@ -53,8 +53,8 @@ static Surface lenses[6][17]={{{0}},
  {-15.0404,0,1,6.52},
 },
 };
-static float filmZ,iris,vertex[17],focusCache=-1;
-static int lensID,nl,cacheLens=-1;
+static float filmZ,iris,vertex[17],focusCache=-1,irisCache;
+static int lensID,nl,cacheLens=-1,bladeCache;
 static V pupil[129];
 static float paraxial(float x,float slope){
   float z=0;
@@ -97,6 +97,37 @@ static V stopAt(float radius,float x,float y){
   if(!glass(&p,&d,1))return v(100,0,0);
   return p;
 }
+// By how much a ray from the centre of the film misses the axis at the set
+// distance, as an angle, which stays finite out to the stars.
+static int axialMiss(float film,float aim,float *miss){
+  V p=v(0,0,-film),d=norm(v(aim,0,film));
+  if(!glass(&p,&d,0))return 0;
+  *miss=p.x/(focus*1000)+d.x/d.z;
+  return 1;
+}
+// Rays through the rim of a spherical lens cross the axis elsewhere than
+// those near its centre, so the paraxial plane is not where the picture is
+// sharpest. Contrast autofocus finds the plane where the whole bundle
+// through the working iris is narrowest. Start at the paraxial one and
+// minimise the mean square of the spot. That is nearly a parabola, so two
+// steps do, even for a soft portrait lens.
+static void focusFilm(void){
+  enum {rings=24};
+  filmZ=-paraxial(0,1)/paraxial(1,0);
+  float corner=blades>=3?cosf(PI/blades):1;
+  for(int pass=0;pass<2;pass++){
+    float spread=(stopAt(0,.025f,0).x-stopAt(0,-.025f,0).x)*20,step=.002f*filmZ,slope=0,curve=0;
+    for(int i=0;i<rings;i++){
+      float r=sqrtf((i+.5f)/rings),aim=iris*r/spread,a,b;
+      if(!axialMiss(filmZ,aim,&a)||!axialMiss(filmZ+step,aim,&b))continue;
+      // The blades cut the corners off the outer rings.
+      float open=r>corner?1-blades/PI*acosf(corner/r):1;
+      b-=a;slope+=open*a*b;curve+=open*b*b;
+    }
+    if(!(curve>0))return;
+    filmZ-=step*slope/curve;
+  }
+}
 static void cameraSetup(){
   lensID=(int)in[47];
   if(lensID<1||lensID>5){lensID=0;return;}
@@ -118,9 +149,9 @@ static void cameraSetup(){
     z+=l[i].gap;vertex[i]=z;
     if(!l[i].r)iris=l[i].diam*.5f*lo(1,(lensID==5?in[1081]:lensID==1?2:lensID==3?5.6f:4)/in[34]);
   }
-  if(cacheLens==lensID&&focusCache==focus)return;
-  cacheLens=lensID;focusCache=focus;
-  filmZ=-paraxial(0,1)/paraxial(1,0);
+  if(cacheLens==lensID&&focusCache==focus&&irisCache==iris&&bladeCache==blades)return;
+  cacheLens=lensID;focusCache=focus;irisCache=iris;bladeCache=blades;
+  focusFilm();
   float x=0;
   for(int j=0;j<=128;j++){
     float r=j*.25f;

@@ -6,6 +6,7 @@ import {snapshot,selection,anchorLens,startDetail,detailZoom,detailLimits,detail
 import {detailView} from '../dist/streets.js'
 import {pointRay} from '../dist/stage.js'
 import {forestProbe,inspectFrame} from './inspection-fixture.mjs'
+import {idealLens} from './ideal-fixture.mjs'
 
 const near=(a,b,tol=1e-6)=>assert(Math.abs(a-b)<tol,a+' != '+b)
 const camera=engine(new WebAssembly.Module(read('dist/lens.wasm'))),atlas=read('dist/type.bin')
@@ -14,7 +15,7 @@ assert.equal(selection([-4,22,NaN,0,0,9]),null)
 const fixture=await forestProbe()
 for(const name of ['Bark','Foliage','Object']){
  const s=fixture(name),home=snapshot(s)
- const {hit,chosen}=inspectFrame(camera,atlas,s)
+ const {hit,chosen,params}=inspectFrame(camera,atlas,s)
  assert.equal(chosen.name,name)
  // A TypedArray slice drops the actor's undeformed hit coordinates.
  // Keep every property of the original pick except the subsequent meter reading.
@@ -24,14 +25,15 @@ for(const name of ['Bark','Foliage','Object']){
  const {point}=chosen,kind=materialFor(s,hit).mode
  const manual=exposure({...s,auto:false})
  if(name==='Bark')assert(hit.meter>1)
- function render(i){
+ function render(i,params){
    if(!process.argv[2]||name==='Object')return
+   if(process.env.IDEAL)camera.set(idealLens(params))
    const w=700,h=360,n=8,film=new Float32Array(w*h*3),image=new Uint8ClampedArray(w*h*4)
    for(let y=0;y<h;y+=32)film.set(camera.batch(w,h,y,Math.min(32,h-y),0,n),3*y*w)
    develop(image,film,w,h,n,s)
    write(process.argv[2]+'/'+name+i+'.rgba',image)
  }
- render(0)
+ render(0,params)
  assert(startDetail(s,chosen))
  // The object chart is local f32. The public district tuple rounds the
  // same point again at the elevation of this grove. Require sub-micron
@@ -61,7 +63,7 @@ for(const name of ['Bark','Foliage','Object']){
    assert.deepEqual(view.inspect,support)
    if(key)assert.equal(view.key,key)
    key=view.key
-   render(i+1)
+   render(i+1,pick.params)
  }
  detailZoom(s,life);near(detailSpan(s,700,360),36)
  leaveDetail(s);assert.deepEqual(snapshot(s),home)

@@ -1,6 +1,7 @@
 // Simulate both structured-clone boundaries with the actual worker module.
 // A still or Gallery link far down the clock must not block the main
-// thread on a full contact replay. Timings are reported independently.
+// thread on a full contact replay. A moment between two ticks needs both of them:
+// the worker hands over the first one. Timings are reported independently.
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
 
@@ -43,7 +44,7 @@ for(const key of ['seattle','tokyo']){
  assert(!JSON.stringify(prompt.job).includes(s.photo))
  assert(!JSON.stringify(prompt.job).includes('"power"'))
  console.log(key,'initial main thread steps',work.steps-before.steps,'checkpoint bytes',before.bytes)
- assert(work.steps-before.steps<=1,'cold Gallery link replayed the entire simulation on the main thread')
+ assert(work.steps-before.steps<=2,'cold Gallery link replayed the entire simulation on the main thread')
  assert(before.bytes>0&&before.bytes<=1024*1024)
  // A repeat view needs no extra solver work on either thread.
  const next=await mesh(s,fresh)

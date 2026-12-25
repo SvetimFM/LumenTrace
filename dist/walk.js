@@ -1,26 +1,53 @@
 import {ceiling,terrestrial,orbitLimit,flightHeight,clearance,terrainWeight,touchdown,settling} from './earth-flight.js'
 import {heightAt} from './ground.js'
 import {moveThroughTraffic} from './traffic.js'
+import {extents,inTheWay,roundPost} from './solids.js'
+import {floorAt} from './pavement.js'
+import {edition} from './hidden.js'
 // Index the actual oriented boxes used for walls, including simplified distant buildings.
 const cell=12, radius=.34;
 const key=(x,z)=>Math.floor(x/cell)*10000+Math.floor(z/cell);
-export function barriers(tree,ground){
+// How high the paved floor lies around somebody who walks: a kerb, steps, a foot
+// bridge, the floor of a shop. The mean over one step, so that stairs are a
+// slope for the eye. reach: nobody lifts a foot higher than that.
+const tread=[[.26,0],[-.26,0],[0,.26],[0,-.26],[.16,.16],[-.16,.16],[.16,-.16],[-.16,-.16]],knee=1.25,edge=.45
+function paved(floor,x,z,reach){
+  const own=floorAt(floor,x,z,reach)
+  let sum=own
+  for(const [u,v] of tread){const h=floorAt(floor,x+u,z+v,reach);sum+=Math.abs(h-own)<edge?h:own}
+  return sum/9
+}
+// The same above what one stands on: the land, or the deck of a bridge, which has no
+// pavement of the street below it.
+function laid(floor,ground,x,z,y,bed){
+  const land=heightAt(ground,x,z)
+  return Math.max(0,land+paved(floor,x,z,y-land-knee)-bed)
+}
+export function barriers(tree,ground,floor){
   tree=tree?.source||tree;
   const grid=new Map();
   if(!tree?.[0])return grid;
   for(let i=tree[1];i<tree.length;i+=16){
     const type=tree[i+3],theme=tree[i+10]
     const trunk=type===9&&theme>=126&&theme<=128&&tree[i+4]>.045&&tree[i+15]>.93
-    if(type!==1&&type!==7&&!trunk)continue
-    const base=heightAt(ground,tree[i],tree[i+2])
+    if(type!==1&&!inTheWay(type)&&!trunk)continue
+    const [w,h,l]=extents(tree,i),y=tree[i+1]
+    const base=heightAt(ground,tree[i],tree[i+2],y+h)
     // Include low posts, railings and planters. Gallery photographs remain
     // traversable as gateways. Do not turn a flat deck into a wall.
-    const prop=type===7&&theme<101&&tree[i+1]+tree[i+5]>base+.36&&tree[i+1]-tree[i+5]<base+2.25&&Math.abs(tree[i+14])<.1
+    // On a bridge people stand higher than the ground below it.
+    const stand=base+(floor&&y-h>=base+2.25&&y-h<base+400?floorAt(floor,tree[i],tree[i+2],y-h-base+.3):0)
+    const prop=inTheWay(type)&&(theme<101||theme>=200)&&y+h>base+.36&&y-h<stand+2.25&&Math.abs(tree[i+14])<.1
+    // One walks around a post as around a tree.
+    const post=roundPost(tree,i),round=trunk||post
     const slab=type===7&&tree[i+11]===967
+    // What one treads on: a step ends where it ends, and the next one higher up is not
+    // in the way of whoever stands on the one before it.
+    const step=!!floor&&type===7&&Math.abs(floorAt(floor,tree[i],tree[i+2],y+h-base+.04)-(y+h-base))<.04
     if(type!==1&&!prop&&!trunk&&!slab)continue;
-    const [x,y,z,,w,h,l,c,s]=tree.subarray(i,i+9);
+    const x=tree[i],z=tree[i+2],c=tree[i+7],s=tree[i+8]
     if(trunk&&y-h>base+2.4)continue
-    const wall={x,y,z,w,h,l,c,s,trunk,prop,slab};
+    const wall={x,y,z,w:post?Math.max(w,l):w,h,l,c,s,round,trunk,prop,slab,step};
     const dx=Math.abs(w*c)+Math.abs(l*s)+radius,dz=Math.abs(w*s)+Math.abs(l*c)+radius;
     for(let a=Math.max(-320,x-dx);a<Math.min(320,x+dx)+cell;a+=cell){
       for(let b=Math.max(-320,z-dz);b<Math.min(320,z+dz)+cell;b+=cell){
@@ -35,23 +62,37 @@ export function barriers(tree,ground){
 const clamp=(x,b)=>Math.min(b,Math.max(-b,x));
 export function move(grid,pos,vx,vz,city,ground=city?.ground){
   let [x,y,z]=pos;
-  const base=heightAt(ground,x,z),weight=ground?terrainWeight(base,y):0
+  const base=heightAt(ground,x,z,y)
+  // Whoever walks goes up and down with the pavement. A flight does not.
+  const floor=city?.floor,level=floor?laid(floor,ground,x,z,y,base):0,walks=floor&&y-base-level>1&&y-base-level<2.6
+  // On an upper floor the land below counts in full, too.
+  const weight=ground?walks?1:terrainWeight(base,y):0
+  let rise=0
   const steps=Math.max(1,Math.ceil(Math.hypot(vx,vz)/.16));
   for(let i=0;i<steps;i++){
+    const X=x,Z=z
     x+=vx/steps;z+=vz/steps;
-    const bed=heightAt(ground,x,z)
+    const bed=heightAt(ground,x,z,y)
+    let off=null
+    if(walks){
+      // Nobody steps off the side of a bridge, but one can go along it.
+      const reach=y-bed-knee,own=floorAt(floor,X,Z,reach)
+      off=(u,v)=>floorAt(floor,u,v,reach)<own-edge
+      if(off(x,z)){if(!off(x,Z))z=Z;else if(!off(X,z))x=X;else{x=X;z=Z}}
+      rise=laid(floor,ground,x,z,y,bed)-level
+    }
     // Sample along the entire drag. A wall or trunk half way through a
     // long uphill gesture must be tested at the eye height at that point.
-    y=pos[1]+(bed-base)*weight
+    y=pos[1]+(bed-base)*weight+rise
     if(city?.bodies){
       const point=[x,y-bed,z];moveThroughTraffic(point,city);x=point[0];z=point[2]
     }
     const walls=grid.get(key(x,z));
     if(!walls)continue;
     for(let pass=0;pass<2;pass++)for(const a of walls){
-      if(y<a.y-a.h-.1||y>a.y+a.h+(a.trunk||a.prop?1.44:.1))continue;
+      if(y<a.y-a.h-.1||y>a.y+a.h+(a.trunk||a.prop?walks?knee:1.44:.1))continue;
       const dx=x-a.x,dz=z-a.z;
-      if(a.trunk){
+      if(a.round){
         const r=Math.hypot(dx,dz),limit=a.w+radius
         if(r<limit){
           if(r<1e-7)x+=limit
@@ -61,13 +102,17 @@ export function move(grid,pos,vx,vz,city,ground=city?.ground){
       }
       const u=dx*a.c-dz*a.s,v=dx*a.s+dz*a.c;
       const ox=u-clamp(u,a.w),oz=v-clamp(v,a.l),d2=ox*ox+oz*oz;
-      if(d2>=radius*radius||d2<1e-12)continue;
-      const push=radius/Math.sqrt(d2)-1;
+      const near=a.step&&walks?.04:radius
+      if(d2>=near*near||d2<1e-12)continue;
+      const push=near/Math.sqrt(d2)-1;
       x+=(ox*a.c+oz*a.s)*push;z+=(oz*a.c-ox*a.s)*push
     }
+    // Nor does a wall push anybody off it.
+    if(off?.(x,z)){x=X;z=Z}
   }
   pos[0]=clamp(x,310);pos[2]=clamp(z,310);
-  if(weight)pos[1]+=(heightAt(ground,pos[0],pos[2])-base)*weight
+  if(weight)pos[1]+=(heightAt(ground,pos[0],pos[2],y)-base)*weight
+  if(walks)pos[1]+=laid(floor,ground,pos[0],pos[2],y,heightAt(ground,pos[0],pos[2],y))-level
   return x!==pos[0]||z!==pos[2]
 }
 // A roof can separate two walkable spaces. Keep the traveller on the
@@ -85,15 +130,25 @@ export function constrainAltitude(grid,pos,next){
 export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onExit,takeoff,landed}){
   const $=k=>document.getElementById(k),pad=$('stick'),toggle=$('walk'),nub=pad.firstElementChild;
   let keys=new Set(),joyX=0,joyY=0,held=null,walking=false,speedX=0,speedZ=0,animation=0,stamp=0,moving=false;
-  let grid,source,edge=false,up=0,lift=null,nextSteer=null,arrival=null;
+  let grid,source,edits=0,edge=false,up=0,lift=null,nextSteer=null,arrival=null;
   function syncWalls(s){
     const geometry=room.geometry?.source||room.geometry
-    if(!grid||source!==geometry){source=geometry;grid=barriers(source,s.ground)}
+    if(!grid||source!==geometry||edits!==edition(source)){source=geometry;edits=edition(source);grid=barriers(source,s.ground,room.city?.floor)}
   }
   function glide(dx,dz){
     const s=current()
     syncWalls(s)
     return move(grid,s.target,dx,dz,room.city,s.ground)
+  }
+  // Whether somebody could stand with their eye here: clear of walls,
+  // trunks and cars, above the ground and on the same side of a roof.
+  function clear([x,y,z],from){
+    const s=current(),at=[x,y,z]
+    syncWalls(s)
+    if(y<heightAt(s.ground,x,z,y)+.299)return false
+    if(from&&Math.abs(constrainAltitude(grid,from,y)-y)>1e-6)return false
+    move(grid,at,0,0,room.city,s.ground)
+    return Math.hypot(at[0]-x,at[1]-y,at[2]-z)<1e-4
   }
   function label(swim=current().field==='drop'){
     for(const id of ['ascend','descend']){
@@ -126,7 +181,7 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
   function altitude(next){
       const s=current(),swim=s.field==='drop'
       syncWalls(s)
-      const base=heightAt(s.ground,s.target[0],s.target[2])
+      const base=heightAt(s.ground,s.target[0],s.target[2],s.target[1])
       let y=Math.min(swim?24:terrestrial(s)?orbitLimit:ceiling,Math.max(base+.3,next))
       if(!swim)y=constrainAltitude(grid,s.target,y)
       if(terrestrial(s)&&y>s.target[1]&&y>base+8&&!s.landing?.flight){
@@ -154,7 +209,7 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
     const home=open?view:{x,y,z,yaw:s.yaw}
     s.landing.target=[home.x,home.y,home.z]
     // The horizon is level when the eye rests, also on a roof terrace.
-    s.landing.flight.rest=s.landing.flight.above=home.y-heightAt(s.ground,home.x,home.z)
+    s.landing.flight.rest=s.landing.flight.above=home.y-heightAt(s.ground,home.x,home.z,home.y)
     // Only a district that kept the flight waiting regains speed gently.
     const pause=performance.now()-(glide.at??-Infinity)
     arrival={pace:Math.min(1,Math.max(.25,1.2-pause/500)),time:glide.time,end:glide.curve.duration,rest:home.y,height:touchdown(glide,s.target[1],home.y),
@@ -285,5 +340,5 @@ export function walker({current,room,enabled,start,frame,finish,tell,onEnter,onE
       const s=current();start();if(!altitude(s.target[1]+sign*.5)){frame();finish()}
     }
   }
-  return {handle,set,settle,glide,label,altitude,land,get landing(){return !!arrival},get active(){return walking}}
+  return {handle,set,settle,glide,clear,label,altitude,land,get landing(){return !!arrival},get active(){return walking},get moving(){return moving}}
 }

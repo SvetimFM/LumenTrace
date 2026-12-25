@@ -4,7 +4,656 @@ static inline float panesel(float a,float b,int t){return t?b:a;}
 // A civil day runs from 03:00 to the next 03:00.f Shift workers, apartments
 // and storefronts may remain lit across midnight. Their stable address picks
 // the routine and tint, the date adds a small variation to arrival and sleep.
-static inline float lampSchedule(float hour, float weekend, float tenant, float routine, float room, int shop){
+// use: 0 a sitting room, 1 a study, 2 a bedroom, 3 a kitchen, below 0 any.
+static inline float lampSchedule(float hour, float weekend, float tenant, float routine, float room, int shop, float use1){
+ if(shop){
+   // Some businesses trade all night. Others are cafes or late restaurants.
+   if(tenant<.071f){return .86f;}
+   float late=panesel(0.f,1.f,tenant>.74f);
+   float opens=5.5f+4.6f*tenant+5.8f*late+weekend+.72f*routine;
+   float closes=17.3f+5.4f*tenant+2.1f*late-.68f*weekend+.55f*routine;
+   float trade=smooth(opens-.16f,opens,hour)*(1.f-smooth(closes,closes+.22f,hour));
+   return .063f+.937f*trade;
+ }
+ if(tenant<.043f){return .25f;}
+ float wake=5.2f+2.71f*tenant+1.18f*weekend+.54f*routine;
+ float home=15.7f+3.8f*tenant+1.34f*routine-1.45f*weekend;
+ float bed=20.3f+4.42f*tenant+.89f*routine+.33f*weekend;
+ float morning=smooth(wake,wake+.11f,hour)*(1.f-smooth(wake+1.18f,wake+1.37f,hour));
+ // A bedroom has light for the last hour of a day, a kitchen while they cook and eat.
+ float from1=home;
+ float till=bed;
+ if(use1==2.f){from1=hi(home,bed-.7f-1.1f*routine);till=bed+.45f;}
+ if(use1==3.f){till=lo(bed,home+2.1f+2.6f*room);}
+ float evening=smooth(from1,from1+.15f,hour)*(1.f-smooth(till,till+.13f,hour));
+ float indoors=panesel(0.f,.61f,routine<.17f+.32f*weekend);
+ float midday=indoors*smooth(wake+.81f,wake+1.02f,hour)*(1.f-smooth(home+.25f,home+.46f,hour));
+ float presence=hi(midday,hi(morning,evening));
+ // A few unoccupied homes and secondary rooms stay dim even at peak hours.
+ return .012f+presence*panesel(.14f,.65f+.34f*room,room>.18f&&routine>.082f);
+}
+// Each tenant owns an actual shared volume behind two apartment bays or
+// four windows of a shop or an office. X is in bay pitches, Y in window heights, Z in
+// 2.65f m units. A single set of rays handles both reflection and direct views. kind:
+// 0 a flat, 1 a shop, 2 an office. look: one of the eight rooms below, less than 0
+// if the tenant decides. tone: colour of its lamps, screen: light of a television.
+static inline V bayRoom(float x, float y, float du, float dv, float kind, float detail, float lit, V tone, float screen, float tenant, float bay, float inset, float look){
+ int shop=kind==1.f;
+ int work=kind==2.f;
+ float width=panesel(4.f,2.f,kind==0.f);
+ // Most offices have no wall between them and the next.
+ int open=work&&fract(29.f*tenant)<.7f;
+ float originX=width*fract(bay/width)+inset+x*(1.f-2.f*inset);
+ float vx=du*(1.f-2.f*inset);
+ // A ray straight ahead gets a tiny slope, whose sign tells the walls that it nears.
+ float invX=1.f/panesel(vx,.000001f,fabsf(vx)<.000001f);
+ float invY=1.f/panesel(dv,.000001f,fabsf(dv)<.000001f);
+ float fit=fract(17.f*tenant);
+ float scheme=fract(53.f*tenant);
+ float style=panesel(floorf(fit*4.f)+panesel(0.f,4.f,shop),look,look>=0.f);
+ float depth=.98f+.54f*fract(7.f*tenant)+panesel(0.f,.55f,shop)+panesel(0.f,1.3f,open);
+ float current=lit*(.2f+night*panesel(1.34f,1.92f,shop))*(.84f+.32f*fract(83.f*tenant));
+ float coarse=current*panesel(.33f,.29f,kind==0.f);
+ float flatR=.014f*day+coarse*tone.x+.035f*screen;
+ float flatG=.018f*day+coarse*tone.y+.075f*screen;
+ float flatB=.02f*day+coarse*tone.z+.17f*screen;
+ // Below the room's projected detail threshold avoid all intersections.
+ if(detail<=.001f){return v(flatR,flatG,flatB);}
+ float tx=(panesel(0.f,width,invX>0.f)-originX)*invX;
+ float ty=(panesel(0.f,1.f,invY>0.f)-y)*invY;
+ float z=hi(0.f,lo(depth,lo(panesel(tx,1000.f,open),ty)));
+ float mat=0.f;
+ float facet=1.f;
+ float contact=1.f;
+ float localX=0.f;
+ float localY=0.f;
+ float lamp=0.f;
+ float printKey=0.f;
+ float wallX=originX+vx*z;
+ float wallY=y+dv*z;
+ // Plaster, a shallow coffered ceiling and wood or tiled floor.
+ if(z==ty){
+   if(invY>0.f){
+     mat=1.f;facet=.89f;
+     if(work){
+       // Lamps in rows as long as the storey: panels, lines along the front or
+       // lines that lead away from it.
+       float sort=fract(41.f*tenant);
+       float row=.9f*fabsf(fract(z/.9f+.35f)-.5f);
+       float col=fabsf(fract(wallX)-.5f);
+       int strip=panesel(panesel(col<.045f,row<.038f,sort<.66f),col<.24f&&row<.09f,sort<.4f);
+       if(strip){lamp=1.9f;}
+       else if(fract(z*4.4f)<.045f||fract(wallX*2.f)<.02f){facet=.7f;}
+     }else if(shop){
+       float strip=fabsf(fract(wallX)-.5f);
+       if(fabsf(z-.66f)<.047f&&strip<.32f){lamp=2.4f;}
+       if(fabsf(z-.66f)<.061f&&strip<.34f&&lamp==0.f){facet=.3f;}
+       if(fabsf(z-.66f)<.016f){facet=.32f;}
+     }
+   }else{
+     mat=2.f;
+     if(style==0.f||style==2.f||style==6.f){
+       if(fabsf(wallX-.5f*width)<.32f*width&&fabsf(z-.5f*depth)<.31f*depth){mat=3.f;}
+     }
+   }
+ }else{
+   float tangent=panesel(z,wallX,z==depth);
+   float span=panesel(depth,width,z==depth);
+   facet=panesel(.74f,1.f,z==depth)*(.44f+.56f*smooth(0.f,.21f,lo(tangent,span-tangent)));
+   if(wallY<.063f||wallY>.959f){facet*=.42f;}
+   if(style==4.f&&wallY<.42f){mat=4.f;}
+   // Framed geometric prints on the back wall, with a dark timber reveal.
+   printKey=fract(tenant*23.f+.387f*floorf(tangent)+panesel(.24f,0.f,z==depth));
+   float printX=fract(tangent)-.5f;
+   float printY=wallY-.595f;
+   float wide=.208f+.132f*printKey;
+   if(style!=3.f&&fabsf(printX)<wide&&fabsf(printY)<.176f){
+     mat=5.f;
+     if(fabsf(printX)<wide-.018f&&fabsf(printY)<.163f){
+       mat=6.f;localX=printX/wide;localY=printY/.176f;
+       if(fabsf(localX)>.882f||fabsf(localY)>.857f){mat=1.f;}
+     }
+   }
+ }
+ // Ray/box slabs. All objects compete for the same nearest depth and hence
+ // can cross the visible mullion. Small fittings are optional at distance.
+ float side=panesel(-1.f,1.f,scheme>.5f);
+ // The desks of an office come back with every second window.
+ float middle=width*.5f;
+ if(work){
+   float nth=hi(0.f,lo(1.f,floorf(.5f*(originX+vx*.55f))));
+   middle=1.f+2.f*panesel(nth,floorf(.5f*(originX+vx*.55f)),open);
+   side*=1.f-2.f*fract(.5f*floorf(.5f*middle))*2.f;
+ }
+ int count=panesel(6,12,detail>.28f);
+ for(int i=0;i<count;i++){
+   float cx=middle;float cy=.17f;float cz=panesel(depth*.67f,.7f,open);
+   float rx=.22f;float ry=.17f;float rz=.18f;
+   float finish=4.f;
+   if(style==0.f){
+     // Sitting room. Low settee, cushions, sideboard, books, coffee table.
+     if(i==0){cx+=.23f*side;cy=.096f;rx=.54f;ry=.068f;rz=.235f;finish=3.f;}
+     if(i==1){cx+=.23f*side;cy=.23f;cz+=.19f;rx=.54f;ry=.113f;rz=.057f;finish=3.f;}
+     if(i==2){cx-=.705f*side;cy=.352f;cz=depth-.12f;rx=.217f;ry=.352f;rz=.12f;finish=7.f;}
+     if(i==3){cx+=.19f*side;cz=.293f;cy=.139f;rx=.37f;ry=.017f;rz=.154f;}
+     if(i==4||i==5){cx+=.19f*side+panesel(-.295f,.295f,i==4);cz=.293f;cy=.069f;rx=.022f;ry=.069f;rz=.137f;finish=5.f;}
+     if(i==6||i==7){cx+=.23f*side+panesel(-.48f,.48f,i==6);cy=.179f;rx=.062f;ry=.078f;rz=.224f;finish=3.f;}
+     if(i==8||i==9){cx+=.23f*side+panesel(-.315f,.283f,i==8);cy=.231f;cz+=.075f;rx=.106f;ry=.079f;rz=.063f;finish=panesel(1.f,8.f,i==8);}
+     if(i==10){cz=.262f;cy=.171f;rx=.118f;ry=.014f;rz=.074f;finish=8.f;}
+     if(i==11){cz=.262f;cy=.188f;rx=.09f;ry=.006f;rz=.067f;finish=1.f;}
+   }else if(style==1.f){
+     // Workspace. Desk, drawers, monitor, steel armature and high-backed chair.
+     if(i==0){cy=.295f;rx=.67f;ry=.022f;rz=.235f;}
+     if(i==1){cx+=.442f*side;cy=.136f;rx=.185f;ry=.136f;rz=.21f;finish=9.f;}
+     if(i==2){cx-=.59f*side;cy=.136f;rx=.02f;ry=.136f;rz=.213f;finish=5.f;}
+     if(i==3){cx-=.177f*side;cy=.48f;cz+=.102f;rx=.231f;ry=.116f;rz=.022f;finish=10.f;}
+     if(i==4){cx-=.177f*side;cy=.341f;cz+=.102f;rx=.026f;ry=.026f;rz=.015f;finish=5.f;}
+     if(i==5){cx-=.119f*side;cy=.293f;cz-=.42f;rx=.181f;ry=.155f;rz=.035f;finish=3.f;}
+     if(i==6){cx-=.119f*side;cy=.141f;cz-=.31f;rx=.18f;ry=.03f;rz=.154f;finish=3.f;}
+     if(i==7){cx-=.119f*side;cy=.069f;cz-=.31f;rx=.033f;ry=.07f;rz=.034f;finish=5.f;}
+     if(i==8){cx+=.46f*side;cy=.375f;rx=.128f;ry=.06f;rz=.082f;finish=7.f;}
+     if(i==9){cx-=.17f*side;cy=.324f;cz-=.093f;rx=.16f;ry=.008f;rz=.043f;finish=5.f;}
+     if(i>=10){cx+=panesel(-.944f,.944f,i==10);cy=.42f;rx=.056f;ry=.42f;rz=.251f;finish=7.f;}
+   }else if(style==2.f){
+     // Bedroom. Bed frame, linen, pillows, headboard, two reading lamps.
+     if(i==0){cy=.102f;cz=depth-.52f;ry=.066f;rx=.496f;rz=.495f;}
+     if(i==1){cy=.2f;cz=depth-.52f;ry=.056f;rx=.505f;rz=.49f;finish=1.f;}
+     if(i==2){cy=.33f;cz=depth-.031f;ry=.127f;rx=.56f;rz=.031f;finish=3.f;}
+     if(i==3){cy=.255f;cz=depth-.79f;ry=.02f;rx=.516f;rz=.16f;finish=3.f;}
+     if(i==4||i==5){cx+=panesel(-.744f,.744f,i==4);cy=.1f;cz=depth-.177f;rx=.134f;ry=.1f;rz=.123f;finish=9.f;}
+     if(i==6||i==7){cx+=panesel(-.234f,.234f,i==6);cy=.285f;cz=depth-.234f;rx=.204f;ry=.043f;rz=.108f;finish=1.f;}
+     if(i==8||i==9){cx+=panesel(-.744f,.744f,i==8);cy=.259f;cz=depth-.17f;rx=.009f;ry=.064f;rz=.009f;finish=5.f;}
+     if(i>=10){cx+=panesel(-.744f,.744f,i==10);cy=.357f;cz=depth-.17f;rx=.083f;ry=.039f;rz=.076f;finish=11.f;}
+   }else if(style==3.f){
+     // Galley. Porcelain counters, cupboards, lit splashback and island.
+     if(i==0){cy=.16f;cz=depth-.146f;rx=.98f;ry=.16f;rz=.144f;finish=9.f;}
+     if(i==1){cy=.33f;cz=depth-.152f;rx=.98f;ry=.018f;rz=.152f;finish=1.f;}
+     if(i==2){cy=.731f;cz=depth-.09f;rx=.97f;ry=.183f;rz=.088f;finish=9.f;}
+     if(i==3){cy=.543f;cz=depth-.147f;rx=.91f;ry=.006f;rz=.018f;finish=11.f;}
+     if(i==4){cy=.159f;cz=.446f;rx=.573f;ry=.159f;rz=.142f;}
+     if(i==5){cy=.33f;cz=.446f;rx=.624f;ry=.014f;rz=.162f;finish=1.f;}
+     if(i>=6){
+       float seat=panesel(-.291f,.291f,(i%2)==0);
+       cx+=seat;cz=.18f;cy=.11f;rx=.018f;ry=.11f;rz=.022f;finish=5.f;
+       if(i>=8){cy=.226f;rx=.113f;ry=.015f;rz=.082f;finish=3.f;}
+       if(i>=10){cy=.294f;cz=.1f;rx=.113f;ry=.065f;rz=.015f;}
+     }
+   }else if(style==4.f){
+     // Cafe with built-in banquette, paired tables and three stools.
+     if(i==0){cy=.182f;rx=1.85f;ry=.16f;rz=.152f;finish=3.f;}
+     if(i==1){cy=.184f;cz=.48f;rx=1.73f;ry=.184f;rz=.182f;finish=4.f;}
+     if(i==2){cy=.376f;cz=.48f;rx=1.79f;ry=.018f;rz=.211f;finish=1.f;}
+     if(i==3){cx+=.98f*side;cy=.51f;cz=.48f;rx=.233f;ry=.116f;rz=.132f;finish=5.f;}
+     if(i>=4&&i<=9){
+       cx+=(float)((i-4)/2)-1.f;cz=.172f;cy=.106f;rx=.024f;ry=.106f;rz=.028f;finish=5.f;
+       if((i%2)==1){cy=.219f;rx=.131f;ry=.022f;rz=.103f;finish=3.f;}
+     }
+     if(i>=10){cx+=panesel(-.484f,.484f,i==10);cy=.427f;cz=.4f;rx=.04f;ry=.033f;rz=.046f;finish=1.f;}
+   }else if(style==5.f){
+     // Bookseller with wall shelves and low freestanding display tables.
+     if(i==0){cy=.423f;cz=depth-.069f;rx=1.98f;ry=.423f;rz=.069f;finish=7.f;}
+     if(i==1||i==2){cx+=panesel(-1.73f,1.73f,i==1);cy=.375f;cz=.87f;rx=.23f;ry=.375f;rz=.437f;finish=7.f;}
+     if(i==3){cy=.156f;cz=.57f;rx=1.09f;ry=.156f;rz=.211f;finish=9.f;}
+     if(i==4){cy=.318f;cz=.57f;rx=1.124f;ry=.017f;rz=.218f;finish=1.f;}
+     if(i>=5){cx+=((float)(i)-8.f)*.294f;cz=.52f;rx=.126f;ry=.017f+.053f*fract((float)(i)*.39f);rz=.141f;cy=.335f+ry;finish=panesel(8.f,3.f,(i%2)==0);}
+   }else if(style==6.f){
+     // Ceramic gallery. Plinths and stacked turned forms.
+     cx+=(float)(i%3)-1.f;cz=.54f+.28f*fract(cx*.51f);
+     float baseY=.265f+.199f*fract(cx*.43f+scheme);
+     cy=baseY*.5f;ry=cy;rx=.209f;rz=.186f;finish=1.f;
+     if(i>=3){cy=baseY+.062f;rx=.115f;ry=.062f;rz=.096f;finish=panesel(3.f,8.f,i%3==0);}
+     if(i>=6){cy=baseY+.171f;rx=.07f;ry=.047f;rz=.059f;}
+     if(i>=9){cy=baseY+.234f;rx=.096f;ry=.016f;rz=.082f;}
+   }else{
+     // Restaurant. Booths, table linens and rear bar.
+     if(i==0){cy=.324f;cz=depth-.108f;rx=1.84f;ry=.324f;rz=.108f;finish=7.f;}
+     if(i==1){cy=.651f;cz=depth-.122f;rx=1.84f;ry=.008f;rz=.108f;finish=11.f;}
+     if(i>=2){
+       cx+=panesel(-.968f,.968f,(i%2)==0);cz=.58f;cy=.137f;rx=.342f;ry=.137f;rz=.221f;finish=1.f;
+       if(i>=4&&i<8){cx+=panesel(-.481f,.481f,i<6);cy=.196f;rx=.082f;ry=.196f;rz=.253f;finish=3.f;}
+       if(i>=8){cx+=.081f;cy=.304f;rx=.015f;ry=.031f;rz=.015f;finish=11.f;}
+       if(i>=10){cx-=.235f;cy=.365f;rx=.049f;ry=.096f;rz=.044f;finish=5.f;}
+     }
+   }
+   // A soft contact shadow around furniture that meets the floor.
+   if((mat==2.f||mat==3.f)&&z==ty){
+     float edge=hi(fabsf(wallX-cx)-rx,fabsf(z-cz)-rz);
+     contact=lo(contact,.52f+.48f*smooth(-.02f,.122f,edge+cy-ry));
+   }
+   float ax=(cx-originX)*invX;
+   float ay=(cy-y)*invY;
+   float wx=fabsf(invX)*rx;
+   float wy=fabsf(invY)*ry;
+   float hit=hi(cz-rz,hi(ax-wx,ay-wy));
+   if(style==6.f&&i>=3&&hit<z){
+     // Intersect the elliptical cylinder inside a ceramic's bounding box.
+     float ox=(originX-cx)/rx;
+     float dx=vx/rx;
+     float a=dx*dx+1.f/(rz*rz);
+     float b=ox*dx-cz/(rz*rz);
+     float det=b*b-a*(ox*ox+sq(cz/rz)-1.f);
+     if(det<0.f){continue;}
+     float span=sqrtf(det);
+     hit=hi(ay-wy,(-b-span)/a);
+     if(hit>(span-b)/a){continue;}
+   }
+   if(hit>0.f&&hit<z&&hit<=lo(cz+rz,lo(ax+wx,ay+wy))){
+     z=hit;mat=finish;lamp=0.f;contact=1.f;
+     localX=(originX+vx*z-cx)/rx;
+     localY=(y+dv*z-cy)/ry;
+     facet=panesel(.68f,1.f,hit==cz-rz);
+     if(hit==ay-wy){facet=panesel(1.28f,.29f,invY>0.f);}
+     if(style==6.f&&i>=3){
+       facet*=1.52f-.74f*localX*localX+1.84f*sq(hi(0.f,1.f-fabsf(localX+.49f)*8.f));
+       if(fabsf(localY)>.77f){facet*=.66f;}
+     }
+   }
+ }
+ // A lamp on a cable, a lamp on a stand or a bowl under the ceiling. Shops have
+ // one of the first before every window, a flat has one lamp in a room.
+ float drop=.54f+.34f*scheme;
+ float fixture=panesel(floorf(3.f*fract(29.f*tenant)),0.f,shop);
+ float pendX=originX+vx*drop;
+ float pendY=y+dv*drop;
+ float hang=panesel(panesel(.93f,.5f,fixture==1.f),.656f+.12f*fract(tenant*8.f),fixture==0.f);
+ float offset=width*(.22f+.56f*scheme);
+ float cable=panesel(fabsf(pendX-offset),fabsf(fract(pendX-.3f-.42f*scheme+.5f)-.5f),shop);
+ if(!work){
+   if(z>drop&&panesel(hang-pendY,pendY-hang,fixture==0.f)>0.f&&cable<.006f&&fixture<2.f){z=drop;mat=5.f;facet=.62f;lamp=0.f;}
+   if(z>drop&&fabsf(pendY-hang)<panesel(.056f,.02f,fixture==2.f)&&cable<.131f-.91f*(pendY-hang)){
+     z=drop;mat=panesel(4.f,11.f,pendY<hang-.026f||fixture>0.f);facet=.74f;lamp=.16f;
+   }
+ }
+ // A few have a large plant between the glass and the room, with paired leaves.
+ float stemX=width*.5f+side*(width*.5f-.205f);
+ float leafX=originX+vx*.255f-stemX;
+ float leafY=y+dv*.255f;
+ if(z>.255f&&fabsf(leafX)<.18f&&leafY<.587f&&fract(11.3f*tenant)<.22f){
+   float shoot=fract(8.7f*leafY+panesel(.36f,0.f,leafX<0.f))-.5f;
+   float u=fabsf(leafX)*6.f;
+   float mask=sq(2.f*u-1.f)+sq(4.3f*(shoot-.46f*(u-.5f)));
+   if(leafY>.1f&&(mask<1.f||fabsf(leafX)<.007f)){
+     z=.255f;mat=12.f;facet=.76f+.36f*shoot;lamp=0.f;
+   }
+   if(leafY<=.19f&&fabsf(leafX)<.066f+leafY*.24f){z=.255f;mat=8.f;facet=.94f-3.f*leafX;lamp=0.f;}
+ }
+ float px=originX+vx*z;
+ float py=y+dv*z;
+ V color=v(.66f,.618f,.53f);
+ V accent=v(.064f+.58f*scheme,.155f+.22f*fract(tenant*71.f),.515f-.452f*scheme);
+ if(mat==1.f){color=v(.86f,.812f,.717f);}
+ if(mat==2.f||mat==4.f){
+   float grain=.85f+.1f*cosf(72.f*px+2.f*cosf(py*37.f+z*15.f))+.13f*fract(px*6.f);
+   color=v(.311f,.151f,.061f);facet*=grain;
+   if(mat==2.f&&fract(px*5.f)<.033f){facet*=.51f;}
+ }
+ if(mat==3.f){
+   color=accent;
+   facet*=.93f+.13f*cosf(54.f*px)+.07f*cosf(py*141.f);
+   if(style==0.f&&fabsf(localY)>.89f){facet*=.58f;}
+ }
+ if(mat==5.f){color=v(.026f,.024f,.021f);}
+ if(mat==6.f){
+   color=accent;
+   V sun=v(.93f,.571f,.137f);
+   V ink=v(.035f,.067f,.105f);
+   V paper=v(.811f,.719f,.571f);
+   if(printKey<.33f){
+     if(sq(localX-.4f+2.f*printKey)+sq(localY-.27f)<.127f){color=sun;}
+     if(localY<.24f*cosf(5.f*localX+fit*4.f)-.31f){color=ink;}
+   }else if(printKey<.66f){
+     color=paper;
+     if(sq(localX+.23f)+sq(localY-.21f)<.247f){color=accent;}
+     if(fabsf(localY+localX*.64f)<.126f){color=ink;}
+     if(sq(localX-.39f)+sq(localY+.35f)<.118f){color=sun;}
+   }else{
+     color=ink;
+     if(localY<.47f-1.42f*fabsf(localX+.19f)){color=paper;}
+     if(localY<.19f-1.22f*fabsf(localX-.37f)){color=accent;}
+     if(localY<-.44f){color=v(.05f,.27f,.296f);}
+   }
+ }
+ if(mat==7.f){
+   float index=floorf(34.f*px)+17.f*floorf(7.f*py);
+   float hue=fract(index*.437f+scheme);
+   color=v(.044f+.45f*hue,.088f+.297f*fract(37.f*hue),.36f-.326f*hue);
+   if(fract(7.f*py)>.65f+.23f*hue){color=v(.033f,.027f,.019f);}
+   if(fract(7.f*py)<.066f||fract(2.7f*px)<.055f){color=v(.43f,.254f,.107f);}
+   if(fract(7.f*py)>.225f&&fract(7.f*py)<.31f){facet*=2.f;}
+ }
+ if(mat==8.f){color=v(.78f,.246f,.073f);}
+ if(mat==9.f){
+   color=accent;
+   if(fract(px*3.9f)<.027f||fract(py*7.8f)<.045f){facet*=.35f;}
+   if(fract(py*7.8f)>.84f&&fabsf(fract(px*3.9f)-.5f)<.22f){color=v(.73f,.48f,.19f);}
+ }
+ if(mat==10.f){
+   color=v(.015f,.032f,.052f);
+   if(fabsf(localX)<.93f&&fabsf(localY)<.87f){lamp=.52f+.227f*cosf(4.f*localX+1.3f*localY);}
+ }
+ if(mat==11.f){color=v(.921f,.635f,.374f);lamp=2.72f;}
+ if(mat==12.f){color=v(.046f,.241f,.058f);}
+ // Inverse-square falloff softened by finite shade size. The rows of lamps
+ // over an office give the same light everywhere.
+ float distance2=sq(panesel(px-offset,fract(px-.3f-.42f*scheme+.5f)-.5f,shop))+sq(py-hang)+sq(z-drop);
+ float pool=panesel(.145f/(.087f+distance2),.42f,work);
+ // What comes in from the sky is a few hundredths of the light outside, but close
+ // to the window it is more.
+ float skylight=day*(.012f+.16f/(1.f+6.f*z*z));
+ float indirect=facet*contact*current*(.27f+pool+.32f*py)*(.77f+.23f*py);
+ float bulbs=current*lamp;
+ float glow1=screen*facet*(.12f+.3f/(1.f+3.f*distance2));
+ float red=color.x*(indirect*tone.x+.72f*skylight+.3f*glow1)+bulbs*panesel(tone.x,.31f,mat==10.f);
+ float green=color.y*(indirect*tone.y+.89f*skylight+.62f*glow1)+bulbs*panesel(tone.y,.76f,mat==10.f);
+ float blue=color.z*(indirect*tone.z+skylight+1.5f*glow1)+bulbs*panesel(tone.z,1.32f,mat==10.f);
+ return v(mix(flatR,red,detail),mix(flatG,green,detail),mix(flatB,blue,detail));
+}
+// Two switches. paneLean 1: every pane has a face of its own. 0: all glass of a front
+// is one mirror.
+static inline float paneLean(void){return 1.f;}
+// glassLives 1: every window has a life of its own. 0: the rooms of
+// optics/interior-before.wgsl, because closed curtains near the street look like
+// painted boards and lit windows do not add up to their share.
+static inline float glassLives(void){return 0.f;}
+// No two panes lie in one plane, and none is flat. That breaks the roof line that
+// a glass front mirrors at every bar and bows it inside each pane. Slopes along u
+// and v in radians: a lean of the pane in its frame, the pillow of a sealed unit
+// and the ripples of the sheet. Every part has the mean zero and fades before a
+// pixel is wider than what it draws, so a wall keeps its mean reflection.
+// window: its number, pane: which of its panes, u w: metres from the middle, hu
+// hv: half its size, fu fv: what a pixel spans there. wave: as in facade.py.
+static inline V paneBend(uint32_t window, float pane, float u, float w, float hu, float hv, float fu, float fv, float wave){
+ float near=1.f-smooth(.35f,1.f,.5f*hi(fu/hu,fv/hv));
+ if(near<=0.f||paneLean()<=0.f){return v(0.f,0.f,0.f);}
+ // A third of the old windows has new glass (assumed).
+ int old=wave>0.f&&hsh(window+4409u)<.67f;
+ uint32_t key=window+(uint32_t)(pane)*40503u;
+ float a=2.f*hsh(key+1187u)-1.f;
+ float b=2.f*hsh(key+2521u)-1.f;
+ // Units of a glass front are set to 2 or 3 mm over their width (assumed: within
+ // 3 mrad), sashes and putty are less exact.
+ float lean=panesel(.003f,.0025f+.6f*wave,wave>0.f);
+ float su=lean*a*(.4f+.6f*a*a);
+ float sv=lean*b*(.4f+.6f*b*b);
+ float c=2.f*hsh(key+3643u)-1.f;
+ if(!old){
+   // The gas between two panes keeps its mass. 20 K or 40 hPa away from the day
+   // when it was sealed, 16 mm of it move the middle of each pane by 1.7f mm
+   // (ideal gas, a plate on four edges). Panes under 0.4f m are too stiff for that
+   // (characteristic length of EN 16612).
+   float rise=.0017f*c/(1.f+sq(sq(.195f/lo(hu,hv))));
+   float x=1.5708f*u/hu;
+   float y=1.5708f*w/hv;
+   su-=1.5708f*rise/hu*sinf(x)*cosf(y);
+   sv-=1.5708f*rise/hv*cosf(x)*sinf(y);
+ }
+ // Sheet that was drawn from the melt has ripples across its way, most of 5 to 20
+ // cm. Tempered float glass has the print of the rollers of its furnace, less than
+ // a tenth of a millimetre every 27 cm.
+ float deep=panesel(.0007f,wave,old);
+ int turned=old&&c>.4f;
+ float s=panesel(w,u,turned);
+ float t=panesel(u,w,turned);
+ float f=panesel(fv,fu,turned);
+ float g=panesel(fu,fv,turned);
+ float turn=6.2832f*hsh(key+5689u);
+ float along=0.f;
+ float aside=0.f;
+ if(old){
+   along=deep*(.5f*sinf(31.4f*s+turn+1.7f*sinf(2.3f*t+turn))*(1.f-smooth(.05f,.13f,f))
+     +.36f*sinf(68.f*s+2.f*turn+1.1f*sinf(5.1f*t))*(1.f-smooth(.023f,.06f,f))
+     +.18f*sinf(121.f*s-turn+1.9f*sinf(3.7f*t-turn))*(1.f-smooth(.013f,.034f,f)));
+   aside=.28f*deep*sinf(17.f*t+3.f*turn+sinf(6.3f*s))*(1.f-smooth(.09f,.24f,g));
+ }else{
+   along=deep*sinf(23.3f*s+turn)*(1.f-smooth(.068f,.18f,f));
+ }
+ su+=panesel(aside,along,turned);
+ sv+=panesel(along,aside,turned);
+ return v(su*near,sv*near,0.f);
+}
+// Light of a lamp of so many kelvin beside a white of 4200 K, which a picture of a
+// street at night takes for white. Planck's law, fitted from 2000 to 6500 K.
+static inline V lampTone(float kelvin){
+ float m=1000.f/kelvin;
+ return v(.149f+3.372f*m+.929f*m*m,1.095f-.106f*m-1.287f*m*m,hi(.05f,3.367f-12.882f*m+12.818f*m*m));
+}
+// What the people behind a window have done, from a few numbers of its own. lamp:
+// how bright their lamps are, tone: the colour of that light, screen: the light of
+// a television. front: what hangs before the window, 0 nothing, 1 a net curtain,
+// 2 a roller blind, 3 slats. drop: how far it is down. left right: how much of
+// the width a curtain covers from either side. cloth: its colour, paint: that of
+// the blind. still: what stands on the sill.
+typedef struct {float lamp; V tone; float screen; float front; float drop; float left; float right; V cloth; V paint; float still;} Life;
+static inline Life makeLife(float lamp,V tone,float screen,float front,float drop,float left,float right,V cloth,V paint,float still){return (Life){lamp,tone,screen,front,drop,left,right,cloth,paint,still};}
+// kind: 0 a flat, 1 a shop, 2 an office. storey room window: their numbers. share:
+// of the rooms that are lit in the evening. sunny: how much the sun falls on the
+// front.
+static inline Life lifeOf(float kind, float look, float hour, float weekend, float tenant, float routine, uint32_t storey, uint32_t room, uint32_t window, float share, float net, float cool, float sunny){
+ float own=hsh(window+571u);
+ float mood=hsh(room+1297u);
+ float tint=hsh(room+2963u);
+ float cloth=hsh(room+4111u);
+ float taste=hsh(room+7001u);
+ float lamp=0.f;
+ float kelvin=2700.f;
+ float screen=0.f;
+ float front=0.f;
+ float drop=0.f;
+ float left=0.f;
+ float right=0.f;
+ float still=0.f;
+ V paint=v(.62f,.6f,.55f);
+ if(kind==1.f){
+   lamp=lampSchedule(hour,weekend,tenant,routine,fract(31.75f*tenant),kind==1.f,-1.f)*panesel(.06f,1.f,hsh(room+911u)<=share)*(.7f+.7f*mood);
+   kelvin=2800.f+1700.f*tint+900.f*cool;
+ }else if(kind==2.f){
+   // One firm has a storey. Half of them are gone by seven, one in six still has
+   // light at nine and one in ten at midnight. A few rooms stay on by themselves,
+   // and one in eight is dark all day (assumed).
+   float firm=hsh(storey+3331u);
+   float start=6.4f+2.6f*hsh(storey+5227u);
+   float close=17.7f+1.6f*share*firm/(1.02f-firm);
+   float open=panesel(1.f,0.f,weekend>.5f&&firm<.88f);
+   float on=open*smooth(start,start+.1f,hour)*(1.f-smooth(close,close+.1f,hour))*panesel(1.f,0.f,mood<.12f);
+   on=hi(on,panesel(0.f,1.f,firm>.97f));
+   on=hi(on,panesel(0.f,1.f,tint<.09f)*smooth(8.f,8.1f,hour)*(1.f-smooth(19.f+40.f*tint,19.1f+40.f*tint,hour)));
+   lamp=(.012f+.988f*on)*(.8f+.45f*hsh(storey+811u));
+   kelvin=3500.f+1500.f*hsh(storey+811u)+900.f*cool;
+   // A house has one sort of blinds. People let them down when the sun is on them,
+   // and many forget to pull them up again.
+   float sort=fract(7.f*cool+13.f*net+hsh(storey%7u+433u));
+   front=panesel(2.f,3.f,sort<.5f);
+   float level=mix(mood,own,.35f);
+   drop=panesel(.05f,.05f+.9f*fract(5.3f*level),level>.62f-.42f*sunny);
+   if(level>.9f-.45f*sunny){drop=1.f;}
+   paint=v(.5f+.2f*sort,.5f+.18f*sort,.48f+.16f*sort);
+   if(own>.42f){still=5.f+floorf(3.f*fract(own*9.7f));}
+ }else{
+   float use1=panesel(floorf(4.f*fract(17.f*tenant)),look,look>=0.f);
+   lamp=lampSchedule(hour,weekend,tenant,routine,fract(31.75f*tenant),kind==1.f,use1)*panesel(.06f,1.f,hsh(room+911u)<=share);
+   // Most lamps of a home are as warm as a filament. Kitchens are whiter, and in
+   // some countries every room is.
+   kelvin=2150.f+950.f*tint+panesel(0.f,700.f,use1==3.f)+panesel(0.f,2300.f,hsh(room+77u)<cool);
+   if(use1==0.f&&taste<.24f&&lamp>.2f){screen=night;lamp*=.12f;}
+   lamp*=.22f+1.5f*mood*mood+.35f*own;
+   // Curtains are drawn when it gets dark, in a bedroom nearly always.
+   float shut=mix(.07f+.2f*sunny,panesel(.34f,.72f,use1==2.f),night);
+   float gather=.05f+.12f*fract(cloth*7.f);
+   if(taste<.8f){
+     left=gather;
+     right=gather*(.6f+.8f*own);
+     if(own<shut){left=.5f+.02f*own;right=.5f;}
+     else if(own<shut+.16f){left=.12f+.36f*fract(own*37.f);right=.1f+.38f*fract(own*91.f);}
+   }
+   if(hsh(room+6133u)<net){front=1.f;drop=1.f;}
+   else if(taste>.62f){
+     front=panesel(2.f,3.f,cloth<.4f);
+     drop=panesel(.04f+.3f*own,.15f+.8f*fract(own*23.f),own<.3f+.3f*sunny+.2f*night);
+   }
+   if(own>.5f){still=1.f+floorf(4.f*fract(own*11.3f));}
+   paint=v(.74f-.3f*cloth,.7f-.34f*cloth,.62f-.34f*cloth);
+ }
+ // Linen and grey for most, a strong colour for some.
+ V dye=v(.7f-.25f*tint,.66f-.27f*tint,.57f-.27f*tint);
+ if(cloth>.62f){dye=v(.42f,.27f,.11f);}
+ if(cloth>.71f){dye=v(.36f,.07f,.05f);}
+ if(cloth>.8f){dye=v(.09f,.15f,.24f);}
+ if(cloth>.88f){dye=v(.14f,.22f,.13f);}
+ if(cloth>.95f){dye=v(.09f,.085f,.08f);}
+ return makeLife(lamp,lampTone(kelvin),screen,front,drop,left,right,dye,paint,still);
+}
+// The inner side of the glass as one layer. clear: how much of the room can still
+// be seen, ink: what it sends back of the light from outside, back: what it lets
+// through of the light of the room.
+typedef struct {float clear; V ink; V back;} Screen;
+static inline Screen makeScreen(float clear,V ink,V back){return (Screen){clear,ink,back};}
+static inline float stepAt(float x, float edge, float f){return hi(0.f,lo(1.f,.5f+(x-edge)/f));}
+// x y: place in the window from its left lower corner in metres, wide high: its
+// size, floor1: how high it begins above the floor. run rise: slope of the ray, fx
+// fy: what a pixel spans.
+static inline Screen hungAt(Life life, float x, float y, float wide, float high, float floor1, float run, float rise, float fx, float fy){
+ float clear=1.f;
+ V ink=v(0.f,0.f,0.f);
+ V back=v(0.f,0.f,0.f);
+ // What stands on the sill or close behind the glass, 15 cm away.
+ if(life.still>0.f){
+   float sx=x+.15f*run;
+   float sy=y+.15f*rise;
+   float at=wide*(.2f+.6f*fract(life.still*.37f+life.left*5.f+3.f*life.cloth.x));
+   float q=sx-at;
+   float share=0.f;
+   V c=v(.05f,.05f,.05f);
+   if(life.still<3.f){
+     // A plant in its pot. Leaves hide half of what is behind them.
+     float big=panesel(.14f,.27f,life.still==2.f);
+     float pot=stepAt(sx,at-.07f,fx)*(1.f-stepAt(sx,at+.07f,fx))*stepAt(sy,0.f,fy)*(1.f-stepAt(sy,.13f,fy));
+     float r=(sq(q/big)+sq((sy-.13f-big)/(1.25f*big)))*(1.f+.35f*sinf(23.f*q+31.f*sy)*cosf(41.f*q-17.f*sy));
+     float leaf=(1.f-smooth(.6f,1.25f,r))*(.62f+.38f*sinf(67.f*q+29.f*sy)*cosf(53.f*sy-31.f*q)*(1.f-smooth(.03f,.1f,fx)));
+     share=hi(pot,leaf);
+     c=v(mix(.05f,.34f,pot),mix(.11f,.15f,pot),mix(.03f,.08f,pot));
+   }else if(life.still<4.f){
+     // Books and boxes.
+     share=stepAt(q,-.2f,fx)*(1.f-stepAt(q,.2f,fx))*stepAt(sy,0.f,fy)*(1.f-stepAt(sy,.17f+.07f*floorf(6.f*q),fy));
+     c=v(.3f,.2f+.1f*sinf(40.f*q),.16f);
+   }else if(life.still<5.f){
+     // A table lamp: its shade glows with the others.
+     float shade1=stepAt(.14f-.35f*(sy-.3f),fabsf(q),fx)*stepAt(sy,.24f,fy)*(1.f-stepAt(sy,.44f,fy));
+     float foot=stepAt(.012f+.05f*(1.f-stepAt(sy,.03f,fy)),fabsf(q),fx)*stepAt(sy,0.f,fy)*(1.f-stepAt(sy,.24f,fy));
+     share=hi(shade1,foot);
+     c=v(.5f*shade1+.06f,.46f*shade1+.05f,.38f*shade1+.04f);
+     back=v(6.f*shade1,5.6f*shade1,5.f*shade1);
+   }else{
+     // The backs of screens on their desks, 75 cm above the floor.
+     float h=sy+floor1-.75f;
+     float nearest=fabsf(sx-1.4f*floorf(sx/1.4f)-.7f);
+     float screen1=stepAt(.27f,nearest,fx)*stepAt(h,.12f,fy)*(1.f-stepAt(h,.46f,fy));
+     float stand=stepAt(.03f,nearest,fx)*stepAt(h,0.f,fy)*(1.f-stepAt(h,.12f,fy));
+     float desk=stepAt(h,-.03f,fy)*(1.f-stepAt(h,0.f,fy));
+     share=hi(panesel(0.f,hi(screen1,stand),life.still<7.f),desk);
+     c=v(.045f,.047f,.05f);
+   }
+   ink=v(c.x*share,c.y*share,c.z*share);
+   clear-=share;
+ }
+ // Curtains hang in folds, a hand behind the glass.
+ float cx=(x+.11f*run)/wide;
+ float gone=hi(1.f-stepAt(cx,life.left,fx/wide),stepAt(cx,1.f-life.right,fx/wide))*panesel(0.f,1.f,life.left>0.f);
+ float folds=(1.f-smooth(.03f,.1f,fx))*sinf(58.f*cx*wide+1.3f*sinf(9.f*cx*wide+20.f*life.cloth.y));
+ if(gone>0.f){
+   float lit=gone*(1.f+.34f*folds);
+   float thin=gone*(.1f+.16f*life.cloth.y)*(1.f-.4f*folds);
+   clear*=1.f-gone;
+   ink=v(mix(ink.x,life.cloth.x*lit/hi(.001f,gone),gone),mix(ink.y,life.cloth.y*lit/hi(.001f,gone),gone),mix(ink.z,life.cloth.z*lit/hi(.001f,gone),gone));
+   back=v(back.x*(1.f-gone)+thin*(.25f+life.cloth.x),back.y*(1.f-gone)+thin*(.25f+life.cloth.y),back.z*(1.f-gone)+thin*(.25f+life.cloth.z));
+ }
+ // A net or a blind is the nearest to the glass.
+ if(life.front>0.f){
+   float edge=high*(1.f-life.drop);
+   float by=y+.05f*rise;
+   float down=stepAt(by,edge,fy);
+   float dense=.97f;
+   float thin=.16f;
+   V c=life.paint;
+   float tone=1.f-.45f*down*(1.f-stepAt(by,edge+.03f,fy));
+   if(life.front==1.f){
+     dense=.6f;thin=.33f;
+     c=v(.8f,.8f,.78f);
+     tone=1.f+.16f*(1.f-smooth(.03f,.1f,fx))*sinf(71.f*(x+.05f*run)+2.f*sinf(5.f*x));
+   }
+   if(life.front==3.f){
+     // Slats of 5 cm, half open. Seen from below, more of the room is hidden.
+     dense=hi(.35f,lo(.95f,.62f+.5f*rise));
+     float slat=lineShare(by*20.f,dense,20.f*fy);
+     tone*=1.1f-.25f*fract(by*20.f)*(1.f-smooth(.02f,.05f,fy));
+     dense=slat;thin=.12f;
+   }
+   float hides=down*dense;
+   float behind=thin*(.2f+.8f*clear);
+   clear*=1.f-hides;
+   ink=v(mix(ink.x,c.x*tone,hides),mix(ink.y,c.y*tone,hides),mix(ink.z,c.z*tone,hides));
+   back=v(back.x*(1.f-hides)+hides*behind*c.x,back.y*(1.f-hides)+hides*behind*c.y,back.z*(1.f-hides)+hides*behind*c.z);
+ }
+ return makeScreen(clear,ink,back);
+}
+// All that a pane shows from behind it. light: what comes out, ink: how much of the
+// light from the street the things behind it send back, sun: share of the sunlight
+// that falls on them.
+typedef struct {V light; V ink; float sun;} Behind;
+static inline Behind makeBehind(V light,V ink,float sun){return (Behind){light,ink,sun};}
+// x y du dv inset bay look: as bayRoom() has them. half tall: half the width of the
+// window and the height of the storey in metres, foot head: where the window begins
+// and ends in the storey, floor1: how high above the floor. fx fy: metres that a
+// pixel spans. house storey room window: numbers of the place. share net cool: see
+// lifeOf(). deep: metres from the wall to the glass. sun: cosine of the sunlight,
+// and how far a shadow falls to the right and down for every metre of depth.
+static inline Behind lifeBehind(float x, float y, float du, float dv, float kind, float look, float detail, float bay, float inset, float half, float tall, float foot, float head, float floor1, float fx, float fy, uint32_t house, uint32_t storey, uint32_t room, uint32_t window, float hour, float weekend, uint32_t date, float share, float net, float cool, float deep, V sun){
+ float tenant=hsh(room+2387u);
+ float routine=hsh(room+date*7877u);
+ float sunny=day*smooth(.05f,.3f,sun.x);
+ // Some flats lie beside the stairs, whose lamps burn on every floor.
+ int stairs=kind==0.f&&look<0.f&&hsh(house+8089u)<.6f&&bay-8.f*floorf(.125f*bay)==floorf(8.f*hsh(house+6997u));
+ Life life=lifeOf(kind,look,hour,weekend,tenant,routine,storey,room,window,share,net,cool,sunny);
+ float close=detail;
+ if(stairs){
+   life=makeLife(.75f,lampTone(3000.f+1800.f*hsh(house+331u)),0.f,0.f,0.f,0.f,0.f,life.cloth,life.paint,0.f);
+   close=0.f;
+ }
+ float wide=2.f*half;
+ float run=du*half/1.325f;
+ float rise=dv*tall/2.65f;
+ float px=x*wide;
+ float py=(y-foot)*tall;
+ float high=(head-foot)*tall;
+ Screen screen=hungAt(life,px,py,wide,high,floor1,run,rise,fx,fy);
+ V light=v(0.f,0.f,0.f);
+ if(screen.clear>.004f){
+   light=bayRoom(x,y,du,dv,kind,close,life.lamp,life.tone,life.screen,tenant,bay,inset,look);
+ }
+ // The light of the room on the back of what hangs there.
+ float level=life.lamp*(.2f+1.34f*night)*.5f;
+ float blue=.12f*life.screen;
+ V shown=v(light.x*screen.clear+screen.back.x*(level*life.tone.x+.3f*blue),
+  light.y*screen.clear+screen.back.y*(level*life.tone.y+.6f*blue),
+  light.z*screen.clear+screen.back.z*(level*life.tone.z+1.5f*blue));
+ // The wall throws its shadow on them.
+ float open=stepAt(high-py,deep*sun.z,fy)*stepAt(panesel(wide-px,px,sun.y<0.f),deep*fabsf(sun.y),fx);
+ return makeBehind(shown,screen.ink,sun.x*open);
+}
+// Uncoated air / glass / air slab, incoherent internal reflections and an
+// optional linear analyser. The emerging ray is parallel to the incident ray.
+static inline float paneFresnel(float c, float polar){
+ if(polar<0.f){return paneReflect(c);}
+ Dielectric w=dielectric(1.f,spectralGlass(1.52f),c);
+ float s=2.f*w.rs/(1.f+w.rs);
+ float p=2.f*w.rp/(1.f+w.rp);
+ return mix(p,s,sq(cosf(polar)));
+}
+// The rooms as they were before every window had a life of its own. Only drawn while
+// glassLives() in optics/interior.wgsl is 0.f This file goes when that stays 1.f
+// A civil day runs from 03:00 to the next 03:00.f Shift workers, apartments
+// and storefronts may remain lit across midnight. Their stable address picks
+// the routine and tint, the date adds a small variation to arrival and sleep.
+static inline float lampBefore(float hour, float weekend, float tenant, float routine, float room, int shop){
  if(shop){
    // Some businesses trade all night. Others are cafes or late restaurants.
    if(tenant<.071f){return .86f;}
@@ -28,16 +677,18 @@ static inline float lampSchedule(float hour, float weekend, float tenant, float 
 }
 // Each tenant owns an actual shared volume behind two apartment bays or
 // four shop windows. X is in bay pitches, Y in window heights, Z in 2.65f m
-// units. A single set of rays handles both reflection and direct views.
-static inline V bayRoom(float x, float y, float du, float dv, float f, int shop, float detail, float lit, float tenant, float bay, float inset){
+// units. A single set of rays handles both reflection and direct views. look: one
+// of the eight rooms below, less than 0 if the tenant decides.
+static inline V roomBefore(float x, float y, float du, float dv, float f, int shop, float detail, float lit, float tenant, float bay, float inset, float look){
  float width=panesel(2.f,4.f,shop);
  float originX=width*fract(bay/width)+inset+x*(1.f-2.f*inset);
  float vx=du*(1.f-2.f*inset);
+ // A ray straight ahead gets a tiny slope, whose sign tells the walls that it nears.
  float invX=1.f/panesel(vx,.000001f,fabsf(vx)<.000001f);
  float invY=1.f/panesel(dv,.000001f,fabsf(dv)<.000001f);
  float fit=fract(17.f*tenant);
  float scheme=fract(53.f*tenant);
- float style=floorf(fit*4.f)+panesel(0.f,4.f,shop);
+ float style=panesel(floorf(fit*4.f)+panesel(0.f,4.f,shop),look,look>=0.f);
  float depth=.98f+.54f*fract(7.f*tenant)+panesel(0.f,.55f,shop);
  float warmth=.21f+.74f*scheme;
  float current=lit*(.2f+night*panesel(1.34f,1.92f,shop))*(.84f+.32f*fract(83.f*tenant));
@@ -47,8 +698,8 @@ static inline V bayRoom(float x, float y, float du, float dv, float f, int shop,
  float flatB=coarse*(1.14f-.85f*warmth);
  // Below the room's projected detail threshold avoid all intersections.
  if(detail<=.001f){return v(flatR,flatG,flatB);}
- float tx=(panesel(0.f,width,vx>0.f)-originX)*invX;
- float ty=(panesel(0.f,1.f,dv>0.f)-y)*invY;
+ float tx=(panesel(0.f,width,invX>0.f)-originX)*invX;
+ float ty=(panesel(0.f,1.f,invY>0.f)-y)*invY;
  float z=hi(0.f,lo(depth,lo(tx,ty)));
  float mat=0.f;
  float facet=1.f;
@@ -61,7 +712,7 @@ static inline V bayRoom(float x, float y, float du, float dv, float f, int shop,
  float wallY=y+dv*z;
  // Plaster, a shallow coffered ceiling and wood or tiled floor.
  if(z==ty){
-   if(dv>0.f){
+   if(invY>0.f){
      mat=1.f;facet=.89f;
      float strip=fabsf(fract(wallX)-.5f);
      if(fabsf(z-.66f)<.047f&&strip<.32f){lamp=panesel(.74f,2.4f,shop);}
@@ -212,7 +863,7 @@ static inline V bayRoom(float x, float y, float du, float dv, float f, int shop,
      localX=(originX+vx*z-cx)/rx;
      localY=(y+dv*z-cy)/ry;
      facet=panesel(.68f,1.f,hit==cz-rz);
-     if(hit==ay-wy){facet=panesel(1.28f,.29f,dv>0.f);}
+     if(hit==ay-wy){facet=panesel(1.28f,.29f,invY>0.f);}
      if(style==6.f&&i>=3){
        facet*=1.52f-.74f*localX*localX+1.84f*sq(hi(0.f,1.f-fabsf(localX+.49f)*8.f));
        if(fabsf(localY)>.77f){facet*=.66f;}
@@ -322,14 +973,17 @@ static inline V bayRoom(float x, float y, float du, float dv, float f, int shop,
  float blue=color.z*(indirect*(1.12f-.81f*warmth)+skylight)+bulbs*panesel(.49f,1.32f,mat==10.f);
  return v(mix(flatR,red,detail),mix(flatG,green,detail),mix(flatB,blue,detail));
 }
-// Uncoated air / glass / air slab, incoherent internal reflections and an
-// optional linear analyser. The emerging ray is parallel to the incident ray.
-static inline float paneFresnel(float c, float polar){
- if(polar<0.f){return paneReflect(c);}
- Dielectric w=dielectric(1.f,spectralGlass(1.52f),c);
- float s=2.f*w.rs/(1.f+w.rs);
- float p=2.f*w.rp/(1.f+w.rp);
- return mix(p,s,sq(cosf(polar)));
+// What a pane showed from behind it, with the numbers that lifeBehind() gets.
+static inline V lifeBefore(float x, float y, float du, float dv, float kind, float look, float detail, float bay, float inset, uint32_t storey, float hour, float weekend, uint32_t date, float share){
+ int shop=kind==1.f;
+ uint32_t household=storey+(uint32_t)((int)(floorf(bay/panesel(2.f,4.f,shop))))*6197u;
+ float tenant=hsh(household+2387u);
+ float routine=hsh(household+date*7877u);
+ float lamps=panesel(1.f,.06f,hsh(household+911u)>share);
+ float close=detail;
+ if(look<-1.f){lamps=0.f;close=0.f;}
+ float lit=lamps*lampBefore(hour,weekend,tenant,routine,fract(31.75f*tenant),shop);
+ return roomBefore(x,y,du,dv,hsh((uint32_t)((int)(bay))*139u+storey),shop,close,lit,tenant,bay,inset,look);
 }
 // The same scalar material functions are compiled into the district,
 // linked garden, planet approach and wet-window kernels. Metres throughout.
@@ -500,20 +1154,36 @@ static inline V sawnBoard(float a, float b, float c, float key, float px){
  }
  return v(value,tiltA,tiltB);
 }
+// Where tyres run, from 0 to 1, with x from the middle of the road and half its width, in metres.
+static inline float wheelPath(float x, float half){
+ float lane=half/hi(1.f,floorf(half/3.3f+.5f));
+ float place=fabsf(fract(fabsf(x)/lane)-.5f)*lane-.86f;
+ return 1.f-smooth(.12f,.52f,fabsf(place));
+}
+// How wet a street is at one place while it dries. High ground and wheel paths go first.
+static inline float dampness(float broad, float grain, float wet, float path){
+ return lo(1.f,hi(0.f,2.4f*wet-1.4f*(.2f+.95f*broad+.22f*(grain-.5f)+.42f*path)));
+}
 // Pores fill before low points connect. Broad depressions stay mirror-like,
 // while a thinner film over aggregate inherits the slope of the pavement.
+// level: the height up to which the hollows are full, where the heights have a mean of 1/2
+// and a spread of 1/7, rate: how thick the drops come. kerb: metres to the gutter, below 0
+// where there is none. ja, jb: two normal numbers. The slopes that a pixel cannot show
+// one by one still scatter what it mirrors.
 // xy are normal slopes, z is the wet area fraction under the ray footprint.
-static inline V pooledFilm(float x, float z, float grain, float fine, float sx, float sz, float px, float wet, float t){
- float broad=fieldValue(x*.47f,z*.42f);
+static inline V pooledFilm(float x, float z, float broad, float grain, float fine, float sx, float sz, float px, float wet, float t, float level, float rate, float kerb, float ja, float jb){
  float trough=fieldValue(1.42f*x+.81f*z,1.26f*z-.73f*x);
  float height=.59f*broad+.28f*trough+.1f*grain+.03f*fine;
- float filterWidth=.042f+lo(.28f,.32f*px);
- float pool=smooth(height-filterWidth,height+filterWidth,wet*.87f-.094f);
- float cover=mix(.38f*wet,1.f,pool)*smooth(0.f,.24f,wet);
- float scale=mix(.043f,.0016f,pool);
- float a=scale*(sx+.38f*(grain-.5f));
- float b=scale*(sz+.38f*(fine-.5f));
- if(px<.042f&&pool>.01f){
+ if(kerb>=0.f){height+=.1f*smooth(.1f,2.6f,kerb)-.13f*(1.f-smooth(0.f,.55f,kerb));}
+ float filterWidth=.02f+lo(.2f,.32f*px);
+ float pool=smooth(height-filterWidth,height+filterWidth,level);
+ float cover=mix(.55f*wet*wet,1.f,pool);
+ // Between the pools the film follows the stone: slopes near 1/5 draw lights into streaks.
+ float scale=mix(.16f,.0016f,pool);
+ float lost=.15f*(1.f-pool)*smooth(.003f,.05f,px)+.0022f;
+ float a=scale*(sx+.38f*(grain-.5f))+lost*ja;
+ float b=scale*(sz+.38f*(fine-.5f))+lost*jb;
+ if(px<.042f&&pool>.01f&&rate>0.f){
    // Finite, decaying capillary rings. Each wave dies before it can touch
    // the cell edge. A new impact gets its own position on the next cycle.
    float u=2.4f*x+.7f*z;
@@ -522,16 +1192,110 @@ static inline V pooledFilm(float x, float z, float grain, float fine, float sx, 
    float j=floorf(v);
    float phase=t*1.82f+fieldValue(i,j)*21.f;
    float age=fract(phase);
-   float du=fract(u)-.36f-.28f*fieldValue(i+floorf(phase),j+73.f);
-   float dv=fract(v)-.36f-.28f*fieldValue(i-15.f,j+floorf(phase));
-   float r=sqrtf(du*du+dv*dv+.00001f);
-   float radius=r-.338f*age;
-   float window=smooth(0.f,.09f,age)*(1.f-smooth(.39f,.99f,age))*(1.f-smooth(.27f,.35f,r));
-   float ripple=.013f*pool*wet*window*(1.f-smooth(.006f,.042f,px))*sinf(79.f*radius)/(r*(1.f+380.f*radius*radius));
-   a+=ripple*(.96f*du-.28f*dv);
-   b+=ripple*(.28f*du+.96f*dv);
+   if(fieldValue(i+3.f*floorf(phase),j-7.f*floorf(phase))<rate){
+     float du=fract(u)-.36f-.28f*fieldValue(i+floorf(phase),j+73.f);
+     float dv=fract(v)-.36f-.28f*fieldValue(i-15.f,j+floorf(phase));
+     float r=sqrtf(du*du+dv*dv+.00001f);
+     float radius=r-.338f*age;
+     float window=smooth(0.f,.09f,age)*(1.f-smooth(.39f,.99f,age))*(1.f-smooth(.27f,.35f,r));
+     float ripple=.013f*pool*window*(1.f-smooth(.006f,.042f,px))*sinf(79.f*radius)/(r*(1.f+380.f*radius*radius));
+     a+=ripple*(.96f*du-.28f*dv);
+     b+=ripple*(.28f*du+.96f*dv);
+   }
  }
  return v(a,b,cover);
+}
+// How much of a surface snow of this depth hides, from 0 to 1 at most: a thin one lies in patches,
+// and a slope steeper than 50 degrees keeps none. up: how far the surface looks up.
+static inline float snowOn(float up, float depth, float x, float z){
+ float rough=.62f*fieldValue(1.3f*x+.4f*z,1.3f*z-.4f*x)+.38f*fieldValue(9.1f*x-3.f*z,9.1f*z+3.f*x);
+ return smooth(0.f,.4f,80.f*depth-1.1f*rough)*smooth(.46f,.8f,up+.16f*(rough-.5f)+lo(.08f,depth));
+}
+// What wheels and feet leave of it. busy: how many of them there are, path: where they go.
+static inline float snowWorn(float busy, float path, float x, float z){
+ return lo(1.f,hi(0.f,busy*(.45f+1.5f*path)-.75f*fieldValue(.8f*x-.3f*z,.8f*z+.3f*x)-.35f*fieldValue(6.3f*x,6.3f*z)));
+}
+// One row of steps along u, as wide as a pace: how the edge of a print leans, and where the snow
+// is trodden down. Somebody has gone here or not, and then all along the row.
+static inline V stepsOf(float u, float w, float busy, float key){
+ float j=floorf(w/.8f);
+ if(fieldValue(j,key)>busy){return v(0.f,0.f,0.f);}
+ float i=floorf(u/.7f);
+ float side=i-2.f*floorf(.5f*i)-.5f;
+ float p=(u-.7f*(i+.5f)+.12f*(fieldValue(i,j+key)-.5f))/.145f;
+ float q=(w-.8f*(j+.5f)-.2f*side-.12f*sinf(.35f*u+j))/.055f;
+ float r=sqrtf(p*p+q*q+.0001f);
+ float edge=smooth(.6f,.95f,r)*(1.f-smooth(.95f,1.4f,r))/r;
+ return v(-edge*p,-edge*q,1.f-smooth(.75f,1.1f,r));
+}
+// The steps of those who came along here and across. px: the ray's footprint, because far away
+// they are only the worn snow of snowWorn.
+static inline V footprints(float x, float z, float busy, float px){
+ float near=1.f-smooth(.02f,.06f,px);
+ if(near<=0.f||busy<=0.f){return v(0.f,0.f,0.f);}
+ V a=stepsOf(.96f*x+.28f*z,.96f*z-.28f*x,busy,3.f);
+ V b=stepsOf(.22f*x+.975f*z,.22f*z-.975f*x,busy,71.f);
+ return v(near*(.96f*a.x-.28f*a.y+.22f*b.x-.975f*b.y),near*(.28f*a.x+.96f*a.y+.975f*b.x+.22f*b.y),near*hi(a.z,b.z));
+}
+// A plume is a chain of six soft balls that rise, widen, fade and go with the wind. Any
+// moment can be asked for. a: how old this ball is, 0 to 1, now: how many went before it.
+// o: the eye from the foot of the plume, d: the ray. How much of the light it takes away.
+static inline float puffDepth(float ox, float oy, float oz, V d, float reach, float a, float now, float rise, float size, float wx, float wz, float key){
+ float away=a*a*rise*.7f;
+ float r=size*(.4f+1.5f*a);
+ float x=wx*away+size*(fieldValue(key+3.7f*a,now)-.5f)-ox;
+ float y=rise*a*(1.6f-.6f*a)-oy;
+ float z=wz*away+size*(fieldValue(key+3.7f*a,now+57.f)-.5f)-oz;
+ float s=x*d.x+y*d.y+z*d.z;
+ float qx=d.x*s-x;float qy=d.y*s-y;float qz=d.z*s-z;
+ float b=(qx*qx+qy*qy+qz*qz)/(r*r);
+ if(b>5.f||s< -r){return 0.f;}
+ float u0=(qx*d.z-qz*d.x)/r;float v0=qy/r;
+ float n=.6f*fieldValue(1.3f*u0+now*7.3f+key,1.3f*v0-1.1f*a)+.4f*fieldValue(3.6f*u0-now*3.1f,3.6f*v0+key-2.3f*a);
+ return expf(-1.4f*b)*smooth(.22f,.74f,n+.25f*expf(-3.f*b))*smooth(0.f,.1f,a)*(1.f-a)*smooth(-r,r,reach-s)*smooth(-r,r,s)*1.9f/(.6f+1.8f*a);
+}
+// Tongues of fire over a foot of the width 1 and as high as 1, and what is left of them there.
+static inline float flameAt(float x, float h, float key, float t){
+ if(h<0.f||h>1.2f){return 0.f;}
+ float sway=.5f*h*(fieldValue(1.7f*h-1.9f*t,key)-.5f);
+ float wide=.56f*sqrtf(hi(0.f,1.05f-h))*smooth(-.12f,.16f,h);
+ float body=1.f-smooth(.25f*wide,wide+.001f,fabsf(x-sway));
+ float lick=.62f*fieldValue(3.4f*x+key,2.1f*h-2.7f*t)+.38f*fieldValue(8.f*x-key,4.7f*h-5.1f*t);
+ return body*smooth(.72f*h-.06f,.72f*h+.24f,lick);
+}
+// A fountain is a sheaf of jets that fall back under their own weight. x in widths of its
+// basin and h in heights of the jet.
+static inline float jetAt(float x, float h, float key, float t){
+ if(h<0.f||h>1.1f||fabsf(x)>.6f){return 0.f;}
+ float sum=.9f*(1.f-smooth(.01f,.035f+.05f*h,fabsf(x)))*(1.f-smooth(.93f,1.04f,h));
+ float out=fabsf(x)*2.f;
+ float sheet=.86f*(1.f-(2.f*out-1.f)*(2.f*out-1.f));
+ sum+=.8f*(1.f-smooth(.02f,.1f,fabsf(h-sheet)));
+ sum+=.35f*(1.f-smooth(sheet-.2f,sheet+.02f,h));
+ float drops=.55f*fieldValue(41.f*x+key,9.f*h+7.3f*t)+.45f*fieldValue(97.f*x,23.f*h+16.f*t);
+ return lo(1.f,sum*smooth(.3f,.72f,drops)*1.5f);
+}
+// Where the channel of a flash is at this height, 0 at the ground and 1 in the cloud.
+static inline float boltWay(float h, float key){
+ return lo(1.f,5.f*h)*(.34f*(fieldValue(2.7f*h,key)-.5f)+.13f*(fieldValue(9.f*h,key+37.f)-.5f)+.05f*(fieldValue(33.f*h,key+71.f)-.5f));
+}
+// The brightness of a flash beside the light that it throws on the street. x: how far to
+// the right of its foot, h: how high, both in heights of the cloud. px: a pixel in them.
+static inline float boltShape(float x, float h, float key, float px){
+ if(h<0.f||h>1.15f){return 0.f;}
+ float wide=.0022f+.6f*px;
+ float off=fabsf(x-boltWay(h,key));
+ float sum=(1.f-smooth(0.f,2.f*wide,off))*.0022f/wide+.0011f/(.012f+off);
+ float h1=.48f+.3f*fieldValue(key,3.f);float h2=.3f+.3f*fieldValue(key,9.f);
+ if(h<h1&&h>h1-.3f){
+   float side=fabsf(x-boltWay(h1,key)-(h1-h)*(.55f+.4f*fieldValue(key,5.f))-.6f*boltWay(h1-h,key+111.f));
+   sum+=.4f*(1.f-smooth(0.f,2.f*wide,side))*.0022f/wide*(1.f-(h1-h)/.3f);
+ }
+ if(h<h2&&h>h2-.25f){
+   float side=fabsf(x-boltWay(h2,key)+(h2-h)*(.5f+.5f*fieldValue(key,7.f))-.6f*boltWay(h2-h,key+151.f));
+   sum+=.3f*(1.f-smooth(0.f,2.f*wide,side))*.0022f/wide*(1.f-(h2-h)/.25f);
+ }
+ return sum*(1.f-smooth(.96f,1.15f,h));
 }
 // Reflected energy of the air-water interface. The analyser angle is
 // relative to horizontal for the nearly level surfaces used here.
@@ -597,7 +1361,8 @@ static inline V landPalette(float red, float green, float blue, float up, float 
 // YZ are slopes. The two closest seeds define a bisector. Measure distance
 // to that line rather than to a seed so the gaps have a consistent width.
 // Widen the profile and fade unresolved features with the ray footprint.
-static inline V plateProfile(float x, float y, float px, float radius, float area){
+// dome: how far a plate leans outwards on its way to the border.
+static inline V plateProfile(float x, float y, float px, float radius, float area, float dome){
  if(px>=.62f){return v(0.f,0.f,0.f);}
  float u0=fract(x);
  float v0=fract(y);
@@ -633,15 +1398,15 @@ static inline V plateProfile(float x, float y, float px, float radius, float are
  float resolved=1.f-smooth(.12f,.62f,px);
  float slope=resolved*signal*3.6f*t*seam*seam*invLen;
  float dye=.53f*(fract(23.f*shadeSeed)-.5f)*(1.f-signal*seam)-.58f*(signal*seam-area);
- return v(resolved*dye,slope*(bx-ax),slope*(by-ay));
+ return v(resolved*dye,slope*(bx-ax)-dome*resolved*ax,slope*(by-ay)-dome*resolved*ay);
 }
 
 static inline V cellPlate(float x, float y, float px){
- return plateProfile(x,y,px,.047f,.228f);
+ return plateProfile(x,y,px,.047f,.228f,0.f);
 }
 // Cell walls have finite width even in a perfectly resolved section.
 static inline V cellWall(float x, float y, float px){
- return plateProfile(x,y,px,.065f,.29f);
+ return plateProfile(x,y,px,.065f,.29f,0.f);
 }
 
 // Raised veinlets surround small patches of mesophyll. The finer pattern

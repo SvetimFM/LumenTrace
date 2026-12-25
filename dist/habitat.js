@@ -2,18 +2,44 @@
 // Only a compact list of safe points and flight curves leaves the worker.
 import {coverAt,settlement} from './land-cover.js'
 import {lotSeed} from './architecture.js'
+import {grounds} from './facts.js'
 import {inside} from './mapdata.js'
 import {rng} from './world.js'
+import {extents,inTheWay} from './solids.js'
+import {cellAt,spread} from './cells.js'
 const {abs,min,max,round,hypot,sin,cos}=Math
-function polyBounds(polys){
- return polys.map(([,p])=>{
+// Every view asks for the bounds of the same outlines, so a list keeps its own.
+const known=new WeakMap()
+export function polyBounds(polys){
+ let own=known.get(polys)
+ if(own?.length!==polys.length)known.set(polys,own=polys.map(([,p])=>{
    let x=Infinity,z=Infinity,X=-Infinity,Z=-Infinity
    for(let i=0;i<p.length;i+=2){x=min(x,p[i]);z=min(z,p[i+1]);X=max(X,p[i]);Z=max(Z,p[i+1])}
    return {x,z,X,Z,p}
- })
+ }))
+ return own
 }
-function covered(polys,x,z,r){
- for(const a of polys){
+// Where the map has green ground that is not sand.
+const lawns=new WeakMap()
+export function lawnsOf({green}){
+ let own=lawns.get(green)
+ if(own?.of!==green.length)lawns.set(green,own={of:green.length,list:polyBounds(green).filter((_,i)=>green[i][0]!=='sand')})
+ return own.list
+}
+// A long list that is asked often knows which outlines lie about each cell.
+const MANY=12,OFTEN=300,SIZE=60,grids=new WeakMap(),none=[]
+function about(polys,x,z){
+ let own=grids.get(polys)
+ if(!own)grids.set(polys,own={asked:0,cells:null})
+ if(!own.cells){
+   if(own.asked++<OFTEN)return polys
+   own.cells=new Map()
+   for(const a of polys)spread(own.cells,a.x,a.z,a.X,a.Z,SIZE,a)
+ }
+ return own.cells.get(cellAt(x,z,SIZE))??none
+}
+export function covered(polys,x,z,r){
+ for(const a of r||polys.length<MANY?polys:about(polys,x,z)){
    if(x<a.x-r||z<a.z-r||x>a.X+r||z>a.Z+r)continue
    if(inside(x,z,a.p))return true
    if(r>0&&(inside(x+r,z,a.p)||inside(x-r,z,a.p)||inside(x,z+r,a.p)||inside(x,z-r,a.p)))return true
@@ -23,12 +49,15 @@ function covered(polys,x,z,r){
 export function urbanHabitat(A,g,s,view,patch,flocks){
  if(g.biome==='sea'||g.ground?.code===4)return
  const {ox=0,oz=0}=g
- const walls=polyBounds(g.buildings),water=polyBounds(g.water)
- const near=A.filter(e=>[3,7,16].includes(e[3])&&e[1]-e[5]<2.2&&
-   abs(e[0]-view.x)<105+e[4]+e[6]&&abs(e[2]-view.z)<105+e[4]+e[6])
- const free=(x,z,r)=>!near.some(b=>{
+ const walls=polyBounds(grounds(g)),water=polyBounds(g.water)
+ const near=[]
+ for(const e of A)if(e[3]===3||e[3]===16||inTheWay(e[3])){
+   const [w,h,l]=extents(e)
+   if(e[1]-h<2.2&&abs(e[0]-view.x)<105+w+l&&abs(e[2]-view.z)<105+w+l)near.push([e,w,h,l])
+ }
+ const free=(x,z,r)=>!near.some(([b,w,,l])=>{
    const dx=x-b[0],dz=z-b[2]
-   return abs(dx*b[7]-dz*b[8])<b[4]+r&&abs(dx*b[8]+dz*b[7])<b[6]+r
+   return abs(dx*b[7]-dz*b[8])<w+r&&abs(dx*b[8]+dz*b[7])<l+r
  })
  const used=[]
  function tryPlant(x,z,a,k){
@@ -40,8 +69,8 @@ export function urbanHabitat(A,g,s,view,patch,flocks){
  }
  // Real street furniture is reconstructed. Keep the planter footprint out
  // of all roads, including crossing roads, doorways and pedestrian signals.
- const streets=near.filter(e=>e[3]===3&&e[1]<.05&&e[6]>=6).sort((a,b)=>b[6]-a[6])
- for(const [x,,z,,w,,l,c,d] of streets){
+ const streets=near.map(([e])=>e).filter(e=>e[3]===3&&e[1]<.05&&e[6]>=6).sort((a,b)=>b[6]-a[6])
+ if(patch)for(const [x,,z,,w,,l,c,d] of streets){
    const heading=Math.atan2(d,c)
    // Derive the planter station from the unclipped street axis, including
    // generated waterfronts where a block can end in a basin or a bridge.
@@ -57,7 +86,7 @@ export function urbanHabitat(A,g,s,view,patch,flocks){
      }
    }
  }
- if(!streets.length&&water.length&&(g.ground||!g.wild)){
+ if(patch&&!streets.length&&water.length&&(g.ground||!g.wild)){
    // Canal towns can have no motor roads in the entire tile.
    for(let i=-8;i<=8;i++)for(let j=-8;j<=8;j++){
      const x=9*(round((view.x+ox)/9)+i)-ox,z=9*(round((view.z+oz)/9)+j)-oz

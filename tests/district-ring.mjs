@@ -23,6 +23,8 @@ for(const altitude of [3180,2050,1630,1320,960,670,380]){
  const s={...g,...cameraPatch(g,pose,gate)}
  const {scene,city,projection}=await solver(s,{},film,signal)
  const f=sceneFrame(scene,{city,projection,side:1440,samples:n,aspect:w/h,bounces:5})
+ // No low clouds: one over half of the picture would be a jump of its own.
+ f.params[1852]=-9
  lens.upload(f.geometry,f.dynamic);lens.set(f.params)
  const v=new Float32Array(w*h*3)
  for(let y=0;y<h;y+=h/2)v.set(lens.batch(w,h,y,h/2,0,n).map(x=>x/n),y*w*3)

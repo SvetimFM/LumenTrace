@@ -11,6 +11,9 @@ static void closeRGB(V a,V b){
 }
 int main(void){
  seed=8322;wind=.53f;tm=2.7f;streetPixel=.0001f;
+ // Heaps of the kind that dist/clouds.js packs.
+ const float deck[]={1,.03f,1200,700,.045f,.1f};
+ for(int i=0;i<6;i++)in[CLOUDS+i]=deck[i];
  in[49]=.74f;in[51]=power=1;alt=.33f;sun=v(0,sinf(alt),cosf(alt));
  lighting();
  const V up=v(0,1,0),side=v(1,0,0),bg=v(.46f,.67f,.95f);
@@ -21,8 +24,8 @@ int main(void){
    // No clouds between the eye and a short foreground ray, nor behind
    // the eye when looking up from above the cloud tops.
    closeRGB(cloudLight(bg,low,up,base-3,0),bg);
-   closeRGB(cloudLight(bg,high,up,22000,0),bg);
-   closeRGB(cloudLight(bg,low,side,22000,0),bg);
+   closeRGB(cloudLight(bg,high,up,CLOUD_REACH,0),bg);
+   closeRGB(cloudLight(bg,low,side,CLOUD_REACH,0),bg);
    for(int i=0;i<64;i++){
      rng=hash(217u+i);
      uint32_t before=rng;

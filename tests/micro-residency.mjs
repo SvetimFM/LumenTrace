@@ -64,7 +64,9 @@ for(const file of ['lens.wasm','lens-scalar.wasm']){
  assert(interrupted>before.rows)
  assert.deepEqual(await expose(previous),relit)
  assert(calls.rows>interrupted,'partial builds invalidate the previous grid')
- for(const change of [{},{pupal:true},{seed:m.seed+1},{mode:4},{time:.4}]){
+ // The diatoms open at half a micrometre. Electrons need no grid there, so
+ // the last two changes look at the drawing, which does.
+ for(const change of [{},{pupal:true},{seed:m.seed+1},{mode:4,view:'model'},{time:.4}]){
    Object.assign(m,change)
    const built=calls.rows
    assert.deepEqual(await expose(task(2,{refocus:true})),await reference(task(2)))

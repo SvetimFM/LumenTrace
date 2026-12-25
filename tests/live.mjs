@@ -25,6 +25,11 @@ for(const lens of [18,85,135]){
  }
 }
 globalThis.devicePixelRatio=1
+// The history forgets a moving world after a pause. A busy computer must not
+// decide how long the pauses of this test are, so every look at the clock
+// moves it by the same small step.
+let clock=performance.now()
+performance.now=()=>clock+=.05
 const fake={getContext:()=>({}),clientWidth:1920,clientHeight:1080}
 const room=new Darkroom(fake,()=>{})
 const submissions=[]
@@ -46,7 +51,8 @@ room.gpuSpeed=1152
 const next=await frame({...home,yaw:home.yaw+.01})
 assert.equal(next.out,1920);assert.equal(next.reuse,1);assert.equal(next.w,1152)
 assert.equal((await frame(home,false)).on,0)
-assert.equal((await frame(home)).reuse,0)
+// The still exposure uses another film. The next move remembers the last one.
+assert.equal((await frame(home)).reuse,1)
 room.detail='native'
 assert.equal((await frame(home)).w,1920)
 room.temporal=false
@@ -61,7 +67,9 @@ for(const type of [0,1,2,3,4,5,7,8,9,10]){
  scene.yaw+=.001;scene.time+=1/60
  const second=await frame(scene)
  assert.equal(second.reuse,1,'Unexpected history reset in scene '+type)
- assert.equal((await frame({...scene,focus:scene.focus+.025})).reuse,0)
+ // A lens that follows its subject keeps the picture. One that leaves it does not.
+ if(!type)assert.equal((await frame({...scene,focus:scene.focus*1.0001})).reuse,1)
+ assert.equal((await frame({...scene,focus:scene.focus/2})).reuse,0)
 }
 await frame(home)
 const prev=home.target.slice()

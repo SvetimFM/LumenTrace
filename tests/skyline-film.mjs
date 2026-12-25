@@ -8,6 +8,7 @@ import {waterfrontView} from './seattle.mjs'
 import {engine,develop} from '../dist/world.js'
 import {cameraPatch} from '../dist/agent-camera.js'
 import {places} from '../dist/streets.js'
+import {resolveDistrict} from '../dist/stream.js'
 import {pins} from '../dist/earth-navigation.js'
 import {coverage} from '../dist/coverage.js'
 import {sceneFrame} from '../dist/scene-frame.js'
@@ -29,7 +30,10 @@ let index=0
 async function expose(altitude,pitch){
  const scene={...g,...cameraPatch(g,{lat,lon,altitude,pitch,yaw:27,lens:24},gate),shutter:1/250}
  const view=await resolver(scene,{},film,signal)
- const f=sceneFrame(view.scene,{city:view.city,projection:view.projection,aspect,bounces:3,side:film.side,instant:true})
+ // As in every exposure: the city is the one for this height. What a camera in
+ // the street cannot see is not in the city that was built for it.
+ const city=await resolveDistrict(view.scene,view.city,signal,film.ground)
+ const f=sceneFrame(view.scene,{city,projection:view.projection,aspect,bounces:3,side:film.side,instant:true})
  camera.upload(f.geometry,f.dynamic)
  camera.set(f.params)
  const rgb=camera.batch(w,h,0,h,0,n)

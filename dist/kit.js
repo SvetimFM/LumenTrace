@@ -2,8 +2,10 @@ import {imageRef,bindPrint} from './print-asset.js'
 import {saveFrame,cloth} from './drape.js'
 import {formats,glass} from './world.js'
 import {helios,section,profileSpec} from './profiles.js'
+import {frameSize} from './gate.js'
 const round=(x,n=1)=>+x.toFixed(n)
 import {atFocal,focalAt,focalGroup,imageScale,objective,zoomSpec,limitZoom} from './zoom.js'
+import {irisLabel} from './readout.js'
 const focalStops=[6,16,24,35,50,85,135,300,600,1200,2400]
 const angle=(s,w)=>360/Math.PI*Math.atan(w/(2*s.lens*imageScale(s)*(s.inspect?.ratio||1)))
 export function opticalReadout(s){
@@ -35,7 +37,7 @@ function front(mm,index,n,f){
 export function kitReadout(s){
  const F=formats[s.sensor||0],R=opticalReadout(s),lens=s.optic===6?profileSpec(s.profile):glass[s.optic||0]
  return `<small>${F[0]} &nbsp; / &nbsp; ${lens[0]}</small>
-   <div><b>${round(s.lens,2)}</b> mm &nbsp; ${s.inspect?.deep?'Pinhole':'ƒ/'+s.stop}</div>
+   <div><b>${round(s.lens,2)}</b> mm &nbsp; ${irisLabel(s)}</div>
    <dl><dt>35 mm equivalent</dt><dd>${R.equivalent} mm</dd>
    <dt>${s.optic?'Min. focus':'Horizontal field'}</dt><dd>${s.optic?lens[3]+' m':R.angle+'°'}</dd>
    <dt>Sensor pitch</dt><dd>${R.pitch} μm</dd>
@@ -131,7 +133,7 @@ export function previewKit(room,s){
      if(display?.canvas===canvas){display.stop();display=null}
    },{once:true})
  }
- const width=432,height=Math.round(width*formats[s.sensor||0][2]/formats[s.sensor||0][1])
+ const [width,height]=frameSize(s,room.gate?.upright?.5:1.5,432)
  const camera=saveFrame(s)
  if(camera.type===10)bindPrint(cloth(camera),imageRef(cloth(s),'texture'))
  display.show(camera,width,height,1)

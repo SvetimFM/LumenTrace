@@ -26,7 +26,11 @@ export function siteRecord(s){
    patch?[id,triad(patch.anchor),patch.heading||0,+!!patch.waterfront]:null
  ]
  if(p.sample)value[0].push(p.sample.slice())
- if(b.offset)value[1].push([...b.offset,b.focus,b.lens,...(b.survey||b.through||[])])
+ // A negative lens says that the pupil was closed from the start. A zero and
+ // two lengths at the end say where the glass of a prime showed the subject
+ // when the macro began. A closed pupil no longer needs them.
+ const aside=b.aside&&d.relay<1?[0,...b.aside]:[]
+ if(b.offset)value[1].push([...b.offset,b.focus,b.closed?-b.lens:b.lens,...(b.survey||b.through||[]),...aside])
  if(p.district||p.instance!=null)value[2].push(+!!p.district)
  if(p.instance!=null)value[2].push(p.instance)
  if(p.flight)value.push(p.flight.slice(0,12))
@@ -46,12 +50,16 @@ export function readSite(s,value){
  const base=calibrated?camera.slice(0,-1):camera
  const optics={}
  if(calibrated){
-   const data=camera.at(-1)
+   if(!Array.isArray(camera.at(-1)))return null
+   const data=[...camera.at(-1)],aside=[7,21].includes(data.length)?data.splice(-3):null
+   if(aside&&(aside[0]!==0||!vector(aside,4e9)))return null
    if(!(tuple(data,4)||s.type===13&&tuple(data,18)&&vector(data.slice(4),4e9,14)&&range(data[13],1e-7,1e6)&&range(data[17],1e-6,1e10)||tuple(data,6)&&base.length===12&&vector(data.slice(4),180,2))||
-       !vector(data.slice(0,2),4e9,2)||!range(data[2],.0001,4e9)||!range(data[3],1,2400))return null
-   Object.assign(optics,{offset:data.slice(0,2),focus:data[2],lens:data[3]})
+       !vector(data.slice(0,2),4e9,2)||!range(data[2],.0001,4e9)||!range(Math.abs(data[3]),1,2400))return null
+   Object.assign(optics,{offset:data.slice(0,2),focus:data[2],lens:Math.abs(data[3])})
+   if(data[3]<0)optics.closed=true
    if(data.length===6)optics.survey=data.slice(4)
    if(data.length===18)optics.through=data.slice(4)
+   if(aside)optics.aside=aside.slice(1)
  }
  if(!(tuple(pose,6)||tuple(pose,7))||!(tuple(base,10)||tuple(base,12)&&s.type===6&&vector(base.slice(10),.5,2))||!(tuple(header,9)||tuple(header,10)&&header[9]===1||tuple(header,11)&&uint(header[9],1)&&uint(header[10])))return null
  const [type,field,amount,distance,panX,panY]=pose
@@ -84,8 +92,8 @@ export function readSite(s,value){
  if(value.length===9&&tuple(value[8],4)){
    const [key,car,joint,finish]=value[8]
    if(!(type===6||site.district)||object!==null||wing||!restNormal||!range(key,0,1)||
-     !uint(car,1)||!Number.isInteger(joint)||!range(joint,-6,6)||!uint(finish,127)||
-     !vector(rest,6)||![7,10,11,12,13,14,15,17].includes(shape))return null
+     !uint(car,1)||!Number.isInteger(joint)||!range(joint,-6,32767)||!uint(finish,4095)||
+     !vector(rest,20)||![7,9,10,11,12,13,14,15,17,22,24,25].includes(shape))return null
    site.actor=value[8].slice()
  }else if(value.length===9&&tuple(value[8],12)){
    // Kind, lane seed, member, flags, two world points or ellipse
@@ -131,6 +139,6 @@ export function readSite(s,value){
    site.patch={id:patch[3]?'waterfront':patch[0],anchor:patch[1],heading:patch[2],waterfront:!!patch[3]}
  }
  if(wing&&type===6&&!patch)return null
- return {field,amount,distance,panX,panY,site:nameSite({...site,registered:true}),...(calibrated?{relay:relayFraction(amount)}:{}),
+ return {field,amount,distance,panX,panY,site:nameSite({...site,registered:true}),...(calibrated?{relay:optics.closed?1:relayFraction(amount)}:{}),
    base:{...optics,eye,range:r,near,field:width,u,v,aspect,yaw,pitch,meter,...(base.length===12?{shift:base.slice(10)}:{})}}
 }

@@ -1,0 +1,119 @@
+name,density kg/m3,young GPa,held,slides,wet,bounce at 2 m/s,roll,wall m,fill kg/m3,how,strength MPa,toughness J/m2
+paint,600 assumed,1.5 granta,.45 assumed,.33 assumed,.6 fit-wetwood,.7 fit-factbook,.003 assumed,.018 assumed,0 assumed,splinter,9 granta,280 granta-k
+brick-red,1900 granta,20 granta,.65 etb-friction,.5 assumed,.8 assumed,.6 assumed,.002 assumed,solid,0 assumed,none,,
+brick-brown,1900 granta,20 granta,.65 etb-friction,.5 assumed,.8 assumed,.6 assumed,.002 assumed,solid,0 assumed,none,,
+brick-stock,1700 granta,20 granta,.65 etb-friction,.5 assumed,.8 assumed,.6 assumed,.002 assumed,solid,0 assumed,none,,
+brick-painted,1800 granta,20 granta,.65 etb-friction,.5 assumed,.8 assumed,.6 assumed,.002 assumed,solid,0 assumed,none,,
+concrete-cast,2350 granta,20 granta,.65 etb-friction,.5 assumed,.8 assumed,.7 fit-factbook,.003 assumed,solid,0 assumed,none,,
+concrete-block,1500 etb-density,12 assumed,.65 etb-friction,.5 assumed,.8 assumed,.6 assumed,.003 assumed,solid,0 assumed,none,,
+concrete-panel,2350 granta,20 granta,.65 etb-friction,.5 assumed,.8 assumed,.7 fit-factbook,.003 assumed,solid,0 assumed,none,,
+lime-render,1700 assumed,8 assumed,.65 etb-friction,.5 assumed,.8 assumed,.5 assumed,.003 assumed,solid,0 assumed,none,,
+plaster-smooth,1200 assumed,5 assumed,.5 assumed,.4 assumed,.8 assumed,.45 assumed,.003 assumed,.012 assumed,0 assumed,shatter,4 assumed,20 assumed
+limestone,2500 granta,50 granta,.65 etb-friction,.5 assumed,.8 assumed,.72 assumed,.002 assumed,solid,0 assumed,none,,
+sandstone,2250 etb-density,20 granta,.65 etb-friction,.5 assumed,.8 assumed,.6 assumed,.002 assumed,solid,0 assumed,none,,
+brownstone,2250 etb-density,20 granta,.65 etb-friction,.5 assumed,.8 assumed,.6 assumed,.002 assumed,solid,0 assumed,none,,
+granite-grey,2700 etb-density,52 etb-young,.65 etb-friction,.5 assumed,.8 assumed,.8 assumed,.002 assumed,solid,0 assumed,none,,
+granite-red,2700 etb-density,52 etb-young,.55 assumed,.42 assumed,.8 assumed,.8 assumed,.002 assumed,solid,0 assumed,none,,
+marble-white,2700 etb-density,50 granta,.5 assumed,.4 assumed,.6 assumed,.75 assumed,.002 assumed,solid,0 assumed,none,,
+marble-dark,2700 etb-density,50 granta,.5 assumed,.4 assumed,.6 assumed,.75 assumed,.002 assumed,solid,0 assumed,none,,
+travertine,2400 assumed,35 assumed,.65 etb-friction,.5 assumed,.8 assumed,.68 assumed,.002 assumed,solid,0 assumed,none,,
+slate-cladding,2750 etb-density,50 granta,.65 etb-friction,.5 assumed,.8 assumed,.72 assumed,.002 assumed,solid,0 assumed,shatter,20 granta,25 granta-k
+terracotta,1900 granta,20 granta,.65 etb-friction,.5 assumed,.8 assumed,.6 assumed,.002 assumed,.01 assumed,0 assumed,shatter,10 granta,100 granta-k
+ceramic-tile,2100 assumed,50 assumed,.55 assumed,.4 assumed,.4 assumed,.8 assumed,.002 assumed,.008 assumed,0 assumed,shatter,35 assumed,20 assumed
+clapboard,450 etb-wood,1.5 granta,.5 etb-friction,.36 etb-friction,.6 fit-wetwood,.7 fit-factbook,.003 assumed,.018 assumed,0 assumed,splinter,9 granta,280 granta-k
+wood-shingle,450 etb-wood,1.5 granta,.5 etb-friction,.36 etb-friction,.6 fit-wetwood,.7 fit-factbook,.003 assumed,.018 assumed,0 assumed,splinter,9 granta,280 granta-k
+timber-frame,1300 assumed,8 assumed,.65 etb-friction,.5 assumed,.8 assumed,.5 assumed,.003 assumed,solid,0 assumed,none,,
+vinyl-siding,1400 etb-density,3 granta,.35 etb-friction,.27 assumed,.7 assumed,.79 fit-factbook,.004 assumed,.0012 assumed,0 assumed,none,,
+corrugated-steel,7850 granta,200 etb-young,.65 etb-friction,.42 etb-friction,.75 assumed,.65 assumed,.0005 etb-roll,.0007 assumed,0 assumed,dent,250 etb-young,
+steel-painted,7850 granta,200 etb-young,.55 assumed,.4 assumed,.75 assumed,.65 assumed,.0005 etb-roll,.0012 assumed,0 assumed,dent,250 etb-young,
+stainless-steel,7850 granta,180 etb-young,.65 etb-friction,.42 etb-friction,.75 assumed,.65 assumed,.0005 etb-roll,.001 assumed,0 assumed,dent,300 assumed,
+aluminium,2700 etb-density,69 etb-young,.61 etb-friction,.47 etb-friction,.75 assumed,.55 assumed,.0005 etb-roll,.002 assumed,0 assumed,dent,95 etb-young,
+composite-panel,1400 assumed,30 assumed,.5 assumed,.4 assumed,.75 assumed,.5 assumed,.0005 etb-roll,.004 assumed,0 assumed,dent,60 assumed,
+corten,7850 granta,200 etb-young,.7 assumed,.5 assumed,.75 assumed,.65 assumed,.0005 etb-roll,.003 assumed,0 assumed,dent,345 assumed,
+copper,8790 etb-density,117 etb-young,.53 etb-friction,.36 etb-friction,.75 assumed,.5 assumed,.0005 etb-roll,.0015 assumed,0 assumed,dent,70 etb-young,
+copper-patina,8790 etb-density,117 etb-young,.6 assumed,.45 assumed,.75 assumed,.45 assumed,.0005 etb-roll,.0015 assumed,0 assumed,dent,70 etb-young,
+bronze,8800 etb-density,108 etb-young,.45 etb-friction,.35 assumed,.75 assumed,.55 assumed,.0005 etb-roll,.005 assumed,0 assumed,dent,150 assumed,
+brass,8550 etb-density,113 etb-young,.51 etb-friction,.44 etb-friction,.75 assumed,.55 assumed,.0005 etb-roll,.0015 assumed,0 assumed,dent,150 assumed,
+zinc,7120 etb-density,83 etb-young,.6 etb-friction,.21 etb-friction,.75 assumed,.4 assumed,.0005 etb-roll,.0008 assumed,0 assumed,dent,80 granta,
+lead,11350 etb-density,13.8 etb-young,.43 etb-friction,.4 assumed,.75 assumed,.2 assumed,.0005 etb-roll,.002 assumed,0 assumed,dent,10 granta,
+gold,19290 etb-density,74 etb-young,.5 assumed,.4 assumed,.75 assumed,.45 assumed,.0005 etb-roll,.000001 assumed,600 assumed,dent,100 assumed,
+chrome,7850 granta,200 etb-young,.41 etb-friction,.35 assumed,.75 assumed,.65 assumed,.0005 etb-roll,.0012 assumed,0 assumed,dent,250 etb-young,
+cast-iron,7200 granta,130 etb-young,.4 etb-friction,.23 etb-friction,.75 assumed,.55 assumed,.0005 etb-roll,.008 assumed,0 assumed,none,,
+glass-clear,2450 granta,70 granta,.9 etb-friction,.4 etb-friction,.45 assumed,.9 fit-factbook,.001 assumed,.003 assumed,0 assumed,shatter,33 granta,5.3 granta-k
+glass-tinted,2450 granta,70 granta,.9 etb-friction,.4 etb-friction,.45 assumed,.9 fit-factbook,.001 assumed,.004 assumed,0 assumed,shatter,33 granta,5.3 granta-k
+glass-block,2450 granta,70 granta,.9 etb-friction,.4 etb-friction,.45 assumed,.9 fit-factbook,.001 assumed,.008 assumed,0 assumed,shatter,33 granta,5.3 granta-k
+pantile,1900 granta,20 granta,.65 etb-friction,.5 assumed,.8 assumed,.6 assumed,.002 assumed,.014 assumed,0 assumed,shatter,10 granta,100 granta-k
+plain-tile,1900 granta,20 granta,.65 etb-friction,.5 assumed,.8 assumed,.6 assumed,.002 assumed,.012 assumed,0 assumed,shatter,10 granta,100 granta-k
+concrete-tile,2200 etb-density,20 granta,.65 etb-friction,.5 assumed,.8 assumed,.7 fit-factbook,.003 assumed,.015 assumed,0 assumed,shatter,3 granta,8 granta-k
+kawara,2100 assumed,20 granta,.65 etb-friction,.5 assumed,.8 assumed,.6 assumed,.002 assumed,.015 assumed,0 assumed,shatter,15 assumed,100 granta-k
+slate-roof,2750 etb-density,50 granta,.65 etb-friction,.5 assumed,.8 assumed,.72 assumed,.002 assumed,solid,0 assumed,shatter,20 granta,25 granta-k
+asphalt-shingle,1300 assumed,.5 assumed,.75 assumed,.6 assumed,.8 assumed,.3 assumed,.01 assumed,.004 assumed,0 assumed,none,,
+bitumen,1050 assumed,.05 assumed,.8 assumed,.65 assumed,.6 assumed,.3 assumed,.02 assumed,.005 assumed,0 assumed,none,,
+roof-gravel,1600 assumed,.1 assumed,.6 assumed,.5 assumed,.9 assumed,.2 assumed,.05 etb-roll,solid,0 assumed,none,,
+standing-seam,7850 granta,200 etb-young,.55 assumed,.4 assumed,.75 assumed,.65 assumed,.0005 etb-roll,.0007 assumed,0 assumed,dent,250 etb-young,
+thatch,150 assumed,.001 assumed,.5 assumed,.4 assumed,.8 assumed,.1 assumed,.1 assumed,solid,0 assumed,none,,
+sedum,1000 assumed,.001 assumed,.5 assumed,.4 assumed,.7 assumed,.1 assumed,.12 assumed,solid,0 assumed,none,,
+roof-membrane,1300 etb-density,.05 assumed,.7 assumed,.55 assumed,.5 assumed,.4 assumed,.01 assumed,.002 assumed,0 assumed,none,,
+asphalt-new,2360 etb-density,5 assumed,.75 assumed,.6 assumed,.95 assumed,.6 assumed,.004 etb-roll,solid,0 assumed,none,,
+asphalt-worn,2360 etb-density,5 assumed,.7 assumed,.55 assumed,.85 assumed,.6 assumed,.006 etb-roll,solid,0 assumed,none,,
+paving-slab,2300 granta,20 granta,.65 etb-friction,.5 assumed,.9 assumed,.7 fit-factbook,.003 assumed,solid,0 assumed,none,,
+granite-sett,2700 etb-density,52 etb-young,.65 etb-friction,.5 assumed,.8 assumed,.75 assumed,.01 assumed,solid,0 assumed,none,,
+cobble,2600 granta,50 granta,.65 etb-friction,.5 assumed,.7 assumed,.72 assumed,.02 etb-roll,solid,0 assumed,none,,
+trachyte,2500 granta,40 granta,.6 assumed,.5 assumed,.8 assumed,.72 assumed,.002 assumed,solid,0 assumed,none,,
+brick-paving,2000 granta,20 granta,.65 etb-friction,.5 assumed,.85 assumed,.6 assumed,.005 assumed,solid,0 assumed,none,,
+gravel,1600 assumed,.1 assumed,.6 assumed,.5 assumed,.95 assumed,.2 assumed,.05 etb-roll,solid,0 assumed,none,,
+compacted,1600 etb-density,.1 assumed,.65 assumed,.55 assumed,.7 assumed,.35 assumed,.03 assumed,solid,0 assumed,none,,
+sand,1500 etb-density,.01 assumed,.6 assumed,.55 assumed,1 assumed,.05 assumed,.3 etb-roll,solid,0 assumed,none,,
+soil,1500 etb-density,.004 assumed,.6 assumed,.5 assumed,.7 assumed,.15 assumed,.06 etb-roll,solid,0 assumed,crumble,.02 assumed,
+lawn,1300 assumed,.0008 fit-turf,.5 assumed,.35 etb-friction,.6 assumed,.2 assumed,.15 fifa-turf,solid,0 assumed,crumble,.03 assumed,
+tartan,1000 assumed,.004 assumed,.95 assumed,.8 assumed,.65 assumed,.55 assumed,.02 assumed,solid,0 assumed,none,,
+decking,700 etb-wood,1.5 granta,.5 etb-friction,.36 etb-friction,.6 fit-wetwood,.7 fit-factbook,.003 assumed,.018 assumed,0 assumed,splinter,9 granta,280 granta-k
+tactile-paving,2300 granta,20 granta,.65 etb-friction,.5 assumed,.95 assumed,.7 fit-factbook,.006 assumed,solid,0 assumed,none,,
+oak,700 etb-wood,1.5 granta,.54 etb-friction,.32 etb-friction,.6 fit-wetwood,.7 fit-factbook,.003 assumed,.018 assumed,0 assumed,splinter,9 granta,280 granta-k
+walnut,660 etb-wood,1.5 granta,.5 etb-friction,.36 etb-friction,.6 fit-wetwood,.7 fit-factbook,.003 assumed,.018 assumed,0 assumed,splinter,9 granta,280 granta-k
+pine,500 etb-wood,1 granta,.5 etb-friction,.36 etb-friction,.6 fit-wetwood,.7 fit-factbook,.003 assumed,.018 assumed,0 assumed,splinter,9 granta,280 granta-k
+beech,720 etb-wood,1.5 granta,.5 etb-friction,.36 etb-friction,.6 fit-wetwood,.7 fit-factbook,.003 assumed,.018 assumed,0 assumed,splinter,9 granta,280 granta-k
+teak,680 etb-wood,1.5 granta,.5 etb-friction,.36 etb-friction,.6 fit-wetwood,.7 fit-factbook,.003 assumed,.018 assumed,0 assumed,splinter,9 granta,280 granta-k
+plywood,540 etb-density,1.5 granta,.5 etb-friction,.36 etb-friction,.6 fit-wetwood,.7 fit-factbook,.003 assumed,.018 assumed,0 assumed,splinter,9 granta,280 granta-k
+terrazzo,2400 assumed,20 granta,.5 assumed,.4 assumed,.55 assumed,.75 assumed,.002 assumed,solid,0 assumed,none,,
+porcelain,2400 etb-density,70 granta,.6 assumed,.4 assumed,.45 assumed,.85 assumed,.001 assumed,.004 assumed,0 assumed,shatter,50 assumed,15 assumed
+linoleum,1200 etb-density,.05 assumed,.55 assumed,.45 assumed,.5 assumed,.5 assumed,.006 assumed,solid,0 assumed,none,,
+wool-carpet,250 assumed,.002 assumed,.6 assumed,.5 assumed,.9 assumed,.3 assumed,.03 assumed,.008 assumed,30 assumed,none,,
+cotton,400 assumed,.001 assumed,.3 etb-friction,.25 assumed,.9 assumed,.2 assumed,.03 assumed,.001 assumed,40 granta,none,,
+linen,400 assumed,.001 assumed,.4 assumed,.3 assumed,.9 assumed,.2 assumed,.03 assumed,.001 assumed,40 granta,none,,
+felt,250 assumed,.001 assumed,.45 assumed,.35 assumed,.9 assumed,.2 assumed,.03 assumed,.004 assumed,40 granta,none,,
+denim,400 assumed,.001 assumed,.4 assumed,.3 assumed,.9 assumed,.2 assumed,.03 assumed,.001 assumed,40 granta,none,,
+silk,400 assumed,.001 assumed,.25 etb-friction,.2 assumed,.9 assumed,.2 assumed,.03 assumed,.0003 assumed,30 assumed,none,,
+leather-brown,860 etb-density,.06 assumed,.55 etb-friction,.5 etb-friction,.8 assumed,.35 assumed,.02 assumed,.0015 assumed,40 granta,none,,
+leather-black,860 etb-density,.06 assumed,.55 etb-friction,.5 etb-friction,.8 assumed,.35 assumed,.02 assumed,.0015 assumed,40 granta,none,,
+paper,800 granta,.5 assumed,.4 assumed,.3 assumed,.8 assumed,.3 assumed,.006 assumed,solid,0 assumed,none,,
+cardboard,150 assumed,.005 assumed,.4 assumed,.3 assumed,.8 assumed,.3 assumed,.02 assumed,.004 assumed,0 assumed,dent,1.2 assumed,
+plastic-gloss,1050 etb-density,2 granta,.35 etb-friction,.27 assumed,.7 assumed,.79 fit-factbook,.004 assumed,.0025 assumed,0 assumed,none,,
+plastic-matte,950 granta,1.3 granta,.4 assumed,.3 assumed,.7 assumed,.79 fit-factbook,.004 assumed,.0025 assumed,0 assumed,none,,
+rubber,1100 etb-density,.005 assumed,.95 assumed,.75 assumed,.8 assumed,.75 assumed,.01 etb-roll,.009 assumed,0 assumed,none,,
+foam,40 granta,.002 granta,.6 assumed,.5 assumed,.9 assumed,.35 assumed,.05 assumed,solid,0 assumed,none,,
+rattan,400 assumed,.5 assumed,.5 etb-friction,.36 etb-friction,.6 fit-wetwood,.45 assumed,.003 assumed,.005 assumed,0 assumed,splinter,9 granta,280 granta-k
+cork,180 granta,.03 granta,.6 assumed,.5 assumed,.8 assumed,.6 assumed,.01 assumed,solid,0 assumed,none,,
+chalkboard,7850 granta,200 etb-young,.6 assumed,.45 assumed,.75 assumed,.65 assumed,.0005 etb-roll,.0008 assumed,300 assumed,dent,250 etb-young,
+car-paint,7850 granta,200 etb-young,.5 assumed,.38 assumed,.75 assumed,.65 assumed,.0005 etb-roll,.0008 assumed,130 fit-curb,dent,250 etb-young,
+metallic-paint,7850 granta,200 etb-young,.5 assumed,.38 assumed,.75 assumed,.65 assumed,.0005 etb-roll,.0008 assumed,130 fit-curb,dent,250 etb-young,
+skin,1010 assumed,.0005 assumed,.9 etb-friction,.7 assumed,.7 assumed,.2 assumed,.02 assumed,solid,0 assumed,none,,
+hair,300 assumed,.001 assumed,.4 assumed,.3 assumed,.9 assumed,.2 assumed,.03 assumed,solid,0 assumed,none,,
+bread,250 assumed,.0005 assumed,.5 assumed,.4 assumed,.8 assumed,.2 assumed,.05 assumed,solid,0 assumed,crumble,.004 assumed,
+leaf,50 assumed,.001 assumed,.4 assumed,.3 assumed,.5 assumed,.2 assumed,.03 assumed,solid,0 assumed,none,,
+bark,600 assumed,.3 assumed,.6 assumed,.5 assumed,.6 fit-wetwood,.45 assumed,.003 assumed,solid,0 assumed,splinter,9 granta,280 granta-k
+ice,917 etb-density,9 assumed,.05 etb-friction,.03 etb-friction,.5 assumed,.7 assumed,.001 assumed,solid,0 assumed,shatter,1 assumed,1.3 assumed
+snow,300 assumed,.002 assumed,.3 etb-friction,.1 assumed,.8 assumed,.05 assumed,.08 assumed,solid,0 assumed,crumble,.005 assumed,
+enamel,7850 granta,200 etb-young,.5 assumed,.38 assumed,.75 assumed,.65 assumed,.0005 etb-roll,.0012 assumed,180 assumed,dent,250 etb-young,
+mirror,2450 granta,70 granta,.9 etb-friction,.4 etb-friction,.45 assumed,.9 fit-factbook,.001 assumed,.004 assumed,0 assumed,shatter,33 granta,5.3 granta-k
+velvet,400 assumed,.001 assumed,.5 assumed,.4 assumed,.9 assumed,.2 assumed,.03 assumed,.001 assumed,40 granta,none,,
+concrete-polished,2350 granta,20 granta,.55 assumed,.42 assumed,.6 assumed,.7 fit-factbook,.002 assumed,solid,0 assumed,none,,
+painted-wood,600 assumed,1.5 granta,.45 assumed,.33 assumed,.6 fit-wetwood,.7 fit-factbook,.003 assumed,.018 assumed,0 assumed,splinter,9 granta,280 granta-k
+galvanized-steel,7850 granta,200 etb-young,.6 assumed,.4 assumed,.75 assumed,.65 assumed,.0005 etb-roll,.0025 assumed,0 assumed,dent,250 etb-young,
+carbon-fibre,1550 granta,110 granta,.3 assumed,.22 assumed,.8 assumed,.65 assumed,.001 assumed,.0015 assumed,0 assumed,splinter,600 granta,1300 granta-k
+wax,900 etb-density,.3 assumed,.35 assumed,.3 assumed,.7 assumed,.25 assumed,.004 assumed,solid,0 assumed,shatter,2 assumed,100 assumed
+feather,600 assumed,.0005 assumed,.4 assumed,.3 assumed,.8 assumed,.15 assumed,.03 assumed,solid,0 assumed,none,,
+fur,950 assumed,.0005 assumed,.5 assumed,.4 assumed,.8 assumed,.15 assumed,.03 assumed,solid,0 assumed,none,,
+hide,1010 assumed,.0005 assumed,.7 assumed,.6 assumed,.7 assumed,.2 assumed,.02 assumed,solid,0 assumed,none,,
+scale,1050 assumed,.0005 assumed,.3 assumed,.2 assumed,.6 assumed,.2 assumed,.02 assumed,solid,0 assumed,none,,
+horn,1300 assumed,2 assumed,.4 assumed,.3 assumed,.7 assumed,.5 assumed,.003 assumed,solid,0 assumed,none,,

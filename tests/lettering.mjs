@@ -46,7 +46,9 @@ assert.equal(recipe.objects[0].text,'LUMEN МИР')
 assert.equal(recipe.objects[0].glowPower,3.25)
 assert.equal(recipe.objects[1].energy,lamp.energy)
 
+// A thing of dist/things.js has its own maker and its own test.
 for(let form=TEXT_FORM;form<shapes.length;form++){
+ if(shapes[form]==='Thing')continue
  const prop={...o,form,angle:.81},ext=halfSizes(prop)
  const {item,build}=actors({...s,wildlife:0})
  item(prop,7,ext)

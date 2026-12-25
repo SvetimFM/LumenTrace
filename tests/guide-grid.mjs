@@ -16,22 +16,28 @@ const tex=(format,usage)=>device.createTexture({size:[w,h],format,usage})
 const dest=formats.map(f=>tex(f,GPUTextureUsage.COPY_SRC|GPUTextureUsage.RENDER_ATTACHMENT))
 const src=formats.map(f=>tex(f,GPUTextureUsage.COPY_DST|GPUTextureUsage.TEXTURE_BINDING))
 const state=new Float32Array(1920),data=[buffer(state.byteLength),buffer(count*16),buffer(count*8)]
+// Without first surfaces the look of a pixel is a single texel.
+const look=device.createTexture({size:[1,1],format:'rgb10a2unorm',usage:GPUTextureUsage.TEXTURE_BINDING})
 const bind=device.createBindGroup({layout:pipe.getBindGroupLayout(0),entries:[
  ...data.map((buffer,binding)=>({binding,resource:{buffer}})),
- ...src.map((t,i)=>({binding:i+3,resource:t.createView()}))
+ ...[...src,look].map((t,i)=>({binding:i+3,resource:t.createView()}))
 ]})
+// Not every WebGPU binding knows the size of a Float16Array.
+const half=values=>new Uint8Array(new Float16Array(values).buffer)
 const out=device.createBuffer({size:count*8,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ})
 const repeat=values=>Array.from({length:count},()=>values).flat()
 q.writeBuffer(data[1],0,new Float32Array(repeat([.5,.5,.5,1])))
-q.writeTexture({texture:src[0]},new Float16Array(repeat([.5,.5,.5,4])),{bytesPerRow:w*8},[w,h])
+q.writeTexture({texture:src[0]},half(repeat([.5,.5,.5,4])),{bytesPerRow:w*8},[w,h])
 state.set([w,h],1020)
+// The last frame came from a regular grid. Its alpha is a plain count.
+state[1019]=1
 const axes=[0,0,1,1,0,0,0,1,0]
 state.set([w,h,0,1,...axes,...axes,0,0,0,140,4],1036)
 async function weight(type,id,dt,prior=id,z=1){
  state[1]=type;state[1084]=+(type===6||type===7);state[1038]=dt
  q.writeBuffer(data[0],0,state)
- q.writeBuffer(data[2],0,new Float16Array(repeat([1,id,0,0])))
- q.writeTexture({texture:src[1]},new Float16Array(repeat([z,prior])),{bytesPerRow:w*4},[w,h])
+ q.writeBuffer(data[2],0,half(repeat([1,id,0,0])))
+ q.writeTexture({texture:src[1]},half(repeat([z,prior])),{bytesPerRow:w*4},[w,h])
  const pixels=await capture()
  return pixels[4*(count/2+w/2)+3]
 }
@@ -79,7 +85,7 @@ try{
  }
  q.writeBuffer(data[0],0,state)
  q.writeBuffer(data[1],0,lamp)
- q.writeBuffer(data[2],0,cover)
+ q.writeBuffer(data[2],0,half(cover))
  const rgb=await capture()
  // Keep the pre-existing contour reconstruction in both runs.
  for(let i=3;i<lamp.length;i+=4)lamp[i]=1

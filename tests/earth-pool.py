@@ -13,6 +13,7 @@ from statistics import median
 import threading
 
 from playwright.sync_api import sync_playwright
+import instrument  # noqa: F401  The camera is remembered: these tests are about the instrument.
 from convergence import Quiet
 
 RUN = Path(__file__).with_name('earth-lanes.js').read_text().replace('export async function earthLanes', 'async function earthLanes')

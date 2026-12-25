@@ -7,6 +7,7 @@ import {overlooks} from '../dist/overlooks.js'
 import {district} from '../dist/district.js'
 import {fieldDestination,advance,scheduled,takeMesh,overlookDestination} from '../dist/stream.js'
 import {linkTo,route,restoreLink} from '../dist/share.js'
+import {sceneWords,solidLimit} from '../dist/budget.js'
 import {formats,engine,pack} from '../dist/world.js'
 const base='https://svetimfm.github.io/LumenTrace/'
 const near=(x,y,r=.00001)=>assert.ok(Math.abs(x-y)<r,x+' ≠ '+y)
@@ -70,7 +71,7 @@ assert.ok(high.stats.distant<low.stats.distant&&low.stats.distant<wide.stats.dis
 assert.ok(low.stats.ornaments>wide.stats.ornaments&&wide.stats.ornaments>0)
 assert.ok(high.stats.ornaments>low.stats.ornaments&&low.stats.ornaments>0)
 assert.ok(city.stats.distant&&city.stats.detailed&&city.stats.footprints)
-assert.ok(cameraTree(high.static,s,formats[0]).length<=1440012)
+assert.ok(cameraTree(high.static,s,formats[0]).length<=sceneWords(solidLimit))
 const e=engine(new WebAssembly.Module(read('dist/lens.wasm')))
 e.upload(city.static,moving(s,city),read('dist/type.bin'))
 function render(polar){

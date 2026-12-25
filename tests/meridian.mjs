@@ -1,3 +1,4 @@
+import {cityLimit} from '../dist/budget.js'
 import assert from 'node:assert/strict'
 import {attach,buildCity,detailView,street} from '../dist/streets.js'
 import {generateField,frameField} from '../dist/field.js'
@@ -15,7 +16,7 @@ for(const seed of [7193,1245,16000000]){
    assert(city.stats.instruments>3000)
    const grid=barriers(city.static)
    const count=(city.static.length-city.static[1])/16
-   assert(count<=30000&&city.static.every(Number.isFinite))
+   assert(count<=cityLimit&&city.static.every(Number.isFinite))
    for(let j=city.static[1];j<city.static.length;j+=16){
      const [x,,z,t,w]=city.static.subarray(j,j+5)
      if(t===9&&city.static[j+10]===82)assert(!clearPlatform(g,x,z,w))

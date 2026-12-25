@@ -1,3 +1,4 @@
+import {cityLimit} from '../dist/budget.js'
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
 import {waterAt} from '../dist/water.js'
@@ -36,7 +37,7 @@ function survey(g){
  assert(g.wild&&g.trees.length>50)
  assert.equal(city.lamps.length,0)
  const a=city.static
- assert((a.length-a[1])/16<=30000)
+ assert((a.length-a[1])/16<=cityLimit)
  for(let j=a[1];j<a.length;j+=16)assert(!(a[j+3]===7&&a[j+10]===91),'unexpected planter')
  const hits={}
  for(let x=0;x<2558;x+=10)for(let y=520;y<1036;y+=10){

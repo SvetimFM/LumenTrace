@@ -12,6 +12,7 @@ import sys
 from zipfile import ZipFile
 
 from playwright.sync_api import sync_playwright, expect
+import instrument  # noqa: F401  The camera is remembered: these tests are about the instrument.
 
 
 def objects(link):
@@ -29,6 +30,7 @@ def check(page, url):
     ui('#earthFlight').wait_for(state='detached')
     ui('[data-mode="Objects"]').click()
     ui('#addObject').click()
+    ui('[data-things="0"]').click()
     ui('[data-form-id="11"]').click()
     seed = ui('#structureSeed')
     if os.getenv('SEED_STEPPER'):
@@ -59,6 +61,23 @@ def check(page, url):
         assert objects(ui('#setupURL').input_value()) == objects(setup)
         ui('#close').click()
     print('Ground truss, measurements, same-tab and fresh setup links passed.')
+    # A thing of the catalogue: found by a word, in a substance of one's choice.
+    ui('[data-mode="Objects"]').click()
+    ui('#addObject').click()
+    ui('[data-things="1"]').click()
+    ui('#thingSearch').fill('thonet')
+    expect(ui('[data-thing]:visible')).to_have_count(1)
+    ui('#thingSubstance').select_option(label='Oak')
+    expect(ui('#propDetail')).to_have_text('42 × 84 × 51 cm')
+    ui('#placeProp').click()
+    ui('#dialog').wait_for(state='hidden')
+    expect(ui('[data-key=substance] b')).to_have_text('Oak')
+    expect(ui('[data-key=r] b')).to_have_text('Real')
+    ui('[data-mode="Camera"]').click()
+    ui('#share').click()
+    assert objects(ui('#setupURL').input_value())[-1][-1] == [1, -1, 70]
+    ui('#close').click()
+    print('A chair of oak was found, placed and shared.')
     ui('#sequences').click()
     for mode in ('long', 'motion'):
         ui(f'[data-sequence="{mode}"]').click()
@@ -71,7 +90,8 @@ def check(page, url):
         magic, size, scale, pixels = linear.value.path().read_bytes().split(b'\n', 3)
         width, height = map(int, size.split())
         assert magic == b'PF' and float(scale) < 0
-        assert max(width, height) == 320 and len(pixels) == width * height * 12
+        # The whole 3:2 sensor in whole pixels, inside the chosen long edge.
+        assert (width, height) == (318, 212) and len(pixels) == width * height * 12
         with page.expect_download() as archive:
             ui('#sqFramesZip').click()
         with ZipFile(archive.value.path()) as frames:

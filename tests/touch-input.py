@@ -12,6 +12,7 @@ from pathlib import Path
 import sys
 import threading
 from playwright.sync_api import sync_playwright
+import instrument  # noqa: F401  The camera is remembered: these tests are about the instrument.
 from convergence import Quiet
 
 
@@ -45,6 +46,8 @@ PROBE = '''async()=>{
      const event=kind==='move' ? new PointerEvent('pointermove',{
        pointerType:'touch',pointerId:contact.at(-1),clientX:x+i,clientY:y,buttons:1,bubbles:true
      }) : new WheelEvent('wheel',{deltaY:-4,bubbles:true,cancelable:true})
+     // A wheel event would round its place to whole pixels.
+     if(kind==='wheel')Object.defineProperties(event,{clientX:{value:x},clientY:{value:y}})
      target.dispatchEvent(event)
    }
    return performance.now()-start
@@ -72,8 +75,10 @@ def check(browser, origin, size, dpr):
         cdp.send('Input.dispatchTouchEvent', dict(type='touchStart' if points else 'touchEnd',
                  touchPoints=[dict(x=x, y=y, id=i) for i,(x,y) in enumerate(points)]))
 
+    # A zoom holds what is under the contact. In the exact middle of the
+    # picture it does not turn the camera at all.
     center = page.locator('#screen').bounding_box()
-    x, y = round(center['x']+center['width']/2), round(center['y']+center['height']/2)
+    x, y = center['x']+center['width']/2, center['y']+center['height']/2
     ruler = page.locator('.ruler').bounding_box()
     rx, ry = round(ruler['x']+ruler['width']/2), round(ruler['y']+ruler['height']/2)
     start = float(page.locator('#kitFocal').text_content().split()[0])
@@ -100,15 +105,22 @@ def check(browser, origin, size, dpr):
         updates = log['updates']
         print(size, kind, '64 events', round(elapsed,2), 'ms', len(updates), 'updates',
               log['allocations'], 'resizes', log['labels'], 'labels', updates[-1], flush=True)
-        assert [r['quick'] for r in updates] == [True,False], (kind,updates)
+        # A wheel asks once what is under the pointer, however many events it
+        # sends. The answer can bring one more picture, and the macro that
+        # begins with it brings its own controls.
+        asked = kind=='wheel'
+        quick = [r['quick'] for r in updates]
+        assert quick==[True,False] or asked and quick==[True,True,False], (kind,updates)
         assert all(r['lens']==expected and math.isclose(r['yaw'], -64*.003) for r in updates), (expected,updates)
         assert int(page.locator('.ruler input').input_value()) == expected-6
         assert page.locator('#kitFocal').text_content()==f'{int(expected)} mm'
-        assert not log['allocations'] and (kind!='orbit' or not log['labels']), (kind,log)
-    # One undo reverses one scroll gesture. A cancelled drag that ends in
-    # the same task must settle once, without a trailing quick preview.
-    page.evaluate("document.getElementById('undoCam').click()")
-    assert int(page.locator('.ruler input').input_value())==zoom-6
+        assert log['allocations']<=asked and (kind!='orbit' or not log['labels']), (kind,log)
+    # One undo reverses one scroll gesture, also the one that led into the
+    # macro. A cancelled drag that ends in the same task must settle once,
+    # without a trailing quick preview.
+    for lens in (zoom,dial):
+        page.evaluate("document.getElementById('undoCam').click()")
+        assert int(page.locator('.ruler input').input_value())==lens-6
     touch((x,y))
     page.evaluate('''([x,y])=>{
       const c=document.getElementById('screen')

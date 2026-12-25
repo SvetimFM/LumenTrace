@@ -167,20 +167,36 @@ fn sawnBoard(a:f32,b:f32,c:f32,key:f32,px:f32)->vec3f{
  }
  return vec3f(value,tiltA,tiltB);
 }
+// Where tyres run, from 0 to 1, with x from the middle of the road and half its width, in metres.
+fn wheelPath(x:f32,half:f32)->f32{
+ let lane:f32=half/max(1.,floor(half/3.3+.5));
+ let place:f32=abs(fract(abs(x)/lane)-.5)*lane-.86;
+ return 1.-smoothstep(.12,.52,abs(place));
+}
+// How wet a street is at one place while it dries. High ground and wheel paths go first.
+fn dampness(broad:f32,grain:f32,wet:f32,path:f32)->f32{
+ return min(1.,max(0.,2.4*wet-1.4*(.2+.95*broad+.22*(grain-.5)+.42*path)));
+}
 // Pores fill before low points connect. Broad depressions stay mirror-like,
 // while a thinner film over aggregate inherits the slope of the pavement.
+// level: the height up to which the hollows are full, where the heights have a mean of 1/2
+// and a spread of 1/7, rate: how thick the drops come. kerb: metres to the gutter, below 0
+// where there is none. ja, jb: two normal numbers. The slopes that a pixel cannot show
+// one by one still scatter what it mirrors.
 // xy are normal slopes, z is the wet area fraction under the ray footprint.
-fn pooledFilm(x:f32,z:f32,grain:f32,fine:f32,sx:f32,sz:f32,px:f32,wet:f32,t:f32)->vec3f{
- let broad:f32=fieldValue(x*.47,z*.42);
+fn pooledFilm(x:f32,z:f32,broad:f32,grain:f32,fine:f32,sx:f32,sz:f32,px:f32,wet:f32,t:f32,level:f32,rate:f32,kerb:f32,ja:f32,jb:f32)->vec3f{
  let trough:f32=fieldValue(1.42*x+.81*z,1.26*z-.73*x);
- let height:f32=.59*broad+.28*trough+.1*grain+.03*fine;
- let filterWidth:f32=.042+min(.28,.32*px);
- let pool:f32=smoothstep(height-filterWidth,height+filterWidth,wet*.87-.094);
- let cover:f32=mix(.38*wet,1.,pool)*smoothstep(0.,.24,wet);
- let scale:f32=mix(.043,.0016,pool);
- var a:f32=scale*(sx+.38*(grain-.5));
- var b:f32=scale*(sz+.38*(fine-.5));
- if(px<.042&&pool>.01){
+ var height:f32=.59*broad+.28*trough+.1*grain+.03*fine;
+ if(kerb>=0.){height+=.1*smoothstep(.1,2.6,kerb)-.13*(1.-smoothstep(0.,.55,kerb));}
+ let filterWidth:f32=.02+min(.2,.32*px);
+ let pool:f32=smoothstep(height-filterWidth,height+filterWidth,level);
+ let cover:f32=mix(.55*wet*wet,1.,pool);
+ // Between the pools the film follows the stone: slopes near 1/5 draw lights into streaks.
+ let scale:f32=mix(.16,.0016,pool);
+ let lost:f32=.15*(1.-pool)*smoothstep(.003,.05,px)+.0022;
+ var a:f32=scale*(sx+.38*(grain-.5))+lost*ja;
+ var b:f32=scale*(sz+.38*(fine-.5))+lost*jb;
+ if(px<.042&&pool>.01&&rate>0.){
    // Finite, decaying capillary rings. Each wave dies before it can touch
    // the cell edge. A new impact gets its own position on the next cycle.
    let u:f32=2.4*x+.7*z;
@@ -189,16 +205,110 @@ fn pooledFilm(x:f32,z:f32,grain:f32,fine:f32,sx:f32,sz:f32,px:f32,wet:f32,t:f32)
    let j:f32=floor(v);
    let phase:f32=t*1.82+fieldValue(i,j)*21.;
    let age:f32=fract(phase);
-   let du:f32=fract(u)-.36-.28*fieldValue(i+floor(phase),j+73.);
-   let dv:f32=fract(v)-.36-.28*fieldValue(i-15.,j+floor(phase));
-   let r:f32=sqrt(du*du+dv*dv+.00001);
-   let radius:f32=r-.338*age;
-   let window:f32=smoothstep(0.,.09,age)*(1.-smoothstep(.39,.99,age))*(1.-smoothstep(.27,.35,r));
-   let ripple:f32=.013*pool*wet*window*(1.-smoothstep(.006,.042,px))*sin(79.*radius)/(r*(1.+380.*radius*radius));
-   a+=ripple*(.96*du-.28*dv);
-   b+=ripple*(.28*du+.96*dv);
+   if(fieldValue(i+3.*floor(phase),j-7.*floor(phase))<rate){
+     let du:f32=fract(u)-.36-.28*fieldValue(i+floor(phase),j+73.);
+     let dv:f32=fract(v)-.36-.28*fieldValue(i-15.,j+floor(phase));
+     let r:f32=sqrt(du*du+dv*dv+.00001);
+     let radius:f32=r-.338*age;
+     let window:f32=smoothstep(0.,.09,age)*(1.-smoothstep(.39,.99,age))*(1.-smoothstep(.27,.35,r));
+     let ripple:f32=.013*pool*window*(1.-smoothstep(.006,.042,px))*sin(79.*radius)/(r*(1.+380.*radius*radius));
+     a+=ripple*(.96*du-.28*dv);
+     b+=ripple*(.28*du+.96*dv);
+   }
  }
  return vec3f(a,b,cover);
+}
+// How much of a surface snow of this depth hides, from 0 to 1 at most: a thin one lies in patches,
+// and a slope steeper than 50 degrees keeps none. up: how far the surface looks up.
+fn snowOn(up:f32,depth:f32,x:f32,z:f32)->f32{
+ let rough:f32=.62*fieldValue(1.3*x+.4*z,1.3*z-.4*x)+.38*fieldValue(9.1*x-3.*z,9.1*z+3.*x);
+ return smoothstep(0.,.4,80.*depth-1.1*rough)*smoothstep(.46,.8,up+.16*(rough-.5)+min(.08,depth));
+}
+// What wheels and feet leave of it. busy: how many of them there are, path: where they go.
+fn snowWorn(busy:f32,path:f32,x:f32,z:f32)->f32{
+ return min(1.,max(0.,busy*(.45+1.5*path)-.75*fieldValue(.8*x-.3*z,.8*z+.3*x)-.35*fieldValue(6.3*x,6.3*z)));
+}
+// One row of steps along u, as wide as a pace: how the edge of a print leans, and where the snow
+// is trodden down. Somebody has gone here or not, and then all along the row.
+fn stepsOf(u:f32,w:f32,busy:f32,key:f32)->vec3f{
+ let j:f32=floor(w/.8);
+ if(fieldValue(j,key)>busy){return vec3f(0.,0.,0.);}
+ let i:f32=floor(u/.7);
+ let side:f32=i-2.*floor(.5*i)-.5;
+ let p:f32=(u-.7*(i+.5)+.12*(fieldValue(i,j+key)-.5))/.145;
+ let q:f32=(w-.8*(j+.5)-.2*side-.12*sin(.35*u+j))/.055;
+ let r:f32=sqrt(p*p+q*q+.0001);
+ let edge:f32=smoothstep(.6,.95,r)*(1.-smoothstep(.95,1.4,r))/r;
+ return vec3f(-edge*p,-edge*q,1.-smoothstep(.75,1.1,r));
+}
+// The steps of those who came along here and across. px: the ray's footprint, because far away
+// they are only the worn snow of snowWorn.
+fn footprints(x:f32,z:f32,busy:f32,px:f32)->vec3f{
+ let near:f32=1.-smoothstep(.02,.06,px);
+ if(near<=0.||busy<=0.){return vec3f(0.,0.,0.);}
+ let a:vec3f=stepsOf(.96*x+.28*z,.96*z-.28*x,busy,3.);
+ let b:vec3f=stepsOf(.22*x+.975*z,.22*z-.975*x,busy,71.);
+ return vec3f(near*(.96*a.x-.28*a.y+.22*b.x-.975*b.y),near*(.28*a.x+.96*a.y+.975*b.x+.22*b.y),near*max(a.z,b.z));
+}
+// A plume is a chain of six soft balls that rise, widen, fade and go with the wind. Any
+// moment can be asked for. a: how old this ball is, 0 to 1, now: how many went before it.
+// o: the eye from the foot of the plume, d: the ray. How much of the light it takes away.
+fn puffDepth(ox:f32,oy:f32,oz:f32,d:vec3f,reach:f32,a:f32,now:f32,rise:f32,size:f32,wx:f32,wz:f32,key:f32)->f32{
+ let away:f32=a*a*rise*.7;
+ let r:f32=size*(.4+1.5*a);
+ let x:f32=wx*away+size*(fieldValue(key+3.7*a,now)-.5)-ox;
+ let y:f32=rise*a*(1.6-.6*a)-oy;
+ let z:f32=wz*away+size*(fieldValue(key+3.7*a,now+57.)-.5)-oz;
+ let s:f32=x*d.x+y*d.y+z*d.z;
+ let qx:f32=d.x*s-x;let qy:f32=d.y*s-y;let qz:f32=d.z*s-z;
+ let b:f32=(qx*qx+qy*qy+qz*qz)/(r*r);
+ if(b>5.||s< -r){return 0.;}
+ let u0:f32=(qx*d.z-qz*d.x)/r;let v0:f32=qy/r;
+ let n:f32=.6*fieldValue(1.3*u0+now*7.3+key,1.3*v0-1.1*a)+.4*fieldValue(3.6*u0-now*3.1,3.6*v0+key-2.3*a);
+ return exp(-1.4*b)*smoothstep(.22,.74,n+.25*exp(-3.*b))*smoothstep(0.,.1,a)*(1.-a)*smoothstep(-r,r,reach-s)*smoothstep(-r,r,s)*1.9/(.6+1.8*a);
+}
+// Tongues of fire over a foot of the width 1 and as high as 1, and what is left of them there.
+fn flameAt(x:f32,h:f32,key:f32,t:f32)->f32{
+ if(h<0.||h>1.2){return 0.;}
+ let sway:f32=.5*h*(fieldValue(1.7*h-1.9*t,key)-.5);
+ let wide:f32=.56*sqrt(max(0.,1.05-h))*smoothstep(-.12,.16,h);
+ let body:f32=1.-smoothstep(.25*wide,wide+.001,abs(x-sway));
+ let lick:f32=.62*fieldValue(3.4*x+key,2.1*h-2.7*t)+.38*fieldValue(8.*x-key,4.7*h-5.1*t);
+ return body*smoothstep(.72*h-.06,.72*h+.24,lick);
+}
+// A fountain is a sheaf of jets that fall back under their own weight. x in widths of its
+// basin and h in heights of the jet.
+fn jetAt(x:f32,h:f32,key:f32,t:f32)->f32{
+ if(h<0.||h>1.1||abs(x)>.6){return 0.;}
+ var sum:f32=.9*(1.-smoothstep(.01,.035+.05*h,abs(x)))*(1.-smoothstep(.93,1.04,h));
+ let out:f32=abs(x)*2.;
+ let sheet:f32=.86*(1.-(2.*out-1.)*(2.*out-1.));
+ sum+=.8*(1.-smoothstep(.02,.1,abs(h-sheet)));
+ sum+=.35*(1.-smoothstep(sheet-.2,sheet+.02,h));
+ let drops:f32=.55*fieldValue(41.*x+key,9.*h+7.3*t)+.45*fieldValue(97.*x,23.*h+16.*t);
+ return min(1.,sum*smoothstep(.3,.72,drops)*1.5);
+}
+// Where the channel of a flash is at this height, 0 at the ground and 1 in the cloud.
+fn boltWay(h:f32,key:f32)->f32{
+ return min(1.,5.*h)*(.34*(fieldValue(2.7*h,key)-.5)+.13*(fieldValue(9.*h,key+37.)-.5)+.05*(fieldValue(33.*h,key+71.)-.5));
+}
+// The brightness of a flash beside the light that it throws on the street. x: how far to
+// the right of its foot, h: how high, both in heights of the cloud. px: a pixel in them.
+fn boltShape(x:f32,h:f32,key:f32,px:f32)->f32{
+ if(h<0.||h>1.15){return 0.;}
+ let wide:f32=.0022+.6*px;
+ let off:f32=abs(x-boltWay(h,key));
+ var sum:f32=(1.-smoothstep(0.,2.*wide,off))*.0022/wide+.0011/(.012+off);
+ let h1:f32=.48+.3*fieldValue(key,3.);let h2:f32=.3+.3*fieldValue(key,9.);
+ if(h<h1&&h>h1-.3){
+   let side:f32=abs(x-boltWay(h1,key)-(h1-h)*(.55+.4*fieldValue(key,5.))-.6*boltWay(h1-h,key+111.));
+   sum+=.4*(1.-smoothstep(0.,2.*wide,side))*.0022/wide*(1.-(h1-h)/.3);
+ }
+ if(h<h2&&h>h2-.25){
+   let side:f32=abs(x-boltWay(h2,key)+(h2-h)*(.5+.5*fieldValue(key,7.))-.6*boltWay(h2-h,key+151.));
+   sum+=.3*(1.-smoothstep(0.,2.*wide,side))*.0022/wide*(1.-(h2-h)/.25);
+ }
+ return sum*(1.-smoothstep(.96,1.15,h));
 }
 // Reflected energy of the air-water interface. The analyser angle is
 // relative to horizontal for the nearly level surfaces used here.
@@ -264,7 +374,8 @@ fn landPalette(red:f32,green:f32,blue:f32,up:f32,height:f32,region:f32,settled:f
 // YZ are slopes. The two closest seeds define a bisector. Measure distance
 // to that line rather than to a seed so the gaps have a consistent width.
 // Widen the profile and fade unresolved features with the ray footprint.
-fn plateProfile(x:f32,y:f32,px:f32,radius:f32,area:f32)->vec3f{
+// dome: how far a plate leans outwards on its way to the border.
+fn plateProfile(x:f32,y:f32,px:f32,radius:f32,area:f32,dome:f32)->vec3f{
  if(px>=.62){return vec3f(0.,0.,0.);}
  let u0:f32=fract(x);
  let v0:f32=fract(y);
@@ -300,15 +411,15 @@ fn plateProfile(x:f32,y:f32,px:f32,radius:f32,area:f32)->vec3f{
  let resolved:f32=1.-smoothstep(.12,.62,px);
  let slope:f32=resolved*signal*3.6*t*seam*seam*invLen;
  let dye:f32=.53*(fract(23.*shadeSeed)-.5)*(1.-signal*seam)-.58*(signal*seam-area);
- return vec3f(resolved*dye,slope*(bx-ax),slope*(by-ay));
+ return vec3f(resolved*dye,slope*(bx-ax)-dome*resolved*ax,slope*(by-ay)-dome*resolved*ay);
 }
 
 fn cellPlate(x:f32,y:f32,px:f32)->vec3f{
- return plateProfile(x,y,px,.047,.228);
+ return plateProfile(x,y,px,.047,.228,0.);
 }
 // Cell walls have finite width even in a perfectly resolved section.
 fn cellWall(x:f32,y:f32,px:f32)->vec3f{
- return plateProfile(x,y,px,.065,.29);
+ return plateProfile(x,y,px,.065,.29,0.);
 }
 
 // Raised veinlets surround small patches of mesophyll. The finer pattern

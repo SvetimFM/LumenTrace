@@ -3,8 +3,12 @@
 // travel in the existing solid record, independent of resolution or time.
 // Complete squares merge without moving a single seed in the child cells.
 import {lotSeed} from './architecture.js'
+import {grounds} from './facts.js'
 import {pierUV,shop} from './pier-site.js'
 import {phenology} from './canopy.js'
+import {paved} from './pavement.js'
+import {lawnOn,lawnWord,tall,worn,isBed} from './verdure.js'
+import {polyBounds,covered} from './habitat.js'
 
 const {ceil,floor,abs,min,max}=Math
 const cache=new WeakMap()
@@ -31,6 +35,8 @@ function quad(x,z,w,l,c,s){
  const X=w*c,Z=-w*s,u=l*s,v=l*c
  return [x-X-u,z-Z-v,x+X-u,z+Z-v,x+X+u,z+Z+v,x-X+u,z-Z+v]
 }
+// Whether a 4 m tile around this point touches the site of the pier.
+const besidePier=(x,z)=>{const [u,v]=pierUV(x,z);return u>=-4.2&&u<=9.8&&v>=-44.1&&v<=7.6}
 function areas(g,s,paths){
  const {ox=0,oz=0}=g
  const wild=g.wild&&!g.ground
@@ -57,7 +63,20 @@ function areas(g,s,paths){
      else masks[k]|=bits
    }
  }
- const line=[]
+ // Where the edges of an outline cross each row, and how many do.
+ let most=16,lines=new Float64Array(8*h*most)
+ const crossed=new Uint16Array(8*h)
+ function cross(j,x){
+   if(crossed[j]===most){
+     const wide=new Float64Array(16*h*most)
+     for(let k=0;k<8*h;k++)wide.set(lines.subarray(k*most,(k+1)*most),2*k*most)
+     lines=wide;most*=2
+   }
+   // From the left to the right.
+   let k=j*most+crossed[j]++
+   for(;k>j*most&&lines[k-1]>x;k--)lines[k]=lines[k-1]
+   lines[k]=x
+ }
  function paint(p,clear=true){
    let top=1e9,bottom=-1e9,left=1e9,right=-1e9
    for(let i=0;i<p.length;i+=2){
@@ -65,29 +84,40 @@ function areas(g,s,paths){
      top=min(top,p[i+1]);bottom=max(bottom,p[i+1])
    }
    if(right<xc-.25||left>xc+w*4+.25)return
-   const end=min(h*8,ceil((bottom-zc)*2-.5))
-   for(let j=max(0,ceil((top-zc)*2-.5));j<end;j++){
-     const z=zc+(j+.5)*.5
-     line.length=0
-     for(let a=p.length-2,b=0;b<p.length;a=b,b+=2){
-       if((p[a+1]>z)===(p[b+1]>z))continue
-       line.push(2*(p[a]-xc+(p[b]-p[a])*((z-p[a+1])/(p[b+1]-p[a+1]))))
+   const begin=max(0,ceil((top-zc)*2-.5)),end=min(h*8,ceil((bottom-zc)*2-.5))
+   for(let a=p.length-2,b=0;b<p.length;a=b,b+=2){
+     const from=p[a+1],to=p[b+1]
+     for(let j=max(begin,floor((min(from,to)-zc)*2-.5)),last=min(end-1,ceil((max(from,to)-zc)*2-.5));j<=last;j++){
+       const z=zc+(j+.5)*.5
+       if((from>z)!==(to>z))cross(j,2*(p[a]-xc+(p[b]-p[a])*((z-from)/(to-from))))
      }
-     if(line.length===2&&line[0]>line[1]){const x=line[0];line[0]=line[1];line[1]=x}
-     if(line.length>2)line.sort((a,b)=>a-b)
-     for(let i=0;i<line.length;i+=2){
-       const x=max(0,ceil(line[i]-.5)),X=min(8*w,ceil(line[i+1]-.5))
+   }
+   for(let j=begin;j<end;j++){
+     for(let i=j*most,to=i+crossed[j];i<to;i+=2){
+       const x=max(0,ceil(lines[i]-.5)),X=min(8*w,ceil(lines[i+1]-.5))
        if(x<X)span(j,x,X,clear)
      }
+     crossed[j]=0
    }
  }
  for(const p of source)paint(p,false)
  for(const [tag,p] of g.green)if(tag==='sand')paint(p)
  for(const [,p] of g.water)paint(p)
- for(const [,p,y] of g.buildings)if(!(y>.27))paint(p)
+ for(const [,p,y] of grounds(g))if(!(y>.27))paint(p)
  for(const {tx,w:width} of paths)for(const {x,z,l,a} of tx){
    const b=Math.sin(a),c=Math.cos(a)
    paint(quad(x+b*l*.5,z+c*l*.5,.56*width+.16,l*.5+.62,c,b))
+ }
+ if(g.version>=2){
+   for(const {p} of worn(g))paint(p)
+   for(const q of g.green)if(isBed(q))paint(q[1])
+   // The pier brings its own boards and its own verge along them.
+   const before=s.key==='seattle'&&masks.slice()
+   for(const p of paved(g,paths))paint(p)
+   if(before)for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+     const k=2*(i+w*j)
+     if((masks[k]!==before[k]||masks[k+1]!==before[k+1])&&besidePier(xc+4*i+ox+2,zc+4*j+oz+2)){masks[k]=before[k];masks[k+1]=before[k+1]}
+   }
  }
  // Avoid blades hanging over polygon edges, including the water line.
  // Intersect the four neighbours of each candidate. A pair holds the
@@ -123,8 +153,7 @@ function areas(g,s,paths){
      const k=2*(i+w*j)
      if(!(core[k]|core[k+1]))continue
      const x=xc+4*i,z=zc+4*j
-     const [u,v]=pierUV(x+ox+2,z+oz+2)
-     if(u< -4.2||u>9.8||v< -44.1||v>7.6)continue
+     if(!besidePier(x+ox+2,z+oz+2))continue
      const offset=-1-words.length/4
      let n=0
      for(let b=0;b<4;b++)for(let a=0;a<4;a++){
@@ -180,11 +209,13 @@ export function meadow(g,s,paths){
 }
 export function seedGrass(A,g,s,{tiles,words},stats){
  if(!tiles.length)return
- const {leaf,fall}=phenology(s.date,g.lat)
+ const {leaf,fall}=phenology(s.date,[g.lat??45,g.lon])
  const green=.18+leaf*(.82-.58*fall)
  const instance=lotSeed(s.seed,0,0,7543)
+ // The lawns of a mapped city are mown, its scrub is not.
+ const mown=g.version>=2&&!g.wild?lawnWord(lawnOn(g,s.date)):0,rough=mown?polyBounds(g.green.filter(tall)):[]
  for(const [x,z,w,l,a,b,shift] of tiles){
-   const q=[x,.002,z,9,w,.154,l,a,b,green,129,shift,0,0,0,0]
+   const q=[x,.002,z,9,w,.154,l,a,b,mown&&!covered(rough,x,z,0)?mown:green,129,shift,0,0,0,0]
    q.instance=instance
    A.push(q)
  }

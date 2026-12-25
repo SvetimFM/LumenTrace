@@ -16,6 +16,10 @@ fn wingRand(i:i32,j:i32,salt:u32)->f32{
 fn wingHashStep(x:f32)->f32{
  return bitcast<f32>(min(bitcast<u32>(x),0xff7fffffu));
 }
+// The same at the four corners of a cell: x and x+1 at y, then both at y+1.
+fn wingSteps(x:vec4f)->vec4f{
+ return bitcast<vec4f>(min(bitcast<vec4u>(x),vec4u(0xff7fffffu)));
+}
 fn wingHash(x:f32,y:f32,k:f32)->f32{
  let a=fract(wingHashStep(x*.1031)+k);
  let b=fract(wingHashStep(y*.103)+k);
@@ -27,7 +31,14 @@ fn wingHash(x:f32,y:f32,k:f32)->f32{
 fn wingNoise(x:f32,y:f32,k:f32)->f32{
  let i=floor(x);let j=floor(y);
  let t=smoothstep(vec2f(0),vec2f(1),fract(vec2f(x,y)));
- return mix(mix(wingHash(i,j,k),wingHash(i+1.,j,k),t.x),mix(wingHash(i,j+1.,k),wingHash(i+1.,j+1.,k),t.x),t.y);
+ let across=vec4f(i,i,i+1.,i+1.);let along=vec4f(j,j+1.,j,j+1.);
+ let a=fract(wingSteps(across*.1031)+k);
+ let b=fract(wingSteps(along*.103)+k);
+ let c=fract(wingSteps(across*.0973)+k);
+ let first=wingSteps(a*(b+33.33))+wingSteps(b*(c+33.33));
+ let d=wingSteps(wingSteps(first)+wingSteps(c*(a+33.33)));
+ let w=fract((wingSteps(a+b)+2.*d)*(c+d));let e=mix(w.xy,w.zw,t.x);
+ return mix(e.x,e.y,t.y);
 }
 // Height in unrolled chart units. y and z are quantized pigment/glow.
 // w is the MicroSite class, with the common 12 marker for free space.
@@ -38,15 +49,36 @@ fn membrane(pos:vec2f,pitch:f32)->vec4f{
  let edge=min(y-mix(veinAt(ix),veinAt(ix+1u),fract(x)),mix(veinAt(1000u+ix),veinAt(1001u+ix),fract(x))-y);
  if(edge<0.){return vec4f(0,0,0,12);}
  let k=wingRand(7,2,0u);
- let folds=wingNoise(x*.046,y*.049,k)+.35*wingNoise(x*.15,y*.12,k)+.11*wingNoise(x*.77,y*.64,k);
- let curl=y+.12*x+14.*sin(.009*x)+8.*folds;
+ // Three widths of folds, then how far the scales follow them, and up close three finer
+ // grains. All come from one call, because a driver copies what a function calls.
+ var folds=0.;var curl=0.;var drift=0.;var fold=0.;var crest=0.;var grain=0.;
+ for(var i=0;i<select(7,4,pitch>=.18);i++){
+   var fine=vec2f(.046,.049);var row=y;
+   switch i{
+     case 1:{fine=vec2f(.15,.12);}
+     case 2:{fine=vec2f(.77,.64);}
+     case 3:{curl=y+.12*x+14.*sin(.009*x)+8.*folds;fine=vec2f(.006,.011);row=curl;}
+     case 4:{fine=vec2f(1.7,1.6);}
+     case 5:{fine=vec2f(.6,3.4);}
+     case 6:{fine=vec2f(4.6,5.1);}
+     default:{}
+   }
+   let w=wingNoise(x*fine.x,row*fine.y,k);
+   switch i{
+     case 0:{folds=w;}
+     case 1:{folds+=.35*w;}
+     case 2:{folds+=.11*w;}
+     case 3:{drift=w;}
+     case 4:{fold=w-.5;}
+     case 5:{crest=w;}
+     default:{grain=w-.5;}
+   }
+ }
  let ripple=.25*cos(curl*.57)+.19*sin(3.*curl)+.1*cos(x*2.8+y*13.+folds*.45);
- var phase=tau*k+3.*wingNoise(x*.006,curl*.011,k)+.023*x+.03*curl+folds*.34;
+ var phase=tau*k+3.*drift+.023*x+.03*curl+folds*.34;
  var z=.21+.91*folds+.066*ripple+.042*cos(phase);
  if(pitch<.18){
-   let fold=wingNoise(x*1.7,y*1.6,k)-.5;
-   let ridge=cos(13.*curl+5.*fold+4.*wingNoise(.6*x,3.4*y,k));
-   let grain=wingNoise(4.6*x,5.1*y,k)-.5;
+   let ridge=cos(13.*curl+5.*fold+4.*crest);
    let coarse=1.-smoothstep(.07,.18,pitch);let fine=1.-smoothstep(.025,.08,pitch);
    z+=coarse*(.058*fold+.016*ridge)+fine*.03*grain;
    phase+=coarse*(1.3*fold+.34*ridge)+fine*.52*grain;

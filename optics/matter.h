@@ -1,36 +1,44 @@
 static float *slideData=in;
 // Local relief and pigment queries. Use coordinates near the current
 // origin so that magnification retains subpixel precision.
-// Keep the v26 relief noise table on both shipped kernels. Compiler
-// association of the fractional hash and its bilinear interpolation
-// affects the seeded relief. Isolate the saved-slide arithmetic here,
-// away from ray tests, chart coordinates and accumulation.
-#if defined(__clang__) && defined(__wasm__)
-#pragma clang fp reassociate(on)
-#endif
-static inline float slideMix(float a,float b,float t){return a+(b-a)*t;}
-static inline float microFract(float x){return x-floorf(x);}
-static inline float mhash(float x,float y,float k){
- float a=microFract(x*.1031f+k),b=microFract(y*.103f+k),c=microFract(x*.0973f+k);
- float d=a*(b+33.33f)+b*(c+33.33f)+c*(a+33.33f);
- return microFract((a+b+2.f*d)*(c+d));
+// The hash takes the fraction of a large product, so the last bit of a sum can
+// turn a high site into a low one, and every saved slide depends on that. The
+// compiler of v26 was free to order these sums and did it differently from
+// place to place. Its order is spelled out here, for any compiler and for the
+// GPU, which gets the same text (relief.py): "last" is the product added last.
+enum {lastAB,lastBC,lastCA};
+// A sum or product that is rounded before it is used again.
+static inline float kept(float x){return x;}
+static inline float mproduct(float a,float b,float c,int last){
+ float ab=kept(a*(b+33.33f)),bc=kept(b*(c+33.33f)),ca=kept(c*(a+33.33f));
+ float d=kept(kept(ab+bc)+ca);
+ if(last==lastAB)d=kept(kept(bc+ca)+ab);
+ if(last==lastBC)d=kept(kept(ab+ca)+bc);
+ return kept(kept(kept(a+b)+2.f*d)*kept(c+d));
 }
-static inline float mn(float x,float y,float k){
- float i=floorf(x),j=floorf(y),u=smooth(0.f,1.f,x-i),v1=smooth(0.f,1.f,y-j);
- return slideMix(slideMix(mhash(i,j,k),mhash(i+1.f,j,k),u),slideMix(mhash(i,j+1.f,k),mhash(i+1.f,j+1.f,k),u),v1);
+static inline float mhash(float x,float y,float k,int last){
+ float a=fract(kept(x*.1031f)+k),b=fract(kept(y*.103f)+k),c=fract(kept(x*.0973f)+k);
+ return fract(mproduct(a,b,c,last));
 }
-#if defined(__clang__) && defined(__wasm__)
-#pragma clang fp reassociate(off)
-#endif
+// Value noise. "above" is the key k with the step of one row in it.
+static inline float mn(float x,float y,float k,float above,int lower,int upper){
+ float i=floorf(x),j=floorf(y),u=smooth(0.f,1.f,x-i),w=smooth(0.f,1.f,y-j);
+ float a=fract(kept(i*.1031f)+k),b=fract(kept(j*.103f)+k),c=fract(kept(i*.0973f)+k);
+ float A=fract(kept((i+1.f)*.1031f)+k),B=fract(kept(j*.103f)+above),C=fract(kept((i+1.f)*.0973f)+k);
+ float p=fract(mproduct(a,b,c,lower)),q=mproduct(A,b,C,lastCA);
+ float r=fract(mproduct(a,B,c,upper)),s=mproduct(A,B,C,lastCA);
+ float near=kept(kept(q-kept(floorf(q)+p))*u)+p,far=kept(kept(s-kept(floorf(s)+r))*u)+r;
+ return kept(kept(far-near)*w)+near;
+}
 static inline float mrelief(float x,float y,float k,float kind){
- float h=mn(x*.83f,y*.83f,k);
- float a=x+.21f*h,b=y+.23f*mn(x,y,k+.4f);
+ float h=mn(x*.83f,y*.83f,k,k+.103f,lastAB,lastAB);
+ float a=x+.21f*h,b=y+.23f*mn(x,y,k+.4f,k+.503f,lastAB,lastAB);
  if(kind<.5f){
    // Two nearest Voronoi sites give a beaded cell wall and a nucleus.
    float A=9.f,B=9.f;
    for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
      float u=floorf(a)+(float)(i),v1=floorf(b)+(float)(j);
-     float q=u+.18f+.64f*mhash(u,v1,k)-a,t=v1+.18f+.64f*mhash(v1,u,k+.391f)-b;
+     float q=u+.18f+.64f*mhash(u,v1,k,lastAB)-a,t=v1+.18f+.64f*mhash(v1,u,k+.391f,lastCA)-b;
      float r=q*q+t*t;
      B=lo(B,hi(A,r));A=lo(A,r);
    }
@@ -45,10 +53,10 @@ static inline float mrelief(float x,float y,float k,float kind){
    return .18f*h+hi(warp+.19f*p,weft+.19f*(1.f-p));
  }
  if(kind<2.5f){
-   float p=(a*.62f+b*.29f+h*1.33f+.14f*mn(a*3.f,b*3.f,k))*.74f;
-   return .23f*h+.17f*mn(a*2.f,b*2.f,k)+.28f*fabsf(sinf(4.1f*p))+.18f*smooth(.23f,.31f,fract(p))+.015f*cosf(p*55.f);
+   float p=(a*.62f+b*.29f+h*1.33f+.14f*mn(a*3.f,b*3.f,k,k+.103f,lastCA,lastBC))*.74f;
+   return .23f*h+.17f*mn(a*2.f,b*2.f,k,k+.103f,lastCA,lastBC)+.28f*fabsf(sinf(4.1f*p))+.18f*smooth(.23f,.31f,fract(p))+.015f*cosf(p*55.f);
  }
- float w=h*3.8f+.37f*sinf(slideData[19]*.53f+x*.4f)+mn(a*1.6f,b*2.4f,k)+.49f*cosf(a*3.2f-b*2.2f);
+ float w=h*3.8f+.37f*sinf(slideData[19]*.53f+x*.4f)+mn(a*1.6f,b*2.4f,k,k+.103f,lastCA,lastBC)+.49f*cosf(a*3.2f-b*2.2f);
  return .48f*h+.19f*cosf(w*2.f)+.075f*sinf(7.f*w+.8f*h)+.23f;
 }
 static inline float mlayer(float x,float y,float k,float mode){
@@ -88,8 +96,8 @@ static inline V specimen(float x,float y,float k,float kind){
    b+=.16f*cosf(.7012484f*a-3.4f*k);
  }
  float j=floorf(b+.5f),offset=fract(j*.5f),i=floorf(a+.5f-offset);
- float q=mhash(mperiod(i),mperiod(j),k),t=mhash(mperiod(j),mperiod(i),k+.378f);
- float scatter=mhash(mperiod(i),mperiod(j),k+.715f);
+ float q=mhash(mperiod(i),mperiod(j),k,lastCA),t=mhash(mperiod(j),mperiod(i),k+.378f,lastAB);
+ float scatter=mhash(mperiod(i),mperiod(j),k+.715f,lastCA);
  float u=a-i-offset,w=b-j;
  if(kind>4.5f&&kind<5.5f){
    // Staggered scales with fluted edges, longitudinal ridges and
@@ -99,7 +107,7 @@ static inline V specimen(float x,float y,float k,float kind){
    if(w>end){
      j+=1.f;offset=fract(j*.5f);i=floorf(a+.5f-offset);
      u=a-i-offset;w=b-j;
-     q=mhash(mperiod(i),mperiod(j),k);
+     q=mhash(mperiod(i),mperiod(j),k,lastCA);
      end=.39f-.61f*u*u+.04f*cosf(19.f*u)+.014f*cosf(52.f*u);
    }
    float rib=u*(11.5f+q*2.f)-.83f*u*w*w+.22f*w;
@@ -118,7 +126,7 @@ static inline V specimen(float x,float y,float k,float kind){
  float r2=X*X+Y*Y,r=sqrtf(r2);
  if(kind<4.5f){
    float da=a*15.f,db=b*15.f,ia=mperiod(floorf(da)),ib=mperiod(floorf(db));
-   float dx=mhash(ia,ib,k),dy=mhash(ib,ia,k+.49f);
+   float dx=mhash(ia,ib,k,lastCA),dy=mhash(ib,ia,k+.49f,lastAB);
    float Xd=fract(da)-.19f-.62f*dx+.071f*sinf(clock+dy*6.f);
    float Yd=fract(db)-.19f-.62f*dy+.071f*cosf(clock+dx*6.f);
    float dust=(1.f-smooth(.0003f,.015f+.009f*dx,Xd*Xd+Yd*Yd))*dy*dy;
@@ -151,8 +159,8 @@ static inline V specimen(float x,float y,float k,float kind){
    float ax=3.f*a,ay=2.f*b;
    for(int m=-1;m<=1;m++)for(int n=-1;n<=1;n++){
      float ix=floorf(ax)+(float)(m),iy=floorf(ay)+(float)(n);
-     float ex=ix+.135f+.73f*mhash(mperiod(ix),mperiod(iy),k)-ax;
-     float ey=iy+.135f+.73f*mhash(mperiod(iy),mperiod(ix),k+.128f)-ay;
+     float ex=ix+.135f+.73f*mhash(mperiod(ix),mperiod(iy),k,lastAB)-ax;
+     float ey=iy+.135f+.73f*mhash(mperiod(iy),mperiod(ix),k+.128f,lastCA)-ay;
      float dist=ex*ex+ey*ey;
      B=lo(B,hi(A,dist));A=lo(A,dist);
    }

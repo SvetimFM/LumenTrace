@@ -159,7 +159,7 @@ fn surfaceStep(p:vec3f,d:vec3f,depth:i32,tag:i32,limit:i32)->Event{
  var e=paneStep(mm,d,depth,medium,limit,h,dt,true);
  if(air){
    let tr=streetTransmittance(segment,q.y,q.y+r.y*segment);
-   e.light=mist*(1.-tr.x);
+   e.light=mist*(1.-tr);
    e.weight*=tr;
  }
  e.medium=(state&1020)+max(0,e.medium);

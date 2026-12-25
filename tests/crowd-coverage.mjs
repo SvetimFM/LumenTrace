@@ -6,6 +6,7 @@ import {street,attach,buildCity,moving} from '../dist/streets.js'
 import {actors} from '../dist/actors.js'
 import {tagActor} from '../dist/actor-id.js'
 import {engine,pack} from '../dist/world.js'
+import {vehicles} from '../dist/vehicles.js'
 import {checkActors} from './actor-fixture.mjs'
 
 const atlas=read('dist/type.bin')
@@ -34,7 +35,8 @@ for(const key of ['seattle','tokyo','nyc','paris','london','venice']){
    peak=Math.max(peak,packet.byteLength)
    if(absent.length)console.log({key,lens,absent:absent.length,simulated:city.population.length})
    for(const a of city.population)if(owners.has(keyOf(a))){
-     assert(owners.get(keyOf(a))>=(a.car?7:4),'missing head or lights')
+     // A rowing boat is a hull and whoever stands in it.
+     assert(owners.get(keyOf(a))>=(a.car?vehicles[a.kind].plan==='boat'?5:7:4),'missing head or lights')
    }
    if(!dense)continue
    for(const camera of lenses){

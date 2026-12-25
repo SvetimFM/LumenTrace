@@ -1,9 +1,6 @@
 // False-colour sections in nanometres. The head of this file is also
 // compiled into the C ray query by detail.py. The thin vector adapters
 // let the scalar kernel use its existing math and checked vector types.
-fn nMix(a:vec3f,b:vec3f,f:f32)->vec3f{return mix(a,b,f);}
-fn nMul(a:vec3f,f:f32)->vec3f{return a*f;}
-fn nMad(a:vec3f,b:vec3f,f:f32)->vec3f{return a+b*f;}
 struct NanoGrain{a:f32,b:f32,x:f32,y:f32,k:f32,normal:vec3f}
 
 // BEGIN shared section materials
@@ -166,7 +163,7 @@ fn nanoRock(x:f32,y:f32,px:f32,material:i32,key:u32,l:vec3f)->vec3f{
  let line:f32=1.-smoothstep(.002,.067,q.b);
  let cut:f32=smoothstep(.003,.04,g.b)*.8+.2;
  var col:vec3f=vec3f(0.,0.,0.);var n:vec3f=vec3f(0.,0.,0.);
- if(material>=5){
+ if(drawingOf(material)==5){
    let slope:f32=1.57+g.k*3.49;let a:f32=cos(slope);let b:f32=sin(slope);
    let k:f32=x*a+y*b;let j:f32=y*a-x*b;
    let h:f32=k*.039+1.42*m+t*.23;
@@ -281,12 +278,13 @@ fn nanoVesicles(x:f32,y:f32,px:f32,key:u32,l:vec3f)->vec3f{
 // spatially even where a single bond is finer than the detector.
 fn nanoGain(base:vec3f,material:i32)->f32{
  let incident:f32=(base.x+base.y+base.z)/3.;
+ let kind:i32=drawingOf(material);
  // Cellulose has a dark interstitial medium. Most of its response
  // comes from light scattered along the fibre rather than a uniform
  // backing. Apply the same coefficients to the unit-cell integral.
- if(material==0){return .195+3.97*incident;}
- if(material>=5){return .22+.76*incident;}
- if(material==2){return .29+.94*incident;}
+ if(kind==0){return .195+3.97*incident;}
+ if(kind==5){return .22+.76*incident;}
+ if(kind==2){return .29+.94*incident;}
  return .55+2.04*incident;
 }
 // Integrated excess over the light that would reach the sensor
@@ -297,6 +295,19 @@ fn atomMean(veil:vec3f,gain:f32,material:i32)->vec3f{
  if(material==2){return nMad(nMul(vec3f(0.201511,0.099291,0.057212),gain),veil,-0.484795);}
  if(material==3){return nMad(nMul(vec3f(0.095265,0.055739,0.055091),gain),veil,-0.293047);}
  if(material==4){return nMad(nMul(vec3f(0.084928,0.066024,0.077347),gain),veil,-0.521276);}
+ if(material==9){return nMad(nMul(vec3f(0.148058,0.125768,0.098247),gain),veil,-0.595594);}
+ if(material==10){return nMad(nMul(vec3f(0.139633,0.095470,0.070176),gain),veil,-0.454197);}
+ if(material==11){return nMad(nMul(vec3f(0.467458,0.479683,0.467854),gain),veil,-0.954967);}
+ if(material==12){return nMad(nMul(vec3f(0.333535,0.380600,0.407518),gain),veil,-0.954538);}
+ if(material==13){return nMad(nMul(vec3f(0.352402,0.343174,0.317931),gain),veil,-0.948132);}
+ if(material==14){return nMad(nMul(vec3f(0.185785,0.067977,0.052176),gain),veil,-0.495226);}
+ if(material==15){return nMad(nMul(vec3f(0.132252,0.086938,0.095792),gain),veil,-0.321011);}
+ if(material==16){return nMad(nMul(vec3f(0.154415,0.103316,0.045957),gain),veil,-0.289049);}
+ if(material==17){return nMad(nMul(vec3f(0.039954,0.056811,0.059153),gain),veil,-0.167213);}
+ if(material==18){return nMad(nMul(vec3f(0.032971,0.064198,0.068075),gain),veil,-0.308462);}
+ if(material==19){return nMad(nMul(vec3f(0.443759,0.407254,0.325599),gain),veil,-0.952358);}
+ if(material==20){return nMad(nMul(vec3f(0.560714,0.550878,0.502289),gain),veil,-0.953455);}
+ if(material==21){return nMad(nMul(vec3f(0.223309,0.254579,0.287629),gain),veil,-0.955751);}
  // The measured moments belong to the element. Use atomic number so
  // importing a different saved material order cannot exchange two cells.
  let charge:i32=elementNumber(material);
@@ -311,6 +322,13 @@ fn bondMean(veil:vec3f,gain:f32,material:i32)->vec3f{
  if(material==2){return nMad(nMul(vec3f(0.007087,0.011136,0.012525),gain),veil,-0.055689);}
  if(material==3){return nMad(nMul(vec3f(0.002025,0.003196,0.003637),gain),veil,-0.024448);}
  if(material==4){return nMad(nMul(vec3f(0.007266,0.011424,0.012900),gain),veil,-0.070309);}
+ if(material==9){return nMad(nMul(vec3f(0.011991,0.019413,0.022491),gain),veil,-0.153412);}
+ if(material==10){return nMad(nMul(vec3f(0.008206,0.013217,0.015222),gain),veil,-0.106493);}
+ if(material==14){return nMad(nMul(vec3f(0.016546,0.026685,0.030532),gain),veil,-0.179415);}
+ if(material==15){return nMad(nMul(vec3f(0.007565,0.012176,0.013642),gain),veil,-0.062042);}
+ if(material==16){return nMad(nMul(vec3f(0.008205,0.013304,0.014927),gain),veil,-0.070841);}
+ if(material==17){return nMad(nMul(vec3f(0.002628,0.004129,0.004601),gain),veil,-0.021343);}
+ if(material==18){return nMad(nMul(vec3f(0.005700,0.008983,0.010040),gain),veil,-0.048498);}
  return vec3f(0.,0.,0.);
 }
 // Projected molecular diameter in pixels. The C preparation pass and
@@ -318,13 +336,14 @@ fn bondMean(veil:vec3f,gain:f32,material:i32)->vec3f{
 fn bondSupport(px:f32)->f32{return .18/max(px,1e-9);}
 fn nanoProjection(base:vec3f,material:i32,px:f32,kind:i32,surface:vec3f)->vec3f{
  let gain:f32=nanoGain(base,material);
- let wall:bool=material==0;
+ let look:i32=drawingOf(material);
+ let wall:bool=look==0;
  let veil:vec3f=nMix(base,vec3f(.003,.009,.018),select(.58,.976,wall));
  // The teaching model distinguishes translucent protein and chitin from
  // denser mineral and metal deposits. These are display opacities.
  var opacity:f32=select(.85,.976,wall);
- if(material==1){opacity=.61;}
- if(material==4){opacity=.72;}
+ if(look==1){opacity=.61;}
+ if(look==4){opacity=.72;}
  var atom:vec3f=atomMean(veil,gain,material);
  var bond:vec3f=bondMean(veil,gain,material);
  let pitch:f32=bondSupport(px);
@@ -353,6 +372,7 @@ fn nanoBulk(base:vec3f,material:i32)->vec3f{
 fn nanoLamp()->vec3f{return normalize(vec3f(.846*u[1293],.846*u[1294],.533));}
 fn nanoFacet(sensor:vec2f,nm:f32)->vec3f{
  let material=i32(u[1283]);let px=nm*footprintStretch/max(u[1020],u[1021]);
+ let look=drawingOf(material);
  let xy=vec2f(u[1317],u[1320])+nm*(sensor.x*vec2f(u[1286],u[1287])+sensor.y*vec2f(u[1288],u[1289]));
  let t=floor(xy/4096.);
  let local=xy-t*4096.;
@@ -366,10 +386,10 @@ fn nanoFacet(sensor:vec2f,nm:f32)->vec3f{
      let key=hash32(u32(u[1290])^(m.x*0x62cda735u)^(m.y*0xac3b95d7u));
      let q=local+vec2f(f32(i),f32(j))*4096.;
      var shade=vec3f(0);
-     if(material==2||material>=5){shade=nanoRock(q.x,q.y,px,material,key,lamp);}
-     else if(material==3){shade=nanoVesicles(q.x,q.y,px,key,lamp);}
-     else{shade=nanoStrands(q.x,q.y,px,material,key,lamp);}
-     color+=shade*(select(weight.x,1.-weight.x,i==1u)*select(weight.y,1.-weight.y,j==1u));
+     if(look==2||look==5){shade=nanoRock(q.x,q.y,px,material,key,lamp);}
+     else if(look==3){shade=nanoVesicles(q.x,q.y,px,key,lamp);}
+     else{shade=nanoStrands(q.x,q.y,px,look,key,lamp);}
+     color+=shade*mineralTint(material)*(select(weight.x,1.-weight.x,i==1u)*select(weight.y,1.-weight.y,j==1u));
    }
  }
  return saturate(color);

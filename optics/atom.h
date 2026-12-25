@@ -22,21 +22,25 @@ static inline float atomMarks(float u,float w,float pitch,float px,uint32_t key)
 }
 
 // Section through a chosen real orbital. Use the radial polynomials of
-// hydrogenic 2p, 3p, 3d and 5d, with illustrative screening and a separate 1s
+// hydrogenic 2p, 3p, 3d, 4d and 5d, with illustrative screening and a separate 1s
 // component. Panels have independent gains. Other occupied orbitals,
 // superposition, relativistic shifts and bonding are omitted.
 static inline V atomOrbital(float u,float w,float r,float px,int Z,uint32_t key,float lighting){
  float rho,f,angular=u/r;
- if(Z==79){
-   rho=r*.074f;
+ if(Z>=79){
+   rho=r*(.074f+.0027f*(Z-79));
    f=.081f*sq(rho)*(sq(rho)-14.f*rho+42.f);
    angular=(u-w)*(u+w)/sq(r);
- }else if(Z>=24){
+ }else if(Z==47){
+   rho=r*.074f;
+   f=.22f*sq(rho)*(6.f-rho);
+   angular=(u-w)*(u+w)/sq(r);
+ }else if(Z>=22){
    rho=r*(.077f+.003f*(Z-24));
    f=.464f*sq(rho);
    angular=(u-w)*(u+w)/sq(r);
- }else if(Z==14){
-   rho=r*.052f;
+ }else if(Z>=13){
+   rho=r*(.052f+.0095f*(Z-14));
    f=.94f*rho*(4.f-rho);
  }else{
    rho=r*(Z==8?.086f:.0614f);
@@ -47,21 +51,18 @@ static inline V atomOrbital(float u,float w,float r,float px,int Z,uint32_t key,
  float vLight=density/(density+.15f);
  float cLight=core/(core+.22f);
  float veil=val/(val+.3f);
- float grain=atomMarks(u,w,Z==79?3.3f:2.3f,px,key);
+ float grain=atomMarks(u,w,Z>=47?3.3f:2.3f,px,key);
  float fine=atomMarks(u,w,.29f,px,key+337u);
  float scatter=mix(grain,fine,.81f*smooth(0.f,48.f,59.f-r))*.75f+.25f;
  float fibres=atomMarks(u,w,.032f,px,key+156u);
  float sky=smooth(-.9f,.4f,lighting);
  V hue=Z==79?v(1,.437f,.083f):Z==14?v(.37f,.275f,1):Z==8?v(1,.175f,.066f):v(.046f,.683f,1);
  V shadow=Z==79?v(.205f,.027f,.009f):Z==14?v(.067f,.023f,.196f):Z==8?v(.237f,.023f,.090f):v(.014f,.081f,.235f);
- if(Z>=24&&Z<79){
-   hue=Z==29?v(1,.347f,.103f):Z==26?v(.342f,.636f,.89f):v(.43f,.48f,.98f);
-   shadow=mul(hue,.126f);
- }
+ if(Z>8&&Z!=14&&Z!=79){hue=elementHue(Z);shadow=mul(hue,.126f);}
  V light=lerp(shadow,hue,.19f+.69f*sky);
  V tone=mul(light,(.26f*vLight+.43f*density/(1.f+density))*(.26f+.74f*scatter));
  tone=mad(tone,shadow,.12f*veil+.07f*val/(.07f+density)*.02f);
- V highlight=Z==79||Z==8?v(.25f,.913f,1):v(1,.512f,.188f);
+ V highlight=Z>=79||Z==8?v(.25f,.913f,1):v(1,.512f,.188f);
  float detail=mix(fine,fibres,.82f*(1-smooth(1.f,10.f,r)));
  tone=mad(tone,highlight,(.09f*cLight+.48f*sq(core))*(.19f+.43f*sky+.38f*detail));
  tone=mad(tone,v(.67f,.844f,1),.15f*sq(vLight)*scatter+.15f*sq(core)*detail);

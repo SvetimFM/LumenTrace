@@ -1,0 +1,24 @@
+/* The sky, on a strip of glass at the foot of the picture (dist/sky-panel.js). */
+#skyPanel{--glass:#0b0c0fd4;--edge:#ffffff26;
+ position:fixed;z-index:7;left:var(--sky-middle,50vw);bottom:var(--sky-foot,24px);width:min(660px,100vw - 24px);transform:translateX(-50%);
+ display:grid;gap:8px;padding:12px;border:1px solid var(--edge);border-radius:20px;background:var(--glass);color:#fff;font-size:13px;
+ backdrop-filter:blur(22px) saturate(1.35);-webkit-backdrop-filter:blur(22px) saturate(1.35);box-shadow:0 14px 44px #0008;outline:none}
+:is(.clean,.saving,.daily) #skyPanel{display:none}
+#skyPanel header{all:unset;display:flex;align-items:center;gap:8px;min-height:32px;padding-left:5px}
+#skyPanel header strong{flex:1;min-width:0;font-size:16px;font-weight:580;letter-spacing:-.02em;text-wrap:pretty;font-variant-numeric:tabular-nums}
+#skyClose{width:44px;height:36px;color:#c4c5cb}
+.skyRow{display:flex;align-items:center;gap:4px;margin:0 -12px;padding:0 12px;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
+.skyRow[hidden]{display:none}
+.skyRow::-webkit-scrollbar{display:none}
+.skyRow b{flex:none;min-width:62px;padding-left:5px;color:#b3b4ba;font-size:12px;font-weight:500}
+#skyPanel .skyRow button{flex:none;min-height:44px;padding:0 12px;border:1px solid transparent;border-radius:12px;gap:9px;font-size:13px;font-weight:500;color:#e6e7eb;white-space:nowrap}
+#skyPanel #skyNow button{border-color:var(--edge);background:#ffffff0d;text-align:left}
+#skyNow i{width:9px;height:9px;margin:0 3px;border-radius:50%;box-shadow:0 0 9px 1px #ffffff40;flex:none}
+#skyNow svg{width:18px;height:18px;flex:none}
+#skyNow span{display:grid;line-height:1.25}
+#skyNow small{color:#a7a8ad;font-size:11px;font-weight:450;font-variant-numeric:tabular-nums}
+#skyPanel button[aria-pressed=true]{border-color:#ff8040;background:#ff90401f;color:#ffc4a5}
+@media(hover:hover){#skyPanel button:not([aria-pressed=true]):hover{background:#ffffff17}}
+@media(max-width:600px){#skyPanel{width:calc(100vw - 16px);gap:6px;padding:8px;border-radius:18px}.skyRow{margin:0 -8px;padding:0 8px}.skyRow b{min-width:52px}}
+@keyframes skyRise{from{opacity:0;translate:0 10px}}
+@media(prefers-reduced-motion:no-preference){#skyPanel{animation:skyRise .22s cubic-bezier(.2,.8,.3,1)}}

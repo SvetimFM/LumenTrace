@@ -31,8 +31,14 @@ try{
 let queries=0
 room.rayPick=async()=>{queries++;return lens.pick(x,y,w,h,true)}
 const mae=(a,b)=>a.reduce((s,v,i)=>s+Math.abs(v-b[i]),0)/a.length
-for(const [subject,probe] of Object.entries(probes))for(const field of [.000024,2.4e-6,180e-9,8e-9,1.4e-9,.31e-9,13e-15,1.3e-15,endField]){
+// Under electrons the stage turns the specimen upright around the picked
+// site. A new site is a new pivot. The camera then follows by less than the
+// distance between the two, and the film stays as it is. Nothing turns in a
+// drawing or behind glass, where the camera must not move at all.
+for(const view of ['probe','model'])for(const [subject,probe] of Object.entries(probes))for(const field of [.000024,2.4e-6,180e-9,8e-9,1.4e-9,.31e-9,13e-15,1.3e-15,endField]){
  const {scene:s,city}=probe(field)
+ if(view==='model')s.inspect.view=view
+ const still=view==='model'||!!s.inspect.base.through
  const parent=s.inspect.site.id
  const prepare=()=>{
    const packet=sceneFrame(s,{city,aspect:w/h,side:w,bounces:7})
@@ -46,9 +52,9 @@ for(const [subject,probe] of Object.entries(probes))for(const field of [.000024,
  assert(hit&&startDetail(s,selection(hit),undefined,gate))
  const after=render(),d=s.inspect,delta=mae(before,after)
  const shift=Math.hypot(...target.map((v,i)=>v-s.target[i]))
- console.log(subject,field,delta,shift)
- if(!(d.site.parent===parent&&Math.abs(d.field/field-1)<1e-10&&delta<.0001&&shift<1e-12)){
-   errors.push([subject,field,delta,shift])
+ console.log(view,subject,field,delta,shift)
+ if(!(d.site.parent===parent&&Math.abs(d.field/field-1)<1e-10&&delta<.0001&&shift<(still?1e-12:field*Math.hypot(x/w-.5,(y-h/2)/w)))){
+   errors.push([view,subject,field,delta,shift])
    continue
  }
  const id=d.site.id,entry=siteRecord(s)

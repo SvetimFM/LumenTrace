@@ -4,6 +4,7 @@ import {engine} from '../dist/world.js'
 import {sceneFrame} from '../dist/scene-frame.js'
 import {capSite,capFrame} from '../dist/meniscus.js'
 import {deformedSample} from './deformed-fixture.mjs'
+import {idealLens} from './ideal-fixture.mjs'
 // Above the 30 µm model entrance the optical field belongs to the hit
 // in both cases. Compare the same pose with no camera-side chart at all.
 const w=96,h=54,n=8
@@ -16,6 +17,7 @@ for(const name of ['lens','lens-scalar']){
    for(const dt of [0,.1,.2,0]){
      const {scene:s}=deformedSample(lens,null,species,dt,width)
      const {geometry,dynamic,params}=sceneFrame(s,{aspect:w/h,instant:true,bounces:7})
+     idealLens(params)
      const site=s.inspect.site
      const curved=site.drop!=null
      if(curved){
@@ -41,7 +43,13 @@ for(const name of ['lens','lens-scalar']){
      const free=render()
      if(!first)first=free
      if(!dt)assert.equal(diff(first,free),0)
-     if(curved)dynamic[dynamic.length-2]+=119
+     // Behind the drops stand a seed and a radius for each, then a name for
+   // each. The tracked one is the last that was added.
+   if(curved){
+     const seed=dynamic.length-dynamic[3]-2
+     assert.equal(dynamic[seed],site.seed,'not the seed of the tracked drop')
+     dynamic[seed]+=119
+   }
      else params[1562]+=119
      const other=render()
      const change=diff(free,other),drift=diff(free,tracked)

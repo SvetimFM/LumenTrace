@@ -59,7 +59,11 @@ for k,val in dict(hi='max',lo='min',rnd='random',norm='normalize',sat='saturate'
     s=re.sub(r'\b'+k+r'\b',val,s)
 s=s.replace("var hit:Contact=silkHit(p,d);","""var hit:Contact=silkHit(p,d);
    if(depth==0&&quick&&u[1033]>.5){
-     let material=select(0.,select(1920.,320.,hit.kind==4),hit.kind>=0);
-     motionGuide=vec4f(hit.t,material,0.,0.);
+     motionGuide=vec4f(hit.t,subjectName(hit.kind,hit.primitive),0.,0.);
    }""")
+# A moving view meets the lake as a formula, and only traces what covers it.
+s=s.replace('static V silkColor,silkNormal;\n','var<private> silkColor:vec3f;\nvar<private> silkNormal:vec3f;\n')
+s=s.replace('if((!quick))','if(!quick||watched)')
+head=re.search(r'fn silkStep\([^{]*\{\n',s)[0]
+s=s.replace(head,Path('optics/lake.wgsl').read_text()+head+'   if(watched){return watchedSilk(origin,dir);}\n')
 file.write_text(prefix+'\n\n'+marker+' • run optics/nocturne.py to update\n'+prolog+'\n'.join(map(braces,s.splitlines()))+'\n')

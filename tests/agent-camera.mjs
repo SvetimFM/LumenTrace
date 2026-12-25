@@ -66,7 +66,7 @@ console.log('Camera poses, lens limits and keyframed motion passed.')
 
 // JSON clients send this exact decimal. A product rounded up by one ULP
 // used to reject the final keyframe of the public replay file.
-assert.equal(keys.field.minimum,6.5e-16)
+assert.equal(keys.field.minimum,5e-19)
 
 // A geographic pose remains controllable after entering a mapped district.
 // Intrinsics and aiming at the chart edge must agree for identical gates.

@@ -69,12 +69,14 @@ for(const a of [0,.62,Math.PI/2,Math.PI,4.57]){
  const frame=make('seattle',a,350,true)
  scene(frame)
  const image=film(frame)
- let red=0,x=0,y=0
- for(let i=0;i<w*h;i++)if(image[i*3]>1&&image[i*3]>image[i*3+1]*3){
-   x+=i%w+.5;y+=Math.floor(i/w)+.5;red++
- }
  const f=frame.pose[14]/(350-roof)
  const u=w/2+f*(46*Math.cos(a)-15*Math.sin(a)),v=h/2-f*(46*Math.sin(a)+15*Math.cos(a))
+ // A path from any wall or street of the picture may end in the lamp by chance.
+ // The lamp itself is what lies within twelve pixels of its place.
+ let red=0,x=0,y=0
+ for(let i=0;i<w*h;i++)if(image[i*3]>1&&image[i*3]>image[i*3+1]*3&&Math.hypot(i%w+.5-u,Math.floor(i/w)+.5-v)<12){
+   x+=i%w+.5;y+=Math.floor(i/w)+.5;red++
+ }
  assert(red>70,'Object missing at heading '+a+' pixels '+red)
  assert(Math.hypot(x/red-u,y/red-v)<.8,'Object drift at '+a)
 }

@@ -41,6 +41,16 @@ local=replace(local,'u[68]+u[76]+u[84]','u[1892]+u[1900]+u[1908]')
 # The garden contains no portrait mesh. Omit the skin transmission
 # query rather than inlining the full hierarchy for an impossible hit.
 local=replace(local,'let skin=h.kind==30;', 'let skin=false;')
+local=replace(local,'if(!quick&&depth==0){light+=lamp.tint*skinThrough(p,n,l,albedo,lamp.reach,eps,limit-depth)*lamp.gain;}','')
+# No bed in a street is painted, so nothing weighs what a painter would show.
+local=replace(local,'let weigh=painting||(watched&&depth==0&&u[1]>6.&&u[1]<10.);if(weigh){bare=light;}','')
+for _ in range(2):
+    at=end=local.index('if(weigh){')
+    while local[at:end].count('{')!=local[at:end].count('}') or end-at<12:end=local.index('}',end)+1
+    local=local[:at]+local[end:]
+if 'weigh)' in local or 'weigh=' in local:raise ValueError('A bed in a street is still painted')
+# The leaves around a study in the wood are not in a street either.
+local=replace(local,'if(u[1]==9.){leaf=leafAhead(p,d,reach);}','')
 begin='// BEGIN isolated lights'
 finish='// END isolated lights'
 local=replace(local,begin+local.split(begin)[1].split(finish)[0]+finish,'')

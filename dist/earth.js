@@ -1,11 +1,14 @@
 import {filmScale} from './world.js'
-import {ceiling,transition,orbitProgress,flightSpan,wheelRange,descent} from './earth-flight.js'
+import {ceiling,transition,orbitProgress,flightSpan,wheelRange,descent,pastEdge} from './earth-flight.js'
 import {orbitControls} from './orbit-controls.js'
 import {earthAgent,orbitPose} from './earth-agent.js'
 import {earthScene,surface} from './earth-render.js'
 import {chartAt,chartRadius,instant,landing,localClock,orbitView,panEarth,pickEarth,pinAt,pins,projectPin} from './earth-navigation.js'
 import {timeLabel} from './mapdata.js'
+import {globeReadout} from './readout.js'
+import {probePanel,passWheel} from './probe-panel.js'
 import {universe} from './continuum.js'
+import {readings} from './viewfinder.js'
 
 const svg=d=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>'
 const arrow=svg('M12 3v17m-7-7 7 7 7-7'),close=svg('M6 6l12 12M6 18 18 6')
@@ -20,8 +23,8 @@ let current
 export async function earthFlight({
  seed=defaults.root,date=defaults.date,hour=defaults.hour,weather=defaults.weather,
  time=defaults.time,wind=defaults.wind,rain=defaults.rain,lat=surface.lat,lon=surface.lon,
- film=0,wb=5400,iso=100,sensor=0,ev=0,raw=1,coating=0,polar=-1,blades=0,auto=true,stop=8,shutter=1/250,bind,refresh,refreshValues,
- room,onShoot,yaw=0,previous=null,localSite=null,districts=null,initialState=null,onSave=null,onReview=null,onExplore=null,onStory=null,onStoryReady=null,onPairs=null,onLand=()=>{},onApproach=null,onClose=()=>{},onAgent=null
+ film=0,wb=5400,iso=100,sensor=0,ev=0,raw=1,coating=0,polar=-1,blades=0,upright,auto=true,stop=8,shutter=1/250,bind,refresh,refreshValues,
+ room,onShoot,yaw=0,previous=null,localSite=null,districts=null,initialState=null,onSave=null,onReview=null,onExplore=null,onStory=null,onStoryReady=null,onPairs=null,onLand=()=>{},onApproach=null,onClose=()=>{},onAgent=null,onTurn=null,onBeyond=null
 }={}){
  if(current?.isConnected)return
  if(!document.querySelector('link[data-earth]')){
@@ -34,7 +37,7 @@ export async function earthFlight({
  box.setAttribute('aria-label','Earth · Choose a landing point')
  const $=q=>box.querySelector(q)
  const source={seed,date,hour,weather,time,wind,rain,lat,lon,districts,localSite,previous}
- const settings={seed,type:12,film,wb,iso,sensor,ev,raw,coating,auto,stop,shutter,blades,polar}
+ const settings={seed,type:12,film,wb,iso,sensor,upright,ev,raw,coating,auto,stop,shutter,blades,polar}
  let utc=instant(source)
  let pin=pinAt(clamp(initialState?.lat??lat,-85,85),initialState?.lon??lon)||pins[0]
  const state=initialState?structuredClone(initialState):
@@ -57,26 +60,32 @@ export async function earthFlight({
  const abort=new AbortController()
  let arriving=null,engine,field,exposure,raf,idle,timer,landingNow=false,closed=false,selected=false
  box.innerHTML=`
+  <div class="stage"><div class="gate">
   <div class="efField" role="application" tabindex="0" aria-label="Earth. Drag to orbit. Right-drag or use Tilt and Heading to look around. Tap to place a pin, hold to track, scroll or pinch to change altitude."></div>
   <div class="efShade"></div>
   <div class="efMarks">${pins.map(p=>'<button type="button" hidden title="'+p.name+'" aria-label="Select '+p.name+'" data-city="'+p.city+'"></button>').join('')}</div>
   <div class="efMark" hidden><i></i><span></span></div>
+  </div></div>
   <div class="efHead">
-    <span class="efBrand"><b>Earth</b></span>
-    <button class="efExplore" type="button" ${onExplore?'':'hidden'}>Explore</button>
-    <button id="orbitLetters" type="button" aria-haspopup="dialog" aria-label="Six frames for June" title="Six frames for June (K)" ${onStory?'':'hidden'}>${svg('M2 5h20v14H2zM2 6l10 7 10-7')}<span>Story</span></button>
-    <span class="efMeta"></span>
+    <div class="efTitle"><span class="efBrand"><b>Earth</b></span><span class="efMeta"></span></div>
+    <div class="efTools">
+    <button class="efExplore" type="button" aria-keyshortcuts="X" ${onExplore?'':'hidden'}>${svg('M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0m12.5-3.5-2 5-5 2 2-5Z')}<span>Explore</span></button>
+    <button id="orbitLetters" type="button" aria-haspopup="dialog" aria-label="Six frames for June" title="Six frames for June (K)" aria-keyshortcuts="K" ${onStory?'':'hidden'}>${svg('M2 5h20v14H2zM2 6l10 7 10-7')}<span>Story</span></button>
+    <button type="button" class="efTurn" title="Turn camera (C)" aria-label="Turn camera" aria-keyshortcuts="C" ${onTurn?'':'hidden'}>${svg('M4.6 10h8.8A1.6 1.6 0 0 1 15 11.6v5.3a1.6 1.6 0 0 1-1.6 1.6H4.6A1.6 1.6 0 0 1 3 16.9v-5.3A1.6 1.6 0 0 1 4.6 10M11.5 5.5h4a4.5 4.5 0 0 1 4.5 4.5v4m-2.7-2.6 2.7 2.8 2.7-2.8')}</button>
     <button type="button" class="efReset" title="Return to orbit above the pin" aria-label="Return to orbit">${svg('M4 11a8 8 0 1 1 3 7M4 4v7h7')}</button>
     <button type="button" class="efPhoto" title="Save orbital view" aria-label="Save orbital view" disabled>${svg('M4 7h3l2-3h6l2 3h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2m12 6a4 4 0 1 1-8 0 4 4 0 1 1 8 0')}</button>
-    <button type="button" class="efClose" title="Close" aria-label="Close globe">${close}</button>
+    <button type="button" class="efClose" title="Close" aria-label="Close globe" aria-keyshortcuts="Escape">${close}</button>
+    </div>
   </div>
   <span class="efFilm" hidden></span>
   <div class="efStatus" role="status">Mapping Earth…</div>
   <div class="efFoot">
     <div class="efPlace">
+      <div class="efPin">
       <button type="button" class="efCoords" title="Center the selected pin"></button>
       <h1 tabindex="-1" autofocus></h1>
       <p class="efHint"></p>
+      </div>
       <div class="efActions">
         <button type="button" class="efGo">${arrow}Land here</button>
         <button type="button" class="efPlaces" aria-expanded="false" aria-controls="efPicker">Earth map ${svg('M6 15l6-6 6 6')}</button>
@@ -88,7 +97,7 @@ export async function earthFlight({
       <div class="efScales"><button data-zoom="0">Orbit</button><button data-zoom=".36">Region</button><button data-zoom=".82">Street</button></div>
     </div>
   </div>
-  <a class="efCredit" href="credits.txt" target="_blank" rel="noopener">NASA GIBS · Natural Earth · © OpenStreetMap contributors</a>
+  <a class="efCredit" href="credits.txt" target="_blank" rel="noopener">NASA GIBS · Copernicus · © OpenStreetMap contributors</a>
   <div class="efBackdrop" hidden>
     <section id="efPicker" aria-label="Places">
       <div><h2>Places</h2><button type="button" class="efDismiss" aria-label="Close places">${close}</button></div>
@@ -99,12 +108,15 @@ export async function earthFlight({
        <label>Longitude<input aria-label="Longitude" type="number" step="any" required min="-180" max="180"></label>
        <button type="submit">Set pin</button>
       </form>
-      <p>Tap the globe or enter coordinates between 85° S and 85° N. The six city maps are bundled. For other pins, landing or flying below 2 km requests regional map and elevation tiles from OpenFreeMap and AWS. When unavailable, Lumen generates terrain.</p>
+      <p>Tap the globe or enter coordinates between 85° S and 85° N. The six city maps are bundled. For other pins, landing or flying below 2 km requests map and elevation tiles from OpenFreeMap and AWS. Unless your browser saves data, some 30 MB of satellite pictures follow from AWS, found through Element 84. What is unavailable, Lumen generates.</p>
     </section>
   </div>`
- const go=$('.efGo'),slider=$('[type=range]'),status=$('.efStatus'),marker=$('.efMark'),picker=$('.efBackdrop')
+ const go=$('.efGo'),slider=$('[type=range]'),status=$('.efStatus'),marker=$('.efMark'),nameTag=$('.efMark span'),picker=$('.efBackdrop')
  const cityButtons=[...$('.efMarks').children]
  const cityRows=[...$('.efCities').children]
+ const probe=probePanel()
+ $('.efHint').after(probe.box)
+ passWheel(probe.box,()=>field)
  const msg=(text,temporary=false)=>{
    clearTimeout(timer)
    status.textContent=text;status.hidden=!text
@@ -112,8 +124,8 @@ export async function earthFlight({
  }
  // A cold controls stylesheet can change the overlay height between
  // draw and present. Only the camera canvas defines the optical gate.
- const finder=room.viewfinder
- finder.parentElement.append(box)
+ const finder=room.viewfinder,host=finder.closest('#view')
+ host.append(box)
  box.focus({preventScroll:true})
  onStoryReady?.()
  function cleanup(){
@@ -138,6 +150,7 @@ export async function earthFlight({
    onStory(cleanup,()=>manual(0,true))
  }
  $('.efClose').onclick=()=>{if(!landingNow)cleanup()}
+ $('.efTurn').onclick=()=>{if(!landingNow&&!exposure?.saving)onTurn()}
  // Land by flying there. Pressing again skips ahead, any other input
  // stops at the current altitude and returns the controls.
  let glide=null
@@ -258,12 +271,12 @@ export async function earthFlight({
    const {lat,lon,name}=pin
    $('h1').textContent=name
    $('h1').classList.toggle('efLong',name.length>6)
-   $('.efMark span').textContent=name
+   nameTag.textContent=name
    $('.efCoords').textContent=Math.abs(lat).toFixed(5)+'° '+(lat<0?'S':'N')+'   '+Math.abs(lon).toFixed(5)+'° '+(lon<0?'W':'E')
    const mapped=chartAt(lat,lon).distance<chartRadius
-   $('.efHint').textContent=pin.city||mapped?(pin.place||'Bundled map')+' · '+(matchMedia('(pointer:coarse)').matches?'Drag to orbit, hold to track':'Drag to orbit · Scroll to descend · Shift-click to track'):selected?'Below 2 km, Lumen requests local map tiles':'Set a pin to request local tiles below 2 km'
+   readings($('.efHint'),pin.city||mapped?(pin.place||'Bundled map')+' · '+(matchMedia('(pointer:coarse)').matches?'Drag to orbit, hold to track':'Drag to orbit · Scroll to descend · Shift-click to track'):selected?'Below 2 km, Lumen requests local map tiles':'Set a pin to request local tiles below 2 km')
    const {date,hour}=localClock(utc,pin)
-   $('.efMeta').textContent=new Date(date+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})+'  ·  '+timeLabel(hour)+' local'
+   readings($('.efMeta'),new Date(date+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})+'  ·  '+timeLabel(hour)+' local')
  }
  label()
  function choose(next){
@@ -274,8 +287,23 @@ export async function earthFlight({
    selected=true;pin=next;state.lat=pin.lat;state.lon=pin.lon;state.eye=null;state.manualHeading=false
    label();msg('');request()
  }
+ // The name flies to the upper right of its pin. Near an edge or a control
+ // it takes another corner, and without any room the pin stands alone.
+ function flag(x,y,room){
+   marker.classList.remove('efBare')
+   const W=nameTag.offsetWidth,H=nameTag.offsetHeight
+   for(const [left,down] of [[0,0],[1,0],[0,1],[1,1]]){
+     const X=left?x-50-W:x+50,Y=down?y+44-H:y-44
+     if(X<room.left||X+W>room.right||Y<room.top||Y+H>room.bottom)continue
+     marker.classList.toggle('efLeft',!!left);marker.classList.toggle('efDown',!!down)
+     return [X,Y,X+W,Y+H]
+   }
+   marker.classList.add('efBare')
+   return null
+ }
  function draw(){
    if(!engine||closed||landingNow)return
+   room.gate?.fit()
    const w=finder.clientWidth,h=finder.clientHeight
    if(w<1||h<1)return
    // Project markers and picks in CSS pixels. Only the film grid changes
@@ -291,21 +319,27 @@ export async function earthFlight({
    slider.value=Math.round(state.progress*1000)
    slider.setAttribute('aria-valuetext',alt+' above Earth')
    $('output').textContent=alt
+   probe.show(globeReadout(view,settings))
    const zone=H>=160?'Altitude':active&&view.distance<.48?'City map':engine.localCoverage||'Simulated'
    if($('.efZone').textContent!==zone)$('.efZone').textContent=zone
    const [x,y]=view.marker||[-1,-1],u=x/w,v=y/h
    marker.hidden=u<.015||u>.985||v<.04||v>.96
    marker.style.left=u*100+'%';marker.style.top=v*100+'%'
-   marker.classList.toggle('efLeft',u>.68)
    marker.classList.toggle('efSmall',H<1.5)
    const drawn=marker.hidden?[]:[[u*w,v*h]]
+   // Controls that stand beside the picture leave all of it to the pins.
+   // Those over it leave the band between the tools and the altitude.
+   const free=['side','slim','stack'].includes(host.dataset.margin)
+   const top=free?16:68,foot=free?16:Math.max(16,h+finder.parentElement.offsetTop-$('.efFoot').offsetTop+8)
+   const name=marker.hidden?null:flag(u*w,v*h,{left:8,right:w-8,top:top-8,bottom:h-foot+8})
    for(const [i,p] of pins.entries()){
      const el=cityButtons[i]
      const projected=pin.city===p.city?null:projectPin(view,p)
      el.hidden=true
      if(!projected)continue
      const [X,Y]=projected
-     if(X<16||X>w-16||Y<68||Y>h-135||drawn.some(([a,b])=>Math.hypot(a-X,b-Y)<32))continue
+     if(X<16||X>w-16||Y<top||Y>h-foot||drawn.some(([a,b])=>Math.hypot(a-X,b-Y)<32))continue
+     if(name&&X>name[0]-16&&X<name[2]+16&&Y>name[1]-16&&Y<name[3]+16)continue
      el.style.left=X+'px';el.style.top=Y+'px';el.hidden=false
      drawn.push([X,Y])
    }
@@ -330,6 +364,8 @@ export async function earthFlight({
      }
      return
    }
+   // At the top the wheel goes on turning: what lies beyond is somebody else's.
+   if(pastEdge(progress,state.progress,continuous)&&onBeyond){onBeyond(edgeView());return}
    if(exposure?.saving)exposure.clear()
    if(continuous&&progress>=transition&&progress>state.progress){
      // Once a pilot has panned, descend at the optical axis, not at a
@@ -369,6 +405,12 @@ export async function earthFlight({
  }
  const points=new Map()
  const frame=()=>orbitView(state,finder.clientWidth,finder.clientHeight)
+ // What the globe shows right now, for whoever continues from here: the point under the
+ // eye, the moment, where the middle of the lens is in the frame and how long the lens is.
+ const edgeView=()=>{
+   const v=frame()
+   return {lat:v.eye.lat,lon:v.eye.lon,height:v.camera[3],utc,centre:[v.camera[0]/v.width,v.camera[1]/v.height],lens:v.camera[2]/Math.min(v.width,v.height)}
+ }
  const angle=180/Math.PI
  const attitude={
    read(key){
@@ -406,6 +448,7 @@ export async function earthFlight({
    if(key===' '&&!e.repeat&&!e.target.matches('button,input')){e.preventDefault();return $('.efPhoto').click()}
    if(key==='k'&&!e.repeat&&onStory)return $('#orbitLetters').click()
    if(key==='x'&&!e.repeat&&onExplore)return $('.efExplore').click()
+   if(key==='c'&&!e.repeat&&onTurn)return $('.efTurn').click()
    if(key==='q'||key==='e'){
      e.preventDefault()
      held.add(key)
@@ -473,10 +516,10 @@ export async function earthFlight({
      if(aim===e.pointerId)aim=null
      if(!tap||tap.pointerId!==e.pointerId)return
      tap=null
-     const rect=finder.getBoundingClientRect()
-     const view=frame(),x=e.clientX-rect.left,y=e.clientY-rect.top
+     const rect=finder.getBoundingClientRect(),w=finder.clientWidth,h=finder.clientHeight
+     const view=frame(),x=(e.clientX-rect.left)*w/rect.width,y=(e.clientY-rect.top)*h/rect.height
      if(e.shiftKey||performance.now()-pressed>500){
-       controller.track({x,y,w:rect.width,h:rect.height}).catch(error=>msg(error.message,true))
+       controller.track({x,y,w,h}).catch(error=>msg(error.message,true))
        return
      }
      if(view.marker&&Math.hypot(x-view.marker[0],y-view.marker[1])<10){manual(state.progress,true);return}
@@ -487,7 +530,7 @@ export async function earthFlight({
    field.onlostpointercapture=field.onpointercancel=e=>{points.delete(e.pointerId);if(aim===e.pointerId)aim=null;tap=null}
    draw()
    const controller=earthAgent({
-     gate:()=>finder.getBoundingClientRect(),source,settings,state,signal:abort.signal,exposure,onSave,
+     gate:()=>({width:finder.clientWidth,height:finder.clientHeight}),source,settings,state,signal:abort.signal,exposure,onSave,
      busy:()=>closed||landingNow||exposure.saving||points.size>0,
      apply(next){
        stopLift()
@@ -529,6 +572,7 @@ export async function earthFlight({
        if(!closed)throw Error('Could not land at this pin.')
      }
    })
+   controller.edge=edgeView
    onAgent?.(controller)
    engage()
    $('.efPhoto').disabled=!!(landingNow||engine.loadingChart)

@@ -8,13 +8,22 @@ zigcc() {
     zig cc "$@"
   fi
 }
+"$PYTHON" -B optics/beyond.py
+"$PYTHON" -B optics/substance.py
+"$PYTHON" -B optics/weight.py
+"$PYTHON" -B optics/hull.py
+"$PYTHON" -B optics/waters.py
 "$PYTHON" -B optics/detail.py
+"$PYTHON" -B optics/relief.py
 "$PYTHON" optics/water.py
 "$PYTHON" optics/nocturne.py
 "$PYTHON" optics/interior.py
 "$PYTHON" optics/habitat.py
 "$PYTHON" optics/rain-district.py
-"$PYTHON" optics/motion.py
+"$PYTHON" -B optics/motion.py
+"$PYTHON" -B optics/recall.py
+"$PYTHON" -B optics/sight.py
+# dist/places.bin comes from optics/places.mjs. Its sources are too large for the repository.
 cp optics/skyline.h dist/skyline.txt
 # Keep both binaries on the same camera ABI. The loader requests the
 # scalar fallback only when the browser cannot compile SIMD128.

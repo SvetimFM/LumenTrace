@@ -10,6 +10,7 @@ import {sceneFrame} from '../dist/scene-frame.js'
 import {buildCity,detailView} from '../dist/streets.js'
 import {startDetail,setField,selection} from '../dist/inspection.js'
 import {addressHit} from '../dist/surface-site.js'
+import {idealLens} from './ideal-fixture.mjs'
 const w=96,h=64,n=3,atlas=readFileSync('dist/type.bin')
 const forest=await forestProbe(),errors=[]
 const mae=(a,b)=>a.reduce((s,v,i)=>s+Math.abs(v-b[i]),0)/(a.length*n)
@@ -23,7 +24,7 @@ for(const name of ['lens','lens-scalar']){
    let city=buildCity(s,detailView(s,1024))
    function prepare(){
      const {geometry,dynamic,params}=sceneFrame(s,{aspect:w/h,city,bounces:7})
-     e.upload(geometry,dynamic,atlas);e.set(params)
+     e.upload(geometry,dynamic,atlas);e.set(idealLens(params))
      return params
    }
    const render=u=>{e.set(u);return e.batch(w,h,0,h,0,n)}

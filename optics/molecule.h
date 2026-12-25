@@ -1,9 +1,11 @@
-// Orthographic ball-and-stick plates, coordinates in nm. These are
-// illustrative structural motifs. Atom and bond radii are display sizes.
-// Polymers omit hydrogen and bond order. Metals use the (111) surface
-// of a face-centred cubic lattice or (100) of a body-centred one.
+// Orthographic ball-and-stick plates, coordinates in nm. Chains, glass, water
+// and bitumen are illustrative motifs. Metals and crystals have the published
+// cell. Atom and bond radii are display sizes. Cellulose, protein and chitin
+// omit hydrogen and bond order. Metals use the (111) surface of a face-centred
+// cubic lattice, (0001) of a hexagonal or (100) of a body-centred one.
 // Direct camera and shadow rays use separate periodic, projected grids.
-enum {molC,molO,molH,molN,molSi,molMetal,molBond,molBins=64};
+enum {molC,molO,molH,molN,molSi,molMetal,molBond,molS,molBins=64};
+#include "crystal.h"
 typedef struct { V p,d;float r,invXY,d2;int kind; } MolPart;
 typedef struct {uint16_t index,next;} MolRef;
 typedef struct {
@@ -45,7 +47,7 @@ static void molAdd(V a,V b,float radius,int kind){
  molInsert(&mol.view,i,a.x+.5f*d.x,a.y+.5f*d.y,radius+.5f*fabsf(d.x),radius+.5f*fabsf(d.y));
 }
 static inline void molAtom(V p,int kind){
- static const float size[]={.056f,.052f,.030f,.055f,.071f,.143f};
+ static const float size[]={.056f,.052f,.030f,.055f,.071f,.143f,0,.066f};
  molAdd(p,p,kind==molMetal?metalSize(mol.type):size[kind],kind);
 }
 static inline void molStick(V a,V b){molAdd(a,b,.016f,molBond);}
@@ -148,6 +150,97 @@ static void molSilica(void){
    }
  }
 }
+static const Crystal *crystalOf(int material){
+ for(int i=0;i<(int)(sizeof crystalTable/sizeof crystalTable[0]);i++)if(crystalTable[i].material==material)return crystalTable+i;
+ return 0;
+}
+// The place of one atom of the cell in rectangle i, j of the plate, within
+// one period below the surface.
+static inline V crystalPlace(const Crystal *c,int atom,int i,int j){
+ const float x=crystalAtom[atom].x,y=crystalAtom[atom].y,z=crystalAtom[atom].z+j*c->lean;
+ return v(x+i*c->w,y+j*c->h,z-c->period*ceilf(z/c->period-1e-4f));
+}
+static inline int molKind(int Z){return Z==1?molH:Z==6?molC:Z==7?molN:Z==8?molO:Z==14?molSi:Z==16?molS:molMetal;}
+static void crystalPlate(const Crystal *c){
+ // The face is a clean cut. Nothing deeper than .9 nm can be seen.
+ const float deepest=-.9f;
+ mol.w=c->w*c->nx;mol.h=c->h*c->ny;
+ for(int j=-c->ny/2;j<c->ny-c->ny/2;j++)for(int i=-c->nx/2;i<c->nx-c->nx/2;i++)for(int a=0;a<c->atoms;a++){
+   V p=crystalPlace(c,c->atom+a,i,j);
+   for(;p.z>deepest;p.z-=c->period){
+     molAtom(p,molKind(crystalAtom[c->atom+a].Z));
+     for(int b=c->bond;b<c->bond+c->bonds;b++)if(crystalBond[b].from==a){
+       V q=add(p,v(crystalBond[b].x,crystalBond[b].y,crystalBond[b].z));
+       if(q.z<.001f&&q.z>deepest)molStick(p,q);
+     }
+   }
+ }
+}
+static V flakeMiddle(int i,int j,int k){
+ const uint32_t key=molRandom(i&3,j&3,k);
+ const float loose=i&3||j&3||k?.16f:0;
+ return v(1.5f*(i+.5f*(j&1))+loose*(hsh(key+1)-.5f)+.35f*k,1.5f*j+loose*(hsh(key+2)-.5f)+.2f*k,-.355f*k);
+}
+static void molFlakes(void){
+ // Bitumen has no cell. Flakes of fused aromatic rings with short side
+ // chains, some with sulphur in a ring, lie in stacks .355 nm apart. Shapes
+ // and places are inferred. The highlighted atom is a corner of a ring.
+ const float ring=.142f,pitch=ring*1.7320508f;
+ mol.w=mol.h=6;
+ for(int k=1;k>=0;k--)for(int j=-2;j<2;j++)for(int i=-2;i<2;i++){
+   const uint32_t key=molRandom(i&3,j&3,k);
+   const int first=!i&&!j&&!k;
+   const float a=TAU*hsh(key),c=cosf(a),s=sinf(a);
+   const V middle=flakeMiddle(i,j,k);
+   // Rings within a wobbly outline of the honeycomb around one corner.
+   V node[96];int nodes=0;
+   for(int m=-3;m<=3;m++)for(int n=-3;n<=3;n++){
+     float x=pitch*(m+.5f*n),y=1.5f*ring*n+ring;
+     float reach=.35f+.10f*cosf(2*atan2f(y,x)+TAU*hsh(key+3))+.05f*cosf(3*atan2f(y,x)+TAU*hsh(key+4));
+     if((x*x+y*y>reach*reach&&(m||n))||nodes>90)continue;
+     for(int e=0;e<6;e++){
+       const float t=PI*(e/3.f+.5f);
+       V q=v(x+ring*cosf(t),y+ring*sinf(t),0);
+       int old=0;
+       while(old<nodes&&sq(node[old].x-q.x)+sq(node[old].y-q.y)>1e-4f)old++;
+       if(old==nodes)node[nodes++]=q;
+     }
+   }
+   for(int n=0;n<nodes;n++){
+     const V q=node[n];
+     int links=0;V out=uni(0);
+     for(int m=0;m<nodes;m++){
+       V d=sub(node[m],q);
+       if(m==n||dot(d,d)>sq(1.1f*ring))continue;
+       links++;out=sub(out,d);
+     }
+     const V p=q.x*q.x+q.y*q.y<1e-6f&&first?uni(0):add(middle,v(c*q.x-s*q.y,s*q.x+c*q.y,0));
+     const float roll=hsh(key+11*n+5);
+     const int centre=dot(p,p)==0;
+     molAtom(p,!centre&&links==2&&roll<.05f?molS:molC);
+     for(int m=n+1;m<nodes;m++){
+       V d=sub(node[m],q);
+       if(dot(d,d)<sq(1.1f*ring))molStick(p,add(p,v(c*d.x-s*d.y,s*d.x+c*d.y,0)));
+     }
+     // A free corner carries hydrogen or a zigzag of carbon.
+     if(links!=2||centre)continue;
+     out=norm(out);
+     V along=v(c*out.x-s*out.y,s*out.x+c*out.y,0),across=v(-along.y,along.x,0),last=p;
+     if(roll<.80f){if(roll>.05f)molAttach(p,mad(p,along,.108f),molH);continue;}
+     // It ends where the next flake begins.
+     for(int m=1;m<4+(int)(6*hsh(key+13*n));m++){
+       const V next=add(mad(p,along,.127f*m+.02f),mul(across,m&1?.044f:-.044f));
+       int room=1;
+       for(int t=j-1;t<=j+1;t++)for(int s=i-1;s<=i+1;s++){
+         const V d=sub(next,flakeMiddle(s,t,k));
+         if((s!=i||t!=j)&&d.x*d.x+d.y*d.y<sq(.76f))room=0;
+       }
+       if(!room)break;
+       molAttach(last,next,molC);last=next;
+     }
+   }
+ }
+}
 static void metalPlate(int material){
  // A single step exposes the next layer beneath the surface terrace.
  const V pitch=metalStep(material);
@@ -160,16 +253,23 @@ static void metalPlate(int material){
    molAtom(v(dx,dy,-pitch.z*k),molMetal);
  }
 }
-static inline void moleculePrepare(int material,uint32_t key,V lamp){
- if(!mol.ready||material!=mol.type||key!=mol.key){
-   mol.ready=1;mol.key=key;mol.type=material;mol.count=0;mol.view.n=0;
-   for(int i=0;i<molBins*molBins;i++)mol.view.head[i]=0;
-   if(material>=5)metalPlate(material);
-   else if(material==3)molWater();
-   else if(material==2)molSilica();
-   else if(material==1)molPeptide();
-   else molSugar(material==4);
+// Atoms and bonds of one motif, shared by the drawing and the probes.
+static void moleculeBuild(int material,uint32_t key){
+ if(mol.ready&&material==mol.type&&key==mol.key)return;
+ mol.ready=1;mol.key=key;mol.type=material;mol.count=0;mol.view.n=0;
+ for(int i=0;i<molBins*molBins;i++)mol.view.head[i]=0;
+ switch(plateOf(material)){
+   case 1:molPeptide();break;
+   case 2:molSilica();break;
+   case 3:molWater();break;
+   case 5:metalPlate(material);break;
+   case 6:crystalPlate(crystalOf(material));break;
+   case 7:molFlakes();break;
+   default:molSugar(material==4);
  }
+}
+static inline void moleculePrepare(int material,uint32_t key,V lamp){
+ moleculeBuild(material,key);
  float x=in[1568],y=-in[1570],d=sqrtf(x*x+y*y);
  mol.c=x/d;mol.s=y/d;
  mol.lamp=norm(v(mol.c*lamp.x-mol.s*lamp.y,mol.c*lamp.y+mol.s*lamp.x,hi(.47f,lamp.z)));
@@ -236,14 +336,15 @@ static inline V moleculePlate(float x,float y,float nm,int material,int *hit){
  *hit=kind;
  float r2=x*x+y*y;
  // The warm edge identifies the particular site used by the atomic view.
- float cue=1/(1+r2/(material>=5?.023f:.0044f));
+ const int metal=plateOf(material)==5;
+ float cue=1/(1+r2/(metal?.023f:.0044f));
  V ground=mad(v(.003f,.008f,.018f),v(.112f,.052f,.019f),cue*cue);
  // A uniform incident beam across neighbouring unit cells.
  const float spot=.815f;
  if(kind<0)return mul(ground,.48f+.92f*spot);
  static const V pigments[]={
    {.081f,.254f,.282f},{.89f,.115f,.064f},{.84f,.88f,.89f},{.064f,.31f,.91f},
-   {.94f,.542f,.156f},{.94f,.48f,.087f},{.24f,.36f,.404f}
+   {.94f,.542f,.156f},{.94f,.48f,.087f},{.24f,.36f,.404f},{.93f,.74f,.10f}
  };
  V pigment=kind==molMetal?metalColour(material):pigments[kind],l=mol.lamp;
  float ndl=dot(n,l),horizon=sq(1-n.z);
@@ -258,7 +359,7 @@ static inline V moleculePlate(float x,float y,float nm,int material,int *hit){
  V s=mad(v(0,0,-1),n,2*n.z);
  float edge=smooth(.815f,.95f,-s.y)*(1-smooth(.43f,.79f,fabsf(s.x)));
  float strip=smooth(.56f,.89f,s.x-.32f*s.y);
- if(material>=5){
+ if(metal){
    // Warm bounce along the terraces and two elongated studio sources
    // reflected by the metal. The step retains a darker, lower facet.
    float warm=smooth(.43f,.97f,s.x+.24f*s.y);
@@ -272,7 +373,7 @@ static inline V moleculePlate(float x,float y,float nm,int material,int *hit){
  c=mad(c,v(.26f,.69f,.92f),.088f*rim+.17f*horizon);
  if(focus){
    float edgeGain=(1-n.z*n.z);
-   c=mad(c,v(1,.64f,.26f),(.025f+.72f*sq(sq(edgeGain)))*(material>=5?.54f:1));
+   c=mad(c,v(1,.64f,.26f),(.025f+.72f*sq(sq(edgeGain)))*(metal?.54f:1));
  }
  float brightness=.18f+1.05f*spot;
  return lerp(ground,mul(c,cap*brightness),.11f+.89f*smooth(-.79f,.105f,top));

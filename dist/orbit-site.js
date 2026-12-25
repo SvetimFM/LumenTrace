@@ -54,7 +54,7 @@ export function districtApproach(s,map,pin,bridge,{width,height},reuse=false){
  const local=chartAt(pin.lat,pin.lon)
  const centre=bridge.centre??(!reuse&&local.chart===s.key?local.centre:null)
  const [x,,z]=centre?districtEye(centre,bridge.height*.001):s.target
- const floor=map.buildings.reduce((y,[roof,poly])=>inside(x,z,poly)?Math.max(roof+1.8,y):y,heightAt(s.ground,x,z)+1.62)
+ const floor=map.buildings.reduce((y,[roof,poly,,,,f])=>inside(x,z,poly)?Math.max(roof+(f?.up||0)+1.8,y):y,heightAt(s.ground,x,z,Infinity)+1.62)
  flightPose(s,bridge.height,bridge.yaw,wide,{...prior,target:[x,floor,z]})
  if(bridge.height>ceiling)flightHeight(s,bridge.height)
  if(bridge.metric)s.target[1]=bridge.height

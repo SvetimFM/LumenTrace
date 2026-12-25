@@ -49,12 +49,19 @@ for(const invalid of [{key:'pin-private'},{privatePin:true},{optic:1},{focus:.00
 }
 for(const unsupported of [generate(0),{...city(),privatePin:true}])assert.equal(restoreLink(unsupported,h),unsupported)
 for(const [slot,index,value] of [[9,0,551],[9,1,-551],[9,2,null],[9,3,0],[9,3,100001],[9,3,'1'],
- [9,4,'<script>'],[9,4,'x'.repeat(29)],[9,5,2],[9,6,-1.51],[9,6,3.01],[9,6,'1'],[9,7,0],[1,2,.001],[1,13,1],[1,11,1],[2,1,-551]]){
+ [9,4,'<script>'],[9,4,'x'.repeat(29)],[9,5,4],[9,5,-1],[9,5,1.5],[9,6,-1.51],[9,6,3.01],[9,6,'1'],[9,7,0],[1,2,.001],[1,13,1],[1,11,1],[2,1,-551]]){
  const bad=structuredClone(recipe),initial=city()
  bad[slot][index]=value
  assert.equal(restoreLink(initial,encode(bad)),initial)
 }
 
+// The flag of a deep view also carries the choice of the drawings.
+for(const [flag,deep,view] of [[0,false],[1,true],[2,false,'model'],[3,true,'model']]){
+ const saved=structuredClone(recipe);saved[9][5]=flag
+ const {inspect:d}=restoreLink(city(),encode(saved))
+ assert.equal(d.deep,deep);assert.equal(d.view,view)
+ assert.equal(parse(hash({...s,inspect:{...d,home:null}}))[9][5],flag)
+}
 for(const meter of [-1.5,0,2.73,3])assert.equal(restoreLink(city(),hash({...s,inspect:{...inspect,meter}})).inspect.meter,meter)
 const history=new History(),u=pack(restored),device={}
 u[1020]=800

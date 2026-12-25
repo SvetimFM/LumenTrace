@@ -1,0 +1,59 @@
+/* The dial of the years (dist/any-year.js), over the lower edge of the picture. */
+#years .yearDesk{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:min(620px,calc(100% - 24px));box-sizing:border-box;padding:12px 16px 11px;
+ border:1px solid #ffffff1f;border-radius:16px;background:#121318e0;color:#f5f5f7;pointer-events:auto;user-select:none;-webkit-user-select:none}
+#years .yearHead{display:flex;align-items:center;gap:10px;min-height:40px}
+#years strong{font-family:inherit;font-weight:600;font-size:32px;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+#years .yearWord{padding-top:7px;color:#b4b7c1;font-size:14px;white-space:nowrap}
+#years .yearKeys{margin-left:auto;display:flex;gap:6px;align-self:center}
+#years button{min-height:40px;border:0;border-radius:10px;background:none;color:#e4e5ea;font-family:inherit;font-weight:500;font-size:14px;line-height:1;cursor:pointer}
+#years .yearKeys button{padding:0 13px;background:#ffffff12}
+#years .yearKeys [data-do=close]{font-size:20px;padding:0 13px}
+#years button:hover{background:#ffffff20}
+#years button:disabled{opacity:.4;cursor:default}
+#years :is(button,.yearTape):focus-visible{outline:2px solid #ff8040;outline-offset:1px}
+#years .yearTape{position:relative;height:46px;margin:6px -4px 2px;overflow:hidden;border-radius:9px;cursor:grab;touch-action:none;
+ mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}
+#years .yearTape:active{cursor:grabbing}
+#years .yearScale{position:absolute;left:50%;top:0;height:100%;background:repeating-linear-gradient(90deg,#ffffff57 0 1px,transparent 1px 7px) 0 6px/100% 7px no-repeat}
+#years .yearScale b{position:absolute;top:6px;height:0;padding-top:20px;text-indent:-14px;white-space:nowrap;font-family:inherit;font-weight:500;font-size:12px;line-height:1;color:#c8cad3;font-variant-numeric:tabular-nums}
+#years .yearScale b:before{content:"";position:absolute;left:0;top:0;width:1px;height:14px;background:#ffffffc4}
+#years .yearScale u{position:absolute;top:4px;width:5px;height:5px;margin-left:-2px;border-radius:50%;background:#ffa06c}
+#years .yearScale s{position:absolute;top:1px;width:3px;height:3px;margin-left:-1px;border-radius:50%;background:#c8cad3}
+#years .yearTape i{position:absolute;left:50%;top:0;width:2px;height:26px;margin-left:-1px;border-radius:1px;background:#ff8040}
+#years :is(.yearMonths,.yearPaths){display:flex;gap:2px}
+#years .yearPaths[hidden]{display:none}
+#years .yearPaths{margin-top:4px}
+#years .yearPaths button{flex:1;padding:6px 4px;font-size:13px;line-height:1.2;color:#b9bbc5}
+#years .yearPaths button[aria-pressed=true]{color:#ffb48a;background:#ff804020}
+#years .yearMonths button{flex:1;min-width:0;padding:0;color:#b9bbc5;font-size:13px}
+#years .yearMonths button[aria-pressed=true]{color:#ffb48a;background:#ff804020}
+#years .yearHouse{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:6px;font-size:13px;color:#f5f5f7}
+#years .yearHouse[hidden],#years .yearHouse button[hidden]{display:none}
+#years .yearHouse span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#years .yearHouse button{flex:none;padding:0 12px;font-size:13px;color:#ffb48a;background:#ff804020}
+#years p{margin:7px 0 0;color:#b4b7c1;font-family:inherit;font-weight:450;font-size:13px;line-height:1.4;text-align:center;text-wrap:balance}
+#years [aria-busy=true] strong{color:#ffb48a}
+@media(max-width:560px){
+ #years .yearDesk{bottom:8px;padding:9px 10px 8px}
+ #years strong{font-size:27px}
+ #years .yearHead{gap:8px}
+ #years .yearWord{font-size:13px}
+ #years .yearKeys button{padding:0 10px;font-size:13px}
+ #years .yearMonths span{font-size:0}
+ #years .yearMonths span:first-letter{font-size:13px}
+ #years p{font-size:12.5px}
+}
+@media(prefers-reduced-motion:no-preference){#years .yearScale{transition:transform .12s ease-out}#years .yearTape:active .yearScale{transition:none}}
+/* One place in two years (dist/then-now.js). */
+#years .thenNow{position:absolute;inset:0;overflow:hidden}
+#years .thenNow[hidden]{display:none}
+#years .thenHeld{position:absolute;inset:0}
+#years .thenHeld canvas{position:absolute;object-fit:cover}
+#years .thenNow>b{position:absolute;top:16px;padding:7px 12px;border-radius:10px;background:#121318c4;color:#f5f5f7;font-weight:600;font-size:17px;line-height:1;font-variant-numeric:tabular-nums}
+#years .thenNow>b:nth-of-type(1){left:16px}
+#years .thenNow>b:nth-of-type(2){right:16px}
+#years .thenLine{position:absolute;top:0;bottom:0;width:44px;margin-left:-22px;pointer-events:auto;cursor:ew-resize;touch-action:none;background:linear-gradient(#fff,#fff) 50%/2px 100% no-repeat}
+#years .thenLine i{position:absolute;left:4px;top:42%;width:36px;height:36px;border-radius:50%;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23121318' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 7l-5 5 5 5M15 7l5 5-5 5'/%3E%3C/svg%3E") 50%/22px no-repeat;box-shadow:0 1px 6px #0006}
+#years .thenLine:focus-visible{outline:none}
+#years .thenLine:focus-visible i{outline:2px solid #ff8040;outline-offset:2px}
+@media(max-width:560px){#years .yearWord{min-width:0;overflow:hidden;text-overflow:ellipsis}#years .yearKeys{flex:none}#years .yearKeys span{display:none}}

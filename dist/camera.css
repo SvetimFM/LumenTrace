@@ -41,8 +41,12 @@ main{position:relative;min-height:0;overflow:hidden;flex:1;background:#08090b;is
 #shade,#gridlines,#flash,#reticle,#hud,#evMeter,.status,#notice{pointer-events:none}
 #shade{background:linear-gradient(#0a081236,transparent 18%,transparent 76%,#08060d69)}
 #gridlines{background:linear-gradient(90deg,transparent calc(100% - 1px),#ffffff59 0),linear-gradient(0deg,transparent calc(100% - 1px),#ffffff59 0);background-size:calc(100% / 3) calc(100% / 3)}
-#reticle{position:absolute;width:48px;height:48px;transform:translate(-50%,-50%);filter:drop-shadow(0 1px 2px #0005);transition:opacity .3s;opacity:1}
-#reticle i{position:absolute;width:12px;height:12px;border:solid #fffb;border-width:2px 0 0 2px}
+#reticle{position:absolute;left:0;top:0;width:30px;height:30px;transform:translate(-50%,-50%);will-change:translate;filter:drop-shadow(0 1px 2px #0005);transition:opacity .25s;opacity:.85}
+#reticle.lock{width:48px;height:48px;opacity:1}
+#reticle.off{opacity:0}
+#reticle i{position:absolute;width:8px;height:8px;border:solid #fffc;border-width:1.5px 0 0 1.5px}
+#reticle.lock i{width:12px;height:12px;border-width:2px 0 0 2px}
+#reticle:not(.lock) span{display:none}
 #reticle i:nth-child(2){right:0;transform:rotate(90deg)}
 #reticle i:nth-child(3){bottom:0;right:0;transform:rotate(180deg)}
 #reticle i:nth-child(4){bottom:0;transform:rotate(270deg)}
@@ -89,6 +93,8 @@ main{position:relative;min-height:0;overflow:hidden;flex:1;background:#08090b;is
 .param{flex:1;min-width:0;flex-direction:column;gap:5px;align-items:center;padding:6px 2px;position:relative}
 .param+.param:before{content:"";position:absolute;left:0;height:26px;background:var(--line);width:1px}
 .param span{font-size:13px;color:var(--muted);font-weight:450}
+/* Who focuses: the camera or the photographer. */
+.param span i{font-style:normal;font-size:.72em;font-weight:620;letter-spacing:.04em;margin-left:.45em;padding:.1em .34em .06em;border:1px solid;border-radius:3px;opacity:.72}
 .param b{font-size:20px;font-weight:540;line-height:1.2;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
 .param b small{font-size:14px;font-weight:480}
 .param.active span,.param.active b{color:var(--accent)}
@@ -132,6 +138,8 @@ summary{font-size:15px;cursor:pointer;font-weight:530;color:white}
 .tiles button{display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:8px;font-size:15px;font-weight:540;white-space:normal;min-width:0}
 .tiles button:hover{color:var(--accent)}
 .tiles img{display:block;width:100%;aspect-ratio:1.63;object-fit:cover;border-radius:9px}
+/* A contact sheet shows whole frames, upright ones included. */
+.tiles :is([data-shot],[data-review],[data-frame]) img{aspect-ratio:3/2;object-fit:contain;background:#0c0d10;border-radius:4px}
 .tiles small{font-size:12px;color:var(--muted);font-weight:430}
 .tiles strong{font-weight:550;display:flex;align-items:center;justify-content:space-between}
 .tiles strong svg{color:var(--accent);width:18px}
@@ -306,6 +314,21 @@ summary{font-size:15px;cursor:pointer;font-weight:530;color:white}
 #picker small{display:none}
 #mapInfo,.sensorView,#destinations{display:flex;align-items:center;gap:9px}
 #destinations{overflow:auto;scrollbar-width:none;padding-bottom:8px}
+.findBox{position:relative;margin-bottom:11px}
+.findBox input{width:100%;height:46px;padding:0 14px;color:#f8f8f8;font:16px Inter,sans-serif;background:#101114;border:1px solid #ffffff2e;border-radius:10px}
+.findBox input::placeholder{color:#9c9ea8}
+.findBox ul{position:absolute;z-index:5;left:0;right:0;top:50px;margin:0;padding:5px;list-style:none;background:#1b1d23;border:1px solid #ffffff2e;border-radius:11px;box-shadow:0 12px 34px #000a;max-height:46dvh;overflow:auto}
+.findBox li{display:flex;align-items:baseline;gap:9px;padding:10px;border-radius:7px;cursor:pointer;font-size:14px;line-height:1.35}
+.findBox li strong{font-weight:560;color:#fafafa}
+.findBox li span{color:#a9abb5;font-size:12.5px}
+.findBox li[aria-selected=true],.findBox li[role=option]:hover{background:#ff874724}
+.findBox li.ask{align-items:center;flex-wrap:wrap;border-top:1px solid #ffffff17;border-radius:0 0 7px 7px}
+.findBox li.ask svg{width:16px;height:16px;flex:none}
+#findIdeas{display:flex;gap:7px;margin:9px 0 0;overflow-x:auto;scrollbar-width:none}
+#findIdeas button{flex:none;height:32px;padding:0 13px;color:#d9dae0;font-size:13px;background:#ffffff0f;border:1px solid #ffffff1c;border-radius:16px;cursor:pointer}
+#findIdeas button:hover{background:#ff874724;color:#fff}
+@media(pointer:coarse){#findIdeas button{height:42px;border-radius:21px}}
+.findBox li.note{cursor:default;color:#a9abb5;font-size:12.5px}
 .overlooks{display:flex;align-items:center;gap:7px;overflow-x:auto;padding:1px 0 11px;scrollbar-width:thin}
 .overlooks span{font-size:11px;font-weight:600;color:#a5a6ac;letter-spacing:.03em}
 .overlooks button{font-size:12px;padding:7px 11px;flex-shrink:0}
@@ -599,10 +622,10 @@ button:active:not(:disabled){transform:scale(.97)}
 #screen.probing{cursor:crosshair}
 /* Reserve the camera gate before the optional controls stylesheet arrives. */
 #view>#earthFlight{position:absolute;inset:0;width:100%;height:100%}
-#view:has(>#earthFlight,>#matter)>:not(#screen,#liveGPU,#matter,#earthFlight,#agentTray,#load,#flash,#refinePicker){visibility:hidden}
 body:has(#earthFlight,#matter)>header :is(.world,#share){visibility:hidden}
 body:has(#earthFlight,#matter) #deck :is(#tabs button:not([data-mode=Camera],[data-mode=Film],#quality),#undoCam,#redoCam,.mobileHistory){display:none}
-#tabs #quality{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(38vw,260px);padding:6px 10px;align-self:center;color:inherit}
+#tabs #quality{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(38vw,260px);height:auto;padding:6px 9px;align-self:center;color:#a9a9b2;background:none;border:0;box-shadow:none;border-radius:8px;backdrop-filter:none;-webkit-backdrop-filter:none}
+#tabs #quality:hover{color:white;background:#ffffff12}
 #tabs #quality:after{display:none}
 #matter{position:absolute;z-index:9;inset:0;background:transparent;color:white;overflow:hidden;padding:0;height:100%;width:100%;max-width:none;max-height:none;border:0}
 #matter .scopeField{width:100%;height:100%;touch-action:none;cursor:grab;outline:none}
@@ -1074,3 +1097,42 @@ body:has(#tabs [data-mode=Liquid]:not([hidden])) #deck .param[data-key=focus]{mi
  #surfaceTools #surfaceBack{width:28px;padding:0}
  #surfaceTools #surfaceMicro svg{display:none}
 }
+
+/* What formed the picture. One line, and the full table above it. */
+.probePanel{position:relative;display:flex;align-items:center;gap:7px;width:max-content;max-width:min(94vw,720px);margin:0 0 8px;pointer-events:none}
+.probePanel>*{pointer-events:auto}
+.probePanel button{font:inherit;font-size:12px;line-height:1.35;min-height:26px;padding:4px 9px;border-radius:8px;border:1px solid #ffffff24;color:#f1f2f6;background:#10111796;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);text-align:left;font-variant-numeric:tabular-nums;letter-spacing:0;white-space:normal}
+.probePanel button:hover{background:#101117da}
+.probePanel button:focus-visible{outline:2px solid #ffb98e;outline-offset:2px}
+.probePanel .probeLine{display:block}
+.probeLine :is(b,i){font:inherit}
+/* A line may break between two readings, after the dot. */
+.probeLine :is(i,b:not(:first-child)){white-space:pre}
+.probeLine i:after{content:'\200b';white-space:normal}
+.probePanel .probeModel{flex:none;color:#ffc5a0}
+.probePanel .probeModel[aria-pressed=true]{color:#201007;background:#ffb98e;border-color:#ffb98e}
+.probeTable{position:absolute;z-index:6;left:0;bottom:calc(100% + 8px);width:min(430px,calc(100vw - 32px));max-height:min(58vh,440px);overflow:auto;padding:12px 14px;border-radius:13px;border:1px solid #ffffff2b;background:#10131b;box-shadow:0 8px 30px #0007;color:#eef0f5;font-size:12.5px;line-height:1.45;letter-spacing:0;text-shadow:none;text-align:left}
+.probeTable dl{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;margin:0}
+.probeTable dt{color:#b9bfcc}
+.probeTable dd{margin:0}
+.probeTable small{font-size:10.5px;border-radius:5px;padding:1px 5px;background:#ffffff17;color:#cfd5e0;white-space:nowrap}
+.probeTable small.measured{background:#79d6a42b;color:#aef0cb}
+.probeTable small.inferred{background:#ffb27a26;color:#ffd0ae}
+@media(max-width:720px),(max-height:540px){
+ .probePanel{margin-bottom:5px}
+ .probePanel button{font-size:11px;min-height:24px;padding:3px 7px}
+}
+/* A small screen names the probe and the detail it resolves. The table that
+   opens from this line holds the rest. */
+@media(max-width:720px),(max-height:590px){
+ .probeLine>:not(b:first-child,b:nth-last-child(3),i:nth-last-child(4)){display:none}
+}
+.walking .probePanel .probeTable{display:none}
+/* On a phone the pad for the thumb needs the room of this line. */
+.walking #view:not([data-beside],[data-margin=stack]) #hud .probePanel{display:none}
+#matter .probePanel{left:50%;transform:translateX(-50%);margin:0 0 7px;max-width:min(calc(100vw - 24px),720px)}
+#matter .probePanel button{min-height:26px;min-width:0;padding:3px 9px;border-radius:8px;font-weight:480}
+#matter .probeTable{left:50%;transform:translateX(-50%)}
+/* Under an upright phone's slide there is more room below the line. */
+@media(max-width:700px){#view:not([data-beside],[data-margin=stack]) #matter .probeTable{top:calc(100% + 6px);bottom:auto;max-height:200px}}
+#earthFlight .probePanel{margin:5px 0 14px;text-shadow:none}

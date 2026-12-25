@@ -5,8 +5,35 @@ OpenFreeMap · https://openfreemap.org
 © OpenMapTiles · https://openmaptiles.org
 Map data © OpenStreetMap contributors · https://www.openstreetmap.org/copyright
 Geographic data is available under ODbL 1.0 · https://opendatacommons.org/licenses/odbl/1-0/
-The starting location extracts are provided in ./locations/ as tokyo.json, seattle.json, nyc.json, paris.json, london.json, venice.json. They contain selected features translated to local metre coordinates from the OpenFreeMap vector tiles. Building appearance, estimated heights, signals, traffic and people are procedural. Road widths, roofs, bridges and terrain are simplified. Dates change solar geometry, not the map vintage. Clock conversion uses tz-lookup and device time zone rules. It is approximate near borders and clock transitions.
+The six city squares in ./locations/ (tokyo.json, seattle.json, nyc.json, paris.json, london.json, venice.json) are extracts of OpenStreetMap, read through the Overpass API · https://overpass-api.de
+© OpenStreetMap contributors. The extracts are a derived database and available under the same licence, ODbL 1.0. The date of the map is the field "map" of each file. Rebuild with optics/atlas.py.
+The city beyond each square (the field "far") comes from the vector tiles of OpenFreeMap in the OpenMapTiles schema, build of 20 December 2026 · https://openfreemap.org · © OpenMapTiles · https://openmaptiles.org · data © OpenStreetMap contributors. Its plan is simplified to boxes.
+The heights, roofs and trees in the field "laser" of a file were measured from the air. optics/lidar.py and optics/lidar.mjs made them from the open surveys below: the points were thinned, moved onto the map and turned into heights, roofs and crowns. So these are no original data, and none of the offices endorses Lumen.
+IGN LiDAR HD · Paris, flown in March 2023 · © IGN · Licence Ouverte 2.0 · https://geoservices.ign.fr/lidarhd
+USGS 3DEP, King County · Seattle, flown in April 2021 · U.S. Geological Survey · Public domain · https://www.usgs.gov/3d-elevation-program
+Environment Agency, National LIDAR Programme · London, flown in December 2020, and in the winter of 2017 to 2018 where nothing had changed since · © Environment Agency copyright and/or database right 2022. All rights reserved. · Open Government Licence v3.0 · https://www.data.gov.uk/dataset/f0db0249-f17b-4036-9e65-309148c97ce4/national-lidar-programme
+NYC Topobathymetric LiDAR, NOAA · New York, flown in May 2017 · City of New York, distributed by the NOAA Office for Coastal Management · NOAA open data, free for any use · https://www.fisheries.noaa.gov/inport/item/64728
+Tokyo Digital Twin, 23 wards · Tokyo, flown in March and April 2023 · © Tokyo Metropolitan Government, Digital Twin Realization Project · CC BY 4.0 · https://www.geospatial.jp/ckan/dataset/tokyopc-23ku-2024
+The field "register" of a file says what kind of tree stands where and how thick it is. optics/register.mjs matched the open tree registers below with the trees of the map and the crowns of the laser.
+Les arbres · Paris, read in December 2026 · Ville de Paris · Open Database License 1.0 · https://opendata.paris.fr/explore/dataset/les-arbres/
+2015 Street Tree Census · New York · NYC Department of Parks and Recreation, NYC Open Data · public data set without licence requirement or restriction on its use (Administrative Code 23-502 d) · https://data.cityofnewyork.us/d/uvpi-gqnh
+How thick a trunk is for its height follows published growth curves of city trees where there are some: Moser-Reischl and others 2021, Arboriculture and Urban Forestry 47, 150, and the Paris register for ashes. For other trees it is assumed.
+How a planted tree grows with the years follows the British Forest Management Tables (Hamilton and Christie 1971, heights by age, read from the curves), trees in the open in White 1998, Forestry Commission Information Note 12 (rings and age), and street trees of known age in Warsaw (Lukaszkiewicz and Kosmala 2008, Arboriculture and Urban Forestry 34) and Copenhagen (Larsen and Kristoffersen 2002). Only numbers were taken. For elm, willow, cherry, magnolia, apple, ginkgo, zelkova, cypress and sequoia, and for how a crown widens in old age, it is an estimate.
+The files hold what is mapped of buildings, streets, water, trees and things in the street, moved to local metres and simplified by up to 12 cm for walls and 30 cm for paths. What nobody has mapped or measured is estimated from the mapped buildings around it or from what is usual in the region, and Lumen says which of these a fact is. Traffic, people and interiors are procedural. Terrain is simplified. Dates change solar geometry, not the map vintage. Clock conversion uses tz-lookup and device time zone rules. It is approximate near borders and clock transitions.
+The names of towns, islands, mountains and sights that you can type are from GeoNames, as of 24 December 2026 · https://www.geonames.org · CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/
+optics/places.mjs chose the places and their other names, wrote names without the marks of transcriptions, rounded positions to 100 m and packed all of it into places.bin. Some small sights and what people say for a town (NYC, Philly) were added by hand.
+When you ask for a street or a small place, the search of Nominatim answers · https://nominatim.org, asked at nominatim.openstreetmap.org · data © OpenStreetMap contributors · ODbL 1.0. It gets the words that you searched for and nothing else.
+The outlines of houses in cities/ and the roofs in skyline.txt are older extracts of the same map, © OpenStreetMap contributors, ODbL 1.0.
 The mapping code uses @mapbox/vector-tile, pbf, tz-lookup and earcut. See ./geo-LICENSE.txt.
+The famous buildings in ./landmarks/ are modelled for this app from published measures. Each file names its sources. Their places and headings follow the outlines of OpenStreetMap.
+
+Years
+The field "years" of the files in ./locations/ says when houses were built of which the map does not say it. optics/years.py made it on 24 December 2026 from the sources below: joined to the outlines of the map by place, round numbers and periods kept as periods, one year for each building.
+Apur, buildings of Paris, after the tax register (DGFiP) · Paris · ODbL 1.0 · https://opendata.apur.org
+City of New York, Building Footprints · New York · Office of Technology and Innovation, NYC Open Data, without restrictions on its use (Administrative Code 23-502 d) · https://data.cityofnewyork.us/d/5zhs-2jue
+City of Seattle, Building Energy Benchmarking · Seattle · Public domain · https://data.seattle.gov/d/teqw-tu6e
+Colouring Britain contributors · London · ODbL 1.0 · https://colouringbritain.org
+Wikidata · CC0 · https://www.wikidata.org
 
 Optical data
 Numeric prescriptions from the PBRT v4 scene collection · https://github.com/mmp/pbrt-v4-scenes/tree/master/lenses
@@ -15,31 +42,141 @@ wide.22mm.dat · Nakamura wide angle, scaled 22 mm
 telephoto.250mm.dat · Sigler superachromat, scaled 250 mm
 fisheye.10mm.dat · Müller fisheye, scaled 10 mm
 Optical reference · https://www.pbr-book.org/3ed-2018/Camera_Models/Realistic_Cameras
-The renderer uses geometrical optics, constant indices in the photographic lens and paraxial focusing. Nominal f-stops are approximate. Sensor profiles are illustrative. Diffraction, coatings, spectral response, readout electronics and manufacturer-specific calibration are outside this model.
+The renderer uses geometrical optics and constant indices in the photographic lens. The film sits where the spot of an axial point is smallest at the working aperture. Nominal f-stops are approximate. Sensor profiles are illustrative. Diffraction, coatings, spectral response, readout electronics and manufacturer-specific calibration are outside this model.
 
 Close studies
 Infinite, 3D Head Scan by Lee Perry-Smith. Based on a work at www.triplegangers.com.
 Creative Commons Attribution 3.0 Unported · https://creativecommons.org/licenses/by/3.0/
 Model and colour map via https://github.com/mrdoob/three.js/tree/dev/examples/models/gltf/LeePerrySmith
-Changes in the rendered work include coordinate conversion, rescaling, UV orientation, material response, photographic projection, lighting and tone mapping.
+portrait.glb is made from it. Changes in the rendered work include coordinate conversion, rescaling, UV orientation, material response, photographic projection, lighting and tone mapping.
 See LeePerrySmith_License.txt. The same credit applies to the portrait thumbnail.
+
+Probes and matter
+The instruments are simulations built from published numbers. No picture, file or text of these sources is distributed.
+What things are made of: every level of the ladders in ./ladder.js, ./ladder-stone.js, ./ladder-grown.js and ./ladder-made.js names the work its sizes come from. Only numbers were taken.
+Radii of nuclei · I. Angeli and K. P. Marinova, At. Data Nucl. Data Tables 99, 69 (2013) · https://doi.org/10.1016/j.adt.2011.12.006
+Electron scattering from nuclei · https://arxiv.org/abs/2505.04876
+Searches for structure inside quarks · CMS Collaboration · https://arxiv.org/abs/2603.25458
+Electron shells · J. C. Slater, Phys. Rev. 36, 57 (1930)
+Back-scattered electrons · W. Reuter, Proc. 6th Int. Conf. X-ray Optics and Microanalysis (1972), 121
+Range of electrons · K. Kanaya and S. Okayama, J. Phys. D 5, 43 (1972)
+Escape depth of secondary electrons · https://core.ac.uk/download/424959982.pdf
+Unit cells of minerals and metals · Crystallography Open Database, CC0 1.0 · https://www.crystallography.net/cod/
+9000965 calcite · S. A. Markgraf and R. J. Reeder, Am. Mineral. 70, 590 (1985)
+9017313 gypsum · B. F. Pedersen and D. Semmingsen, Acta Cryst. B 38, 1074 (1982)
+9015964 hematite · L. W. Finger and R. M. Hazen, J. Appl. Phys. 51, 5362 (1980)
+9015662 rutile · C. J. Howard, T. M. Sabine and F. Dickson, Acta Cryst. B 47, 462 (1991)
+9011998 silicon · T. Hom, W. Kiszenick and B. Post, J. Appl. Cryst. 8, 457 (1975)
+9008460 aluminium, 9008476 nickel, 9008459 silver, 9008477 lead, 9008522 zinc, 9008517 titanium · R. W. G. Wyckoff, Crystal Structures 1 (1963)
+Unit cell of polyethylene · Phys. Rev. B 58, 8416 (1998)
+The forms between 70 µm and the lattice, the places of protons and neutrons and the splittings of quarks and gluons are invented. The readout marks them as inferred.
 
 Helios-44M
 Nominal 58 mm ƒ/2, 8 blades, minimum focus 0.5 m. The glass is a Helios-44 family approximation.
-Numerical data from the GOI catalog, 1971, ST01FB06, transcribed by Amarthgul in ZemaxSims.
+Helios-44M.json holds numerical data from the GOI catalog, 1971, ST01FB06, transcribed by Amarthgul in ZemaxSims.
 https://github.com/Amarthgul/ZemaxSims/tree/main/Helios/Helios-44
 The effective paraxial focal length of the table is 58.6 mm. No individual 44M specimen was measured.
 
+Measured materials
+Colours of walls, roofs, ground and things are integrals of measured reflectance spectra, and metals and glass are computed from measured optical constants. The averages over 10 nm in optics/measured/ and the numbers in substance.js are derived from the libraries below. Roughness, joints, grain and the size of a unit are not measured. Where a library holds no such material, the table of substances says so. Rebuild with optics/measure.py and optics/substance.py.
+London Urban Materials Spectral Library (SLUM) · https://doi.org/10.5281/zenodo.4263842 · MPL-2.0
+S. Kotthaus, T. Smith, M. Wooster and S. Grimmond, 2014, ISPRS Journal of Photogrammetry and Remote Sensing 94, 194-212. The files SW.csv and IR.csv are available under the Mozilla Public License 2.0 at that address · https://mozilla.org/MPL/2.0/
+USGS Spectral Library Version 7 · https://doi.org/10.5066/F7RR1WDJ · Public domain
+R. F. Kokaly and others, 2017, U.S. Geological Survey Data Series 1035
+Five libraries in the collection of K. Salcido and D. Laefer, 2024 · https://doi.org/10.5281/zenodo.10963442 · CC-BY-4.0 · https://creativecommons.org/licenses/by/4.0/
+Karlsruhe Library of Urban Materials (KLUM) · R. Ilehag, A. Schenk, Y. Huang and S. Hinz, 2019, Remote Sensing 11, 2149
+Walloon Roof Material library (WaRM) · C. Wyard, R. Marion and E. Hallot, 2023, Data 8, 59
+ECOSTRESS spectral library, NASA JPL · S. K. Meerdink, S. J. Hook, D. A. Roberts and E. A. Abbott, 2019, Remote Sensing of Environment 230, 111196
+Santa Barbara urban spectral library · M. Herold, D. A. Roberts, M. E. Gardner and P. E. Dennison, 2004, Remote Sensing of Environment 91, 304-319
+MODIS UCSB Emissivity Library · Z. Wan and others, University of California, Santa Barbara
+Visible and near-infrared reflectance spectra of igneous rocks and their powders · https://doi.org/10.5281/zenodo.5548913 · CC-BY-4.0
+Reference data set of human skin reflectance, NIST · https://doi.org/10.18434/M38597 · Public domain
+C. C. Cooksey, D. W. Allen and B. K. Tsai, 2017, Journal of Research of NIST 122, 26
+GLORIA, a globally representative hyperspectral in situ dataset for optical sensing of water quality · https://doi.org/10.1594/PANGAEA.948492 · CC-BY-4.0
+M. K. Lehmann, D. Gurlin, N. Pahlevan and others, 2023, Scientific Data 10, 100. The colour and the clarity of natural waters in water-table.js: medians over all visits to a water and over all waters of a kind.
+refractiveindex.info database · https://refractiveindex.info · CC0-1.0
+M. N. Polyanskiy, 2024, Scientific Data 11, 94. Measurements by Karlsson and Ribbing 1982, Rakic and others 1998, Johnson and Christy 1972 and 1974, Djurisic and Li 1999, Rubin 1985, Warren 1984 and Querry 1985.
+Changes: averaged over 10 nm and over samples of the same kind, integrated with the CIE 1931 observer under daylight D65, reduced to 12 bands. For views beyond the visible also averaged from 330 to 380 nm, 800 to 900 nm and 8 to 14 µm (optics/measured/beyond.csv).
+
+People and traffic
+Nobody here is a real person. Bodies are drawn from means and spreads, and nobody who was measured can be found in them.
+Bodies of adults · 2012 Anthropometric Survey of U.S. Army Personnel (ANSUR II), public release of the U.S. Army · C. C. Gordon and others, 2014, Natick/TR-15/007
+Children · Growth charts of 2000, U.S. Centers for Disease Control and Prevention
+How people walk · C. A. Fukuchi, R. K. Fukuchi and M. Duarte, 2018, PeerJ 6, e4640 · https://doi.org/10.7717/peerj.4640 · Data https://doi.org/10.6084/m9.figshare.5722711
+Length of steps · R. Murakami and Y. Otaka, 2017, Journal of Physical Therapy Science 29, 722-725
+Groups · M. Moussaïd and others, 2010, PLoS ONE 5, e10047 · https://doi.org/10.1371/journal.pone.0010047
+How many are out · Pedestrian Counting System, City of Melbourne · https://data.melbourne.vic.gov.au · CC BY 4.0
+Vehicles by the hour · Automated Traffic Volume Counts, New York City Department of Transportation · https://data.cityofnewyork.us/d/7ym2-wayt
+How dogs go · W. T. Kano and others, 2016, BMC Veterinary Research 12, 2 · https://doi.org/10.1186/s12917-015-0631-2
+B. J. Carr and others, 2015, PLoS ONE 10, e0145396 · https://doi.org/10.1371/journal.pone.0145396
+G. Catavitello and others, 2015, PLoS ONE 10, e0133936 · https://doi.org/10.1371/journal.pone.0133936
+Sizes of vehicles and boats are published figures, and where one is assumed its row says so. Each row of vehicles.js and vehicles-more.js names its source. No maker's name or mark is shown.
+Dipped beams · UN Regulations 112 and 149, the points of the table for one lamp · Stop lamps · UN Regulation 7 · Bicycle lamps · StVZO, section 67
+Changes: reduced to means, spreads and a few waves. Rebuild with optics/bodies.py and optics/gait.py.
+
+Weather
+The weather that is there right now, and that of a day in the past, comes from Open-Meteo when somebody asks for it · https://open-meteo.com · CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/
+P. Zippenfenig, 2023, Open-Meteo.com Weather API · https://doi.org/10.5281/zenodo.7970649
+Past days rest on ERA5. Contains modified Copernicus Climate Change Service information. Neither the European Commission nor ECMWF is responsible for any use of it.
+Changes: rounded to a byte for each number, total water split into rain and snow, hours moved to the clock of the place in that year. A few of these hours are kept in tests/weather-now.mjs, beside daily values of the station Tokyo from the Japan Meteorological Agency.
+Driving and flying
+The motion is computed from published numbers, tuned until it meets them. No text, table or picture of these sources is distributed, and none of their owners endorses Lumen. What is assumed stands in vehicle-dynamics.js and aircraft.js beside each vehicle.
+Tyres · the magic formula of H. B. Pacejka, with the coefficients of friction of https://hpwizard.com/tire-friction-coefficient.html
+Acceleration, braking and turning circles · figures of the makers and road tests of adac.de, auto-motor-und-sport.de, auto-data.net and cars-data.com
+Bicycle · D. G. Wilson, Bicycling Science
+Air · U.S. Standard Atmosphere, 1976
+Small plane · information manual of a four-seater of 1998, and type certificate 3A12 of the Federal Aviation Administration
+Glider · Jane's All the World's Aircraft 1988-89
+Gull · C. J. Pennycuick, S. Åkesson and A. Hedenström, 2013, Journal of the Royal Society Interface 10, 20130419 · E. L. C. Shepard and others, 2016, Philosophical Transactions of the Royal Society B 371, 20150394
+Rising air · M. J. Allen, Updraft Model for Development of Autonomous Soaring Uninhabited Air Vehicles, AIAA 2006-1510, NASA
+Edge of space · figures of the flight of 14 October 2012, as recorded by the Fédération Aéronautique Internationale and StratoCat
+
+Names, ages and work of passers-by
+The names, ages and work of the people in a street are drawn by lot from open statistics. Nobody real is meant, and none of the offices below endorses Lumen. names.js and lives.js say what comes from which table and what is assumed.
+National baby names, United States, births 1930 to 2017 · Social Security Administration, public domain · https://www.ssa.gov/oact/babynames/ · read from https://github.com/hadley/data-baby-names and https://github.com/hadley/babynames (CC0)
+Frequently Occurring Surnames in the 2010 Census · U.S. Census Bureau, public domain · https://www2.census.gov/topics/genealogy/2010surnames/
+Names of citizens of the United Kingdom and of France · Wikidata · https://www.wikidata.org · CC0
+Names of residents by age, 2025, and family names, 2013 to 2025 · the towns of Bitonto, Budoni, Bussolengo, Chiavari, Chivasso, Firenze, Lecce, Magenta, Mascalucia, Mentana, Milazzo, Orbassano, Pescara, Piacenza, Reggio Emilia, Sassuolo and Taranto · https://www.dati.gov.it · CC BY 4.0
+Names of people of Japan · Wikidata · https://www.wikidata.org · CC0
+World Population Prospects 2024 · United Nations, Department of Economic and Social Affairs, Population Division · https://population.un.org/wpp/ · CC BY 3.0 IGO
+Employment by sex, age and economic activity, ILOSTAT, 2023 to 2025 · International Labour Organization · https://ilostat.ilo.org · CC BY 4.0
+Changes: counts turned into shares, cut to the most common names of each decade, activities put together to eight kinds of work.
+
 Measured Earth
-Surface colour, night lights, sea ice and clouds of the globe in earth-surface-*.webp and earth-fields-*.webp.
+Colours of land and sea, coasts, plants, ice, clouds and the light of towns: earth-surface-*.webp and earth-fields-*.webp (the globe, 10 to 20 km), land/ (all land and shallow water, 1.2 km) and ground-*.webp with cover-*.webp (squares around the built-in places, 10 m to 2.6 km). The same squares around a pin that you choose are made in your browser.
 We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).
 https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api
-Blue Marble Next Generation, June 2004 · Reto Stöckli, NASA Earth Observatory
-Black Marble 2016 · NASA Earth Observatory, Suomi NPP VIIRS
-Corrected reflectance (true colour), 14 June 2026 · VIIRS on Suomi NPP, NOAA-20 and NOAA-21
+Surface reflectance, 14 June of 2022 to 2026 · MODIS on Terra and Aqua, MCD43A4
+Index of vegetation, June of 2024 to 2026 · VIIRS on NOAA-20
+Land and water mask · MODIS
+Plankton (chlorophyll a), 6 to 22 June 2026 · VIIRS
 Sea ice · GHRSST Level 4 MUR analysis, JPL
+Corrected reflectance (true colour) for the clouds, 14 and 15 June 2026 · VIIRS on Suomi NPP, NOAA-20 and NOAA-21
+Black Marble 2016 · NASA Earth Observatory, Suomi NPP VIIRS
+Blue Marble Next Generation, June 2004 · Reto Stöckli, NASA Earth Observatory. Shallow water, and land where no clear day was seen.
+Contains modified Copernicus Sentinel data 2022-2026. Surface reflectance of Sentinel-2 (Level-2A) around the built-in places and around a pin that you choose, found with Earth Search by Element 84 in the Registry of Open Data on AWS.
+https://registry.opendata.aws/sentinel-2-l2a-cogs/
+The colour of the open sea follows from its plankton as in A. Morel and S. Maritorena, 2001, Journal of Geophysical Research 106, 7163-7180 · https://doi.org/10.1029/2000JC000319
 Relief · Terrain Tiles on AWS, credited below
-Changes: resampled to one grid, clouds separated from the ground by colour and combined over three satellites, gaps filled, slopes derived from elevation. Clouds on any other day are the same measured field, rotated with the wind. Rebuild with optics/earth-survey.py.
+Changes: bands turned into colours with the measured spectra above, resampled to one grid, clouds separated from the ground by colour and combined over three satellites, gaps filled, slopes derived from elevation. Clouds on any other day are the same measured field, rotated with the wind. What is finer than the cells of these maps is invented, with the contrast that was measured: the grain of the land, streets at night and slicks on the sea. Rebuild with optics/earth-survey.py, optics/country.mjs and optics/surroundings.mjs. dist/satellite.js does the last part for a chosen pin.
+
+Things that fall, roll and break
+
+What substances weigh, how stiff and how tough they are: Material property data for engineering materials, 5th edition, Ansys Granta and University of Cambridge, 2021. Friction: The Engineering ToolBox. Bounce: J. Bennett and R. Meepagala, Coefficients of Restitution, The Physics Factbook, 2006. About two thirds of the single numbers are assumed, and optics/measured/weights.csv says which.
+Balls have the size, weight and bounce of the rules of their sports.
+How things break follows F. Wittel, F. Kun, H. Herrmann and B. Kröplin, Fragmentation of shells, 2004, and J. Gordon and G. Jeronimidis for wood, 1974. The rows of dominoes are tested against R. Larham, arXiv 0803.2898.
+Only the numbers are used. No drawing, table or text of these works is part of LumenTrace.
+
+What the page asks for while it runs
+Nothing, until you choose a place that does not come with it, walk far out of one that does, or ask for the weather that is there now. Then it asks these. They learn which place it is, and as every server the address of your connection.
+tiles.openfreemap.org · streets and houses
+s3.amazonaws.com · heights, Terrain Tiles on AWS
+gibs.earthdata.nasa.gov · colours of the ground, NASA GIBS
+api.open-meteo.com and archive-api.open-meteo.com · the weather outside right now, or that of a day in the past, when you ask for it
+earth-search.aws.element84.com · which pictures of Sentinel-2 there are, and the pictures themselves from the address that it names
+
+Letters
+Inter by The Inter Project Authors · https://github.com/rsms/inter · SIL Open Font License 1.1, see Inter-LICENSE.txt. inter.woff2 writes the page.
 
 Map elevation
 Terrain Tiles on AWS, Terrarium encoding, assembled by Mapzen and contributors.
@@ -63,6 +200,75 @@ Bundled height fields are derived from Terrain Tiles at 45.9237° N 6.8694° E (
 
 Earth to wing
 
-Globe, Pacific Northwest and Puget Sound land masks use public domain Natural Earth 1:10m land polygons via world-atlas 2.0.2. The packed Earth atlas (earth-masks.bin) is derived from these masks, local lake corrections and simulated city lights. Michael Bostock’s ISC notice is included in earth-atlas.js. The orbital rendering uses procedural relief, city lights and cloud cover. The final approach uses the bundled Seattle OpenStreetMap extract. The boardwalk, its plantings and the worker bee are invented.
+The coast of the globe is that of the MODIS mask above. The finer land masks of the Pacific Northwest and Puget Sound use public domain Natural Earth 1:10m land polygons via world-atlas 2.0.2. The packed Earth atlas (earth-masks.js) is derived from both, with local lake corrections and simulated city lights. Michael Bostock’s ISC notice is included in earth-atlas.js. Without the measured maps the orbital rendering uses procedural relief, city lights and cloud cover. The final approach uses the bundled Seattle OpenStreetMap extract. The boardwalk, its plantings and the worker bee are invented.
 
 The forewing and developmental comparison are illustrative models. The adult membrane and the earlier pupal epithelium depict different stages. The zoom factor describes the view, not a calibrated physical measurement.
+
+Other ways to see
+
+The heat view is checked against the ground and air temperatures of the U.S. Climate Reference Network, stations Tucson 11 W, Yuma 27 ENE, Stovepipe Wells 1 SW and Mercury 3 SSW, 2023 · NOAA National Centers for Environmental Information · H. J. Diamond et al., 2013, Bulletin of the American Meteorological Society 94, 485 · Public domain
+The X-ray view takes its mass attenuation coefficients at 6 MeV from the NIST tables · J. H. Hubbell and S. M. Seltzer, https://doi.org/10.18434/T4D01F · Public domain
+What air takes of a bat's call is worked out by ISO 9613-1, how much of wifi a house takes by Recommendation ITU-R P.2109. The colours for the eyes of a dog follow J. Neitz, T. Geist and G. H. Jacobs, 1989, Visual Neuroscience 3, 119, and F. Viénot, H. Brettel and J. D. Mollon, 1999, Color Research and Application 24, 243. Formulas only, no data are taken over.
+Where the routers of the radio view stand is invented. How warm walls and streets get, what stands inside of houses, and which part of a dog's sight is shown, are calculations and typical values, not measurements of these places.
+Space, beyond the globe
+Where the planets and the Moon are: VSOP87 (Bretagnon and Francou 1988) and the lunar theory in Meeus, Astronomical Algorithms, as the sky of this page uses them. Moons, Pluto and Halley's comet: ellipses fitted to JPL Horizons on 24 December 2026 · https://ssd.jpl.nasa.gov/horizons/ · tested against Horizons in tests/cosmos-bodies.mjs
+How the bodies turn: Report of the IAU Working Group on Cartographic Coordinates and Rotational Elements 2015 (Archinal et al. 2018)
+Moon: NASA/GSFC/Arizona State University (LROC), LOLA, NASA SVS CGI Moon Kit · https://svs.gsfc.nasa.gov/4720/ · SLDEM2015, NASA/JAXA, Barker et al. 2016 · Public domain
+Mars: Viking mosaic, NASA/USGS · MOLA, NASA/GSFC · Public domain. Mercury: MESSENGER, NASA/Johns Hopkins APL · Public domain
+Jupiter PIA07782, Saturn's rings PIA11142: NASA/JPL/Space Science Institute · ring opacity: Cassini UVIS, NASA/JPL/University of Colorado, PDS Ring-Moon Systems Node · Public domain
+Saturn, Uranus, Neptune: NASA, ESA, A. Simon (GSFC), OPAL program, STScI · doi:10.17909/T9G593 · CC BY 4.0 · colours balanced, gaps filled, resampled
+Io, Europa, Ganymede, Callisto, Titan, Enceladus, Phobos (P. Stooke), Charon: NASA/JPL/USGS, partly through NASA Solar System Treks · Pluto PIA11707: NASA/JHUAPL/SwRI · Public domain
+Disc colours and brightness of the planets: Mallama, Krobusek and Pavlov 2017, arXiv:1609.05048
+Stars: Yale Bright Star Catalogue, 5th revised edition (Hoffleit and Warren 1991) · Public domain. Star names: IAU Catalog of Star Names · CC BY 4.0. The nearest faint stars: RECONS (Henry et al. 2006, 2018), numbers typed here
+The Milky Way from inside: NASA/Goddard Space Flight Center Scientific Visualization Studio, Deep Star Maps 2020 (Gaia DR2, Hipparcos-2, Tycho-2) · https://svs.gsfc.nasa.gov/4851/ · Public domain
+The Galaxy from outside is a model made here, after Reid et al. 2019 (ApJ 885, 131). The Local Group and its neighbours: numbers from McConnachie 2012 (AJ 144, 4), Karachentsev, Makarov and Kaisina 2013 (AJ 145, 101) and RC3, typed here
+The first light: NASA / WMAP Science Team, nine year ILC map (Bennett et al. 2013) · https://lambda.gsfc.nasa.gov · Public domain
+Each body says in the page what of it is measured and what is filled in; the same text is in ./cosmos/facts.json. optics/cosmos-bake.py and optics/cosmos-stars.py made the files in ./cosmos/.
+The sky over a street
+
+stars.bin and star-names.js · places, brightness and colours of the stars · The Bright Star Catalogue, 5th revised edition, D. Hoffleit and W. H. Warren, 1991, Yale University Observatory · public domain · http://tdc-www.harvard.edu/catalogs/bsc5.html · names by the Working Group on Star Names of the International Astronomical Union · CC BY 4.0 · https://www.iau.org
+moon.bin · the face of the Moon · CGI Moon Kit, NASA's Scientific Visualization Studio, from pictures of the Lunar Reconnaissance Orbiter · public domain · https://svs.gsfc.nasa.gov/4720
+milkyway.bin · the light of the Milky Way · Deep Star Maps 2020, NASA's Scientific Visualization Studio, with data of ESA/Gaia/DPAC · public domain · https://svs.gsfc.nasa.gov/4851
+The places of the Sun, the Moon and the planets are worked out here (heavens.js names the theories). Rainbows are traced through round drops of water (optics/bow.mjs).
+Any year
+
+When the houses of the built-in cities were built:
+Paris: Apur, buildings of Paris, after the tax register (DGFiP), ODbL. https://opendata.apur.org
+New York: City of New York, Building Footprints, NYC Open Data. https://data.cityofnewyork.us/d/5zhs-2jue
+Seattle: City of Seattle, parcels after the King County assessor, https://data-seattlecitygis.opendata.arcgis.com and Building Energy Benchmarking, https://data.seattle.gov/d/teqw-tu6e, public domain.
+London: Colouring Britain contributors, ODbL. https://colouringbritain.org
+All cities: Wikidata, CC0. https://www.wikidata.org
+Only years, building outlines and names were read, no owners. A year that no source gives is taken from the houses around it or assumed, and the page says which.
+What stood on a parcel before the house of today, how streets were paved, where streetcars ran, soot, dress, signs and the mix of vehicles by decade are assumptions from general knowledge of each town.
+Sizes, first years and counts behind the streets of other years are facts read from these, nothing was copied from them: London Transport Museum, Science Museum Group, The Henry Ford, Ville de Paris, USPS, forgotten-ny.com, Hansard of 19 July 1909 and 10 July 1958, US Federal Highway Administration table MV-200, JAMA Motor Vehicle Statistics of Japan 2020, Wikipedia. Dress: Richardson and Kroeber, Anthropological Records 5:2 (1940); van Baardwijk and Franses, EI 2010-40 (2010); Robinson, American Journal of Sociology 81:1133 (1976); Wajiro Kon's counts on the Ginza in 1925. Each row in the tables bygone-vehicles.js, bygone-fleets.js, bygone-things.js and bygone-dress.js names its source or says that it is assumed. Shop names of other years are invented.
+When trees blossom, come into leaf and turn: dates observed by the Japan Meteorological Agency (normals 1991 to 2020), Deutscher Wetterdienst and MeteoSwiss; for the cherries of Washington the National Park Service, of Seattle the University of Washington, of Kyoto the long record of Yasuyuki Aono; what is to come of it after Christidis, Aono and Stott, Environmental Research Letters 17 (2022). Monthly temperatures 1991 to 2020: JMA, NOAA, Météo-France, Met Office, DWD, MeteoSwiss, Aeronautica Militare. How much warmer land was by decade: Berkeley Earth; will be: IPCC, Sixth Assessment Report, Working Group I, table SPM.1. Dates without an observation are assumed and marked so in phenology.js. No single year is meant.
+Sea level in years to come: IPCC, Sixth Assessment Report, Working Group I, chapter 9, table 9.9 (2021), global mean, medium confidence. Trees planted in years to come are invented.
+Animals
+Their skins, coats and plumages are drawn by numbers here. No model, photograph or recording is used.
+Sizes, weights, speeds and wingbeats, with the source of each in dist/species.js: Alerstam et al. 2007, PLoS Biology 5:e197 (CC BY) · Hirt et al. 2017, Nature Ecology & Evolution 1:1116 · Díaz et al. 2013, PLoS ONE 8:e64634 (CC BY) · Pennycuick 1996, Journal of Experimental Biology 199:1613 · Krishnan et al. 2022, Journal of the Royal Society Interface 19:20220168 (CC BY) · Sato et al. 2007, Proceedings of the Royal Society B 274:471 · Gough et al. 2019, Journal of Experimental Biology 222:jeb204172 · Watanabe et al. 2019, Marine Ecology Progress Series 621:221 · Thomas et al. 1990, Journal of Experimental Biology 149:407 · Altshuler et al. 2005, PNAS 102:18213 · Yu et al. 2022, Insects 13:520 (CC BY) · Yang et al. 2024, Biomimetics 9:282 (CC BY) · Fish, abstract on manta rays, Society for Integrative and Comparative Biology · and articles of Wikipedia (facts only)
+Flocks: Ballerini et al. 2008, PNAS 105:1232 and Animal Behaviour 76:201 · Moths and lamps: Fabian et al. 2024, Nature Communications 15:689 (CC BY)
+Gaits: Alexander and Jayes 1983, Journal of Zoology 201:135 · Griffin et al. 2004, Journal of Experimental Biology 207:4215 · Hutchinson et al. 2003, Nature 422:493 · Swimming: Bainbridge 1958, Journal of Experimental Biology 35:109
+
+The sound of the world
+
+Nothing is a recording. Every sound is computed from what is there, with published measurements and formulas:
+Vehicles · Common noise assessment methods in Europe (CNOSSOS-EU), Directive (EU) 2015/996, table F-1 as amended in 2021 · checked against H. Steven, Investigations on Noise Emission of Motor Vehicles in Road Traffic, 2005, research report 200 54 135 of the German Environment Agency
+Footsteps · F. Aletta, J. Kang, A. Astolfi, S. Fuda, 2016, Sustainable Cities and Society 27, 367
+Rain · measurements of Kobe University at night, 2023, https://da.lib.kobe-u.ac.jp/da/kernel/90009294 · drops by J. S. Marshall and W. M. Palmer, 1948, and D. Atlas and others, 1973
+The head · R. O. Duda and W. L. Martens, 1998, Journal of the Acoustical Society of America 104, 3048
+The air, houses in the way, snow on the ground and rooms · ISO 9613-1, ISO 9613-2, ISO 12354-6 and W. C. Sabine
+Bells · R. Perrin, T. Charnley, J. de Pont, 1983, Journal of Sound and Vibration 90, 29 · Glockenbuch Bonn, archdiocese of Cologne · N. H. Fletcher, 1964
+Bells by the calendar · the rule of Easter by C. F. Gauss · the plain hunt of English ringers · the custom of 108 strokes, https://en.wikipedia.org/wiki/Joya_no_Kane
+Sirens · Tokyo Fire Department for the ambulance of Japan, all others are assumed, as are the horns of cars
+Signals at crossings · National Police Agency of Japan, also for their first year there, 1975 · Winnipeg signal specification 355-2004 · Manual on Uniform Traffic Control Devices, part 4E
+The evening of Shibuya · "Yuyake koyake", Kusakawa Shin, 1923, public domain, notes after ja.wikipedia.org · masts after the disaster plan of Tokyo
+Signals at crossings · National Police Agency of Japan · Winnipeg signal specification 355-2004 · Manual on Uniform Traffic Control Devices, part 4E
+Speech · D. Byrne and others, 1994, Journal of the Acoustical Society of America 96, 2108
+Rain on roofs · C. Hopkins, BRE Information Paper 2/06 · BRE test report 219329, 2004 · Walls and windows · ISO 12354-3 and -4, EN 12758
+Birds, frogs and insects · arXiv 2409.10957 · Biological Invasions, 10.1007/s10530-024-03521-0 · Acoustical Science and Technology 45(5) and 46(2)
+Thunder · A. A. Few, 1969 · H. S. Ribner and D. Roy, 1982
+Music is composed on the spot by our own rules. No tune of anybody is in it.
+Leaves, wind at the ear, boats, the bells of trams, the far city, most animals and the parties follow the laws of the literature, but their levels are assumed. So is how loud hooves, iron tyres and old streetcars were, and the first year of crossing signals outside Japan.
+Music in cafés and at parties is composed on the spot by our own rules. No tune of anybody is in it.
+The organ of a church · "Es ist ein Ros entsprungen" set by Michael Praetorius, 1609 · J. S. Bach, chorales BWV 368, 373, 140/7, 227/1 and 244/54 · "Silent Night", Franz Xaver Gruber, 1818, the lower voices are ours · all in the public domain, notes after the scores in en.wikipedia.org
+Leaves, wind at the ear, boats, the bells of trams, the far city, most animals and the parties follow the laws of the literature, but their levels are assumed.

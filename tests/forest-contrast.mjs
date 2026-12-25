@@ -2,6 +2,9 @@
 // scale of cell walls, fibres and veins in v26's best forest close-ups.
 // Block averaging dampens pixel noise. Ratios use log intensities so
 // changing exposure alone cannot improve this score. No rescaling.
+// The score is about the materials, so the camera has an ideal lens. A
+// real one at 4 mm takes 4 % off the finest band, which probe-optics tests.
+// The brightness is that of v30, where the sun has the light it has at the place.
 import {readFileSync as read,mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {execFileSync} from 'node:child_process'
@@ -13,11 +16,11 @@ const local=!process.argv[2]
 const base=process.argv[2]||mkdtempSync(join(tmpdir(),'lumen-forest-'))
 if(local){
  process.once('exit',()=>rmSync(base,{recursive:true,force:true}))
- execFileSync(process.execPath,['tests/inspection.mjs',base],{stdio:'inherit'})
+ execFileSync(process.execPath,['tests/inspection.mjs',base],{stdio:'inherit',env:{...process.env,IDEAL:'1'}})
 }
 const reference={
- Bark2:[52.32,13.39,12.66,14.54],
- Bark3:[40.61,14.37,15.07,13.97],
+ Bark2:[57.60,13.39,12.66,14.54],
+ Bark3:[47.08,14.37,15.07,13.97],
  Foliage2:[73.10,21.41,30.02,40.03],
  Foliage3:[108.41,9.95,11.93,15.09]
 }

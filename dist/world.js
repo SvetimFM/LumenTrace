@@ -1,8 +1,13 @@
+import {filmWay,developHeat,developFlash,developRays,developWaves,nightScreen,oneBand,swingColour,twoCones} from './eyes-film.js'
+import {airAt,heatSpan} from './heat.js'
+import {callWay} from './waves.js'
 import {lensCentre} from './spatial.js'
+import {frontDepth,prominent} from './facing.js'
 import {packWater} from './water.js'
 import {packetSize} from './practical.js'
 import {authored,environment} from './environments.js'
-import {projectObjective} from './objective.js'
+import {countedFilm,countPixel,signalGain} from './probe.js'
+import {probeField} from './matter-depth.js'
 import {here} from './continuum.js'
 import {intrinsicSite,packDistrictCoats} from './surface-material.js'
 import {packSite,surfaceGate} from './surface-frame.js'
@@ -11,8 +16,11 @@ import {packStreet} from './stage.js';
 import {stripDirections} from './sampling.js';
 import {helios} from './profiles.js';
 import {subjectSettings,packLights} from './lighting.js';
+// Name, width and height in mm, megapixels, read noise, columns and rows.
+// The photosites decide the shape of every picture. See gate.js.
 export const formats=[
-  ['Full frame',36,24,24,2.1],['APS-C',23.5,15.6,26,2.3],['Micro 4/3',17.3,13,20,2.6],['1-inch',13.2,8.8,20,3.2],['Medium format',43.8,32.9,50,2.0],['Monochrome',36,24,40,1.4]
+  ['Full frame',36,24,24,2.1,[6000,4000]],['APS-C',23.5,15.6,26,2.3,[6240,4160]],['Micro 4/3',17.3,13,20,2.6,[5184,3888]],
+  ['1-inch',13.2,8.8,20,3.2,[5472,3648]],['Medium format',43.8,32.9,50,2.0,[8256,6192]],['Monochrome',36,24,40,1.4,[7728,5152]]
 ];
 export const glass=[
  ['Ideal zoom',0,1,.2,zoomSpec+' · ideal optics'],
@@ -65,7 +73,7 @@ export function object(x,y,z,r,form=0,material='Crystal',angle=.3){
 export function changeMaterial(o,m){
   o.material=m;o.ior=materials[m][1];o.rough=materials[m][2]
 }
-export function generate(type=0,seed=startSeed){
+function arrange(type,seed){
   if(environment(type)?.initial)return authored(type,seed)
   if(type>=7)return {...generate(0,seed),...subjectSettings(type,seed)};
   const random=rng(seed),pick=a=>a[Math.floor(random()*a.length)],rand=(a,b)=>a+(b-a)*random();
@@ -184,14 +192,28 @@ export function generate(type=0,seed=startSeed){
   }
   return s
 }
+// The lens of a studio is set to the front of what its picture is about. The
+// opening scene and the first pool were focused by hand.
+export function generate(type=0,seed=startSeed){
+  const s=arrange(type,seed);
+  if(type>5||seed===startSeed&&!type||seed===1558&&type===4)return s;
+  const front=frontDepth(s,prominent(s));
+  if(type!==4){s.focus=front;return s}
+  // A pool is also about the light on its floor. Its lens stays a little
+  // behind the front of its main object, which is still in focus.
+  const [,w,h]=formats[0],field=.8*Math.hypot(w,h)/1500*1000*s.stop/s.lens**2;
+  s.focus=1/clamp(1/s.focus,1/front-field,1/front+field);
+  return s
+}
 export function pack(s){
   let a=new Float32Array(packetSize(s.type===6?s.objects.length+4:0));
   a.set([s.seed,s.type===3?0:s.type,s.style,s.az,s.alt,s.sunR,s.power,s.wind,s.water,s.liquid,s.disp,s.blades,...palettes[s.style].flat(),
   s.yaw,s.pitch,s.distance,...s.target,s.lens,s.stop,s.focus,s.shutter,s.objects.length,s.time]);
   if(s.type===6&&s.distance)a.set([0,...lensCentre(s)],29)
-  // The final focus detent represents infinity. At 2,400 mm even
+  // The focus detent at 1 km represents infinity. At 2,400 mm even
   // 1 km leaves a visible circle of confusion when aiming at the sky.
-  if(!s.optic&&s.focus>=999)a[35]=1e7;
+  // The autofocus sets a longer distance, such as a peak, as it is.
+  if(!s.optic&&s.focus>=999&&(s.focus<=1000||s.inspect))a[35]=1e7;
   a[43]=!(s.polar>=0)?-1:s.polar*Math.PI/180;
   a[44]=s.poolDepth??.27;
   a.set([...formats[s.sensor||0].slice(1,3),s.optic||0],45);
@@ -214,9 +236,11 @@ export function pack(s){
         const [x,y]=surfaceGate(s)
         const residual=d.base.offset?(1-d.relay)*field/d.base.field:0
         a[1329]=distance
-        a.set([x,y,x*field+residual*(d.base.offset?.[0]||0),y*field+residual*(d.base.offset?.[1]||0)],1336)
+        const [ox,oy]=d.base.offset??[0,0],[ax,ay]=d.base.aside??[0,0]
+        a.set([x,y,x*field+residual*(ox-ax),y*field+residual*(oy-ay)],1336)
       }
-    }else if(t)a[34]=t===1?1e9:s.stop/(1-t)
+    // A pinhole that stays one when a proton fills the picture.
+    }else if(t)a[34]=t===1?1e30:s.stop/(1-t)
   }
   packSite(s,a)
   packWater(s,a)
@@ -248,16 +272,38 @@ export function exposure(s){
   const bias=Math.log2(s.shutter*250*s.iso/100*16/(s.stop*s.stop));
   return (s.auto?(s.inspect?.meter||0):bias-(s.polar>=0?1:0))+s.ev
 }
+// The counted share of a picture. The shutter's worker gets the finished
+// facts, because its short copy of the scene has no chart.
+export const counted=(s,aspect)=>s.counted!==undefined?s.counted:countedFilm(s,probeField(s,aspect))
 const lut=Uint8Array.from({length:8192},(_,i)=>{
   const v=i/1024,y=v*(2.51*v+.03)/(v*(2.43*v+.59)+.14);
   return Math.round(255*Math.pow(Math.min(y,1),.455))
 });
+// Pass the sum as its own scratch to filter it in place. Only the original
+// of the last two rows is kept, so a native frame never exists twice.
 export function reconstruct(sums,w,h,n,s,scratch=null){
   if(s.specimen)return sums
+  const lit=1-(counted(s,w/h)?.share??0)
   // A small sensor filter softens high-variance highlights without clipping them first.
-  if(n>1&&n<32){
-    let amount=(s.type===1?.78:s.disp>0?.43:.34)*Math.min(1,8/n);
-    const filtered=scratch?.length===sums.length&&scratch!==sums?scratch:new Float32Array(sums.length),stride=w*3;
+  // Counted particles have no light to soften.
+  if(n>1&&n<32&&lit>0){
+    let amount=(s.type===1?.78:s.disp>0?.43:.34)*Math.min(1,8/n)*lit;
+    const stride=w*3
+    if(scratch===sums){
+      let above=sums.slice(0,stride),row=new Float32Array(stride)
+      for(let y=1;y<h-1;y++){
+        const top=y*stride,next=top+stride
+        row.set(sums.subarray(top,next))
+        for(let i=3;i<stride-3;i++){
+          const sides=row[i-3]+row[i+3]+above[i]+sums[next+i]
+          const diag=above[i-3]+above[i+3]+sums[next+i-3]+sums[next+i+3]
+          sums[top+i]=row[i]*(1-amount*.75)+amount*(2*sides+diag)/16
+        }
+        [above,row]=[row,above]
+      }
+      return sums
+    }
+    const filtered=scratch?.length===sums.length?scratch:new Float32Array(sums.length);
     filtered.set(sums);
     for(let row=1;row<h-1;row++)for(let i=row*stride+3;i<(row+1)*stride-3;i++){
       let sides=sums[i-3]+sums[i+3]+sums[i-stride]+sums[i+stride];
@@ -303,8 +349,13 @@ export function windowPreview(sums,w,h,n,s,scratch=null){
   return out
 }
 export function develop(image,sums,w,h,n,s,top=0,fullHeight=h,band=false,fast=false,scratch=null,sampled=false){
-  if(s.specimen&&!band&&!sampled)sums=projectObjective(sums,w,h,s.specimen)
-  const preview=!band&&!sampled&&!fast?windowPreview(sums,w,h,n,s,scratch):null
+  const way=filmWay(s),single=oneBand(way,s.eyesPalette)
+  if(way===1)return developHeat(image,sums,n,s.eyesFilm??heatSpan(s),s.eyesPalette||0)
+  if(way===4)return developFlash(image,sums,n)
+  if(way===5)return developRays(image,sums,n,s.eyesPalette||0)
+  if(way===8||way===9)return developWaves(image,sums,n,way,callWay(s,airAt(s)))
+  const beam=counted(s,w/fullHeight),share=beam?.share??0,lit=1-share
+  const preview=!band&&!sampled&&!fast&&!share?windowPreview(sums,w,h,n,s,scratch):null
   sums=preview??reconstruct(sums,w,h,n,s,scratch)
   const [,width,height,mp,read]=formats[s.sensor||0];
   const pitch=Math.sqrt(width*height/mp),mono=s.sensor===5;
@@ -313,48 +364,72 @@ export function develop(image,sums,w,h,n,s,top=0,fullHeight=h,band=false,fast=fa
   const electrons=880*pitch*pitch*(mono?1.55:1)*100/s.iso;
   const adu=sampled?0:798/electrons,variance=read*read*adu*adu;
   const grain=s.film===1?7:0;
-  let ev=2**(sampled?s.ev:exposure(s))/n,wb=(s.wb-5400)/3400;
+  // Vignette, white balance and film stock belong to the light alone.
+  let ev=2**(sampled?s.ev:exposure(s))/n,wb=(s.wb-5400)/3400*lit;
+  const signal=share&&!sampled?2**(exposure(s)-s.ev)/(n*signalGain):0;
+  const tint=x=>1+(x-1)*lit;
+  // The table is coarse in the deepest shadows. Rounding to its nearest
+  // entry keeps a single electron visible, as it is on the GPU.
+  const near=.5*share;
   const gains=sampled&&mono?[ev,ev,ev]:[ev*(1+.34*wb),ev,ev*(1-.47*wb)];
   for(let y=0,p=0,o=0;y<h;y++){
     let dy=(y+top-fullHeight*.5)/fullHeight;
     for(let x=0;x<w;x++,p+=3,o+=4){
-      let dx=(x-w*.5)/w,f=sampled?798:798*(1-1.06*(dx*dx+dy*dy));
+      let dx=(x-w*.5)/w,f=sampled?798:798*(1-1.06*(dx*dx+dy*dy)*lit);
       let r=sums[p]*gains[0]*f,g=sums[p+1]*gains[1]*f,b=sums[p+2]*gains[2]*f;
-      if(s.film===1){r*=1.1;g*=.98;b=b*.9+6}
+      if(signal){
+        const seen=(sums[p]*.24+sums[p+1]*.68+sums[p+2]*.08)*signal;
+        if(seen>0){
+          const hit=1+share*(countPixel(beam,seen,p/3+top*w)/(seen*beam.counts)-1);
+          r*=hit;g*=hit;b*=hit
+        }
+      }
+      if(single)r=g=b=single(r,b)
+      if(way===7)[r,g,b]=twoCones(r,g,b)
+      if(way===10)[r,g,b]=swingColour(r,g,b)
+      if(way===6){
+        // One draw for each point of the film, the same whenever it is developed.
+        let key=Math.imul((p+top*w*3+77)^s.seed,0x9E3779B1);key=Math.imul(key^(key>>>16),0x846ca68b)
+        const a=((key^(key>>>15))>>>0)/4294967296,again=((Math.imul(key,0x7feb352d)^(key>>>13))>>>0)/4294967296
+        const chance=Math.sqrt(-2*Math.log(a+1e-9))*Math.cos(2*Math.PI*again)
+        nightScreen((.62*r+.3*g+.08*b)/1024,chance,dx*dx+dy*dy,s.eyesPalette).forEach((v,c)=>{image[o+c]=Math.round(255*Math.min(1,v)**.455)})
+        image[o+3]=255;continue
+      }
+      if(s.film===1){r*=tint(1.1);g*=tint(.98);b=b*tint(.9)+6*lit}
       if(s.film===2||mono){let v=r*.24+g*.68+b*.08;r=g=b=v}
-      if(s.film===3&&!mono){r=r*1.1+4;g*=.94;b=b*.79+23}
+      if(s.film===3&&!mono){r=r*tint(1.1)+4*lit;g*=tint(.94);b=b*tint(.79)+23*lit}
       if(fast||sampled&&!grain){
-        image[o]=lut[Math.min(8191,r|0)];image[o+1]=lut[Math.min(8191,g|0)];
-        image[o+2]=lut[Math.min(8191,b|0)];image[o+3]=255;continue
+        image[o]=lut[Math.min(8191,r+near|0)];image[o+1]=lut[Math.min(8191,g+near|0)];
+        image[o+2]=lut[Math.min(8191,b+near|0)];image[o+3]=255;continue
       }
       // Repeatable, approximately normal noise with shared luminance and a color component.
       let seed=Math.imul((p+top*w*3+455)^s.seed,0x9E3779B1);
       seed=Math.imul(seed^(seed>>>16),0x7feb352d);
       const z=(seed^(seed>>>15))>>>0;
-      const lum=((z&255)+((z>>>8)&255)+((z>>>16)&255)+(z>>>24)-510)*.006766;
+      const lum=((z&255)+((z>>>8)&255)+((z>>>16)&255)+(z>>>24)-510)*.006766*lit;
       const common=lum*(mono?1:.89);
-      const nr=common+(mono?0:((z&255)-(z>>>24))*.00435);
-      const ng=common+(mono?0:(((z>>>8)&255)-((z>>>16)&255))*.00435);
-      const nb=common+(mono?0:((z>>>24)-(z&255))*.00435);
+      const nr=common+(mono?0:((z&255)-(z>>>24))*.00435*lit);
+      const ng=common+(mono?0:(((z>>>8)&255)-((z>>>16)&255))*.00435*lit);
+      const nb=common+(mono?0:((z>>>24)-(z&255))*.00435*lit);
       r+=nr*Math.sqrt(Math.max(0,r)*adu+variance);
       g+=ng*Math.sqrt(Math.max(0,g)*adu+variance);
       b+=nb*Math.sqrt(Math.max(0,b)*adu+variance);
-      image[o]=lut[Math.max(0,Math.min(8191,r|0))]+grain*lum;
-      image[o+1]=lut[Math.max(0,Math.min(8191,g|0))]+grain*lum;
-      image[o+2]=lut[Math.max(0,Math.min(8191,b|0))]+grain*lum;
+      image[o]=lut[Math.max(0,Math.min(8191,r+near|0))]+grain*lum;
+      image[o+1]=lut[Math.max(0,Math.min(8191,g+near|0))]+grain*lum;
+      image[o+2]=lut[Math.max(0,Math.min(8191,b+near|0))]+grain*lum;
       image[o+3]=255
     }
   }
-  if(!band&&!fast&&s.type===6&&s.alt<.16)halation(image,w,h);
+  if(!band&&!fast&&s.type===6&&s.alt<.16&&share<1)halation(image,w,h,lit);
 }
 
 // Small separable glow buffer, computed at one sixth the image dimensions.
-export function halation(img,w,h){
+export function halation(img,w,h,strength=1){
  let W=Math.ceil(w/6),H=Math.ceil(h/6),A=new Float32Array(W*H*3),B=new Float32Array(A.length);
  for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2){
    let o=4*(x+w*y),e=Math.max(img[o],img[o+1],img[o+2]);
    if(e<160)continue;
-   let j=(Math.floor(x/6)+W*Math.floor(y/6))*3,k=(e-160)/1400;
+   let j=(Math.floor(x/6)+W*Math.floor(y/6))*3,k=(e-160)/1400*strength;
    for(let c=0;c<3;c++)A[j+c]+=k*img[o+c]
  }
  for(let step of [3,W*3,3,W*3]){

@@ -148,7 +148,8 @@ export async function witness(s,w,h,pick){
  const {px,py,index,cell}=shot.probe
  const hit=await pick(px,py)
  const ok=cell?hit?.[5]===9&&hit[9]>=140&&hit[9]<=149&&hit[9]!==148:hit?.[0]===index
- return ok?shot:{id:shot.id,ok:false,tip:cell?'Centre a swimmer or try Views → Diatom disc':'The lamp is hidden. Try a clear angle.'}
+ // A question that was lost says nothing about the picture.
+ return ok?shot:{id:shot.id,ok:false,lost:!hit,tip:cell?'Centre a swimmer or try Views → Diatom disc':'The lamp is hidden. Try a clear angle.'}
 }
 export function letterOf(item){
  if(item.daily||item.matter)return

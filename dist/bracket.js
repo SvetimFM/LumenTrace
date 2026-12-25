@@ -6,22 +6,24 @@ import {coverage} from './coverage.js'
 // All combinations operate on ungraded floating point radiance. Motion and
 // focus changes occur before the ray generators sample each frame.
 import {clamp,develop} from './world.js'
-import {imageScale,detectorDetail,pinhole as idealPupil} from './zoom.js'
+import {imageScale,detectorDetail,pinhole as idealPupil,dioptres,metres,farthest} from './zoom.js'
+import {irisLabel,sceneReadout} from './readout.js'
 import {frameBasis} from './stage.js'
 import {setFrame} from './clock.js'
 export {setFrame}
 import {cloth,saveFrame} from './drape.js'
-import {places} from './streets.js'
-import {resolution,dimensions,traceShutter,recordSensor} from './exposure.js'
+import {places} from './places.js'
+import {mapOf} from './years.js'
+import {resolution,traceShutter,recordSensor} from './exposure.js'
+import {frameSize} from './gate.js'
 
 const lerp=(a,b,t)=>a+(b-a)*t
-const power=x=>x>=999?0:1/x
 // Even optical-power spacing keeps the predicted defocus step roughly
 // constant across the bracket. 999 is the camera's infinity detent.
 export function focusAt(a,b,t){
  if(t===0)return a
  if(t===1)return b
- return Math.min(999,1/lerp(power(a),power(b),t))
+ return metres({},lerp(dioptres({},a),dioptres({},b),t))
 }
 const radians=Math.PI/180
 export function poseAt(s,plan,t){
@@ -42,7 +44,7 @@ export function poseAt(s,plan,t){
 export function sequence(s,p){
  const {count,duration,mode}=p
  if(!Number.isInteger(count)||count<2||count>32)throw RangeError('Invalid frame count')
- if(mode==='stack'&&!(p.near>0&&p.near<p.far&&p.far<=999))throw RangeError('Choose a near focus closer than the far focus.')
+ if(mode==='stack'&&!(p.near>0&&p.near<p.far&&p.far<=farthest))throw RangeError('Choose a near focus closer than the far focus.')
  if(mode==='long'&&s.type===10&&duration>4*count)throw RangeError('Use more frames to keep each silk exposure under four seconds.')
  if(mode!=='stack'&&!(duration>=.1&&duration<=30))throw RangeError('Choose between 0.1 and 30 seconds.')
  return Array.from({length:count},(_,i)=>{
@@ -139,13 +141,13 @@ export class Accumulator{
 }
 
 export async function shootSequence(room,base,plan,signal,progress,frameReady){
- const frames=sequence(base,plan),spec=resolution(room,plan)
+ const frames=sequence(base,plan),spec=resolution(room,plan,base)
  spec.bounces=room.bounces??10
- const [w,h]=dimensions(room.aspect,plan.side)
+ const [w,h]=spec.size
  const stack=plan.mode==='stack',long=plan.mode==='long'
  const acc=new Accumulator(w,h,stack)
  const city=room.city
- const film={city,ground:{city,map:places.get(base.key)},spec,side:Math.max(960,plan.side),unfiltered:true,canvas:{width:w,height:h}}
+ const film={city,ground:{city,map:mapOf(base)},spec,side:Math.max(960,plan.side),unfiltered:true,canvas:{width:w,height:h}}
  const crop=stack?imageScale({...base,focus:plan.near}):1
  const start=performance.now()
  const fps=stack?1:(frames.length-(long?0:1))/plan.duration
@@ -231,7 +233,7 @@ export function grade(frame,settings,image){
 
 const modes={stack:'Focus stack',long:'Long exposure',motion:'Camera path'}
 const fixed=n=>String(+n.toFixed(4))
-const fields=[['pan','Pan °',-180,180],['tilt','Tilt °',-85,85],['push','Push',-30,30],['focus','Focus',0,999]]
+const fields=[['pan','Pan °',-180,180],['tilt','Tilt °',-85,85],['push','Push',-30,30],['focus','Focus',0,farthest]]
 const stocks=['Natural','Warm stock','Monochrome','Cross-process']
 const desc={
  stack:'Combine the sharpest regions at a single instant. Focus advances in equal diopters.',
@@ -250,7 +252,7 @@ function download(blob,name){
  setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
 function finder(room,canvas,base){
- const [width,height]=dimensions(room.aspect,384)
+ const [width,height]=frameSize(base,room.aspect,384)
  const live=room.outlet(canvas)
  return {
    show(frame){
@@ -267,11 +269,12 @@ export function openBracket({room,scene,dialog,near,save,scale}){
  const unit=scene.field==='drop'?'u':'m'
  const inspect=detectorDetail(scene)
  const pinhole=idealPupil(inspect)
- const optics=(pinhole?'Pinhole':'ƒ/'+scene.stop)+(inspect?' · '+fixed(inspect.ratio)+'× inspection':'')
+ const iris=irisLabel(scene),optics=iris+(inspect?' · '+fixed(inspect.ratio)+'× inspection':'')
  // Center an odd bracket on the selected focal plane in optical power.
  const center=scene.focus,spread=scene.type===13?.006:scene.type===9?.028:scene.type===7?(scene.lens>=150?.025:.06):.22
- const low=Math.max(near,+fixed(center>=999?scene.lens*.3:center/(1+spread)))
- const high=+fixed(Math.min(999,center/(1-spread)))
+ const endless=!dioptres({},center)
+ const low=Math.max(near,+fixed(endless?scene.lens*.3:center/(1+spread)))
+ const high=endless?999:+fixed(metres({},(1-spread)/center))
  const numeric=(name,value,min,max,title)=>'<input type="number" inputmode="decimal" step="any" min="'+min+'" max="'+max+'" value="'+value+'" aria-label="'+title+'" name="'+name+'" required>'
  const key=(name,label,end)=>'<div class="sqKey"><span>'+label+'</span>'+fields.map(([k,title,min,max])=>
    numeric(name+k,k==='pan'?(end?2:1):k==='focus'?fixed(center):0,k==='focus'?near:min,max,label+' '+title)).join('')+'</div>'
@@ -298,8 +301,8 @@ export function openBracket({room,scene,dialog,near,save,scale}){
        <form id="sqProgram">
          <fieldset>
           <div id="sqStack" class="sqPair">
-           <label>Near · ${unit}${numeric('near',low,near,999,'Near focus')}</label>
-           <label>Far · ${unit}${numeric('far',high,near,999,'Far focus')}</label>
+           <label>Near · ${unit}${numeric('near',low,near,farthest,'Near focus')}</label>
+           <label>Far · ${unit}${numeric('far',high,near,farthest,'Far focus')}</label>
           </div>
           <div id="sqTiming" class="sqPair" hidden>
            <label>Duration · s${numeric('duration',1,.1,30,'Duration in seconds')}</label>
@@ -358,7 +361,7 @@ export function openBracket({room,scene,dialog,near,save,scale}){
      mid:key('mid'),end:key('end'),ease:!!+f.ease.value,count:+f.count.value,n:+f.n.value,side:+f.side.value}
  }
  const live=()=>box.open&&root.isConnected
- const frameLabel=frame=>mode==='stack'?(frame.focus>=999?'∞':fixed(frame.focus)+' '+unit):fixed(frame.at)+' s'
+ const frameLabel=frame=>mode==='stack'?(dioptres({},frame.focus)?fixed(frame.focus)+' '+unit:'∞'):fixed(frame.at)+' s'
  function stopPreview(){
    clearTimeout(previewTimer);preview?.stop();preview=null
  }
@@ -369,7 +372,7 @@ export function openBracket({room,scene,dialog,near,save,scale}){
    if(!form.checkValidity()){status('Check the marked settings before exposing.');return}
    let sample
    try{sample=sequence(base,p)[+seek.value]}catch(e){status(e.message);return}
-   status(dimensions(room.aspect,p.side).join(' × ')+' · '+p.count+' frames · '+base.lens+' mm · '+optics)
+   status(frameSize(base,room.aspect,p.side).join(' × ')+' · '+p.count+' frames · '+base.lens+' mm · '+optics)
    $('sqPosition').textContent=frameLabel(sample)
    $('sqLabel').textContent=mode==='long'?'Exposure intervals':'Preview · '+(+seek.value+1)+' / '+p.count
    badge(mode==='long'?'Starting view':mode==='stack'?'Focus preview':'Pose preview')
@@ -391,7 +394,7 @@ export function openBracket({room,scene,dialog,near,save,scale}){
    seek.max=+f.count.value-1;seek.value=id==='stack'?Math.floor(+f.count.value/2):0;seek.disabled=id==='long'
    $('sqScrub').hidden=id==='long'
    $('sqHint').textContent=desc[id]+(id==='stack'?(base.optic?' Lens breathing may shift edges.':'')+' Set 999 for infinity.':id==='motion'?' Push moves along the starting axis. The preview holds time still.':base.auto?' Auto compensates brightness.':' Manual exposure uses the full duration.')
-   if(pinhole)$('sqHint').textContent+=' Pinhole inspection keeps every distance in focus.'
+   if(pinhole)$('sqHint').textContent+=iris==='Pinhole'?' Pinhole inspection keeps every distance in focus.':' The '+iris.toLowerCase()+' stays on the chosen surface.'
    update()
  }
  for(const b of tabs)b.onclick=()=>choose(b.dataset.sequence)
@@ -465,7 +468,7 @@ export function openBracket({room,scene,dialog,near,save,scale}){
  $('sqFramesZip').onclick=async()=>{
    const copy=photos,name=stamp
    const meta={...plan,coating:room.coating,spectral:!!room.spectral,lens:base.lens,stop:base.stop,iso:base.iso,initialFocus:base.focus,unit,shutter:base.shutter,wb:base.wb,ev:base.ev,film:stocks[base.film],auto:base.auto}
-   if(inspect)meta.inspection={ratio:inspect.ratio,projection:pinhole?'pinhole':'lens'}
+   if(inspect)meta.inspection={ratio:inspect.ratio,projection:pinhole?'pinhole':'lens',probe:sceneReadout(base).line}
    if(pinhole){delete meta.stop;delete meta.coating}
    const files=await Promise.all(copy.map(async(blob,i)=>['frame-'+String(i+1).padStart(3,'0')+'.jpg',new Uint8Array(await blob.arrayBuffer())]))
    files.push(['sequence.json',new TextEncoder().encode(JSON.stringify(meta,null,2))])

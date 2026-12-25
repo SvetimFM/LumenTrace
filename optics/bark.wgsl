@@ -97,6 +97,8 @@ fn carveBark(x:f32,y:f32,z:f32,dx:f32,dy:f32,dz:f32,radius:f32,height:f32,grad:f
  if(!found){return vec3f(1e8,0.,0.);}
  let eps:f32=.00004;
  let q:f32=eps/max(.00001,rn);
+ // Four calls and not one in a loop. Apple's compiler unrolls such a loop wherever it is
+ // copied to, and runs out of memory before a street is done (tests/dawn.mjs on a Mac).
  let u1:f32=cutDepth(a-q*c,b,c+q*a,height,cols,key,kind,amount);
  let u0:f32=cutDepth(a+q*c,b,c-q*a,height,cols,key,kind,amount);
  let v1:f32=cutDepth(a,b+eps,c,height,cols,key,kind,amount);

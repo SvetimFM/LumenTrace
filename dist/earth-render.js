@@ -1,5 +1,5 @@
 import {planetOffset} from './practical.js'
-import {frame,instant,localClock,sunlightVector,pins,chartAt,chartRadius,pinAt,chartOffset} from './earth-navigation.js'
+import {frame,instant,localClock,sunlightVector,pins,chartAt,chartRadius,pinAt,chartOffset,surfaceRay} from './earth-navigation.js'
 export {orbitView,sunlightVector} from './earth-navigation.js'
 export {pier as surface} from './continuum.js'
 import {coasts,earthMasks} from './earth-coast.js'
@@ -8,8 +8,13 @@ import {locationFrame,groundPoint} from './roam.js'
 import {rng,filmScale} from './world.js'
 import {planetCamera} from './earth-film.js'
 import {terrestrial} from './earth-flight.js'
-import {surveyed,surveyWithin,onSurvey,refineSurvey,weatherTurn,measuredDeck} from './earth-survey.js'
-import {deviceProfile} from './device.js'
+import {surveyed,loadSurvey,surveyWithin,onSurvey,refineSurvey,weatherTurn,measuredDeck} from './earth-survey.js'
+import {deviceProfile,sparing} from './device.js'
+import {complete} from './facts.js'
+import {grounded,groundFor,groundUnder,groundSeen,onGround,placeGround} from './surroundings.js'
+import {realAir} from './air.js'
+import {cloudSlots} from './clouds.js'
+import {conditions,deckOf} from './weather.js'
 
 const {hypot,max,min}=Math
 const clamp=(x,a=0,b=1)=>min(b,max(a,x))
@@ -23,24 +28,52 @@ export function clouds(s){
 // identical material, weather and world basis before the first pick.
 // The terrain projection uses a unit sensor height. Slot 1327 remains
 // available to a physical material section on the same ray.
-export function installHorizon(params,pose,height,site,surveyFrame){
+// ground: that of the map around the pin, which may lie above its sea.
+export function installHorizon(params,pose,height,site,surveyFrame,ground){
  params.set([12,+!!site,height,+!!surveyFrame,...pose],planetOffset)
- params[planetOffset+52]=measuredDeck(pose)
+ params[1156]=max(0,-(ground?.sea??0))
+ params[1157]=+!!ground?.ocean
+ const deck=params[planetOffset+52]=measuredDeck(pose)
+ // The satellites know how much of the sky was covered, unless somebody has chosen the weather.
+ if(deck&&params[cloudSlots+12])params[cloudSlots+1]=deck+.237*params[49]
  if(surveyFrame){
    const {rotation,anchor,origin}=surveyFrame
    params.set([...rotation,...anchor,...origin],planetOffset+37)
  }
 }
+// The land of the wider country is some 3 MB for each point of view.
+const squareSide=()=>deviceProfile().tier==='compact'?512:1024
+// What a view shows at nine points: latitude, longitude and how many metres of ground a
+// pixel covers there, on a film of 1,400 rows.
+export function groundOf(view){
+ const {width,height,camera:[,,f,h]}=view,points=[]
+ for(const y of [1,3,5])for(const x of [1,3,5]){
+   const ray=surfaceRay(view,x*width/6,y*height/6)
+   if(!ray)continue
+   // How steeply the ray comes down, on the round Earth.
+   const long=hypot(...ray.d),d=ray.depth*long/1000,fall=(h*(2*6371+h)-d*d)/(2*6371*d)
+   points.push([ray.point.lat,ray.point.lon,1000*d*height/(1400*f)/Math.sqrt(max(.03,fall))])
+ }
+ return points
+}
+let asked=false
 export function horizon(s,aspect,params,camera=s){
  if(!terrestrial(s)||!Number.isFinite(s.lat)||!Number.isFinite(s.lon))return
+ // Whoever opens a street directly has not come by way of the globe. What
+ // satellites saw of its surroundings then arrives after the first picture.
+ if(!asked){asked=true;loadSurvey()}
+ if(realAir(s))groundUnder(s.lat,s.lon,sparing()?0:squareSide());else groundFor(s.lat,s.lon)
  const world=here(s),source={...world,seed:world.root,lat:s.lat,lon:s.lon}
  const {lat,lon}=groundPoint(s)
  const [x,y,z]=s.target
  const view={basis:frame(lat,lon),camera:[aspect/2,.5,filmScale(camera,aspect,1),y*.001],
    width:aspect,height:1,centre:[x*.001,z*.001],yaw:s.yaw,groundSeed:s.seed}
  const pose=planetCamera(view,sunlightVector(source),clouds(source),rng(source.seed)()*119,source.seed,0,aspect,1)
- installHorizon(params,pose,1,true)
- return {atlas:earthMasks(),survey:surveyed()}
+ installHorizon(params,pose,1,true,null,s.ground)
+ params[planetOffset+52]=deckOf(conditions(s))??params[planetOffset+52]
+ const ground=grounded()
+ placeGround(params,groundPoint({...s,target:[0,0,0]}),ground,s.date)
+ return {atlas:earthMasks(),survey:surveyed(),ground}
 }
 // The local BVH can cover a resolved district far above the clouds.
 // Cull against its physical footprint, independently of the render grid.
@@ -74,6 +107,7 @@ export async function earthScene(source,signal,redraw=()=>{},resolve){
  const [atlas]=await Promise.all([coasts(),surveyWithin(3500)])
  signal.throwIfAborted()
  onSurvey(redraw,signal)
+ onGround(redraw,signal)
  refineWhenIdle(signal)
  const cache=new Map()
  let pending,active,failed,lastView,loading,localChart
@@ -120,7 +154,7 @@ export async function earthScene(source,signal,redraw=()=>{},resolve){
      }else{
        if(!cache.has(chart)){
          const asset=new URL('./locations/'+chart+'.json',import.meta.url)
-         cache.set(chart,fetch(asset,{signal}).then(r=>r.json()))
+         cache.set(chart,fetch(asset,{signal}).then(r=>r.json()).then(complete))
        }
        install(await cache.get(chart))
      }
@@ -224,6 +258,8 @@ export async function earthScene(source,signal,redraw=()=>{},resolve){
    }
    lastView=view
    const near=inReach(view)
+   // From here on a pixel is smaller than the cells of the globe.
+   if(h<9000&&!sparing())groundSeen(groundOf(view),chart&&near?pin:null,squareSide())
    if(pending&&(!chart||!near||!sameSite(pending,view))){
      // Do not strand an unfinished preview after a brief zoom out.
      if(sameSite(pending,active))active=null

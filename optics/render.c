@@ -303,7 +303,10 @@ void setup(){
   wind=in[7];waterlevel=in[8];liquid=in[9];abbe=in[10];blades=in[11];
 
   sun=v(sinf(az)*cosf(alt),sinf(alt),cosf(az)*cosf(alt));
-  skyTop=IN(12);rose=IN(15);horizon=IN(18);lightTint=IN(21);sea=IN(24);
+  // When the sun is far down the light of a street can be the Moon (dist/night.js). Its
+ // direction stands in 3 and 4 then, and the height of the sun in the words of the sky.
+ if(in[2314]>0)alt=in[2315];
+ skyTop=IN(12);rose=IN(15);horizon=IN(18);lightTint=IN(21);sea=IN(24);
   float yaw=linkedLaunch()?in[555]:in[27],pitch=in[28],distance=in[29];
   forward=v(sinf(yaw)*cosf(pitch),-sinf(pitch),cosf(yaw)*cosf(pitch));
   right=v(cosf(yaw),0,-sinf(yaw));up=v(sinf(yaw)*sinf(pitch),cosf(pitch),cosf(yaw)*sinf(pitch));
@@ -704,6 +707,7 @@ static Event studioStep(V p,V d,int depth,int medium,int limit){
   return scatterPath(light,weight,startR,rd,medium);
 }
 static inline V plantFilter(V p,V d,float limit,int budget);
+#include "ground.h"
 #include "street.h"
 #include "frames.h"
 #include "matter.h"
@@ -799,7 +803,7 @@ static void picked(SurfaceHit h,V origin,V r){
  // it with the exact route seed and joint from the same shutter pose.
  if((env==6||env==7||env==12||env==13)&&h.q){
    uintptr_t address=(uintptr_t)h.q;
-   if(address>=(uintptr_t)moving&&address<(uintptr_t)moving+sizeof(moving)){
+   if(address>=(uintptr_t)moving&&address<(uintptr_t)(moving+movingWords)){
      out[26]=(float)(h.q-moving);
      const float *chart=movingFrame(h.q);
      if(chart||h.type==18||h.type==19){
@@ -807,7 +811,7 @@ static void picked(SurfaceHit h,V origin,V r){
        out[38]=local.x;out[39]=local.y;out[40]=local.z;out[41]=1;
      }
    }
-   else if(address>=(uintptr_t)city&&address<(uintptr_t)city+sizeof(city))
+   else if(address>=(uintptr_t)city&&address<(uintptr_t)(city+cityWords))
      out[27]=(float)(h.q-city);
  }
  out[10]=h.type==38?h.uv.x:0;out[11]=h.type==38?h.uv.y:0;
@@ -819,15 +823,39 @@ static void picked(SurfaceHit h,V origin,V r){
  }
  V q=mad(origin,r,h.t);out[2]=q.x;out[3]=q.y;out[4]=q.z;out[5]=h.type;
  V n=h.type<0?v(0,1,0):h.normal;
- out[6]=n.x;out[7]=n.y;out[8]=n.z;out[9]=h.q&&(h.type==7||h.type==9||h.type==2)?districtFinish(h):0;
+ out[6]=n.x;out[7]=n.y;out[8]=n.z;out[9]=!h.q?0:h.type==3&&h.q[14]>=200?h.q[14]:h.type==1&&h.q[11]==5?wallTheme(h,r):h.type==7||h.type==9||h.type==2||(h.type>20&&h.type<27)?districtFinish(h):0;
+}
+// The nearest and the farthest pane in front of the subject, as fractions
+// of the way there. Panes behind it were met by the traversal, not by the ray.
+static void passedPanes(float limit){
+  float first=1,last=0;
+  for(int i=0;i<panesPassed;i++){
+    float at=panePassed[i]/limit;
+    if(at<1){first=lo(first,at);last=hi(last,at);}
+  }
+  out[42]=first;out[43]=last;
+}
+// The microscope looks straight down on its relief. The height is a
+// fraction of the long edge of the field.
+static void scopePick(float x,float y,int w,int h){
+  out[0]=-2;out[1]=0;out[5]=-1;
+  if(!microPrepare(w,h,(uint32_t)in[1325]|((uint32_t)in[1326]<<16)))return;
+  x=scopePad+lo(w-1,hi(0,x));y=scopePad+lo(h-1,hi(0,y));
+  if(scopeRow((int)y)[(int)x].kind==blank)return;
+  out[0]=-4;out[5]=11;
+  out[1]=scopeZ(x,y)/scopeDim;
 }
 static void pickRay(float x,float y,float w,float h){
-  out[12]=out[26]=out[27]=-1;out[10]=out[11]=out[16]=out[20]=out[21]=out[41]=0;pathLength=diffuseCone=0;streetPixel=1/(pxScale(w,h)*in[33]);
+  out[12]=out[26]=out[27]=-1;out[10]=out[11]=out[16]=out[20]=out[21]=out[41]=out[43]=0;out[42]=1;pathLength=diffuseCone=0;streetPixel=1/(pxScale(w,h)*in[33]);
   waterIndex=0;waterClock=0;tm=in[38];
   if(hasPlanet())preparePlanet(w,h);
   V r=ray(x,y,w,h),origin=cam;
   if(in[1324]==1){origin=objectiveRay(x,y,w,h,&r);}
   else if(lensID)lensRay(x,y,w,h,0,&origin,&r);
+  // The way it looked, also into an empty sky. A real lens sends its ray
+  // from beside the eye.
+  V beside=sub(origin,cam);
+  out[44]=r.x;out[45]=r.y;out[46]=r.z;out[47]=beside.x;out[48]=beside.y;out[49]=beside.z;
   if((env==6||env==7||env==12)&&in[1084]>0){
    V start=origin,dir=r;
    int launch=linkedLaunch();
@@ -841,6 +869,7 @@ static void pickRay(float x,float y,float w,float h){
    if(!small&&env==7)hit.normal=toGarden(hit.normal);
    out[0]=hit.type<0?-2:!small&&(hit.type==18||hit.type==19)?hit.q[9]:-4;
    out[1]=hit.t*dot(r,forward);picked(hit,start,dir);
+   passedPanes(hit.t);
    V worldPoint=mad(q,wdir,hit.t);
    if(env!=7){
      out[2]=worldPoint.x;out[3]=worldPoint.y;out[4]=worldPoint.z;
@@ -857,6 +886,7 @@ static void pickRay(float x,float y,float w,float h){
    return;
   }
   if(env==13){rainPick(origin,r);return;}
+  if(env==11){scopePick(x,y,(int)w,(int)h);return;}
   if(env>=7&&env!=12){
    if(env==10)exposurePose(0);
    SurfaceHit hit=env==10?silkHit(origin,r):subjectHit(origin,r,30,0);
@@ -869,14 +899,14 @@ static void pickRay(float x,float y,float w,float h){
   if(mapPupil())origin=add(IN(30),origin);
   SurfaceHit h=worldHit(origin,r,1,1e15f);
   out[0]=(h.type==18||h.type==19)?h.q[9]:h.type<0?-2:-4;out[1]=h.t*dot(r,forward);
-  picked(h,origin,r);return;}Hit hit=closest(origin,r,-1,0);
+  picked(h,origin,r);passedPanes(h.t);return;}Hit hit=closest(origin,r,-1,0);
   V p=mad(origin,r,hit.t);
   out[0]=hit.id;out[1]=dot(r,forward)*hit.t;out[2]=p.x;out[3]=p.y;out[4]=p.z;out[5]=hit.id;out[6]=hit.n.x;out[7]=hit.n.y;out[8]=hit.n.z;out[9]=0;
 }
 void pick(float x,float y,float w,float h,int surface){
   // The focus ray sees through uncoated panes. A tracking ray can
   // address their near face as well as the subject behind them.
-  focusThroughPane=!surface;
+  focusThroughPane=!surface;panesPassed=0;
   pickRay(x,y,w,h);
   focusThroughPane=0;
 }
@@ -907,6 +937,42 @@ static int bounceCode(float value){
   value=hi(0,value);
   return (int)lo(254,.5f+255*value/(value+.125f));
 }
+// A place inside one pixel in units of the long edge, and the same place
+// seen from the gate.
+static inline void filmPlace(int px,int py,float jx,float jy,int w,int h){
+  sensorU=(px+jx-.5f*w)/hi(w,h);
+  sensorV=(.5f*h-py-jy)/hi(w,h);
+  siteU=sensorU-in[1281];siteV=sensorV-in[1282];
+  if(env==13&&in[1363]){
+    sensorU-=in[1342]?in[1346]:in[1281];
+    sensorV-=in[1342]?in[1347]:in[1282];
+  }
+  beamSite=v(siteU,siteV,0);
+}
+// Two further columns of the same low-discrepancy family: the place in the
+// Airy pattern of a lens or in the spot of a beam.
+static inline float beamPlace(uint32_t key,int sample,float *turn){
+  *turn=((hash(key+90217u)+sample*2447445414u)>>8)*(1.0f/16777216);
+  return ((hash(key+77023u)+sample*3242174889u)>>8)*(1.0f/16777216);
+}
+// Below 22 um no light is left. A count of particles needs its place on the
+// film and nothing else of a ray.
+static void beamRows(int w,int h,int y,int rows,int sample,int q,int checker,int guide,uint32_t filmSeed,int addSample){
+  const FilmPoint film=filmPoint(q?sample:0);
+  const int spot=q&&in[1374]+in[1375]>0;
+  if(guide)for(int i=3*w*rows;i<6*w*rows;i++)out[i]=0;
+  for(int i=0;i<w*rows;i++){
+    int px=i%w,py=y+i/w;
+    if(checker&&((px+py)&1))continue;
+    uint32_t key=py*w+px+filmSeed;
+    float jx=.5f,jy=.5f,e=0,turn=0;
+    if(q){jx=filmShift(film.x,key);jy=filmShift(film.y,key+757u);}
+    if(spot)e=beamPlace(key,sample,&turn);
+    filmPlace(px,py,jx,jy,w,h);
+    float dark=beamSignal(e,turn);
+    for(int c=3*i;c<3*i+3;c++)out[c]=addSample?out[c]+dark:dark;
+  }
+}
 static void filmPass(int w,int h,int y,int rows,int sample,int q,int limit,int addSample){
   int survey=hasPlanet(),scope=env==11;
   if(env==2&&in[1349]>0)tablePixel=1/(pxScale(w,h)*in[33]);
@@ -914,9 +980,14 @@ static void filmPass(int w,int h,int y,int rows,int sample,int q,int limit,int a
   // The mounting scene owns geometry. The objective owns the pixel
   // scramble even when a ray continues through to that scene.
   uint32_t filmSeed=scope||in[1324]==1?((uint32_t)in[1325]|((uint32_t)in[1326]<<16)):seed;
-  if(scope&&!microPrepare(w,h,filmSeed))return;
+  if(scope){
+    if(!microPrepare(w,h,filmSeed))return;
+    focusRelief();
+  }
   if(in[1280]>0){
     sitePitch=in[1280]*1e6f/hi(w,h);
+    // One ray in motion cannot sample the pupil. Widen its footprint.
+    if(!q&&in[1378]>0)sitePitch=sqrtf(sq(sitePitch)+sq(in[1280]*1e6f*in[1378]));
     prepareSections(w,h);
   }
   int checker=q<0&&env>=6&&w>2;
@@ -940,7 +1011,8 @@ static void filmPass(int w,int h,int y,int rows,int sample,int q,int limit,int a
     for(int k=0;k<3;k++)sobol[k+2]^=(uint32_t)in[j+k];
   int guide=!q&&w*rows<=131072&&(env==7||env==8||env==9||((env==6||env==12||env==13)&&in[1084]>0));
   FilmPoint film=filmPoint(q?sample:0);
-  for(int i=0;i<w*rows;i++){
+  if(in[1372]>0&&in[1373]<=0)beamRows(w,h,y,rows,sample,q,checker,guide,filmSeed,addSample);
+  else for(int i=0;i<w*rows;i++){
     int px=i%w,py=y+i/w;
     float *extra=guide?out+3*(w*rows+i):0;
     if(extra){extra[0]=extra[1]=extra[2]=0;primaryTag=0;}
@@ -949,11 +1021,11 @@ static void filmPass(int w,int h,int y,int rows,int sample,int q,int limit,int a
     rng=hash(key*1619u+sample*3266489917u)|1;
     float jx=.5f,jy=.5f;
     V p=cam;
+    // A randomly shifted golden-ratio sequence for the first pane.
+    // Use a common sample across wavelengths, independent of lens RNG.
+    if(survey||env==6||env==7||throughGlass)primaryPaneSample=((hash(key+51913u)+sample*2654435769u)>>8)*(1.0f/16777216);
     if(q){
       if(!scope&&in[1098]>0)sampleSun(key,(uint32_t)sample,in[1098]);
-      // A randomly shifted golden-ratio sequence for the first pane.
-      // Use a common sample across wavelengths, independent of lens RNG.
-      if(survey||env==6||env==7||throughGlass)primaryPaneSample=((hash(key+51913u)+sample*2654435769u)>>8)*(1.0f/16777216);
       jx=filmShift(film.x,key);jy=filmShift(film.y,key+757u);
       sampleAngle=TAU*shifted(sobol[2],key+231u);sampleRadius=sqrtf(shifted(sobol[3],key+4919u));
       if(!lensID&&!scope){
@@ -961,14 +1033,32 @@ static void filmPass(int w,int h,int y,int rows,int sample,int q,int limit,int a
       if(blades>=3)radius*=cosf(PI/blades)/cosf((fract(angle/TAU*blades)-.5f)*TAU/blades);
       p=mad(mad(p,right,radius*cosf(angle)),up,radius*sinf(angle));}
     }
+    V band=uni(1);
+    ladderTone=uni(1);
+    float beamE=0,beamTurn=0;
     if(in[1280]>0){
       tapU=fract(jx+.61803399f)-jx;tapV=jy-fract(jy+.41421356f);
-      sensorU=(px+jx-.5f*w)/hi(w,h);
-      sensorV=(.5f*h-py-jy)/hi(w,h);
-      siteU=sensorU-in[1281];siteV=sensorV-in[1282];
-      if(env==13&&in[1363]){
-        sensorU-=in[1342]?in[1346]:in[1281];
-        sensorV-=in[1342]?in[1347]:in[1282];
+      filmPlace(px,py,jx,jy,w,h);
+      tiltU=tiltV=0;
+      if(q&&(in[1372]>0||in[1378]>0)){
+        beamE=beamPlace(key,sample,&beamTurn);
+        if(in[1378]>0){
+          // The pupil spreads each point of light over the film. The place
+          // on the objective also gives the ray its slope through relief.
+          Spot spot=airySpot(beamE,beamTurn);
+          float lean=in[1379]*sampleRadius,side=hi(w,h);
+          V way=unitTurn(sampleAngle*(1/TAU));
+          tiltU=lean*way.x;tiltV=lean*way.y;
+          float dx=spot.x*in[1378]+tiltU*in[1313],dy=spot.y*in[1378]+tiltV*in[1313];
+          if(scope){
+            // The relief of a slide ends 26 pixels beyond the film.
+            float far=side*side*(dx*dx+dy*dy);
+            if(far>sq(scopePad-2)){float reach=(scopePad-2)/sqrtf(far);dx*=reach;dy*=reach;}
+          }
+          jx+=dx*side;jy-=dy*side;
+          siteU+=dx;siteV+=dy;
+          band=spot.band;
+        }
       }
     }
     V d;
@@ -992,6 +1082,9 @@ static void filmPass(int w,int h,int y,int rows,int sample,int q,int limit,int a
       extra[2]=bounceCode(bounce.x)+(bounceCode(bounce.y)<<8)+(bounceCode(bounce.z)<<16);
     }
     rgb=mul(rgb,gain);
+    if(in[1378]>0)rgb=prod(rgb,band);
+    if(in[1314]>0)rgb=prod(rgb,ladderTone);
+    if(in[1372]>0&&in[1373]<1)rgb=mad(uni(beamSignal(beamE,beamTurn)),rgb,in[1373]);
     if(addSample)rgb=add(read3(out+3*i),rgb);
     out[i*3]=rgb.x;out[i*3+1]=rgb.y;out[i*3+2]=rgb.z;
   }
@@ -1032,6 +1125,9 @@ float *prepare(){
      float angle=gain?atan2f(dot(d,right),dot(d,forward)):0;
      if(angle>preceding+.0001f&&angle<3.14f)step=angle-preceding;
      in[1064+j]=preceding+=step;
+     // All of these rays seem to come from the entrance pupil. Its depth
+     // behind the front glass is the eye of the outlines (dist/outline.wgsl).
+     if(j==5&&gain)in[1015]=dot(sub(origin,cam),right)/tanf(angle);
    }
    in[560]=nl;in[561]=filmZ;in[562]=iris;
    for(int i=0;i<nl;i++){

@@ -108,31 +108,10 @@ static inline SurfaceHit silkHit(V p,V d){
    }
    return hit;
 }
-// The pose and water clock are fixed once for each exposure sample.
-// Path termination and throughput belong to the shared integrator.
-static inline Event silkStep(V origin,V dir,int depth,int medium,int limit){
-   V p=origin;
-   V d=dir;
-   SurfaceHit hit=silkHit(p,d);
-   float dist=hit.t;
-   if(hit.type<0){
-     V sky=horizonLight(d);
-     if(depth>0)sky=mul(sky,.84f);
-     return finishPath(sky);
-   }
-   if(hit.type==4){
-     p=mad(p,d,dist);
-     V m=siteNormal(hit.normal,silkRelief(hit,p,d,depth));
-     float mu=sat(-dot(d,m));
-     float fresnel=waterReflectance(mu);
-     if(in[43]>=0.f)fresnel*=.23f+1.31f*sq(cosf(in[43]));
-     V base=lerp(v(.0018f,.008f,.018f),v(.023f,.035f,.051f),smooth(4.f,35.f,dist));
-     if(depth>=limit)return finishPath(base);
-     d=mad(d,m,2.f*mu);
-     p=mad(p,hit.normal,.00012f);
-     return scatterPath(base,uni(lo(1.f,fresnel)*.94f),p,norm(d),medium);
-   }
-   p=mad(p,d,hit.t);
+static V silkColor,silkNormal;
+// The light that a place on the cloth sends back, before any bounce.
+static inline V silkGlow(V origin,V d,SurfaceHit hit,int depth){
+   V p=mad(origin,d,hit.t);
    Relief weave=silkRelief(hit,p,d,depth);
    V n=siteNormal(hit.normal,weave);
    if(dot(d,n)>0.f)n=mul(n,-1.f);
@@ -182,6 +161,34 @@ static inline Event silkStep(V origin,V dir,int depth,int medium,int limit){
      V material=mad(mul(color,co*.86f),lerp(uni(.59f),color,.48f),sheen);
      light=mad(light,prod(tint,material),vis/l2);
    }
-   if(!quality||depth>=limit)return finishPath(light);
-   return diffusePath(light,mul(color,.47f),mad(p,n,.00065f),n,medium);
+   silkColor=color;silkNormal=n;
+   return light;
+}
+// The pose and water clock are fixed once for each exposure sample.
+// Path termination and throughput belong to the shared integrator.
+static inline Event silkStep(V origin,V dir,int depth,int medium,int limit){
+   V p=origin;
+   V d=dir;
+   SurfaceHit hit=silkHit(p,d);
+   float dist=hit.t;
+   if(hit.type<0){
+     V sky=horizonLight(d);
+     if(depth>0)sky=mul(sky,.84f);
+     return finishPath(sky);
+   }
+   if(hit.type==4){
+     p=mad(p,d,dist);
+     V m=siteNormal(hit.normal,silkRelief(hit,p,d,depth));
+     float mu=sat(-dot(d,m));
+     float fresnel=waterReflectance(mu);
+     if(in[43]>=0.f)fresnel*=.23f+1.31f*sq(cosf(in[43]));
+     V base=lerp(v(.0018f,.008f,.018f),v(.023f,.035f,.051f),smooth(4.f,35.f,dist));
+     if(depth>=limit)return finishPath(base);
+     d=mad(d,m,2.f*mu);
+     p=mad(p,hit.normal,.00012f);
+     return scatterPath(base,uni(lo(1.f,fresnel)*.94f),p,norm(d),medium);
+   }
+   V glow=silkGlow(p,d,hit,depth);
+   if(!quality||depth>=limit)return finishPath(glow);
+   return diffusePath(glow,mul(silkColor,.47f),mad(mad(p,d,hit.t),silkNormal,.00065f),silkNormal,medium);
 }

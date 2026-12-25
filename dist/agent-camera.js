@@ -3,16 +3,19 @@ import {observe} from './observation.js'
 import {specimenInfo,travelScale} from './specimen.js'
 import {setField,endField} from './inspection.js'
 import {trackedInfo} from './surface-frame.js'
+import {sceneFacts,probeRecord} from './readout.js'
+import {irisOf} from './wing.js'
 // The tool surface uses degrees, positive elevation, a right-handed camera
 // basis and local scene coordinates. The tracer uses radians and downward pitch.
 import {glass,formats,filmScale} from './world.js'
 import {lensCentre,frameBasis} from './spatial.js'
 import {sunlight} from './mapdata.js'
-import {limitZoom,minimumFocus} from './zoom.js'
+import {canSee,filmWay,seeWith,wayNames} from './eyes-film.js'
+import {limitZoom,minimumFocus,dioptres,metres,infinity,farthest} from './zoom.js'
 import {helios,profileSpec} from './profiles.js'
 import {worldID} from './journey.js'
 import {shelves} from './itinerary.js'
-import {skies} from './weather.js'
+import {skies,turned} from './weather.js'
 import {viewpoints} from './viewpoints.js'
 import {pins,chartOffset} from './earth-navigation.js'
 import {flightHeight,flightPose,terrestrial,clearance,ceiling} from './earth-flight.js'
@@ -45,7 +48,7 @@ export const globe={
 }
 const mobile={
  lampAngle:num(-3600,3600,'Objective lamp azimuth in degrees.'),
- na:num(.05,.95,'Objective numerical aperture.'),offset:num(-20,20,'Objective defocus in micrometres.'),
+ na:num(.05,1.4,'Closes the iris of the objective to this numerical aperture. The turret sets the largest one.'),offset:num(-20,20,'Objective defocus in micrometres.'),
  field:num(endField,4e7,'Physical long-edge field in metres at the tracked site. Pick with action track first.'),
  frameX:num(-2,2,'Horizontal anchor offset from centre, in long-edge units.'),
  frameY:num(-2,2,'Vertical anchor offset from centre, positive up.'),
@@ -56,7 +59,7 @@ const mobile={
  tilt:num(-180,180,'Degrees up relative to the starting pose.'),
  dolly:num(-1000,1000,'Move along the original viewing direction, metres.'),
  truck:num(-1000,1000,'Move right, metres.'),lift:num(-1000,1000,'Move up along the world Y axis, metres.'),
- lens:num(6,2400,'Focal length in mm. Selects ideal zoom.'),focus:num(.00025,1000,'Focus in metres within the active lens range. 1000 = infinity.'),
+ lens:num(6,2400,'Focal length in mm. Selects ideal zoom.'),focus:num(.00025,farthest,'Focus in metres within the active lens range. 1000 = infinity, and a longer distance is meant literally.'),
  aperture:num(1,32,'f-number'),shutter:num(1/8000,4,'Exposure in seconds'),iso:num(50,12800),ev:num(-3,3),
  wb:num(2500,9000,'White balance in kelvin'),hour:num(0,23.99999,'Local clock hour in a district. Recalculates sun.'),
  sunAzimuth:num(-360,360,'Manual sun direction, degrees'),sunElevation:num(-90,90,'Manual sun height, degrees'),
@@ -67,12 +70,14 @@ const mobile={
 }
 export const motionKeys={...mobile,...globe}
 export const cameraSchema=obj({...motionKeys,
+ view:choice(['probe','model'],'What forms the picture of a tracked surface or a slide below a field of 70 µm. Default probe: electron microscopes and then scattering, with their real resolution and noise. Model shows a coloured drawing instead.'),
  optic:choice(optics),sensor:choice(sensors),film:choice(stocks),auto:bool('Set false for manual ISO, shutter and aperture.'),
  blades:int(0,16,'0 for round, otherwise 3–16'),polarizer:num(-1,180,'-1 disables polarization.'),
  time:num(0,2800,'Absolute simulation seconds. Earlier times replay the recorded simulation.'),
  date:{type:'string',description:'District calendar day YYYY-MM-DD',maxLength:10},
  weather:choice(weather,'Mapped cities, Quay or Estuary.'),
  people:num(0,1.5),traffic:num(0,1.5),wildlife:num(0,1),neon:num(0,4),fill:num(0,4),
+ see:choice(wayNames,'What the picture is made of. heat: warmth of surfaces, infrared: 850 nm, bee: ultraviolet, flash: light on its way, x-ray, night: image tube, dog, bat: echoes, radio: wifi and phones, polarised. All in streets, night and dog in every scene.'),
  fluid:choice(fluids),wetting:num(0,1),glassMM:num(.5,8),paneTilt:num(0,90),
  water:num(-.12,.28,'Studio water height in metres'),dispersion:num(0,3,'Studio glass dispersion')
 })
@@ -87,9 +92,9 @@ export function describeCamera(s){
    position:eye.map(round),forward:basis[0].map(round),
    yaw:round(s.yaw/rad),pitch:round(-s.pitch/rad),lens,focus,aperture:s.stop,shutter:s.shutter,
    iso:s.iso,wb:s.wb,ev:s.ev,auto:!!s.auto,optic:optics[s.optic||0]||'custom',film:stocks[s.film||0],
-   sensor:sensors[s.sensor||0],sensorMM:formats[s.sensor||0].slice(1,3),time:s.time,wind:s.wind,blades:s.blades,polarizer:s.polar,
+   sensor:sensors[s.sensor||0],sensorMM:formats[s.sensor||0].slice(1,3),time:s.time,wind:s.wind,...filmWay(s)&&{see:wayNames[filmWay(s)]},blades:s.blades,polarizer:s.polar,
    ...(slide?{field:slide.field,site:slide,optic:'objective',frameX:s.specimen.anchor?.[0]||0,
-     frameY:-(s.specimen.anchor?.[1]||0),lampAngle:s.specimen.angle,na:s.specimen.na??.25,offset:s.specimen.offset||0}:{}),
+     frameY:-(s.specimen.anchor?.[1]||0),lampAngle:s.specimen.angle,na:irisOf(s.specimen,slide.field),offset:s.specimen.offset||0}:{}),
    ...(s.inspect?{field:s.inspect.field,site:trackedInfo(s),
      frameX:(s.inspect.base?.u||0)+(s.inspect.panX||0),frameY:(s.inspect.base?.v||0)+(s.inspect.panY||0),macro:{subject:s.inspect.name,deepFocus:s.inspect.deep,relay:s.inspect.ratio,spotEV:s.inspect.meter||0}}:{}),
    ...(s.type<=6?{sunAzimuth:round(s.az/rad),sunElevation:round(s.alt/rad)}:{}),
@@ -101,7 +106,7 @@ export function describeCamera(s){
      wetness:s.rain,haze:s.weather,weather:weather[s.forecast||0],intensity:s.weatherStrength??.8,
      viewpoints:viewpoints[s.field]?.map(p=>p.name)}:{}),
    ...(s.type===13?{fluid:fluids[s.fluid],density:s.density,sheet:s.sheet,glassMM:s.glassMM,wetting:s.wetting}:{}),
-   units:s.field==='drop'?'scene units':'metres'}
+   units:s.field==='drop'?'scene units':'metres',...probeRecord(sceneFacts(s))}
 }
 export function globePose(p){
  for(const k of Object.keys(p))if(!Object.hasOwn(globe,k)&&!['position','lookAt','truck','lift','dolly','pitch','pan','tilt','lens','focus','aperture','sensor','iso','shutter','wb','film','auto','ev','blades','polarizer','time','wind','date','hour','haze','wetness','weather','intensity','people','traffic','wildlife','fill','neon'].includes(k))
@@ -120,7 +125,7 @@ function checkPose(s,p){
  if(p.poolDepth!==undefined&&s.type!==4)throw Error('Pool depth requires Sun Pool.')
  if(p.waves!==undefined&&(s.type<6||!hasFreeSurface(s)))throw Error('Wave scale requires a district or Silk.')
  if(any(p,['water','dispersion'])&&s.type>5)throw Error('Open a tabletop studio for water and dispersion controls.')
- if(p.date!==undefined&&(!/^\d{4}-\d\d-\d\d$/.test(p.date)||!Number.isFinite(Date.parse(p.date))||new Date(p.date).toISOString().slice(0,10)!==p.date||+p.date.slice(0,4)<1900||+p.date.slice(0,4)>2199))throw Error('Choose a valid YYYY-MM-DD between 1900 and 2199.')
+ if(p.date!==undefined&&(!/^\d{4}-\d\d-\d\d$/.test(p.date)||!Number.isFinite(Date.parse(p.date))||new Date(p.date).toISOString().slice(0,10)!==p.date||+p.date.slice(0,4)<1850||+p.date.slice(0,4)>2199))throw Error('Choose a valid YYYY-MM-DD between 1850 and 2199.')
  if(p.blades===1||p.blades===2)throw Error('Use 0 or 3–16 blades.')
  if(p.optic&&p.optic!=='zoom'&&p.lens!==undefined)throw Error('A prime has fixed focal length. Choose optic or lens.')
  if(p.lookAt&&any(p,['yaw','pitch','pan','tilt']))throw Error('Choose lookAt or angles.')
@@ -158,6 +163,10 @@ function geographicPose(s,{lat,lon,altitude},gate){
  const {target,landing,pitch,focus,lens,optic,profile,blades,stop}=local
  return {target,landing,pitch,focus,lens,optic,profile,blades,stop,distance:0,inspect:undefined}
 }
+function chooseView(place,view){
+ if(view==='model')place.view=view
+ else delete place.view
+}
 export function cameraPatch(s,p,gate){
  if(terrestrial(s)&&any(p,['lat','lon','altitude'])){
    if((s.field||s.overlook)&&any(p,['lat','lon']))throw Error('Use local positions and altitude in an authored landscape.')
@@ -182,9 +191,11 @@ export function cameraPatch(s,p,gate){
    for(const key of ['iso','time','wb','ev','auto','shutter'])if(p[key]!==undefined)out[key]=p[key]
    if(p.sensor!=null)out.sensor=sensors.indexOf(p.sensor)
    if(p.film!=null)out.film=stocks.indexOf(p.film)
+   if(p.view!=null)chooseView(m,p.view)
    return out
  }
  if(any(p,['na','offset','lampAngle']))throw Error('Choose an objective to adjust this control.')
+ if(p.view!=null&&!s.inspect?.site)throw Error('Use lumen_pick with action track before choosing a view.')
  const move=any(p,['position','lookAt','truck','lift','dolly'])
  if(any(p,['field','frameX','frameY'])||!move&&s.inspect?.base&&any(p,['yaw','pitch','tilt','pan'])){
    if(!s.inspect?.base?.field)throw Error('Use lumen_pick with action track before setting a physical field.')
@@ -204,6 +215,8 @@ export function cameraPatch(s,p,gate){
  for(const [k,values] of [['weather',weather],['fluid',fluids],['sensor',sensors],['film',stocks]]){
    if(p[k]!=null)out[k==='weather'?'forecast':k]=values.indexOf(p[k])
  }
+ // What lies on the street stays there and goes the way of all water.
+ if(['forecast','weatherStrength','rain'].some(k=>k in out&&out[k]!==s[k]))Object.assign(out,turned(s,out))
  if(p.optic!==undefined||p.lens!==undefined){
    out.optic=p.lens!==undefined?0:optics.indexOf(p.optic)
    if(!s.optic&&out.optic)out.zoomMemory=s.lens
@@ -213,6 +226,14 @@ export function cameraPatch(s,p,gate){
      if(out.optic===5)out.stop??=helios.fStop
    }
    out.profile=undefined
+ }
+ if(p.see!=null){
+   const way=wayNames.indexOf(p.see)
+   if(!canSee(s,way))throw Error('This scene cannot be seen that way. A street can.')
+   // The eagle's lens comes and goes with it.
+   const seen=seeWith({eyes:s.eyes,lens:out.lens??s.lens},way)
+   if(seen.lens!==(out.lens??s.lens))out.lens=seen.lens
+   out.eyes=way;out.eyesPalette=0
  }
  const optic=out.optic??s.optic??0
  const spec=glass[optic]||profileSpec(s.profile)
@@ -226,7 +247,7 @@ export function cameraPatch(s,p,gate){
      const [x,y,z]=p.lookAt.map((v,i)=>v-pos[i]),d=Math.hypot(x,y,z)
      if(d<1e-6)throw Error('lookAt cannot coincide with the camera.')
      yaw=Math.atan2(x,z);pitch=-Math.atan2(y,Math.hypot(x,z))
-     out.focus??=Math.min(1000,d)
+     out.focus??=metres({},1/d)
    }
    if(Math.abs(pitch)>Math.PI/2+1e-8)throw Error('Elevation must stay within ±90 degrees.')
    const forward=frameBasis({yaw,pitch})[0]
@@ -235,6 +256,7 @@ export function cameraPatch(s,p,gate){
  if(s.inspect){
    if(move||p.optic!==undefined&&optic!==s.optic)out.inspect=undefined
    else if(p.focus!==undefined||p.aperture!==undefined)out.inspect={...out.inspect||s.inspect,deep:false}
+   if(p.view!=null&&!(Object.hasOwn(out,'inspect')&&!out.inspect))chooseView(out.inspect={...out.inspect||s.inspect},p.view)
  }
  const near=optic?spec[3]:minimumFocus(Object.hasOwn(out,'inspect')?{...s,inspect:out.inspect}:s)
  if(out.focus!=null||out.optic!=null)out.focus=Math.max(near,out.focus??s.focus)
@@ -280,7 +302,12 @@ export function pathFor(base,earth,{keyframes=[],duration,easing='smooth'},count
  const interpolate=(a,b,t,key)=>{
    if(Array.isArray(a))return a.map((v,j)=>v+(b[j]-v)*t)
    if(typeof a!=='number')return t<1?a:b
-   if(key==='focus')return 1/((1-t)/a+t/b)
+   if(key==='focus'){
+     // Films within a kilometre keep their exact frames. Only a longer
+     // distance has to know that 1000 stands for infinity.
+     if(Math.max(a,b)<=infinity)return 1/((1-t)/a+t/b)
+     return t?t<1?metres({},(1-t)*dioptres({},a)+t*dioptres({},b)):b:a
+   }
    if(key==='altitude'&&Math.min(a,b)<=0){
      // A chart can descend across sea level. Use the signed extension
      // of log distance, linear within a metre of the local datum.

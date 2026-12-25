@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
 import {engine} from '../dist/world.js'
 import {readSlide} from '../dist/matter.js'
+import {compositions} from '../dist/composition.js'
 import {edgeOf,entryField} from '../dist/matter-depth.js'
 import {specimenScene} from '../dist/specimen.js'
 import {sceneFrame} from '../dist/scene-frame.js'
@@ -39,11 +40,13 @@ function sweep(name,draw,edges){
  }
 }
 const edges=[450,40,.18*w,.108*w,.00009*w,8.5,1.45,.48,.1,.008,.0001,.000052,.0000044,.00000194,.0000016]
-for(let i=0;i<9;i++){
- const m=readSlide('https://example.test/?slide='+i+'&seed=8322&material='+(i%6))
+// Every slide with one of the first materials, then every other material.
+const slides=[...Array.from({length:9},(_,i)=>[i,i%6]),...compositions.map((_,id)=>[2,id]).slice(6)]
+for(const [i,material] of slides){
+ const m=readSlide('https://example.test/?slide='+i+'&seed=8322&material='+material)
  m.z=edgeOf(m)
  const entry=entryField(m,w,h)
- sweep('slide'+i,nm=>{
+ sweep('slide'+i+' '+compositions[material].name,nm=>{
    const s={...m,z:m.z-Math.max(0,Math.log2(nm/entry)),deep:nm<entry?{entry,nm,x:0,y:0}:null}
    return sample(specimenScene(s))
  },[entry,entry/4,...edges])

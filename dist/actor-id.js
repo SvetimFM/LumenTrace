@@ -1,10 +1,10 @@
+import {styleOf,tinted} from './solids.js'
+export {actorLimit,dynamicWords} from './budget.js'
 // Buffer indices and sort order are temporary. Keep the host mapping
 // only while the exact immutable geometry sent with a pick is resident.
 // At most two 8-word BVH nodes, a 16-word solid and one four-word
 // material transform per moving part. Keep in sync with optics/street.h.
 // Every participant gets a silhouette before details exhaust the packet.
-export const actorLimit=16384
-export const dynamicWords=4+36*actorLimit
 const groups=new WeakMap(),cells=new WeakMap()
 export function indexCells(buffer,parts){
  cells.set(buffer,parts)
@@ -19,8 +19,19 @@ export function tagActor(buffer,hit,offset){
  const leaf=(offset-buffer[1])/16
  const cell=cells.get(buffer)?.[leaf]?.cell
  if(cell){hit.cell={...cell};return}
- const item=groups.get(buffer)?.find(g=>(g.actor||g.flight)&&leaf>=g.first&&leaf<g.end)
+ const item=groups.get(buffer)?.find(g=>(g.actor||g.flight||g.animal||g.thing!=null||g.made!=null)&&leaf>=g.first&&leaf<g.end)
  if(!item)return
+ // A record of scene.made (dist/made.js): the hit names its id.
+ if(item.made!=null){delete hit.actorRest;hit.made=item.made;if(item.animal)hit.animal=item.animal;return}
+ // One solid of a thing. The object gives the place on it, not the solid. A
+ // number below 0 is the door of a shop, which the map knows by its address.
+ if(item.thing!=null){
+   delete hit.actorRest
+   if(item.thing<0){hit[0]=-4;Object.defineProperty(hit,'instance',{value:-1-item.thing})}else hit[0]=item.thing
+   return
+ }
+ // An animal is one skin. It answers with its name.
+ if(item.animal){hit.animal=item.animal;return}
  if(item.flight){
    hit.flight=item.flight.slice()
    hit.flight[11]=item.joints[leaf]
@@ -41,7 +52,10 @@ export function tagInstance(geometry,hit,offset){
  if(!hit||!buffer||offset<buffer[1])return
  const entry=addresses.get(buffer)?.[(offset-buffer[1])/16]
  if(entry!=null&&hit[5]!==20&&![4,5].includes(hit[5]))
-   Object.defineProperty(hit,'instance',{value:entry})
+   Object.defineProperties(hit,{instance:{value:entry},solid:{value:offset}})
+ if(tinted(buffer,offset,hit[9]))Object.defineProperty(hit,'tinted',{value:true})
+ const style=styleOf(buffer,offset)
+ if(style!=null)Object.defineProperty(hit,'style',{value:style})
 }
 
 // Worker replies and direct lens queries carry the same winning chart.

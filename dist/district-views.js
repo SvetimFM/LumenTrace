@@ -3,11 +3,17 @@
 // Keep its identity out of recipes and transferable worker packets.
 import {indexInstances} from './actor-id.js'
 
-const owners=new WeakMap()
+const owners=new WeakMap(),chambers=new WeakMap()
 export function identifyDistrict(map,city){
  owners.set(city,map)
+ // Every city says where rooms are that one can be in. They belong to the map.
+ if(map&&city.rooms?.length){
+   if(!chambers.has(map))chambers.set(map,new Map())
+   for(const r of city.rooms)chambers.get(map).set(r.i,r)
+ }
  return indexInstances(city)
 }
+export const knownRooms=map=>chambers.get(map)?.values()??[]
 export const districtMap=city=>owners.get(city)
 
 // Four entries make a linear scan cheaper than constructing compound keys.

@@ -31,14 +31,14 @@
 #earthFlight .efActions{gap:10px}
 #earthFlight .efActions button{height:50px;font-size:15px;padding:0 24px}
 #earthFlight .efActions .efGo{min-width:144px;background:var(--ember);color:#171007;border:none;font-weight:630}
-#earthFlight :is(.efHead,.efPlace>:not(.efActions),.efPlaces,.efCredit,.efMarks,.efMark,.efFilm,.efScales,.efShade){transition:opacity .7s}
-#earthFlight.efFlying :is(.efHead,.efPlace>:not(.efActions),.efPlaces,.efCredit,.efMarks,.efMark,.efFilm,.efScales,.efShade){opacity:0;pointer-events:none}
+#earthFlight :is(.efHead,.efPin>*,.efPlaces,.efCredit,.efMarks,.efMark,.efFilm,.efScales,.efShade){transition:opacity .7s}
+#earthFlight.efFlying :is(.efHead,.efPin>*,.efPlaces,.efCredit,.efMarks,.efMark,.efFilm,.efScales,.efShade){opacity:0;pointer-events:none}
 #earthFlight.efFlying .efActions .efGo{background:#0b1019a6;color:#e3ecf8;border:1px solid #ffffff3d;min-width:0}
 #earthFlight .efActions .efGo:enabled:hover{background:#ffac83}
 #earthFlight .efLevel{width:clamp(230px,21vw,360px);font-size:13px}
 #earthFlight .efLevel>div{justify-content:space-between;color:#e3ecf8}
 #earthFlight .efLevel output{font-size:18px;color:white;letter-spacing:-.03em}
-#earthFlight .efLevel input{display:block;width:100%;margin:0;height:45px;appearance:none;background:repeating-linear-gradient(90deg,#ffffff82 0 1px,transparent 1px 4%) center/100% 7px no-repeat,repeating-linear-gradient(90deg,#ffffff9c 0 1px,transparent 1px 20%) center/100% 15px no-repeat;touch-action:none}
+#earthFlight .efLevel input{display:block;width:100%;margin:0;height:39px;appearance:none;background:repeating-linear-gradient(90deg,#ffffff82 0 1px,transparent 1px 4%) center/100% 7px no-repeat,repeating-linear-gradient(90deg,#ffffff9c 0 1px,transparent 1px 20%) center/100% 15px no-repeat;touch-action:none}
 #earthFlight .efLevel input::-webkit-slider-thumb{appearance:none;width:4px;height:25px;background:var(--ember);border-radius:3px}
 #earthFlight .efLevel input::-moz-range-thumb{width:4px;height:25px;border:none;background:var(--ember);border-radius:3px}
 #earthFlight .efLevel .efHelp{font-size:12px;color:#c4cedd}
@@ -49,7 +49,14 @@
 #earthFlight .efMark span:before{content:'';position:absolute;top:13px;right:100%;width:28px;height:1px;background:white}
 #earthFlight .efMark span:after{content:'';position:absolute;top:13px;right:calc(100% + 28px);transform-origin:right;transform:rotate(-54deg);width:26px;height:1px;background:white}
 #earthFlight .efMark.efLeft,#earthFlight .efLeft span{transform:scaleX(-1)}
-#earthFlight .efLeft span:before,#earthFlight .efLeft span:after{display:none}
+#earthFlight .efMark.efDown,#earthFlight .efDown span{transform:scaleY(-1)}
+#earthFlight .efMark.efLeft.efDown,#earthFlight .efLeft.efDown span{transform:scale(-1)}
+#earthFlight .efBare span{visibility:hidden}
+#earthFlight .efLeft span:before{right:auto;left:100%}
+#earthFlight .efLeft span:after{right:auto;left:calc(100% + 28px);transform-origin:left;transform:rotate(54deg)}
+#earthFlight .efDown span:before,#earthFlight .efDown span:after{top:auto;bottom:13px}
+#earthFlight .efDown span:after{transform:rotate(54deg)}
+#earthFlight .efLeft.efDown span:after{transform:rotate(-54deg)}
 #earthFlight .efSmall span{display:none}
 #earthFlight .efStatus{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#0b1019c9;border-radius:14px;padding:14px 18px;text-align:center;pointer-events:none}
 #earthFlight .efCredit{position:absolute;bottom:max(2.5vh,env(safe-area-inset-bottom));left:var(--pad);font-size:10px;color:#bac5d3}
@@ -66,7 +73,7 @@
  #earthFlight .efBrand b{font-size:9px;letter-spacing:.11em}
  #earthFlight .efFoot{bottom:max(46px,calc(env(safe-area-inset-bottom) + 36px));flex-direction:column-reverse;align-items:stretch;gap:16px}
  #earthFlight .efLevel{width:100%}
- #earthFlight .efLevel input{height:32px}
+ #earthFlight .efLevel input{height:26px}
  #earthFlight .efLevel .efHelp{display:none}
  #earthFlight .efPlace{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between}
  #earthFlight h1{font-size:42px;order:-1;margin:0 0 0 -2px}
@@ -91,7 +98,7 @@
  #earthFlight .efActions{margin:0;gap:7px}
  #earthFlight .efActions button,#earthFlight .efActions .efGo{height:40px;font-size:13px;padding:0 14px;min-width:0}
  #earthFlight .efLevel{width:32vw}
- #earthFlight .efLevel input{height:35px}
+ #earthFlight .efLevel input{height:29px}
  #earthFlight .efLevel output{font-size:15px}
  #earthFlight .efZone{font-size:9px;letter-spacing:.10em}
  #earthFlight .efCredit{bottom:8px}
@@ -107,7 +114,7 @@
 #earthFlight .efMarks button:after{content:'';width:9px;height:9px;background:#fff;border:1px solid #14182188;border-radius:50%;box-shadow:0 0 0 4px #0004}
 #earthFlight .efMarks button:hover:after{background:var(--ember);box-shadow:0 0 0 6px #ff854b6b}
 #earthFlight .efMarks button:hover:before,#earthFlight .efMarks button:focus-visible:before{content:attr(title);position:absolute;bottom:31px;padding:5px 10px;border-radius:6px;background:#090d15cf;font-size:13px}
-#earthFlight .efScales{margin:-6px -6px -8px}
+#earthFlight .efScales{margin:0 -6px -8px}
 #earthFlight .efScales button{height:34px;letter-spacing:-.01em;border:none;color:#ecf3ff;font-size:12px;backdrop-filter:none;background:none;padding:0 7px;text-shadow:0 1px 5px #0008}
 #earthFlight .efBackdrop{position:absolute;inset:0;display:grid;place-items:center;z-index:4;background:#03060b55;backdrop-filter:blur(9px);padding:10px}
 #efPicker{width:min(450px,95vw);max-height:calc(100dvh - 20px);overflow-y:auto;touch-action:pan-y;border:1px solid #ffffff26;border-radius:24px;padding:20px;background:linear-gradient(149deg,#242933,#13171f 85%);box-shadow:0 24px 100px #0009;scrollbar-width:thin}
@@ -132,6 +139,8 @@
 @media(max-width:730px),(max-aspect-ratio:4/5){
  #earthFlight .efPlace h1,#earthFlight .efPlace h1.efLong{font-size:clamp(30px,9vw,45px);margin:0}
  #earthFlight .efHint{width:100%;font-size:12px;margin:6px 0 0}
+ #view:not([data-beside],[data-margin=stack]) #earthFlight .probePanel{margin:3px 0 8px}
+ #view:not([data-beside],[data-margin=stack]) #earthFlight .probeTable{max-height:min(340px,100vh - 410px)}
  #earthFlight .efFoot{gap:13px}
  #earthFlight .efActions{margin-top:13px}
  #earthFlight .efScales button{height:30px}
@@ -143,6 +152,8 @@
  #earthFlight .efPlace h1,#earthFlight .efPlace h1.efLong{font-size:32px;margin-bottom:5px}
  #earthFlight .efPlace .efHint{font-size:11px;margin:0 0 8px;max-width:220px}
  #earthFlight .efActions{margin-top:6px}
+ #earthFlight .efPlace .probePanel{margin:0 0 4px}
+ #earthFlight .efPlace .efHint{margin-bottom:5px}
  #earthFlight .efLevel .efScales button{height:28px;font-size:11px}
  #earthFlight .efPlace .efCoords{display:none}
 }
@@ -151,14 +162,161 @@
 #earthFlight .efPhoto.exposing{border-color:var(--ember);color:var(--ember)}
 #earthFlight .efPhoto.exposing svg{display:none}
 #earthFlight .efPhoto.exposing:before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;background:currentColor}
+/* The result of an exposure lies over the marks of the globe. */
+#view:not([data-beside]) #earthFlight .efFilm:has(button){z-index:3;padding:4px 4px 4px 11px;border-radius:13px;background:#0b0e14f2;text-shadow:none}
 @media(max-width:490px){#earthFlight .efFilm{bottom:auto;top:78px;font-size:10px}}
 @media(max-width:358px){#earthFlight .efFilm{top:100px}}
 
 #earthFlight .efFilm :is(.efDNG,.efReview){pointer-events:auto;color:var(--ember);margin-left:9px;padding:8px 11px;border-radius:10px;background:#101319dc;font:500 12px Inter,system-ui,sans-serif;border:1px solid #ffffff32}
 @media(max-width:490px){
- #earthFlight .efFilm:has(button){top:max(95px,calc(env(safe-area-inset-top) + 77px));display:flex;align-items:center;max-width:88vw}
+ #earthFlight .efFilm:has(button){top:max(88px,calc(env(safe-area-inset-top) + 72px));display:flex;align-items:center;max-width:88vw}
  #earthFlight .efFilm :is(.efDNG,.efReview){white-space:nowrap;margin-left:6px;padding:8px}
 }
 
 #earthFlight #efPicker button.efPairs{width:100%;margin-top:10px;min-height:39px;padding:8px 7px;background:#b8e4ff10;border-color:#b8e4ff36;color:#c7e6fa;font-size:13px;border-radius:10px;white-space:normal}
 #earthFlight #efPicker button.efPairs:hover{background:#b8e4ff24}
+#earthFlight :is(.efTitle,.efTools,.efPin){display:contents}
+#earthFlight .efHead .efMeta{order:1}
+#earthFlight .efHead :is(.efTurn,.efReset,.efPhoto,.efClose){order:2}
+#earthFlight .efHead .efExplore svg{display:none}
+
+#earthFlight :is(.efMeta,.efHint) :is(b,i){font:inherit}
+/* Free margins: the pin and its place stand on the left of the frame, the
+   flight and the shutter on the right, like the controls of the camera. */
+#view[data-beside] #earthFlight{
+ display:grid;grid-template:auto minmax(0,1fr) auto auto/var(--gate-x) var(--gate-w) minmax(0,1fr);
+ padding:var(--foot) 0;color:var(--ink);letter-spacing:-.01em
+}
+#view[data-beside] #earthFlight :is(.efHead,.efFoot){display:contents}
+#view[data-beside] #earthFlight .efShade{display:none}
+#view[data-beside] #earthFlight :is(.efTitle,.efPlace,.efTools,.efLevel,.efFilm,.efCredit){
+ position:static;width:var(--column);max-width:none;margin:0 var(--near);text-shadow:none;z-index:1
+}
+#view[data-beside] #earthFlight :is(.efTitle,.efPlace,.efFilm,.efCredit){grid-column:1;justify-self:end}
+#view[data-beside] #earthFlight :is(.efTools,.efLevel){grid-column:3;justify-self:start}
+#view[data-beside] #earthFlight .efTitle{grid-row:1;display:flex;flex-direction:column;gap:5px;min-height:20px;padding-bottom:calc(var(--foot) + 4px)}
+#view[data-beside] #earthFlight .efBrand{margin:0;line-height:20px}
+#view[data-beside] #earthFlight .efBrand b{display:inline;font-size:11px;letter-spacing:.09em;color:var(--ink)}
+#view[data-beside] #earthFlight .efMeta{display:block;position:static;margin:0;font-size:12.5px;color:var(--quiet);white-space:normal}
+#view[data-beside] #earthFlight .efPlace{grid-row:2;align-self:start;display:block}
+#view[data-beside] #earthFlight .efPin{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+#view[data-beside] #earthFlight .efPin h1{order:-1;margin:0;font-size:29px;line-height:1.1;font-weight:520;letter-spacing:-.045em;text-shadow:none;overflow-wrap:anywhere}
+#view[data-beside] #earthFlight .efPin h1.efLong{font-size:23px}
+#view[data-beside] #earthFlight button.efCoords{display:block;min-height:0;padding:3px 0;max-width:none;text-align:left;white-space:pre-line;color:var(--quiet);font-size:11px;letter-spacing:0;text-shadow:none}
+#view[data-beside] #earthFlight button.efCoords:before{display:none}
+#view[data-beside] #earthFlight button.efCoords:hover{color:var(--ink);background:none}
+/* One hint a line, like those of the camera. */
+#view[data-beside] #earthFlight .efHint i{display:none}
+#view[data-beside] #earthFlight .efHint b{display:block}
+#view[data-beside] #earthFlight .efHint{margin:4px 0 0;max-width:none;width:auto;color:var(--quiet);font-size:12.5px;line-height:1.5}
+#view[data-beside] #earthFlight .probePanel{position:static;width:auto;margin-top:12px}
+#view[data-beside] #earthFlight .probeTable{right:auto;left:calc(var(--gate-x) + 8px);bottom:10px}
+#view[data-beside] #earthFlight .efPlace:has(.probeTable:not([hidden])){z-index:9}
+#view[data-beside] #earthFlight .efActions{flex-direction:column;align-items:stretch;gap:var(--space);margin:16px 0 0;width:auto}
+#view[data-beside] #earthFlight .efActions button{height:var(--row);min-width:0;flex:none;padding:0 12px;border-radius:10px;font-size:13px;justify-content:flex-start;gap:9px;backdrop-filter:none;-webkit-backdrop-filter:none}
+#view[data-beside] #earthFlight .efActions .efPlaces{justify-content:space-between;background:var(--chip);border:1px solid var(--edge);color:var(--ink);font-weight:500}
+#view[data-beside] #earthFlight .efActions .efPlaces:hover{background:#262626}
+#view[data-beside] #earthFlight .efActions svg{width:17px;height:17px}
+#view[data-beside] #earthFlight .efFilm{grid-row:3;pointer-events:auto;display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:var(--ink);font-size:11.5px;top:auto;bottom:auto}
+#view[data-beside] #earthFlight .efFilm[hidden]{display:none}
+#view[data-beside] #earthFlight .efFilm :is(.efDNG,.efReview){margin:0;padding:6px 9px;background:var(--chip);border-color:var(--edge);border-radius:8px}
+#view[data-beside] #earthFlight .efCredit{grid-row:4;margin-top:9px;color:#77777b;font-size:10.5px;line-height:1.45;letter-spacing:0}
+#view[data-beside] #earthFlight .efTools{grid-row:1/3;align-self:start;display:flex;flex-direction:column}
+#view[data-beside] #earthFlight .efTools button{
+ order:0;width:auto;height:34px;margin:0;padding:0 10px;border:0;border-radius:9px;justify-content:flex-start;gap:11px;
+ color:var(--ink);background:none;font-size:13px;font-weight:500;backdrop-filter:none;-webkit-backdrop-filter:none
+}
+#view[data-beside] #earthFlight .efTools button:enabled:hover{background:#222}
+#view[data-beside] #earthFlight .efTools svg{display:block;width:18px;height:18px;opacity:.86;flex:none}
+#view[data-beside] #earthFlight .efTools button span{display:none}
+#view[data-margin=side] #earthFlight .efTools button:before{content:attr(aria-label);order:1;flex:1;text-align:left;width:auto;height:auto;background:none;border-radius:0}
+#view[data-margin=side] #earthFlight .efTools .efExplore:before{content:'Explore'}
+#view[data-margin=side] #earthFlight .efTools button[aria-keyshortcuts]:after{content:attr(aria-keyshortcuts);order:2;color:var(--quiet);font-size:11.5px;font-weight:450}
+#view[data-margin=side] #earthFlight .efTools button.efClose[aria-keyshortcuts]:after{content:'Esc'}
+/* The icons stand over the altitude scale. */
+#view[data-margin=side] #earthFlight .efTools{width:calc(var(--column) + 20px);margin-left:calc(var(--near) - 10px)}
+/* A new letter lights a dot beside the envelope, so its key stays readable. */
+#view[data-margin=side] #earthFlight .efTools #orbitLetters[data-unread=true]:after{position:static;width:auto;height:auto;border-radius:0;background:none;box-shadow:none}
+#view[data-beside] #earthFlight .efTools #orbitLetters[data-unread=true]{background:radial-gradient(circle at 28px 10px,#ff905a 3px,#0000 3.8px)}
+#view[data-beside] #earthFlight .efTools .exposing{color:var(--ember)}
+#view[data-margin=side] #earthFlight .efTools .exposing:before{content:'Cancel exposure'}
+#view[data-beside] #earthFlight .efLevel{grid-row:3/5;align-self:end;display:block;padding-bottom:26px}
+#view[data-beside] #earthFlight .efLevel .efZone{font-size:11px;letter-spacing:.05em;color:var(--quiet);text-transform:none;font-weight:500}
+#view[data-beside] #earthFlight .efLevel output{font-size:16px;color:var(--ink)}
+#view[data-beside] #earthFlight .efLevel input{height:34px}
+#view[data-beside] #earthFlight .efScales{margin:0 -7px;text-shadow:none}
+#view[data-beside] #earthFlight .efScales button{height:28px;border-radius:8px;text-shadow:none;color:var(--quiet)}
+#view[data-beside] #earthFlight .efScales button:hover{background:#222;color:var(--ink)}
+#view[data-beside]:has(>#earthFlight) #formatSize{visibility:visible}
+
+#view[data-margin=slim] #earthFlight .efPin h1,#view[data-margin=slim] #earthFlight .efPin h1.efLong{font-size:18px;letter-spacing:-.03em}
+#view[data-margin=slim] #earthFlight .efHint{font-size:11.5px}
+#view[data-margin=slim] #earthFlight .efMeta{font-size:11.5px}
+#view[data-margin=slim] #earthFlight .efMeta i{display:none}
+#view[data-margin=slim] #earthFlight .efMeta b{display:block}
+#view[data-margin=slim] #earthFlight .efFilm{font-size:11px;letter-spacing:-.025em}
+#view[data-margin=slim] #earthFlight .efActions button{padding:0 9px;font-size:12px}
+#view[data-margin=slim] #earthFlight .efActions :is(.efGo,.efPlaces) svg{display:none}
+#view[data-margin=slim] #earthFlight .efTools{align-items:flex-start;margin-left:calc(var(--near) - 6px)}
+#view[data-margin=slim] #earthFlight .efTools button{width:38px;height:38px;justify-content:center;padding:0}
+#view[data-margin=slim] #earthFlight .efLevel>div{flex-wrap:wrap}
+/* The three heights stay at their places under the scale, or its two ends do. */
+#view[data-margin=slim] #earthFlight .efLevel{container-type:inline-size}
+#view[data-margin=slim] #earthFlight .efScales{margin:0 -2px}
+#view[data-margin=slim] #earthFlight .efScales button{padding:0 2px;font-size:11px;letter-spacing:-.03em}
+@container (max-width:104px){#view[data-margin=slim] #earthFlight .efScales button:nth-child(2){display:none}}
+
+/* A low column gives the probe one line: its name and what it resolves. */
+@media(max-height:780px){
+ #view[data-margin=side] #earthFlight .efActions{margin-top:12px}
+ #view[data-margin=slim] #earthFlight .efActions{margin-top:6px}
+ #view[data-beside] #earthFlight .probePanel{margin-top:5px}
+ #view[data-margin=side] #earthFlight .probeLine>*{display:none}
+ #view[data-margin=side] #earthFlight .probeLine>:is(b:first-child,b:nth-last-child(3),i:nth-last-child(4)){display:inline}
+}
+@media(max-height:710px){#view[data-margin=side] #earthFlight .efHint{display:none}}
+/* A small upright phone keeps the line of the probe and drops the hints. */
+@media(max-width:490px) and (max-height:700px){#earthFlight .efPin .efHint{display:none}}
+@media(max-height:660px){
+ #view[data-margin=side] #earthFlight .efTitle{flex-direction:row;align-items:baseline;gap:8px;min-height:0;padding-bottom:5px}
+ #view[data-margin=side] #earthFlight .efBrand{line-height:16px}
+ #view[data-margin=side] #earthFlight .efBrand b{font-size:10px}
+ #view[data-margin=side] #earthFlight .efMeta{font-size:11px;white-space:nowrap}
+ #view[data-margin=side] #earthFlight .efPin h1,#view[data-margin=side] #earthFlight .efPin h1.efLong{font-size:21px}
+ #view[data-margin=side] #earthFlight .efCredit{display:none}
+ #view[data-margin=side] #earthFlight .efActions{margin-top:8px}
+ #view[data-margin=side] #earthFlight .efTools{display:grid;grid-template-columns:repeat(4,minmax(0,36px));gap:4px 6px;width:var(--column);margin-left:var(--near)}
+ #view[data-margin=side] #earthFlight .efTools button{width:auto;min-width:0;justify-content:center;padding:0;border:1px solid var(--edge);background:var(--chip)}
+ #view[data-margin=side] #earthFlight .efTools button:is(:not(.efExplore),.efExplore):before,#view[data-margin=side] #earthFlight .efTools button[aria-keyshortcuts]:is(:not(.efClose),.efClose):after{content:none}
+ #view[data-margin=side] #earthFlight .efFilm{grid-row:3/5;align-self:end}
+ #view[data-margin=side] #earthFlight .efLevel{padding-bottom:19px}
+ #view[data-margin=side] #earthFlight .efLevel input{height:26px}
+ #view[data-margin=side] #earthFlight .efScales button{height:24px}
+}
+
+@media(max-height:590px){
+ #view[data-tight] #earthFlight .efBrand{display:none}
+ #view[data-tight] #earthFlight .efMeta{letter-spacing:-.03em}
+}
+
+@media(max-height:374px){
+ #view[data-margin=side] #earthFlight button.efCoords{display:none}
+ #view[data-margin=side] #earthFlight .probePanel{margin-top:0}
+ #view[data-margin=side] #earthFlight .efActions{margin-top:4px}
+ #view[data-margin=side] #earthFlight .efTools button{height:28px}
+ #view[data-margin=side] #earthFlight .efLevel input{height:22px}
+}
+
+/* Two bands: the place above the picture and the flight below it. */
+#view[data-margin=stack] #earthFlight .efShade{display:none}
+#view[data-margin=stack] #earthFlight .efFoot{top:calc(var(--gate-y) + var(--gate-h) + 9px);bottom:auto;flex-direction:column-reverse;align-items:stretch;gap:7px}
+#view[data-margin=stack] #earthFlight .efPin{position:absolute;left:0;right:0;bottom:calc(100% + var(--gate-h) + 20px);display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between}
+#view[data-margin=stack] #earthFlight .efPin h1,#view[data-margin=stack] #earthFlight .efPin h1.efLong{font-size:28px}
+#view[data-margin=stack] #earthFlight .efActions{margin:0}
+/* The upper band is full. The line lies on the picture, across from its note. */
+#view[data-margin=stack] #earthFlight .probePanel{position:absolute;left:0;top:calc(100% + var(--gate-h) - 14px);margin:0}
+#view[data-margin=stack] #earthFlight .efActions button{height:37px}
+#view[data-margin=stack] #earthFlight .efLevel input{height:25px}
+#view[data-margin=stack] #earthFlight .efScales button{height:26px}
+#view[data-margin=stack] #earthFlight .efCredit{bottom:4px}
+#view[data-margin=stack] #earthFlight .efFilm{top:auto;bottom:calc(100% - var(--gate-y) - var(--gate-h) + 8px);right:10px}

@@ -7,7 +7,9 @@ const rules=[
  [/\b(?:followCell|wingLighting|wingProbe|wingRadiance|wingField|detailSlide|agentMicroscope)\s*\(/g,[]],
  [/\bexport function surface\(scene,hit\)/g,[]],
  [/\bmoving\([a-zA-Z]/g,['actor-frame','streets']],
- [/new Worker\(/g,['darkroom','stream','exposure']],
+ // The wide land around a point is data of the environment. It has a worker of its own,
+ // because a landing waits for the map of its district at the same time.
+ [/new Worker\(/g,['darkroom','stream','exposure','surroundings']],
  [/new WebAssembly\.Instance\(/g,['lens-module']],
  [/\.(?:planetFilm|microFilm|microTrace|depthFilm|depthPrepare)\(/g,[]],
  [/\.(?:renderBatch|render)\(/g,['trace-worker','lens-module']],
@@ -20,8 +22,14 @@ const rules=[
 const failures=[]
 // Camera altitude is a projection parameter. It cannot own a material,
 // erase a mapped object or mix two separate scattering estimates.
+// Three uses are the camera's own: where the steps of the integral over the air
+// begin, how far it opens up for the lamps of the night, and the way from the light
+// to which eyes in a street adapt to that of the planet, for the whole picture at
+// once (descent-air.mjs).
 for(const path of ['../optics/descent.h','../optics/planet-path.h','viewfinder.wgsl']){
  const source=readFileSync(new URL(path,dir),'utf8').split('// Spherical atmosphere').at(-1)
+   .replace(/\balongAir\([^;]*\);/g,'').replace(/\b(?:float|let) opened=[^;]*;/g,'')
+   .replace(/\b(?:approachShare|placeShare)\((?:void)?\)(?:->f32)?\{[^}]*\}/g,'')
  if(/orbit\[15\]|orb\(15u\)|surveyRange\(|\bcoverage\s*=/.test(source))failures.push('camera-dependent survey '+path)
 }
 for(const path of ['linked.h','rain-glass.h','linked.wgsl','rain-district.wgsl']){

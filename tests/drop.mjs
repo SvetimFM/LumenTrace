@@ -1,3 +1,4 @@
+import {cityLimit,treeWords} from '../dist/budget.js'
 import {checkActors} from './actor-fixture.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -32,7 +33,7 @@ function make(seed){
  s.seed=seed
  const c=buildCity(s)
  assert(!c.habitat&&c.drop)
- assert(c.static.every(Number.isFinite)&&c.static.length<960004)
+ assert(c.static.every(Number.isFinite)&&c.static.length<treeWords(cityLimit))
  assert(c.stats.plants>100)
  return {g,s,c}
 }

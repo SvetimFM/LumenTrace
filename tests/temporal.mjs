@@ -19,25 +19,37 @@ assert(step(16))
 assert(Math.abs(u[1058]-.075)<1e-6)
 assert(!step(33,1280))
 assert(!step(50))
-assert(!step(710))
-s.time+=1
-assert(!step(727))
+// A pause does not make a still world look any different. Only a clock that
+// ran on while no frame was drawn does.
+assert(step(710))
+s.time+=.1
+assert(!step(1210))
+s.time+=.9
+assert(!step(1227))
+// Falling rain is drawn over the memory. A street that gets wet is not.
+u[60]=.8;s.time+=1/60
+assert(step(1244),'Rain erased the memory of the street')
+u[60]=.7;u[48]+=.004;s.time+=1/60
+assert(step(1260))
+u[48]+=.1
+assert(!step(1277))
+s.time-=1/30;u[60]=0;step(1293)
 u[52]+=.02
-assert(!step(744))
+assert(!step(1310))
 s.yaw+=.45
-assert(!step(760))
+assert(!step(1326))
 s.target[2]+=5
-assert(!step(775))
+assert(!step(1342))
 s.target=home;s.yaw-=.45;s.time-=1
 const jitter=[0,0]
-for(let i=0;i<8;i++){step(800+i*16);jitter[0]+=u[1034];jitter[1]+=u[1035]}
+for(let i=0;i<8;i++){step(1800+i*16);jitter[0]+=u[1034];jitter[1]+=u[1035]}
 assert.deepEqual(jitter,[0,0])
-const tiers=[],models=new Set(),clothes=new Set()
+const tiers=[],models=new Set(),clothes=new Set(),stuffs=new Set()
 for(const dist of [6,44,136]){
  const groups=actors({...s,rain:1,target:[0,1.62,0]},1280)
  for(let i=0;i<52;i++){
    groups.walker(i*.01,dist,1.3,i/52,1.3)
-   groups.car(i*.01,dist,.4,i/52,5)
+   groups.car(i*.01,dist,.4,i/52,5,{kind:1+i%41,paint:1,paint2:1})
  }
  const a=groups.build()
  checkActors(a)
@@ -46,8 +58,9 @@ for(const dist of [6,44,136]){
    const k=a[j+7]
    assert(a[j+3]<=a[0]&&a[j+3]>(j-4)/8)
    if(k){
-     if(a[k+3]===10)models.add(a[k+11])
-     if(a[k+3]===14)clothes.add(a[k+11])
+     // The rows of the hull table: vehicles come before clothes.
+     if(a[k+3]===25)(a[k+11]<105?models:clothes).add(a[k+11])
+     if(a[k+10]>=200)stuffs.add(a[k+10])
      for(let i=0;i<3;i++)assert(a[j+i]<=a[k+i]&&a[k+i]<=a[j+i+4])
      continue
    }
@@ -56,12 +69,13 @@ for(const dist of [6,44,136]){
    }
  }
 }
-assert.equal(models.size,7);assert.equal(clothes.size,8)
+console.log(models.size,clothes.size,stuffs.size)
+assert(models.size>=40);assert(clothes.size>=8);assert(stuffs.size>=12)
 assert(tiers[0]>tiers[1]&&tiers[1]>tiers[2])
 const result=summarize(Array.from({length:301},(_,i)=>({now:i*1000/60,w:1280})))
 assert.equal(result.fps,60)
 assert(Math.abs(result.p95-1000/60)<1e-6)
-console.log('Projection, resets, motion vectors, 7 vehicle models, 8 garment styles, LOD counts',tiers,'and walk timing passed')
+console.log('Projection, resets, motion vectors,',models.size,'vehicle bodies,',clothes.size,'cuts of clothes, LOD counts',tiers,'and walk timing passed')
 if(process.argv[2]){
  const dir=process.argv[2],w=+process.argv[3],h=+process.argv[4],put=(name,a)=>write(dir+'/'+name,a)
  const e=engine(new WebAssembly.Module(read('dist/lens.wasm')))

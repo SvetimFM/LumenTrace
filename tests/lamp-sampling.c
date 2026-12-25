@@ -19,7 +19,7 @@ static V sample(int i,int final){
    V origin=gardenPoint(v(0,2,0));
    SurfaceHit hit={1,33,q,{0,1,0},{0}};
    l=subjectStepHit(origin,v(0,-1,0),0,-1,0,hit).light;
- }else l=practicalLight(uni(0),v(0,1,0),v(0,1,0),1e8f,0,0,8,0);
+ }else l=practicalLight(uni(0),v(0,1,0),v(0,1,0),v(0,-1,0),1e8f,0,0,8,0);
  assert(rng==(hash(i*1619u)|1)); // The optics' dimensions cannot slide.
  return l;
 }

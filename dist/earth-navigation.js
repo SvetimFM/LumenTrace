@@ -1,6 +1,7 @@
 import {shifted} from './relief.js'
 import {frameBasis,nadir} from './spatial.js'
 import {filmScale} from './world.js'
+import {metres} from './zoom.js'
 import {rad,spots,sunlight,wrap,zone,project,meters} from './mapdata.js'
 import {orbitHeight,viewHeading,orbitProgress,ceiling} from './earth-flight.js'
 import {pier} from './continuum.js'
@@ -164,7 +165,7 @@ export function orbitView(state,width,height){
 // Inverse perspective projection from CSS or framebuffer pixels, whichever
 // dimensions were used in orbitView. Twice the near-root numerator avoids
 // cancellation as the eye approaches the surface.
-function surfaceRay(view,x,y){
+export function surfaceRay(view,x,y){
  const {basis,camera:[cx,cy,f,h],height}=view
  const [axisZ,right,up]=cameraAxes(view)
  const u=(x-cx)/f,v=(height-y-cy)/f
@@ -227,7 +228,7 @@ export function metricArrival({lat,lon},key){
    if(distance<1e-6)throw Error('lookAt cannot coincide with the camera.')
    rest.yaw=Math.atan2(dx,dz)*180/Math.PI
    rest.pitch=Math.atan2(dy,Math.hypot(dx,dz))*180/Math.PI
-   rest.focus??=Math.min(1000,distance)
+   rest.focus??=metres({},1/distance)
  }
  return {...rest,altitude:position[1],arrival:[x,z]}
 }

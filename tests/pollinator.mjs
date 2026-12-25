@@ -1,3 +1,4 @@
+import {cityLimit,treeWords} from '../dist/budget.js'
 import assert from 'node:assert/strict'
 import {waterfrontView} from './seattle.mjs'
 import {plantedScene} from '../dist/light-field.js'
@@ -30,7 +31,7 @@ for(let frame=1;frame<=120;frame++){
  const {static:mesh,dynamic:v}=buildSubject(s)
  const center=pose(s.time)
  if(frame!==85)assert(distance(center,frame===28?0:1)<.025)
- assert(mesh.length<=960004&&v.length<=179204)
+ assert(mesh.length<=treeWords(cityLimit)&&v.length<=179204)
  assert.deepEqual(v.subarray(base.butterfly.start),out.subarray(base.butterfly.start))
  let triangles=0
  for(let j=mesh[1];j<mesh.length;j+=16){

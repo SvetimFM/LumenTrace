@@ -1,4 +1,4 @@
-// Measure the spectrum of a registered section independently from its
+// Measure the spectrum of a drawn section independently from its
 // substrate. If E is the layer's wavelength response and L the unfiltered
 // radiance, composition must be E(lambda)*L(lambda). Reducing E*L after
 // channel multiplication is wrong in the mixed sensor bands.
@@ -8,6 +8,7 @@ import {sceneFrame} from '../dist/scene-frame.js'
 import {specimenScene} from '../dist/specimen.js'
 import {readSlide} from '../dist/matter.js'
 import {engine} from '../dist/world.js'
+import {idealLens} from './ideal-fixture.mjs'
 const w=80,h=48
 const hash=i=>{
  i=Math.imul(i^i>>>16,0x7feb352d)
@@ -26,13 +27,15 @@ for(const binary of ['lens','lens-scalar']){
  const lens=engine(new WebAssembly.Module(read('dist/'+binary+'.wasm')))
  let worst=0,count=0
  for(const mode of [1,2,4,5,8]){
-   const m=readSlide('https://example.test/?slide='+mode+'&seed=8322&scale=atom')
+   const m=readSlide('https://example.test/?slide='+mode+'&seed=8322&scale=atom&view=model')
    m.deep.nm=m.deep.entry*.205
    for(const limit of [0,4]){
      const f=sceneFrame(specimenScene(m),{bounces:limit,aspect:w/h})
      lens.upload(f.geometry,f.dynamic)
      function sample(spectral,layer){
-       const p=f.params.slice()
+       // An objective weights each band after the spectrum is mixed.
+       // This test is about the layer, so it looks through an ideal lens.
+       const p=idealLens(f.params.slice())
        p[1099]=+spectral
        // Isolate the transmitted signal without the inelastic source.
        p[1311]=0

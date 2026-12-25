@@ -80,3 +80,94 @@ static inline V returnLight(V p, V pos, V n, LightRange span, uint32_t count, ui
  }
  return v(-2.f,sum/kept,(float)(selected));
 }
+// The dipped beam of one head lamp in candela. h and v: how far to the near side
+// and how far up, each as 57.3f times the tangent, so degrees where it matters.
+// It keeps the points of UN Regulation 112 (class B) and 149, table 8, for lamps
+// of today (tests/beams.mjs has the table): an edge half a degree below the
+// lamp that rises by 15 degrees on the near side, a hot spot just below it,
+// a wide weak foreground, and a little stray light above for signs.
+static inline float headlight(float h, float v){
+ float near=hi(0.f,h);
+ float edge=-.64f+1.14f*(1.f-expf(-.235f*near));
+ float low=hi(0.f,edge-v);
+ float high=hi(0.f,v-edge);
+ float lit=1.f/(1.f+expf(lo(40.f,(v-edge)*12.f)));
+ float a=(h-1.3f)/6.6f;
+ float b=(low-.45f)/1.5f;
+ float c=h/24.f;
+ float e=low/8.f;
+ float hot=9500.f/((1.f+a*a)*(1.f+a*a)*(1.f+b*b));
+ float wide=3500.f/((1.f+c*c)*(1.f+c*c)*(1.f+e*e));
+ float f=high/5.f;
+ float g=h/15.f;
+ return lit*(hot+wide)+(1.f-lit)*205.f/((1.f+f*f)*(1.f+g*g));
+}
+// The colour of a lamp with a luminance of 1: from a white diode (0) to a glowing
+// wire (1). Below 0 it is one that warns of braking.
+static inline V beamColour(float tone){
+ if(tone<0.f){return v(3.1f,.07f,.02f);}
+ return v(.96f+.52f*tone,1.01f-.08f*tone,1.05f-.67f*tone);
+}
+// What the pair of lamps of record j sends to one side of a surface, without
+// shadows. The record (dist/beams.js): the middle between both, half of what is
+// between them, the way they point (x and z of a unit vector) and the tangent it
+// climbs by, which side is the near one, how fast it goes (x and z), light for
+// one candela, tone. side: -1 or 1.f shift: seconds since the middle of the picture.
+static inline float beamFlux(uint32_t j, float side, V pos, V n, int leaf, float depth, float shift){
+ float fx=in[j+4u];
+ float fz=in[j+5u];
+ float x=pos.x-in[j]-in[j+8u]*shift-side*in[j+3u]*fz;
+ float y=pos.y-in[j+1u];
+ float z=pos.z-in[j+2u]-in[j+9u]*shift+side*in[j+3u]*fx;
+ float ahead=x*fx+z*fz;
+ float l2=x*x+y*y+z*z;
+ if(ahead<.05f||l2>8100.f){return 0.f;}
+ float nl=-(x*n.x+y*n.y+z*n.z)/sqrtf(l2);
+ if(nl<=0.f){
+   if(!leaf){return 0.f;}
+   nl=-nl*expf(-.45f*depth/hi(.35f,-nl));
+ }
+ float h=57.3f*(x*fz-z*fx)*in[j+7u]/ahead;
+ float v=57.3f*(y/ahead-in[j+6u]);
+ float power=0.f;
+ if(in[j+11u]>=0.f){power=headlight(h,v);}
+ else{power=1.f/((1.f+h*h/900.f)*(1.f+v*v/200.f));}
+ // It ends without an edge, below what anybody would see.
+ return hi(0.f,power*in[j+10u]*nl/(l2+.01f)*(1.f-smooth(3600.f,8100.f,l2))-.0002f);
+}
+// One lamp of all of them, drawn by its share of the light: the record, all of
+// the light, and which of the pair. The word 1951 of a street says where the records
+// start, behind their number. It is 0 by day.
+static inline V pickBeam(V pos, V n, int leaf, float depth, float shift, uint32_t key){
+ uint32_t first=(uint32_t)(in[1951])+1u;
+ uint32_t count=(uint32_t)(in[first-1u])*2u;
+ float sum=0.f;
+ uint32_t drawn=0u;
+ float side=1.f;
+ for(uint32_t i=0u;i<count;i++){
+   uint32_t j=first+12u*(i>>1u);
+   float s=(float)(i&1u)*2.f-1.f;
+   float w=beamFlux(j,s,pos,n,leaf,depth,shift);
+   if(w<=0.f){continue;}
+   sum+=w;
+   float xi=(float)(hash(key^(0x3c6ef372u+i*0x9e3779b1u))>>8u)*.000000059604644775390625f;
+   if(xi*sum<w){drawn=j;side=s;}
+ }
+ return v((float)(drawn),sum,side);
+}
+static inline V beamRay(uint32_t j, float side, V pos, float shift){
+ float s=side*in[j+3u];
+ return v(in[j]+in[j+8u]*shift+s*in[j+5u]-pos.x,in[j+1u]-pos.y,in[j+2u]+in[j+9u]*shift-s*in[j+4u]-pos.z);
+}
+// How bright the glass of a lamp looks from somewhere: x to its right, y up and z
+// ahead, and the area it shines from. 4 and 5 are dipped beams where people drive
+// on the right and on the left, 6 is what a car shows by day. A unit of light at
+// night is 239 cd/m2. By day the sun on a white wall is 2.5f units.
+static inline float lampLook(int theme, float x, float y, float z, float area){
+ float ahead=hi(z,.001f);
+ float h=57.3f*x/ahead;
+ float v=57.3f*y/ahead;
+ if(theme==6){return .25f+3.6f/((1.f+h*h/900.f)*(1.f+v*v/200.f));}
+ float side=1.f-2.f*(float)(theme-4);
+ return lo(400.f,(12.f+headlight(h*side,v)*smooth(0.f,.3f,z))/(239.f*area));
+}

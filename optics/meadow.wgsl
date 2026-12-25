@@ -26,7 +26,14 @@ fn grassVigor(x:u32,z:u32,key:u32)->f32{
  let value:f32=((A+(B-A)*dx)*(1.-dz)+(C+(D-C)*dx)*dz)*.0000152587890625;
  return smoothstep(.193,.806,value);
 }
-fn grassQuery(o:vec3f,d:vec3f,mx:f32,mz:f32,surveyX:f32,surveyZ:f32,hw:f32,hl:f32,first:f32,columns:f32,level:f32,key:f32,green:f32,lean:f32,limit:f32,shadow:bool)->TurfHit{
+// One number says how a lawn stands: below two how green it is, and in the
+// steps above how short it is cut (3 bits), how many daisies and how many
+// dandelions there are (3 bits each). What nobody mows has no step.
+fn grassCut(state:f32)->f32{
+ let cut:u32=u32(state*.5)&7u;
+ return select(.26+.1*f32(cut),1.,cut==0u);
+}
+fn grassQuery(o:vec3f,d:vec3f,mx:f32,mz:f32,surveyX:f32,surveyZ:f32,hw:f32,hl:f32,first:f32,columns:f32,level:f32,key:f32,state:f32,lean:f32,limit:f32,shadow:bool)->TurfHit{
  var hit:TurfHit=TurfHit(-1.,vec3f(0.,1.,0.),vec3f(0.,0.,0.),vec3f(1.,1.,1.),0u);
  let shiftX:f32=-lean*o.y;
  let shiftZ:f32=.39*lean*o.y;
@@ -51,14 +58,20 @@ fn grassQuery(o:vec3f,d:vec3f,mx:f32,mz:f32,surveyX:f32,surveyZ:f32,hw:f32,hl:f3
  let az:f32=(-radius-b0)*ib;
  let bz:f32=(lengthB+radius-b0)*ib;
  let ay:f32=(-o.y)*iy;
- let by:f32=(.154-o.y)*iy;
+ let code:u32=u32(state*.5);
+ let green:f32=state-2.*f32(code);
+ let cut:f32=grassCut(state);
+ let by:f32=(.154*cut-o.y)*iy;
  let entry:f32=max(.001,max(min(ax,bx),max(min(az,bz),min(ay,by))));
  var bound:f32=min(limit,min(max(ax,bx),min(max(az,bz),max(ay,by))));
  if(entry>=bound){return hit;}
  let rootX:u32=u32(i32(floor((mx+surveyX)*.25+.5)))*64u;
  let rootZ:u32=u32(i32(floor((mz+surveyZ)*.25+.5)))*64u;
  let full:bool=first>=0.;
- let grow:f32=.62+.38*green;
+ let grow:f32=cut*(.62+.38*green);
+ let even:f32=select(0.,.36,code>0u);
+ let daisies:f32=f32((code>>3u)&7u)*.0086;
+ let flowers:f32=daisies+f32((code>>6u)&7u)*.0043;
  let along:f32=select(-1.,1.,da>=0.);
  let nA:f32=lengthA*16.-1.;
  let nB:f32=lengthB*16.-1.;
@@ -112,6 +125,34 @@ fn grassQuery(o:vec3f,d:vec3f,mx:f32,mz:f32,surveyX:f32,surveyZ:f32,hw:f32,hl:f3
      if(vx*vx+vz*vz>radius*radius){continue;}
      let lush:f32=grassVigor(X,Z,u32(key));
      let height:f32=potential*(.668+.332*lush);
+     if(flowers>0.&&!shadow){
+       // Weeds of a lawn stand together where it is moist. A head is a low dome.
+       let bud:u32=hash32(id+30011u);
+       let draw:f32=f32(bud&65535u)*.0000152587890625;
+       let many:f32=lush*lush*(1.+lush);
+       if(draw<flowers*many){
+         let gold:f32=select(0.,1.,draw>=daisies*many);
+         let wideness:f32=(.0088+.0062*gold)*(.8+.4*f32((bud>>16u)&255u)*.00390625);
+         let squash:f32=2.6-1.1*gold;
+         let up:f32=(y-.92*potential)*squash;
+         let climb:f32=d.y*squash;
+         let a2:f32=dx*dx+climb*climb+dz*dz;
+         let b2:f32=u*dx+up*climb+v0*dz;
+         let c2:f32=u*u+up*up+v0*v0-wideness*wideness;
+         let root:f32=b2*b2-a2*c2;
+         if(root>0.){
+           let l:f32=(-b2-sqrt(root))/a2;
+           let t:f32=nearT+l;
+           if(t>.001&&t<bound){
+             let X1:f32=(u+dx*l)/wideness;
+             let Z1:f32=(v0+dz*l)/wideness;
+             let n1:vec3f=normalize(vec3f(.6*X1,.8,.6*Z1));
+             bound=t;
+             hit=TurfHit(t,n1,vec3f(X1*X1+Z1*Z1,2.+gold,f32(bud>>24u)*.00390625),hit.through,bud);
+           }
+         }
+       }
+     }
      if(minY>=height){continue;}
      let twist:f32=f32(id>>24u)*.0245436926;
      let distance:f32=dx*v0-dz*u;
@@ -123,7 +164,7 @@ fn grassQuery(o:vec3f,d:vec3f,mx:f32,mz:f32,surveyX:f32,surveyZ:f32,hw:f32,hl:f3
        startX= -.737368879*cs-.675490294*sn;
        startZ=.675490294*cs-.737368879*sn;
        let rand:u32=hash32(id+u32(line)*45889u);
-       let tip:f32=height*(.46+.54*f32(rand&255u)*.00390625);
+       let tip:f32=height*(.46+even+(.54-even)*f32(rand&255u)*.00390625);
        let spread:f32=.011+.031*f32((rand>>8u)&255u)*.00390625;
        let wide:f32=.00267+.0039*f32((rand>>16u)&255u)*.00390625;
        // Project the tapered strip and the incoming ray onto the
@@ -180,7 +221,14 @@ fn grassQuery(o:vec3f,d:vec3f,mx:f32,mz:f32,surveyX:f32,surveyZ:f32,hw:f32,hl:f3
  }
  return hit;
 }
-fn grassTint(x:f32,y:f32,tint:f32,green:f32,px:f32)->vec3f{
+fn grassTint(x:f32,y:f32,tint:f32,state:f32,px:f32)->vec3f{
+ if(y>=2.){
+   // A daisy is a yellow button in a white frill, a dandelion is all yellow.
+   let heart:f32=max(1.-smoothstep(.13,.21,x),y-2.);
+   let shade:f32=.8+.2*tint;
+   return vec3f(shade*(.71+.05*heart),shade*(.71-.23*heart),shade*(.67-.64*heart));
+ }
+ let green:f32=state-2.*floor(state*.5);
  let rim:f32=smoothstep(.76,1.,abs(x));
  let vein:f32=1.-smoothstep(.03,.18,abs(x));
  let detail:f32=1.-smoothstep(.00025,.004,px);

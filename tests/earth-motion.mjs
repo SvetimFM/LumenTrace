@@ -14,7 +14,8 @@ import {renderFilm} from '../dist/agent-film.js'
 import {once} from 'node:events'
 import {EventEmitter} from 'node:events'
 
-const width=128,height=72,signal=new AbortController().signal
+// The sensor's shape, which the shutter always records.
+const width=126,height=84,signal=new AbortController().signal
 const source={...universe(8322),...pier}
 const state={...source,progress:0,yaw:0}
 const room=await nodeRoom(generate(),width,height,2)

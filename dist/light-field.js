@@ -1,6 +1,7 @@
 import {plantingEyes,plantingRig} from './practical.js'
 import {horizon} from './earth-render.js'
 import {actorFrame} from './actor-frame.js'
+import {withBeams} from './beams.js'
 import {advanceGarden} from './plant-motion.js'
 import {streetLights} from './stage.js'
 import {geometrySide,localPoint,toDistrict,toGarden,districtVector,lensCentre} from './spatial.js'
@@ -12,9 +13,11 @@ import {pack,generate,filmScale} from './world.js'
 import {packLights} from './lighting.js'
 import {buildSubject,plantInstance,subjectBase} from './subjects.js'
 import {districtView,places} from './streets.js'
+import {mapOf} from './years.js'
 import {habitatFrame,visiblePatch} from './roam.js'
 import {seedBlooms,hasWorker,nearbyHabitat} from './seasons.js'
 import {bindWorld,pier,here,sameLocation} from './continuum.js'
+import {filmWay} from './eyes-film.js'
 import {sunlight} from './mapdata.js'
 
 import {districtViews} from './district-views.js'
@@ -27,7 +30,7 @@ export function attachSite(study,parent,patch,city){
  // and can be rebuilt after undo, Gallery recall, or opening a link.
  const ground=structuredClone({...parent,transit:undefined})
  study.surround={ground,patch}
- if(city?.key===ground.key)districtViews.retain(places.get(ground.key),city)
+ if(city?.key===ground.key)districtViews.retain(mapOf(ground),city)
  return study
 }
 export function siteLights(s,ground,heading=pier.heading){
@@ -269,10 +272,12 @@ export function composeFrame(camera,instance,quick=false,side=1440,aspect=1.5){
  geometry.planet=horizon(observer,aspect,params,camera)
  geometry.patches=parts.slice(0,geometry.ids.length).map(item=>item.patch)
  const dynamic=actors===undefined?actorFrame(ground,city,quick,params).dynamic:actors
- return {geometry,dynamic,params}
+ return {geometry,dynamic,params:actors===undefined?withBeams(ground,city,params):params}
 }
 export function frameFor(s,city,actors,quick=false,side=1440,aspect=1.5,available=null){
  side=geometrySide
+ // The kernel of a bed knows no warmth, no echo and no X-rays. Those see it as the street does.
+ if([1,4,5,8,9].includes(filmWay(s)))return null
  let instance
  if(s.type===7&&s.surround)instance=resolvedSite(s)
  if(s.type===6&&city){

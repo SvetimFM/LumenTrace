@@ -46,38 +46,6 @@ export function* features(tile,layer){
  let l=tile?.layers[layer];if(!l)return;
  for(let j=0;j<l.length;j++)yield l.feature(j)
 }
-export async function extract(lat,lon,get=vector){
- let [x,y]=project(lat,lon),m=meters(lat),r=Math.min(1.75,455/m),requests=[];
- for(let i=Math.floor(x-r);i<=Math.floor(x+r);i++)for(let j=Math.floor(y-r);j<=Math.floor(y+r);j++)requests.push(get(i,j,14).then(t=>[t,i,j]));
- const settled=await Promise.allSettled(requests)
- const list=settled.filter(x=>x.status==='fulfilled').map(x=>x.value)
- if(!list.some(([tile,i,j])=>tile&&i===Math.floor(x)&&j===Math.floor(y)))throw Error('Missing central tile')
- const take=k=>{
-  let keys=new Set(),arr=[];
-  for(const [tile,i,j] of list)for(let feat of features(tile,k)){
-   const p=feat.properties,road=k==='transportation',bld=k==='building';
-   if(road&&!roadWidth(p)||bld&&p.hide_3d)continue;
-   if(k==='landcover'&&!['grass','wood','forest','farmland','sand','scrub','wetland'].includes(p.class))continue;
-   let sc=m/feat.extent,dx=(i-x)*m,dy=(y-j)*m;
-   for(let ring of feat.loadGeometry()){
-     let q=[],x1=1e8,x2=-1e8,y1=1e8,y2=-1e8;
-     for(let pt of ring){
-       let X=Math.round((dx+pt.x*sc)*10)/10,Z=Math.round((dy-pt.y*sc)*10)/10;
-       if(X===q.at(-2)&&Z===q.at(-1))continue;
-       x1=Math.min(x1,X);x2=Math.max(x2,X);y1=Math.min(y1,Z);y2=Math.max(y2,Z);q.push(X,Z)
-     }
-     if(x1>445||x2< -445||y1>445||y2< -445||q.length<(road?4:8))continue;
-     if(!road)q.splice(-2);
-     if(bld&&(x2-x1<1.6||y2-y1<1.6))continue;
-     const key=q.join('_');if(keys.has(key))continue;keys.add(key);
-     arr.push(road?[+roadWidth(p).toFixed(1),q,p.oneway||0,p.brunnel==='bridge'?1:0]:bld?[p.render_height||0,q,p.render_min_height||0]:[p.class,q])
-   }
-  }
-  return arr
- };
- if(!list.some(t=>t[0]))throw Error('No map data at this location');
- return {lat,lon,roads:take('transportation'),buildings:take('building'),water:take('water'),green:take('landcover')}
-}
 export function inside(x,z,p){
  let yes=false;
  for(let i=0,j=p.length-2;i<p.length;j=i,i+=2)if((p[i+1]>z)!==(p[j+1]>z)&&x<(p[j]-p[i])*(z-p[i+1])/(p[j+1]-p[i+1])+p[i])yes=!yes;

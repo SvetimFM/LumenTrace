@@ -14,6 +14,37 @@ export function deviceProfile(nav=globalThis.navigator||{},screen=globalThis.scr
   return {cores,memory,touch,constrained,compact,tier,workers}
 }
 
+// A card that ran out of memory is asked for less: step by step what the next smaller
+// kind of device gets, and then half of the smallest film, twice. After that the
+// processor paints, which needs no memory of the card at all.
+const kinds=['desktop','balanced','compact']
+export function lighter(tier,steps=0){
+  const at=kinds.indexOf(tier)+steps,halvings=Math.min(2,Math.max(0,at-2))
+  return {tier:kinds[Math.min(2,at)],halvings,last:halvings>=2}
+}
+
+// A kernel takes a compiler up to some hundred megabytes. On a phone several at the same
+// time can end the tab. There the large ones wait for each other, and the small passes,
+// which show the first picture, never wait for a large one. Works on the device itself,
+// so that no pass can be forgotten.
+export function compileInTurn(device,{large=1,small=3}={}){
+  const lanes=[{free:small,line:[]},{free:large,line:[]}]
+  const next=lane=>{if(lane.free&&lane.line.length){lane.free--;lane.line.shift()().finally(()=>{lane.free++;next(lane)})}}
+  for(const method of ['createComputePipelineAsync','createRenderPipelineAsync']){
+    const create=device[method].bind(device)
+    device[method]=job=>new Promise((resolve,reject)=>{
+      const lane=lanes[+/^Lumen · (rays|habitat|rain-district|viewfinder|subject|probe)\b/.test(job.label||'')]
+      lane.line.push(async()=>{try{resolve(await create(job))}catch(error){reject(error)}})
+      next(lane)
+    })
+  }
+}
+
+// Who saves data gets no pictures of the ground that only make a view sharper. Those of a
+// single pin have some 40 MB (dist/satellite.js), too much for a mobile plan or a slow line.
+export const sparing=(nav=globalThis.navigator)=>!!nav?.connection?.saveData
+export const generous=(nav=globalThis.navigator)=>!sparing(nav)&&nav?.connection?.type!=='cellular'&&!/2g|3g/.test(nav?.connection?.effectiveType??'')
+
 // Pixel counts limit film allocation independently of aspect and DPR.
 // These apply to the automatic viewfinder only. The scene, Native mode
 // and tiled photo exports keep their original resolution contracts.
@@ -29,6 +60,14 @@ export function cpuFilm(profile,fast=false){
     floor:fast?144:compact?208:224,
     samples:constrained?4:compact?6:balanced?8:Infinity
   }
+}
+
+// What one photograph may occupy while it is developed. A tab that asks for
+// more on a phone is closed by the system instead of getting an error.
+export function photoMemory(profile){
+  if(!profile)return Infinity
+  const {constrained,compact,tier}=profile
+  return (constrained?288:compact?384:tier==='balanced'?768:1600)*1024**2
 }
 
 // A worker can only see a camera change between WASM calls. Keep outstanding

@@ -7,6 +7,7 @@ import {sceneFrame} from '../dist/scene-frame.js'
 import {engine,develop} from '../dist/world.js'
 import {selection,startDetail,detailZoom} from '../dist/inspection.js'
 import {waterfrontView,sitePick} from './seattle.mjs'
+import {idealLens} from './ideal-fixture.mjs'
 
 const {g,city}=waterfrontView({time:.4})
 const x=248,y=188,w=640,h=360
@@ -33,6 +34,7 @@ for(const file of photos?['lens']:['lens','lens-scalar']){
    detailZoom(g,Math.log2(g.inspect.base.field/(um*1e-6)),true)
    const {params,geometry,dynamic}=sceneFrame(g,{city,aspect:w/h,instant:true,bounces:4})
    lens.upload(geometry,dynamic)
+   idealLens(params)
    const a=render(params,'tracked-'+um)
    params.fill(0,1280,1324)
    const b=render(params,'direct-'+um)

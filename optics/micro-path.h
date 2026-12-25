@@ -50,10 +50,8 @@ static int microPrepare(int w,int h,uint32_t key){
  }
  return scopeRows;
 }
-static MicroSite *scopeRow(int j){
- int id=j%scopeCapacity;
+static __attribute__((noinline)) MicroSite *scopeFill(int id,int j){
  MicroSite *line=scopeGrid+id*scopePitch;
- if(scopeTags[id]==j)return line;
  for(int i=0;i<scopePitch;i++){
    float x=i-scopePad-.5f*scopeW,y=j-scopePad-.5f*scopeH;
    int kind=(int)slideData[15];MicroSite a;
@@ -67,6 +65,12 @@ static MicroSite *scopeRow(int j){
  scopeBuilds++;
  scopeTags[id]=j;
  return line;
+}
+// Every step of a shadow ray reads two rows, so a row at hand must cost
+// neither a call nor a division.
+static inline MicroSite *scopeRow(int j){
+ int id=j<scopeCapacity?j:j%scopeCapacity;
+ return scopeTags[id]==j?scopeGrid+id*scopePitch:scopeFill(id,j);
 }
 static void microBuild(int row,int rows){
  if(!scopeGrid||row<0||rows<0||row>scopeRows-rows)return;
@@ -93,6 +97,13 @@ static inline float scopeZ(float x,float y){
  int i=(int)x,j=(int)y;
  MicroSite *a=scopeRow(j)+i,*b=scopeRow(j+1)+i;
  return mix(mix(a[0].z,a[1].z,x-i),mix(b[0].z,b[1].z,x-i),y-j);
+}
+// The site under the gate is in focus. Read its height once for a pass.
+// A ray that asked for that row could evict its own from the cache.
+static float scopeFocus;
+static void focusRelief(void){
+ scopeFocus=in[1378]<=0?0:scopeZ(scopePad+lo(scopeW-1,hi(0,.5f*scopeW+in[1281]*scopeDim)),
+   scopePad+lo(scopeH-1,hi(0,.5f*scopeH-in[1282]*scopeDim)));
 }
 // Intersect the cached height field along a secondary ray. Keep the first
 // hit in the halo and refine it for color bleeding. Shadow rays need only
@@ -136,11 +147,18 @@ static Event microStep(V p,V d,int depth,int medium,int limit){
    float f=sat(.5f+.5f*d.z);
    return finishPath(lerp(v(.13f,.15f,.2f),v(.64f,.71f,.83f),f));
  }
+ if(!depth&&in[1378]>0){
+   // Everything above or below the focus moves with the slope of the ray
+   // and so spreads over the film.
+   float lift=scopeZ(p.x,p.y)-scopeFocus;
+   p.x=hi(1,lo(scopePitch-3,p.x+lift*tiltU));
+   p.y=hi(1,lo(scopeRows-3,p.y-lift*tiltV));
+ }
  const int i=(int)p.x,j=(int)p.y;
  MicroSite *a=scopeRow(j)+i,*b=scopeRow(j+1)+i;
  float fx=p.x-i,fy=p.y-j;
  float dx=mix(a[1].z-a[0].z,b[1].z-b[0].z,fy),dy=mix(b[0].z-a[0].z,b[1].z-a[1].z,fx);
- p.z=scopeZ(p.x,p.y);
+ p.z=mix(mix(a[0].z,a[1].z,fx),mix(b[0].z,b[1].z,fx),fy);
  V n=norm(v(-dx,-dy,1));
  MicroSite s=(fy<.5f?a:b)[fx<.5f?0:1];
  int kind=s.kind;

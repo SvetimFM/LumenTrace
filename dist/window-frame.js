@@ -1,6 +1,7 @@
 import {horizon} from './earth-render.js'
 import {districtViews} from './district-views.js'
 import {actorFrame} from './actor-frame.js'
+import {withBeams} from './beams.js'
 import {streetLights} from './stage.js'
 // A wet pane is local to its camera. The outer scene keeps the exact same
 // map, material seed, solar direction, clock, props and actor acceleration
@@ -9,6 +10,7 @@ import {streetLights} from './stage.js'
 import {wetSurface} from './rain-glass.js'
 import {pack} from './world.js'
 import {districtView,places,street,attach} from './streets.js'
+import {mapOf} from './years.js'
 import {fields,frameField,generateField} from './field.js'
 import {fieldDestination} from './stream.js'
 import {frameFor} from './light-field.js'
@@ -25,7 +27,7 @@ export function mountWindow(s,ground,city){
  s.time+=s.epoch
  s.paneSite=site
  s.lightField=hereWindow
- if(city?.key===site.key)districtViews.retain(places.get(site.key),city)
+ if(city?.key===site.key)districtViews.retain(mapOf(site),city)
  return s
 }
 const unused=new Float32Array(4)
@@ -93,7 +95,7 @@ export function windowSample(s,hit){
 // by the district even when the attachment is tilted or translated.
 export function paneContext(s){
  const base=fieldOf(s)
- const map=places.get(base.key)
+ const map=mapOf(base)
  if(!map)throw Error('The district behind the pane is unavailable')
  const ground=windowGround(s,base)
  const city=districtView(ground,undefined,map)
@@ -124,7 +126,7 @@ export function windowFrame(s,quick,side,aspect=1.5,available=null){
  const {ground,scene:eye,basis,base,city}=paneContext(s)
  const field=frameFor(eye,city,null,quick,side,aspect,available)
  const {dynamic}=actorFrame(ground,city,quick,field?.params)
- const params=field?.params??streetLights(ground,pack(ground),city),lens=pack(s)
+ const params=withBeams(ground,city,field?.params??streetLights(ground,pack(ground),city)),lens=pack(s)
  params.set(lens.subarray(1280,1324),1280)
  params[1327]=lens[1327]
  params.set(lens.subarray(1389,1395),1389)

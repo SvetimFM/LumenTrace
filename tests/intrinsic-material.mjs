@@ -6,6 +6,7 @@ import {readFileSync} from 'node:fs'
 import {generate,object,engine} from '../dist/world.js'
 import {sceneFrame} from '../dist/scene-frame.js'
 import {startDetail,setField,selection} from '../dist/inspection.js'
+import {idealLens} from './ideal-fixture.mjs'
 const w=96,h=64,x=51,y=35,n=4
 const failure=[]
 for(const name of ['lens','lens-scalar']){
@@ -15,7 +16,7 @@ for(const name of ['lens','lens-scalar']){
      yaw:0,pitch:0,target:[0,.23,0],distance:.66,stop:64,lens:85,focus:.46,optic:0})
    function prepare(){
      const {params}=sceneFrame(s,{aspect:w/h,bounces:6})
-     lens.set(params)
+     lens.set(idealLens(params))
      return params
    }
    prepare()

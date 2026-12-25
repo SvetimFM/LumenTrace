@@ -58,17 +58,17 @@ static inline double pickedPlant(SurfaceHit hit,V p,V d,const V *offset){
 static inline Event plantStepHit(V p,V d,V q,V r,int depth,int medium,int limit,SurfaceHit hit){
   Event m=subjectStepHit(p,d,depth,medium==SITE_PATH+1?-1:medium,limit,hit);
   if(medium<=-3)return submergedSegment(hit.t,m,medium,hit.type);
-  V tr=streetTransmittance(hit.t,q.y,q.y+hit.t*r.y);
-  m.light=lerp(mist,m.light,tr.x);
+  V tr=streetAir(hit.t,q.y,q.y+hit.t*r.y,dot(r,sun));
+  m.light=lerp3(airColour,m.light,tr);
   m.weight=prod(m.weight,tr);
-  if(q.y>cloudBase()||q.y+hit.t*r.y>cloudBase())lowerClouds(q,r,hit.t,&m,.001f*pathLength);
+  if(q.y>cloudBase()||q.y+hit.t*r.y>cloudBase())lowerClouds(q,r,hit.t,&m);
   return m;
 }
 static inline Event linkedStep(V p,V d,int depth,int medium,int limit){
   int launch=linkedLaunch()&&depth==0&&medium==-1;
   V q=launch?districtPupil:districtPoint(p),r=launch?districtRay:toDistrict(d);
   Event e;
-  if(upperTransfer(q,depth,medium)){
+  if(upperTransfer(q,r,depth,medium)){
     // Consume the same atmospheric segment as any other district ray.
     e=worldStep(q,r,depth,medium,limit);
   }else{

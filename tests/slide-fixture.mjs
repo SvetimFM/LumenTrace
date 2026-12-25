@@ -1,12 +1,12 @@
 // Exercise the same packet, lens ABI, accumulation sequence and printer
 // without DOM, file encoders or worker timing in deterministic unit tests.
-import {engine,develop} from '../dist/world.js'
-import {specimenScene,specimenInfo} from '../dist/specimen.js'
+import {engine,develop,counted} from '../dist/world.js'
+import {information} from '../dist/exposure.js'
+import {specimenScene} from '../dist/specimen.js'
 import {sceneFrame} from '../dist/scene-frame.js'
 import {negative} from '../dist/negative.js'
 import {dng} from '../dist/dng.js'
 import {passes} from '../dist/transport.js'
-export {filterObjective} from '../dist/objective.js'
 
 export function slideFixture(module){
  const lens=engine(module)
@@ -40,8 +40,9 @@ export function slideFixture(module){
      if(detector&&last){
        const rgb=sum.map(x=>x/spp)
        const sensor=negative(rgb,w,h,s,detector)
-       s.observation=specimenInfo(m,w/h)
+       s.observation=information(s,w,h)
        s.scienceModel=s.observation.science
+       s.counted=counted(s,w/h)
        if(sensor.codes)digital=dng(sensor,s)
        develop(pixels,rgb,w,h,1,s,0,h,false,false,null,true)
      }else develop(pixels,sum,w,h,spp,s)

@@ -8,6 +8,7 @@ from pathlib import Path
 from threading import Thread
 
 from playwright.sync_api import expect, sync_playwright
+import instrument  # noqa: F401  The camera is remembered: these tests are about the instrument.
 from convergence import Quiet
 
 

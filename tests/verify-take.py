@@ -64,7 +64,9 @@ assert all(0 <= index < len(models) for _, index, _ in samples)
 if plan.get("name") in ("waterfront", "maple"):
     assert not any(m["fallback"] for m in models)
 if min(k["field"] for k in keys) <= 6.5e-16:
-    assert "Illustrative model" in text and any(m["science"] for m in models)
+    drawn = any(k.get("view") == "model" for k in [plan, *plan["keyframes"], *(s["arguments"] for s in steps)])
+    assert ("Illustrative model" in text) == drawn and any(m["science"] for m in models)
+    assert drawn or any(m.get("probe") == "Deep inelastic scattering" for m in models)
     assert any(m["title"] == "Quarks and gluons" for m in models)
 
 

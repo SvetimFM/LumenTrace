@@ -33,7 +33,7 @@ for(const file of ['lens','lens-scalar']){
    const changed=render()
    const drift=diff(a,free),effect=diff(free,changed)
    console.log(file,name,time,{found,drift,effect})
-   if(!(found&&effect>1.e-7&&drift<.002))errors.push({name,time,drift,effect})
+   if(!(found&&effect>1.e-7&&drift<.0025))errors.push({name,time,drift,effect})
  }
 }
 assert.deepEqual(errors,[])

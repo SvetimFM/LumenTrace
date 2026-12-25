@@ -11,7 +11,9 @@ int main(void){
  const V lamp=norm(v(.6,.6,.533));
  int bad=0;
  seed=8322;
- for(int mat=0;mat<13;mat++){
+ // Every material with its own drawing, then four more surfaces.
+ for(int mat=0;mat<materialCount+4;mat++){
+   const int look=mat<materialCount?drawingOf(mat):-1,surface=mat-materialCount;
    double low=1,high=-1;
    printf("%d",mat);
    for(int i=0;i<18;i++){
@@ -20,13 +22,13 @@ int main(void){
      for(int j=0;j<n;j++){
        float x=4096*hsh(j*59u),y=4096*hsh(j*61u+2u);
        uint32_t k=hash(712+j%32);
-       if(mat<9){
-         V col=mat==3?nanoVesicles(x,y,p,k,lamp):(mat==2||mat>=5)?nanoRock(x,y,p,mat,k,lamp):nanoStrands(x,y,p,mat,k,lamp);
+       if(look>=0){
+         V col=look==3?nanoVesicles(x,y,p,k,lamp):look==2||look==5?nanoRock(x,y,p,mat,k,lamp):nanoStrands(x,y,p,look,k,lamp);
          sum+=luma(col);
-       }else if(mat==9||mat==12){
-         V cell=mat==12?cellWall(x*.033f,y*.036f,p/512):cellPlate(x*.033f,y*.036f,p/512);
+       }else if(surface==0||surface==3){
+         V cell=surface==3?cellWall(x*.033f,y*.036f,p/512):cellPlate(x*.033f,y*.036f,p/512);
          sum+=1+cell.x;
-       }else if(mat==10){
+       }else if(surface==1){
          grainSeed=7395;
          V r=reliefQuery(x,y,p,grainSeed,0,.23f,.31f);
          sum+=1+r.z;

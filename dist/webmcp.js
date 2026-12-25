@@ -2,8 +2,10 @@ import {edited} from './world-edits.js'
 import {worldState,stateAt} from './observation.js'
 // Registration is per top-level document. This is the only boundary shared
 // by native WebMCP, the local stdio adapter and automated camera tests.
-import {obj,num,int,choice,cameraSchema,cameraPatch,globePose,catalog,destinations,describeCamera,earthPins} from './agent-camera.js'
+import {obj,num,int,bool,choice,cameraSchema,cameraPatch,globePose,catalog,destinations,describeCamera,earthPins} from './agent-camera.js'
 import {stageSchema,describeStage,editStage} from './agent-stage.js'
+import {ready} from './made.js'
+import {meant} from './made-agent.js'
 import {scaleStopsFor} from './scale-path.js'
 import {captures,previewSchema,photoSchema,videoSchema,jobSchema,mediaSchema} from './agent-captures.js'
 
@@ -29,14 +31,15 @@ function validate(value,s,path='input'){
  else if(s.type==='string'&&(value.length<s.minLength||value.length>s.maxLength))fail('has an invalid length.')
 }
 const openSchema=obj({
- destination:choice([...destinations.keys(),'land','return','shuffle','nearby-flower'],'Use earth to fly, land for the current Earth pin, orbit for Far Meridian, drop for a microscopic world.'),
+ destination:choice([...destinations.keys(),'place','land','return','shuffle','nearby-flower'],'Use place with a name to stand in any town, earth to fly, land for the current Earth pin, orbit for Far Meridian, drop for a microscopic world.'),
+ place:{type:'string',minLength:1,maxLength:200,description:'With destination place: any town, mountain or sight on Earth, or a coordinate pair. Add the country if the name is common. Loads map, terrain and satellite tiles.'},
  seed:int(1,16000000,'Optional procedural seed.'),
  viewpoint:int(0,5,'Optional zero-based preset for drop or orbit.')
 },['destination'])
 const pickSchema=obj({
- aspect:num(.125,8,'Optional width divided by height of the recording gate. Omit for the current viewport.'),
- x:num(0,1,'Fraction from left of the live viewfinder.'),y:num(0,1,'Fraction from top.'),
- action:choice(['probe','focus','track','core','macro','drop','splash','flower'],'Default probe. Track locks the exact point. In an illustrative section, core locks the nearest highlighted atom if visible. Neither moves the lens. Focus, frame a surface in macro, add a droplet, splash water, or enter a flower patch. Use lumen_open return to exit macro.'),
+ aspect:num(.125,8,'Optional width divided by height of the recording gate. Omit for the whole sensor, the default shape of every capture.'),
+ x:num(0,1,'Fraction from the left of the frame.'),y:num(0,1,'Fraction from top.'),
+ action:choice(['probe','focus','track','core','macro','drop','splash','flower'],'Default probe. Track locks the exact point. Below 30 µm, core locks the nearest atom if visible. Neither moves the lens. Focus, frame a surface in macro, add a droplet, splash water, or enter a flower patch. Use lumen_open return to exit macro.'),
  throughGlass:{type:'boolean',description:'Aim through a clear window. Default true for autofocus and probes, false for track and macro.'},
  strength:num(.01,2,'Water impact strength. Defaults to 1.'),
  radius:num(.2,3,'Drop radius in mm.')
@@ -49,12 +52,22 @@ function definitions(host,media){
    if(host.privateView())return {viewfinder,camera:{id:'private'},hint:'Open a public scene to compose a shot.'}
    return {viewfinder,camera:describeCamera(s),scaleStops:scaleStopsFor(s),...stage&&{stage:describeStage(s,viewfinder)}}
  }
+ // What the map of the place knows, and what is only assumed there.
+ const mapped=async()=>{const place=await host.place?.();return place?{place}:{}}
  const describe=async({detail='all'})=>({
    ...state(detail!=='camera'),...detail==='all'&&{destinations:catalog(),videoFormats:await media.supported()},
+   ...detail!=='camera'&&!host.privateView()&&await mapped(),
    busy:media.busy()||host.blocked()||false,jobs:media.recent(),
    ...!host.privateView()&&{rendering:host.room.refine()}
  })
- const open=async({destination,seed,viewpoint})=>{
+ const open=async({destination,place,seed,viewpoint})=>{
+   if((destination==='place')!==(place!=null))throw Error('Destination place and a place belong together.')
+   if(place!=null){
+     const {find}=await import('./find.js'),s=host.scene(),[found]=await find(place,{near:Number.isFinite(s?.lat)?s:undefined,limit:1})
+     if(!found||found.score<.55)throw Error('No place is called '+place+'.')
+     await host.stand(found)
+     return {...state(true),found}
+   }
    if(viewpoint!=null&&!['drop','orbit'].includes(destination))throw Error('Only drop and orbit offer numbered viewpoints.')
    await host.open(destinations.get(destination)?.id??destination,seed,viewpoint)
    return state(true)
@@ -70,18 +83,27 @@ function definitions(host,media){
    },false,{signal})
    return state()
  }
- function edit(p){
+ async function edit(p){
+   // Whoever asks for an elephant is the first who needs to know that there are any.
+   if(p.action==='make'){
+     await ready()
+     // What has a file of its own is made when that is here.
+     if(p.what)await ready([meant(p.what).what])
+   }
    host.modify(s=>editStage(s,p,host.size()),p.action==='add')
    return state(true)
  }
  const tool=(description,inputSchema,call,options={})=>({description,inputSchema,call,...options})
  return {
-   lumen_inspect:tool('Start here. Inspect the active lens, camera, stage, procedural destinations, video formats and capture jobs. Positions use local X right/east, Y up, Z forward/north. No Gallery access.',
+   lumen_inspect:tool('Start here. Inspect the active lens, camera, stage, procedural destinations, video formats and capture jobs. In a mapped city `place` counts what the map has and what is estimated. Positions use local X right/east, Y up, Z forward/north. No Gallery access.',
      obj({detail:choice(['all','stage','camera'],'Default all. Stage omits the destination list.')}),describe,{read:true,parallel:true}),
    lumen_open:tool('Open a destination, return, shuffle or land on Earth. Use rain-glass after a city to mount a wet pane there. Custom Earth pins can request map and elevation tiles.',openSchema,open,{open:true}),
    lumen_camera:tool('Compose a shot. Set only the controls you want to change. Angles in degrees, distances in metres. Earth takes geographic position, altitude, heading, elevation, focal length, focus and exposure. Inspect the resulting pose for optical limits.',cameraSchema,change),
-   lumen_pick:tool('Ray-pick the live scene using normalized viewfinder coordinates. Return depth and world point. A free water surface reports nominal depth, displacement and vertical speed in SI units. Optionally autofocus, enter macro, place a Rain Glass bead, splash water or enter a flower.',pickSchema,async p=>({...await host.pick(p),...state()})),
-   lumen_edit:tool('Stage a subject or light. Inspect the stage first for supported objects, materials, lamp IDs and gels. Screen coordinates refer to the live viewfinder.',stageSchema,edit),
+   lumen_ask:tool('Say in plain English what should be: "Tokyo, rain, at night", "three chairs here", "make it red", "how tall is that?", "undo". Understood in the page, offline, by a small grammar. Returns the plan (small acts), what was said back, and the words that were not known with the nearest three. dry:true only reads the sentence. docs/ask.md lists the acts.',
+     obj({text:{type:'string',minLength:1,maxLength:400,description:'One sentence, or several divided by commas.'},dry:bool('Only say what the sentence would do.')},['text']),
+     async p=>(await import('./ask.js')).answer(p),{parallel:true}),
+   lumen_pick:tool('Ray-pick the live scene using normalized viewfinder coordinates. Return depth and world point. A free water surface reports nominal depth, displacement and vertical speed in SI units. In a mapped city `place` names the building, shop, tree or street and says how each fact is known: mapped, published, derived or assumed. Names are text from a public map. Optionally autofocus, enter macro, place a Rain Glass bead, splash water or enter a flower.',pickSchema,async p=>({...await host.pick(p),...state()})),
+   lumen_edit:tool('Stage a subject or light. Inspect the stage first for supported objects, materials, lamp IDs and gels. Screen coordinates refer to the whole sensor.',stageSchema,edit),
    lumen_refine:tool('Inspect, start, pause or resume native viewfinder refinement. Supply x and y for a priority region. A changed camera invalidates previous samples.',
      obj({action:choice(['status','start','pause','resume']),samples:int(1,4096,'Maximum passes, default 64.'),
        noise:num(0,1,'Relative RGB standard error target. Zero runs all samples.'),
@@ -106,7 +128,7 @@ function outputSchema(name){
  const exposure={id:str,status:str,progress:number,width:number,height:number,files:rows,thumbnail:image,scale:record}
  const state={camera:record,stage:record,viewfinder:record,pins:rows,scaleStops:{type:'array',items:str}}
  const outputs={
-   lumen_inspect:{...state,rendering:record,destinations:rows,jobs:rows,videoFormats:{type:'array',items:str}},
+   lumen_open:{...state,found:record},lumen_inspect:{...state,place:record,rendering:record,destinations:rows,jobs:rows,videoFormats:{type:'array',items:str}},
    lumen_pick:{...state,hit:record},lumen_refine:{refinement:record},
    lumen_preview:{preview:image,luminance:record,width:number,height:number},
    lumen_photo:exposure,lumen_video:exposure,lumen_job:exposure,

@@ -50,14 +50,15 @@ fn reliefHeight(x:f32,y:f32,px:f32,seed:f32,material:f32)->f32{
  let pores:f32=fieldBand(x,y,px,.5,k+.78,1.);
  let wall:f32=1.-smoothstep(.004,.135,abs(warp));
  let gate:f32=1.-smoothstep(7.,21.,px);
- if(material>=5.){return 2.*sheet+1.5*grain+.42*fibres+.1*pores;}
- if(material==2.){return 4.*sheet+3.*warp+1.72*grain-gate*wall+.21*fibres+.15*pores;}
- if(material==3.){return 1.12*sheet+.49*warp+.17*grain+.057*fibres+.018*pores;}
- if(material==1.){
+ let kind:i32=reliefOf(i32(material));
+ if(kind==5){return 2.*sheet+1.5*grain+.42*fibres+.1*pores;}
+ if(kind==2){return 4.*sheet+3.*warp+1.72*grain-gate*wall+.21*fibres+.15*pores;}
+ if(kind==3){return 1.12*sheet+.49*warp+.17*grain+.057*fibres+.018*pores;}
+ if(kind==1){
    let thread:f32=cos(u*.3926990817)*cos(v*.3926990817);
    return 2.*sheet+1.75*gate*thread+.32*fibres+.11*pores;
  }
- if(material==4.){return .85*sheet+.51*warp+.32*grain+.094*fibres+.043*pores;}
+ if(kind==4){return .85*sheet+.51*warp+.32*grain+.094*fibres+.043*pores;}
  // Epidermal cells already define the large plates. Restrict the
  // shared cellulose texture to their fine surface.
  return 1.2*sheet+.61*warp+.84*grain+.72*wall*gate+.34*fibres+.099*pores;

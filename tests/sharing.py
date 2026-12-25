@@ -65,11 +65,22 @@ if root!=Path('dist'):
     for page in [*root.glob('*.js'),*root.glob('*.css'),*root.glob('*.html')]:
         text=page.read_text()
         for asset,version in re.findall(
-            r'''((?<=['"])(?:\./)?portrait\.(?:glb|jpg)|\./(?:locations|cities)/[\w-]+\.json|\./(?:locations|cities)/['"]\s*\+[\w. ]+\+\s*['"]\.json|inter\.woff2)(\?v=[\da-f]{12})?['")]''',text
+            r'''((?<=['"])(?:\./)?portrait\.(?:glb|jpg)|\./(?:locations|cities)/[\w-]+\.json|\./(?:locations/|cities/|land/(?:ground|cover)-)['"]\s*\+[\w. ]+\+\s*['"]\.(?:json|webp)|inter\.woff2)(\?v=[\da-f]{12})?['")]''',text
         ):
             assert version==revision,(page,asset,version,revision)
             inputs+=1
-    assert inputs>=10,inputs
+        # A file whose name is put together may not slip through.
+        for name,rest in re.findall(r"""['"](\./[\w/-]*)['"]\s*\+([^;]{0,60})""",text):
+            assert name=='./cards/' or revision in rest,(page.name,name,'has no revision')
+    # Two addresses of one module are two modules, each with a state of its own.
+    imports=0
+    for page in root.rglob('*.js'):
+        text=page.read_text()
+        for name,rev in re.findall(r'''(?:\bfrom\s*|\bimport\s*\(?\s*)['"`](\.{1,2}/[^'"`?]+\.js)(\?v=[\da-f]{12})?['"`]''',text):
+            assert rev==revision,(str(page.relative_to(root)),name,'has no revision')
+            imports+=1
+    assert imports>500,imports
+    assert inputs>=12,inputs
     assert (root/'.nojekyll').read_bytes()==b''
     assert not (root/'frame-test.html').exists()
     print(inputs,'additional scene and font references on revision',revision[3:])

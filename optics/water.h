@@ -212,44 +212,47 @@ static inline V waterRay(V o,V d,float level,float bend,float side,float nearT,f
    float bottom=height+t*(speed+arc*t);
    float riseSpeed=speed+2.f*arc*t;
    if(riseSpeed>=0.f&&bottom>envelope){return miss;}
+   // Near a root all modes are summed at once. Far from it the long ones may
+   // already allow a stride. Both ask for the waves in the same line, as the
+   // driver copies them to every place that does.
    V w=v(0.f,0.f,0.f);
-   if(simple||bracket){
-     w=waterField(x,z);
-   }else{
-     float strideT=0.f;
-     int count=(int)(in[waterIndex+1912u]);
-     for(int j=0;j<count;j++){
-       V mode=hydroWave(x,z,j,j+1);
-       w.x+=mode.x;
-       w.y+=mode.y;
-       w.z+=mode.z;
-       if(j+1<count){
-         uint32_t off=waterIndex+1948u+24u*(uint32_t)(j);
-         float tail=in[off];
-         float edge=side*w.x+tail;
-         float gain=1.f;
-         if(in[waterIndex+1917u]>0.f){
-           float p=edge/in[waterIndex+1917u];
-           float f=1.f/sqrtf(1.f+p*p);
-           edge*=f;
-           gain=f*f*f;
-         }
-         float above=bottom-edge;
-         if(above>hi(.000001f,.11f*tail)){
-           float grad=riseSpeed-side*gain*(d.x*w.y+d.z*w.z);
-           float curve=in[off+2u]*planar+2.f*fabsf(arc);
-           strideT=hydroStride(above,grad,curve,in[off+1u]*run-riseSpeed);
-           break;
-         }
+   float strideT=0.f;
+   int count=(int)(in[waterIndex+1912u]);
+   int start=0;
+   if(simple||bracket){start=count-1;}
+   for(int j=start;j<count;j++){
+     int first=j;
+     if(simple||bracket){first=0;}
+     V mode=hydroWave(x,z,first,j+1);
+     w.x+=mode.x;
+     w.y+=mode.y;
+     w.z+=mode.z;
+     if(j+1<count){
+       uint32_t off=waterIndex+1948u+24u*(uint32_t)(j);
+       float tail=in[off];
+       float edge=side*w.x+tail;
+       float gain=1.f;
+       if(in[waterIndex+1917u]>0.f){
+         float p=edge/in[waterIndex+1917u];
+         float f=1.f/sqrtf(1.f+p*p);
+         edge*=f;
+         gain=f*f*f;
+       }
+       float above=bottom-edge;
+       if(above>hi(.000001f,.11f*tail)){
+         float grad=riseSpeed-side*gain*(d.x*w.y+d.z*w.z);
+         float curve=in[off+2u]*planar+2.f*fabsf(arc);
+         strideT=hydroStride(above,grad,curve,in[off+1u]*run-riseSpeed);
+         break;
        }
      }
-     if(strideT>0.f){
-       t+=hi(strideT,.0000001f*(1.f+t));
-       if(t>hiT){return miss;}
-       continue;
-     }
-     w=hydroFinish(x,z,w);
    }
+   if(strideT>0.f){
+     t+=hi(strideT,.0000001f*(1.f+t));
+     if(t>hiT){return miss;}
+     continue;
+   }
+   w=hydroFinish(x,z,w);
    float f=bottom-side*w.x;
    float slope=riseSpeed-side*(d.x*w.y+d.z*w.z);
    if(fabsf(f)<.00000009f+.00000011f*fabsf(t*speed)&&slope<0.f){

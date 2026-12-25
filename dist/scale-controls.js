@@ -1,16 +1,17 @@
 // The selected surface is fixed for this take. Never capture the composited
 // page or its overlay. Only render() can supply encoder frames.
 import {videoFormats} from './agent-video.js'
-import {stops,stopLabels,describeDepth,landmark,minimumField} from './matter-depth.js'
+import {stops,stopLabels,describeDepth,landmark,minimumField,titleOf} from './matter-depth.js'
+import {frameSize,ratioLabel} from './gate.js'
 
 const names={earth:'Earth',camera:'Camera',macro:'Macro',current:'Current view',
  ...Object.fromEntries(stops.map((s,i)=>[s,stopLabels[i]]))}
 const select=(label,name,values)=>`<label>${label}<select name="${name}">${values.map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>`
 const even=n=>Math.max(32,Math.round(n/2)*2)
-function setup(f,aspect){
- const side=+f.side.value,a=+f.aspect.value||aspect
- return {from:f.from.value,to:f.to.value,seconds:+f.seconds.value,
-   width:a>=1?side:even(side*a),height:a<=1?side:even(side/a),
+function setup(f,sensor){
+ const side=+f.side.value,a=+f.aspect.value
+ const [width,height]=a?[a>=1?side:even(side*a),a<=1?side:even(side/a)]:sensor(side)
+ return {from:f.from.value,to:f.to.value,seconds:+f.seconds.value,width,height,
    fps:+f.fps.value,samples:+f.samples.value,format:f.format.value,roundTrip:f.roundTrip.checked,
    ...f.loop.checked&&{loop:true}}
 }
@@ -24,8 +25,10 @@ export function openScaleFilm({room,scene,slide,levels,render,scout,microscope=f
    document.head.append(link)
  }
  const source=room.live&&!room.live.hidden?room.live:room.canvas
- const aspect=(source?.clientWidth/source?.clientHeight)||room?.aspect||16/9
- const labels=slide.material>=5?{...names,molecule:'Lattice'}:names
+ const aspect=(source?.clientWidth/source?.clientHeight)||room?.aspect||1.5
+ // The sensor's own shape comes first. Every other ratio crops it.
+ const sensor=side=>frameSize(scene,aspect,side)
+ const labels=/lattice|crystal/.test(titleOf(slide.material))?{...names,molecule:'Lattice'}:names
  const choices=levels.map(key=>[key,labels[key]])
  const box=document.createElement('dialog')
  box.id='scaleFilm'
@@ -61,7 +64,7 @@ export function openScaleFilm({room,scene,slide,levels,render,scout,microscope=f
        </div>
        <label>Seconds<input name="seconds" type="number" inputmode="numeric" min="1" max="60" step="1" value="8" required></label>
        ${select('Frame rate','fps',[12,24,30].map(n=>[n,n+' fps']))}
-       ${select('Aspect ratio','aspect',[[16/9,'16 ∶ 9'],[0,'Viewfinder'],[9/16,'9 ∶ 16'],[1,'Square'],[40/17,'Cinema']])}
+       ${select('Aspect ratio','aspect',[[0,'Sensor · '+ratioLabel(scene,aspect<1)],[16/9,'16 ∶ 9'],[9/16,'9 ∶ 16'],[1,'Square'],[40/17,'Cinema']])}
        ${select('Long edge','side',[480,960,1280,1920].map(n=>[n,n+' px']))}
        ${select('Camera quality','samples',[[1,'1 sample'],[4,'4 samples'],[16,'16 samples']])}
        ${select('Format','format',[])}
@@ -83,7 +86,7 @@ export function openScaleFilm({room,scene,slide,levels,render,scout,microscope=f
  const selection=new AbortController()
  let active,url,still,developing=true
  f.from.value=microscope||locked?'current':levels[0]
- f.to.value=(microscope||locked)&&slide.deep?.nm<=minimumField*(1+1e-10)?levels[0]:'quarks'
+ f.to.value=(microscope||locked)&&slide.deep?.nm<=minimumField*(1+1e-10)?levels[0]:'limit'
  const {name,atom}=describeDepth(slide)
  // A named model and the exact microscope view can share the same width.
  // The renderer would have nowhere to travel between those endpoints.
@@ -91,15 +94,17 @@ export function openScaleFilm({room,scene,slide,levels,render,scout,microscope=f
    !slide.z&&microscope?'slide':null
  const equivalent=key=>key==='current'&&currentStop?currentStop:key
  function settings(event){
-   const canLoop=f.from.value==='earth'&&f.to.value==='quarks'
+   const canLoop=f.from.value==='earth'&&['quarks','limit'].includes(f.to.value)
    if(!canLoop||event?.target===f.roundTrip)f.loop.checked=false
    if(f.loop.checked)f.roundTrip.checked=false
    f.loop.parentElement.hidden=!canLoop
    $('.sfTrip span').hidden=canLoop
-   const same=equivalent(f.from.value)===equivalent(f.to.value),options=setup(f,aspect)
+   const same=equivalent(f.from.value)===equivalent(f.to.value),options=setup(f,sensor)
    const {seconds,width,height,fps,from,to}=options
    const model=[from,to].some(k=>stops.includes(k)||k==='current')
-   $('.sfCaption').textContent=options.loop?'Return through the same site to Earth. The final frame leads into the first.':model?`Illustrative model · ${name} → ${atom}`:'The camera moves while the scene stays still.'
+   $('.sfCaption').textContent=options.loop?'Return through the same site to Earth. The final frame leads into the first.':
+     !model?'The camera moves while the scene stays still.':slide.view==='model'?`Illustrative model · ${name} → ${atom}`:
+     `${name} → ${atom} · Light, then electron beams, then scattering`
    summary.textContent=`${width} × ${height} · ${seconds*fps} frames · Silent`
    start.disabled=developing||!f.format.value||same||!f.seconds.validity.valid
    if(f.format.value)message.textContent=same?'Choose two different scales.':
@@ -152,7 +157,7 @@ export function openScaleFilm({room,scene,slide,levels,render,scout,microscope=f
  form.onsubmit=async e=>{
    e.preventDefault()
    if(active||start.hidden||start.disabled||!box.open)return
-   const options=setup(f,aspect),{from,to,format,seconds,fps}=options
+   const options=setup(f,sensor),{from,to,format,seconds,fps}=options
    active=new AbortController()
    const {signal}=active
    mode('running');cancel.disabled=false;cancel.focus()
@@ -201,9 +206,8 @@ export function openScaleFilm({room,scene,slide,levels,render,scout,microscope=f
  mode('setup')
  // WebGPU may discard the swapchain texture immediately after presentation.
  // Expose a small still of the locked instant, reusable after playback.
- const side=640
- scout({width:aspect>=1?side:even(side*aspect),height:aspect<=1?side:even(side/aspect),
-   signal:selection.signal,receive:({canvas})=>{still=canvas}}).catch(error=>{
+ const [width,height]=sensor(640)
+ scout({width,height,signal:selection.signal,receive:({canvas})=>{still=canvas}}).catch(error=>{
      if(!selection.signal.aborted)console.warn('Film preview',error)
    }).finally(()=>{
      developing=false

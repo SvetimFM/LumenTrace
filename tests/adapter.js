@@ -20,7 +20,6 @@ import {wetSetup,throughFixture,paneFixture} from './wet-fixture.mjs'
 import {practicalView,reflectedView,rockView} from './practical-fixture.mjs'
 import {composeWaterfront,plantLamp} from './waterfront-fixture.mjs'
 import {startDetail,selection,setField} from '../dist/inspection.js'
-import {pupilTaps,projectObjective} from '../dist/objective.js'
 import {specimenScene,travelScale,selectSpecimen,specimenInfo} from '../dist/specimen.js'
 import {readSlide} from '../dist/matter.js'
 import {geographic} from '../dist/geographic.js'
@@ -32,7 +31,7 @@ import {locationFrame} from '../dist/roam.js'
 import {orbitProgress} from '../dist/earth-flight.js'
 import {orbitView,clouds,sunlightVector} from '../dist/earth-render.js'
 // Browser counterpart of tests/dawn.mjs and the linear parity test.
-import {checkedShader,gpuPreview,projectPupil} from '../dist/gpu.js'
+import {checkedShader,gpuPreview,withDrawing} from '../dist/gpu.js'
 import {object,engine,generate,glass} from '../dist/world.js'
 import {meadowCases,meadowSetup} from './meadow-fixture.mjs'
 import {waterCases,waterSetup} from './water-fixture.mjs'
@@ -141,12 +140,12 @@ async function run(){
  const filter=new URLSearchParams(location.search).get('group')
  await membraneSites(device,await source('subject'))
  if(filter==='corners')return
- const rays=await source('rays')
- for(const file of ['viewfinder','studio','subject','habitat','rain-glass','rain-district','objective','present','resolve','motion']){
+ const rays=await source('rays'),drawn=withDrawing(rays,await source('drawing'))
+ for(const file of ['viewfinder','studio','subject','habitat','rain-glass','rain-district','objective','probe','section','present','resolve','motion']){
    try{
      const compute=!['present','resolve','motion'].includes(file)
-     const module=await checkedShader(device,file,await source(file),compute?rays:'')
-     if(compute)for(const entryPoint of file==='studio'?['main','filterLight','photons']:['main']){
+     const module=await checkedShader(device,file,await source(file),file==='section'?drawn:compute?rays:'')
+     if(compute)for(const entryPoint of file==='studio'?['main','filterLight','photons']:file==='probe'?['main','overlay']:['main']){
        await device.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint}})
      }
      else{
@@ -157,37 +156,6 @@ async function run(){
      }
      write('Built',file,Math.round(performance.now()-start),'ms')
    }catch(e){fail(file,e.message)}
- }
- {
-   // Keep the display error below the same 2e-5 linear threshold used
-   // for the CPU camera. Include irregular adaptive counts and edge taps.
-   const w=293,h=87
-   const m={...readSlide('https://example.test/?slide=8&seed=8322'),z:8,na:.65,offset:7}
-   const module=await checkedShader(device,'pupil',await source('pupil'))
-   const pipes=await Promise.all(['horizontal','vertical'].map(entryPoint=>
-     device.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint}})))
-   const U=GPUBufferUsage
-   const buffer=size=>device.createBuffer({size,usage:U.STORAGE|U.COPY_DST|U.COPY_SRC})
-   const params=new Float32Array(1408);params.set([w,h],1020);params.set(pupilTaps(m,w,h),1376)
-   const rgb=Float32Array.from({length:w*h*3},(_,i)=>(1+Math.sin(.294*i))*.45)
-   const src=Float32Array.from({length:w*h*4},(_,i)=>{
-     const j=i>>2,k=i%4
-     return (k===3?1:rgb[3*j+k])*(1+(j%12))
-   })
-   const input=buffer(src.byteLength),packet=buffer(params.byteLength)
-   const copy=device.createBuffer({size:src.byteLength,usage:U.MAP_READ|U.COPY_DST})
-   device.queue.writeBuffer(input,0,src);device.queue.writeBuffer(packet,0,params)
-   const cmd=device.createCommandEncoder()
-   const result=projectPupil(device,cmd,pipes,packet,input,[buffer(src.byteLength),buffer(src.byteLength)],w,h)
-   cmd.copyBufferToBuffer(result,0,copy,0,src.byteLength);device.queue.submit([cmd.finish()])
-   await copy.mapAsync(GPUMapMode.READ)
-   const v=new Float32Array(copy.getMappedRange())
-   const ref=projectObjective(rgb,w,h,m)
-   let error=0
-   for(let j=0;j<w*h;j++)for(let c=0;c<3;c++)error=Math.max(error,Math.abs(v[4*j+c]/v[4*j+3]-ref[j*3+c]))
-   if(!(error<.00002))fail('Pupil',error)
-   else write('Pupil max error',error.toPrecision(3))
-   copy.unmap()
  }
  device.destroy()
  if(new URLSearchParams(location.search).has('compile')){

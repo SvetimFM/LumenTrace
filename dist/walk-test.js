@@ -60,7 +60,7 @@ export function reportFor(room,initial,startScene,frames,timings,base){
 // Move the camera in world space through the same renderer and collision grid
 // as Walk. Record completed previews only, excluding compilation and warmup.
 export async function walkTest(room,signal,progress){
- const s=room.scene,grid=barriers(room.geometry);
+ const s=room.scene,grid=barriers(room.geometry,s.ground,room.city?.floor);
  const initial=room.renderer(),start=s.target.slice(),a=s.yaw;
  let first=0,started=0,updated=0,last=performance.now();
  const frames=[];

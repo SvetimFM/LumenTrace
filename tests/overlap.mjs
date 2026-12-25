@@ -33,15 +33,26 @@ function render(x,focus,field,material){
  return {rgb,center}
 }
 const mae=(a,b)=>a.reduce((d,v,i)=>d+Math.abs(v-b[i]),0)/a.length
+const alike=(a,b)=>{
+ const m=x=>x.reduce((s,v)=>s+v,0)/x.length,ma=m(a),mb=m(b)
+ let ab=0,aa=0,bb=0
+ a.forEach((v,i)=>{ab+=(v-ma)*(b[i]-mb);aa+=(v-ma)**2;bb+=(b[i]-mb)**2})
+ return ab/Math.sqrt(aa*bb)
+}
 const errors=[]
 for(const material of ['Gold','Crystal']){
- for(const width of [.000256,38e-6,2.4e-6,450e-9,95e-9,35e-9,14e-9,8e-9,2.4e-9,.31e-9,13e-15,.65e-15]){
+ for(const width of [.000256,38e-6,2.4e-6,450e-9,95e-9,35e-9,14e-9,8e-9,2.4e-9,.31e-9,13e-15,.65e-15,5e-19]){
    const p=-.004096
    const a=render(p-width/8,p,width,material),b=render(p+width/8,p,width,material)
    const c=render(p-width/8+.008192,p+.008192,width,material)
    const overlap=mae(a.rgb,b.rgb),repeat=mae(a.rgb,c.rgb)
    console.log({material,width,overlap,repeat})
-   if(overlap>.002||repeat<.0002)errors.push([material,width,overlap,repeat])
+   // A perfect lattice is the same 8.192 mm further on, down to its
+   // atoms: there only the foil is thicker or thinner, and a single atom
+   // is the same altogether. The nucleus inside has places of its own.
+   const crystal=width<1e-9&&width>1e-10
+   if(width===2.4e-9)assert(alike(a.rgb,c.rgb)>.99999,'the lattice moved')
+   if(overlap>.002||(crystal?repeat>1e-6:repeat<.0002))errors.push([material,width,overlap,repeat])
    assert.equal(a.center[0],b.center[0])
    assert(Math.abs(a.center[1]-b.center[1])<1e-6)
    assert(a.center.slice(6,9).reduce((s,v,i)=>s+v*b.center[i+6],0)>.999)

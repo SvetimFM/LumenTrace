@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import threading
 from playwright.sync_api import expect, sync_playwright
+import instrument  # noqa: F401  The camera is remembered: these tests are about the instrument.
 from convergence import Quiet
 
 
@@ -44,7 +45,7 @@ def check(page, origin):
     dng = pending_raw.value
     assert dng.suggested_filename.endswith('13500000m.dng')
     assert dng.path().read_bytes()[:4] == b'II*\x00'
-    expect(ui('.efFilm')).to_contain_text('1280 ×')
+    expect(ui('.efFilm')).to_contain_text('1278 × 852')
     if out := os.getenv('PREVIEWS'):
         download.save_as(Path(out) / 'earth.jpg')
         page.screenshot(path=str(Path(out) / 'earth-camera.jpg'),quality=95)

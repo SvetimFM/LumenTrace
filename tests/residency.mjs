@@ -7,11 +7,12 @@ import {attach,buildCity,street,cameraTree,moving} from '../dist/streets.js'
 import {Darkroom} from '../dist/darkroom.js'
 import {engine,pack,formats,generate} from '../dist/world.js'
 import {History} from '../dist/temporal.js'
+import {sceneWords,solidLimit} from '../dist/budget.js'
 
 attach('tokyo',JSON.parse(read('dist/locations/tokyo.json')))
 const s=street('tokyo','Shibuya','2026-06-14',20.5)
 const city=buildCity(s),base=city.static,dyn=moving(s,city,true)
-const bytes=new Uint8Array(1440012*4),initial=base.slice(0,4)
+const bytes=new Uint8Array(4*sceneWords(solidLimit)),initial=base.slice(0,4)
 let written=0,original=0
 const views=[]
 for(let i=0;i<16;i++){
@@ -29,7 +30,7 @@ const room=new Darkroom({getContext:()=>({})},()=>{})
 room.previewAssets=assets
 room.gpu={setPrints:b=>sent.push(b)}
 room.team=[{postMessage:m=>sent.push(m.prints)}]
-const atlas=new Uint8Array(18*320*180*4)
+const atlas=new Uint8Array(18*320*180*4).map((_,i)=>i*7)
 room.setPrints(atlas)
 assert.deepEqual(sent,[atlas,atlas]);assert.equal(assets.prints,atlas)
 assert.throws(()=>room.setPrints(new Uint8Array(atlas.byteLength+4)),RangeError)
@@ -49,13 +50,16 @@ if(process.env.DAWN_MODULE){
  const screenTex=device.createTexture({size:[64,48],format:api.getPreferredCanvasFormat(),usage:GPUTextureUsage.RENDER_ATTACHMENT})
  const canvas={getContext:()=>({configure(){},getCurrentTexture:()=>screenTex})}
  const queue=device.queue,write=queue.writeBuffer.bind(queue)
- let printSlot=false
+ let printSlot=false,ground
  queue.writeBuffer=(buffer,offset,src,...rest)=>{
-   if(buffer.size===bytes.length){
+   // Its size follows the scene, so it is known by what is written into it first.
+   if(src===base)ground=buffer
+   if(buffer===ground){
      bytes.set(new Uint8Array(src.buffer,src.byteOffset,src.byteLength),offset)
      written+=src.byteLength
    }
-   if(src===atlas)printSlot=offset===98304&&buffer.size===offset+atlas.byteLength
+   // The page keeps the photographs itself, so they come as a copy, right behind the letters.
+   if(offset===98304&&src.byteLength===atlas.byteLength)printSlot=buffer.size>=offset+atlas.byteLength&&!Buffer.compare(src,atlas)
    return write(buffer,offset,src,...rest)
  }
  const errors=[]

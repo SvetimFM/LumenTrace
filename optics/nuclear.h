@@ -8,7 +8,7 @@ typedef struct {
  float r,lights;
  int near[8];
 } NuParticle;
-enum {nuMax=197,nuWidth=24,nuSide=64};
+enum {nuMax=208,nuWidth=24,nuSide=64};
 static NuParticle nuBall[nuMax];
 static unsigned char nuTile[nuWidth*nuWidth][nuMax+1];
 static float nuTexture[nuSide*nuSide];

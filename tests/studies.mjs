@@ -1,3 +1,4 @@
+import {cityLimit,treeWords} from '../dist/budget.js'
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
 import {execFileSync} from 'node:child_process'
@@ -38,7 +39,7 @@ const render=(s,i=0)=>{
 };
 for(const type of [7,8,9]){
  let s=generate(type,1101*type),g=buildSubject(s);
- assert(g.static.length<960004&&g.dynamic.length<179204);e.upload(g.static,g.dynamic);
+ assert(g.static.length<treeWords(cityLimit)&&g.dynamic.length<179204);e.upload(g.static,g.dynamic);
  const ref=render(s);
  assert.deepEqual(render(s),ref);
  assert.notDeepEqual(render({...s,bounces:0}),ref);

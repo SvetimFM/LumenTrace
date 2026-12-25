@@ -8,8 +8,10 @@ import {tagActor} from '../dist/actor-id.js'
 import {sceneFrame} from '../dist/scene-frame.js'
 import {districtVector} from '../dist/spatial.js'
 import {selection,startDetail,setField,refreshAnchor} from '../dist/inspection.js'
-import {addressHit,resolveSite} from '../dist/surface-site.js'
+import {addressHit,resolveSite,siteBasis} from '../dist/surface-site.js'
+import {personOf,bones} from '../dist/people.js'
 import {linkTo,restoreLink} from '../dist/share.js'
+import {idealLens} from './ideal-fixture.mjs'
 
 const map=JSON.parse(read('dist/locations/seattle.json'))
 attach('seattle',map)
@@ -29,6 +31,7 @@ function grain(s,label){
  for(const width of [.003,.00042]){
    setField(s,width)
    const {params,geometry,dynamic}=sceneFrame(s,{city,aspect:w/h,bounces:5,instant:true})
+   idealLens(params)
    const material=dynamic.slice()
    const render=()=>{
      lens.upload(geometry,material,atlas)
@@ -52,30 +55,46 @@ function grain(s,label){
    if(!(touched>0&&effect>1e-7&&drift<.002))errors.push({label,width,drift,effect})
  }
 }
+const diff=(p,q)=>p.map((v,i)=>v-q[i])
+// Look for a point with the lens, independently of the transform that tracks it.
+// It must lie on the solid itself, whatever the solid does.
+function found(s,site,w,h){
+ const p=resolveSite(s,site),{n}=siteBasis(s,site)
+ const close={...s,inspect:null,yaw:Math.atan2(-n[0],-n[2]),pitch:Math.asin(n[1]),target:p.map((v,i)=>v+.03*n[i]),focus:.03,distance:0,lens:40}
+ const view=sceneFrame(close,{city,aspect:w/h})
+ lens.upload(view.geometry,view.dynamic,atlas);lens.set(view.params)
+ const seen=lens.pick(w/2,h/2,w,h)
+ assert.deepEqual([...seen.actor],[...site.actor])
+ return Math.hypot(...diff([seen[2],seen[3],seen[4]],p))
+}
 for(const car of [true,false]){
- const a=nearest.find(q=>!!q.car===car&&q.speed>1),distance=car?4:1.4
- const axis=car?a.angle+Math.PI*.5:a.angle
- const state={...s,yaw:axis,pitch:0,target:[a.x-distance*Math.sin(axis),car?.62:1.13,a.z-distance*Math.cos(axis)],
-   rain:0,stop:16,optic:0,focus:distance,distance:0,lens:car?46:66}
- const w=640,h=360
- const pick=(quick,x=368,y=183)=>{
-   const {params,geometry,dynamic}=sceneFrame(state,{city,quick,side:quick?320:1440,aspect:w/h})
-   lens.upload(geometry,dynamic,atlas)
-   lens.set(params)
-   return lens.pick(x,y,w,h)
+ const w=640,h=360,distance=car?4:1.4
+ // The nearest one with nothing in between.
+ let a,axis,state,pick,hit
+ for(a of nearest)if(!!a.car===car&&a.speed>1){
+   axis=car?a.angle+Math.PI*.5:a.angle
+   state={...s,yaw:axis,pitch:0,target:[a.x-distance*Math.sin(axis),car?.62:1.25,a.z-distance*Math.cos(axis)],
+     rain:0,stop:16,optic:0,focus:distance,distance:0,lens:car?46:66}
+   pick=(quick,x=368,y=183)=>{
+     const {params,geometry,dynamic}=sceneFrame(state,{city,quick,side:quick?320:1440,aspect:w/h})
+     lens.upload(geometry,dynamic,atlas)
+     lens.set(params)
+     return lens.pick(x,y,w,h)
+   }
+   hit=pick(false)
+   if(hit.actor?.[0]===a.seed)break
  }
- const hit=pick(false),home=structuredClone(state)
+ const home=structuredClone(state)
  console.log(a.id,car,hit[5],hit.actor)
- assert.equal(hit[5],car?10:14)
+ assert((car?[7,9,22,24,25]:[22,24,25]).includes(hit[5]),'an unexpected solid '+hit[5])
  const first=addressHit(state,hit)
  assert.equal(first.id,addressHit(state,pick(true)).id)
  startDetail(state,selection(hit),undefined,{x:368,y:183,w,h})
  grain(state,car?"vehicle":"person")
  const origin=resolveSite(state,first)
- const diff=(p,q)=>p.map((v,i)=>v-q[i])
  const relative=(p,b)=>districtVector(diff(p,[b.x,0,b.z]),-b.angle)
  const local=relative(origin,a)
- let error=0
+ let error=0,residual=0
  for(const t of [1,1.15,1.31,2.25,.87]){
    if(t===1.15){attach('seattle',structuredClone(map));city=buildCity(home)}
    state.time=t;refreshAnchor(state)
@@ -84,8 +103,10 @@ for(const car of [true,false]){
    moving(state,city,true,320)
    const b=city.population.find(b=>b.seed===a.seed)
    assert(b)
+   // A car is rigid. The parts of a person are not, but the point stays on its own.
    const q=relative(current,b)
-   error=Math.max(error,Math.hypot(q[0]-local[0],q[2]-local[2]))
+   if(car)error=Math.max(error,Math.hypot(q[0]-local[0],q[2]-local[2]))
+   residual=Math.max(residual,found(state,first,w,h))
    const reopen=restoreLink(home,new URL(linkTo(state,'https://example.org/')).hash)
    if(reopen.inspect?.site?.id!==first.id)errors.push('actor link')
    else{
@@ -93,17 +114,18 @@ for(const car of [true,false]){
      if(Math.hypot(...diff(reopen.inspect.point,current))>1.e-8)errors.push('actor moved on reload')
    }
  }
- console.log('maximum local error in m',error)
- if(!first.actor||error>1e-6)errors.push(car?'car':'pedestrian')
+ console.log('maximum local error in m',error,'distance from the solid',residual)
+ if(!first.actor||error>1e-6||residual>1e-4)errors.push(car?'car':'pedestrian')
  if(!car){
    // An articulated limb has a separate pose from the pedestrian root.
-   const s={...structuredClone(home),lens:40}
+   const s={...structuredClone(home),lens:24}
    const frame=sceneFrame(s,{city,aspect:w/h})
    lens.upload(frame.geometry,frame.dynamic,atlas);lens.set(frame.params)
+   const {bone}=personOf(a.seed,a.climate,a.route?.role),hands=bones.flatMap((b,i)=>/^hand/.test(b)?[i]:[])
    let hand,px
    for(let y=150;y<h&&!hand;y+=3)for(let x=80;x<570;x+=3){
      const h0=lens.pick(x,y,w,h)
-     if(h0.actor?.[0]===a.seed&&Math.abs(h0.actor[2])===6){hand=h0;px={x,y,w,h};break}
+     if(h0.actor?.[0]===a.seed&&h0.actor[2]&&hands.includes(bone[h0.actor[2]-1])){hand=h0;px={x,y,w,h};break}
    }
    if(!hand){errors.push('missing hand');continue}
    const site=addressHit(s,hand)
@@ -112,18 +134,7 @@ for(const car of [true,false]){
    grain(chosen,'hand')
    const p=resolveSite(s,site)
    s.time+=.37
-   const next=resolveSite(s,site)
-   const body=moving(s,city)
-   // Compare against the mesh independently of the tracking transform.
-   // A point on the hand must lie on the actual ellipsoid, even on swing.
-   let surface=Infinity
-   for(let i=body[1];i<body.length;i+=16){
-     const shape=body.subarray(i,i+16)
-     if(shape[3]!==14||shape[9]!==Math.fround(a.seed)||shape[10]!==2)continue
-     const [x,y,z]=districtVector(diff(next,shape),-Math.atan2(shape[8],shape[7]))
-     const u=y*shape[15]+z*shape[14],v=z*shape[15]-y*shape[14]
-     surface=Math.min(surface,Math.abs(1-Math.hypot(x/shape[4],u/shape[5],v/shape[6])))
-   }
+   const next=resolveSite(s,site),surface=found(s,site,w,h)
    console.log('hand surface residual',surface)
    assert(surface<.0001)
    const walker=city.population.find(b=>b.seed===a.seed)
@@ -146,6 +157,7 @@ function partsOf(buffer){
 }
 const picked=partsOf(delayed)
 const joints=new Set(picked.filter(p=>p?.length===4&&!p[1]).map(p=>p[2]))
-for(let j=-6;j<=6;j++)assert(joints.has(j))
+// Every part of a person turns about its own centre and has a number of its own.
+for(let j=1;j<=50;j++)assert(joints.has(j))
 for(const lens of [6,40,280,14])moving({...s,lens,time:1.73},city,false,3840)
 assert.deepEqual(partsOf(delayed),picked)

@@ -10,10 +10,7 @@ globalThis.Worker=class{
    assert.equal(job.kind,'mesh')
    jobs.push({job,
      resolve:()=>this.onmessage({data:{id,value:{...city,geometryID:geometryID(job.scene),view:job.view}}}),
-     fail:()=>{
-       job.g={}
-       this.onmessage({data:{id,error:'Simulated failed worker'}})
-     }
+     fail:()=>this.onmessage({data:{id,error:'Simulated failed worker'}})
    })
  }
 }
@@ -157,12 +154,13 @@ for(const mib of [8,16,8]){
  room.refine({action:'start',samples:5})
  assert.equal(jobs.length,1)
  assert(room.refine().loading)
- const warn=console.warn
+ const warn=console.warn,map=places.get(key),{roads}=map
  try{
    console.warn=()=>{}
+   map.roads=null
    jobs.shift().fail()
    await flush()
- }finally{console.warn=warn}
+ }finally{console.warn=warn;map.roads=roads}
  const failed=room.refine()
  assert(!failed.loading,'Stuck indefinitely after worker and fallback both failed')
  assert.equal(failed.status,'failed')

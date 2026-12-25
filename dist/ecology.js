@@ -1,9 +1,9 @@
 export {wildlife,insectPose} from './flight.js'
 import {onWalk,shoreline,plantBeds} from './seasons.js'
 import {lotSeed} from './architecture.js'
-import {inside} from './mapdata.js'
+import {grounds} from './facts.js'
 import {rng} from './world.js'
-import {urbanHabitat,pairBlooms} from './habitat.js'
+import {urbanHabitat,pairBlooms,polyBounds,lawnsOf,covered} from './habitat.js'
 import {phenology} from './canopy.js'
 import {heightAt} from './ground.js'
 import {coverAt,settlement} from './land-cover.js'
@@ -18,22 +18,22 @@ export function createHabitat(A,box,g,s,view,limit,stats){
  const shore=!!g.water.length
  const start=A.length,end=min(start+2400,limit)
  const patches=[],nectar=[],flocks=[]
- const {leaf:leafAmount,bloom,fall}=phenology(s.date,g.lat)
+ const {leaf:leafAmount,bloom,fall}=phenology(s.date,[g.lat??45,g.lon])
  shoreline(A,box,s,end,leafAmount,flocks)
  const dormant=!(desert||leafAmount>.05||bloom>.15)
  const warm=desert?1:max(bloom,leafAmount*(1-fall))
  const barren=wild&&!field&&(abs(g.lat)>68||g.relief?.base>g.relief?.snow)
  const gardens=plantBeds(A,box,g,s,view,end-370,!barren&&!dormant&&warm>.04)
  const px=view.pixels,camX=view.x+ox,camZ=view.z+oz
- const footprint=(x,z,r=0)=>g.buildings.some(([,p,base])=>!base&&
-   (inside(x,z,p)||r>0&&(inside(x-r,z,p)||inside(x+r,z,p)||inside(x,z+r,p)||inside(x,z-r,p))))
- const wet=(x,z)=>g.water.some(([,p])=>inside(x,z,p))
+ const houses=polyBounds(g.buildings),lots=polyBounds(grounds(g).filter(([,,base])=>!base)),pools=polyBounds(g.water)
+ const footprint=(x,z,r=0)=>covered(lots,x,z,r)
+ const wet=(x,z)=>covered(pools,x,z,0)
  function patch(x,z,planter=false,scale=1,angle=0,bank=false){
    const d=hypot(x-camX,z-camZ,view.altitude||0)
    if(barren||d>126||px/d*scale<5)return
    if(g.ground&&!planter){
      const soil=coverAt(g,x-ox,z-oz,.35)
-     if(soil==='water'||soil==='building'||soil==='road'||soil==='sand'||soil==='farmland')return
+     if(soil==='water'||soil==='building'||soil==='road'||soil==='path'||soil==='sand'||soil==='farmland')return
      if(!soil&&settlement(g,x-ox,z-oz)>.2)return
    }
    if(s.key==='seattle'&&onWalk(x,z,2.1))return
@@ -41,7 +41,10 @@ export function createHabitat(A,box,g,s,view,limit,stats){
    const key=lotSeed(s.seed,round(10*x),round(10*z),45)
    patches.push({x:x-ox,z:z-oz,d,key,planter,scale,angle,bank})
  }
- if(g.ground?g.settlements:!wild)urbanHabitat(A,g,s,view,patch,flocks)
+ // In a mapped city flowers grow where the map has a planter.
+ const mapped=g.version>=2
+ if(g.ground?g.settlements:!wild)urbanHabitat(A,g,s,view,mapped?null:patch,flocks)
+ if(mapped)for(const [x,z,f] of g.things?.planter??[])patch(x+ox,z+oz,true,1,(f?.to??0)*PI/180)
  // Low riparian plants grow in interrupted bands of shallow soil, including
  // the water's edge after a seasonal change. Test a fixed grid of root
  // locations against the current shoreline instead of following the camera.
@@ -62,9 +65,10 @@ export function createHabitat(A,box,g,s,view,limit,stats){
      patch(x,z,false,.52+.51*r())
    }
  }else if(g.green.length){
+   const lawns=lawnsOf(g)
    for(let i=round(camX/9)-8;i<=round(camX/9)+8;i++)for(let j=round(camZ/9)-8;j<=round(camZ/9)+8;j++){
      const r=rng(lotSeed(s.seed,i,j,91)),x=(i+r())*9,z=(j+r())*9
-     if(!g.green.some(([kind,p])=>kind!=='sand'&&inside(x-ox,z-oz,p))||wet(x-ox,z-oz)||footprint(x-ox,z-oz))continue
+     if(!covered(lawns,x-ox,z-oz,0)||wet(x-ox,z-oz)||footprint(x-ox,z-oz))continue
      patch(x,z)
    }
  }
@@ -188,11 +192,7 @@ export function createHabitat(A,box,g,s,view,limit,stats){
  function lane(x,z,rx,rz,y,marine){
    const seed=lotSeed(s.seed,round(x),round(z),177)
    x-=ox;z-=oz
-   if(!wild||g.ground)for(const [h,p] of g.buildings){
-     let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity
-     for(let i=0;i<p.length;i+=2){minX=min(minX,p[i]);maxX=max(maxX,p[i]);minZ=min(minZ,p[i+1]);maxZ=max(maxZ,p[i+1])}
-     if(minX<=x+rx+8&&maxX>=x-rx-8&&minZ<=z+rz+8&&maxZ>=z-rz-8)y=max(y,h+24)
-   }
+   if(!wild||g.ground)for(const [i,q] of houses.entries())if(q.x<=x+rx+8&&q.X>=x-rx-8&&q.z<=z+rz+8&&q.Z>=z-rz-8)y=max(y,g.buildings[i][0]+(g.buildings[i][5]?.up||0)+24)
    flocks.push({x,z,rx,rz,y,marine,seed})
  }
  if(field==='estuary'){

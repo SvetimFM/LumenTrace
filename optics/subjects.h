@@ -191,7 +191,47 @@ static V paintSubject(SurfaceHit h,V p){
  }
  return c;
 }
-static V garden(V d){
+// Another way to see it (dist/eyes-film.js). Leaves and petals throw back what is just
+// beyond red. In ultraviolet a plant is dark, and only the outer half of a petal shines, as
+// that of a sunflower does: the dark ring is the sign that shows a bee where to land.
+static V beyondSubject(int kind,float along,V c){
+ if(!byBand())return c;
+ int leaf=kind==33||kind==34||kind==39,film=in[2171]>0;
+ float grey=dot(c,v(.3f,.59f,.11f)),far;
+ if(in[2168]==3){
+   far=kind==31?.03f+.46f*smooth(.42f,.64f,along):kind==37?.93f:kind==38?.03f+.4f*c.z:leaf?.055f:.04f;
+   return film?uni(far):v(c.y,c.z,far);
+ }
+ far=kind==31?.6f+.25f*grey:kind==37?.95f:leaf?.52f+.3f*grey:lo(.75f,.24f+.8f*grey);
+ return film?v(far,c.x,c.y):uni(far);
+}
+// The bushes far behind: leaves again.
+static V beyondGarden(V c){
+ if(!byBand())return c;
+ int film=in[2171]>0;
+ if(in[2168]==2){float far=2.1f*c.y;return film?v(far,c.x,c.y):uni(far);}
+ float far=.22f*c.z;
+ return film?uni(far):v(c.y,c.z,far);
+}
+// X-rays of ten kilovolts, as a flower needs them: NIST gives .5329 m2/kg in water. A petal
+// is a fifth of a millimetre of it. The rest is as thick as the ray finds it, and a body
+// of an insect is half air. Nothing scatters, so every surface on the way adds its part.
+static Event subjectRays(V p,V d){
+ float mass=0,since=-1;
+ for(int i=0;i<64;i++){
+   SurfaceHit h=subjectHit(p,d,30,0);
+   if(h.type<0||mass>12)break;
+   if(since>=0)since+=h.t;
+   float facing=dot(h.normal,d);
+   if(h.type==31||h.type==34||h.type==39)mass+=.18f/hi(.09f,fabsf(facing));
+   else if(h.type==38)mass+=.012f/hi(.09f,fabsf(facing));
+   else if(facing<0){since=0;if(h.type==35||h.type==36)mass+=.09f/hi(.12f,-facing);}
+   else if(since>=0){mass+=(h.type==35||h.type==36?450:h.type==37||h.type==33?1000:700)*lo(since,.02f);since=-1;}
+   p=mad(p,d,h.t+(env==9?.0000006f:.000004f));
+ }
+ return finishPath(v(1.8f*.5329f*mass,0,0));
+}
+static V gardenLight(V d){
  if(env==8)return mul(IN(48),.23f+1.45f*expf(-9*(sq(d.x+.1f)+sq(d.y-.045f))));
  float a=atan2f(d.x,d.z),b=d.y;
  float cloud=noise(a*12,b*12,8192);
@@ -204,6 +244,7 @@ static V garden(V d){
  }
  return c;
 }
+static V garden(V d){return beyondGarden(gardenLight(d));}
 // Mesostructure stays in the object's UV chart, including bent petals and
 // fluttering wings. Heights are metres. The macro leaf chart spans 86 x 25 mm.
 static inline float tissueHeight(int kind,float u,float v){
@@ -431,7 +472,7 @@ static Event subjectStepHit(V p,V d,int depth,int medium,int limit,SurfaceHit h)
    V n=inside?mul(h.normal,-1):h.normal;
    int nested=in[1084]>0,firstLamp=nested?1888:64;
    Relief relief=subjectRelief(p,d,depth,h);
-   V color=mul(paintSubject(h,p),1+relief.tint),light=mul(color,(h.type==30?.035f:.085f)*lo(1,in[firstLamp+4]+in[firstLamp+12]+in[firstLamp+20]));
+   V color=beyondSubject(h.type,h.uv.y,mul(paintSubject(h,p),1+relief.tint)),light=mul(color,(h.type==30?.035f:.085f)*lo(1,in[firstLamp+4]+in[firstLamp+12]+in[firstLamp+20]));
    float gloss=h.type==30?54:(h.type>=35&&h.type<=37?190:30);
    float shine=h.type==30?.116f:h.type>=35&&h.type<=37?1.45f:.034f;
    float eps=env==9?.0000009f:.000012f;
@@ -569,6 +610,7 @@ static Event subjectStepHit(V p,V d,int depth,int medium,int limit,SurfaceHit h)
    return diffusePath(light,mul(bounce,.68f),mad(p,n,eps),n,-2);
 }
 static Event subjectStep(V p,V d,int depth,int medium,int limit){
+   if(byRay())return subjectRays(p,d);
    return subjectStepHit(p,d,depth,medium,limit,subjectHit(p,d,30,0));
 }
 

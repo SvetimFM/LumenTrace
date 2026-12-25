@@ -1,3 +1,4 @@
+import {cityLimit} from '../dist/budget.js'
 import {checkActors} from './actor-fixture.mjs'
 import assert from 'node:assert/strict'
 import {street,buildCity,attach,moving} from '../dist/streets.js'
@@ -18,7 +19,7 @@ for(const {id,seed,hour} of fields){
  const s=frameField(street(id,id,'2026-06-14',hour),id)
  Object.assign(s,{people:0,traffic:0,time:1.5,alt:.61,rain:0,weather:0,wildlife:1,seed})
  const c=buildCity(s),dyn=moving(s,c)
- assert((c.static.length-c.static[1])/16<=30000&&c.static.every(Number.isFinite))
+ assert((c.static.length-c.static[1])/16<=cityLimit&&c.static.every(Number.isFinite))
  if(id==='drop'){
    assert(!c.habitat)
    assert(dyn.length>4);checkActors(dyn)

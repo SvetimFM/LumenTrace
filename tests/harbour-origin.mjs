@@ -1,6 +1,7 @@
 // The resident chart rolls underneath the camera at +/-196 m. Compare
 // everything within 64 m of that point from both floating origins.
-// No matching by proximity. IDs must agree exactly, poses within 0.1 mm.
+// No matching by proximity. IDs must agree exactly, poses within 0.1 mm, and speeds, which
+// come from single-precision places a moment apart, within 1 mm/s.
 import assert from 'node:assert/strict'
 import {generateField,frameField} from '../dist/field.js'
 import {attach,street,buildCity,moving} from '../dist/streets.js'
@@ -33,7 +34,7 @@ for(const [id,seed] of [['quay',8220],['estuary',9413],['quay',8322],['estuary',
      for(const k of ['car','person','cross','garden']){
        const l=a[k]??new Map(),r=b[k]??new Map()
        const common=[...l.keys()].filter(k=>r.has(k))
-       const diff=common.filter(k=>l.get(k).some((v,i)=>Math.abs(v-r.get(k)[i])>.0001))
+       const diff=common.filter(id=>l.get(id).some((v,i)=>Math.abs(v-r.get(id)[i])>(i===3&&(k==='car'||k==='person')?.001:.0001)))
        total+=common.length
        if(diff.length||l.size!==common.length||r.size!==common.length)
          errors.push([id,seed,x,z,time,k,l.size,r.size,common.length,diff.length])

@@ -1,3 +1,4 @@
+import {cityLimit,treeWords} from '../dist/budget.js'
 import {checkActors} from './actor-fixture.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
@@ -23,11 +24,12 @@ for(const [name,key,lat,lon,hour] of spots){
   assert.notEqual(zone(lat,lon),'UTC');assert(Number.isFinite(s.az+s.alt))
   assert.deepEqual(wander(s,772),wander(s,772));assert.notDeepEqual(wander(s,772),wander(s,773))
   const a=buildCity(s),b=moving(s,a)
-  assert(a.static[0]>64&&a.static.length<=960004)
+  assert(a.static[0]>64&&a.static.length<=treeWords(cityLimit))
   checkActors(b)
   assert.deepEqual(b,moving(s,a))
   if(b.length>4)assert.notDeepEqual(b,moving({...s,time:18.1},a))
-  assert.equal(moving({...s,people:0,traffic:0},a).length,4)
+   // With nobody about only the doors of the nearest rooms can move.
+   assert.equal(moving({...s,people:0,traffic:0},{...a,rooms:[]}).length,4)
   e.upload(a.static,b)
   let first=render(s)
   assert.deepEqual(first,render(s))

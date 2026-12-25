@@ -67,6 +67,10 @@ function morphology(s,w){
  return JSON.stringify([s.type,s.seed,w.root,w.path,s.setupId,s.type===7&&w.kind==='flower'&&s.wildlife!==0])
 }
 export const plantKey=recipe=>morphology(recipe,recipe.continuum)
+// The leaf below the beetle, in metres. A moving picture mirrors it by the same
+// formula (leafAhead in subject.wgsl), so both change together.
+export const beetleLeaf=Object.freeze({half:[.043,.0125],tint:[.126,.272,.021],
+  height:(x,z)=>-.003+.155*x-.013*(z*1000)**2*.001+.00036*Math.exp(-Math.abs(z)*850)})
 export function loadedPlant(key){
  const base=botanical.get(key)
  if(base){
@@ -319,8 +323,8 @@ export function subjectBase(s,quick=false){
 
  }else if(s.type===9){
    // Millimetre-scale geometry. The midrib rises across the frame.
-   const leaf=(x,z)=>-.003+.155*x-.013*(z*1000)**2*.001+.00036*Math.exp(-Math.abs(z)*850);
-   patch(54,40,(u,v)=>{const x=(u-.5)*.086,z=(v-.5)*.025;return [x,leaf(x,z),z]},34,[.126,.272,.021]);
+   const {height:leaf,half,tint}=beetleLeaf;
+   patch(54,40,(u,v)=>{const x=(u-.5)*(2*half[0]),z=(v-.5)*(2*half[1]);return [x,leaf(x,z),z]},34,tint);
    const pos=(x,y,z)=>[.001*x,leaf(.001*x,.001*z)+.001*y,.001*z],black=[.006,.004,.006];
    const shell=pos(.35,1.57,0);
    ball(shell,[.0041,.00298,.00313],35,[[.83,.016,.003],[.96,.065,.002],[.82,.179,.006]][s.seed%3]);

@@ -1,9 +1,9 @@
-// Build input only. Preserve the exact land-mask corrections and the
-// illustrative city lights without decoding full-size RGBA maps on a device.
-// Public domain Natural Earth via world-atlas 2.0.2, ISC in earth-atlas.js.
-import {planet,region,sound} from '../dist/earth-atlas.js'
-import {make,path,arcticRows,maskBytes} from '../dist/earth-coast.js'
-import {packPlanet} from '../dist/earth-film.js'
+// Build input only. The globe's coast is that of the land that ships with the app
+// (dist/country.js). The north west of America is public domain Natural Earth via
+// world-atlas 2.0.2, ISC in earth-atlas.js, with two lakes. The city lights are invented.
+import {region,sound} from '../dist/earth-atlas.js'
+import {make,path,maskBytes} from '../dist/earth-coast.js'
+import {rows,columns,tile,rim,wide,readCover} from '../dist/country.js'
 const {sin,cos}=Math
 function image(src){
  const i=new Image()
@@ -21,17 +21,23 @@ function soundMask(img){
  return c.canvas
 }
 
-function globeMask(source){
- // Prepare the same binary coverage for the atlas sampler and the
- // WASM film worker. Rows outside the seven bad scanlines are untouched.
- const c=make(source.width,source.height)
- c.drawImage(source,0,0)
- c.fillStyle='#000';c.fillRect(0,210,4096,arcticRows.length)
- c.fillStyle='#fff'
- arcticRows.forEach((runs,row)=>{
-   for(let i=0;i<runs.length;i+=2)c.fillRect(runs[i],210+row,runs[i+1]-runs[i],1)
- })
- return c.canvas
+// How much of each of 4096 by 2048 cells is land, from the coarsest tiles, whose cells
+// have half the size: 255 where all of it is.
+export async function globeLand(read=readCover){
+ const w=4096,h=2048,z=2,high=h/rows(z),land=new Uint8Array(w*h)
+ for(let y=0;y<rows(z);y++){
+   const m=columns(z,y),step=m*tile/w,covers=await Promise.all(Array.from({length:m},(_,x)=>read(z,y,x)))
+   const dry=(i,j)=>{const cover=covers[i/tile|0];return cover?255-cover[4*(i%tile+rim+(j+rim)*wide)]:0}
+   for(let v=0;v<high;v++)for(let u=0;u<w;u++){
+     let sum=0
+     for(let i=Math.floor(u*step);i<(u+1)*step;i++){
+       const part=Math.min(i+1,(u+1)*step)-Math.max(i,u*step)
+       sum+=part*(dry(i,2*v)+dry(i,2*v+1))
+     }
+     land[u+(v+y*high)*w]=Math.round(sum/(2*step))
+   }
+ }
+ return land
 }
 function rng(s){
  return ()=>((s=Math.imul(s,1664525)+1013904223>>>0)/4294967296)
@@ -61,16 +67,19 @@ function lights(){
 }
 
 export async function bake(){
- const [globe,nw,puget]=await Promise.all([image(planet),image(region),image(sound)])
- const maps=[globeMask(globe),nw,soundMask(puget),lights()]
- const buffer=new ArrayBuffer(4194304)
- packPlanet({memory:{buffer},portrait:()=>0},maps,(source,w,h)=>{
-   if(!source)return new Uint8Array(0) // Procedural noise belongs to the worker.
+ const [land,nw,puget]=await Promise.all([globeLand(),image(region),image(sound)]),bytes=new Uint8Array(maskBytes)
+ const read=(source,w,h)=>{
    const c=new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true})
    c.drawImage(source,0,0,w,h)
-   return c.getImageData(0,0,w,h).data
- })
- const bytes=new Uint8Array(buffer,0,maskBytes)
+   return c.getImageData(0,0,w,h).data.filter((_,i)=>i%4===0)
+ }
+ // One bit for each cell of the three maps, least significant first, and then the lights.
+ let at=0
+ for(const map of [land,read(nw,2048,1536),read(soundMask(puget),1024,1536)])for(let j=0;j<map.length;j+=8){
+   for(let b=0;b<8;b++)bytes[at]|=(map[j+b]>>>7)<<b
+   at++
+ }
+ bytes.set(read(lights(),1024,512),at)
  let encoded=''
  for(let i=0;i<bytes.length;i+=32768)encoded+=String.fromCharCode(...bytes.subarray(i,i+32768))
  return btoa(encoded)

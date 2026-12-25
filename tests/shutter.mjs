@@ -6,7 +6,7 @@ import {renderFilm} from '../dist/agent-film.js'
 import {pathFor} from '../dist/agent-camera.js'
 import {saveFrame} from '../dist/drape.js'
 async function test(){
- const base=generate(9,9909),width=96,height=54,samples=4,bounces=4
+ const base=generate(9,9909),width=96,height=64,samples=4,bounces=4
  const room=await nodeRoom(base,width,height,3)
  const signal=new AbortController().signal
  const choice={side:width,n:samples,bounces,raw:1}

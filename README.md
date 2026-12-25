@@ -1,33 +1,101 @@
 # LumenTrace
 
-An interactive photography simulator for the browser. Walk a mapped city or a generated landscape, build a tabletop scene, light a portrait or pluck a sheet of silk over a lake. Lumen simulates camera optics, exposure, reflections and moving subjects.
+A world in the browser, and the camera to look at it. Fly from orbit into a mapped city, say what should be there, get into a car, go into a house, or zoom from a street into a leaf and on to a proton. Lumen traces the light through real optics, on your own device.
 
-[Open LumenTrace](https://svetimfm.github.io/LumenTrace/?continuum=1&v=2dd5bd0e76d4) · [Play Nocturne](https://svetimfm.github.io/LumenTrace/nocturne.html) · [Rendering notes](https://svetimfm.github.io/LumenTrace/research.html)
+[Open LumenTrace](https://svetimfm.github.io/LumenTrace/?continuum=1&v=e4181a4310c5) · [Play Nocturne](https://svetimfm.github.io/LumenTrace/nocturne.html) · [Rendering notes](https://svetimfm.github.io/LumenTrace/research.html)
 
-## [The measured Earth](https://svetimfm.github.io/LumenTrace/?continuum=1&v=2dd5bd0e76d4) · v29
+## A world to step into · v30
 
-[![Clouds, coastlines and city lights over the Pacific and North America](dist/cards/earth.jpg)](https://svetimfm.github.io/LumenTrace/?continuum=1&v=2dd5bd0e76d4)
+[![Shibuya at half past eight in the evening, in the rain](docs/v30/shibuya.jpg)](https://svetimfm.github.io/LumenTrace/?city=tokyo&date=2026-06-14&hour=20.5&v=e4181a4310c5)
 
-The globe is path traced from measurements. Surface colour, night lights and the clouds of 14 June 2026 come from NASA imagery, and the relief comes from elevation tiles. Press **Land here** to fly from orbit to eye level without a cut. **Escape** stops the descent where you are, and **Skip flight** goes straight to the ground. Devices that ask for reduced motion skip it too.
+The page opens on the world itself, with one field and one row of things to do. Write where you want to be and what should be there: *Paris in 1900 at noon*, *London in the snow at dusk*, *put a red convertible in front of the arch*. The page understands plain English by itself. Only the name of a place that it does not know goes to [Nominatim](https://nominatim.org), and only when you ask for it. The microphone uses the speech recognition of your browser. **Camera** at the top right brings the whole instrument with its bodies, lenses and dials, which the rest of this guide is about. The page remembers which of the two you chose.
 
-- The sky over a city follows the satellite clouds above it. Haze thins with altitude, and nearby water takes the colour of the sea around it.
-- The survey adds up to 3.5 MB. The camera starts without it, and keeps the earlier globe if it cannot load.
+| | |
+|---|---|
+| ![Seats near the Arc de Triomphe: taxi, bus, bicycle, drone, glider, balloon](docs/v30/get-in.jpg) | ![London seen with X-rays](docs/v30/x-ray.jpg) |
+| **Get in** beside the Arc de Triomphe | **Ways to see**: Westminster in X-rays |
+
+- **Get in.** Ride along in what passes, take the wheel, or be driven to an address. In Venice the taxi is a boat. Or go up as a gull, a drone, a glider, a small plane or a balloon.
+- **Go inside.** The hall, the stairs, a flat and the roof of a house near you, where the house has them.
+- **Meet somebody.** Tap a person to learn who it is, then follow or talk. Everybody is made up from the statistics of the place, and nobody real is meant.
+- **Any year** between 1850 and 2100. A house appears in the year it was built, if the map knows it. What stood there before is assumed. Vehicles, lamps and clothes go along.
+- **Make** and **Throw.** Draw a house on the ground, ask for ten boxes in a ring, take a thing in your hand and let it fall. What falls has the weight, the bounce and the sound of what it is made of.
+- **Weather** and **Sky.** Rain leaves puddles and snow keeps the tracks of tyres. The Sun, the Moon, the planets and the stars stand where they are at that place and moment. [How the weather works](docs/weather.md)
+- **Ways to see.** Heat, infrared, the eyes of a bee, a dog, a bat or an eagle, a flash of light on its way, X-rays, night vision, radio and polarised light.
+- **Sound** comes from what is around you. It starts when you switch it on.
+- **Made of.** Touch a thing to see its substance, down to the atoms.
+- **Animals.** 117 species. Each city has those that live there in that month and at that hour. [More about them](docs/animals.md)
+- **The city as it stands.** 53 famous buildings, and houses, roofs and trees that a laser measured from the air in Paris, Seattle, New York, London and Tokyo. [What is mapped, measured, estimated and invented](docs/city.md)
+
+A place shows at once and gets better while you use it. On a first visit a browser has to compile the light for the graphics card, which takes from some seconds to a few minutes. Until then you can already look around and walk. The way of each picture to the screen is told in [docs/moving.md](docs/moving.md), the crowd and the traffic in [docs/life.md](docs/life.md), and what a sentence turns into in [docs/ask.md](docs/ask.md).
+
+## A camera that behaves like one · v30
+
+The viewfinder shows the whole sensor in its own shape: 3:2 for full frame, APS-C, 1-inch and Monochrome, 4:3 for Micro 4/3 and medium format. Photos, negatives, sequences, scale films and agent captures record that same frame. It stands upright in a tall window, and **C** turns the camera. In a wide window the controls stand beside the picture.
+
+- **Focus.** Tap what should be sharp. The camera remembers that point in the scene and keeps it in focus while you zoom, orbit or walk, and all the way into macro. When the point leaves the frame, focus goes to what the focus square covers. **AF** stands beside the Focus value. Turn the dial and it shows **MF** until your next tap. Through a window the camera focuses on the view behind it. Hold **Alt** and tap for the glass itself.
+- **Fixed lenses** focus where the middle of the frame is sharpest at the aperture you chose, instead of on the paraxial plane. For the Telephoto at ƒ/5.6 and 50 m the spot shrinks from 53 to 11 µm.
+- **Native.** In **Performance & quality** the photo’s long edge can match the photosites of the body, up to 8256 × 6192. It is exposed in tiles. A device without room for it names the largest size it can hold.
+- **Fill window** shows the middle of the sensor from edge to edge. Photos still record the whole sensor.
+
+### Reproduce the camera checks
+
+Run from the repository root. The browser checks use Playwright with Chromium and start their own server. `sensor-frame.py` also needs NumPy and Pillow. `focus.py` opens every destination and computes the blur of its subject from the thin-lens formula, with depths traced by the kernel. Its docstring lists the parts that can run alone. The browser traces on the processor. On a Mac, `GPU='--use-angle=metal --ignore-gpu-blocklist'` runs the finder and the photographs on WebGPU instead.
+
+```sh
+node tests/native-frame.mjs && node tests/glyphs.mjs
+node tests/autofocus.mjs && node tests/subject-depth.mjs && node tests/focus-frame.mjs
+node tests/approach-gesture.mjs && node tests/far-focus.mjs
+node tests/lens-focus.mjs && node tests/dials.mjs
+python tests/viewfinder.py
+python tests/sensor-frame.py
+python tests/focus.py
+```
+
+## [The measured Earth](https://svetimfm.github.io/LumenTrace/?continuum=1&v=e4181a4310c5) · v29
+
+[![Clouds, coastlines and city lights over the Pacific and North America](dist/cards/earth.jpg)](https://svetimfm.github.io/LumenTrace/?continuum=1&v=e4181a4310c5)
+
+The globe is path traced from measurements. The colours of land and sea, coasts, night lights and the clouds of 14 June 2026 come from satellites of NASA and Copernicus, and the relief comes from elevation tiles. [How it fits together, and what checks it](docs/earth.md) Press **Land here** to fly from orbit to eye level without a cut. **Escape** stops the descent where you are, and **Skip flight** goes straight to the ground. Devices that ask for reduced motion skip it too.
+
+- The sky over a city follows the satellite clouds above it. One model of the air carries the view from the street to orbit, and it is checked against a full simulation of scattered light.
+- Every place on Earth has its measured ground: 1.2 km everywhere, 10 m around the built-in places and around any pin that you choose. Finer grain, streets at night and slicks on the sea are invented and keep the measured mean.
+- The survey adds 1.3 to 4.2 MB, and the land under a view some more. The camera starts without it, and keeps the earlier globe if it cannot load. A chosen pin fetches some 30 MB of Sentinel-2 pictures from a public archive, but not with a data saver, on a mobile plan or on a slow line. [What it asks and when](docs/earth.md#a-pin-that-you-choose)
 - The first landing on a new device compiles the street shader, which can take more than a minute. Later visits usually reuse it.
 
 [Data sources and processing](dist/credits.txt) · [Rebuild the survey](optics/earth-survey.py)
 
+## The probe at every scale · v30
+
+Zoom in on anything, and the picture always comes from a probe that could form it. Light works down to a field of about 40 µm, and like in a real microscope its detail ends at a quarter of a micrometre. There the colour drains away and an electron microscope takes over. Below 300 nm its beam crosses a thin foil and finds single columns of atoms. No lens forms an image inside an atom, so from half a nanometre on the view shows the density of charge that scattering experiments measure, down to the nucleus and its protons. Inside a proton it follows quarks and gluons as they split, to a field of 0.5 am. Nobody has seen further, and the zoom ends there.
+
+| Insect wing · 100 µm · light | The same hair · 50 µm · light gives way | Bark · 20 µm · 5 keV electrons |
+| --- | --- | --- |
+| ![A hair on a wing in colour, soft at the limit of light](docs/probe/wing-100um.jpg) | ![Pale colour under a crisp grey hair with a bright edge](docs/probe/wing-50um.jpg) | ![Bundled fibres cross in a grey relief](docs/probe/bark-20um.jpg) |
+| **Gold · 2 µm · 5 keV electrons** | **Gold · 3 nm · 300 keV electrons** | **Carbon atom · 0.3 nm · X-rays** |
+| ![Rounded grains of gold with bright edges](docs/probe/gold-2um.jpg) | ![Columns of gold atoms in a close-packed net](docs/probe/gold-3nm.jpg) | ![A cloud of electrons around a bright nucleus](docs/probe/carbon-300pm.jpg) |
+| **Gold nucleus · 29 fm · 2 GeV electrons** | **Inside a proton · 1.2 fm · deep inelastic scattering** | **The end of the zoom · 0.5 am** |
+| ![A cluster of protons, some nearer than others](docs/probe/nucleus-29fm.jpg) | ![Points and clusters of quarks and gluons in an uneven glow](docs/probe/proton-1200am.jpg) | ![One quark and a softer neighbour in the dark](docs/probe/limit-500zm.jpg) |
+
+- The line under the picture names the probe, its wavelength or energy, the smallest detail it resolves here and the particles in each pixel. It is there in orbit too. Click it for the whole table. It says which parts were measured, which come from a map and which this program infers.
+- Between 70 µm and the lattice a surface has the nominal form of its material: fibres, grains or ice. Nobody has looked at that very spot. The address seeds the form, so a place always looks the same.
+- Twenty-two materials have atoms of their own. Calcite, gypsum, hematite, silicon, polyethylene and the metals repeat published crystals atom for atom, and a test measures their bonds and densities. Fibres, glass, ice and bitumen have realistic bonds in an arrangement that is made up. [The list, and how to open each one](docs/materials.md#model-catalogue)
+- **Model** brings the coloured drawings of earlier versions back. A shared link keeps your choice.
+
+[What forms the picture, with every number and source](docs/materials.md#what-forms-the-picture)
+
 ## One camera from orbit to quarks · v27
 
-[Open Seattle Gold](https://svetimfm.github.io/LumenTrace/?city=seattle&date=2026-06-14&hour=20.18&linkSeed=8322&at=WzEsODMyMixbWzEsNDA3MDQ1MTIwMiwwLCIwIiwiMCIsIjAiXV0sIjIwMjYtMDYtMTQiLDIwLjE4LDMuNjQsMC4wMjUsMC4xOCwwXQ&v=2dd5bd0e76d4#v=WzEsWzM0LDgsMS4yNiwwLjAwOCwxMDAsNTQwMCwwLjE4LC0xLDAsLTEuMDY5Nzk5LDAuMDE1NDk5LDAsbnVsbCwwLDAsMCwtMS4xMDUyODgsMC4xMjk2NjgsMSwwLjE4LDAuMDI1LDAuNywwLjY0LDMuNjQsMCwxLDEsbnVsbCxudWxsLG51bGwsbnVsbCxudWxsLG51bGwsbnVsbCxudWxsLG51bGwsbnVsbCwwLjI3LDAsMS4zMzMsMCxudWxsLG51bGwsMSwxLDAsMC44XSxbLTEyNC45MTYxNDksMS42MiwtMjMzLjIxMjU4NV0sW1stMTI2LjE2MTU3MywxLjYwNDI3NiwtMjMyLjUzMDU5MywwLjE2LDAsMywtMS4wNjk3OTksMC4wMTMsMCw0LDIuNV1dLFtdLDEsbnVsbF0) and press **F**. The sphere over the waterfront is already in the centre of the frame. Choose **Earth → Quarks**, set **12 seconds** at **24 fps** and press **Render film**. Try **Loop to Earth** to make the last frame match the first.
+[Open Seattle Gold](https://svetimfm.github.io/LumenTrace/?city=seattle&date=2026-06-14&hour=20.18&linkSeed=8322&at=WzEsODMyMixbWzEsNDA3MDQ1MTIwMiwwLCIwIiwiMCIsIjAiXV0sIjIwMjYtMDYtMTQiLDIwLjE4LDMuNjQsMC4wMjUsMC4xOCwwXQ&v=e4181a4310c5#v=WzEsWzM0LDgsMS4yNiwwLjAwOCwxMDAsNTQwMCwwLjE4LC0xLDAsLTEuMDY5Nzk5LDAuMDE1NDk5LDAsbnVsbCwwLDAsMCwtMS4xMDUyODgsMC4xMjk2NjgsMSwwLjE4LDAuMDI1LDAuNywwLjY0LDMuNjQsMCwxLDEsbnVsbCxudWxsLG51bGwsbnVsbCxudWxsLG51bGwsbnVsbCxudWxsLG51bGwsbnVsbCwwLjI3LDAsMS4zMzMsMCxudWxsLG51bGwsMSwxLDAsMC44XSxbLTEyNC45MTYxNDksMS42MiwtMjMzLjIxMjU4NV0sW1stMTI2LjE2MTU3MywxLjYwNDI3NiwtMjMyLjUzMDU5MywwLjE2LDAsMywtMS4wNjk3OTksMC4wMTMsMCw0LDIuNV1dLFtdLDEsbnVsbF0) and press **F**. The sphere over the waterfront is already in the centre of the frame. Choose **Earth → Quarks**, set **12 seconds** at **24 fps** and press **Render film**. Try **Loop to Earth** to make the last frame match the first.
 
 ### Pick your own subject
 
-1. In free shoot, choose **Macro** and tap a surface, or zoom in over it with the wheel or a pinch. Try bark in the [grove](https://svetimfm.github.io/LumenTrace/?field=alpine&spot=grove&seed=8322&v=2dd5bd0e76d4), silk in [Nocturne](https://svetimfm.github.io/LumenTrace/nocturne.html?v=2dd5bd0e76d4), or an object you placed in a city. A sky ray has no surface to follow.
+1. In free shoot, choose **Macro** and tap a surface, or zoom in over it with the wheel or a pinch. Try bark in the [grove](https://svetimfm.github.io/LumenTrace/?field=alpine&spot=grove&seed=8322&v=e4181a4310c5), silk in [Nocturne](https://svetimfm.github.io/LumenTrace/nocturne.html?v=e4181a4310c5), or an object you placed in a city. A sky ray has no surface to follow.
 2. Keep zooming to pass from the lens to the microscope. Pan to pick a different site. Zoom back out through the microscope to resume the camera. In a mapped district with a zoom lens, pull back past 6 mm to lift off.
 3. Choose **Film** on the surface or in the microscope. **F** and **Sequences → Scale film** use the centre of the frame when there is no locked selection. Choose any two available stops, in either order. **Return trip** retraces the same path. **Current view** preserves the microscope framing.
 4. Preview and save a silent MP4 or WebM. The browser renders each frame locally and holds the scene at one instant. Use a small draft to try the route before rendering a long take. Available encoders depend on WebCodecs support. The controls offer 1–60 seconds, 12/24/30 fps and up to 1920 pixels on the long edge.
 
-**Where the model begins.** The camera picks actual scene geometry. A procedural transition connects the last resolvable surface to representative optical and material models. A gold finish leads to a lattice and gold-197, bark leads to cellulose and carbon-12. Some finishes use labelled proxies. These are illustrations, with a last field of 0.65 fm across. **Loop to Earth** is an artistic transition from a luminous quark to the globe. Choose it there to begin another exploration, or enable it on an Earth-to-quarks film.
+**Where the model begins.** The camera picks actual scene geometry. A procedural transition connects the last resolvable surface to representative optical and material models. A gold finish leads to a lattice and gold-197, bark leads to cellulose and carbon-12. Some finishes use labelled proxies. The last field is 0.5 am across. **Loop to Earth** is an artistic transition from a luminous quark to the globe. Choose it there to begin another exploration, or enable it on an Earth-to-quarks film.
 
 Earth starts are available for mapped ground cameras and linked gardens. Standalone studios and generated landscapes start at the camera, standalone slides at the microscope. Private textures and live cloth simulation history stay out of shared links. The [WebMCP camera guide](docs/webmcp.md#film-one-surface-across-scales) includes a reproducible Seattle shot.
 
@@ -49,27 +117,27 @@ python tests/webmcp.py
 
 </details>
 
-## [From a leaf to a proton](https://svetimfm.github.io/LumenTrace/drop.html?slide=6&seed=8322&scale=molecule&v=2dd5bd0e76d4) · v26
+## [From a leaf to a proton](https://svetimfm.github.io/LumenTrace/drop.html?slide=6&seed=8322&scale=molecule&v=e4181a4310c5) · v26
 
-Start in [Maple grove](https://svetimfm.github.io/LumenTrace/?field=alpine&spot=grove&seed=8322&v=2dd5bd0e76d4). Double-click the trunk just left of centre, choose **Micro**, then scroll or pinch. Follow a strand of cellulose down to a single carbon site. Keep going through the glowing centre of the atom. Inside the nucleus, the gold proton marks the rest of the trip.
+Start in [Maple grove](https://svetimfm.github.io/LumenTrace/?field=alpine&spot=grove&seed=8322&v=e4181a4310c5). Double-click the trunk just left of centre, choose **Micro**, then scroll or pinch. Follow a strand of cellulose down to a single carbon site. Keep going through the glowing centre of the atom. Inside the nucleus, one proton in the centre marks the rest of the trip.
 
 | Cellulose fibres · 180 nm | Cellulose chain · 2.4 nm | Carbon orbital · 310 pm |
 | --- | --- | --- |
-| [![Bundles of cellulose](docs/depth/nano.jpg)](https://svetimfm.github.io/LumenTrace/drop.html?slide=6&seed=8322&scale=nano&v=2dd5bd0e76d4) | [![The selected carbon in a sugar ring](docs/depth/molecule.jpg)](https://svetimfm.github.io/LumenTrace/drop.html?slide=6&seed=8322&scale=molecule&v=2dd5bd0e76d4) | [![Section through a selected orbital](docs/depth/atom.jpg)](https://svetimfm.github.io/LumenTrace/drop.html?slide=6&seed=8322&scale=atom&v=2dd5bd0e76d4) |
+| [![Bundles of cellulose](docs/depth/nano.jpg)](https://svetimfm.github.io/LumenTrace/drop.html?slide=6&seed=8322&scale=nano&view=model&v=e4181a4310c5) | [![The selected carbon in a sugar ring](docs/depth/molecule.jpg)](https://svetimfm.github.io/LumenTrace/drop.html?slide=6&seed=8322&scale=molecule&view=model&v=e4181a4310c5) | [![Section through a selected orbital](docs/depth/atom.jpg)](https://svetimfm.github.io/LumenTrace/drop.html?slide=6&seed=8322&scale=atom&view=model&v=e4181a4310c5) |
 | **Carbon-12 nucleus · 13 fm** | **Proton · 2.6 fm** | **Quarks and gluons · 0.65 fm** |
-| [![Nucleus with the selected proton highlighted](docs/depth/nucleus.jpg)](https://svetimfm.github.io/LumenTrace/drop.html?slide=6&seed=8322&scale=nucleus&v=2dd5bd0e76d4) | [![Proton cutaway](docs/depth/proton.jpg)](https://svetimfm.github.io/LumenTrace/drop.html?slide=6&seed=8322&scale=proton&v=2dd5bd0e76d4) | [![Two amber and one blue valence markers](docs/depth/quarks.jpg)](https://svetimfm.github.io/LumenTrace/drop.html?slide=6&seed=8322&scale=quarks&v=2dd5bd0e76d4) |
+| [![Nucleus with the selected proton highlighted](docs/depth/nucleus.jpg)](https://svetimfm.github.io/LumenTrace/drop.html?slide=6&seed=8322&scale=nucleus&view=model&v=e4181a4310c5) | [![Proton cutaway](docs/depth/proton.jpg)](https://svetimfm.github.io/LumenTrace/drop.html?slide=6&seed=8322&scale=proton&view=model&v=e4181a4310c5) | [![Two amber and one blue valence markers](docs/depth/quarks.jpg)](https://svetimfm.github.io/LumenTrace/drop.html?slide=6&seed=8322&scale=quarks&view=model&v=e4181a4310c5) |
 
-Click any frame to open that view. These six renders follow one [leaf slide](https://svetimfm.github.io/LumenTrace/drop.html?slide=6&seed=8322&v=2dd5bd0e76d4) through the shipping WASM renderer. Each printed distance is the modelled width along the long edge. Try [water and oxygen](https://svetimfm.github.io/LumenTrace/drop.html?slide=4&seed=8322&scale=molecule&v=2dd5bd0e76d4), [silica and silicon](https://svetimfm.github.io/LumenTrace/drop.html?slide=2&seed=8322&scale=molecule&v=2dd5bd0e76d4), [chitin](https://svetimfm.github.io/LumenTrace/drop.html?slide=8&seed=8322&scale=nano&v=2dd5bd0e76d4), [silk](https://svetimfm.github.io/LumenTrace/drop.html?slide=1&seed=8322&scale=molecule&v=2dd5bd0e76d4) or a [gold lattice](https://svetimfm.github.io/LumenTrace/drop.html?slide=2&material=5&seed=8322&scale=molecule&v=2dd5bd0e76d4).
+Click any frame to open that view. These six are drawings, which now open with **Model**. They follow one [leaf slide](https://svetimfm.github.io/LumenTrace/drop.html?slide=6&seed=8322&v=e4181a4310c5) through the shipping WASM renderer. Each printed distance is the modelled width along the long edge. Try [water and oxygen](https://svetimfm.github.io/LumenTrace/drop.html?slide=4&seed=8322&scale=molecule&v=e4181a4310c5), [silica and silicon](https://svetimfm.github.io/LumenTrace/drop.html?slide=2&seed=8322&scale=molecule&v=e4181a4310c5), [chitin](https://svetimfm.github.io/LumenTrace/drop.html?slide=8&seed=8322&scale=nano&v=e4181a4310c5), [silk](https://svetimfm.github.io/LumenTrace/drop.html?slide=1&seed=8322&scale=molecule&v=e4181a4310c5) or a [gold lattice](https://svetimfm.github.io/LumenTrace/drop.html?slide=2&material=5&seed=8322&scale=molecule&v=e4181a4310c5).
 
 - Scroll, pinch, use **+ / −** or drag the scale slider. Select a named stop to centre its subject. **End** goes to the last field, **Home** resets the slide and **Esc** returns to the camera.
 - The slide keeps its original structure as it enlarges. The surface address seeds a representative model for that material. Below optical resolution, drag to reframe the model. The slide underneath stays put. **Share** preserves both positions. **Capture** saves a 1,920-pixel long edge to Gallery, including the local return camera when available.
-- Optical relief uses the microscope path tracer. The deeper illustrations use procedural relief, ray intersections, orbital functions and analytical cutaways. They share the worker, lamp controls, progressive linear film and export pipeline. Only overlapping scales render two representations. The last stop holds its frame instead of generating another layer.
+- Optical relief uses the microscope path tracer. The deeper drawings use procedural relief, ray intersections, orbital functions and analytical cutaways. They share the worker, lamp controls, progressive linear film and export pipeline. Only overlapping scales render two representations. The last stop holds its frame instead of generating another layer.
 
-### How to read the illustrations
+### How to read the drawings
 
-These are false-colour models with nominal scales. The selected material and site determine which representation appears. The smaller structures are illustrative examples, without a measured chemical map of the larger object. Atom radii and bond thicknesses are chosen for legibility. The molecular drawings omit bond order and most hydrogens. Water includes its hydrogens.
+This is what **Model** shows: false-colour models with nominal scales. The selected material and site determine which representation appears. The smaller structures are illustrative examples, without a measured chemical map of the larger object. Atom radii and bond thicknesses are chosen for legibility. The molecular drawings omit bond order and most hydrogens. Water includes its hydrogens.
 
-Brightness in the atomic view represents slices through selected screened orbitals, with an enlarged marker for the unresolved nucleus. The curved tracks show classical positive probes at two illustrative energies. Each isotope uses its own proton and neutron counts. Their packing is schematic. Inside the proton, two amber markers and one blue marker stand for the net up, up and down valence content. The surrounding patterns suggest gluons and quark–antiquark pairs. Their shapes and positions carry no quantitative meaning. The **0.65 fm** endpoint is a framing choice. It gives no estimate of a quark’s size.
+Brightness in the atomic view represents slices through selected screened orbitals, with an enlarged marker for the unresolved nucleus. The curved tracks show classical positive probes at two illustrative energies. Each isotope uses its own proton and neutron counts. Their packing is schematic. Inside the proton, two amber markers and one blue marker stand for the net up, up and down valence content. The surrounding patterns suggest gluons and quark–antiquark pairs. Their shapes and positions carry no quantitative meaning. From a field of 0.65 fm on, the drawing stays the same. That is a framing choice and gives no estimate of a quark’s size.
 
 Background reading includes [orbital probability](https://openstax.org/books/university-physics-volume-3/pages/8-1-the-hydrogen-atom), [Rutherford scattering](https://www.ub.edu/hcub/hfq/sites/default/files/RUTH1911.pdf#page=4), [isotopes](https://www.ciaaw.org/isotopic-abundances.htm), [nuclei](https://www.energy.gov/science/doe-explainsnuclei) and [quarks and gluons](https://www.energy.gov/science/doe-explainsquarks-and-gluons).
 
@@ -83,7 +151,7 @@ node tests/slide-links.mjs && node tests/micro-progression.mjs
 python tests/depth-browser.py
 ```
 
-## [Into the bark](https://svetimfm.github.io/LumenTrace/?field=alpine&spot=grove&seed=8322&v=2dd5bd0e76d4) · v25
+## [Into the bark](https://svetimfm.github.io/LumenTrace/?field=alpine&spot=grove&seed=8322&v=e4181a4310c5) · v25
 
 Try the trunk just left of centre in Maple grove. Double-click or double-tap, or choose **Macro** and tap the bark. The readout gives the field size along the long edge at the selected point. Scroll, pinch or tap **+** to look closer. **Back** or **Esc** restores the camera you came from.
 
@@ -94,8 +162,8 @@ Try the trunk just left of centre in Maple grove. Double-click or double-tap, or
 
 Each row follows a single world-space hit through a generated conifer stand, seed 8322, at 16:48 on 15 June. The two starting rays aim a metre apart vertically at the tree. These are eight-sample renders from the shipping WASM engine. The [fixture](tests/inspection-fixture.mjs) is independent of the Maple grove preset.
 
-- **Travel.** In the ground camera on Earth and in the 3D worlds, the ideal zoom follows the pointer through 135 mm, then moves the eye along the selected ray. A lens already set longer starts its approach there. The lens dial retains its full 6–2,400 mm range. The Macro tool can temporarily switch a prime to the ideal camera. Aerial descent and swimming keep their own controls.
-- **Optics.** The camera stops short of the surface and traces a progressively narrower field. Every pixel gets its own ray. Deep focus uses an ideal pinhole and omits diffraction. Choose **Lens DOF** or adjust the aperture or focus dial to restore lens blur. Auto exposure uses a bounded spot reading from the selected patch where available. Manual exposure keeps the photographer’s settings.
+- **Travel.** In the ground camera on Earth and in the 3D worlds, the ideal zoom follows the pointer through 135 mm, then moves the eye along the selected ray. A lens already set longer starts its approach there. A fixed lens walks towards the pointer up to its shortest focusing distance. From there, as with the Macro tool, its iris closes and an ideal pinhole camera takes over. The lens dial retains its full 6–2,400 mm range. Aerial descent and swimming keep their own controls.
+- **Optics.** The camera stops short of the surface and traces a progressively narrower field. Every pixel gets its own ray. Closer than 8 cm, deep focus looks through a macro lens and then through microscope objectives, with the aperture and the diffraction of real ones. From farther away it is an ideal pinhole. Choose **Lens DOF** or adjust the aperture or focus dial to restore lens blur. Auto exposure uses a bounded spot reading from the selected patch where available. Manual exposure keeps the photographer’s settings.
 - **Scale.** Bark, mineral grain and foliage gain procedural detail as the projected footprint shrinks. At the local precision limit, typically a 4 mm field near the district origin, zoom in again or choose **Micro**. The microscope generates a specimen from the material and location. Its internal structure is a simulation. Returning puts you back on the same surface. Gallery keeps the return camera locally. Public links retain the close-up and return to the destination’s start.
 - **Preview.** During movement the renderer still budgets fewer rays. Once stationary, the CPU can reveal higher-resolution centre rows while WebGPU compiles. A sufficiently equipped desktop can use up to 2,073,600 pixels on that path. A draft never contributes to the finished photograph.
 
@@ -113,9 +181,9 @@ node tests/device-parity.mjs pin-macro pin-forest pin-night pin-road pin-window 
 
 ## [WebMCP camera](docs/webmcp.md)
 
-An agent can scout [Glass Tide](https://svetimfm.github.io/LumenTrace/glass.html?v=2dd5bd0e76d4), stage lights and props, pull focus, or film a descent from orbit. Ten browser tools expose the camera, clean preview frames, JPEG, PNG, DNG and silent WebM or MP4 capture. The renderer samples a fixed timeline even when frames take seconds to develop. [Try a four-second tracking shot](docs/webmcp.md#a-reproducible-camera-move) or [connect a desktop MCP client](tools/README.md).
+An agent can scout [Glass Tide](https://svetimfm.github.io/LumenTrace/glass.html?v=e4181a4310c5), stage lights and props, pull focus, or film a descent from orbit. Ten browser tools expose the camera, clean preview frames, JPEG, PNG, DNG and silent WebM or MP4 capture. The renderer samples a fixed timeline even when frames take seconds to develop. [Try a four-second tracking shot](docs/webmcp.md#a-reproducible-camera-move) or [connect a desktop MCP client](tools/README.md).
 
-## [Earth at eye level](https://svetimfm.github.io/LumenTrace/?continuum=1&v=2dd5bd0e76d4) · v24
+## [Earth at eye level](https://svetimfm.github.io/LumenTrace/?continuum=1&v=e4181a4310c5) · v24
 
 Pick a point on Earth, descend and press **V** to land from the aerial camera. On undeveloped ground, **Shuffle** scouts nearby positions. It tests sightlines against the slopes and trees, looking for side light, a visible shore, a grove or a reflection on the sea. It keeps your lens and the landscape. Use **Undo** to return to the last composition. Press **K** to pick up June’s letters at any time.
 
@@ -126,7 +194,7 @@ Pick a point on Earth, descend and press **V** to land from the aerial camera. O
 Both photographs use the built-in camera at 04:15 on 15 June, 6 mm, f/4, heading 069°, 1.62 m above the surface. This controlled test combines the bundled Lake Kawaguchi elevation field with a single invented 3 m track 400 m east of the camera. The trees are simulated. In the preceding release, 13,022 of 13,312 lower-frame test rays hit generic pavement and the scene contained 14 planters. In v24 the same rays hit terrain and vegetation, with zero planters. Removing the track gave the same counts.
 
 - **One surface.** [The terrain builder](dist/earth-ground.js) samples local elevation on a 16 m grid, then joins the perimeter to coarser rings reaching about 36 km. The grid spacing describes the mesh. Source elevation can be much coarser. Ground movement and autofocus use the same triangle diagonals. Roads, water and buildings keep local level foundations. The open ocean uses a curved surface and animated swell normals.
-- **One place.** Low flight and landing share an in-memory map request. The six city starts are bundled. For other selected pins, flying below 2 km or landing can send tile requests to OpenFreeMap and AWS. Elevation, vegetation and architecture can be inferred where coverage is partial. If both providers fail, a labelled generated landscape stays explorable. A private Gallery replay can reuse cached tiles. After a reload it can show generated terrain until you explicitly select the point again or land.
+- **One place.** Low flight and landing share an in-memory map request. The six city starts are bundled. For other selected pins, flying below 2 km or landing can send tile requests to OpenFreeMap and AWS, and requests for satellite pictures to Element 84 and AWS. Elevation, vegetation and architecture can be inferred where coverage is partial. If both providers fail, a labelled generated landscape stays explorable. A private Gallery replay can reuse cached tiles. After a reload it can show generated terrain until you explicitly select the point again or land.
 - **One budget.** [Local cover](dist/land-cover.js) limits trees and street furniture to suitable patches. Custom pins keep their terrain when turning. The renderer reuses split buffers when building the ray traversal tree. With identical input primitives, an alternating Node benchmark on one host reduced median construction time from 119 to 81 ms on a 24,783-primitive landscape and from 50 to 38 ms on Seattle. The resulting trees were byte-identical. These timings exclude rendering and network requests.
 
 ### Reproduce the ground checks
@@ -144,13 +212,13 @@ git archive 86eeace dist | tar x -C "$baseline"
 node tests/ground-bvh-benchmark.mjs "$baseline/dist"
 ```
 
-## [Six frames for June](https://svetimfm.github.io/LumenTrace/?story=june&v=2dd5bd0e76d4) · v23
+## [Six frames for June](https://svetimfm.github.io/LumenTrace/?story=june&v=e4181a4310c5) · v23
 
 Your sister has been living at a lunar observatory for eleven years. This morning she sent six requests. One asks you to photograph a bell that your father insisted was at the bottom of a lake.
 
 Open **Story** or press **K** from Earth or the camera. Visit in any order, follow the light, and take a photograph. A matching frame unlocks June’s reply. You can hide the hints, leave the story or come across the installations on your own under **Explore → Worlds**. Choose your favourite of the six to hang in the centre of the Pavilion. Walk through a print to step back into that moment.
 
-| [The second bell · Mirror Lake](https://svetimfm.github.io/LumenTrace/alpine.html?field=alpine&seed=8322&installation=june&date=2026-06-14&hour=20.45&v=2dd5bd0e76d4) | [A private eclipse · Red Narrows](https://svetimfm.github.io/LumenTrace/canyon.html?field=canyon&seed=7396&installation=june&date=2026-06-14&hour=18.92&v=2dd5bd0e76d4) |
+| [The second bell · Mirror Lake](https://svetimfm.github.io/LumenTrace/alpine.html?field=alpine&seed=8322&installation=june&date=2026-06-14&hour=20.45&v=e4181a4310c5) | [A private eclipse · Red Narrows](https://svetimfm.github.io/LumenTrace/canyon.html?field=canyon&seed=7396&installation=june&date=2026-06-14&hour=18.92&v=e4181a4310c5) |
 | --- | --- |
 | ![Three lamps reflected in rippled water](dist/june-lake.jpg) | ![A lamp seen through a brass ring](dist/june-canyon.jpg) |
 
@@ -192,14 +260,15 @@ JUNE=1 TUNE='{"hour":20.45,"pitch":0.1}' node optics/expedition.mjs alpine 0 720
 JUNE=1 TUNE='{"hour":18.92,"target":[0,1.62,-3],"yaw":0}' node optics/expedition.mjs canyon 0 720 432 12
 ```
 
-## [Scene controls and city weather](https://svetimfm.github.io/LumenTrace/quay.html?v=2dd5bd0e76d4)
+## [Scene controls and city weather](https://svetimfm.github.io/LumenTrace/quay.html?v=e4181a4310c5)
 
-At [Glass Quay](https://svetimfm.github.io/LumenTrace/quay.html?v=2dd5bd0e76d4), try **World → Weather → Snow**. Add a light in **Objects** and drag it along the street. Open **Explore → Studio → Rain Glass** to photograph the scene through a wet window. Press **J** to return.
+At [Glass Quay](https://svetimfm.github.io/LumenTrace/quay.html?v=e4181a4310c5), try **World → Weather → Snow**. Add a light in **Objects** and drag it along the street. Open **Explore → Studio → Rain Glass** to photograph the scene through a wet window. Press **J** to return.
 
 Both WebAssembly and WebGPU now follow reflections back through the pane, trace a finite solar disk in district stills, and resolve overlapping drops as connected liquid. Direct sunlight focused by curved drops remains a separate native experiment.
 
 - In **Objects**, drag the red **X**, green **Y** or blue **Z** handle to move the selection along one world axis. An axis pointing into the camera gets a diagonal handle. A minus sign indicates a reversed handle near the edge. Drag elsewhere to move freely. Undo restores the whole gesture.
 - In a mapped city, choose **Street → Weather**. In Glass Quay and Tidal City, use **World → Weather**. Choose Mist, Rain, Snow or Showers, then set Intensity and Wind. Press **P** to play or freeze, or scrub Moment. Wetness and Haze set the underlying conditions even with weather off.
+- Press **3** in a street for the weather. Tap a picture to change the sky. **Now** brings the weather that is there at this moment, with its date and hour. **The day you were born** brings any day since January 1940, and its 24 hours stand below as a ribbon on which you drag the hour. Both come from [Open-Meteo](https://open-meteo.com) (CC BY 4.0) and nothing is asked before you press. Only the day and the coordinates rounded to a tenth of a degree are sent. A shared link carries the hours with it, so whoever opens it sees the same rain. Run `node tests/weather-now.mjs` to check it against the weather station of Tokyo.
 - Select **Shuffle** beside Explore or press **N** for a new camera position in a mapped street, a new seed in a generated world, or a new studio composition. Use **J** to return. The loading screen stays up until the first destination frame. A worker preview can appear while WebGPU compiles.
 - The renderer samples wind-driven precipitation on intersecting vertical planes within 10 metres of the camera. The first visible surface clips it. This approximates nearby rain and snow without simulating shelter, accumulation or individual impacts. Showers vary with the seed and scene clock. Direct camera rays and saved exposures use the same model.
 - Crown lobes, limb attachments and twig lengths vary by seed. Procedural normal maps on bark follow branch tilt, with separate relief for birch lenticels. Paving joints, aggregate and timber fibres use the projected pixel size to filter surface detail.
@@ -214,16 +283,16 @@ Each pair below uses the same district and direction. Select a photograph to ope
 
 | District camera | Rain Glass |
 | --- | --- |
-| [![Red Narrows](dist/cards/canyon.jpg)](https://svetimfm.github.io/LumenTrace/canyon.html?v=2dd5bd0e76d4) | [![Red Narrows through wet glass](dist/cards/rain-glass.jpg)](https://svetimfm.github.io/LumenTrace/rain-glass.html?through=canyon&v=2dd5bd0e76d4) |
-| [![Glass Quay](dist/cards/quay.jpg)](https://svetimfm.github.io/LumenTrace/quay.html?v=2dd5bd0e76d4) | [![Glass Quay through wet glass](docs/windows/quay.jpg)](https://svetimfm.github.io/LumenTrace/rain-glass.html?through=quay&v=2dd5bd0e76d4) |
-| [![Mirror Lake](dist/cards/alpine.jpg)](https://svetimfm.github.io/LumenTrace/alpine.html?v=2dd5bd0e76d4) | [![Mirror Lake through wet glass](docs/windows/alpine.jpg)](https://svetimfm.github.io/LumenTrace/rain-glass.html?through=alpine&v=2dd5bd0e76d4) |
-| [![Tidal City](dist/cards/estuary.jpg)](https://svetimfm.github.io/LumenTrace/estuary.html?v=2dd5bd0e76d4) | [![Tidal City through wet glass](docs/windows/estuary.jpg)](https://svetimfm.github.io/LumenTrace/rain-glass.html?through=estuary&v=2dd5bd0e76d4) |
+| [![Red Narrows](dist/cards/canyon.jpg)](https://svetimfm.github.io/LumenTrace/canyon.html?v=e4181a4310c5) | [![Red Narrows through wet glass](dist/cards/rain-glass.jpg)](https://svetimfm.github.io/LumenTrace/rain-glass.html?through=canyon&v=e4181a4310c5) |
+| [![Glass Quay](dist/cards/quay.jpg)](https://svetimfm.github.io/LumenTrace/quay.html?v=e4181a4310c5) | [![Glass Quay through wet glass](docs/windows/quay.jpg)](https://svetimfm.github.io/LumenTrace/rain-glass.html?through=quay&v=e4181a4310c5) |
+| [![Mirror Lake](dist/cards/alpine.jpg)](https://svetimfm.github.io/LumenTrace/alpine.html?v=e4181a4310c5) | [![Mirror Lake through wet glass](docs/windows/alpine.jpg)](https://svetimfm.github.io/LumenTrace/rain-glass.html?through=alpine&v=e4181a4310c5) |
+| [![Tidal City](dist/cards/estuary.jpg)](https://svetimfm.github.io/LumenTrace/estuary.html?v=e4181a4310c5) | [![Tidal City through wet glass](docs/windows/estuary.jpg)](https://svetimfm.github.io/LumenTrace/rain-glass.html?through=estuary&v=e4181a4310c5) |
 
 ### Where to look
 
 - **Red Narrows and Mirror Lake.** Follow the broken ledges, drainage channels and rock layers across the canyon. At the lake, compare scree, reeds and layered trees along the near shore with the ridges across the water. Terrain detail follows the viewing direction. Imported height samples remain intact.
 - **Glass Quay and Tidal City.** Walk a side street toward the water. The seed shapes blocks, canal crossings, docks and moorings. Look up for rooflines, balcony rails and sunshades, then down for the reflection of a street lamp in uneven water on the road. The façade and lighting changes also apply to mapped streets.
-- **Rain Glass.** Under **Light → View**, choose **Here** for the location you entered from, or try one of the four generated views. A direct [Rain Glass](https://svetimfm.github.io/LumenTrace/rain-glass.html?v=2dd5bd0e76d4) start looks into Red Narrows. Blue hour, Sunrise and Studio retain the v21 angular light maps for controlled comparisons.
+- **Rain Glass.** Under **Light → View**, choose **Here** for the location you entered from, or try one of the four generated views. A direct [Rain Glass](https://svetimfm.github.io/LumenTrace/rain-glass.html?v=e4181a4310c5) start looks into Red Narrows. Blue hour, Sunrise and Studio retain the v21 angular light maps for controlled comparisons.
 
 ### Photograph a bead
 
@@ -329,18 +398,18 @@ Run `node tests/navigation.mjs` for state checks and `python tests/navigation.py
 
 ## Field Light · v18
 
-[Start in orbit](https://svetimfm.github.io/LumenTrace/?continuum=1&v=2dd5bd0e76d4) · [Fly over Seattle](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=seattle&altitude=420&heading=32&v=2dd5bd0e76d4) · [Walk into Pier Café](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=entrance&v=2dd5bd0e76d4) · [Photograph the bee](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=bee&v=2dd5bd0e76d4)
+[Start in orbit](https://svetimfm.github.io/LumenTrace/?continuum=1&v=e4181a4310c5) · [Fly over Seattle](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=seattle&altitude=420&heading=32&v=e4181a4310c5) · [Walk into Pier Café](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=entrance&v=e4181a4310c5) · [Photograph the bee](https://svetimfm.github.io/LumenTrace/?continuum=1&cafe=bee&v=e4181a4310c5)
 
 | Seattle waterfront from 420 m | The wing seen from the café |
 | --- | --- |
 | ![Aerial photograph of the Seattle waterfront in LumenTrace](docs/field-light/seattle.jpg) | ![The surface of a worker bee's left forewing under the simulated microscope](docs/field-light/wing.jpg) |
 
-Hold **Q** to descend and **E** to climb. Try a low pass over [Paris](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=paris&altitude=430&heading=35&v=2dd5bd0e76d4) or [Tokyo](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=tokyo&altitude=480&heading=80&v=2dd5bd0e76d4). At low altitude, orbital photographs can see the same roofs, traffic and placed objects as the street camera. The Earth shutter downloads a JPEG and saves the frame in the local Gallery. **Reopen** recovers the pin, eye, clock, weather, heading and altitude. Private coordinates stay in the local recipe. Neither downloaded image contains the pin.
+Hold **Q** to descend and **E** to climb. Try a low pass over [Paris](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=paris&altitude=430&heading=35&v=e4181a4310c5) or [Tokyo](https://svetimfm.github.io/LumenTrace/?continuum=1&flyover=tokyo&altitude=480&heading=80&v=e4181a4310c5). At low altitude, orbital photographs can see the same roofs, traffic and placed objects as the street camera. The Earth shutter downloads a JPEG and saves the frame in the local Gallery. **Reopen** recovers the pin, eye, clock, weather, heading and altitude. Private coordinates stay in the local recipe. Neither downloaded image contains the pin.
 
 ### What changed at each scale
 
 - **Orbit.** [A local geometry query](optics/descent.h) converts a planetary ray into the district’s tangent frame in metres. An intersection can send another ray through the same integration loop. The top cloud deck, low clouds, local haze, lighting and surface reflections contribute to an exposure. The district takes over from the atlas below 4 km, with a blend at the map boundary. At 350 m the controls switch from the overhead globe to free flight.
-- **Streets.** The six bundled maps use real footprints with inferred architectural detail. Generated terrain can stand in for locations outside the maps. Approaching the district brings the local geometry into the planetary path tracer.
+- **Streets.** The six bundled maps build [what the map has](docs/city.md) of walls, roofs, ground and street furniture, and estimate the rest. [Whoever walks or drives there](docs/life.md) has a measured body or a published size, and a way that comes from the map. Generated terrain can stand in for locations outside the maps. Approaching the district brings the local geometry into the planetary path tracer.
 - **Wings.** The camera and microscope share a vein layout. [The optical model](optics/wing-film.h) computes two-interface interference as the view angle and wavelength change. The thickness field and effective refractive index of 1.55 are illustrative. The [microscope](dist/wing-field.js) samples the installed scene above and below the selected point. A nearby roof can block the key light, and a flower can tint light coming through the membrane.
 - **Performance.** The browser selects a SIMD128 WebAssembly kernel when available and downloads the scalar build otherwise. In one Node run, ten rows of a 1,280 × 582 café exposure at four samples per pixel took 3.72 CPU seconds with the scalar kernel and 1.72 with SIMD. This compares one worker on 51,200 samples. The browser can also dispatch compatible views directly to WebGPU.
 
@@ -384,7 +453,7 @@ Run `node tests/instances.mjs`, `python tests/ground-shadow.py` and `python test
 
 ![Seattle under the clouds in LumenTrace](docs/convergence/orbit.jpg)
 
-**[Open the globe](https://svetimfm.github.io/LumenTrace/?continuum=1&v=2dd5bd0e76d4)** and choose your own starting point. Drag to rotate, scroll or pinch to change altitude, and tap to pin a location. **Earth map** lists Seattle, Tokyo, New York, Paris, London and Venice and accepts coordinates up to 85° north or south. Hold **Q** or scroll to descend from orbit. Use **E** to climb. **Land here** goes straight to the ground camera.
+**[Open the globe](https://svetimfm.github.io/LumenTrace/?continuum=1&v=e4181a4310c5)** and choose your own starting point. Drag to rotate, scroll or pinch to change altitude, and tap to pin a location. **Earth map** lists Seattle, Tokyo, New York, Paris, London and Venice and accepts coordinates up to 85° north or south. Hold **Q** or scroll to descend from orbit. Use **E** to climb. **Land here** goes straight to the ground camera.
 
 | Action | Camera controls |
 | --- | --- |
@@ -403,25 +472,25 @@ Run `node tests/instances.mjs`, `python tests/ground-shadow.py` and `python test
 
 - **Location.** [World addresses](dist/continuum.js) combine a root seed with a path of local frames. A signed integer offset and a power of two describe each step. This preserves tiny displacements when the street renderer moves its origin. Generators derive local seeds from the address. A change to the weather leaves the address intact.
 - **Time and motion.** The views carry the date, hour, animation time, rain, wind and cloud setting. [Street flowers](dist/seasons.js) pass their positions and velocities to the 90 Hz [garden solver](dist/garden.js). The two views sample [one bee flight](dist/bee.js). The camera and detailed geometry follow the same moving subject. Returning keeps the current environment and restores the earlier camera.
-- **Scale.** The globe is [measured](dist/earth-survey.js): NASA surface colour, night lights and the clouds of 14 June 2026, with relief from elevation tiles. Natural Earth coastlines and bundled city maps supply finer geographic context. Orbit, streets and specimens use scale-specific geometry. A selected bed shares its district with the close-up camera. The [wing model](dist/wing.js) shows adult membrane and microtrichia. Select **Pupal cells** for a separate illustration of the developing tissue.
-- **Coverage.** Six city starts include local map extracts. Custom pins outside those areas and extended walks can request map and elevation tiles from OpenFreeMap and AWS, which receive the requested area. If neither source is available for a new Earth landing, the camera labels the replacement landscape as generated. Plants, buildings and interior details are simulated. Custom pins follow the ground underfoot. Buildings and roads use locally level foundations.
+- **Scale.** The globe is [measured](dist/earth-survey.js): the colours of land and sea, night lights and the clouds of 14 June 2026, with relief from elevation tiles. [Land tiles](docs/earth.md) and bundled city maps supply finer geographic context. Orbit, streets and specimens use scale-specific geometry. A selected bed shares its district with the close-up camera. The [wing model](dist/wing.js) shows adult membrane and microtrichia. Select **Pupal cells** for a separate illustration of the developing tissue.
+- **Coverage.** Six city starts include local map extracts. Custom pins outside those areas and extended walks can request map and elevation tiles from OpenFreeMap and AWS, and custom pins satellite pictures through Element 84 and AWS. These services receive the requested area. If neither source is available for a new Earth landing, the camera labels the replacement landscape as generated. In mapped cities, building heights, shapes, materials, colours, street surfaces, shops, trees and street furniture follow OpenStreetMap as far as somebody has mapped them. The rest is estimated from mapped buildings nearby or from what is usual in the region. Tap a building and choose **Details** to see which is which. Interiors, traffic and people are simulated. Custom pins follow the ground underfoot. Buildings and roads use locally level foundations.
 - **Persistence.** Shared setups reconstruct bounded addresses, camera parameters and supported edits. Gallery photos stay in the browser. The share panel omits setup links for private pins. Custom map coordinates, live traffic state and detailed contact histories are outside the shared model.
 
 ### Rendering in the browser
 
-GitHub Pages serves static files. WebGPU and WebAssembly workers run on the device. The adaptive renderer spends more samples on areas that still vary. The moving view reprojects useful samples and rejects stale ones when a surface disappears. Choose **Performance & quality → Viewfinder → Fine**, **Smooth** or **Off**. Fine protects fine alternating detail. The edge filter fades out by eight accumulated samples and never runs on saved film.
+GitHub Pages serves static files. WebGPU and WebAssembly workers run on the device. The adaptive renderer spends more samples on areas that still vary. The moving view reprojects useful samples and rejects stale ones when a surface disappears. [How a moving view gets close to a still in 16 ms](docs/moving.md). Choose **Performance & quality → Viewfinder → Fine**, **Smooth** or **Off**. Fine protects fine alternating detail. The edge filter fades out by eight accumulated samples and never runs on saved film.
 
 | Rendering check | What to look for |
 | --- | --- |
 | [Natural materials, previous build on the left](docs/convergence/nature.png) | Procedural normal maps resolve turf, bark fissures, broken stone and leaf veins. The shader filters detail below the pixel footprint. |
 | [Light through tissue, previous build on the left](docs/convergence/transmission.jpg) | Thin petals and leaves transmit light. Portrait stills approximate subsurface scattering with thickness-dependent RGB attenuation and sampled spatial diffusion. The interactive preview uses a cheaper approximation. |
-| [Window studies](docs/convergence/rooms.jpg) | Eight seeded room layouts include kitchens, lounges, bedrooms, workspaces, galleries, bookshops, cafés and diners. Adjacent panes share furniture, lighting and parallax. Background rooms are window studies. Pier Café and selected shops have walkable geometry. |
+| [Window studies](docs/convergence/rooms.jpg) | Eight seeded room layouts include kitchens, lounges, bedrooms, workspaces, galleries, bookshops, cafés and diners. Adjacent panes share furniture, lighting and parallax. Background rooms are window studies. One can walk into Pier Café, into selected shops of generated streets and, in the mapped cities, through the door of every shop, church, station and office that is open. |
 
 ### Photograph and build
 
 **Sequences** combines 3–25 frames in scene-linear radiance. Choose a **Focus stack** to hold the subject still, **Long exposure** for a sampled 0.1–30 s interval, or **Camera path** to set midpoint and final pan, tilt, push and focus. Develop with white balance, exposure, tone and film controls. Export JPEG, DNG, a floating-point PFM of the simulated light, or a ZIP of JPEG frames with the camera program. PFM stores simulated RGB radiance before tone mapping.
 
-In a street or landscape, choose **Objects → +**. Add an arcade, truss, tower, atrium or canopy. Change the seed, module count, rise and finish. **Model** fits the structure in the frame. **Ground** builds at architectural scale. Add lettering or lamps, then share the setup to reproduce the scene.
+In a street or landscape, choose **Objects → +**. Add an arcade, truss, tower, atrium or canopy. Change the seed, module count, rise and finish. **Model** fits the structure in the frame. **Ground** builds at architectural scale. Or choose one of the 351 things of the catalogue, from a tulip chair to a market stall, at its real size. Add lettering or lamps, then share the setup to reproduce the scene.
 
 Wind bends foliage, cloud layers move, gulls respond to the camera and apartment and shop lights follow daily schedules. Mirror Lake and Red Narrows reconstruct water levels from a seeded daily precipitation, snowmelt and drainage model. These are local simulations. Time advances during playback and sampled exposures.
 
@@ -462,12 +531,12 @@ Run `node tests/pavilion.mjs` for print picking, orientation, atlas and gate che
 - [Daily frame](https://lumen-raylab-7pa.sorason.chatgpt.site/?daily=1) gives everyone the same starting scene, time and weather. The UTC day sets the assignment. Shoot privately, then sign in and choose one image to publish. One slot per account per UTC day. Withdrawing during the day clears the image and leaves the slot closed. Shared links remain public until removal. Only the resized frame, thumbnail and four exposure settings are shown. Browser storage is origin-specific. A Pages gallery stays on Pages.
 - [Tidal City](https://svetimfm.github.io/LumenTrace/estuary.html) combines neighbourhood, block and parcel seeds. V switches between ground and aerial views. Walk for the next district. [Far Meridian](https://svetimfm.github.io/LumenTrace/orbit.html) is an invented lunar station with a ray-intersected ring system. The sky is artistic. Mapped city facades, roof details, street life and lighting are procedural approximations.
 - Open the camera badge for a preview through each sensor and lens, including the Helios-44M family model. The preview is a smaller independent exposure of the same scene.
-- Z arms a surface pick in free shoot. Choose a visible point, zoom with the wheel, pinch or +/−, and drag the material to pan. Capture saves an image and its exact position. The simulated slide leads to six more scales of illustration. At the quark and gluon view, zoom stops. BigInt retains the high bits of the slide position.
+- Z arms a surface pick in free shoot. Choose a visible point, zoom with the wheel, pinch or +/−, and drag the material to pan. Capture saves an image and its exact position. The simulated slide leads to eight more stops. The zoom ends at 0.5 am, inside a proton. BigInt retains the high bits of the slide position.
 - Startup shows a previous frame of the scene until the first real preview arrives. A worker prepares bundled districts. The camera defers Gallery reads until after that first frame.
 
 ### Compatibility checks
 
-After `sh optics/build.sh`, run `npm install --prefix /tmp/lumen-dawn webgpu@0.6.2` and `DAWN_MODULE=/tmp/lumen-dawn/node_modules/webgpu/index.js node tests/dawn.mjs`. Dawn checks all seven shader variants and makes sure a deliberate WGSL grammar error is attributed to the right source line. This uses a validation backend. It cannot measure GPU speed. The Mesa comparison tests execute the shader paths.
+After `sh optics/build.sh`, run `npm install --prefix /tmp/lumen-dawn webgpu@0.6.2` and `DAWN_MODULE=/tmp/lumen-dawn/node_modules/webgpu/index.js node tests/dawn.mjs`. Dawn checks all seven shader variants and makes sure a deliberate WGSL grammar error is attributed to the right source line. This uses a validation backend. Names after the command choose kernels, and with `DAWN_BACKEND` set to `metal`, `vulkan` or `d3d12` a real driver compiles them just as a page asks for them. It cannot measure GPU speed. The Mesa comparison tests execute the shader paths.
 
 `node tests/surfaces.mjs` checks surface picking, 4,096 doublings, the lens preview data and new scenes. `node tests/daily.mjs` checks the D1 handler against in-memory SQLite, including racing submissions, removal and rollover. Use Node 24. The optional server directory contains the daily endpoint, Drizzle schema, SQL and a route adapter for the hosted edition. Supply a trusted signed-in viewer identity and a D1 binding named DB. Static Pages links to the hosted challenge. The service validates JPEG structure, size and numeric metadata. It does not attest that images were created by an unmodified camera.
 
@@ -531,6 +600,6 @@ Run `node tests/stage.mjs` for lighting, object editing, scene links and rendere
 
 ## Publish
 
-Regenerate previews with `sh optics/cards.sh` if the presets change. Update the HTML and sitemap with `python optics/pages.py`. Stage the Pages site in a fresh directory with `python optics/release.py /tmp/lumen-pages/dist` to pin module, worker and shader requests to one version. Run `python tests/sharing.py /tmp/lumen-pages/dist` to validate the card images, canonical links and asset versions. Both image scripts need ImageMagick.
+Regenerate previews with `sh optics/cards.sh` if the presets change. Update the HTML and sitemap with `python optics/pages.py`. On a Mac run `DAWN_BACKEND=metal node tests/dawn.mjs`, which compiles every kernel with Apple's driver and notes that in `optics/compiled.json`. A validator accepts code that this driver fails on, so staging refuses a kernel that is not in there. Stage the Pages site in a fresh directory with `python optics/release.py /tmp/lumen-pages/dist` to pin module, worker and shader requests to one version. Run `python tests/sharing.py /tmp/lumen-pages/dist` to validate the card images, canonical links and asset versions. Both image scripts need ImageMagick.
 
 The Pages site serves the staged output and an empty `.nojekyll` file at the root of the `gh-pages` branch. The main branch retains the source and tests. See [asset and data credits](dist/credits.txt) and the bundled third-party license notices.

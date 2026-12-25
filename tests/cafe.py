@@ -12,6 +12,7 @@ import threading
 import time
 
 from playwright.sync_api import expect, sync_playwright
+import instrument  # noqa: F401  The camera is remembered: these tests are about the instrument.
 
 from convergence import Quiet
 
@@ -40,7 +41,9 @@ def check(browser, origin, width, height):
     expect(ui("#earthFlight")).to_have_count(0)
     expect(ui("#vantage")).to_be_visible()
     expect(ui("#kitFocal")).to_have_text("1050 mm")
-    before = ui("#globe span").inner_text()
+    # A narrow margin sets heading and height on two lines. Compare the label
+    # itself, not how it is laid out.
+    before = ui("#globe span").text_content()
     mark("bee")
 
     # The untouched 8322 seed, initial flight phase and 1050 mm lens provide

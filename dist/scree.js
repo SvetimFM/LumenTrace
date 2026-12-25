@@ -74,7 +74,7 @@ export function outcrops(A,box,g,s,view,limit){
    const d=hypot(x-X,z-Z,view.altitude||0)
    if(hypot(x-ox,z-oz)>275||d>230||r*view.pixels/max(1,d)<1.4)return
    if(hypot(x,z)<3.5||(!bank&&g.water.some(([,p])=>inside(x-ox,z-oz,p))))return
-   if(g.ground&&(settlement(g,x-ox,z-oz)>.14||['road','building','water','farmland'].includes(coverAt(g,x-ox,z-oz,Math.min(3,r)))))return
+   if(g.ground&&(settlement(g,x-ox,z-oz)>.14||['road','path','building','water','farmland'].includes(coverAt(g,x-ox,z-oz,Math.min(3,r)))))return
    anchors.push({x:x-ox,z:z-oz,r,d,k})
  }
  // The lake rises around fixed blocks in the moraine. Keep their positions

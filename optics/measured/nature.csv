@@ -1,0 +1,16 @@
+what,near infrared,ultraviolet,emissivity,effusivity,near infrared is,ultraviolet is,emissivity is,packed,note
+green leaf,0.518,0.035,0.970,7,m,m,n,501339,"single leaves of aspen, maple and walnut"
+dry grass,0.318,0.025,0.947,7,m,m,l,492872,heat of dry wood
+green grass,0.704,0.023,0.970,7,m,m,n,501099,"a lawn, not a blade"
+bark,0.353,0.062,0.947,221,m,m,l,1542219,heat of dry wood
+conifer needle,0.573,0.051,0.970,7,m,m,n,501600,"needles laid close, spruce and pine"
+open water,0.020,0.043,0.985,1074,m,m,m,6276754,still water. Waves carry heat down and store far more
+snow,0.752,0.815,0.985,440,m,m,n,2612462,melting snow
+human skin,0.599,0.139,0.980,1180,m,m,n,6802402,"blood keeps it warm, whatever the tissue stores"
+dark hair,0.200,0.040,0.950,79,n,n,n,1017529,an estimate
+cotton cloth,0.640,0.207,0.880,79,m,m,n,978662,white and undyed
+white flower petal,0.749,0.157,0.970,7,m,m,n,503022,petunia and balloon flower
+yellow flower petal,0.784,0.006,0.970,7,m,m,n,500464,pansy
+dry soil,0.246,0.057,0.945,620,m,m,n,3639231,dry and sandy
+sand,0.303,0.120,0.900,572,m,m,n,3615558,dry
+clear window glass,0.064,0.070,0.865,96,m,m,m,977056,"both faces of a 6 mm pane. The rest goes through, but no heat"

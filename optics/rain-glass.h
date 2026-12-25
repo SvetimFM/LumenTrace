@@ -831,7 +831,7 @@ static inline Event rainStep(V p,V d,int depth,int tag,int limit){
   Event e=paneStep(mm,d,depth,medium,limit,h,dt);
   if(air){
     V tr=streetTransmittance(distance,q.y,q.y+r.y*distance);
-    e.light=mul(mist,1-tr.x);
+    e.light=prod(mist,sub(uni(1),tr));
     e.weight=prod(e.weight,tr);
   }
   e.medium=(state&1020)+(e.medium<0?0:e.medium);

@@ -1,0 +1,79 @@
+{
+ "slum": {
+  "title": "London Urban Materials Spectral Library (SLUM)",
+  "credit": "Kotthaus, Smith, Wooster and Grimmond 2014, ISPRS Journal of Photogrammetry and Remote Sensing 94, 194-212",
+  "url": "https://doi.org/10.5281/zenodo.4263842",
+  "licence": "MPL-2.0",
+  "files": ["SW.csv", "IR.csv"]
+ },
+ "klum": {
+  "title": "Karlsruhe Library of Urban Materials (KLUM)",
+  "credit": "Ilehag, Schenk, Huang and Hinz 2019, Remote Sensing 11, 2149, in the collection of Salcido and Laefer 2024",
+  "url": "https://doi.org/10.5281/zenodo.10963442",
+  "licence": "CC-BY-4.0",
+  "files": ["KLUM_my_catagories.xlsx"]
+ },
+ "warm": {
+  "title": "Walloon Roof Material library (WaRM)",
+  "credit": "Wyard, Marion and Hallot 2023, Data 8, 59, in the collection of Salcido and Laefer 2024",
+  "url": "https://doi.org/10.5281/zenodo.10963442",
+  "licence": "CC-BY-4.0",
+  "files": ["WaRM_my_catagories.xlsx"]
+ },
+ "ecostress": {
+  "title": "ECOSTRESS spectral library, NASA JPL",
+  "credit": "Meerdink, Hook, Roberts and Abbott 2019, Remote Sensing of Environment 230, 111196, in the collection of Salcido and Laefer 2024",
+  "url": "https://doi.org/10.5281/zenodo.10963442",
+  "licence": "CC-BY-4.0",
+  "files": ["ECOSTRESS_my_catagories.xlsx"]
+ },
+ "usgs": {
+  "title": "USGS Spectral Library Version 7",
+  "credit": "Kokaly and others 2017, U.S. Geological Survey Data Series 1035",
+  "url": "https://doi.org/10.5066/F7RR1WDJ",
+  "licence": "Public domain",
+  "files": ["splib07a.zip"]
+ },
+ "sbusl": {
+  "title": "Santa Barbara urban spectral library",
+  "credit": "Herold, Roberts, Gardner and Dennison 2004, Remote Sensing of Environment 91, 304-319, in the collection of Salcido and Laefer 2024",
+  "url": "https://doi.org/10.5281/zenodo.10963442",
+  "licence": "CC-BY-4.0",
+  "files": ["SBUSL_my_catagories.xlsx"]
+ },
+ "ucsb": {
+  "title": "MODIS UCSB Emissivity Library",
+  "credit": "Wan and others, University of California, Santa Barbara, in the collection of Salcido and Laefer 2024",
+  "url": "https://doi.org/10.5281/zenodo.10963442",
+  "licence": "CC-BY-4.0",
+  "files": ["MODIS_UCSB_my_catagories.xlsx"]
+ },
+ "skin": {
+  "title": "Reference data set of human skin reflectance, NIST",
+  "credit": "Cooksey, Allen and Tsai 2017, Journal of Research of NIST 122, 26",
+  "url": "https://doi.org/10.18434/M38597",
+  "licence": "Public domain",
+  "files": ["skin.csv"]
+ },
+ "igneous": {
+  "title": "Visible and near-infrared reflectance spectra of igneous rocks and their powders",
+  "credit": "Zhuang, Zhang, Ma, Jiang, Yang, Milliken and Hsu 2021",
+  "url": "https://doi.org/10.5281/zenodo.5548913",
+  "licence": "CC-BY-4.0",
+  "files": ["FIgure_5.xlsx"]
+ },
+ "gloria": {
+  "title": "GLORIA, a globally representative hyperspectral in situ dataset for optical sensing of water quality",
+  "credit": "Lehmann, Gurlin, Pahlevan and others 2023, Scientific Data 10, 100",
+  "url": "https://doi.org/10.1594/PANGAEA.948492",
+  "licence": "CC-BY-4.0",
+  "files": ["GLORIA-2022.zip"]
+ },
+ "nk": {
+  "title": "refractiveindex.info database",
+  "credit": "Polyanskiy 2024, Scientific Data 11, 94, with the measurements of Karlsson and Ribbing 1982, Rakic and others 1998, Johnson and Christy 1972 and 1974, Djurisic and Li 1999, Rubin 1985, Warren 1984 and Querry 1985",
+  "url": "https://refractiveindex.info",
+  "licence": "CC0-1.0",
+  "files": ["*.yml"]
+ }
+}

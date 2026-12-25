@@ -17,6 +17,7 @@ from statistics import median
 import threading
 
 from playwright.sync_api import sync_playwright
+import instrument  # noqa: F401  The camera is remembered: these tests are about the instrument.
 from convergence import Quiet
 
 OPEN = """

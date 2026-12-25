@@ -1,4 +1,4 @@
-// Compare v26's article views at the original 640 × 380 gate, seed,
+// Compare the drawings with v26's article views at the original 640 × 380 gate, seed,
 // detector, 4 samples and lens shift. The current material is registered
 // to the parent, so its grain direction and phase need not match v26.
 import assert from 'node:assert/strict'
@@ -8,7 +8,7 @@ import {fieldOf,landmark} from '../dist/matter-depth.js'
 import {slideFixture} from './slide-fixture.mjs'
 
 const w=640,h=380
-const m=readSlide('https://localhost/drop.html?slide=6&seed=8322')
+const m=readSlide('https://localhost/drop.html?slide=6&seed=8322&view=model')
 const expose=slideFixture(new WebAssembly.Module(readFileSync('dist/lens.wasm')))
 const reference={
  nano:[76.22,14.692,18.541,17.595],

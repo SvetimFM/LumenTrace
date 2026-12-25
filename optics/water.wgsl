@@ -168,44 +168,47 @@ fn waterRay(o:vec3f,d:vec3f,level:f32,bend:f32,side:f32,nearT:f32,farT:f32)->vec
    let bottom:f32=height+t*(speed+arc*t);
    let riseSpeed:f32=speed+2.*arc*t;
    if(riseSpeed>=0.&&bottom>envelope){return miss;}
+   // Near a root all modes are summed at once. Far from it the long ones may
+   // already allow a stride. Both ask for the waves in the same line, as the
+   // driver copies them to every place that does.
    var w:vec3f=vec3f(0.,0.,0.);
-   if(simple||bracket){
-     w=waterField(x,z);
-   }else{
-     var strideT:f32=0.;
-     let count:i32=i32(u[waterIndex+1912u]);
-     for(var j:i32=0;j<count;j++){
-       let mode:vec3f=hydroWave(x,z,j,j+1);
-       w.x+=mode.x;
-       w.y+=mode.y;
-       w.z+=mode.z;
-       if(j+1<count){
-         let off:u32=waterIndex+1948u+24u*u32(j);
-         let tail:f32=u[off];
-         var edge:f32=side*w.x+tail;
-         var gain:f32=1.;
-         if(u[waterIndex+1917u]>0.){
-           let p:f32=edge/u[waterIndex+1917u];
-           let f:f32=1./sqrt(1.+p*p);
-           edge*=f;
-           gain=f*f*f;
-         }
-         let above:f32=bottom-edge;
-         if(above>max(.000001,.11*tail)){
-           let grad:f32=riseSpeed-side*gain*(d.x*w.y+d.z*w.z);
-           let curve:f32=u[off+2u]*planar+2.*abs(arc);
-           strideT=hydroStride(above,grad,curve,u[off+1u]*run-riseSpeed);
-           break;
-         }
+   var strideT:f32=0.;
+   let count:i32=i32(u[waterIndex+1912u]);
+   var start:i32=0;
+   if(simple||bracket){start=count-1;}
+   for(var j:i32=start;j<count;j++){
+     var first:i32=j;
+     if(simple||bracket){first=0;}
+     let mode:vec3f=hydroWave(x,z,first,j+1);
+     w.x+=mode.x;
+     w.y+=mode.y;
+     w.z+=mode.z;
+     if(j+1<count){
+       let off:u32=waterIndex+1948u+24u*u32(j);
+       let tail:f32=u[off];
+       var edge:f32=side*w.x+tail;
+       var gain:f32=1.;
+       if(u[waterIndex+1917u]>0.){
+         let p:f32=edge/u[waterIndex+1917u];
+         let f:f32=1./sqrt(1.+p*p);
+         edge*=f;
+         gain=f*f*f;
+       }
+       let above:f32=bottom-edge;
+       if(above>max(.000001,.11*tail)){
+         let grad:f32=riseSpeed-side*gain*(d.x*w.y+d.z*w.z);
+         let curve:f32=u[off+2u]*planar+2.*abs(arc);
+         strideT=hydroStride(above,grad,curve,u[off+1u]*run-riseSpeed);
+         break;
        }
      }
-     if(strideT>0.){
-       t+=max(strideT,.0000001*(1.+t));
-       if(t>hiT){return miss;}
-       continue;
-     }
-     w=hydroFinish(x,z,w);
    }
+   if(strideT>0.){
+     t+=max(strideT,.0000001*(1.+t));
+     if(t>hiT){return miss;}
+     continue;
+   }
+   w=hydroFinish(x,z,w);
    let f:f32=bottom-side*w.x;
    let slope:f32=riseSpeed-side*(d.x*w.y+d.z*w.z);
    if(abs(f)<.00000009+.00000011*abs(t*speed)&&slope<0.){

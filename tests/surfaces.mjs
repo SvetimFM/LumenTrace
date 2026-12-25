@@ -9,6 +9,7 @@ import {generate,pack,engine} from '../dist/world.js'
 import {fieldDestination,takeMesh} from '../dist/stream.js'
 import {detailView,buildCity,moving} from '../dist/streets.js'
 import {generateField} from '../dist/field.js'
+import {cityLimit,sceneWords} from '../dist/budget.js'
 const module=new WebAssembly.Module(readFileSync('dist/lens.wasm'))
 const expose=slideFixture(module)
 const m=legacySlide({type:7,seed:892},[-4,1,.3,.65,-.08,3,0,.5,0])
@@ -41,7 +42,7 @@ for(const field of ['estuary','orbit']){
  const aerial={...s,target:[0,190,0]}
  const top=buildCity(aerial,detailView(aerial))
  assert(top.view.key!==c.view.key&&top.stats.roofs>0)
- assert(top.static.length<1440012)
+ assert(top.static.length<sceneWords(cityLimit))
  if(field==='estuary')assert(top.stats.bridges>0)
  e.upload(c.static,moving(s,c),readFileSync('dist/type.bin'));e.set(pack(s))
  const hit=e.pick(64,70,128,80)

@@ -28,9 +28,20 @@
 <!-- /social -->
 <link rel="modulepreload" href="camera.js">
 <link rel="preload" as="fetch" crossorigin href="./lens.wasm">
-<link rel="icon" href="iris.svg"><link rel="stylesheet" href="camera.css"><link rel="stylesheet" href="microscope.css"><link rel="stylesheet" href="passage.css">
+<link rel="icon" href="iris.svg"><link rel="stylesheet" href="camera.css"><link rel="stylesheet" href="microscope.css"><link rel="stylesheet" href="passage.css"><link rel="stylesheet" href="viewfinder.css"><link rel="stylesheet" href="front.css">
 </head>
 <body data-scene="glass">
+<script>
+// The world first, the instrument when somebody asks for it. Decided before the first paint, so nothing moves afterwards.
+(()=>{
+// `first` says whether a visitor meets the calm view. With false the page is the instrument as before, and the
+// calm view comes with ?front in the address and for whoever chose it. ?instrument gives the old page to one address.
+const first=true,root=document.documentElement
+let kept;try{kept=localStorage.lumenFront}catch{}
+if(!(first||kept||/[?&]front\b/.test(location.search))||document.body.dataset.scene!=='streets'||/[?&](daily|instrument)\b/.test(location.search))return
+root.classList.add('front')
+if(kept!=='camera')root.classList.add('calm')})()
+</script>
 <noscript><h1>Glass and water · Ray tracing photography studio</h1><p>Arrange glass prisms and spheres over water. Trace reflection, refraction and dispersion through the lens of a virtual camera. Enable JavaScript to use the camera.</p><a href="explore.html">Explore LumenTrace</a></noscript>
 <header>
   <a class="brand" href="explore.html" title="Explore LumenTrace"><img src="./iris.svg" alt="">Lumen</a>
@@ -47,12 +58,20 @@
     <button id="share" aria-label="Share scene" title="Share scene"><i data-i="share"></i></button>
     <button id="gallery" aria-label="Gallery"><i data-i="gallery"></i><span>Gallery</span><b hidden></b></button>
     <button id="guide" aria-label="Field guide" title="Field guide"><i data-i="help"></i></button>
+    <button id="calmBtn" aria-label="Close the camera" title="Back to the world"><i data-i="close"></i></button>
   </nav>
 </header>
 <main id="view">
+  <div class="stage"><div id="gate" class="gate">
   <canvas id="screen" aria-label="Camera viewfinder. Tap to focus, drag to orbit, pinch or scroll to zoom." tabindex="0"></canvas>
   <canvas id="liveGPU" hidden aria-hidden="true"></canvas>
   <div id="printHint" hidden aria-hidden="true"></div>
+  <div id="shade"></div><div id="gridlines" hidden></div>
+  <div id="sunAim" hidden aria-hidden="true"></div>
+  <div id="pluck" hidden></div>
+  <div id="reticle" hidden><i></i><i></i><i></i><i></i><span></span></div>
+  <div id="flash"></div>
+  </div><div id="cropMarks" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div>
   <section id="load" style="--plate:url('cards/glass.jpg')" aria-label="Starting camera">
     <div class="finder"><img src="iris.svg" alt=""><strong>Lumen</strong></div>
     <div class="bootMeter"><i></i></div>
@@ -63,11 +82,53 @@
   (() => {
     const splash=document.getElementById('load'),help=splash.querySelector('.bootHelp')
     help.firstChild.href=location.href
-    const timer=setTimeout(()=>help.hidden=false,8500)
+    const timer=setTimeout(()=>help.hidden=false,8500),root=document.documentElement
+    // The calm view opens with the picture that this very address gave the last time: the same address is the same
+    // world. A reload gets the view that it left. Both were traced here and never leave this browser.
+    if(root.classList.contains('calm'))try{
+      const again=performance.getEntriesByType('navigation')[0]?.type==='reload'&&sessionStorage.lumenPosterAt===location.href
+      const own=again?sessionStorage.lumenPoster:localStorage.getItem('lumenPoster '+location.search+location.hash)
+      if(own){splash.style.setProperty('--plate','url("'+own+'")');splash.classList.add('own')}
+    }catch{}
+    // A postcard: the words of the sender, and their picture as small as a stamp, both in the link (dist/front.js).
+    /*stamp*/const unstamp=t=>{
+      const A='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_',w=A.indexOf(t[0]),h=A.indexOf(t[1])
+      if(w<2||h<2||w>32||h>32||t.length!==2+2*w*h)return null
+      const d=new Uint8ClampedArray(4*w*h)
+      for(let i=0;i<w*h;i++){
+        const a=A.indexOf(t[2+2*i]),b=A.indexOf(t[3+2*i])
+        if(a<0||b<0)return null
+        for(let c=0;c<3;c++)d[4*i+c]=Math.round(255*(((a<<6|b)>>8-4*c&15)/15)**2)
+        d[4*i+3]=255
+      }
+      return {w,h,d}
+    }/*end*/
+    try{
+      const card=new URLSearchParams(location.search),said=(card.get('say')||'').replace(/\s+/g,' ').trim().slice(0,140)
+      const s=!splash.classList.contains('own')&&unstamp(card.get('stamp')||'')
+      if(s){
+        const c=document.createElement('canvas');c.width=s.w;c.height=s.h
+        c.getContext('2d').putImageData(new ImageData(s.d,s.w,s.h),0,0)
+        splash.style.setProperty('--plate','url("'+c.toDataURL()+'")');splash.classList.add('own','stamp')
+      }
+      if(said&&root.classList.contains('front')){
+        const p=document.createElement('p');p.id='cardSaid';p.textContent='\u201c'+said+'\u201d'
+        splash.after(p)
+      }
+    }catch{}
+    let leaving
+    // The plate gives way to the live picture softly. It is the same picture, so nothing jumps.
+    const leave=()=>{
+      if(!root.classList.contains('calm')||splash.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches){splash.hidden=true;return}
+      splash.classList.add('leaving')
+      leaving=setTimeout(()=>{splash.hidden=true;splash.classList.remove('leaving','own')},420)
+    }
     window.startup=(message,stage)=>{
       if(message)document.getElementById('bootState').textContent=message
+      // Only a new beginning brings the plate back. A late word about the first frame does not.
+      if(stage<2){clearTimeout(leaving);splash.classList.remove('leaving')}
       if(stage===0){clearTimeout(timer);help.hidden=false;splash.hidden=false;splash.classList.add('failed')}
-      else if(stage===5){clearTimeout(timer);splash.hidden=true}
+      else if(stage===5){clearTimeout(timer);leave()}
       else splash.style.setProperty('--done',stage*20+'%')
     }
     window.addEventListener('error',e=>{
@@ -75,73 +136,102 @@
     },true)
   })()
   </script>
-  <div id="shade"></div><div id="gridlines" hidden></div>
-  <aside id="specimen" hidden aria-label="Selected organism">
-    <span id="organism"></span>
-    <button id="follow" aria-pressed="false" title="Follow the selected point in the current">Track</button>
-    <button id="cellSlide" title="Inspect the selected organism">Inspect</button>
-    <button id="hideSubject" aria-label="Clear selection"><i data-i="close"></i></button>
-  </aside>
-  <div id="reticle" hidden><i></i><i></i><i></i><i></i><span></span></div>
-  <aside class="status" id="status"><i></i><span>Live</span></aside>
-  <button id="timePlace" hidden title="Location and local time"></button>
-  <div id="sunAim" hidden aria-hidden="true"></div>
-  <div id="sceneTools" hidden>
-    <button id="motion" hidden><i data-i="play"></i>Play water</button>
-    <button id="clearDabs" hidden title="Remove the drops you placed"><i data-i="undo"></i>Clear drops</button>
-    <button id="walk" hidden aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><circle cx="14" cy="4" r="2"/><path d="m5 13 2-4 5-2 4 5 4 1M12 7l-2 7 5 3 2 5M10 14l-2 4-4 4"/></svg><span>Walk</span></button>
-    <button id="aerial" hidden title="Switch between aerial and ground views (V)" aria-label="Aerial view" aria-pressed="false"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2 13 12 3l10 10-10-4zM5 16l7 4 7-4"/></svg><span>Rise</span></button>
-    <button id="vantage" hidden title="Choose a viewpoint"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/></svg>Views</button>
-    <div id="flowerTools" hidden role="group" aria-label="Flower motion">
-      <button id="breeze" title="Send a gust through the garden (B)"><i data-i="gust"></i>Gust</button>
-      <button id="plantReset" aria-label="Reset stems" title="Return stems to their original positions"><i data-i="undo"></i>Reset</button>
+  <div class="rail" id="railLeft">
+    <aside class="status" id="status"><i></i><span>Live</span></aside>
+    <button id="timePlace" hidden title="Location and local time"></button>
+    <aside id="specimen" hidden aria-label="Selected subject">
+      <span id="organism" role="status"></span>
+      <button id="follow" aria-pressed="false" title="Follow the selected point in the current">Track</button>
+      <button id="cellSlide" title="Inspect the selected organism">Inspect</button>
+      <button id="placeMore" hidden aria-expanded="false" aria-controls="placeFacts" title="What is known of it, and how">Details</button>
+      <button id="hideSubject" aria-label="Clear selection"><i data-i="close"></i></button>
+      <div id="placeFacts" hidden tabindex="0" role="region" aria-label="What is known of it"></div>
+    </aside>
+    <div id="sceneTools" hidden>
+      <button id="motion" hidden><i data-i="play"></i>Play water</button>
+      <button id="clearDabs" hidden title="Remove the drops you placed"><i data-i="undo"></i>Clear drops</button>
+      <button id="walk" hidden aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><circle cx="14" cy="4" r="2"/><path d="m5 13 2-4 5-2 4 5 4 1M12 7l-2 7 5 3 2 5M10 14l-2 4-4 4"/></svg><span>Walk</span></button>
+      <button id="aerial" hidden title="Switch between aerial and ground views (V)" aria-label="Aerial view" aria-pressed="false"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2 13 12 3l10 10-10-4zM5 16l7 4 7-4"/></svg><span>Rise</span></button>
+      <button id="worldTools" hidden aria-expanded="false" aria-controls="worldMenu" title="What this world can do"><i data-i="point"></i><span>World</span></button>
+      <div id="worldMenu" hidden role="group" aria-label="What this world can do"></div>
+      <button id="vantage" hidden title="Choose a viewpoint"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/></svg>Views</button>
+      <div id="flowerTools" hidden role="group" aria-label="Flower motion">
+        <button id="breeze" title="Send a gust through the garden (B)"><i data-i="gust"></i>Gust</button>
+        <button id="plantReset" aria-label="Reset stems" title="Return stems to their original positions"><i data-i="undo"></i>Reset</button>
+      </div>
+      <div id="silkTools" hidden role="group" aria-label="Nocturne">
+        <button id="runSilk" aria-label="Play silk"><i data-i="play"></i>Play</button>
+        <button id="gust" title="Send a gust through the silk (B)" aria-label="Gust"><i data-i="gust"></i><span>Gust</span></button>
+        <button id="listen" title="Play notes with the silk (S)" aria-label="Sound" aria-pressed="false"><i data-i="muted"></i>Sound</button>
+        <button id="project" title="Print a photograph on the fabric" aria-label="Print on silk"><i data-i="gallery"></i><span>Print</span></button>
+      </div>
+      <div id="lamps" hidden aria-label="Active light"></div>
+      <span id="fps"></span>
+      <div id="sunTools" role="group" aria-label="Street lighting" hidden>
+        <button data-sun="180" title="Light from behind the camera">Front</button>
+        <button data-sun="-90" title="Side lighting">Side</button>
+        <button data-sun="0" title="Aim the sun into the lens">Backlight</button>
+        <button id="streetLamp"><i data-i="plus"></i>Lamp</button>
+      </div>
+      <div id="which" hidden>
+        <button id="textProp" hidden title="Add text (T)" aria-label="Add text" aria-keyshortcuts="T">T</button>
+        <button id="focusProp" hidden aria-label="Focus on object" title="Focus on object"><i data-i="focus"></i></button>
+        <button id="copyProp" hidden aria-label="Duplicate object" title="Duplicate object"><i data-i="layers"></i></button>
+        <button id="prevObject" aria-label="Previous object"><i data-i="down"></i></button>
+        <span id="number"></span>
+        <button id="nextObject" aria-label="Next object"><i data-i="down"></i></button>
+        <button id="addObject" aria-label="Add object"><i data-i="plus"></i></button>
+        <button id="delObject" aria-label="Remove object"><i data-i="trash"></i></button>
+      </div>
     </div>
-    <div id="silkTools" hidden role="group" aria-label="Nocturne">
-      <button id="runSilk" aria-label="Play silk"><i data-i="play"></i>Play</button>
-      <button id="gust" title="Send a gust through the silk (B)" aria-label="Gust"><i data-i="gust"></i><span>Gust</span></button>
-      <button id="listen" title="Play notes with the silk (S)" aria-label="Sound" aria-pressed="false"><i data-i="muted"></i>Sound</button>
-      <button id="project" title="Print a photograph on the fabric" aria-label="Print on silk"><i data-i="gallery"></i><span>Print</span></button>
-    </div>
-    <div id="lamps" hidden aria-label="Active light"></div>
-    <span id="fps"></span>
-    <div id="sunTools" role="group" aria-label="Street lighting" hidden>
-      <button data-sun="180" title="Light from behind the camera">Front</button>
-      <button data-sun="-90" title="Side lighting">Side</button>
-      <button data-sun="0" title="Aim the sun into the lens">Backlight</button>
-      <button id="streetLamp"><i data-i="plus"></i>Lamp</button>
-    </div>
-    <div id="which" hidden>
-      <button id="textProp" hidden title="Add text (T)" aria-label="Add text" aria-keyshortcuts="T">T</button>
-      <button id="focusProp" hidden aria-label="Focus on object" title="Focus on object"><i data-i="focus"></i></button>
-      <button id="copyProp" hidden aria-label="Duplicate object" title="Duplicate object"><i data-i="layers"></i></button>
-      <button id="prevObject" aria-label="Previous object"><i data-i="down"></i></button>
-      <span id="number"></span>
-      <button id="nextObject" aria-label="Next object"><i data-i="down"></i></button>
-      <button id="addObject" aria-label="Add object"><i data-i="plus"></i></button>
-      <button id="delObject" aria-label="Remove object"><i data-i="trash"></i></button>
+    <div id="buoyancy" role="group" aria-label="Swim vertically"><button id="ascend" aria-label="Swim up" title="Swim up (E)"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></button><button id="descend" aria-label="Swim down" title="Swim down (Q)"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button></div>
+    <div id="stick" role="group" aria-label="Drag to walk"><i></i></div>
+    <div id="hud">
+      <canvas id="histogram" width="286" height="116" hidden></canvas>
+      <div class="kitRow"><button id="bag" title="Sensor and lens kit"><i data-i="camera"></i> Camera kit</button><button id="quality" title="Performance and quality" aria-label="Performance and quality">Auto</button></div>
+      <div id="tip">Tap to focus <span>•</span> Drag to orbit <span>•</span> Scroll to zoom</div>
     </div>
   </div>
-  <div id="pluck" hidden></div><div id="chime" hidden></div>
-  <div id="buoyancy" role="group" aria-label="Swim vertically"><button id="ascend" aria-label="Swim up" title="Swim up (E)"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></button><button id="descend" aria-label="Swim down" title="Swim down (Q)"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button></div>
-  <div id="stick" role="group" aria-label="Drag to walk"><i></i></div>
-  <div class="tools">
-    <button id="clean" aria-label="Full view" title="Full view (H)"><i data-i="expand"></i></button>
-    <button id="grid" aria-label="Rule of thirds" title="Rule of thirds (G)"><i data-i="grid"></i></button>
-    <button id="hist" aria-label="Histogram" title="Histogram"><i data-i="histogram"></i></button>
-    <button id="dive" aria-label="Microscope · sample a surface" aria-pressed="false" title="Explore a surface (Z)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7.3"/><path d="M16 16l5 5M7.5 10.5h6m-3-3v6"/></svg></button>
-    <button id="pan" aria-label="Pan camera" title="Drag to pan" aria-pressed="false"><i data-i="pan"></i></button>
-    <button id="resetView" aria-label="Reset view" title="Reset camera position (R)"><i data-i="reset"></i></button>
+  <div class="rail" id="railRight">
+    <div class="tools">
+      <button id="clean" aria-label="Full view" title="Full view (H)" aria-keyshortcuts="H"><i data-i="expand"></i></button>
+      <button id="grid" aria-label="Rule of thirds" title="Rule of thirds (G)" aria-keyshortcuts="G"><i data-i="grid"></i></button>
+      <button id="hist" aria-label="Histogram" title="Histogram"><i data-i="histogram"></i></button>
+      <button id="turn" aria-label="Turn camera" title="Turn camera (C)" aria-keyshortcuts="C" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="10" width="12" height="8.5" rx="1.6"/><path d="M11.5 5.5h4a4.5 4.5 0 0 1 4.5 4.5v4m-2.7-2.6L20 14.2l2.7-2.8"/></svg></button>
+      <button id="dive" aria-label="Microscope" aria-pressed="false" title="Explore a surface (Z)" aria-keyshortcuts="Z"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7.3"/><path d="M16 16l5 5M7.5 10.5h6m-3-3v6"/></svg></button>
+      <button id="pan" aria-label="Pan camera" title="Drag to pan" aria-pressed="false"><i data-i="pan"></i></button>
+      <button id="resetView" aria-label="Reset view" title="Reset camera position (R)" aria-keyshortcuts="R"><i data-i="reset"></i></button>
+    </div>
+    <div id="evMeter"></div>
+    <small id="formatSize"></small>
   </div>
-  <div id="hud">
-    <canvas id="histogram" width="286" height="116" hidden></canvas>
-    <div class="kitRow"><button id="bag" title="Sensor and lens kit"><i data-i="camera"></i> Camera kit</button><button id="quality" title="Performance and quality" aria-label="Performance and quality">Auto</button></div>
-    <div id="tip">Tap to focus <span>•</span> Drag to orbit <span>•</span> Scroll to zoom</div>
-  </div>
-  <div id="evMeter"></div>
+  <div id="chime" hidden></div>
   <div id="notice" role="status" hidden></div>
-  <div id="flash"></div>
-
 </main>
+<div id="front" aria-label="The world">
+  <div id="frontTop">
+    <button id="frontBack" hidden aria-label="Back to where you were" title="Back"><i data-i="back"></i></button>
+    <button id="frontEarth" hidden aria-label="Out to the Earth" title="Out to the Earth"><img src="iris.svg" alt=""></button>
+    <div id="frontWhere" hidden><button id="frontPlace" title="Other places"><span></span><i data-i="down"></i></button><button id="frontHour" title="Another hour or day"></button></div>
+    <span></span>
+    <button id="frontLast" hidden aria-label="Your photographs" title="Your photographs"></button>
+    <button id="frontShare" hidden aria-label="Send this view" title="Send this view"><i data-i="share"></i></button>
+    <button id="frontCamera" aria-label="Open the camera" title="Open the camera"><i data-i="aperture"></i><span>Camera</span></button>
+  </div>
+  <div id="frontDock">
+    <div id="frontWarm" role="status" hidden>Getting sharper</div>
+    <div id="frontHint" role="status" hidden></div>
+    <div id="frontTry" hidden></div>
+    <div id="frontRow" role="toolbar" aria-label="What this world can do"><span id="frontOwn"></span><span id="frontShelf"></span></div>
+    <form id="frontAsk" role="search" autocomplete="off">
+      <div class="frontBar">
+        <button type="button" id="frontShuffle" aria-label="Surprise me" title="Surprise me"><i data-i="shuffle"></i></button>
+        <input id="frontField" type="text" inputmode="text" enterkeyhint="go" spellcheck="false" autocapitalize="off" aria-label="Where to? Or say what should be" placeholder="Ask or go anywhere">
+      </div>
+      <button type="button" id="frontShoot" aria-label="Take a photograph" title="Take a photograph (Space)"><span></span></button>
+    </form>
+  </div>
+</div>
 <footer id="deck">
   <section class="modeRow">
     <div id="tabs">
@@ -179,6 +269,6 @@
 </footer>
 <div id="printing" hidden><div><strong id="progressName"></strong><progress id="progressBar" max="100"></progress><small id="printRate"></small></div><button id="cancelPhoto" class="secondary">Cancel</button></div>
 <dialog id="dialog"></dialog>
-<script src="icons.js"></script><script type="module" src="camera.js"></script>
+<script src="icons.js"></script><script type="module" src="camera.js"></script><script type="module" src="front.js"></script>
 </body>
 </html>

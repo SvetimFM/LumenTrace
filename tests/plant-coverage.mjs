@@ -1,6 +1,6 @@
 // A detailed planting suppresses only its own provisional geometry.
 // Exercise delayed installation, a restored proxy and the cached same pose.
-// Compare *all* reachable actor leaves in order, then the actual linear film.
+// Compare *all* reachable actor leaves, each of them once, then the actual linear film.
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
 import {waterfrontView} from './seattle.mjs'
@@ -38,19 +38,26 @@ for(const time of [.213,1.25]){
  const {g,city,patch,study}=waterfrontView({time})
  const quick=time!==1.25
  const opts={city,quick,side:width,aspect:width/height,bounces:6,instant:quick}
+ // Moving pictures dress a few people each, and only then is one moment one tree (actors.js).
+ for(let k=60;k>=0;k--)actorFrame({...g,yaw:g.yaw+k*1e-4},city,true)
+ assert(!city.waiting,'somebody never gets their clothes')
  const waiting=sceneFrame(g,{...opts,quick:true,available:[]})
- const full=actorFrame(g,city,quick).dynamic,all=leaves(full)
  assert(!waiting.params[1084])
  const planted=sceneFrame(g,{...opts,available:[patch]})
  assert.equal(planted.dynamic,sceneFrame(g,{...opts,available:[patch]}).dynamic)
- for(const frame of [planted,sceneFrame(g,opts),sceneFrame(study,opts)]){
-   const {params,dynamic,geometry}=frame
+ // A moving picture leaves out whoever is far outside of its frame, so the same camera looks at
+ // both. What stands behind a window pane is seen from anywhere.
+ const before=actorFrame(g,city,quick,undefined,g).dynamic
+ for(const [frame,eye] of [[planted,g],[sceneFrame(g,opts),g],[sceneFrame(study,opts),null]]){
+   const {params,dynamic,geometry}=frame,full=actorFrame(g,city,quick,undefined,eye).dynamic,all=leaves(full)
    assert(params[1084])
    const expected=leaves(full,params)
    const actual=leaves(dynamic)
    assert(expected.length<all.length)
    assert.equal(actual.length,expected.length,'Redundant proxy leaves in the district hierarchy')
-   assert.deepEqual(actual,expected)
+   // Where a whole plant is gone, the tree over the others divides elsewhere.
+   const order=(a,b)=>a-b
+   assert.deepEqual(actual.sort(order),expected.sort(order))
    assert.deepEqual(dynamic.subarray(dynamic[1]),full.subarray(full[1]),'Changed actor identities')
    assert.deepEqual(dynamic.subarray(4+8*dynamic[0],dynamic[1]),full.subarray(4+8*full[0],full[1]))
    assert(params[558]>=1912&&params[559]>=3,'Missing light query candidates')
@@ -67,7 +74,7 @@ for(const time of [.213,1.25]){
    assert.deepEqual(expose(dynamic,params),reference)
    removed+=all.length-actual.length;channels+=reference.rgb.length
  }
- assert.deepEqual(actorFrame(g,city,quick).dynamic,full)
+ assert.deepEqual(actorFrame(g,city,quick,undefined,g).dynamic,before)
  assert.deepEqual(sceneFrame(g,{...opts,quick:true,available:[]}).dynamic,waiting.dynamic)
 }
 console.log('Replaced motion leaves, exact scene-linear values',removed,channels)

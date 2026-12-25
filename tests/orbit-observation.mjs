@@ -2,7 +2,7 @@ import {earthMasks} from '../dist/earth-masks.js'
 import {quadrants,estimate} from './reference/roi.mjs'
 import {planetLens,setOrbit,rows} from './orbit-fixture.mjs'
 import assert from 'node:assert/strict'
-import {readFileSync as read} from 'node:fs'
+import {readFileSync as read,writeFileSync as write} from 'node:fs'
 import {generate,engine} from '../dist/world.js'
 import {universe,pier} from '../dist/continuum.js'
 import {orbitView,clouds,sunlightVector} from '../dist/earth-render.js'
@@ -33,15 +33,18 @@ for(const file of ['lens','lens-scalar']){
  const film=lens.batch(w,h,0,h,0,3)
  const diff=film.reduce((a,x,i)=>a+Math.abs(x-expected[i]),0)/film.length
  assert(diff<.000002,'spherical projection lost at ray generator '+diff)
- const legacy=JSON.parse(read(new URL('reference/orbit.json',import.meta.url)))
+ // The light of the whole globe, as it was when the air became the integral that
+ // planet-air.mjs checks against a simulation. FREEZE=1 takes it again.
+ const reference=new URL('reference/orbit.json',import.meta.url),legacy=JSON.parse(read(reference))
  const current=legacy.map((_,i)=>quadrants(lens.batch(w,h,0,h,(32+i)*4,4),w,h,4))
+ if(process.env.FREEZE&&file==='lens'){write(reference,JSON.stringify(current)+'\n');continue}
  let worst=0
  for(let j=0;j<12;j++){
    const a=estimate(legacy,j),b=estimate(current,j)
    const delta=Math.abs(a.mean-b.mean)
    const allowed=.002+3*Math.hypot(a.se,b.se)
    worst=Math.max(worst,delta/allowed)
-   assert(delta<allowed,'v26 orbital radiance '+JSON.stringify({j,a,b,delta,allowed}))
+   assert(delta<allowed,'orbital radiance '+JSON.stringify({j,a,b,delta,allowed}))
  }
- console.log(file,'spherical film MAE',diff,'v26 worst regional difference / tolerance',worst)
+ console.log(file,'spherical film MAE',diff,'worst regional difference / tolerance',worst)
 }

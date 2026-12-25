@@ -8,13 +8,13 @@ static inline MicroSite microSite(float z,float p,float g,int kind,float u){
 }
 // Same Apis epithelial sites as wing.js. The bisectors form a raised wall
 // surface. The nucleus and optical labels belong to the generating cell.
-static inline MicroSite pupalSite(float x,float y,float pixel){
- x/=.82f;y/=.82f;
+static inline MicroSite pupalSite(float along,float across,float pixel){
+ float x=along/.82f,y=across/.82f;
  int ix=(int)floorf(x),iy=(int)floorf(y/.87f),gx=0,gy=0;
  float A=99,B=99,X=0,Y=0;
  for(int j=iy-1;j<=iy+2;j++)for(int i=ix-1;i<=ix+1;i++){
-   float q=x-(i+.5f*(j&1)+.54f*(wingRand(i,j,0)-.5f));
-   float t=y-(j*.87f+.57f*(wingRand(i,j,1)-.5f));
+   float q=x-((float)i+.5f*(float)(j&1)+.54f*(wingRand(i,j,0)-.5f));
+   float t=y-((float)j*.87f+.57f*(wingRand(i,j,1)-.5f));
    float r=q*q+t*t;
    if(r<A){B=A;A=r;gx=i;gy=j;X=q;Y=t;}else B=lo(B,r);
  }
@@ -24,11 +24,11 @@ static inline MicroSite pupalSite(float x,float y,float pixel){
  float core=sqrtf(.51f*u*u+.695f*w*w),body=1-smooth(.83f,1.01f,core);
  float dots=0;
  for(int k=0;k<34;k++){
-   float xx=X+.5f-wingRand(gx,gy,47+k);
+   float xx=X+.5f-wingRand(gx,gy,47u+(uint32_t)k);
    if(fabsf(xx)>.024f)continue;
-   float yy=Y+.5f-wingRand(gx,gy,97+k);
-   float r=.003f+.018f*sq(sq(wingRand(gx,gy,156+k)));
-   dots=hi(dots,(1-smooth(.23f*r*r,1.25f*r*r,xx*xx+yy*yy))*(k%7?.49f:.9f));
+   float yy=Y+.5f-wingRand(gx,gy,97u+(uint32_t)k);
+   float r=.003f+.018f*sq(sq(wingRand(gx,gy,156u+(uint32_t)k)));
+   dots=hi(dots,(1-smooth(.23f*r*r,1.25f*r*r,xx*xx+yy*yy))*(k%7!=0?.49f:.9f));
  }
  float nucleus=.21f+.45f*(1-smooth(.19f,.68f,core))+.33f*(1-smooth(.024f,.15f,fabsf(core-.73f)));
  nucleus*=.59f+.41f*smooth(.055f,.12f,sq(u-.29f)+sq(w+.14f));
@@ -39,69 +39,56 @@ static inline MicroSite pupalSite(float x,float y,float pixel){
 // unrolled surface. Keep venation separate from district hierarchies.
 static float veinChart[16384+10240];
 float *venation(void){return veinChart;}
-static inline MicroSite membrane(float x,float y,float pitch,const float *chart,int pupal){
- if(x<0||x>=999||y<0||y>=351)return microSite(0,0,0,blank,0);
- int ix=(int)x;
- float edge=lo(y-mix(chart[ix],chart[ix+1],x-ix),mix(chart[1000+ix],chart[1001+ix],x-ix)-y);
- if(edge<0)return microSite(0,0,0,blank,0);
- if(pupal)return pupalSite(x,y,pitch);
- float k=wingRand(7,2,0);
- float folds=mn(x*.046f,y*.049f,k)+.35f*mn(x*.15f,y*.12f,k)+.11f*mn(x*.77f,y*.64f,k);
- float curl=y+.12f*x+14*sinf(.009f*x)+8*folds;
- float ripple=.25f*cosf(curl*.57f)+.19f*sinf(3*curl)+.1f*cosf(x*2.8f+y*13+folds*.45f);
- float phase=TAU*k+3*mn(x*.006f,curl*.011f,k)+.023f*x+.03f*curl+folds*.34f;
- float fade=1-smooth(0,37,edge);
- float z=.21f+.91f*folds+.066f*ripple+.042f*cosf(phase);
- // Fine, corrugated relief stays fixed on the membrane as the objective
- // moves. Filter each octave before the relief grid undersamples it.
- if(pitch<.18f){
-   float fold=mn(x*1.7f,y*1.6f,k)-.5f;
-   float ridge=cosf(13.f*curl+5.f*fold+4.f*mn(.6f*x,3.4f*y,k));
-   float grain=mn(4.6f*x,5.1f*y,k)-.5f;
-   float coarse=1-smooth(.07f,.18f,pitch),fine=1-smooth(.025f,.08f,pitch);
-   z+=coarse*(.058f*fold+.016f*ridge)+fine*.03f*grain;
-   phase+=coarse*(1.3f*fold+.34f*ridge)+fine*.52f*grain;
- }
- // Each cylindrical vein follows a piecewise Bezier curve. Lookups are
- // local to the 16-unit bin containing this site.
- int cell=2000+(int)(x/16)+64*(int)(y/16);
- float rib=hi(0,.64f-edge*edge),radius=.8f;
- for(int j=(int)chart[cell];j<(int)chart[cell+1];j++){
-   const float *q=chart+(int)chart[j];
-   float a=x-q[0],b=y-q[1],t=sat((a*q[2]+b*q[3])/(sq(q[2])+sq(q[3])+1e-8f));
-   float d=sq(q[4])-sq(a-t*q[2])-sq(b-t*q[3]);
-   if(d>rib){radius=q[4];rib=d;}
- }
- if(rib>0){
-   float h=sqrtf(rib);
-   return microSite((z+.76f*h+.014f*mn(17*x,17*y,k))/pitch,h/radius,.13f*folds,vein,mn(5*x,5*y,k));
- }
- // The jitter, root spacing and lateral inclination match hairs() in wing.js.
- if(pitch<2){
-   int I=(int)(x/3.86f),J=(int)(y/3.86f);
-   for(int j=J-1;j<=J+1;j++)for(int i=I-1;i<=I+1;i++){
-     float xo=(i+.87f*wingRand(i,j,0)+.12f*cosf(j))*3.86f;
-     float yo=(j+.83f*wingRand(j,i,7))*3.86f;
-     float dx=x-xo,dy=y-yo;
-     if(dx<-.35f||dx>4.4f||fabsf(dy)>4)continue;
-     float f=wingRand(i,j,13);
-     if(f>.44f&&xo<300)continue;
-     float len=(2.15f+1.7f*f)*(.65f+.45f*smooth(150,850,xo));
-     float dir=.003f*(yo-100)+.18f*sinf(xo*.011f+yo*.017f)+.59f*(wingRand(i,j,15)-.5f);
-     float t=sat((dx*cosf(dir)+dy*sinf(dir))/len);
-     float r=(.19f+f*.11f)*(1-.81f*t);
-     float q=sq(r)-sq(dx-len*t*cosf(dir))-sq(dy-len*t*sinf(dir));
-     if(q>0)return microSite((z+.33f*t+sqrtf(q))/pitch,t,f,bristle,0);
-   }
- }
- return microSite(z/pitch,fract(phase/TAU),.48f+.6f*ripple+.21f*folds,cuticle,fade);
+// A camera reads this noise, whose compiler may round a corner differently from
+// each of its cells. That leaves faint steps along them. No camera resolves
+// those, and saved pictures depend on them. Compiler association of the
+// fractional hash and its interpolation is isolated here, away from ray
+// tests, chart coordinates and accumulation.
+#if defined(__clang__) && defined(__wasm__)
+#pragma clang fp reassociate(on)
+#endif
+static inline float looseMix(float a,float b,float t){return a+(b-a)*t;}
+static inline float looseFract(float x){return x-floorf(x);}
+static inline float looseHash(float x,float y,float k){
+ float a=looseFract(x*.1031f+k),b=looseFract(y*.103f+k),c=looseFract(x*.0973f+k);
+ float d=a*(b+33.33f)+b*(c+33.33f)+c*(a+33.33f);
+ return looseFract((a+b+2.f*d)*(c+d));
 }
+static inline float looseNoise(float x,float y,float k){
+ float i=floorf(x),j=floorf(y),u=smooth(0.f,1.f,x-i),v1=smooth(0.f,1.f,y-j);
+ return looseMix(looseMix(looseHash(i,j,k),looseHash(i+1.f,j,k),u),looseMix(looseHash(i,j+1.f,k),looseHash(i+1.f,j+1.f,k),u),v1);
+}
+#if defined(__clang__) && defined(__wasm__)
+#pragma clang fp reassociate(off)
+#endif
+#define CUTICLE membrane
+#define NOISE looseNoise
+#include "cuticle.h"
+#undef CUTICLE
+#undef NOISE
+// A microscope does resolve them, and an electron beam shows every one. Both
+// read the noise of membrane.wgsl, which rounds step by step and has none.
+static inline float strictHash(float x,float y,float k){
+ float a=fract(x*.1031f+k),b=fract(y*.103f+k),c=fract(x*.0973f+k);
+ float d=a*(b+33.33f)+b*(c+33.33f)+c*(a+33.33f);
+ return fract((a+b+2*d)*(c+d));
+}
+static inline float strictNoise(float x,float y,float k){
+ float i=floorf(x),j=floorf(y),u=smooth(0,1,x-i),w=smooth(0,1,y-j);
+ return mix(mix(strictHash(i,j,k),strictHash(i+1,j,k),u),mix(strictHash(i,j+1,k),strictHash(i+1,j+1,k),u),w);
+}
+#define CUTICLE strictMembrane
+#define NOISE strictNoise
+#include "cuticle.h"
+#undef CUTICLE
+#undef NOISE
 
 static inline MicroSite wingSite(float u,float v1){
  float c=slideData[20],s=slideData[21],pitch=slideData[22];
  float x=slideData[23]+pitch*(u*c+v1*s),y=slideData[24]+pitch*(v1*c-u*s);
  membraneKey=scopeKey;
- return membrane(x,y,pitch,city,slideData[25]==2);
+ // Under a microscope, like every GPU (relief.py).
+ return strictMembrane(x,y,pitch,city,slideData[25]==2);
 }
 // Transport uses the actual intersection on each posed triangle.
 // Recover the two metric axes from its three undeformed UVs, including
@@ -116,9 +103,13 @@ static inline int wingSurface(SurfaceHit hit,V *position,V *shade,V *pigment,V d
  float px=hi(.0025f,wingFoot(hit.t)/pitch);
  if(px>=.95f)return 0;
  const float *chart=veinChart+(hind?16384:0);
+ // The blur of an objective is on, so this is a picture from a microscope.
+ // It begins at a field of 8 cm, where none of this relief spans a pixel.
+ int scope=in[1378]>0;
+ #define SITE(x,y) (scope?strictMembrane(x,y,px,chart,0):membrane(x,y,px,chart,0))
  float x=hit.uv.x*1000,y=(strip+hit.uv.y)*1000;
  membraneKey=(uint32_t)hit.q[11];
- MicroSite first=membrane(x,y,px,chart,0);
+ MicroSite first=SITE(x,y);
  if(first.kind==blank||first.kind==vein)return 0;
  float temp[24];
  float *a=surfaceVertex(hit,0,temp),*b=surfaceVertex(hit,1,temp+8),*c=surfaceVertex(hit,2,temp+16);
@@ -135,11 +126,12 @@ static inline int wingSurface(SurfaceHit hit,V *position,V *shade,V *pigment,V d
  float datum=.83f;
  float h=first.z*px-datum;
  float u=x-du*h,w=y-dv*h;
- MicroSite site=membrane(u,w,px,chart,0);
+ MicroSite site=SITE(u,w);
  if(site.kind==blank||site.kind==vein)return 0;
  float delta=hi(.0045f,px*.46f);
- float sx=(membrane(u+delta,w,px,chart,0).z-membrane(u-delta,w,px,chart,0).z)*(.5f*px/delta);
- float sy=(membrane(u,w+delta,px,chart,0).z-membrane(u,w-delta,px,chart,0).z)*(.5f*px/delta);
+ float sx=(SITE(u+delta,w).z-SITE(u-delta,w).z)*(.5f*px/delta);
+ float sy=(SITE(u,w+delta).z-SITE(u,w-delta).z)*(.5f*px/delta);
+ #undef SITE
  float resolution=1-smooth(.23f,.95f,px);
  V mapped=norm(mad(mad(*shade,U,-.73f*side*resolution*sx),W,-.73f*side*resolution*sy));
  if(dot(mapped,d)<-.12f)*shade=mapped;

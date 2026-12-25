@@ -9,6 +9,7 @@ import threading
 
 from PIL import Image
 from playwright.sync_api import expect, sync_playwright
+import instrument  # noqa: F401  The camera is remembered: these tests are about the instrument.
 
 from convergence import Quiet
 
@@ -41,7 +42,8 @@ def check(page, origin):
         assert jpeg[:2] == b'\xff\xd8' and raw[:4] == b'II*\0'
         with Image.open(BytesIO(jpeg)) as image:
             print('Photo size', image.size, flush=True)
-            assert image.width == 1280
+            # The whole 3:2 sensor, at the size the processor takes for a survey.
+            assert image.size == (1050, 700)
             image.verify()
         expect(ui('.efReview')).to_have_text('Gallery ↗', timeout=15000)
         return jpeg, raw

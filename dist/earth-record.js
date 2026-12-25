@@ -7,7 +7,7 @@ import {timeLabel} from './mapdata.js'
 
 export function snapshotOrbit(source,state,settings){
  const {date,hour,time,weather,wind,rain,lat,lon,seed}=source
- const detector=Object.fromEntries(['film','wb','iso','sensor','ev','raw','coating','auto','stop','shutter','polar','blades']
+ const detector=Object.fromEntries(['film','wb','iso','sensor','upright','ev','raw','coating','auto','stop','shutter','polar','blades']
    .filter(k=>settings[k]!=null).map(k=>[k,settings[k]]))
  return {
    source:{date,hour,time,weather,wind,rain,lat,lon,seed},

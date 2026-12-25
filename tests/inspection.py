@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import threading
 from playwright.sync_api import sync_playwright, expect
+import instrument  # noqa: F401  The camera is remembered: these tests are about the instrument.
 from convergence import Quiet
 
 
@@ -28,7 +29,8 @@ def check(browser, url, width):
         ui('#surfaceTool').tap()
         page.touchscreen.tap(x, y)
     expect(label).to_contain_text('mm', timeout=20000)
-    expect(ui('[data-key=stop] b')).to_have_text('Pinhole')
+    # Closer than 8 cm an objective forms the picture, no ideal pinhole.
+    expect(ui('[data-key=stop] b')).to_have_text('Objective')
     for item in ['#surfaceLess', '#surfaceMore', '#surfaceDepth', '#surfaceMicro', '#surfaceBack']:
         assert ui(item).evaluate("""b=>{
            const r=b.getBoundingClientRect()
@@ -75,12 +77,12 @@ def check(browser, url, width):
         page.wait_for_timeout(400)
         page.mouse.dblclick(x, y)
         expect(label).to_be_visible()
-        for _ in range(16):
+        for _ in range(18):
             ui('#surfaceMicro').click()
-        expect(label).to_contain_text('0.65 fm')
+        expect(label).to_contain_text('0.5 am')
         expect(ui('#matter')).to_have_count(0)
         ui('#surfaceLess').click()
-        expect(label).not_to_contain_text('0.65 fm')
+        expect(label).not_to_contain_text('0.5 am')
         ui('#surfaceBack').click()
     assert not errors, errors
     print(width, before, '→', after, '→ tracked material and back')

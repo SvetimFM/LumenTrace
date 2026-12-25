@@ -1,0 +1,230 @@
+library,sample,what,n,near infrared,ultraviolet,emissivity,ultraviolet from nm,emissivity to um
+slum,B004,"Ceramic brick with cement, red, weathered",1,3411,987,9148,348,14
+slum,B010,"Ceramic brick with beige and grey paint, weathered",1,6181,1668,9341,348,14
+slum,B012,"Ceramic brick with white paint, weathered",1,6341,2009,9520,348,14
+slum,B013,"Ceramic brick, red, weathered",1,3713,1192,9458,348,14
+slum,B014,"Ceramic brick, yellow and grey, weathered",1,4796,1439,9581,348,14
+slum,C002,"Concrete with small aggregate, grey and white, new",1,2246,1048,9177,348,14
+slum,C004,"Concrete with small stone aggregate, grey, weathered",1,3935,2464,9553,348,14
+slum,C008,"Concrete, grey, weathered and rough",1,2681,1380,9553,348,14
+slum,G001,"Granite, white and black, new and rough",1,5146,3307,9199,348,14
+slum,G002,"Granite sett with cement, white and red, weathered",1,3758,2245,9315,348,14
+slum,G003,"Granite with cement, white and black, weathered",1,4273,3309,8933,348,14
+slum,G005,"Granite, red and black, new",1,2596,964,8953,348,14
+slum,R004,"Ceramic roofing tile, burnt red, new",1,2764,754,9251,348,14
+slum,R010,"Ceramic roofing tile, red, weathered",1,2211,683,9467,348,14
+slum,R012,"Ceramic roofing tile, red, weathered",1,1377,557,9523,348,14
+slum,R013,"Ceramic roofing tile, red, weathered",1,1264,533,9489,348,14
+slum,S001,"Sandstone, beige, weathered",1,4402,1802,9051,348,14
+slum,S003,"Sandstone, ochre, weathered",1,2901,856,9304,348,14
+slum,S004,"Limestone, beige, weathered",1,7788,2983,9269,348,14
+slum,S005,"Sandstone, light grey, weathered",1,5005,2177,9205,348,14
+slum,V002,"PVC roofing sheet, light grey, new",1,4523,783,9348,348,14
+slum,Z005,"Metal with paint, slate grey, new",1,1037,468,9358,348,14
+slum,Z006,"Aluminium, grey, weathered",1,2376,1452,8100,348,14
+slum,Z007,"Lead, grey, weathered",1,1965,1803,8562,348,14
+slum,Z008,"Iron, black, weathered",1,556,426,9663,348,14
+klum,B004,"Red paving brick, weathered",1,2127,698,,350,
+klum,B101,"Beige facade brick, smooth, weathered",1,2581,785,,350,
+klum,C001,"Grey mortar, new",1,1896,1477,,350,
+klum,C002,"Grey mortar, new",1,2754,1543,,350,
+klum,C003,"Grey mortar, new",1,1703,985,,350,
+klum,D301,"Red matte ceramic, smooth, new",1,3915,572,,350,
+klum,D302,"Red matte ceramic, smooth, new",1,3801,489,,350,
+klum,D306,"Red matte ceramic, fine roughness, new",1,4441,644,,350,
+klum,D307,"Red matte ceramic, fine roughness, new",1,3412,675,,350,
+klum,D601,"Grey facade ceramic, new",1,4292,2360,,350,
+klum,D602,"Grey roof ceramic, smooth and reflective, new",1,2197,707,,350,
+klum,D603,"Grey roof ceramic, smooth and reflective, new",1,1489,434,,350,
+klum,D604,"Grey roof ceramic, smooth and reflective, new",1,1842,785,,350,
+klum,E301,"Bright facade concrete, bare, weathered",1,2881,1623,,350,
+klum,E302,"Bright facade concrete, bare, weathered",1,4748,2119,,350,
+klum,E303,"Bright facade concrete, bare, weathered",1,4104,1902,,350,
+klum,E401,"Grey concrete on the ground, weathered",1,1775,928,,350,
+klum,F003,"Grey facade granite, smooth, weathered",1,2083,1729,,350,
+klum,F103,"Red facade granite, polished, weathered",1,2337,1130,,350,
+klum,F106,"Grey facade granite, uneven, weathered",1,2549,1049,,350,
+klum,F107,"Red facade granite, polished, new",1,2578,1251,,350,
+klum,G001,"White facade limestone, uneven, weathered",1,3906,2599,,350,
+klum,G002,"White limestone, smooth, weathered",1,6737,3521,,350,
+klum,G003,"White limestone, smooth, weathered",1,6616,4944,,350,
+klum,G004,"White limestone, smooth, weathered",1,5738,4163,,350,
+klum,G104,"Grey limestone, smooth, new",1,1903,1092,,350,
+klum,G105,"Grey limestone, smooth, new",1,1511,992,,350,
+klum,I001,"White facade plaster, fine roughness, weathered",1,7372,1039,,350,
+klum,I003,"Grey facade plaster, fine roughness, weathered",1,5794,926,,350,
+klum,I104,"White facade plaster, fine roughness, weathered",1,3981,1123,,350,
+klum,I201,"White facade plaster, fine roughness, new",1,5982,777,,350,
+klum,I203,"Beige facade plaster, corrugated, new",1,7470,935,,350,
+klum,I205,"White facade plaster, smooth, weathered",1,7682,1092,,350,
+klum,J003,"Red facade sandstone, uneven, weathered",1,2745,1058,,350,
+klum,J004,"Red facade sandstone, fine roughness, weathered",1,2879,801,,350,
+klum,J101,"Red facade sandstone, natural, weathered",1,2692,743,,350,
+klum,J102,"Red facade sandstone, natural, weathered",1,2294,1147,,350,
+klum,J103,"Red facade sandstone, uneven, weathered",1,4527,1546,,350,
+klum,J104,"Red facade sandstone, smooth, weathered",1,2270,970,,350,
+klum,J106,"Yellow facade sandstone, fine roughness, weathered",1,3421,646,,350,
+klum,K002,"Grey conglomerate, uneven, weathered",1,2660,1070,,350,
+klum,K004,"Grey conglomerate, uneven, weathered",1,2619,1696,,350,
+klum,K009,"Brown conglomerate, smooth, weathered",1,2229,947,,350,
+klum,K010,"Brown conglomerate, uneven, weathered",1,2965,1056,,350,
+klum,L001,"Brown facade wood, varnished, weathered",1,2743,177,,350,
+warm,Aluminum - grey painting,"Aluminium cladding, grey paint",1,3801,880,,350,
+warm,Bitumen membrane - black color,"Bitumen membrane, black",1,449,420,,350,
+warm,Ceramic tile - orange color,"Ceramic roof tile, orange",1,1945,595,,350,
+warm,Concrete tile - brown color,"Concrete roof tile, brown",1,1137,619,,350,
+warm,EPDM membrane - black color,"EPDM membrane, black",1,665,609,,350,
+warm,Lead - natural,"Lead sheet, natural",1,1624,1179,,350,
+warm,Natural slate - anthracite color,"Natural slate, anthracite",1,862,799,,350,
+warm,Natural slate - purple color,"Natural slate, purple",1,1372,980,,350,
+warm,Steel - grey painting,"Steel cladding, grey paint",1,3822,937,,350,
+warm,Zinc - natural,"Zinc sheet, natural",1,1572,1678,,350,
+ecostress,0097UUUBRK,Red smooth-faced building brick,1,2736,771,9274,330,12.5
+ecostress,0397UUUCNC,"Bridge concrete, smooth and clean",1,3463,,9255,,14
+ecostress,0410UUUWOD,"Pine lumber, bare, sanded",1,8709,,9464,,14
+ecostress,0413UUUBRK,Bare red building brick,1,2558,345,9565,330,12.5
+ecostress,0432UUUCNC,"Cement cinder block, light brown",1,3642,,9508,,14
+ecostress,0484UUUPOT,"Terracotta roof tile, orange, weathered",1,1631,679,9470,330,12.5
+ecostress,0525UUUSTLb,"Galvanized steel from a roof, weathered",1,2366,2400,6169,330,12.5
+ecostress,0526UUUSTLa,"Galvanized steel from a roof, oxidized",1,1861,2805,7899,330,12.5
+ecostress,0680UUUSTO,"Slate shingle, grey, weathered",1,1914,1240,8634,330,14
+ecostress,0692UUUCOP,"Copper roof flashing, extremely weathered",1,2113,1221,9744,330,12.5
+ecostress,0722UUUMBL,"White marble, weathered, Naxos",1,8442,4021,9367,330,14
+ecostress,0833UUURBR,"Black roofing rubber, weathered",1,646,530,9148,330,14
+ecostress,0095UUUASP,Paving asphalt,1,1097,,9641,,14
+ecostress,0096UUUASP,Paving asphalt,1,1023,,9655,,14
+ecostress,0092UUU_CNC,Paving concrete,1,3609,,9713,,14
+ecostress,0384UUUALM,Aluminium roof metal,1,5458,3592,497,330,12.5
+ecostress,0404UUUWOD,"Pine lumber, bare",1,9146,523,9418,330,12.5
+ecostress,0405UUUPNT,Black gloss paint,1,391,,9497,,14
+ecostress,0408UUUPNT,Olive green paint,1,5974,552,9504,330,12.5
+ecostress,0412UUUBRK,Weathered red brick,1,2470,301,9602,330,12.5
+ecostress,0424UUUCNC,Paving concrete,1,3593,,9490,,14
+ecostress,0490UUUASP,Asphalt shingle,1,2849,504,9691,330,14
+ecostress,0522UUUTAR,Black tar paper,1,300,219,9747,330,12.5
+ecostress,0523UUUTAR,Black tar paper,1,430,430,9462,330,12.5
+ecostress,0597UUUASP,Asphalt shingle,1,2854,721,9557,330,14
+ecostress,0674UUUASP,Paving asphalt,1,835,632,9468,330,12.5
+ecostress,0682UUUCOP,"Copper roof metal, bare",1,5061,778,164,330,12.5
+ecostress,0795UUURBR,White rubberized coating,1,5990,642,9669,330,14
+ecostress,0796UUUGLS,Plate window glass,1,857,1017,8651,330,14
+ecostress,1682,"Gold plate, a reflectance target",1,,,1081,,14
+ecostress,ILF-17464-2-1-c,Brass plate,1,,,1257,,14
+ecostress,SN,Brass plate,1,,,1304,,14
+usgs,Asphalt_Shingle_GDS366_Tan,"Asphalt shingle, tan",1,1385,441,,350,
+usgs,Asphalt_Shingle_GDS367_DkGry,"Asphalt shingle, dark grey",1,1012,696,,350,
+usgs,Asphalt_Shingle_GDS368_Lgray,"Asphalt shingle, light grey",1,1991,611,,350,
+usgs,Brick_GDS347_Paving_Tan,"Paving brick, tan",1,1680,470,,350,
+usgs,Brick_GDS348_Pave_DkBrwngrey,"Paving brick, dark brown grey",1,1391,826,,350,
+usgs,Brick_GDS349_Paving_Red,"Paving brick, red",1,1750,543,,350,
+usgs,Brick_GDS350_Dk_Red_Building,"Building brick, dark red",1,2146,546,,350,
+usgs,Brick_GDS353_Building_MedRed,"Building brick, medium red",1,2365,815,,350,
+usgs,Cardboard_GDS371_Brn_Corgted,"Corrugated cardboard, brown",1,4793,561,,350,
+usgs,Cedar_Shake_GDS358_SlgWeathr,"Cedar shake, slightly weathered",1,4657,383,,350,
+usgs,Cedar_Shake_GDS359_MedWeathr,"Cedar shake, medium weathered",1,3084,424,,350,
+usgs,Cedar_Shake_GDS361_HiWeather,"Cedar shake, highly weathered",1,2195,736,,350,
+usgs,Cinder_Block_GDS356_Lg_Grey,"Cinder block, light grey",1,3574,2808,,350,
+usgs,Cotton_Fabric_GDS437_White,"Cotton fabric, white",1,6404,2066,,350,
+usgs,Grass_dry.5+.5green_AMX28 BECK,"Dry and green grass, half each",1,5296,210,,333,
+usgs,Kaolinite_CM9,"Kaolinite, white china clay",1,7582,4639,,350,
+usgs,Lawn_Grass_GDS91_green BECK,"Lawn grass, green",1,7036,231,,333,
+usgs,Lead_White_GDS796,Lead white paint pigment,1,7307,5959,,350,
+usgs,Melting_snow_mSnw01a,"Snow, beginning to melt",1,7520,8146,,350,
+usgs,Nylon_Carpet_GDS535_LtBrown,"Nylon carpet, light brown",1,4834,608,,350,
+usgs,Nylon_Carpet_GDS536_Gry_Pile,"Nylon carpet, grey pile",1,4932,483,,350,
+usgs,Oak_Oak-Leaf-1_fresh,"Oak leaf, fresh",1,8521,1021,,350,
+usgs,P.aus._DWO-3-DEL-2d_dryNPV.a,"Common reed, dry",1,6964,1275,,350,
+usgs,P.austr._DWO-3-DEL-2a_stems,"Common reed, stems, weathered",1,3170,465,,350,
+usgs,P.austr._DWO-3-DEL-2c_stem.a,"Common reed, stem",1,6455,855,,350,
+usgs,Painted_Aluminum_GDS333_LgGr,"Painted aluminium, light grey",1,4585,454,,350,
+usgs,Plastic_HDPE_GDS373_Grey_Bag,"HDPE, grey",1,4074,1277,,350,
+usgs,Plastic_HDPE_GDS384_Wht_Opaq,"HDPE, white, opaque",1,7492,1041,,350,
+usgs,Plastic_PVC_GDS338_White,"PVC, white",1,7017,979,,350,
+usgs,Plastic_Tyvek_GDS369_White,"Spunbonded sheet (Tyvek), white",1,6724,7275,,350,
+usgs,Plastic_Vinyl_GDS372_White,"Vinyl, white",1,7144,848,,350,
+usgs,Plywood_GDS365_Fresh_Pine,"Plywood, fresh pine",1,7852,672,,350,
+usgs,Polyester_Pile_GDS435_DkGrn,"Polyester pile fabric, dark green",1,6162,644,,350,
+usgs,Polystyrene_GDS345_BluInsul,"Polystyrene insulation, blue",1,8276,4349,,350,
+usgs,Roofing_Felt_GDS377_Black,"Roofing felt, black",1,519,384,,350,
+usgs,Rusted_Tin_Can_GDS378_MV99-6,Rusted steel can,1,1649,466,,350,
+usgs,Sand_GrndIsle1_no_oil,"Beach sand, clean",1,3044,1218,,350,
+usgs,Sheet_Metal_GDS352_crg_Galvn,Corrugated galvanized sheet metal,1,2219,2939,,350,
+usgs,Tar_Paper_GDS285B_Weath_Blk,"Tar paper, weathered, black",1,794,371,,350,
+usgs,Terrycloth_Fabric_GDS537_Yel,"Terry cloth, cream",1,5418,1037,,350,
+usgs,Titanium_dioxide_GDS798_TiO2,Titanium white pigment,1,6039,425,,350,
+usgs,Wood_Beam_GDS363_Nw_Pine_2X4,"Pine beam, new",1,6324,734,,350,
+usgs,Zinc_oxide_GDS807_(ZnO),Zinc white pigment,1,7727,423,,350,
+usgs,Aspen_Aspen-1_green-top,"Aspen leaf, upper side",1,4749,,,,
+usgs,Aspen_Leaf-A_DW92-2 BECK,Aspen leaf,1,4610,318,,353,
+usgs,Aspen_Leaf-B_DW92-3 BECK,Aspen leaf,1,4748,361,,353,
+usgs,Blue_Spruce_DW92-5_needles BECK,Blue spruce needles,1,3978,837,,353,
+usgs,Burlap_Fabric_GDS430_Brown,"Burlap, brown",1,5264,409,,350,
+usgs,Cedar_Shake_GDS357_Fresh,"Cedar shake, fresh",1,5605,228,,350,
+usgs,Cheatgrass_ANP92-11A BECK,"Cheatgrass, dry",1,3238,225,,333,
+usgs,Engelmann-Spruce_ES-Needls-1,Engelmann spruce needles,1,6376,481,,350,
+usgs,Flower_Pansy-1_Yellow,"Pansy petal, yellow",1,7845,57,,350,
+usgs,Flower_Petunia-3_White,"Petunia petal, white",1,7357,1903,,350,
+usgs,Flower_Platycodon-2_White,"Balloon flower petal, white",1,7617,1243,,350,
+usgs,Grass_Golden_Dry_GDS480,Dry golden grass,1,3113,265,,350,
+usgs,Gray-Pine_CA01-PISA-3_needls,Gray pine needles,1,5826,356,,350,
+usgs,Juniper_IH91-4B BECK,Juniper,1,6130,708,,353,
+usgs,Lodgepole-Pine_LP-Needles-1,Lodgepole pine needles,1,6117,859,,350,
+usgs,Lodgepole-Pine_LP-Needles-2,Lodgepole pine needles,1,5416,405,,350,
+usgs,Lodgepole-Pine_LP-Needles-3,Lodgepole pine needles,1,6822,370,,350,
+usgs,Maple_Leaves_DW92-1 BECK,Maple leaves,1,6428,290,,353,
+usgs,Nylon_Fabric_GDS433_Blu_RpSt,"Nylon fabric, blue",1,6352,1629,,350,
+usgs,Nylon_Fabric_GDS436_BlkCoatd,"Nylon fabric, coated black",1,3512,1500,,350,
+usgs,Paper_Cotton_Bond_PAPR1_100%,Cotton bond paper,1,8086,1823,,350,
+usgs,Particle_Board_GDS364_Fn_Gr,Particle board,1,5940,512,,350,
+usgs,Pinon_Pine_ANP92-14A_needle BECK,Pinon pine needles,1,5546,266,,333,
+usgs,Plastic_LDPE_GDS406_WhTrnslu,"LDPE, white, translucent",1,8172,704,,350,
+usgs,Seawater_Coast_Chl_SW1 BECK,Seawater off a coast,1,198,305,,333,
+usgs,Seawater_Open_Ocean_SW2_lwch BECK,Seawater of the open ocean,1,198,428,,333,
+usgs,Walnut_Leaf_SUN_(Green) BECK,Walnut leaf,1,5360,421,,333,
+sbusl,paint red new medium,"Red road paint, new",3,5307,806,,350,
+sbusl,paint yellow new thick,"Yellow road paint, new",13,3645,682,,350,
+sbusl,road asphalt new,"Asphalt road, new",59,858,552,,350,
+sbusl,road asphalt old,"Asphalt road, old",70,1284,703,,350,
+sbusl,sidewalk brick new,"Brick sidewalk, new",10,2787,792,,350,
+sbusl,sidewalk concrete old,"Concrete sidewalk, old",21,3445,1728,,350,
+sbusl,roof concrete_tile gray new roof,"Concrete tile roof, grey",29,1174,740,,350,
+sbusl,roof gravel gray old,"Gravel roof, grey, old",7,1831,1057,,350,
+sbusl,roof metal zinc old,"Zinc roof, old",2,1941,1303,,350,
+sbusl,roof tile red,Red tile roof,14,2820,490,,350,
+sbusl,NPV bark new,"Bark, new",17,3462,441,,350,
+sbusl,NPV bark old,"Bark, old",8,3592,801,,350,
+sbusl,NPV wood redwood,Redwood,9,2041,771,,350,
+sbusl,SOIL dirt,Dirt,9,2465,566,,350,
+sbusl,SOIL gravel GRAVEL,Gravel,5,3192,1199,,350,
+sbusl,SOIL sand,Sand,39,3021,1174,,350,
+sbusl,SOIL soil soil,"Soil, compacted",17,2303,778,,350,
+skin,mean,"Inside of the forearm, 100 people",100,5993,1391,,331,
+igneous,trachyte,"Trachyte, the coarsest of four samples",1,3250,2294,,350,
+ucsb,Brick Clay (Rustic),"Clay brick, rustic",1,,,9702,,13.9
+ucsb,Common California Tile  8x8,Glazed tile,1,,,8823,,13.9
+ucsb,Common Ivory Tile 8x8,"Glazed tile, ivory",1,,,8808,,13.9
+ucsb,Douglas Fir,Douglas fir,1,,,9541,,13.9
+ucsb,Emissivity of Disk Surface (3.5 inch  1.44mb Floppy Diskette),Hard black plastic,1,,,9576,,13.9
+ucsb,Emissivity of a Black Plastic Box Top,Black plastic box,1,,,9428,,13.9
+ucsb,Flat River Washed Stone,River stone,1,,,9545,,13.9
+ucsb,Green Marble Tile,"Green marble, polished",1,,,8894,,13.9
+ucsb,Life Concrete Tile,Concrete roof tile,1,,,9697,,13.9
+ucsb,Masonry m.cap-Natural,"Masonry cap, natural",1,,,9606,,13.9
+ucsb,"Mission Tile ""Red Lands"" 2pc","Clay roof tile, red",1,,,9252,,13.9
+ucsb,Sliced Santa Barbara Sandstone,"Sandstone, sawn",1,,,9444,,13.9
+ucsb,Tan Brick,Tan brick,1,,,9624,,13.9
+ucsb,U.S. Tile (2pc),Clay roof tile,1,,,9499,,13.9
+nk,stainless,Austenitic stainless steel,1,6913,5318,,330,
+nk,aluminium,Aluminium,1,8738,9259,116,330,14
+nk,copper,Copper,1,9643,4128,,330,
+nk,gold,Gold,1,9778,3896,,330,
+nk,silver,Silver,1,9957,8440,,330,
+nk,chromium,Chromium,1,5708,5116,,330,
+nk,graphite,"Graphite, ordinary ray",1,2065,1404,,330,
+nk,glassClear,Clear soda lime glass,1,643,703,,330,
+nk,glassGrey,Grey soda lime glass,1,513,513,,330,
+nk,glassLowIron,Low iron soda lime glass,1,699,751,,330,
+nk,ice,Water ice,1,63,7681,9693,330,14
+nk,water,Liquid water,1,199,214,9846,330,14
+nk,Cu-Zn-Querry-Cu90Zn10,"Copper with 10% zinc, commercial bronze",1,9559,3084,124,330,14
+nk,Cu-Zn-Querry-Cu70Zn30,"Copper with 30% zinc, cartridge brass",1,9341,3718,220,330,14

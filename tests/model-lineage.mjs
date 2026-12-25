@@ -49,7 +49,7 @@ for(const source of ['bark',0,1,2,3,4,5,8]){
  field(endField)
  assert.equal(info().id,other.id)
  assert.equal(info().core,other.core)
- assert.notEqual(info().title,'Quarks and gluons','The point is not in a proton')
+ assert.notEqual(info().title,'The smallest scale measured','The point is not in a proton')
  assert.throws(()=>pick(.57,.48,true),/widen/i)
  assert.equal(info().id,other.id)
  field(32e-9)
@@ -63,7 +63,7 @@ for(const source of ['bark',0,1,2,3,4,5,8]){
  assert(mae<.0001,'core lock altered the image')
  field(endField)
  assert.equal(info().id,other.core)
- assert.equal(info().title,'Quarks and gluons')
+ assert.equal(info().title,'The smallest scale measured')
  assert(frame().some(x=>x>.1))
  if(slide)assert.deepEqual(specimenInfo(readSlide(slideLink(m,url)),w/h),info())
 }

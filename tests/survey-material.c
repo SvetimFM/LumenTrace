@@ -15,6 +15,7 @@ int main(void){
  for(int j=0;j<12;j++){
    V p=v(.037f*j,.002f*j,0),n=planetNormal(p);
    float a,b;
+   planetReach=sqrtf(dot(p,p));
    orbit[15]=.35f;
    V base=planetDiffuse(p,n,&a,&b);
    for(int i=0;i<7;i++){

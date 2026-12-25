@@ -5,6 +5,8 @@
 fn texel(i:u32,kind:u32)->vec3f{
  let j=3u*i;
  if(kind==0u){return vec3f(panorama[j],panorama[j+1u],panorama[j+2u]);}
+ // Behind the sky lie its running sums (dist/sky-sums.js).
+ if(kind==1u){let k=j+1726464u;return vec3f(panorama[k],panorama[k+1u],panorama[k+2u]);}
  return vec3f(caustics[j],caustics[j+1u],caustics[j+2u]);
 }
 fn lookup(p:vec2f,width:u32,height:u32,kind:u32)->vec3f{
@@ -13,11 +15,33 @@ fn lookup(p:vec2f,width:u32,height:u32,kind:u32)->vec3f{
  let xx=u32(b.x)%width;let yy=u32(b.y)%height*width;
  return mix(mix(texel(x+y,kind),texel(xx+y,kind),t.x),mix(texel(x+yy,kind),texel(xx+yy,kind),t.x),t.y);
 }
+// The disc of the sun is so much brighter than all else that nobody should
+// sample it by chance. glitter() leaves it out here and counts it by itself.
+var<private> sunless:bool;
+const sunDisc=53.;
 fn sky(d:vec3f)->vec3f{
- let az=atan2(d.x,d.z);let theta=az-u[3];let mode=i32(u[1]);
+ let az=atan2(d.x,d.z);let y=max(-.0999,d.y);
+ return skyLights(d,az,lookup(vec2f(2048.*(az/tau+.5),280.*sqrt(min(.9999,(y+.1)/.94))),2048u,281u,0u));
+}
+// The sum of the sky from the lowest row up to a height, and that height as the
+// table has it between two of its rows.
+fn skySum(x:f32,y:f32)->vec4f{
+ let row=280.*sqrt(clamp((y+.1)/.94,0.,.9999));let low=floor(row);
+ let h=.94*vec2f(low*low,(low+1.)*(low+1.))/78400.-.1;
+ return vec4f(lookup(vec2f(x,row),2048u,281u,1u),mix(h.x,h.y,row-low));
+}
+// The mean of the sky between two heights. Lamps are not in the table, so they
+// are met anywhere between the two.
+fn skyBetween(d:vec3f,a:f32,b:f32)->vec3f{
+ let az=atan2(d.x,d.z);let x=2048.*(az/tau+.5);
+ let low=skySum(x,min(a,b));let high=skySum(x,max(a,b));let wide=high.a-low.a;
+ if(wide<.0005){return sky(d);}
+ return skyLights(normalize(vec3f(d.x,mix(a,b,random()),d.z)),az,(high.rgb-low.rgb)/wide);
+}
+fn skyLights(d:vec3f,az:f32,table:vec3f)->vec3f{
+ let theta=az-u[3];let mode=i32(u[1]);
  let horizon=rgb(18u);let rose=rgb(15u);let light=rgb(21u);
- let y=max(-.0999,d.y);
- var col=lookup(vec2f(2048.*(az/tau+.5),280.*sqrt(min(.9999,(y+.1)/.94))),2048u,281u,0u);
+ let y=max(-.0999,d.y);var col=table;
  if(mode==4){
    let stripe=smoothstep(.13,.22,d.y)*(1.-smoothstep(.48,.57,d.y));
    col=mix(col,horizon*(.085+smoothstep(.47,.52,abs(sin(7.*az)))*.83),stripe);
@@ -45,7 +69,7 @@ fn sky(d:vec3f)->vec3f{
    col+=vec3f(.57,.85,1)*4.1*(glint+strip)+rose*.33*exp(-a*10.);
  }
  let disk=1.-smoothstep(.95,1.08,a/max(1e-10,sq(u[5])));
- return col+light*u[6]*select(1.,.048,mode==1)*(.075/(.014+a*12.)+.0024/(a*17.+.0007)+disk*53.);
+ return col+light*u[6]*select(1.,.048,mode==1)*(.075/(.014+a*12.)+.0024/(a*17.+.0007)+select(disk*sunDisc,0.,sunless));
 }
 struct Hit{t:f32,n:vec3f,id:i32}
 fn panelDistance(p:vec3f,d:vec3f,limit:f32)->f32{
@@ -55,7 +79,13 @@ fn panelDistance(p:vec3f,d:vec3f,limit:f32)->f32{
  }
  return -1.;
 }
-fn closest(p:vec3f,d:vec3f,inside:i32,wet:bool)->Hit{
+// What a surface is called in the guide of a moving frame.
+fn studioName(id:i32)->f32{
+ if(id== -1){return 320.;}
+ if(id== -2){return 0.;}
+ return select(f32(1216+id),128.,id== -3);
+}
+fn bodies(p:vec3f,d:vec3f,inside:i32)->Hit{
  var hit=Hit(60.,vec3f(0,1,0),-2);
  for(var i=0;i<i32(u[37]);i++){
    let off=48u+16u*u32(i);let l=rgb(off)-p;
@@ -81,6 +111,10 @@ fn closest(p:vec3f,d:vec3f,inside:i32,wet:bool)->Hit{
    }
    if(t>.000031&&t<hit.t){hit=Hit(t,n,i);}
  }
+ return hit;
+}
+fn closest(p:vec3f,d:vec3f,inside:i32,wet:bool)->Hit{
+ var hit=bodies(p,d,inside);
  if(inside>=0){return hit;}
  let panel=panelDistance(p,d,hit.t);
  if(panel>0.){hit=Hit(panel,vec3f(0.,select(-1.,1.,d.y<0.),0.),-5);}
@@ -177,15 +211,369 @@ fn tableEmission(p:vec3f,t:f32)->vec3f{
  return result;
 }
 var<private> studioBand:f32;
+// ---- moving views ----
+// Little of what a small world shows is a question of chance. The sky that the
+// water mirrors, the tiles below it, the world that a ball turns upside down:
+// once the first surface is known, all of that is a formula. The outline pass
+// (outline-studio.wgsl) paints it at every pixel of the screen, and the rays
+// only bring the difference between this painting and the whole path. Where
+// nothing stands in the way there is none, and a ray ends where it began.
+//
+// state: 0 not painted, 1 something is in the way, 2 nothing is, 3 a source of
+// light that needs no ray at all. name: the surface in the guide.
+struct Paint{light:vec3f,state:i32,name:f32}
+var<private> swell:Waves;
+var<private> pond:Water;
+fn reflectance(w:Dielectric,d:vec3f,n:vec3f,first:bool)->f32{
+ if(!first||u[43]<0.){return unpolarized(w);}
+ let side=cross(n,d);let t=sq(dot(axis,side))/max(1e-9,dot(side,side)*(1.-sq(dot(axis,d))));
+ return mix(w.rp,w.rs,clamp(t,0.,1.));
+}
+fn floorLevel()->f32{return u[8]-select(.32,u[44],u[1]==4.);}
+// The first wave on a line of sight from above, one step from the calm level.
+fn waterAhead(p:vec3f,d:vec3f,range:f32)->f32{
+ if(d.y>-1.e-5||p.y<=u[8]){return -1.;}
+ let t=(u[8]-p.y)/d.y;if(t>=60.){return -1.;}
+ let planar=length(d.xz);let ahead=select(vec2f(0.,1.),d.xz/planar,planar>1.e-6);
+ let wide=abs(movedBundle(bundle,t).y)*pixelAngle();
+ let at=p.xz+t*d.xz+ahead*waveMeets(p.x+t*d.x,p.z+t*d.z,ahead,-d.y/max(planar,1.e-6),wide);
+ swell=wavesUnder(at.x,at.y,ahead,wide/-d.y,wide);
+ let s=t+swell.height/d.y;
+ return select(-1.,s,s>.00008&&s<range);
+}
+// The sun on waves too fine to see. The share of them that is tilted just so
+// that it mirrors the sun, whose disc counts as a small spread of its own. The
+// slopes are spread evenly around the mean one, along the view and across it.
+// Like the sum over samples in paintWater: times F and the area that is seen.
+fn glitter(d:vec3f,ahead:vec2f,rough:vec2f,index:f32,first:bool)->vec3f{
+ let mode=i32(u[1]);let h=sun-d;
+ if(mode==2||mode==5||h.y<=0.){return vec3f(0.);}
+ let n=normalize(h);let m=-dot(n,d);let side=vec2f(-ahead.y,ahead.x);
+ let off=-n.xz/n.y-swell.slope;let q=vec2f(dot(off,ahead),dot(off,side));
+ // How far the mirrored ray turns with either slope.
+ let a=n.y*(vec3f(-ahead.x,0.,-ahead.y)+n*dot(n.xz,ahead));let b=n.y*(vec3f(-side.x,0.,-side.y)+n*dot(n.xz,side));
+ let u0=2.*(m*a-dot(d,a)*n);let v0=2.*(m*b-dot(d,b)*n);
+ let g=vec3f(dot(u0,u0),dot(u0,v0),dot(v0,v0));let area=max(1.e-12,g.x*g.z-g.y*g.y);
+ let disc=sq(u[5]);let s=vec3f(rough*rough,0.).xzy+.25*disc/area*vec3f(g.z,-g.y,g.x);
+ let spread=max(1.e-14,s.x*s.z-s.y*s.y);
+ let hit=(s.z*q.x*q.x-2.*s.y*q.x*q.y+s.x*q.y*q.y)/spread;
+ // A few waves never add up to the steep slopes that a bell curve allows.
+ let tail=max(0.,1.-.025*(hit*hit-8.*hit+8.));
+ if(tail<=0.){return vec3f(0.);}
+ return rgb(21u)*(u[6]*select(1.,.048,mode==1)*sunDisc*.5*disc*tail*exp(-.5*hit)/sqrt(area*spread)*
+   m/n.y*reflectance(dielectric(1.,index,m),d,n,first));
+}
+// What leaves a wave at a low angle may meet another one (Smith's share of what
+// is seen, as Walter and others put it), and what goes down does. low: the
+// height of the ray, steep: the mean square of the slopes.
+fn blocked(low:f32,steep:f32)->f32{
+ let v=abs(low)/sqrt(2.*steep+1.e-12);
+ return select(1.-min(1.,v*(3.535+2.181*v)/(1.+v*(2.276+2.577*v))),1.,low<0.);
+}
+// The light that comes by a second wave. Seen from so low, those that lean
+// towards the ray fill the view, so it goes up by twice .12 to 2.4 slopes.
+fn secondWave(r:vec3f,low:f32,steep:f32,index:f32)->vec3f{
+ let slope=sqrt(steep);
+ return unpolarized(dielectric(1.,index,clamp(low+1.25*slope,.0001,1.)))*skyBetween(r,low+.24*slope,low+4.8*slope);
+}
+// What the water shows if nothing stands in the way of the light. over: what
+// it mirrors, under: what lies below it, whole: both and its own milky light.
+struct Water{whole:vec3f,over:vec3f,under:vec3f,up:vec3f,down:vec3f,gate:vec2f,reach:f32}
+fn paintWater(d:vec3f,t:f32,pos:vec3f,first:bool)->Water{
+ var o:Water;
+ let index=indexOf(-1,true,studioBand);
+ let level=normalize(vec3f(-swell.slope.x,1.,-swell.slope.y));
+ let c=clamp(-dot(level,d),.0001,1.);let wave=dielectric(1.,index,c);
+ var contact=1.;
+ for(var j=0u;j<u32(u[37]);j++){
+   let off=48u+j*16u;let dist=pos-rgb(off);
+   contact*=1.-.94*min(1.,sq(u[off+3u])/(dot(dist,dist)+.00001));
+ }
+ let fog=smoothstep(12.,58.,t)*.6;let clear=(1.-fog)*(.52+.48*contact);
+ // Waves finer than the pixel each mirror another part of the sky. Sorted by
+ // how they lean along the view, a quarter of them after the other shows the
+ // mean of a range of heights.
+ let planar=max(1.e-6,length(d.xz));let ahead=d.xz/planar;let side=vec2f(-ahead.y,ahead.x);
+ let rough=sqrt(swell.spread);let fine=rough.x+rough.y>.0015;
+ let steep=swell.spread.x/max(1.e-6,swell.finer);
+ var sum=vec3f(0.);var share=0.;var all=0.;
+ if(!fine){
+   let m=c/level.y;let F=reflectance(wave,d,level,first);
+   let r=d+2.*c*level;let hidden=blocked(r.y,steep);
+   var light=(1.-hidden)*sky(vec3f(r.x,abs(r.y),r.z));
+   if(hidden>.01){light+=hidden*secondWave(r,abs(r.y),steep,index);}
+   sum=m*F*light;share=m*F;all=m;
+ }else{
+   // As long as the disc of the sun is wider than the waves turn it, its edge shows.
+   sunless=max(rough.x,rough.y*c)>.2*u[5];
+   let turn=random();let bounds=array<f32,5>(-1.95,-.6745,0.,.6745,1.95);
+   // A wave that leans away more than the view does hides itself.
+   let rim=d.y/planar-dot(swell.slope,ahead);let reach=max(rough.x,.00001);
+   var least=max(rim,bounds[0]*reach);var again=0.;var low=0.;
+   for(var i=0;i<4;i++){
+     let to=bounds[i+1]*reach;if(to<=least){continue;}
+     let q=clamp(fract(turn+.618034*f32(i)),.02,.98);
+     let base=swell.slope+side*(.5513*log(q/(1.-q))*rough.y);
+     let slope=base+ahead*(.5*(least+to));let n=normalize(vec3f(-slope.x,1.,-slope.y));let m=max(.0001,-dot(n,d));
+     let F=reflectance(dielectric(1.,index,m),d,n,first);let r=d+2.*m*n;
+     let s0=base+ahead*least;let s1=base+ahead*to;
+     let y0=d.y+2.*(dot(s0,d.xz)-d.y)/(1.+dot(s0,s0));
+     let y1=d.y+2.*(dot(s1,d.xz)-d.y)/(1.+dot(s1,s1));
+     let visible=m/n.y*(to-least)/((bounds[i+1]-bounds[i])*reach);let hidden=blocked(r.y,steep);
+     if(hidden<.99){sum+=visible*F*(1.-hidden)*skyBetween(vec3f(r.x,abs(r.y),r.z),max(0.,y0),max(.0005,y1));}
+     again+=visible*F*hidden;low+=visible*F*hidden*abs(r.y);
+     share+=visible*F;all+=visible;least=to;
+   }
+   if(again>.01*all){let h=low/again;sum+=again*secondWave(vec3f(d.x,h,d.z),h,steep,index);}
+   if(sunless){sum+=4.*glitter(d,ahead,rough,index,first);sunless=false;}
+ }
+ let F=share/max(all,1.e-6);
+ o.up=d+2.*c*level;o.up.y=abs(o.up.y);o.down=transmitRay(wave,d,level);
+ o.gate=clear*vec2f(F,1.-F);
+ o.over=clear*sum/max(all,1.e-6);
+ o.reach=select(60.,(floorLevel()-pos.y)/o.down.y,o.down.y<0.);
+ if(o.reach<60.){o.under=o.gate.y*exp(-o.reach*vec3f(3.2,1.5,.85))*bed(pos+o.reach*o.down);}
+ o.whole=fog*rgb(18u)*.48+(1.-fog)*rgb(24u)*(1.-F)*(.48+.28*contact)+o.over+o.under;
+ return o;
+}
+// The way through a ball of glass and out of it on the other side.
+struct Passage{p:vec3f,d:vec3f,inner:vec3f,keep:vec3f,lost:vec3f,wet:bool}
+fn throughBall(id:i32,pos:vec3f,d:vec3f,n:vec3f,w:Dielectric,F:f32)->Passage{
+ let k=48u+16u*u32(id);let r=u[k+3u];var o:Passage;
+ o.inner=transmitRay(w,d,n);let chord=2.*r*w.ct;
+ bundle=bentBundle(w.eta,-(w.ct-w.ci*w.eta)/r);bundle=movedBundle(bundle,chord);
+ o.p=pos+chord*o.inner;o.wet=waterInside(o.p,u[8]);
+ let out=normalize(n+2.*w.ct*o.inner);
+ let e=dielectric(indexOf(id,false,studioBand),indexOf(-1,o.wet,studioBand),w.ct);
+ bundle=bentBundle(e.eta,(e.ct-e.ci*e.eta)/r);
+ o.d=transmitRay(e,o.inner,-out);
+ let kept=(1.-F)*exp(-chord*rgb(k+8u));let back=unpolarized(e);
+ o.keep=kept*(1.-back);o.lost=kept*back;o.p+=out*.00006;
+ return o;
+}
+// What a ball sends out after it has mirrored it once inside. v: the way in the
+// glass, n: where it met the far side, ct: the cosine there and everywhere.
+fn echo(id:i32,v:vec3f,n:vec3f,ct:f32)->vec3f{
+ let k=48u+16u*u32(id);let r=u[k+3u];let back=v-2.*ct*n;let out=n+2.*ct*back;
+ let wet=waterInside(rgb(k)+r*out,u[8]);
+ let e=dielectric(indexOf(id,false,studioBand),indexOf(-1,wet,studioBand),ct);let F=unpolarized(e);
+ var light=rgb(24u);
+ if(e.ct>0.&&!wet){light=skyOrSea(transmitRay(e,back,-out));}
+ return exp(-2.*r*ct*rgb(k+8u))*mix(light,rgb(24u),F);
+}
+// Cut glass turns the light at facet after facet until one lets it out.
+fn throughGem(id:i32,pos:vec3f,d:vec3f,n:vec3f,w:Dielectric,F:f32)->Passage{
+ let k=48u+16u*u32(id);let glass=indexOf(id,false,studioBand);var o:Passage;
+ var q=pos-n*.00006;var v=transmitRay(w,d,n);var keep=vec3f(1.-F);
+ bundle=bentBundle(w.eta,0.);o.inner=v;
+ for(var i=0;i<6;i++){
+   let g=bodies(q,v,id);if(g.id!=id){break;}
+   q+=g.t*v;keep*=exp(-g.t*rgb(k+8u));bundle=movedBundle(bundle,g.t);
+   let wet=waterInside(q,u[8]);
+   let e=dielectric(glass,indexOf(-1,wet,studioBand),-dot(g.n,v));
+   let back=select(1.,unpolarized(e),e.ct>0.);
+   if(back<.5){
+     bundle=bentBundle(e.eta,0.);o.p=q-g.n*.00006;o.d=transmitRay(e,v,g.n);o.wet=wet;
+     o.keep=keep*(1.-back);o.lost+=keep*back;return o;
+   }
+   o.lost+=keep*(1.-back);keep*=back;
+   v=normalize(v-2.*dot(v,g.n)*g.n);q+=g.n*.00006;
+ }
+ // It never found a way: what is left is dim, wherever it goes.
+ o.p=q;o.d=v;o.lost+=keep;o.wet=true;return o;
+}
+fn matt(k:u32,pos:vec3f,id:i32,n:vec3f,c:f32,r:vec3f)->vec3f{
+ let ambient=mix(rgb(24u),rgb(18u),.5+.5*n.y)*.51;
+ let irradiance=ambient+rgb(21u)*max(0.,dot(n,sun))*shade(pos,id)*u[6]*1.7;
+ return rgb(k+8u)*irradiance+sky(r)*(.035+.23*sq(1.-c));
+}
+// The world far away: the sky, and below it a sea that is calm.
+fn skyOrSea(d:vec3f)->vec3f{
+ let up=sky(vec3f(d.x,abs(d.y),d.z));if(d.y>=0.||u[8]< -50.){return up;}
+ let F=unpolarized(dielectric(1.,indexOf(-1,true,studioBand),-d.y));
+ return rgb(24u)*(1.-F)*.76+F*up;
+}
+// Another ball, as far as a glance tells.
+fn glimpse(p:vec3f,d:vec3f,g:Hit)->vec3f{
+ let k=48u+16u*u32(g.id);let c=clamp(-dot(g.n,d),.0001,1.);let r=d+2.*c*g.n;
+ if(u[k+5u]>1.){return matt(k,p+d*g.t,g.id,g.n,c,r);}
+ if(u[k+5u]==1.){return conductor(rgb(k+8u),c,1.)*skyOrSea(r);}
+ let w=dielectric(1.,indexOf(g.id,false,studioBand),c);let F=unpolarized(w);
+ // A ball turns the far side around. Through cut glass it is only shifted.
+ let inner=transmitRay(w,d,g.n);let out=normalize(g.n+2.*w.ct*inner);
+ let e=dielectric(indexOf(g.id,false,studioBand),1.,w.ct);
+ let away=select(d,transmitRay(e,inner,-out),u[k+4u]==0.);
+ return F*skyOrSea(r)+(1.-F)*exp(-2.*u[k+3u]*w.ct*rgb(k+8u))*skyOrSea(away);
+}
+// What a mirrored or a bent ray meets. w: 1 if another ball is in the way.
+fn around(p:vec3f,d:vec3f)->vec4f{
+ let g=bodies(p,d,-1);
+ if(g.id>=0){return vec4f(glimpse(p,d,g),1.);}
+ let panel=panelDistance(p,d,60.);
+ if(panel>0.){return vec4f(tableEmission(p+panel*d,panel)*select(1.,0.,d.y>0.),0.);}
+ let t=waterAhead(p,d,60.);
+ if(t>0.){return vec4f(paintWater(d,t,p+t*d,false).whole,0.);}
+ return vec4f(sky(d),0.);
+}
+// Under water: down to the floor, or up through the surface.
+fn below(p:vec3f,d:vec3f)->vec3f{
+ if(d.y>=0.){return .5*rgb(24u);}
+ let t=max(0.,(floorLevel()-p.y)/d.y);
+ return exp(-min(t,60.)*vec3f(3.2,1.5,.85))*bed(p+t*d);
+}
+fn firstHit(p:vec3f,d:vec3f)->Hit{
+ var h=bodies(p,d,-1);
+ let panel=panelDistance(p,d,h.t);
+ if(panel>0.){h=Hit(panel,vec3f(0.,select(-1.,1.,d.y<0.),0.),-5);}
+ let t=waterAhead(p,d,h.t);
+ if(t>0.){h=Hit(t,normalize(vec3f(-swell.slope.x,1.,-swell.slope.y)),-1);}
+ return h;
+}
+fn paint(p:vec3f,d:vec3f,h:Hit)->Paint{
+ var o=Paint(vec3f(0.),0,studioName(h.id));
+ if(p.y<=u[8]||u[1280]>0.){return o;}
+ if(h.id== -2){o.light=sky(d);o.state=3;return o;}
+ if(h.id== -5){o.light=select(tableEmission(p+d*h.t,h.t),vec3f(.002),d.y>0.);o.state=3;return o;}
+ // Closer than this the grain of the material shows (chartRelief).
+ if(h.t*pixelAngle()<.00006){return o;}
+ let pos=p+d*h.t;
+ if(h.id== -1){
+   let w=paintWater(d,h.t,pos,true);let start=pos+vec3f(0.,.00006,0.);
+   pond=w;o.light=w.whole;o.state=2;
+   credit(w.over,glintImage(h.t));credit(w.under,h.t+w.reach/1.333);
+   let g=bodies(start,w.up,-1);
+   if(g.id>=0){
+     // The water that mirrors a ball is a surface of its own.
+     o.light+=w.gate.x*glimpse(start,w.up,g)-w.over;o.state=1;o.name=321.+f32(g.id);
+   }
+   if(w.reach<60.&&!clearOf(pos-vec3f(0.,.00006,0.),w.down,w.reach)){o.state=1;o.name=max(o.name,352.);}
+   return o;
+ }
+ let k=48u+16u*u32(h.id);
+ let c=clamp(-dot(h.n,d),.0001,1.);let r=d+2.*c*h.n;let start=pos+h.n*.00006;
+ if(u[k+5u]>1.){o.light=matt(k,pos,h.id,h.n,c,r);o.state=2;credit(o.light,h.t);return o;}
+ let ball=u[k+4u]==0.;
+ bundle=movedBundle(bundle,h.t);let home=bundle;let curve=select(0.,1./u[k+3u],ball);
+ // One look at the mirrored world and one through the glass.
+ var way=array<Passage,2>();var looks=1;var gain=conductor(rgb(k+8u),c,1.);
+ way[0].p=start;way[0].d=r;
+ if(u[k+5u]!=1.){
+   let w=dielectric(1.,indexOf(h.id,false,studioBand),c);let F=reflectance(w,d,h.n,true);
+   if(ball){way[1]=throughBall(h.id,pos,d,h.n,w,F);}else{way[1]=throughGem(h.id,pos,d,h.n,w,F);}
+   gain=vec3f(F);looks=2;
+ }
+ let bent=bundle;o.state=2;
+ for(var i=0;i<looks;i++){
+   if(i==1){
+     gain=way[1].keep;
+     if(ball){let v=way[1].inner;let ct=-dot(h.n,v);o.light+=way[1].lost*echo(h.id,v,normalize(h.n+2.*ct*v),ct);}
+     else{o.light+=way[1].lost*rgb(24u);}
+   }
+   bundle=select(bent,bentHome(home,curve),vec4<bool>(i==0));
+   var shown=vec4f(0.);
+   if(i==1&&way[1].wet){shown=vec4f(below(way[1].p,way[1].d),1.);}
+   else{shown=around(way[i].p,way[i].d);}
+   if(shown.a>0.){o.state=1;}
+   o.light+=gain*shown.rgb;credit(gain*shown.rgb,imageOf(bundle,true));
+ }
+ return o;
+}
+fn bentHome(b:vec4f,curve:f32)->vec4f{return vec4f(b.xy,b.zw+2.*curve*b.xy);}
+// A single wave keeps its glint. What many small ones mirror together stands
+// as far away as the sky.
+fn glintImage(t:f32)->f32{return select(t,60000.,swell.finer>.5);}
+fn clearOf(p:vec3f,d:vec3f,range:f32)->bool{
+ let g=bodies(p,d,-1);return g.id<0||g.t>=range;
+}
+// The path behind what the painting cannot know.
+fn watchedStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
+ let inside=max(-1,medium);let wet=medium== -2;
+ var h:Hit;
+ if(medium== -1){h=firstHit(p,d);}
+ else{
+   h=bodies(p,d,inside);
+   if(wet){
+     // From below the surface is calm.
+     let t=(select(floorLevel(),u[8],d.y>0.)-p.y)/select(d.y,1.e-6,abs(d.y)<1.e-6);
+     if(t>.00003&&t<h.t){h=Hit(t,vec3f(0.,select(1.,-1.,d.y>0.),0.),select(-3,-1,d.y>0.));}
+   }
+ }
+ if(depth==0){
+   painted=vec4f(0.);
+   let q=paint(p,d,h);bundle=vec4f(1.,u[1015],0.,1.);
+   motionGuide.x=h.t;motionGuide.y=q.name;
+   if(q.state>0){painted=vec4f(q.light,1.);}
+   if(q.state>1){return finishPath(q.light);}
+ }
+ bundle=movedBundle(bundle,h.t);
+ if(h.id== -2){return finishPath(seen(select(sky(d),rgb(24u)*.3,wet),true));}
+ let pos=p+d*h.t;
+ var weight=vec3f(1.);var light=vec3f(0.);
+ if(inside>=0){weight=exp(-h.t*rgb(56u+16u*u32(inside)));}
+ if(wet){weight=exp(-h.t*vec3f(3.2,1.5,.85));}
+ if(h.id== -5){return finishPath(seen(weight*select(tableEmission(pos,h.t),vec3f(.002),d.y>0.),false));}
+ if(h.id== -3){return finishPath(seen(weight*bed(pos),false));}
+ if(h.id== -1&&!wet){
+   if(depth>0){pond=paintWater(d,h.t,pos,false);}
+   let w=pond;let start=pos+vec3f(0.,.00006,0.);let sink=pos-vec3f(0.,.00006,0.);
+   let over=bodies(start,w.up,-1).id>=0;let under=w.reach<60.&&!clearOf(sink,w.down,w.reach);
+   if(depth==limit||!(over||under)){
+     credit(w.over,select(imageOf(bundle,false),60000.,swell.finer>.5));credit(w.under,imageOf(movedBundle(bentBundle(.75,0.),w.reach),false));
+     return finishPath(w.whole);
+   }
+   // Both at once is rare. Then a coin decides which of the two to follow.
+   let rise=over&&(!under||random()<.5);let odds=select(1.,2.,over&&under);
+   light=w.whole-select(vec3f(0.),w.over,over)-select(vec3f(0.),w.under,under);
+   if(rise){return scatterPath(light,vec3f(w.gate.x*odds),start,w.up,-1);}
+   bundle=bentBundle(.75,0.);
+   return scatterPath(light,vec3f(w.gate.y*odds),sink,w.down,-2);
+ }
+ let k=48u+16u*u32(max(0,h.id));var n=h.n;
+ if(h.id>=0){
+   let relief=surfaceRelief(pos,n,d,h.t,depth>0,h.id==i32(u[1312]),(p-rgb(k))+d*h.t,u[k+11u],u[k+13u],u[k+14u]);
+   n=facetRelief(n,relief,d,u[k+5u]==0.);
+ }
+ let c=clamp(-dot(n,d),.0001,1.);let r=d+2.*c*n;let start=pos+h.n*.00006;
+ let curve=select(0.,select(1.,-1.,h.id==inside)/u[k+3u],h.id>=0&&u[k+4u]==0.);
+ let mirrored=bentBundle(1.,2.*curve);
+ if(h.id>=0&&u[k+5u]>1.){return finishPath(seen(weight*matt(k,pos,h.id,n,c,r),false));}
+ if(h.id>=0&&u[k+5u]==1.){
+   weight*=conductor(rgb(k+8u),c,1.);bundle=mirrored;
+   carried*=max(weight.x,max(weight.y,weight.z));
+   if(depth==limit){return finishPath(weight*sky(r));}
+   return scatterPath(vec3f(0.),weight,start,r,medium);
+ }
+ let next=select(h.id,-1,h.id==inside||h.id== -1);
+ let nextWet=select(next<0&&waterInside(pos,u[8]),false,h.id== -1);
+ let a=indexOf(inside,wet,studioBand);let b=indexOf(next,nextWet,studioBand);
+ let wave=dielectric(a,b,c);var F=1.;
+ if(wave.ct>0.){F=reflectance(wave,d,n,depth==0);}
+ let t=transmitRay(wave,d,n);
+ // The strong way is followed. The weak one would be met by one ray in many,
+ // as a dot, so it only gets a glance: what is mirrored outside may be a sky,
+ // what stays inside is dim.
+ var mirror=F>.5;
+ if(abs(F-.5)<.2&&inside>=0&&u[k+4u]!=0.){mirror=random()<F;F=select(0.,1.,mirror);}
+ if(!mirror&&F>0.){
+   let faint=weight*F;var glance=rgb(24u);
+   if(depth==1&&inside>=0&&u[k+4u]==0.){glance=echo(inside,d,-n,c);}
+   if(medium== -1){let old=bundle;bundle=mirrored;glance=around(start,r).rgb;credit(faint*glance,imageOf(mirrored,true));bundle=old;}
+   light=faint*glance;
+ }
+ if(mirror&&F<1.){light=weight*(1.-F)*select(rgb(24u),sky(t),t.y>0.);}
+ weight*=select(1.-F,F,mirror);
+ bundle=select(bentBundle(wave.eta,-curve*(wave.ct-c*wave.eta)),mirrored,vec4<bool>(mirror));
+ carried*=max(weight.x,max(weight.y,weight.z));
+ let way=select(t,r,mirror);
+ if(depth==limit){return finishPath(light+.33*weight*sky(way));}
+ return scatterPath(light,weight,select(pos-h.n*.00006,start,mirror),way,select(select(next,-2,nextWet),medium,mirror));
+}
 fn surfaceStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
+ if(watched){return watchedStep(p,d,depth,medium,limit);}
  let inside=max(-1,medium);let wet=medium== -2;
  let h=closest(p,d,inside,wet);
  if(depth==0&&quick&&u[1033]>.5){
-   var surface=f32(1216+h.id);
-   if(h.id== -1){surface=320.;}
-   if(h.id== -2){surface=0.;}
-   if(h.id== -3){surface=128.;}
-   motionGuide=vec4f(h.t,surface,0.,0.);
+   motionGuide=vec4f(h.t,studioName(h.id),0.,0.);
  }
  if(h.id== -2){return finishPath(select(sky(d),rgb(24u)*.3,wet));}
  let pos=p+d*h.t;var n=h.n;
@@ -284,14 +672,15 @@ fn shutterInterval(origin:vec3f,d:vec3f)->vec3f{return vec3f(0);}
 fn splitChannels()->bool{return u[10]>.005&&wavelength==0.;}
 fn preparePath(channel:i32){studioBand=select(0.,f32(channel-1),channel>=0);}
 
-// Four interleaved strata match photonSlice in render.c. While moving,
-// trace one ray per texel. The counter scale keeps total flux unchanged.
+// Four interleaved strata match photonSlice in render.c, later ones go on from
+// there (dist/light-map.js). u[1136]: how many sets lie in the map, u[1137]: how
+// many there are after this. A texel would only overflow if it caught nearly half
+// of all the light in the pool.
 // Separate passes provide the barriers before filtering and camera tracing.
 @group(0) @binding(7) var<storage,read_write> lightSum:array<atomic<u32>>;
 @group(0) @binding(8) var<storage,read_write> filteredLight:array<f32>;
 fn splat(i:u32,intensity:vec3f){
- let units=select(4096.,16384.,u[1026]>.5);
- let q=vec3u(clamp(intensity,vec3f(0.),vec3f(1.))*units+.5);
+ let q=vec3u(clamp(intensity,vec3f(0.),vec3f(1.))*4096.+.5);
  atomicAdd(&lightSum[3u*i],q.x);
  atomicAdd(&lightSum[3u*i+1u],q.y);
  atomicAdd(&lightSum[3u*i+2u],q.z);
@@ -301,10 +690,10 @@ fn photons(@builtin(global_invocation_id) id:vec3u){
  waterClock=0.;tm=u[38];
  sun=vec3f(sin(u[3])*cos(u[4]),sin(u[4]),cos(u[3])*cos(u[4]));
  if(sun.y<.022){return;}
- let fast=u[1026]>.5;
- let cell=select(2u*id.xy+vec2u(id.z&1u,id.z>>1u),id.xy,fast);
- let side=select(768u,384u,fast);
- let index=cell.x+side*cell.y;
+ // Four sets fill the quarters of a texel. The next four do so again.
+ let lot=u32(u[1136])+id.z;let side=768u;
+ let cell=2u*id.xy+vec2u(lot&1u,(lot>>1u)&1u);
+ let index=cell.x+side*cell.y+side*side*(lot>>2u);
  state=hash32(u32(u[0])^((index+1u)*0x9e3779b9u))|1u;
  var startY=1.7;
  for(var i=0u;i<u32(u[37]);i++){
@@ -364,6 +753,6 @@ fn filterLight(@builtin(global_invocation_id) id:vec3u){
        sum+=f32(atomicLoad(&lightSum[3u*u32(k.x+384*k.y)+c]))*f32((2-abs(x))*(2-abs(y)));
      }
    }
-   filteredLight[i+c]=sum/262144.;
+   filteredLight[i+c]=sum/(65536.*u[1137]);
  }
 }

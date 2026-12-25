@@ -1,3 +1,4 @@
+import {cityLimit} from '../dist/budget.js'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {phenology,growTree,plantCanopy} from '../dist/canopy.js'
@@ -6,7 +7,7 @@ import {attach,buildCity,cameraTree,detailView,street,tree} from '../dist/street
 import {generateField,frameField} from '../dist/field.js'
 import {geometryID,mesh} from '../dist/stream.js'
 
-const summer='2028-06-15',winter='2028-01-14',autumn='2028-10-18',spring='2028-04-01'
+const summer='2028-06-15',winter='2028-01-14',autumn='2028-11-10',spring='2028-04-01'
 for(let j=0;j<366;j++){
  const date=new Date(Date.UTC(2028,0,1+j)).toISOString().slice(0,10)
  for(const lat of [-82,-45,0,45,82])for(let kind=0;kind<5;kind++){
@@ -20,13 +21,27 @@ assert.equal(phenology(winter,-47).leaf,1)
 assert.equal(phenology(summer,-47).leaf,0)
 assert(phenology(winter,47,2).leaf>.8)
 assert(phenology(winter,0).leaf>.9)
-assert(phenology(spring,47,3).bloom>.5)
+// Mid April at 47 degrees, as dist/phenology.js has it.
+assert(phenology('2028-04-12',47,3).bloom>.5);assert(phenology('2028-03-15',47,3).bloom<.1)
 assert(phenology(autumn,47).fall>.8)
 const specimen={x:0,z:3,h:8.6,key:916421,species:0}
 const canopy=growTree(specimen,summer,47,4),bare=growTree(specimen,winter,47,4)
 const woody=q=>q[10]>=126
-assert.deepEqual(canopy.filter(woody),bare.filter(woody))
-assert(bare.every(woody))
+// No branch moves with the season. In winter the shoots are seen that the leaves hid: each
+// begins on a branch that is there in summer too, and there are no more of them than leaves.
+{
+ const seen=new Set(canopy.filter(woody).map(q=>q.join())),shoots=bare.filter(q=>!seen.delete(q.join())&&woody(q))
+ assert.equal(seen.size,0,seen.size+' branches are gone in winter')
+ assert(shoots.length>100&&shoots.length<=canopy.filter(q=>!woody(q)).length)
+ const end=(q,s)=>[q[0]+s*q[5]*q[14]*q[8],q[1]+s*q[5]*q[15],q[2]+s*q[5]*q[14]*q[7]],limbs=canopy.filter(woody)
+ for(const q of shoots){
+   const p=end(q,-1)
+   assert(limbs.some(l=>{const a=end(l,-1),b=end(l,1),d=b.map((v,i)=>v-a[i]),t=Math.max(0,Math.min(1,d.reduce((s,v,i)=>s+v*(p[i]-a[i]),0)/d.reduce((s,v)=>s+v*v,0)));return Math.hypot(...p.map((v,i)=>v-a[i]-t*d[i]))<.06}),'a shoot hangs in the air')
+ }
+}
+// What is left of the leaves is the haze of the twigs, in two bodies at every distance.
+for(const tier of [0,1,2,3,4]){const q=growTree(specimen,winter,47,tier).filter(q=>!woody(q));assert(q.length===2&&q.every(q=>q.twigs&&q[11]>=5&&q[11]<=15&&q[11]%1===0),'twigs at distance '+tier)}
+assert(!canopy.some(q=>q.twigs))
 assert(canopy.length>350&&canopy.length>bare.length)
 assert.deepEqual(canopy,growTree(specimen,summer,47,4))
 assert.notDeepEqual(canopy,growTree({...specimen,key:916422},summer,47,4))
@@ -34,6 +49,36 @@ for(const q of canopy){
  assert(q.every(Number.isFinite)&&q.length===16)
  assert(Math.abs(Math.hypot(q[7],q[8])-1)<.000001)
  assert(Math.abs(Math.hypot(q[14],q[15])-1)<.000001)
+}
+// A crown that was measured is grown as wide, as high and as far aside of its
+// trunk as it was, at every distance. And no trunk pokes out of it.
+{
+ const mid=(list,q=.5)=>[...list].sort((a,b)=>a-b)[Math.floor(q*(list.length-1))]
+ let poked=0,far=0
+ for(const species of [0,1,2,3])for(const tier of [0,1,2,3]){
+   const wide=[],top=[],foot=[],middle=[]
+   for(let k=0;k<60;k++){
+     const h=6+k*.35,r=h*(.18+.3*(k*7%11)/11),low=h*(.12+.5*(k*5%13)/13),off=(k*3%7)/7*.8*r,a=k*2.4,air=[r,low,off*Math.sin(a),off*Math.cos(a)]
+     const parts=growTree({x:0,z:0,h,key:k*7919+3,species,street:true,air},summer,48.9,tier),leaves=parts.filter(q=>!woody(q))
+     let X=0,Z=0,n=0,up=0,down=99
+     for(let i=-60;i<60;i++)for(let j=-60;j<60;j++){
+       const x=air[2]+(i+.5)*r/30,z=air[3]+(j+.5)*r/30
+       if(leaves.some(q=>{const u=(x-q[0])*q[7]-(z-q[2])*q[8],v=(x-q[0])*q[8]+(z-q[2])*q[7];return (u/q[4])**2+(v/Math.hypot(q[6]*q[15],q[5]*q[14]))**2<1})){X+=x;Z+=z;n++}
+     }
+     for(const q of leaves){const y=Math.hypot(q[5]*q[15],q[6]*q[14]);up=Math.max(up,q[1]+y);down=Math.min(down,q[1]-y)}
+     wide.push(Math.sqrt(n/Math.PI)/30);top.push(up-h);foot.push((down-low)/h);middle.push(Math.hypot(X/n-air[2],Z/n-air[3]))
+     if(tier)continue
+     // The end of the shaft, in the axes of each leaf ball.
+     const w=parts.find(woody),e=[w[0]+w[5]*w[14]*w[8],w[1]+w[5]*w[15],w[2]+w[5]*w[14]*w[7]];far++
+     if(!leaves.some(q=>{const x=e[0]-q[0],y=e[1]-q[1],z=e[2]-q[2],u=x*q[7]-z*q[8],v=x*q[8]+z*q[7];return Math.hypot(u/q[4],(y*q[15]+v*q[14])/q[5],(v*q[15]-y*q[14])/q[6])<1.05}))poked++
+   }
+   const say=`habit ${species} at distance ${tier}: `
+   assert(mid(wide)>.85&&mid(wide)<1.22,say+`${mid(wide).toFixed(2)} times as wide as it is`)
+   assert(Math.abs(mid(top))<1,say+`${mid(top).toFixed(2)} m too high`)
+   assert(Math.abs(mid(foot))<.11,say+`begins ${mid(foot).toFixed(2)} of its height too high`)
+   assert(mid(middle)<.8&&mid(middle,.9)<1.6,say+`stands ${mid(middle,.9).toFixed(2)} m aside`)
+ }
+ assert(poked<=.05*far,poked+' of '+far+' trunks poke out of their crowns')
 }
 // Mirrored local origins must emit the same branches and leaf streams.
 function shifted(dx){
@@ -71,7 +116,7 @@ Object.assign(s,{seed:8322,target:[-.25,1.55,-9.35],yaw:-.484,pitch:-.225,focus:
 assert.notEqual(geometryID(s),geometryID({...s,date:winter}))
 const view=detailView(s),city=buildCity(s,view)
 assert(city.stats.trees>300&&city.stats.wood>1000&&city.stats.clusters>1000&&city.stats.fineTrees>=2)
-assert(city.static.every(Number.isFinite)&&(city.static.length-city.static[1])/16<=30000)
+assert(city.static.every(Number.isFinite)&&(city.static.length-city.static[1])/16<=cityLimit)
 assert.deepEqual((await mesh(s,lake,view)).static,city.static)
 const e=engine(new WebAssembly.Module(readFileSync(process.env.CANOPY_WASM||'dist/lens.wasm')))
 e.upload(city.static,tree([]));e.set(pack(s))

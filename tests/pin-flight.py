@@ -9,6 +9,7 @@ import threading
 
 from PIL import Image
 from playwright.sync_api import sync_playwright, expect
+import instrument  # noqa: F401  The camera is remembered: these tests are about the instrument.
 from convergence import Quiet
 
 

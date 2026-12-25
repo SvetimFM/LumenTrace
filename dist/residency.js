@@ -1,4 +1,5 @@
 import {imageRef,imageBytes} from './print-asset.js'
+import {edition,changedSince} from './hidden.js'
 // A split BVH consists of an immutable district and a short primary-ray
 // traversal. All node and leaf offsets are in floats.
 // Shadow and secondary rays always visit the complete district.
@@ -50,12 +51,13 @@ export function syncWorker(w,geometry,dynamic){
   w.tableBase=dynamic?.base;w.cells=dynamic?.cells
   if(!geometry)return;
   if(geometry.planet){
-    const {atlas,chart,survey}=geometry.planet
+    const {atlas,chart,survey,ground}=geometry.planet
     const delta={}
     if(w.atlas!==atlas){w.atlas=delta.atlas=atlas;w.art=undefined}
     if(chart&&w.chart!==chart){w.chart=delta.chart=chart}
     if(survey&&w.survey!==survey.base)w.survey=delta.survey=survey.base
-    if(delta.atlas||delta.chart||delta.survey)w.postMessage({planet:delta})
+    if(ground&&w.ground!==ground.words)w.ground=delta.ground=ground.words
+    if(delta.atlas||delta.chart||delta.survey||delta.ground)w.postMessage({planet:delta})
   }
   const base=geometry.source||geometry,view=geometry.traversal||null;
   if(geometry.detail&&(w.detail!==geometry.detail||w.vertices!==geometry.vertices)){
@@ -75,7 +77,7 @@ export function syncWorker(w,geometry,dynamic){
   if(w.art!==art){w.art=art;w.atlas=null;w.postMessage({art:imageBytes(art)||null})}
   if(changed||view!==w.traversal||dynamic!==w.dynamic){
     const packet={};
-    if(changed)packet.blocks=base.subarray();
+    if(changed){packet.blocks=base.subarray();w.edits=edition(base)}
     if(view&&(changed||view!==w.traversal)){
       packet.offset=base.length;packet.traversal=exactSlice(view)
     }else if(!view&&!changed&&w.traversal){
@@ -86,6 +88,8 @@ export function syncWorker(w,geometry,dynamic){
     w.postMessage(packet);
     w.static=base;w.traversal=view;w.dynamic=dynamic
   }
+  const edits=changedSince(base,w.edits)
+  if(edits.length){w.postMessage({edits:edits.map(k=>[k,base.slice(k,k+16)])});w.edits=edition(base)}
 }
 
 // Production frames use positive integer revisions and temporary picks
@@ -132,7 +136,7 @@ export async function prepareLight(room,pack,rev,active){
 // overwrite a pending answer when a higher priority exposure takes over.
 export async function prepareTables(room,params,geometry,dynamic,width,height,gpuLight=false){
   const worker=room.team[0]
-  if(params[1324]===11||params[1]===13&&params[1342])room.syncWorld(worker,geometry,dynamic)
+  if(params[1]===13&&params[1342])room.syncWorld(worker,geometry,dynamic)
   const rev=worker.rev=shutterRevision()
   const {prepared}=await room.request(worker,{prepare:true,pack:params,rev,w:width,h:height,gpuLight})
   return prepared

@@ -12,7 +12,8 @@ import {renderFilm} from '../dist/agent-film.js'
 import {once} from 'node:events'
 import {EventEmitter} from 'node:events'
 import {places} from '../dist/streets.js'
-const width=128,height=72
+// The shape of the sensor, which every still records.
+const width=126,height=84
 const {g,city}=waterfrontView()
 const point=await sitePick(g,city,640,360,254,174)
 startDetail(g,selection(point),undefined,{x:254,y:174,w:640,h:360})

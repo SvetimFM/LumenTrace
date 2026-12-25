@@ -122,19 +122,42 @@ body>header #world{flex:0 1 auto;min-width:0}
 @media(max-width:420px) {
  #sceneTools:has(#vantage:not([hidden])){gap:4px;left:8px}
 }
-#specimen{position:absolute;left:24px;top:108px;display:flex;gap:5px;align-items:center;background:#091b23db;box-shadow:var(--rim);border-radius:13px;padding:5px;color:#d8fffc;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);font-size:13px}
+#specimen{--top:108px;position:absolute;left:24px;top:var(--top);display:flex;gap:5px;align-items:center;background:#091b23db;box-shadow:var(--rim);border-radius:13px;padding:5px;color:#d8fffc;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);font-size:13px}
 #organism{padding:0 8px;font-weight:530}
 #specimen button{height:34px;min-width:34px;padding:0 11px;background:#99ddf417}
 #specimen #follow{color:#052423;background:#aceaeb;font-weight:550}
 #specimen #follow.active{background:#ffc18b;color:#2b1912}
 #specimen #hideSubject{background:transparent;padding:0}
 #specimen #hideSubject svg{height:15px;width:15px}
+/* --below is what the kit needs under the card. */
+#specimen.place{--below:124px;z-index:3;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) auto auto;max-width:min(350px,100% - 90px);max-height:calc(100% - var(--top) - var(--below))}
+#specimen.place:has(#placeFacts:not([hidden])){width:350px;background:#091b23f2}
+#specimen.place #organism{max-width:none;white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+#specimen.place :is(#follow,#cellSlide){display:none}
 .clean #specimen{display:none}
+#placeFacts{--faint:#a9cfd6;grid-column:1/-1;align-self:stretch;min-height:0;overflow:auto;padding:3px 8px 7px;line-height:1.35}
+/* The name stands above its list, unless the list opens somewhere else. */
+#placeFacts h2{display:none}
+#placeFacts dl{margin:0}
+#placeFacts dl div{display:grid;grid-template-columns:minmax(82px,.8fr) 1.3fr;gap:0 10px;padding:6px 0;border-top:1px solid #99ddf41f}
+#placeFacts dt{color:var(--faint)}
+#placeFacts dd{margin:0;overflow-wrap:anywhere}
+#placeFacts .known{grid-column:2;font-size:11px;color:var(--faint)}
+#placeFacts .known::before{content:'';display:inline-block;box-sizing:border-box;width:8px;height:8px;margin-right:6px;border-radius:50%;border:1.5px solid #aceaeb}
+#placeFacts [data-known=sure] .known::before{background:#aceaeb}
+#placeFacts [data-known=derived] .known::before{background:linear-gradient(90deg,#aceaeb 50%,transparent 50%)}
+#placeFacts [data-known=assumed] .known::before{border:1.5px dashed #ffc18b}
+#placeFacts .chip{display:inline-block;width:11px;height:11px;margin-left:7px;border-radius:3px;box-shadow:0 0 0 1px #ffffff40;vertical-align:-1px}
+#placeFacts p{margin:6px 0 8px;color:var(--faint);font-size:12px}
+#placeFacts a{color:#aceaeb;font-size:11px}
 @media(max-width:720px){
- #specimen{left:12px;top:90px;font-size:12px;gap:3px}
+ #specimen{left:12px;font-size:12px;gap:3px}
  #specimen button{height:32px;padding-inline:8px}
  #organism{max-width:32vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #specimen.place{--below:108px}
 }
+@media(max-width:680px) and (orientation:portrait){#specimen{--top:90px}}
 @media(max-height:500px) and (orientation:landscape){
- #specimen{left:auto;top:10px;right:62px}
+ #specimen{--top:50px;left:auto;right:12px}
+ #specimen.place{--below:10px}
 }

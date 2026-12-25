@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import {readFileSync,writeFileSync} from 'node:fs'
 import {readSlide,slideLink,slideParams,travelScale,samples} from '../dist/matter.js'
 import {fieldOf,minimumField,maxDepth,totalZoom,phase,landmark,materialOf,edgeOf,specimenKey,describeDepth,unitLabel,stops} from '../dist/matter-depth.js'
+import {compositions} from '../dist/composition.js'
 import {specimenInfo} from '../dist/specimen.js'
 import {scaleInfo} from '../dist/matter-depth.js'
 import {slideFixture} from './slide-fixture.mjs'
@@ -12,8 +13,11 @@ import {slideFixture} from './slide-fixture.mjs'
 const base='https://localhost/drop.html'
 const slide=(mode,q='')=>readSlide(base+'?slide='+mode+'&seed=8322'+q)
 const link=m=>slideLink(m,base)
-const examples=[0,1,2,4,8,2,2,2,2]
-const atoms=['Carbon-12','Carbon-12','Silicon-28','Oxygen-16','Carbon-12','Gold-197','Chromium-52','Iron-56','Copper-63']
+// The slide that shows each material and the isotope at its end.
+const examples=[0,1,2,4,8,...Array(17).fill(2)]
+const atoms=['Carbon-12','Carbon-12','Silicon-28','Oxygen-16','Carbon-12','Gold-197','Chromium-52','Iron-56','Copper-63',
+ 'Calcium-40','Sulphur-32','Aluminium-27','Zinc-64','Titanium-48','Iron-56','Titanium-48','Silicon-28','Carbon-12','Carbon-12','Nickel-58','Silver-107','Lead-208']
+assert.equal(examples.length,atoms.length)
 const pick=(theme,material)=>legacySlide({type:6,seed:41,objects:[{material}]},[material?0:-1,1,.53,1,-4,9,0,.5,1,theme])
 for(const [theme,finish,index] of [[126,null,0],[82,null,2],[120,null,0],[0,'Gold',5],[0,'Chrome',6],[0,'Crystal',2]]){
  const m=pick(theme,finish)
@@ -21,7 +25,7 @@ for(const [theme,finish,index] of [[126,null,0],[82,null,2],[120,null,0],[0,'Gol
  travelScale(m,99)
  assert.equal(describeDepth(readSlide(link(m))).atom,atoms[index])
 }
-for(const material of [6,7,8])for(const key of stops.slice(1)){
+for(let material=5;material<atoms.length;material++)for(const key of stops.slice(1)){
  const m=slide(2,'&material='+material+'&scale='+key)
  const mounted=specimenInfo(m,1.5)
  const free=scaleInfo({field:mounted.field,site:{material,mode:2,id:'test'}})
@@ -29,17 +33,20 @@ for(const material of [6,7,8])for(const key of stops.slice(1)){
    assert.equal(meta.atom,atoms[material])
    assert.equal(meta.science,true)
    assert.equal(meta.level,key)
-   assert.match(meta.note,/representative/i)
-   assert.match(meta.note,new RegExp(meta.material,'i'))
+   assert.equal(meta.material,compositions[material].name)
+   // A finish only suggests chromium, iron and copper. The caption says so.
+   const suggested=material>5&&material<9
+   assert.equal(/representative.*unknown/i.test(meta.note),suggested)
+   if(suggested)assert.match(meta.note,new RegExp(meta.material,'i'))
  }
 }
-assert.equal(unitLabel(minimumField),'0.65 fm')
+assert.equal(unitLabel(minimumField),'0.5 am')
 for(let mode=0;mode<samples.length;mode++){
  const m=slide(mode),first=fieldOf(m),levels=new Set(),start=slideParams(m)
  const width=mode===8?390:1152,height=mode===8?844:732
  if(mode===8)Object.assign(m,{pupal:true,na:.45,offset:-12,incident:[.55,1,2,3]})
  let last=Infinity,site
- for(let i=0;i<110;i++){
+ for(let i=0;i<130;i++){
    levels.add(phase(m))
    const widthNm=fieldOf(m,width,height)
    assert(widthNm<last && widthNm>=minimumField)
@@ -80,8 +87,8 @@ travelScale(leaf,6,.23,.11);travelScale(leaf,-6,.23,.11)
 assert.deepEqual(leaf.deep,offset)
 travelScale(leaf,-10)
 assert.equal(link(leaf),original)
-for(const invalid of ['&scale=bad','&scale=atom&scale=nano','&scale=atom&depth=22','&material=9','&material=06','&material=6.5','&material=-2','&material=1&material=2','&depth=6000,0,0,0'])assert.equal(slide(0,invalid),null)
-for(const invalid of ['24000,0,0,0','24000,2e-9,0,0','24000,2,Infinity,0','24000,2,0,0.241','24000,24000,0,0','0,2,0,0','24000,2,0,0,0']){
+for(const invalid of ['&scale=bad','&scale=atom&scale=nano','&scale=atom&depth=22','&material='+atoms.length,'&material=06','&material=6.5','&material=-2','&material=1&material=2','&depth=6000,0,0,0'])assert.equal(slide(0,invalid),null)
+for(const invalid of ['24000,0,0,0','24000,2e-10,0,0','24000,2,Infinity,0','24000,2,0,0.241','24000,24000,0,0','0,2,0,0','24000,2,0,0,0']){
  const url=new URL(link(slide(0,'&scale=atom')))
  url.searchParams.set('depth',invalid)
  assert.equal(readSlide(url.href),null)
@@ -112,25 +119,36 @@ for(const file of ['lens.wasm','lens-scalar.wasm']){
    }
  }
  assert.equal(kinds.size,examples.length)
- const lit=slide(0,'&scale=molecule')
- const before=await expose(render(lit))
- lit.angle=17
- assert.notDeepEqual(await expose(render(lit)),before)
+ // The lamp shapes the drawing of a molecule. An electron beam never sees it.
+ for(const view of ['probe','model']){
+   const lit=slide(0,'&scale=molecule&view='+view)
+   const before=await expose(render(lit))
+   lit.angle=17
+   const after=await expose(render(lit))
+   if(view==='model')assert.notDeepEqual(after,before)
+   else assert.deepEqual(after,before)
+ }
  // Exercise all four overlap ranges and the probe view, including cancellation.
  for(const width of [15900,9,.5,.003,.000053,minimumField]){
    const m=slide(0,'&scale=nano')
-   m.deep.nm=width
+   m.deep={...m.deep,nm:width}
    const task=render(m),reference=await expose(task)
    let valid=true
    const cancelled=await expose(task,()=>valid,null,()=>valid=false)
    assert.deepEqual(cancelled,{cancelled:true})
    assert.deepEqual(await expose(task),reference)
  }
- const m=slide(6,'&scale=quarks')
- const {digital}=await expose(render(m,3,{detector:{sensor:0,iso:100,wb:5400,raw:1}}))
- assert.equal(digital.type,'image/x-adobe-dng')
- const dng=Buffer.from(await digital.arrayBuffer()).toString('latin1')
- for(const tag of ['Illustrative model','Quarks and gluons','Carbon-12','0.65 fm'])assert(dng.includes(tag),tag)
+ for(const [scale,view,tags,wrong] of [
+   ['limit','probe',['Deep inelastic scattering','The smallest scale measured','Carbon-12','0.5 am'],'Illustrative'],
+   ['micro','probe',['Scanning electron microscope, 5 keV, wavelength 17.3 pm','936 electrons per pixel','Cellulose'],'Illustrative'],
+   ['quarks','model',['Illustrative model','Quarks and gluons','Carbon-12','0.65 fm'],'scattering']]){
+   const m=slide(6,'&scale='+scale+'&view='+view)
+   const {digital}=await expose(render(m,3,{detector:{sensor:0,iso:100,wb:5400,raw:1}}))
+   assert.equal(digital.type,'image/x-adobe-dng')
+   const dng=Buffer.from(await digital.arrayBuffer()).toString('latin1')
+   for(const tag of tags)assert(dng.includes(tag),scale+' '+tag)
+   assert(!dng.includes(wrong),scale+' '+wrong)
+ }
  console.log(file,'verified motion, progressive film, capture, overlap, cancellation, relighting and DNG metadata for the material models.')
  const path=process.argv[2]
  if(path&&file==='lens.wasm'){

@@ -1,3 +1,4 @@
+import {cityLimit,treeWords} from '../dist/budget.js'
 import {checkActors} from './actor-fixture.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
@@ -70,7 +71,7 @@ for(const seed of [8322,1,16000000,73097]){
  for(const mode of ['walk','flower','bee']){
    Object.assign(s,waterfront(s,mode))
    const c=mode==='walk'?walk:buildCity(s)
-   assert(c.static.length<=960004&&c.stats.plants<=2400)
+   assert(c.static.length<=treeWords(cityLimit)&&c.stats.plants<=2400)
    for(const t of (mode==='walk'?[0,3,7]:[0])){
      s.time=t
      const b=moving(s,c)

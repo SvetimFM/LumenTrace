@@ -1,0 +1,63 @@
+/* Beyond the globe: the same frame, the same hand on the wheel. */
+#earthFlight .cosmos{position:absolute;inset:0;opacity:0;transition:opacity .3s;background:#000}
+#earthFlight .cosmos.on{opacity:1}
+#earthFlight .cosmos canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;outline:none}
+#earthFlight .cosmos canvas:active{cursor:grabbing}
+#earthFlight .cosmos canvas:focus-visible{outline:2px solid #ff814b;outline-offset:-2px}
+#earthFlight.beyond :is(.efMeta,.efFoot,.efMarks,.efMark,.efCredit,.efStatus,.efFilm,.efShade,.efBrand){visibility:hidden}
+#earthFlight.beyond .efTools>:not(.efClose){display:none}
+#earthFlight .csNames{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#earthFlight .csNames button{position:absolute;left:0;top:0;margin:0;padding:6px 8px;border:0;background:none;color:#d7e1ee;font:500 12px Inter,system-ui,sans-serif;
+ letter-spacing:.02em;white-space:nowrap;pointer-events:auto;cursor:pointer;text-shadow:0 1px 6px #000,0 0 2px #000;will-change:transform}
+#earthFlight .csNames button:before{content:'';display:inline-block;width:14px;height:1px;background:#ffffff80;vertical-align:middle;margin-right:6px}
+#earthFlight .csNames button:hover,#earthFlight .csNames button:focus-visible{color:#fff;outline:none}
+#earthFlight .csNames button:hover:before,#earthFlight .csNames button:focus-visible:before{background:var(--ember)}
+#earthFlight .csFoot{position:absolute;left:var(--pad);right:var(--pad);bottom:max(6vh,calc(env(safe-area-inset-bottom) + 32px));z-index:2;display:flex;justify-content:space-between;
+ align-items:flex-end;gap:24px;pointer-events:none;text-shadow:0 1px 8px #000c;opacity:0;transition:opacity .5s}
+#earthFlight .csFoot.on{opacity:1}
+#earthFlight .csFoot :is(button,input,select,details,summary){pointer-events:auto}
+#earthFlight .csPlace{min-width:0;max-width:min(560px,52vw)}
+#earthFlight .csOver{margin:0;font:500 12px ui-monospace,monospace;letter-spacing:.035em;color:#dfe8f4}
+#earthFlight .csOver:before{content:'';display:inline-block;background:var(--ember);width:21px;height:2px;vertical-align:middle;margin-right:10px}
+#earthFlight .csPlace h1{margin:10px 0 14px -4px}
+#earthFlight .csFoot.stand h1{font-size:clamp(28px,3.4vw,46px);line-height:1.04;letter-spacing:-.035em;margin-left:-2px}
+#earthFlight .csMark{margin:0 0 4px;font-size:17px;color:#fff;letter-spacing:-.02em;min-height:1.3em}
+#earthFlight .csAgo{margin:0 0 14px;font-size:13px;color:#c4cedd;min-height:1.3em}
+#earthFlight .csGo{display:flex;flex-wrap:wrap;gap:8px}
+#earthFlight .csFoot button,#earthFlight .csFoot select{height:38px;padding:0 14px;border-radius:999px;border:1px solid #ffffff3d;background:#0b1019a6;color:#e3ecf8;font:500 13px Inter,system-ui,sans-serif;cursor:pointer;backdrop-filter:blur(8px)}
+#earthFlight .csFoot button:hover,#earthFlight .csFoot select:hover{border-color:#fff9;color:#fff}
+#earthFlight .csFoot button:focus-visible,#earthFlight .csFoot select:focus-visible,#earthFlight .csFoot summary:focus-visible{outline:2px solid #ff814b;outline-offset:2px}
+#earthFlight .csGo .csHome{background:var(--ember);color:#171007;border:none;font-weight:630}
+#earthFlight .csSide{width:clamp(250px,24vw,380px);font-size:13px;display:flex;flex-direction:column;gap:12px}
+#earthFlight .csTime{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#e3ecf8}
+#earthFlight .csTime output{flex:1 1 100%;font-size:15px;color:#fff}
+#earthFlight .csLevel>div:first-child{display:flex;justify-content:space-between;align-items:baseline;color:#e3ecf8}
+#earthFlight .csLevel span{font-size:10px;font-weight:630;text-transform:uppercase;letter-spacing:.18em}
+#earthFlight .csLevel output{font-size:18px;color:#fff;letter-spacing:-.03em}
+#earthFlight .csLevel input{display:block;width:100%;margin:0;height:36px;appearance:none;background:repeating-linear-gradient(90deg,#ffffff82 0 1px,transparent 1px 4%) center/100% 7px no-repeat,
+ repeating-linear-gradient(90deg,#ffffff9c 0 1px,transparent 1px 20%) center/100% 15px no-repeat;touch-action:none}
+#earthFlight .csLevel input::-webkit-slider-thumb{appearance:none;width:4px;height:25px;background:var(--ember);border-radius:3px}
+#earthFlight .csLevel input::-moz-range-thumb{width:4px;height:25px;border:none;background:var(--ember);border-radius:3px}
+#earthFlight .csSteps{display:flex;justify-content:space-between;margin:0 -6px}
+#earthFlight .csSteps button{height:28px;padding:0 6px;border:0;background:none;backdrop-filter:none;color:#c4cedd;font-size:12px}
+#earthFlight .csFacts{font-size:12px;color:#c4cedd;line-height:1.45}
+#earthFlight .csFacts summary{cursor:pointer;color:#e3ecf8;list-style:none}
+#earthFlight .csFacts summary:before{content:'+ ';color:var(--ember)}
+#earthFlight .csFacts[open] summary:before{content:'− '}
+#earthFlight .csFacts div{max-height:26vh;overflow:auto;margin-top:6px;padding:10px 12px;border-radius:10px;background:#0b1019d9;user-select:text;text-shadow:none}
+#earthFlight .csFacts b{color:#fff;font-weight:600}
+#earthFlight .csFacts p{margin:0 0 6px}
+@media(max-width:760px){
+ #earthFlight .csFoot{flex-direction:column;align-items:stretch;gap:12px;bottom:max(18px,calc(env(safe-area-inset-bottom) + 14px))}
+ #earthFlight .csPlace{max-width:none}
+ #earthFlight .csPlace h1{margin:6px 0 8px -2px;font-size:44px}
+ #earthFlight .csFoot.stand h1{font-size:26px}
+ #earthFlight .csMark{font-size:15px}
+ #earthFlight .csAgo{margin-bottom:8px}
+ #earthFlight .csSide{width:100%;gap:8px}
+ #earthFlight .csGo{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+ #earthFlight .csGo>*{flex:none}
+ #earthFlight .csTime output{flex:1 1 auto;font-size:13px}
+ #earthFlight .csFacts div{max-height:20vh}
+}
+@media(prefers-reduced-motion:reduce){#earthFlight .cosmos,#earthFlight .csFoot{transition:none}}

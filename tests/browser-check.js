@@ -21,7 +21,7 @@ async function replay(name){
  proof('Pick',picked?.title,picked?.material,start.camera.field,picked?.id)
  assert(picked?.id,'missing ID')
  if(!checkParams.has('exact')){
-   for(const field of [name==='seattle'?27000000:.01,1e-4,12e-6,6.5e-16,start.camera.field]){
+   for(const field of [name==='seattle'?27000000:.01,1e-4,12e-6,6.5e-16,5e-19,start.camera.field]){
      const extreme=field>1e5
      const yaw=extreme?{pitch:-90,lens:18,frameX:0,frameY:0}:name==='seattle'?{pitch:0,lens:200,frameX:start.camera.frameX,frameY:start.camera.frameY}:{}
      const {camera}=await call('lumen_camera',{field,...yaw})
@@ -171,7 +171,7 @@ async function globePick(){
  const drift=Math.abs(before.luminance.mean-after.luminance.mean)
  proof('Orbital selection luminance difference',drift)
  assert(drift<.002,'selection changed displayed orbit')
- for(const width of [12200,804,600,20,1.2,.004,.00001,6.5e-16,40,1200,field]){
+ for(const width of [12200,804,600,20,1.2,.004,.00001,6.5e-16,5e-19,40,1200,field]){
    const view=await call('lumen_camera',{field:width})
    assert(view.camera.site.id===site.id,'address slipped')
    assert(Math.abs(view.camera.field/width-1)<1e-9,'field slipped')
@@ -402,7 +402,7 @@ async function earth(){
  assert(drift<.002,'revisit brightness drift '+drift)
  const {camera}=await call('lumen_pick',{x:.48,y:.52,action:'track'})
  const id=camera.site.id
- for(const field of [.0001,6.5e-16,camera.field]){
+ for(const field of [.0001,5e-19,camera.field]){
    const move=await call('lumen_camera',{field})
    assert(move.camera.site.id===id&&Math.abs(move.camera.field/field-1)<1e-9,'ground track')
  }
@@ -439,7 +439,7 @@ async function movingTraffic(){
    const {camera:p}=await call('lumen_pick',{x:368/640,y:183/360,action:'track',aspect:16/9})
    proof('Selected',p.site?.id,p.site?.material,p.field,...p.position)
    let first
-   for(const [time,field] of [[.87,.02],[1.31,.02],[1.4,12e-6],[1.4,6.5e-16],[.87,.02]]){
+   for(const [time,field] of [[.87,.02],[1.31,.02],[1.4,12e-6],[1.4,5e-19],[.87,.02]]){
      const {camera}=await call('lumen_camera',{time,field})
      const {position,site}=camera
      const {backend,luminance}=await call('lumen_preview',image)
@@ -461,7 +461,7 @@ async function reanchor(){
    const {camera:start}=await call(pick.name,pick.arguments)
    const {aspect}=pick.arguments
    const ids=new Set()
-   for(const [i,field] of [24e-6,4e-6,180e-9,8e-9,3.1e-10,13e-15,1.3e-15,6.5e-16].entries()){
+   for(const [i,field] of [24e-6,4e-6,180e-9,8e-9,3.1e-10,13e-15,1.3e-15,5e-19].entries()){
      const {camera:a}=await call('lumen_camera',{field,...name==='seattle'&&{time:.035*i}})
      const point={x:.491+.012*(i%3),y:.54-.03*(i%2),aspect}
      const before=await call('lumen_preview',image)
@@ -488,7 +488,7 @@ async function objectiveGate(){
    await call('lumen_open',{destination,seed:8322})
    await settle()
    const aspect=width/height
-   for(const [i,field] of [null,8e-9,.31e-9,13e-15,6.5e-16].entries()){
+   for(const [i,field] of [null,8e-9,.31e-9,13e-15,5e-19].entries()){
      if(field)await call('lumen_camera',{field})
      const x=.538-.01*i,y=.51+.013*i
      const picture={...image,width,height}
@@ -517,7 +517,7 @@ async function offAxis(){
    const site=start.site
    assert(site?.id,'Missed specimen '+destination)
    proof('Tracking',destination,site.id,site.material,start.frameX,start.frameY)
-   for(const field of [16e-6,1e-7,2.4e-9,6.5e-16,16e-6]){
+   for(const field of [16e-6,1e-7,2.4e-9,5e-19,16e-6]){
      const {camera}=await call('lumen_camera',{field,frameX:.319,frameY:-.024})
      assert(camera.site?.id===site.id,'Site slipped '+destination+' '+field)
      assert(Math.abs(camera.field/field-1)<1e-9,'Wrong scale')
@@ -690,7 +690,7 @@ async function table(){
  const b=await photo(false)
  assert(b.length===a.length&&b.every((x,i)=>x===a[i]),'Gallery changed the experiment')
  const {camera}=await call('lumen_pick',{action:'track',x:.415,y:.55})
- for(const field of [1e-3,12e-6,6.5e-16,camera.field]){
+ for(const field of [1e-3,12e-6,5e-19,camera.field]){
    const {camera:next}=await call('lumen_camera',{field})
    assert(next.site.id===camera.site.id&&Math.abs(next.field/field-1)<1e-9,'moving instrument')
    const sample=await call('lumen_preview',image)
@@ -773,17 +773,20 @@ async function coreLock(){
    assert(job.status==='done','capture failed '+job.error)
    for(const file of job.files){
      const text=await (await readFile(file)).text()
-     for(const field of [inside.site.id,inside.site.title,'Illustrative model',inside.site.material])assert(text.includes(field),'no '+field)
+     for(const field of [inside.site.id,inside.site.title,'Deep inelastic scattering',inside.site.material])assert(text.includes(field),'no '+field)
+     assert(!text.includes('Illustrative model'),'a probe called a drawing')
    }
    await call('lumen_job',{id:job.id,action:'release'})
  }
 }
+// Each file says what formed its picture: the probe, or the drawing that the
+// Model switch puts in its place.
 async function metadata(){
  const [open,pose,site]=takes.maple
  for(const {name,arguments:p} of [open,pose,site])await call(name,p)
- const {camera}=await call('lumen_camera',{field:6.5e-16})
- const id=camera.site.id
- for(const format of ['jpeg','png','webm','mp4']){
+ for(const [view,formed] of [['probe','Deep inelastic scattering'],['model','Illustrative model']])for(const format of ['jpeg','png','webm','mp4']){
+   const {camera}=await call('lumen_camera',{field:6.5e-16,view})
+   const id=camera.site.id
    const video=['webm','mp4'].includes(format)
    const job=video?await call('lumen_video',{...image,format,wait:true,duration:.5,fps:10,speed:0,keyframes:[{at:.5,field:.0001}]}):
      await call('lumen_photo',{...image,format,raw:true,gallery:false})
@@ -791,7 +794,8 @@ async function metadata(){
    for(const file of job.files){
      const blob=await readFile(file)
      const content=await blob.text()
-     assert(content.includes(id)&&content.includes('Illustrative model')&&content.includes('6.5e-16'),'missing site, scale or model in '+file.mime)
+     assert(content.includes(id)&&content.includes(formed)&&content.includes('6.5e-16'),'missing site, scale or '+view+' in '+file.mime)
+     assert(content.includes('Illustrative model')===(view==='model'),'wrong view in '+file.mime)
      assert(!content.includes('latitude')&&!content.includes('longitude')&&!content.includes('47.60777'),'private position in file')
      if(video)assert(content.includes('0.0001')&&content.includes('Cellulose'),'incomplete scale history')
      if(blob.type==='image/jpeg'||blob.type==='image/png'){
@@ -799,7 +803,7 @@ async function metadata(){
        assert(decoded.width===image.width&&decoded.height===image.height,'metadata damaged raster')
        decoded.close()
      }
-     proof('Model',file.mime,file.bytes,id)
+     proof('Formed by',formed,file.mime,file.bytes,id)
    }
    await call('lumen_job',{id:job.id,action:'release'})
  }
@@ -819,7 +823,7 @@ async function acquireMoving(){
    {at:2,altitude:1.62,yaw,lens:32,pitch:0,focus:4},
    {at:3,position:[position[0]+1,1.42,position[2]-.5],lens:50,pitch:-15,focus:1.4},
    {at:4,position,lens:200,pitch:0,focus:.24,track:{x:254/640,y:174/360}},
-   {at:5,field:3e-6},{at:6,field:6.5e-16},
+   {at:5,field:3e-6},{at:6,field:5e-19},
    {at:7,field:.04257450709454915},{at:7.9,field:27e6,lens:18,pitch:-90}
  ]
  const job=await call('lumen_video',{...image,format:'mp4',fps:10,duration:8,speed:.1,easing:'linear',keyframes,wait:true})
@@ -828,7 +832,7 @@ async function acquireMoving(){
  assert(job.status==='done'&&job.frames===80&&job.observation?.id===id,'different moving panel')
  const shot=await readFile(job.files[0])
  const metadata=await shot.text()
- assert(metadata.includes(id)&&metadata.includes('6.5e-16')&&metadata.includes('Illustrative model'),'film lost moving patch')
+ assert(metadata.includes(id)&&metadata.includes('5e-19')&&metadata.includes('Deep inelastic scattering'),'film lost moving patch')
  await call('lumen_job',{id:job.id,action:'release'})
  const after=(await call('lumen_inspect',{detail:'camera'})).camera
  assert(camera.altitude===after.altitude&&after.id==='earth','offline track moved live camera')
@@ -979,7 +983,7 @@ async function scaleFilm(){
    await call('lumen_pick',takes.maple[2].arguments)
  }
  const before=await call('lumen_inspect'),{camera,scaleStops}=before
- assert(scaleStops.includes('quarks'),'Missing scale stops')
+ assert(scaleStops.includes('quarks')&&scaleStops.includes('limit'),'Missing scale stops')
  const ui=checkParams.has('ui')||!setup
  const video={width:128,height:72,samples:1,fps:12,duration:1,format:'mp4'}
  if(ui){
@@ -1002,7 +1006,7 @@ async function scaleFilm(){
      $('#integration-result').hidden=true
      return
    }
-   f.from.value='macro';f.to.value='quarks';f.roundTrip.checked=true;f.seconds.value=1
+   f.from.value='macro';f.to.value='limit';f.roundTrip.checked=true;f.seconds.value=1
    f.seconds.dispatchEvent(new Event('input',{bubbles:true}))
    box.querySelector('[type=submit]').click()
    await wait(()=>box.querySelector('.sfCancel').hidden)
@@ -1015,7 +1019,7 @@ async function scaleFilm(){
    await wait(()=>!$('#scaleFilm'))
  }
  if(!checkParams.has('ui')){
-   const scale={from:setup==='slide'?'current':setup==='earth'?'earth':'camera',to:'quarks',
+   const scale={from:setup==='slide'?'current':setup==='earth'?'earth':'camera',to:'limit',
      ...setup==='earth'?{loop:true}:{roundTrip:true}}
    await record('preset',{...video,scale})
    const after=(await call('lumen_inspect')).camera
@@ -1087,7 +1091,7 @@ async function manualFlight(){
      assert(luminance.mean>0&&luminance.mean<1,'empty exposure')
    }
    const {camera:lock}=await call('lumen_pick',{x:.53,y:.51,action:'track'})
-   for(const field of [.012,1e-6,6.5e-16,lock.field]){
+   for(const field of [.012,1e-6,5e-19,lock.field]){
      const {camera}=await call('lumen_camera',{field})
      assert(camera.site.id===lock.site.id&&Math.abs(camera.field/field-1)<1e-9,'aerial identity')
    }

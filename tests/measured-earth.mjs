@@ -6,7 +6,9 @@ import {readFileSync} from 'node:fs'
 import {engine} from '../dist/world.js'
 import {sceneFrame} from '../dist/scene-frame.js'
 import {installSurvey,packSurvey,surveyed,surveyDay,weatherTurn} from '../dist/earth-survey.js'
-import {mountSurvey,globe} from './survey-fixture.mjs'
+import {shores} from '../dist/earth-coast.js'
+import {tileAt,rim,wide} from '../dist/country.js'
+import {mountSurvey,readSurvey,landCover,globe} from './survey-fixture.mjs'
 
 const w=48,h=48
 const kernel=process.env.LENS
@@ -47,6 +49,15 @@ assert.equal(surveyed().base[0],2048)
  assert.notDeepEqual(measured,plain)
 }
 
+// The satellites end their day where they began it, 24 hours later. The weather there
+// must not break off along a meridian.
+for(const n of [2048,4096]){
+ const words=await readSurvey(n),depth=(x,y)=>words[1+x+y*n]>>>24
+ const change=x=>{let sum=0;for(let y=n*.18|0;y<n*.32;y++)sum+=Math.abs(depth((x+1)%n,y)-depth(x,y));return sum/(n*.14)}
+ const usual=Array.from({length:n>>3},(_,i)=>change(8*i)).sort((a,b)=>a-b),seam=change(n-1)
+ check(n+' cells: the clouds go on across the date line',seam<1.35*usual[usual.length*.9|0],{seam,median:usual[usual.length>>1],most:usual.at(-1)})
+}
+
 for(const [i,lab] of lens.entries()){
  const id=names[i]+': '
  const look=(lat,lon,height=500000,hour=12,extra)=>mean(film(lab,[lat,lon,height,hour],extra))
@@ -84,6 +95,53 @@ for(const [i,lab] of lens.entries()){
  check(id+'the glint is a glitter patch, not a disc',y[4]<.8&&y[4]>3*y[4600]&&y[200]<.6*y[4],{peak:y[4],shoulder:y[200],median:y[4600]})
 }
 
+// Small islands and capes are land with a colour of its own, and lakes are water. The
+// line between land and the sea is that of the vector coast (dist/earth-coast.js).
+{
+ const land=await shores(),{base}=surveyed(),fine=await readSurvey(4096)
+ const at=(words,lat,lon)=>{
+   const W=words[0],H=W/2
+   const u=(lon+180)/360*W-.5,v=(90-lat)/180*H-.5,i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j;let land=0,lake=0
+   for(const [part,x,y] of [[(1-a)*(1-b),i,j],[a*(1-b),i+1,j],[(1-a)*b,i,j+1],[a*b,i+1,j+1]]){
+     const code=words[1+W*H+x+y*W]>>>24
+     land+=code>127?0:part;lake+=part*(code&127)/127
+   }
+   return {land,lake}
+ }
+ for(const [name,lat,lon,r,least] of [['Malta',35.9,14.4,.15,.9],['Cornwall',50.2,-5.3,.35,.97],['Oahu',21.47,-157.98,.2,.97],['Reunion',-21.12,55.53,.25,.97]]){
+   let known=0,drawn=0
+   for(let i=-20;i<=20;i++)for(let j=-20;j<=20;j++){
+     const la=lat+r*i/20,lo=lon+r*j/20/Math.cos(lat*Math.PI/180);if(!(land(la,lo)>.5))continue
+     const q=at(base,la,lo);known++;drawn+=q.land>.05&&q.lake<.5
+   }
+   check(name+' is land',drawn>least*known,{known,drawn})
+ }
+ // A lake is water to the coast or to the layer of lakes, and is drawn if either has it.
+ // The map of the country has cells of 1.2 km, which tell how much of a disc is water.
+ const drawn=(words,la,lo)=>land(la,lo)<.5||at(words,la,lo).lake>.5
+ const wet=async(la,lo)=>{
+   const {y,x,u,v}=tileAt(0,la,lo),cover=await landCover(0,y,x)
+   return !cover||cover[4*(rim+Math.floor(u)+(rim+Math.floor(v))*wide)]>127
+ }
+ const lakes=[[-1,33,1.6],[47.6,-87.9,1.2],[53.5,108.2,.5],[58.9,13.3,.5],[38.65,42.9,.4],[40.35,45.3,.3],[46.45,6.55,.12],[47.6,9.4,.1],[42.45,77.25,.35],[11.55,-85.4,.5],[60.8,31.5,.9],[37.6,45.5,.6],[-15.8,-69.4,.6],[12,37.3,.4],[36.9,100.2,.4],[26.93,-80.8,.35]]
+ for(const [words,id] of [[base,'2k '],[fine,'4k ']]){
+   // Lakes Geneva and Constance are narrower than the cells of the base.
+   for(const [lat,lon] of lakes)check(id+'the lake at '+[lat,lon]+' is water',drawn(words,lat,lon),at(words,lat,lon))
+   let off=0,wrong=0
+   for(const [lat,lon,r] of lakes){
+     let all=0,miss=0,more=0
+     for(let i=-12;i<=12;i++)for(let j=-12;j<=12;j++){
+       if(i*i+j*j>144)continue
+       const la=lat+r*i/12,lo=lon+r*j/12/Math.cos(lat*Math.PI/180),a=drawn(words,la,lo),b=await wet(la,lo)
+       all++;miss+=a!==b;more+=a-b
+     }
+     off+=Math.abs(more)/all/lakes.length;wrong+=miss/all/lakes.length
+   }
+   if(process.env.SHOW)console.log(id+'lakes: area off by',off.toFixed(4),'points wrong',wrong.toFixed(4))
+   check(id+'lakes have their shores',off<.032&&wrong<.1,{off,wrong})
+ }
+}
+
 // The two kernels and the real clouds.
 {
  const [a,b]=[lens[0],lens.at(-1)].map(l=>film(l,[47.6,-122.3,13500000,17.25],undefined,2,[96,64]))
@@ -97,7 +155,8 @@ assert(weatherTurn(surveyDay,0,.46)===0)
 assert(Math.abs(weatherTurn('2026-06-15')-(1-10.3/360))<1e-9)
 // A truncated or mislabelled atlas must never reach a kernel.
 assert.throws(()=>installSurvey(new Uint32Array(12)),RangeError)
-const tiny=packSurvey(4,Uint8ClampedArray.from({length:32},(_,i)=>i),k=>new Uint8ClampedArray(32).fill(16*(k+1)))
-assert.deepEqual([tiny[0],tiny[1],tiny[2],tiny[9]],[4,0x10020100,0x10060504,0x403020])
+const tiny=water=>packSurvey(4,Uint8ClampedArray.from({length:32},(_,i)=>i),k=>new Uint8ClampedArray(32).fill(k===4?water:16*(k+1)))
+assert.deepEqual([0,1,2,9].map(i=>tiny(255)[i]),[4,0x10020100,0x10060504,0xb0403020])
+assert.equal(tiny(60)[9],0x30403020,'a trace of white left by the compression is no water')
 assert.deepEqual(failures,[])
 console.log('Measured colour, night lights, relief, glint, clouds, both kernels and the fallback passed.')

@@ -1,15 +1,23 @@
 // Generated from nano.wgsl by detail.py
 typedef struct { float a; float b; float x; float y; float k; V normal; } NanoGrain;
-static inline float nSelect(float a,float b,int p){return p?b:a;}
 static inline int32_t elementNumber(int32_t material){
- if(material==1){return 6;}
  if(material==2){return 14;}
  if(material==3){return 8;}
- if(material==4){return 6;}
  if(material==5){return 79;}
  if(material==6){return 24;}
  if(material==7){return 26;}
  if(material==8){return 29;}
+ if(material==9){return 20;}
+ if(material==10){return 16;}
+ if(material==11){return 13;}
+ if(material==12){return 30;}
+ if(material==13){return 22;}
+ if(material==14){return 26;}
+ if(material==15){return 22;}
+ if(material==16){return 14;}
+ if(material==19){return 28;}
+ if(material==20){return 47;}
+ if(material==21){return 82;}
  return 6;
 }
 static inline int32_t isotopeNumber(int32_t charge){
@@ -19,6 +27,14 @@ static inline int32_t isotopeNumber(int32_t charge){
  if(charge==24){return 52;}
  if(charge==26){return 56;}
  if(charge==29){return 63;}
+ if(charge==20){return 40;}
+ if(charge==16){return 32;}
+ if(charge==13){return 27;}
+ if(charge==30){return 64;}
+ if(charge==22){return 48;}
+ if(charge==28){return 58;}
+ if(charge==47){return 107;}
+ if(charge==82){return 208;}
  return 12;
 }
 static inline float nuRadius(int32_t charge){
@@ -28,31 +44,101 @@ static inline float nuRadius(int32_t charge){
  if(charge==24){return 4.48f;}
  if(charge==26){return 4.59f;}
  if(charge==29){return 4.77f;}
+ if(charge==20){return 4.1f;}
+ if(charge==16){return 3.81f;}
+ if(charge==13){return 3.6f;}
+ if(charge==30){return 4.8f;}
+ if(charge==22){return 4.36f;}
+ if(charge==28){return 4.65f;}
+ if(charge==47){return 5.7f;}
+ if(charge==82){return 7.11f;}
  return 2.75f;
+}
+static inline V elementHue(int32_t charge){
+ if(charge==26){return v(0.342f,0.636f,0.89f);}
+ if(charge==29){return v(1.0f,0.347f,0.103f);}
+ if(charge==13){return v(0.5f,0.74f,0.92f);}
+ if(charge==16){return v(0.98f,0.78f,0.14f);}
+ if(charge==20){return v(0.42f,0.88f,0.47f);}
+ if(charge==22){return v(0.58f,0.6f,0.9f);}
+ if(charge==28){return v(0.46f,0.88f,0.62f);}
+ if(charge==30){return v(0.52f,0.62f,0.98f);}
+ if(charge==47){return v(0.8f,0.87f,0.97f);}
+ if(charge==82){return v(0.5f,0.56f,0.8f);}
+ return v(0.43f,0.48f,0.98f);
 }
 static inline V metalStep(int32_t material){
  if(material==6){return v(0.291f,0.291f,0.1455f);}
  if(material==7){return v(0.28665f,0.28665f,0.143325f);}
  if(material==8){return v(0.255612030331125f,0.22136651177967273f,0.20870634880935782f);}
+ if(material==11){return v(0.2863485478957419f,0.24798511681449753f,0.2338026103104925f);}
+ if(material==12){return v(0.26648f,0.2307784496004772f,0.247335f);}
+ if(material==13){return v(0.295f,0.25547749411640935f,0.2343f);}
+ if(material==19){return v(0.2491752373019839f,0.21579208549753393f,0.20345072930892466f);}
+ if(material==20){return v(0.28893797292844703f,0.25022762467401555f,0.23591686699626488f);}
+ if(material==21){return v(0.35005321202640033f,0.303154974291203f,0.2858172507623242f);}
  return v(0.2884f,0.24976f,0.2355f);
 }
 static inline float metalSize(int32_t material){
  if(material==6){return 0.125f;}
  if(material==7){return 0.123f;}
  if(material==8){return 0.127f;}
+ if(material==12){return 0.133f;}
+ if(material==13){return 0.146f;}
+ if(material==19){return 0.124f;}
+ if(material==20){return 0.144f;}
+ if(material==21){return 0.175f;}
+ if(material==9){return 0.092f;}
+ if(material==10){return 0.092f;}
+ if(material==14){return 0.078f;}
+ if(material==15){return 0.078f;}
  return 0.143f;
 }
 static inline V metalColour(int32_t material){
  if(material==6){return v(0.55f,0.66f,0.83f);}
  if(material==7){return v(0.44f,0.54f,0.61f);}
  if(material==8){return v(0.92f,0.356f,0.18f);}
+ if(material==11){return v(0.74f,0.77f,0.8f);}
+ if(material==12){return v(0.52f,0.6f,0.69f);}
+ if(material==13){return v(0.55f,0.53f,0.51f);}
+ if(material==19){return v(0.7f,0.64f,0.52f);}
+ if(material==20){return v(0.9f,0.9f,0.87f);}
+ if(material==21){return v(0.33f,0.37f,0.45f);}
+ if(material==9){return v(0.5f,0.66f,0.42f);}
+ if(material==10){return v(0.5f,0.66f,0.42f);}
+ if(material==14){return v(0.74f,0.24f,0.1f);}
+ if(material==15){return v(0.55f,0.6f,0.72f);}
  return v(0.94f,0.48f,0.087f);
 }
 static inline int32_t bodyCentred(int32_t material){
- if(material==6){return 1;}
- if(material==7){return 1;}
- if(material==8){return 0;}
- return 0;
+ uint32_t k=(uint32_t)(material);
+ uint32_t row=0x00000000u;
+ if(k<8u){row=0x11000000u;}
+ return (int32_t)((row>>((k&7u)*4u))&15u);
+}
+static inline int32_t drawingOf(int32_t material){
+ uint32_t k=(uint32_t)(material);
+ uint32_t row=0x00555212u;
+ if(k<16u){row=0x22555225u;}
+ if(k<8u){row=0x55543210u;}
+ return (int32_t)((row>>((k&7u)*4u))&15u);
+}
+static inline int32_t plateOf(int32_t material){
+ uint32_t k=(uint32_t)(material);
+ uint32_t row=0x00555766u;
+ if(k<16u){row=0x66555665u;}
+ if(k<8u){row=0x55543210u;}
+ return (int32_t)((row>>((k&7u)*4u))&15u);
+}
+static inline V mineralTint(int32_t material){
+ if(material==9){return v(1.1f,1.05f,0.95f);}
+ if(material==10){return v(1.12f,1.1f,1.05f);}
+ if(material==14){return v(1.05f,0.52f,0.38f);}
+ if(material==15){return v(1.1f,1.12f,1.15f);}
+ if(material==16){return v(0.62f,0.72f,0.9f);}
+ if(material==17){return v(0.95f,1.02f,1.1f);}
+ if(material==18){return v(0.3f,0.24f,0.2f);}
+ return v(1,1,1);
 }
 static inline float nanoRand(int32_t i, int32_t j, uint32_t key){
  return hsh(key+(uint32_t)(i)*0x68753931u+(uint32_t)(j)*0xbc1aa2d7u);
@@ -213,7 +299,7 @@ static inline V nanoRock(float x, float y, float px, int32_t material, uint32_t 
  float line=1.f-smooth(.002f,.067f,q.b);
  float cut=smooth(.003f,.04f,g.b)*.8f+.2f;
  V col=v(0.f,0.f,0.f);V n=v(0.f,0.f,0.f);
- if(material>=5){
+ if(drawingOf(material)==5){
    float slope=1.57f+g.k*3.49f;float a=cosf(slope);float b=sinf(slope);
    float k=x*a+y*b;float j=y*a-x*b;
    float h=k*.039f+1.42f*m+t*.23f;
@@ -236,7 +322,7 @@ static inline V nanoRock(float x, float y, float px, int32_t material, uint32_t 
      float X=fract(k/nSelect(spacing.x,.289f,material==5)+nSelect(.5f*(J+1.f),.5f,bodyCentred(material)==1))-.5f;
      float d=Y-J;float fade=1.f-smooth(.035f,.18f,px);
      n=mad(n,v(a*X-b*d,b*X+a*d,0),1.16f);
-     // Centred square lattice. E[X² + d²] is 1/6.f
+     // Centred square lattice. E[X² + d²] is 1/6.
      grain+=fade*(.35f-2.1f*(X*X+d*d));
    }
    n=norm(n);float shine=nanoShine(n,l);
@@ -328,12 +414,13 @@ static inline V nanoVesicles(float x, float y, float px, uint32_t key, V l){
 // spatially even where a single bond is finer than the detector.
 static inline float nanoGain(V base, int32_t material){
  float incident=(base.x+base.y+base.z)/3.f;
+ int32_t kind=drawingOf(material);
  // Cellulose has a dark interstitial medium. Most of its response
  // comes from light scattered along the fibre rather than a uniform
  // backing. Apply the same coefficients to the unit-cell integral.
- if(material==0){return .195f+3.97f*incident;}
- if(material>=5){return .22f+.76f*incident;}
- if(material==2){return .29f+.94f*incident;}
+ if(kind==0){return .195f+3.97f*incident;}
+ if(kind==5){return .22f+.76f*incident;}
+ if(kind==2){return .29f+.94f*incident;}
  return .55f+2.04f*incident;
 }
 // Integrated excess over the light that would reach the sensor
@@ -344,6 +431,19 @@ static inline V atomMean(V veil, float gain, int32_t material){
  if(material==2){return mad(mul(v(0.201511f,0.099291f,0.057212f),gain),veil,-0.484795f);}
  if(material==3){return mad(mul(v(0.095265f,0.055739f,0.055091f),gain),veil,-0.293047f);}
  if(material==4){return mad(mul(v(0.084928f,0.066024f,0.077347f),gain),veil,-0.521276f);}
+ if(material==9){return mad(mul(v(0.148058f,0.125768f,0.098247f),gain),veil,-0.595594f);}
+ if(material==10){return mad(mul(v(0.139633f,0.095470f,0.070176f),gain),veil,-0.454197f);}
+ if(material==11){return mad(mul(v(0.467458f,0.479683f,0.467854f),gain),veil,-0.954967f);}
+ if(material==12){return mad(mul(v(0.333535f,0.380600f,0.407518f),gain),veil,-0.954538f);}
+ if(material==13){return mad(mul(v(0.352402f,0.343174f,0.317931f),gain),veil,-0.948132f);}
+ if(material==14){return mad(mul(v(0.185785f,0.067977f,0.052176f),gain),veil,-0.495226f);}
+ if(material==15){return mad(mul(v(0.132252f,0.086938f,0.095792f),gain),veil,-0.321011f);}
+ if(material==16){return mad(mul(v(0.154415f,0.103316f,0.045957f),gain),veil,-0.289049f);}
+ if(material==17){return mad(mul(v(0.039954f,0.056811f,0.059153f),gain),veil,-0.167213f);}
+ if(material==18){return mad(mul(v(0.032971f,0.064198f,0.068075f),gain),veil,-0.308462f);}
+ if(material==19){return mad(mul(v(0.443759f,0.407254f,0.325599f),gain),veil,-0.952358f);}
+ if(material==20){return mad(mul(v(0.560714f,0.550878f,0.502289f),gain),veil,-0.953455f);}
+ if(material==21){return mad(mul(v(0.223309f,0.254579f,0.287629f),gain),veil,-0.955751f);}
  // The measured moments belong to the element. Use atomic number so
  // importing a different saved material order cannot exchange two cells.
  int32_t charge=elementNumber(material);
@@ -358,6 +458,13 @@ static inline V bondMean(V veil, float gain, int32_t material){
  if(material==2){return mad(mul(v(0.007087f,0.011136f,0.012525f),gain),veil,-0.055689f);}
  if(material==3){return mad(mul(v(0.002025f,0.003196f,0.003637f),gain),veil,-0.024448f);}
  if(material==4){return mad(mul(v(0.007266f,0.011424f,0.012900f),gain),veil,-0.070309f);}
+ if(material==9){return mad(mul(v(0.011991f,0.019413f,0.022491f),gain),veil,-0.153412f);}
+ if(material==10){return mad(mul(v(0.008206f,0.013217f,0.015222f),gain),veil,-0.106493f);}
+ if(material==14){return mad(mul(v(0.016546f,0.026685f,0.030532f),gain),veil,-0.179415f);}
+ if(material==15){return mad(mul(v(0.007565f,0.012176f,0.013642f),gain),veil,-0.062042f);}
+ if(material==16){return mad(mul(v(0.008205f,0.013304f,0.014927f),gain),veil,-0.070841f);}
+ if(material==17){return mad(mul(v(0.002628f,0.004129f,0.004601f),gain),veil,-0.021343f);}
+ if(material==18){return mad(mul(v(0.005700f,0.008983f,0.010040f),gain),veil,-0.048498f);}
  return v(0.f,0.f,0.f);
 }
 // Projected molecular diameter in pixels. The C preparation pass and
@@ -365,13 +472,14 @@ static inline V bondMean(V veil, float gain, int32_t material){
 static inline float bondSupport(float px){return .18f/hi(px,1e-9f);}
 static inline V nanoProjection(V base, int32_t material, float px, int32_t kind, V surface){
  float gain=nanoGain(base,material);
- int wall=material==0;
+ int32_t look=drawingOf(material);
+ int wall=look==0;
  V veil=lerp(base,v(.003f,.009f,.018f),nSelect(.58f,.976f,wall));
  // The teaching model distinguishes translucent protein and chitin from
  // denser mineral and metal deposits. These are display opacities.
  float opacity=nSelect(.85f,.976f,wall);
- if(material==1){opacity=.61f;}
- if(material==4){opacity=.72f;}
+ if(look==1){opacity=.61f;}
+ if(look==4){opacity=.72f;}
  V atom=atomMean(veil,gain,material);
  V bond=bondMean(veil,gain,material);
  float pitch=bondSupport(px);

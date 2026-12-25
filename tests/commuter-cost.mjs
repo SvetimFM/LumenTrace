@@ -17,7 +17,18 @@ function visits(buf,[x,y,z],a,b){
  }
  return [n,leaves]
 }
-let total=0,hits=0,rays=0
+// The same ray against every leaf, without the hierarchy.
+function every(leaves,[x,y,z],a,b){
+ const X=1/sin(a),Y=1/b,Z=1/cos(a)
+ let n=0
+ for(let j=0;j<leaves.length;j+=6){
+   const u=(leaves[j]-x)*X,v=(leaves[j+1]-y)*Y,w=(leaves[j+2]-z)*Z
+   const U=(leaves[j+3]-x)*X,V=(leaves[j+4]-y)*Y,W=(leaves[j+5]-z)*Z
+   if(max(.001,min(u,U),min(v,V),min(w,W))<=min(54000,max(u,U),max(v,V),max(w,W))*1.000001)n++
+ }
+ return n
+}
+let total=0,hits=0,rays=0,checked=0
 for(const key of ['seattle','nyc','tokyo','paris']){
  attach(key,JSON.parse(read('dist/locations/'+key+'.json')))
  const s=street(key,key),city=buildCity(s)
@@ -25,17 +36,22 @@ for(const key of ['seattle','nyc','tokyo','paris']){
  for(const [t,lens] of [[0,24],[.375,85],[1.5,20],[3.25,130]]){
    s.lens=lens;s.time=t;s.shutter=.0125
    const packet=moving(s,city,false,3840)
-   const from=s.target.slice()
+   const from=s.target.slice(),leaves=[]
+   for(let j=4,end=4+8*packet[0];j<end;j+=8)if(packet[j+7])leaves.push(...packet.subarray(j,j+3),...packet.subarray(j+4,j+7))
    for(let k=-4;k<=4;k++)for(let i=0;i<256;i++){
      const [steps,seen]=visits(packet,from,(i+.13)*PI/128,(k+.17)*.024)
      hits+=seen;nodes+=steps;rays++
+     if(i%8)continue
+     assert.equal(seen,every(leaves,from,(i+.13)*PI/128,(k+.17)*.024),'the hierarchy hides moving geometry')
+     checked++
    }
  }
  total+=nodes
  console.log(key,nodes)
 }
-console.log({total,hits,rays})
-// v184 visited 1,286,684 boxes for these 36,864 rays. Require the
-// same visible leaf candidates and at least 10% fewer box tests.
-assert.equal(hits,15397,'different moving geometry')
-assert(total<=1158015,'excessive work finding moving surfaces')
+console.log({total,hits,rays,checked})
+// v184 visited 1,286,684 boxes for 15,397 visible leaf candidates on the
+// streets of its time, 83.6 for each. Whatever drives today, require at
+// least 10% fewer box tests for a candidate.
+assert(hits>12000,'too little moves to measure')
+assert(total<=.9*1286684/15397*hits,'excessive work finding moving surfaces')

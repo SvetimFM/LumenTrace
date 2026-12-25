@@ -134,6 +134,8 @@ export function addressHit(s,hit){
  const type=hit[5],theme=hit[9]||0,object=hit[0]>=0?s.objects?.[hit[0]]:null
  const wing=kind.mode===8?wingHit(hit[10],hit[11]):null
  const site={...kind,normal,type,theme}
+ if(hit.tinted)site.tinted=true
+ if(hit.style!=null)site.style=hit.style
  let rest=worldPoint(s,point),tag=['surface',type,theme,hit.patch?.id??0]
  if(hit.instance!=null){
    site.instance=hit.instance

@@ -1,3 +1,4 @@
+import {cityLimit,treeWords} from '../dist/budget.js'
 import {legacySlide} from './slide-fixture.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
@@ -10,7 +11,7 @@ import {move,readSlide,slideParams,slideLink,samples} from '../dist/matter.js'
 import {selectSpecimen,travelScale,specimenScene} from '../dist/specimen.js'
 import {sceneFrame} from '../dist/scene-frame.js'
 import {wingGeometry,objective,wingPitch} from '../dist/wing.js'
-import {slideFixture,filterObjective} from './slide-fixture.mjs'
+import {slideFixture} from './slide-fixture.mjs'
 
 const module=new WebAssembly.Module(read(process.env.LUMEN_MICRO_WASM||'dist/lens.wasm'))
 const objectiveLens=engine(module)
@@ -92,7 +93,7 @@ seedBlooms(bee,geometry)
 bee.target=pollinatorPose(geometry,bee.blooms.points,bee.time)
 Object.assign(bee,{distance:.33,optic:0,lens:205,pitch:.31,yaw:-.17,stop:16,focus:.33})
 const mesh=buildSubject(bee)
-assert(mesh.static.length<=960004&&mesh.dynamic.length<=179204)
+assert(mesh.static.length<=treeWords(cityLimit)&&mesh.dynamic.length<=179204)
 e.upload(mesh.static,mesh.dynamic);e.set(pack(bee))
 const picked=new Map(),counts=new Map()
 for(let x=25;x<225;x+=2)for(let y=15;y<130;y+=2){
@@ -126,23 +127,17 @@ for(const id of [1,2,-1,-2]){
  const whole={...s,x:0n,y:0n,bits:48,z:0}
  assert(mae(await expose(whole),await expose({...whole,continuum:beeWing(w,Math.abs(id)===2?1:2)}))>3)
 }
-const high={...slide(8),z:9,bits:57,na:.25}
+// 120 um across. At 30 um electrons have replaced the light.
+const high={...slide(8),z:7,bits:57,na:.25}
 const adult=await expose(high)
 assert(mae(adult,await expose({...high,pupal:true}))>8)
 assert(mae(adult,await expose({...high,na:.1}))>1)
 assert(mae(adult,await expose({...high,offset:20}))>1)
-// The optical transfer approximation must conserve a point's energy and
-// reproduce the wavelength-dependent second moment of the target kernel.
+// The scale bar and the spread of a point belong to the same objective.
+// probe-optics.mjs measures that spread in the picture itself.
 const lens=objective(high,1200,800)
-assert(Math.abs(lens.pitch-wingPitch(false)*1000/(1200*.86*512))<1e-12)
+assert(Math.abs(lens.pitch-wingPitch(false)*1000/(1200*.86*128))<1e-12)
 assert(Math.abs(lens.rayleigh-1.342)<1e-10)
-const delta=new Float32Array(257*3)
-delta.fill(1,128*3,129*3)
-filterObjective(delta,257,1,lens.sigma)
-for(let c=0;c<3;c++){
- let sum=0,varX=0
- for(let i=0;i<257;i++){sum+=delta[3*i+c];varX+=delta[3*i+c]*(i-128)**2}
- assert(Math.abs(sum-1)<1e-6)
- assert(Math.abs(Math.sqrt(varX)-lens.sigma[c])<1e-5)
-}
+const {params:packed}=sceneFrame(specimenScene(high),{aspect:1.5})
+assert(Math.abs(packed[1378]*1200*lens.pitch/lens.rayleigh-1)<1e-6)
 console.log('Four wing charts, field key, adult and pupal exposures, focus and diffraction passed.',Object.fromEntries(counts))

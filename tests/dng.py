@@ -13,6 +13,7 @@ from urllib.parse import urljoin
 
 import numpy as np
 from playwright.sync_api import sync_playwright
+import instrument  # noqa: F401  The camera is remembered: these tests are about the instrument.
 import rawpy
 import tifffile
 

@@ -23,5 +23,5 @@ export function checkActors(a){
  assert(seen.every(Boolean))
  assert(a[1]===end||a[1]===end+4*records)
  assert(end+records*16<=4+32*actorLimit)
- assert(a.length<=dynamicWords&&a.byteLength<=2359312)
+ assert(a.length<=dynamicWords&&a.byteLength<=4*dynamicWords)
 }

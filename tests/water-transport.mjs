@@ -7,8 +7,12 @@ import {engine,object} from '../dist/world.js'
 import {attach,buildCity,street} from '../dist/streets.js'
 import {sceneFrame} from '../dist/scene-frame.js'
 import {propFloor} from '../dist/stage.js'
+import {waterAt} from '../dist/waters.js'
 const patch=[-12,-12,12,-12,12,12,-12,12]
 attach('cistern',{lat:47,lon:-122,roads:[],buildings:[],green:[['grass',patch]],water:[['lake',patch]]})
+// A lake takes most of the colours that it does not show. Contrast is lost to a
+// tenth over its clarity.
+const {rgb,clear}=waterAt('lake',{lat:47,lon:-122},24)
 const base={...street('cistern','Basin','2026-06-14',13,0,false),target:[0,1.004,0],
  distance:0,pitch:Math.PI/2,yaw:0,optic:0,lens:2000,stop:512,focus:2,shutter:0,
  time:.73,people:0,traffic:0,wildlife:0,seed:8322,weather:0,wind:0,waves:0,rain:0}
@@ -41,7 +45,7 @@ for(const name of ['lens','lens-scalar']){
  const blocked=measure(emitter(1.6),2,{},[emitter(.24)])
  const ripple=measure(emitter(.2),1,{waves:1,wind:.42})
  console.log(name,{near,far,stopped,slant,straight,blocked,ripple})
- const color=[.73,.78,.87],sigma=[.50,.24,.18]
+ const color=[.73,.78,.87],sigma=rgb.map(c=>2.4/clear*Math.max(...rgb)/c)
  for(let k=0;k<3;k++){
    const predicted=depth=>color[k]*(1-((1.333-1)/(1.333+1))**2)*Math.exp(-.0025-depth*sigma[k])
    const err=Math.abs(near[k]-predicted(.20))

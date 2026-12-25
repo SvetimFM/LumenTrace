@@ -6,6 +6,7 @@ import {cameraPatch,describeCamera} from './agent-camera.js'
 import {edited,replayEdits} from './world-edits.js'
 import {metricArrival,surveyPose,pinAt,orbitView,surveyRay,conditions,landing,chartAt,chartRadius} from './earth-navigation.js'
 import {snapshotOrbit,orbitShot} from './earth-record.js'
+import {globeFacts,probeRecord} from './readout.js'
 
 const rad=Math.PI/180
 export function orbitPose(state,pose={}){
@@ -30,7 +31,7 @@ export function orbitPose(state,pose={}){
 
 // The orbiting view keeps the user's pin and the panned optical axis
 // distinct. A flight samples its own poses, without driving the live UI.
-export function earthAgent({source,settings,state,signal,exposure,busy,apply,ready,exit,land,onSave,pause,gate=()=>({width:3,height:2})}){
+export function earthAgent({source,settings,state,signal,exposure,busy,apply,ready,exit,land,onSave,pause,gate:finder=()=>({width:3,height:2})}){
 
  const available=()=>{
    signal.throwIfAborted()
@@ -43,7 +44,7 @@ export function earthAgent({source,settings,state,signal,exposure,busy,apply,rea
  function read(){
    const km=orbitHeight(state.progress)
    const yaw=state.manualHeading?state.yaw:viewHeading(state.yaw||0,km)
-   const {width,height}=gate()
+   const {width,height}=finder()
    const view=orbitView(state,width,height)
    const lens=state.lens??view.camera[2]/filmScale({lens:1,sensor:settings.sensor},width,height)
    const focus=state.focus??Math.min(1000,km*1000)
@@ -53,7 +54,7 @@ export function earthAgent({source,settings,state,signal,exposure,busy,apply,rea
    const s=replayEdits({...local},time)
    const {weather,intensity}=describeCamera({...exposure.location.base,...s,type:6})
    return {seed:source.seed,hour,date,time,wind,wetness,haze,weather,intensity,iso,wb,ev,auto,aperture,shutter,film,sensor,blades,polarizer,lens,focus,pitch:+(-view.pitch/rad).toFixed(8),lat:state.lat,lon:state.lon,yaw:+(yaw/rad).toFixed(8),altitude:+(km*1000).toFixed(6),
-     city:pinAt(state.lat,state.lon)?.city||null,busy:busy()}
+     city:pinAt(state.lat,state.lon)?.city||null,busy:busy(),...probeRecord(globeFacts(view,settings))}
  }
  return {
    state:read,pause,
@@ -65,7 +66,7 @@ export function earthAgent({source,settings,state,signal,exposure,busy,apply,rea
      const {lat,lon,altitude,yaw,pitch,pan,tilt,lens,focus,arrival,dolly,truck,lift,...values}=p
      const pin=landing(source,next)
      const patch=cameraPatch({...exposure.location.base,...settings,...pin,type:6},values)
-     const controls=['forecast','weatherStrength','people','traffic','wildlife','fill','neon']
+     const controls=['forecast','weatherStrength','past','people','traffic','wildlife','fill','neon']
      const changes=Object.fromEntries(controls.filter(k=>patch[k]!=null).map(k=>[k,patch[k]]))
      const key=district(next)
      if(Object.keys(changes).length&&!key)throw Error('Select a mapped district to edit its population and lights.')
@@ -87,7 +88,10 @@ export function earthAgent({source,settings,state,signal,exposure,busy,apply,rea
    async ready(){available();await ready?.()},
    async track(gate){
      available()
-     const ray=surveyRay(orbitView(state,gate.w,gate.h),gate)
+     // A filled finder shows the middle of the sensor. The rest of the
+     // frame has the same optics, not a focal length of its own.
+     const {width,height}=finder(),crop=Math.abs(gate.w*height-gate.h*width)>1
+     const ray=surveyRay(orbitView(crop?{...state,lens:read().lens}:state,gate.w,gate.h),gate)
      if(!ray)throw Error('Select a visible site between 85° S and 85° N.')
      await land(ray.depth,ray)
      if(!ray.hit)throw Error('No visible surface at this site.')

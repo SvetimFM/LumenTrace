@@ -10,6 +10,7 @@ import {wingSource} from '../dist/wing-field.js'
 import {wingHit,beeWing} from '../dist/continuum.js'
 import {habitatFrame} from '../dist/roam.js'
 import {focusWing} from '../dist/wing.js'
+import {objectiveAt} from '../dist/probe.js'
 import {specimenScene,specimenInfo,travelScale,selectSpecimen} from '../dist/specimen.js'
 import {addressHit} from '../dist/surface-site.js'
 import {waterfrontView,sitePick} from './seattle.mjs'
@@ -34,7 +35,8 @@ function frame(m,bounces){
  assert.deepEqual(new Float32Array(camera.eye),f.params.slice(30,33))
  assert.deepEqual(new Float32Array(camera.basis.flat()),f.params.slice(1336,1345))
  assert.equal(Math.fround(camera.focus),f.params[35])
- assert.equal(camera.na,m.na??.25)
+ // A turret chooses the aperture for this field. The iris can only close it.
+ assert(Math.abs(camera.na/Math.min(objectiveAt(specimenInfo(m,w/h).field).na,m.na??Infinity)-1)<1e-12)
  assert.equal(camera.offset,m.offset||0)
  return f
 }

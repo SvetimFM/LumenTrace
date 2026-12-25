@@ -6,7 +6,7 @@ import {advanceTo} from './clock.js'
 import {habitatFrame} from './roam.js'
 import {plantedScene} from './light-field.js'
 import {wingPoint} from './bee.js'
-import {wingProjection} from './wing.js'
+import {wingProjection,irisOf} from './wing.js'
 import {siteBasis,resolveSupport,nameSite} from './surface-site.js'
 import {packSite,surfaceGate} from './surface-frame.js'
 import {fieldOf,entryField} from './matter-depth.js'
@@ -87,7 +87,7 @@ export function resolveObjective(s,aspect){
  const inspect={point,site,base:{u,v},distance,field:width}
  const [gx,gy]=surfaceGate({...study,inspect},[axis,right,up])
  const eye=shift(shift(shift(point,n,distance),right,-gx*width),up,-gy*width)
- const camera={eye,basis:[axis,right,up],perspective,focus:distance,lens:36,na:m.na??.25,
+ const camera={eye,basis:[axis,right,up],perspective,focus:distance,lens:36,na:irisOf(m,width),
     offset:m.offset||0,scale:distance/width}
  return {camera,inspect,study,parent}
 }

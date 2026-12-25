@@ -41,6 +41,8 @@ for(const id of ['alpine','canyon']){
  for(const [hit,expected] of [[null,false],[[index+1],false],[[index],true]]){
    const result=await witness(restored,1040,620,()=>hit)
    assert.equal(result.ok,expected)
+   // No answer is not the same as something in front of the lamp.
+   assert.equal(!!result.lost,!hit)
  }
 }
 // An installation is an authored edit at this instant. The camera can

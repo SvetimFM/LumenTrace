@@ -51,6 +51,18 @@ const gpu=gpuStats(result,120,160)
 assert.equal(gpu.samples,3)
 assert.equal(gpu.traceThroughDisplay.medianMs,6)
 assert.equal(gpu.traceThroughDisplay.p95Ms,7)
+// Apple GPUs begin the vertex stage of the display pass before the trace
+// has ended. That is a valid frame. A clock that runs backwards is not.
+async function stamped(...ticks){
+ const timer=gpuTiming(adapter),t=timer.reserve()
+ t.resolve({resolveQuerySet(q,first,n,b){b.data=new BigUint64Array(ticks.map(v=>origin+v)).buffer},copyBufferToBuffer(a,from,b){b.data=a.data}})
+ t.read(1)
+ const {readings,skipped}=await timer.finish()
+ return [readings.map(r=>[r.traceMs,r.frameMs]),skipped]
+}
+assert.deepEqual(await stamped(0n,8000000n,3000000n,9000000n),[[[8,9]],0])
+assert.deepEqual(await stamped(5000000n,1000000n,6000000n,9000000n),[[],1])
+assert.deepEqual(await stamped(0n,8000000n,3000000n,7000000n),[[],1])
 attach('tokyo',JSON.parse(readFileSync('dist/locations/tokyo.json')))
 const s=street('tokyo','Tokyo','2026-06-14',19.5)
 const device={label:'WebGPU',name:'llvmpipe',memory:()=>({totalBytes:512})}
@@ -72,10 +84,18 @@ const state=pack(s),history=new History()
 state[1084]=1
 assert.equal(history.write(state,s,64,48,device,0),false)
 assert.equal(history.write(state,s,64,48,device,16),true)
+// The light in a street does not know which bed is drawn in detail. A view
+// through an optic of its own, close to one bed, does.
 state[1090]=2
-assert.equal(history.write(state,s,64,48,device,32),false)
+assert.equal(history.write(state,s,64,48,device,32),true)
 state[1091]=456
-assert.equal(history.write(state,s,64,48,device,48),false)
+assert.equal(history.write(state,s,64,48,device,48),true)
+const close={...s,optic:'macro'},lens=new History()
+assert.deepEqual([0,16].map(now=>lens.write(state,close,64,48,device,now)),[false,true])
+state[1090]=3
+assert.equal(lens.write(state,close,64,48,device,32),false)
+state[1091]=457
+assert.equal(lens.write(state,close,64,48,device,48),false)
 // A paused manipulation can change what casts a shadow while leaving
 // camera, time, district ID and number of plant instances untouched.
 s.plantings={51:{seed:51,blooms:{points:new Float32Array([.1,.2,.3])}}}

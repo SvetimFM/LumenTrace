@@ -7,6 +7,7 @@ import sys
 import threading
 import time
 from playwright.sync_api import expect, sync_playwright
+import instrument  # noqa: F401  The camera is remembered: these tests are about the instrument.
 from convergence import Quiet
 
 def check(page, origin):

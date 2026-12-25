@@ -10,6 +10,7 @@ import {worldState,stateAt} from '../dist/observation.js'
 import {linkTo,restoreLink} from '../dist/share.js'
 import {addressHit} from '../dist/surface-site.js'
 import {checkActors} from './actor-fixture.mjs'
+import {idealLens} from './ideal-fixture.mjs'
 const lens=engine(new WebAssembly.Module(read('dist/'+(process.env.KERNEL||'lens')+'.wasm')))
 const atlas=read('dist/type.bin')
 const errors=[],w=80,h=45,n=2
@@ -32,6 +33,7 @@ for(const label of Object.keys(samples)){
    const s=stateAt(world,t)
    const {geometry,dynamic,params}=sceneFrame(s,{city,aspect:w/h,bounces:5,instant:true})
    checkActors(dynamic)
+   idealLens(params)
    const material=dynamic.slice()
    const frame=()=>{
      lens.upload(geometry,material,atlas)

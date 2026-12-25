@@ -1,4 +1,11 @@
 // Generated from detail, bark and integument by detail.py
+static inline int32_t reliefOf(int32_t material){
+ uint32_t k=(uint32_t)(material);
+ uint32_t row=0x00555442u;
+ if(k<16u){row=0x22555225u;}
+ if(k<8u){row=0x55543210u;}
+ return (int32_t)((row>>((k&7u)*4u))&15u);
+}
 static float grainPageY;
 static float grainY;
 static float grainPageX;
@@ -51,14 +58,15 @@ static inline float reliefHeight(float x, float y, float px, float seed, float m
  float pores=fieldBand(x,y,px,.5f,k+.78f,1.f);
  float wall=1.f-smooth(.004f,.135f,fabsf(warp));
  float gate=1.f-smooth(7.f,21.f,px);
- if(material>=5.f){return 2.f*sheet+1.5f*grain+.42f*fibres+.1f*pores;}
- if(material==2.f){return 4.f*sheet+3.f*warp+1.72f*grain-gate*wall+.21f*fibres+.15f*pores;}
- if(material==3.f){return 1.12f*sheet+.49f*warp+.17f*grain+.057f*fibres+.018f*pores;}
- if(material==1.f){
+ int32_t kind=reliefOf((int32_t)(material));
+ if(kind==5){return 2.f*sheet+1.5f*grain+.42f*fibres+.1f*pores;}
+ if(kind==2){return 4.f*sheet+3.f*warp+1.72f*grain-gate*wall+.21f*fibres+.15f*pores;}
+ if(kind==3){return 1.12f*sheet+.49f*warp+.17f*grain+.057f*fibres+.018f*pores;}
+ if(kind==1){
    float thread=cosf(u*.3926990817f)*cosf(ordinate*.3926990817f);
    return 2.f*sheet+1.75f*gate*thread+.32f*fibres+.11f*pores;
  }
- if(material==4.f){return .85f*sheet+.51f*warp+.32f*grain+.094f*fibres+.043f*pores;}
+ if(kind==4){return .85f*sheet+.51f*warp+.32f*grain+.094f*fibres+.043f*pores;}
  // Epidermal cells already define the large plates. Restrict the
  // shared cellulose texture to their fine surface.
  return 1.2f*sheet+.61f*warp+.84f*grain+.72f*wall*gate+.34f*fibres+.099f*pores;
@@ -193,6 +201,8 @@ static inline V carveBark(float x, float y, float z, float dx, float dy, float d
  if(!found){return v(1e8f,0.f,0.f);}
  float eps=.00004f;
  float q=eps/hi(.00001f,rn);
+ // Four calls and not one in a loop. Apple's compiler unrolls such a loop wherever it is
+ // copied to, and runs out of memory before a street is done (tests/dawn.mjs on a Mac).
  float u1=cutDepth(a-q*c,b,c+q*a,height,cols,key,kind,amount);
  float u0=cutDepth(a+q*c,b,c-q*a,height,cols,key,kind,amount);
  float v1=cutDepth(a,b+eps,c,height,cols,key,kind,amount);

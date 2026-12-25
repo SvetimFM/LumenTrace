@@ -12,7 +12,8 @@ import {waterfrontView} from './seattle.mjs'
 import {selection,startDetail,detailZoom} from '../dist/inspection.js'
 import {sitePick} from './seattle.mjs'
 
-const width=64,height=36,gate={width,height},n=4,bounces=5
+// The still always has the sensor's 3 to 2, so the take does as well.
+const width=60,height=40,gate={width,height},n=4,bounces=5
 const ctrl=new AbortController(),signal=ctrl.signal
 const room=await nodeRoom(generate(7,8101),width,height,2)
 chartCanvas()

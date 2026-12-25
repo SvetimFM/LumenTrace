@@ -14,6 +14,7 @@ import threading
 from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright
+import instrument  # noqa: F401  The camera is remembered: these tests are about the instrument.
 from convergence import Quiet
 
 

@@ -140,21 +140,26 @@
 #matter .scopeRuler{position:absolute;z-index:1;right:var(--r);bottom:calc(var(--b) + 82px);pointer-events:none;text-shadow:0 1px 4px #000,0 0 3px #000;color:white;font-size:12px;letter-spacing:.015em;text-align:center}
 #matter .scopeRuler i{display:block;height:6px;border:2px solid currentColor;border-top:none;filter:drop-shadow(0 1px 2px black);margin:3px auto}
 @media(max-width:700px){
- #matter .scopeRuler{bottom:calc(var(--b) + 122px)}
+ #matter .scopeRuler{bottom:calc(var(--b) + 122px - var(--gate-y,0px))}
  #matter .scopeBench{gap:9px}
 }
 @media(max-height:510px) and (orientation:landscape){
  #matter .scopeBench{gap:6px;margin-inline:10px}
  #matter .scopeBench label{gap:3px}
- #matter .scopeRuler{bottom:calc(var(--b) + 65px)}
+ #matter .scopeRuler{bottom:calc(var(--b) + 65px - var(--gate-y,0px))}
 }
 
-/* A logarithmic field scale stays reachable in both camera orientations. */
+/* A logarithmic field scale stays reachable in both camera orientations.
+   Above it one line names the probe: 26 px and a gap of 7, which the ruler
+   and the messages over the track leave free. */
 #matter .depthTrack{
  position:absolute;z-index:2;left:50%;transform:translateX(-50%);
  bottom:calc(var(--b) + 73px);width:min(544px,calc(100% - 48px));color:white;
  text-shadow:0 1px 5px #000,0 0 16px #000c
 }
+/* Its text is no obstacle: a pinch or a wheel turn there belongs to the picture. */
+#matter .depthTrack{pointer-events:none}
+#matter .depthTrack :is(button,input,.probeTable){pointer-events:auto}
 #matter:after{height:min(310px,46%);background:linear-gradient(transparent,#04070cbd)}
 #matter .depthReadout{display:flex;align-items:baseline;justify-content:center;gap:10px;padding-bottom:5px;font-size:13px}
 #matter .depthReadout{flex-wrap:wrap}
@@ -169,19 +174,19 @@
 #matter .depthTrack input::-moz-range-track{height:2px;background:linear-gradient(to right,#ffa971 var(--read),#ffffff45 var(--read))}
 #matter .depthTrack input::-webkit-slider-thumb{appearance:none;height:11px;width:11px;background:#ffb380;border:1.5px solid #331d12;border-radius:50%;margin-top:-4.5px}
 #matter .depthTrack input::-moz-range-thumb{height:10px;width:10px;background:#ffb380;border:1px solid #331d12;border-radius:50%}
-#matter .scopeToast,#matter .scopeCopy{bottom:calc(var(--b) + 171px)}
+#matter .scopeToast,#matter .scopeCopy{bottom:calc(var(--b) + 204px)}
 #matter .scopeBar{z-index:3}
 #matter .scopeBar .scopeValue{min-width:101px}
 #matter .scopeFine{z-index:5}
-#matter .scopeRuler{bottom:calc(var(--b) + 81px)}
+#matter .scopeRuler{bottom:calc(var(--b) + 81px - var(--gate-y,0px))}
 @media(max-width:810px){
- #matter .scopeRuler{bottom:calc(var(--b) + 169px)}
+ #matter .scopeRuler{bottom:calc(var(--b) + 202px - var(--gate-y,0px))}
 }
 @media(max-width:700px){
  #matter .depthTrack{width:min(410px,calc(100% - 24px));bottom:calc(var(--b) + 115px)}
  #matter .depthRail button{font-size:12px;padding:0 4px;min-height:33px}
- #matter .scopeRuler{bottom:calc(var(--b) + 204px)}
- #matter .scopeToast,#matter .scopeCopy{bottom:calc(var(--b) + 235px)}
+ #matter .scopeRuler{bottom:calc(var(--b) + 237px - var(--gate-y,0px))}
+ #matter .scopeToast,#matter .scopeCopy{bottom:calc(var(--b) + 268px)}
  #matter .depthReadout{font-size:12px;gap:7px}
  #matter .depthReadout strong{font-size:14px}
 }
@@ -201,7 +206,10 @@
  #matter .depthReadout strong{font-size:13px}
  #matter .depthRail button{font-size:11px;min-height:26px;padding:0 5px}
  #matter .depthTrack input{height:17px}
- #matter .scopeRuler{bottom:calc(var(--b) + 125px)}
+ /* The picker keeps the left. The probe's line takes the right, and the
+    ruler stands beside the track. */
+ #matter .depthTrack .probePanel{left:calc(100% + 50vw - min(220px,50vw - 16px) - var(--r));transform:translateX(-100%);max-width:calc(100vw - var(--l) - var(--r) - 246px);margin-bottom:2px}
+ #matter .scopeRuler{bottom:calc(var(--b) + 63px - var(--gate-y,0px))}
  #matter .scopeToast,#matter .scopeCopy{bottom:calc(var(--b) + 130px)}
 }
 
@@ -218,3 +226,195 @@
  #matter .scopeHead .scopeExplore{padding:0 7px}
  #matter .scopeHead #exitLayer,#matter .scopeHead .scopeShare{padding:0 6px}
 }
+
+/* The slide in the gate. Its scale bar is part of the picture. With free
+   margins the slide stands on the left of the frame, the objective, the
+   scale and the shutter on the right. */
+#matter .scopeTools{display:contents}
+#matter .scopeHead>strong{order:1}
+#matter .scopeLinks{order:2}
+#matter .scopeExplore svg{display:none}
+#matter .scopeTurn svg{width:19px;height:19px}
+#view:is([data-beside],[data-margin=stack]) #matter:before,#view:is([data-beside],[data-margin=stack]) #matter:after{display:none}
+#view:is([data-beside],[data-margin=stack]) #matter .scopeRuler{right:16px;bottom:14px}
+#view:is([data-beside],[data-margin=stack]) #matter :is(.scopeToast,.scopeCopy){bottom:calc(100% - var(--gate-y) - var(--gate-h) + 16px)}
+#view[data-beside] #matter{
+ --line:var(--edge);--surface:var(--chip);
+ display:grid;grid-template:repeat(3,auto) minmax(0,1fr) repeat(3,auto)/var(--gate-x) var(--gate-w) minmax(0,1fr);
+ row-gap:var(--space);padding:var(--foot) 0;color:var(--ink);font-size:13px;letter-spacing:-.01em
+}
+#view[data-beside] #matter :is(.scopeHead,.scopeBar){display:contents}
+#view[data-beside] #matter :is(.scopeHead>strong,#exitLayer,.scopeSpecimen,.scopeLight,.scopeTools,.depthTrack,.scopeScale,.scopeActions){
+ position:static;width:var(--column);max-width:none;margin:0 var(--near);transform:none;text-shadow:none
+}
+#view[data-beside] #matter :is(.scopeHead>strong,#exitLayer,.scopeSpecimen,.scopeLight){grid-column:1;justify-self:end}
+#view[data-beside] #matter :is(.scopeTools,.depthTrack,.scopeScale,.scopeActions){grid-column:3;justify-self:start}
+#view[data-beside] #matter :is(.scopeHead button,.scopeBar button,.scopeSpecimen,.scopeLight){backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}
+#view[data-beside] #matter .scopeHead>strong{display:block;grid-row:1;height:20px;line-height:20px;font-size:11px;font-weight:630;letter-spacing:.09em;text-transform:uppercase}
+#view[data-beside] #matter #exitLayer{grid-row:2;height:var(--row);min-height:0;padding:0 11px;border-radius:10px;justify-content:flex-start;gap:9px;font-size:13px;font-weight:500;color:var(--ink)}
+#view[data-beside] #matter #exitLayer span{display:inline}
+#view[data-beside] #matter .scopeSpecimen{grid-row:3/5;align-self:start;min-width:0;border-radius:10px}
+#view[data-beside] #matter .scopePicker{padding:1px 2px 1px 11px;gap:9px}
+#view[data-beside] #matter .scopePicker select{height:34px;min-width:0;font-size:13.5px;font-weight:530;letter-spacing:-.02em}
+#view[data-beside] #matter .scopeIndex{font-size:12px;padding-right:9px}
+#view[data-beside] #matter .scopeInfo{min-width:34px;min-height:34px;padding:0}
+#view[data-beside] #matter .scopeCaption{padding:2px 12px 11px}
+#view[data-beside] #matter .scopeCaption p{margin:2px 0 7px;font-size:12.5px;color:#c9c9cc}
+#view[data-beside] #matter .scopeCaption small{color:var(--quiet)}
+#view[data-beside] #matter .wingSteps{margin:4px 6px 8px;padding:2px;background:none}
+#view[data-beside] #matter .wingSteps button{min-height:30px;padding:0 5px;font-size:12px}
+#view[data-beside] #matter .scopeBench{margin:0 12px 9px;gap:10px;flex-wrap:wrap}
+#view[data-beside] #matter .scopeLight{grid-row:7;height:var(--row);padding:0 11px;gap:10px;border:1px solid var(--edge);border-radius:10px;background:var(--chip)}
+#view[data-beside] #matter .scopeLight input{flex:1;width:0;min-width:0;height:28px}
+/* The column of the objective is full. Its reading takes the other one. */
+#view[data-beside] #matter .probePanel{--rise:calc(var(--row) + 13px);left:calc(var(--gate-x) - var(--near) - var(--column));bottom:calc(var(--foot) + var(--rise))}
+#view[data-beside] #matter .probeTable{right:auto;left:calc(100% + var(--near) + 8px)}
+#matter .depthTrack:has(.probeTable:not([hidden])){z-index:9}
+#view[data-beside] #matter .scopeTools{grid-row:1/5;align-self:start;display:flex;flex-direction:column;align-items:stretch}
+#view[data-beside] #matter .scopeLinks{display:contents}
+#view[data-beside] #matter .scopeHead .scopeTools :is(button,#scopeFilm,#beyond){
+ width:auto;height:34px;min-height:0;margin:0;padding:0 10px;border:0;border-radius:9px;background:none;justify-content:flex-start;gap:11px;
+ color:var(--ink);font-size:13px;font-weight:500;text-align:left
+}
+#view[data-beside] #matter .scopeHead .scopeTools button:enabled:hover{background:#222}
+#view[data-beside] #matter .scopeTools :is(#scopeFilm,button) :is(svg,span){display:block}
+#view[data-beside] #matter .scopeTools button svg{width:18px;height:18px;opacity:.86;color:inherit}
+#view[data-beside] #matter .scopeHead .scopeTools #beyond{flex-direction:row-reverse;justify-content:flex-end}
+/* The icons stand over the scale. */
+#view[data-margin=side] #matter .scopeTools{width:calc(var(--column) + 20px);margin-left:calc(var(--near) - 10px)}
+#view[data-beside] #matter .depthTrack{grid-row:5;display:block}
+#view[data-beside] #matter .depthReadout{justify-content:space-between;gap:2px 8px;padding:0 0 4px;font-size:12px}
+#view[data-beside] #matter .depthReadout strong{font-size:14px;font-weight:550}
+#view[data-beside] #matter .depthReadout span{color:var(--quiet)}
+/* Nine steps on two lines. Each takes the width of its word. */
+#view[data-beside] #matter .depthRail{display:flex;flex-wrap:wrap;gap:2px;margin:0 0 5px}
+#view[data-beside] #matter .depthRail button{flex:1 1 auto;min-height:27px;padding:0 5px;font-size:11.5px;border-radius:7px;color:var(--quiet);text-shadow:none}
+#view[data-beside] #matter .depthRail button:hover{background:#222;color:var(--ink)}
+#view[data-beside] #matter .depthRail button[aria-pressed=true]{background:#ececec;color:#161616}
+#view[data-beside] #matter .scopeScale{grid-row:6;display:flex;gap:3px;border:0;padding:0}
+#view[data-beside] #matter .scopeScale>button{height:var(--row);min-height:0;min-width:0;width:36px;padding:0;border:1px solid var(--edge);background:var(--chip);border-radius:9px}
+#view[data-beside] #matter .scopeScale>.scopeValue{flex:1;width:auto;font-size:13px;gap:1px;letter-spacing:-.03em}
+#view[data-beside] #matter .scopeScale>.scopeValue svg{width:12px;height:12px}
+#view[data-beside] #matter .scopeActions{grid-row:7;display:flex;gap:var(--space)}
+#view[data-beside] #matter .scopeActions button{height:var(--row);min-height:0;min-width:0;padding:0 11px;border-radius:10px;font-size:13px}
+#view[data-beside] #matter .scopeActions #exposeLayer{flex:1}
+#view[data-beside] #matter .scopeActions :is(#flow,#exposeLayer) span{display:inline}
+#view[data-beside] #matter .scopeActions #flow{background:var(--chip);border:1px solid var(--edge)}
+#view[data-beside] #matter .scopeFine{left:auto;right:0;transform:none;width:100%;bottom:calc(100% + 8px);border-radius:12px}
+#view[data-beside] #matter .scopeFine>div{grid-template-columns:repeat(3,1fr)}
+
+#view[data-margin=slim] #matter .scopeHead>strong{font-size:10px;letter-spacing:.05em}
+#view[data-margin=slim] #matter :is(#exitLayer,.scopeLight){padding:0 9px;gap:7px;font-size:12px}
+#view[data-margin=slim] #matter .scopeIndex{display:none}
+#view[data-margin=slim] #matter .scopePicker{padding:1px 2px 1px 9px;gap:2px}
+#view[data-margin=slim] #matter .scopePicker select{font-size:12px;padding-right:12px;letter-spacing:-.03em}
+#view[data-margin=slim] #matter .scopePicker select{padding-right:0;text-overflow:ellipsis}
+#view[data-margin=slim] #matter .scopePicker label svg{display:none}
+#view[data-margin=slim] #matter .scopeInfo{min-width:24px}
+#view[data-margin=slim] #matter .scopeCaption{padding:2px 9px 9px}
+#view[data-margin=slim] #matter .scopeCaption p{font-size:11.5px;line-height:1.45}
+#view[data-margin=slim] #matter .wingSteps{flex-direction:column}
+#view[data-margin=slim] #matter .scopeBench{margin-inline:9px}
+#view[data-margin=slim] #matter .scopeBench label:last-child{flex-wrap:wrap}
+#view[data-margin=slim] #matter .scopeBench input{flex:1 0 100%;order:1}
+#view[data-margin=slim] #matter .scopeLight{align-self:end}
+#view[data-margin=slim] #matter .scopeLight svg{display:none}
+#view[data-margin=slim] #matter .scopeHead .scopeTools button{min-width:0}
+#view[data-margin=slim] #matter .scopeTools{display:grid;grid-template-columns:repeat(auto-fill,38px);width:calc(var(--column) + 6px);margin-left:calc(var(--near) - 6px)}
+#view[data-margin=slim] #matter .scopeHead .scopeTools :is(button,#scopeFilm,#beyond){width:38px;height:38px;justify-content:center;padding:0;font-size:0}
+#view[data-margin=slim] #matter .scopeTools :is(#scopeFilm,button) span{display:none}
+#view[data-margin=slim] #matter .depthRail{display:grid;grid-template-columns:minmax(0,1fr)}
+#view[data-margin=slim] #matter .depthRail button{justify-content:flex-start;text-align:left;padding:0 8px}
+#view[data-margin=slim] #matter .scopeScale{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#view[data-margin=slim] #matter .scopeScale>button{width:auto}
+#view[data-margin=slim] #matter .scopeScale>.scopeValue{grid-column:1/-1;order:-1}
+#view[data-margin=slim] #matter .scopeFine{width:min(300px,60vw);right:0}
+#view[data-margin=slim] #matter .scopeActions{flex-direction:column;align-items:stretch}
+#view[data-margin=slim] #matter .scopeActions #exposeLayer{flex:none}
+#view[data-margin=slim] #matter .scopeActions svg{display:none}
+
+/* A low window sets the rungs and the last two buttons side by side. */
+@media(max-height:830px){
+ #view[data-margin=slim] #matter{row-gap:6px}
+ #view[data-margin=slim] #matter .depthReadout{padding:0 0 3px;gap:0 8px}
+ #view[data-margin=slim] #matter .depthRail{grid-template-columns:repeat(2,minmax(0,1fr));gap:1px}
+ #view[data-margin=slim] #matter .depthRail button{min-height:25px;padding:0 5px;font-size:11px;letter-spacing:-.02em}
+ #view[data-margin=slim] #matter .depthTrack input{height:18px}
+ #view[data-margin=slim] #matter .scopeScale>button{height:30px}
+ #view[data-margin=slim] #matter .scopeActions{flex-direction:row;gap:6px}
+ #view[data-margin=slim] #matter .scopeActions button{height:32px;padding:0 6px}
+ #view[data-margin=slim] #matter .scopeActions #flow{flex:0 1 auto}
+ #view[data-margin=slim] #matter .scopeActions #exposeLayer{flex:1}
+}
+@media(max-height:690px){
+ #view[data-margin=side] #matter{row-gap:6px}
+ #view[data-margin=side] #matter .scopeHead>strong{display:none}
+ #view[data-margin=side] #matter #exitLayer{grid-row:1;font-size:12px;border-radius:8px}
+ #view[data-margin=side] #matter .scopeSpecimen{grid-row:2/6;max-height:calc(100% - 64px);overflow:hidden auto;scrollbar-width:none}
+ #view[data-margin=side] #matter .scopePicker select{height:28px}
+ #view[data-margin=side] #matter .scopeInfo{min-height:28px}
+ #view[data-margin=side] #matter .scopeCaption p{font-size:11.5px;line-height:1.4}
+ #view[data-margin=side] #matter .scopeHead .scopeTools :is(button,#scopeFilm,#beyond){width:36px;min-width:0;height:28px;justify-content:center;gap:0;padding:0;border:1px solid var(--edge);background:var(--chip);font-size:0}
+ #view[data-margin=side] #matter .scopeTools :is(#scopeFilm,button) span{display:none}
+ #view[data-margin=side] #matter .scopeTools{grid-row:1;flex-flow:row wrap;gap:6px;width:var(--column);margin-left:var(--near)}
+ #view[data-margin=side] #matter .depthRail button{min-height:22px;font-size:11px}
+ #view[data-margin=side] #matter .depthReadout{padding:0}
+ #view[data-margin=side] #matter .depthTrack input{height:18px}
+ #view[data-margin=side] #matter .scopeScale>button{height:28px}
+ #view[data-margin=side] #matter .scopeActions button{height:28px;font-size:12px}
+}
+/* A full column short of 200 pixels gives the magnification its own line.
+   On the smallest phones the slider alone sets the scale. */
+#view[data-tight] #matter .scopeScale{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+#view[data-tight] #matter .scopeScale>button{width:auto}
+#view[data-tight] #matter .scopeScale>.scopeValue{grid-column:1/-1;order:-1}
+#view[data-tight] #matter .depthRail button{font-size:11px;letter-spacing:-.03em}
+@media(max-height:590px){
+ /* The description takes what is left and scrolls. It never moves the rest. */
+ #view[data-margin=side] #matter .scopeSpecimen:not(#exitLayer){grid-row:1/7;margin-top:34px;max-height:calc(100% - 75px)}
+ #view[data-tight] #matter .depthRail,#view[data-tight] #matter .scopeActions #flow span{display:none}
+ #view[data-tight] #matter .depthReadout,#view[data-tight] #matter .depthReadout strong{font-size:11px}
+ #view[data-tight] #matter .scopeActions button{padding:0 8px}
+ #view[data-tight] #matter :is(.scopeIndex,.scopeCaption small),#view[data-tight] #matter .scopeScale>:is([aria-label="Zoom in"],[aria-label="Zoom out"]){display:none}
+ #view[data-tight] #matter .scopeScale{grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr))}
+ #view[data-tight] #matter .scopeScale>.scopeValue{grid-column:auto}
+}
+@media(max-height:389px){#view[data-margin=side] #matter{--foot:7px;row-gap:4px}}
+@media(max-height:374px){
+ #view[data-margin=side] #matter .depthRail{display:none}
+ #view[data-margin=side] #matter .scopeTools{flex-wrap:nowrap}
+ #view[data-margin=side] #matter .scopeHead .scopeTools :is(button,#scopeFilm,#beyond){flex:0 1 36px}
+}
+
+/* A small upright phone has one hand's width for everything. */
+@media(max-width:389px){#matter .scopeHead #beyond{display:none}}
+@media(max-width:700px) and (max-height:700px){
+ #view:not([data-beside]) #matter .scopeCaption small{display:none}
+ #view:not([data-beside]) #matter .scopeRuler{display:none}
+ #view:not([data-beside]) #matter .scopeSpecimen{top:calc(var(--t) + 45px)}
+ #view:not([data-beside]) #matter .scopePicker{padding-block:2px}
+ #view:not([data-beside]) #matter .scopePicker select{height:34px}
+ #view:not([data-beside]) #matter .scopeInfo{min-height:34px}
+ #view:not([data-beside]) #matter .wingSteps{margin-bottom:6px}
+ #view:not([data-beside]) #matter .wingSteps button{min-height:30px}
+ #view:not([data-beside]) #matter .scopeBench{margin-bottom:6px}
+}
+
+/* Two bands: the slide above the picture, the objective below it. */
+#view[data-margin=stack] #matter .scopeSpecimen{max-width:none;right:var(--r)}
+#view[data-margin=stack] #matter .depthTrack{top:calc(var(--gate-y) + var(--gate-h) + 5px);bottom:auto;width:calc(100% - 24px)}
+#view[data-margin=stack] #matter .probePanel{position:absolute;left:10px;bottom:calc(100% + 13px);transform:none;margin:0;max-width:calc(100% - 100px)}
+#view[data-margin=stack] #matter .probeTable{left:0;transform:none}
+#view[data-margin=stack] #matter .depthReadout{padding:0}
+#view[data-margin=stack] #matter .depthRail button{min-height:28px}
+#view[data-margin=stack] #matter .depthTrack input{height:18px}
+#view[data-margin=stack] #matter .scopeBar{top:calc(var(--gate-y) + var(--gate-h) + 70px);bottom:auto;width:calc(100% - 24px);max-width:none;gap:5px 8px;padding:0;border:0;background:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+#view[data-margin=stack] #matter .scopeBar :is(button,#exposeLayer,.scopeLight input){height:34px;min-height:0}
+#view[data-margin=stack] #matter .scopeSpecimen{top:calc(var(--t) + 44px)}
+#view[data-margin=stack] #matter .scopePicker{padding-block:1px}
+#view[data-margin=stack] #matter .scopePicker select{height:32px}
+#view[data-margin=stack] #matter .scopeInfo{min-height:32px}
+#view[data-margin=stack] #matter .wingSteps{margin-bottom:5px}
+#view[data-margin=stack] #matter .wingSteps button{min-height:27px}
+#view[data-margin=stack] #matter .scopeBench{margin-bottom:5px}
+#view[data-margin=stack] #matter .scopeBench :is(select,input){min-height:26px}

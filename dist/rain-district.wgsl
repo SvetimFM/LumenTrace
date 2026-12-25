@@ -14,6 +14,23 @@ fn grassWord(tile:u32,word:u32)->u32{
 fn least(p:vec3f)->f32{return min(min(p.x,p.y),p.z);}
 fn most(p:vec3f)->f32{return max(max(p.x,p.y),p.z);}
 fn turn(p:vec3f,c:f32,s:f32)->vec3f{return vec3f(p.x*c-p.z*s,p.y,p.x*s+p.z*c);}
+// A solid is turned about the vertical, tilted about its own x and, if it tumbles,
+// rolled about its own z. The tilt is a sine and a cosine. A rolled solid has both
+// of them (3+tan(roll/2)) times as long, so that the two words say all of it.
+fn leanIn(v:vec3f,t:vec2f)->vec3f{
+ let long=dot(t,t);
+ if(long<2.){return vec3f(v.x,t.y*v.y+t.x*v.z,t.y*v.z-t.x*v.y);}
+ let m=sqrt(long);let k=m-3.;let g=1./(1.+k*k);let e=t/m;
+ let y=e.y*v.y+e.x*v.z;let c=(1.-k*k)*g;let s=2.*k*g;
+ return vec3f(c*v.x+s*y,c*y-s*v.x,e.y*v.z-e.x*v.y);
+}
+fn leanOut(v:vec3f,t:vec2f)->vec3f{
+ let long=dot(t,t);
+ if(long<2.){return vec3f(v.x,t.y*v.y-t.x*v.z,t.y*v.z+t.x*v.y);}
+ let m=sqrt(long);let k=m-3.;let g=1./(1.+k*k);let e=t/m;
+ let c=(1.-k*k)*g;let s=2.*k*g;let y=c*v.y+s*v.x;
+ return vec3f(c*v.x-s*v.y,e.y*y-e.x*v.z,e.y*v.z+e.x*y);
+}
 fn topoNormal(code:f32)->vec3f{
  let m:vec2f=(vec2f(f32(u32(code)&4095u),floor(code/4096.))-2048.)/2046.;
  return vec3f(m.x,sqrt(max(.00001,1.-dot(m,m))),m.y);
@@ -74,6 +91,25 @@ fn terrainPixel()->f32{
 fn streetFootprint(t:f32)->f32{
  return (pathLength+t)*terrainPixel()+t*diffuseCone;
 }
+// The extent of a pixel along the two axes of a plane. ray: its direction in
+// that plane, cosine: its angle to the normal, f: its width across the ray.
+fn planeFootprint(ray:vec2f,cosine:f32,f:f32)->vec2f{
+ let w=ray*ray/max(1e-9,dot(ray,ray));
+ return sqrt(w*sq(f/max(.02,cosine))+w.yx*sq(f));
+}
+// Share of a pixel that a line covers at the end of every period. A still
+// exposure samples the line itself. A moving view sees each pixel only once,
+// and a line thinner than that would break into dots.
+fn lineShare(x:f32,width:f32,footprint:f32)->f32{
+ if(!quick||footprint<.0001){return select(0.,1.,fract(x)>1.-width);}
+ let a=x-.5*footprint;let b=a+footprint;
+ return ((floor(b)-floor(a))*width+max(0.,fract(b)-1.+width)-max(0.,fract(a)-1.+width))/footprint;
+}
+// The same for one stripe of a given width, by the distance to its middle.
+fn stripeShare(x:f32,width:f32,footprint:f32)->f32{
+ if(!quick){return select(0.,1.,abs(x)<.5*width);}
+ return saturate((.5*(width+footprint)-abs(x))/max(1e-5,min(width,footprint)))*min(1.,width/max(1e-5,footprint));
+}
 // Cross sections through a midrib and a curved set of secondary veins.
 // Output is extra optical depth and the two slopes of the raised network.
 fn leafNetwork(U:f32,W:f32,grain:f32)->vec3f{
@@ -81,14 +117,14 @@ fn leafNetwork(U:f32,W:f32,grain:f32)->vec3f{
  let width:f32=.025-.009*W;
  let primary:f32=U/width;
  let rib:f32=1./(1.+primary*primary);
- let phase:f32=(W-.67*a+.28*a*a)*4.3+.18*grain;
+ let phase:f32=(W-.67*a+.28*a*a)*4.3+.18*fract(grain);
  let branch:f32=(fract(phase)-.5)*17.;
  let side:f32=(1.-.79*a)/(1.+branch*branch);
  let slope:f32=branch*side*side;
  return vec3f(.57*rib+.32*side,.63*primary*rib*rib+(.39*a-.47)*sign(U)*slope,.43*slope);
 }
 fn laminaDepth(U:f32,W:f32,grain:f32)->f32{
- return .86+.22*grain-.21*min(1.,U*U+W*W)+leafNetwork(U,W,grain).x;
+ return .86+.22*fract(grain)-.21*min(1.,U*U+W*W)+leafNetwork(U,W,grain).x;
 }
 // Ray / parabolic leaf, expressed at the cell entrance. See street.h.
 fn bladeRoots(side:f32,height:f32,across:f32,rise:f32,scale:f32)->vec2f{
@@ -107,92 +143,209 @@ fn bladeRoots(side:f32,height:f32,across:f32,rise:f32,scale:f32)->vec2f{
  let j:f32=c/q;
  return vec2f(min(i,j),max(i,j));
 }
-fn leafPitch(extent:f32,kind:i32)->f32{
+// What the thirteenth word of a leaf solid says, see dist/leaves.js and street.h: size, shape,
+// how loosely a leaf hangs and its summer colour. 0: a plant that goes by its theme.
+fn leafPitch(extent:f32,kind:i32,code:u32)->f32{
  if(kind==125){return .121;}
+ if(code!=0u){return .07+.03*f32(code&7u);}
  return clamp(.177*extent,select(.139,.122,kind==122),select(.17,.128,kind==122));
 }
-fn leafHit(x:vec3f,d:vec3f,sz:vec3f,k:f32,kind:i32,age:f32,limit:f32)->LeafSample{
- let none:LeafSample=LeafSample(vec4f(0.,1.,0.,-1.),vec3f(0.));
+// The width of a pixel in a picture 1440 pixels wide. A street in motion traces fewer rays
+// than one at rest, and both have to see the same leaves.
+// The sun is half a degree wide: what stands far from its shadow gives none with leaves in it.
+var<private> seenFrom:f32;
+fn leafPixel(t:f32,veil:bool)->f32{
+ let pixel=max(u[45],u[46])/(1440.*u[33]);
+ if(veil){return max((pathLength+seenFrom)*pixel,.0093*t);}
+ return (pathLength+t)*pixel+t*diffuseCone;
+}
+// Start attire
+// Written by optics/attire.mjs from dist/leaves.js: green, turned, blossom and bark of each genus.
+const attire=array<vec4u,69>(vec4u(0u,0u,0u,0u),vec4u(4415028u,8545846u,8545846u,9801333u),vec4u(3757612u,12413228u,12413228u,6511697u),vec4u(3888687u,12098870u,11251561u,6051146u),vec4u(3625259u,8738348u,14406345u,5787462u),vec4u(4086323u,10852158u,14144687u,5590851u),vec4u(4612407u,7298873u,11112129u,6906198u),vec4u(3757358u,11833907u,11833907u,5590339u),vec4u(3954736u,12230969u,13223853u,7104090u),vec4u(3493674u,8213295u,8213295u,5459010u),vec4u(3362090u,5067055u,5067055u,5064254u),vec4u(4415795u,13412147u,13412147u,13617597u),vec4u(4086579u,13018934u,13018934u,6249039u),vec4u(5071166u,11642184u,11642184u,5656387u),vec4u(4744761u,12101448u,15000533u,5195582u),vec4u(5205049u,13217598u,13217598u,4867646u),vec4u(4876599u,14333996u,14333996u,6906197u),vec4u(3888942u,11495731u,11495731u,7301987u),vec4u(3822894u,10568501u,10568501u,6248525u),vec4u(4415284u,13018934u,12104818u,6709077u),vec4u(4085811u,11640121u,11640121u,7104865u),vec4u(3757358u,11242553u,11242553u,7104865u),vec4u(3625771u,10314544u,10314544u,8026225u),vec4u(3954735u,10584118u,10584118u,5787974u),vec4u(4415027u,9796921u,9796921u,7104349u),vec4u(4152370u,11375934u,11375934u,6578006u),vec4u(4282169u,11836732u,13004705u,4406585u),vec4u(3953967u,10834741u,15386319u,6244413u),vec4u(4085812u,10583353u,15521242u,6511183u),vec4u(3691819u,9584947u,15527140u,5590855u),vec4u(3691052u,9787443u,15197147u,5787974u),vec4u(4085813u,11624243u,14605775u,7498851u),vec4u(3757356u,9600318u,15190482u,7894382u),vec4u(3954482u,10044219u,15394779u,6248526u),vec4u(3757358u,11821875u,13591442u,10061167u),vec4u(3162671u,3162671u,3162671u,7689537u),vec4u(2570538u,2570538u,2570538u,6512472u),vec4u(2702377u,2702377u,2702377u,6049349u),vec4u(3294005u,3294005u,3294005u,5656906u),vec4u(4283444u,13281081u,13281081u,6509384u),vec4u(2307617u,2307617u,2307617u,6507070u),vec4u(2636072u,2636072u,2636072u,5787720u),vec4u(3031849u,3031849u,3031849u,6048577u),vec4u(3359543u,3359543u,3359543u,6049091u),vec4u(2900268u,2900268u,2900268u,6048321u),vec4u(2900520u,4406828u,4406828u,6507326u),vec4u(4086834u,11101749u,11101749u,6507842u),vec4u(4086578u,10576693u,10576693u,6246214u),vec4u(2702632u,2702632u,2702632u,6900284u),vec4u(2899500u,2899500u,2899500u,7097148u),vec4u(2636328u,2636328u,2636328u,5326913u),vec4u(2636584u,2636584u,2636584u,5326914u),vec4u(3362088u,4080425u,14407878u,7104351u),vec4u(2636834u,2636834u,2636834u,7697002u),vec4u(3098151u,3098151u,3098151u,6512471u),vec4u(5070152u,5070152u,5070152u,10589573u),vec4u(5397835u,5397835u,5397835u,6907228u),vec4u(3165476u,3165476u,3165476u,6709590u),vec4u(3889196u,7491884u,7491884u,5787974u),vec4u(3889196u,7491884u,7491884u,5787974u),vec4u(4086322u,12555574u,14008136u,6050632u),vec4u(4086323u,10852158u,14144687u,5590851u),vec4u(4086832u,12560190u,12560190u,6247752u),vec4u(4085812u,11626041u,15526886u,7104867u),vec4u(4086578u,11508028u,11508028u,6905169u),vec4u(3888944u,11639099u,11639099u,6511698u),vec4u(3757358u,11820083u,11820083u,8551017u),vec4u(3625771u,11353648u,11353648u,6051148u),vec4u(4086578u,11838275u,11838275u,5787975u));
+// End attire
+fn leafRoot(c:u32)->vec3f{let v=vec3f(f32((c>>16u)&255u),f32((c>>8u)&255u),f32(c&255u));return v*v/65025.;}
+// Where the edge of a blade lies: 1 on average, and shaped like that of its genus.
+fn leafRim(shape:u32,U:f32,W:f32,grain:f32)->f32{
+ let a=abs(U);
+ switch(shape){
+ // Plane, maple, sweetgum: five lobes with teeth.
+ case 1u:{return .74+.34*grain+.3*cos(5.*atan2(U,W))+.05*cos(31.*W);}
+ // Ash, robinia, pagoda tree: leaflets in pairs along a stalk.
+ case 2u:{return select(0.,1.5-.9*a,abs(fract(W*3.1-.55*a)-.5)<.36||a<.03);}
+ // Horse chestnut: seven leaflets from one point.
+ case 3u:{return .52+.95*sq(cos(3.5*atan2(U,W)));}
+ // Ginkgo: a fan with a notch.
+ case 4u:{return select(1.02-.6*(1.-smoothstep(0.,.09,a))*smoothstep(.1,.7,W),0.,W< -.62||a>1.3*(W+.62)+.04);}
+ // Willow, olive: narrow.
+ case 5u:{return 1.12-3.4*a*a;}
+ // Oak: rounded lobes along both sides.
+ case 6u:{return .72+.3*grain+.24*cos(13.*W)*smoothstep(.1,.5,a);}
+ // Needles of pines and firs.
+ case 7u:{return (.74+.37*grain)*(.83+.32*cos(W*35.-14.*a));}
+ // Lime, beech, elm, cherry: whole, with a point.
+ default:{return .74+.3*grain+.16*smoothstep(.45,.95,W)*(1.-smoothstep(0.,.25,a));}
+ }
+}
+// One leaf that a hash draws: the way it points, how it leans, and a number of its own.
+// A common gust drives each crown. The smaller flutter has a phase and frequency of the leaf.
+fn leafLean(bits:u32,kind:i32,loose:f32,k:f32)->f32{
+ if(kind==125){return .061;}
+ var lean=(f32(bits>>24u)/255.-.39)*1.85;
+ if(u[7]>.001){
+   let seed=f32(bits&255u)/256.;
+   lean+=min(2.5,u[7])*(.168*sin(2.43*tm+6.28*k)+.067*loose*sin((7.6+3.4*seed)*tm+41.3*seed));
+ }
+ return lean;
+}
+fn leafAim(bits:u32)->vec2f{return normalize(vec2f(f32((bits>>8u)&255u),f32((bits>>16u)&255u))-127.25);}
+fn leafNormal(aim:vec2f,lean:f32)->vec3f{return vec3f(-aim.x*lean,1.,-aim.y*lean)/sqrt(1.+lean*lean);}
+// A crown is a cloud of clumps with sky between them, and each clump is full of leaves. Near the
+// eye a ray walks from leaf to leaf. Where a leaf is narrower than a third of a pixel it goes
+// through a clump in one step and meets something after an optical depth that it draws, so that
+// the same share of the sky comes through. See street.h.
+// veil: a ray towards a lamp or the sun only asks how much of it is left. Then coord holds the
+// light that comes through many leaves, and the distance is -2.
+fn leafHit(x:vec3f,d:vec3f,sz:vec3f,k:f32,kind:i32,age:f32,code:u32,limit:f32,veil:bool)->LeafSample{
+ var leaf:LeafSample=LeafSample(vec4f(0.,1.,0.,-1.),vec3f(0.));
  let dir:vec3f=d/sz;
  let orig:vec3f=x/sz;
  let den:f32=dot(dir,dir);
  let mid:f32=-dot(orig,dir)/den;
  let nearest:vec3f=orig+dir*mid;
  let r2:f32=(1.-dot(nearest,nearest))/den;
- if(r2<=0.){return none;}
+ if(r2<=0.){return leaf;}
  let span:f32=sqrt(r2);
  var t:f32=max(.0011,mid-span);
  let last:f32=min(limit,mid+span);
- if(t>=last){return none;}
- let pitch:f32=leafPitch(most(sz),kind);
- let density:f32=.01*floor(age);
+ if(t>=last){return leaf;}
+ let big=most(sz);
+ let pitch:f32=leafPitch(big,kind,code);
+ var density:f32=.01*floor(age);
+ var shape=select(select(0u,7u,kind==122),1u,kind==120);
+ var loose=1.;
+ if(code!=0u){
+   shape=(code>>3u)&7u;loose=.5*f32((code>>6u)&3u);
+   // The same area of leaves for each cubic metre, however large one is.
+   density*=pitch*6.45;
+ }
+ let freq:f32=select(2.95,3.79,kind==121&&code==0u);
+ let distant=kind!=125&&leafPixel(t,veil)>.3*pitch;
  let pine=kind==122&&sz.y>1.25&&sz.y>1.23*max(sz.x,sz.z);
  let leader=smoothstep(1.86,2.31,sz.y/sz.x);
- let first:vec3f=(x+d*t)/pitch;
- var cell:vec3f=floor(first+.5);
- let stepDir:vec3f=sign(d+vec3f(1e-16));
- let stride:vec3f=abs(pitch/(d+vec3f(1e-16)));
- var edge:vec3f=t+(cell+stepDir*.5-first)*stride*stepDir;
  let key:u32=u32(k*65535.);
- for(var j:i32=0;j<21&&t<last;j++){
-   let bits:u32=hash32(u32(i32(cell.x))*15391u+u32(i32(cell.y))*26393u+u32(i32(cell.z))*86561u+key);
-   let seedling:f32=f32(bits&255u)/256.;
-   var cover=density;
-   if(pine&&seedling<density){
-     let tip=cell*pitch/sz;
-     cover*=pineCover(tip.x,tip.y,tip.z,k,leader);
-   }
-   if(seedling<cover){
-     let horizontal:vec2f=normalize(vec2f(f32((bits>>8u)&255u),f32((bits>>16u)&255u))-127.25);
-     var lean:f32=select((f32(bits>>24u)/255.-.39)*1.85,.061,kind==125);
-     // A common gust drives each crown. The smaller flutter has a phase
-     // and resonant frequency specific to the leaf. All ray types see it.
-     if(kind!=125&&u[7]>.001){
-       let gust:f32=sin(2.43*tm+6.28*k);
-       let flutter:f32=sin((7.6+3.4*seedling)*tm+41.3*seedling);
-       lean+=min(2.5,u[7])*(.168*gust+.067*flutter);
+ // How much of its cell a leaf of each outline covers, beside a whole one (the area within leafRim).
+ let blade=select(select(select(1.,1.02,shape==1u),select(.79,1.11,shape==3u),shape>1u),select(select(.69,.58,shape==5u),select(.97,.85,shape==7u),shape>5u),shape>3u);
+ // The rest is how much of its cell a whole one covers as the ray sees it, counted over all
+ // the ways in which leafLean turns them: .12 of it from the side and .40 from below.
+ let sigma=blade/pitch*(.115+(.08+.205*abs(d.y))*abs(d.y));
+ var tau=0.;var want=60.;
+ let own=bitcast<vec3u>(d);
+ let draw=hash32(own.x*15391u+own.y*26393u+own.z*86561u+key);
+ if(distant&&!veil){want=-log(1.-f32(draw>>8u)/16777216.*.99999);}
+ let clumped=big>1.05&&kind!=125;
+ let lump=select(4.*big,clamp(.27*big,.5,1.15),clumped);
+ let dirs=d+vec3f(1e-16);
+ let stepDir:vec3f=sign(dirs);
+ let first:vec3f=(x+d*t)/lump;
+ var room:vec3f=floor(first+.5);
+ let wide:vec3f=abs(lump/dirs);
+ var next:vec3f=t+(room+stepDir*.5-first)*wide*stepDir;
+ let stride:vec3f=abs(pitch/dirs);
+ var left=40;var found=false;
+ for(var i=0;i<26&&t<last&&left>0&&!found;i++){
+   var here=t;var to=min(last,least(next));var full=1.;
+   if(clumped){
+     let h=hash32(u32(i32(room.x))*73331u+u32(i32(room.y))*18397u+u32(i32(room.z))*54773u+key);
+     let heart=(room+.3*(vec3f(f32(h&255u),f32((h>>8u)&255u),f32((h>>16u)&255u))/255.-.5))*lump;
+     let e=heart/sz;let share=f32(h>>24u)/255.;let radius=lump*(.47+.2*share);let out=length(e);
+     let rel=x-heart;let b=dot(rel,d);let disc=b*b-dot(rel,rel)+radius*radius;
+     // Few leaves grow in the shade of the others, so the middle of a crown is thin.
+     full=2.1*(.4+.6*smoothstep(.3,.62,out));
+     if(out>1.-.3*lump/big||share<.13||disc<=0.){full=0.;}
+     else{
+       let chord=sqrt(disc);here=max(here,-b-chord);to=min(to,chord-b);
+       if(pine){full*=1.4*pineCover(e.x,e.y,e.z,k,leader);}
      }
-     let up:f32=1./sqrt(1.+lean*lean);
-     let N:vec3f=vec3f(-horizontal.x*lean*up,up,-horizontal.y*lean*up);
-     let jitter:f32=select((fract(seedling*29.73)-.5)*.61,0.,kind==125);
-     let center:vec3f=cell+vec3f(.32*(fract(seedling*51.67)-.5),0.,.32*(fract(seedling*13.89)-.5));
-     let fold:vec3f=vec3f(horizontal.y,0.,-horizontal.x);
-     let entry:vec3f=x+d*t-center*pitch;
-     let freq:f32=select(2.95,3.79,kind==121);
-     let roots:vec2f=bladeRoots(dot(entry,fold),dot(entry,N)-jitter*pitch,dot(d,fold),dot(d,N),.14*freq/pitch);
-     for(var root:i32=0;root<2;root++){
-       let tLeaf:f32=t+roots[root];
-       if(tLeaf<t){continue;}
-       if(tLeaf>=last||tLeaf>least(edge)){break;}
-       let pt:vec3f=(x+d*tLeaf)/pitch-center;
-       let U:f32=dot(pt,fold)*freq;
-       let W:f32=(dot(pt.xz,horizontal)+pt.y*lean)*up*2.107;
-       let shape:f32=W*W+U*U*(1.+.47*W);
-       var rim:f32=.74+.37*fract(seedling*12.223);
-       if(kind==120){rim+=.28*cos(5.*atan2(U,W))+.029*cos(31.*W);}
-       if(kind==122){rim*=.83+.32*cos(W*35.-14.*abs(U));}
-       if(shape<rim){
-         let axis:vec3f=vec3f(horizontal.x*up,lean*up,horizontal.y*up);
-         var blade:vec3f=N+fold*(.28*U);
-         let px:f32=streetFootprint(tLeaf)/pitch;
-         if(px<.089){
-           let ridges:vec3f=leafNetwork(U,W,seedling);
-           blade+=(fold*ridges.y+axis*ridges.z)*(1.-smoothstep(.007,.089,px));
+   }
+   if(full>0.&&here<to){
+     if(distant){
+       // More than one leaf in every cell there can not be, near or far.
+       let thick=sigma*min(1.,density*full);let part=thick*(to-here);
+       if(tau+part>=want){
+         t=here+(want-tau)/thick;
+         let at=vec3i(floor((x+d*t)/pitch+.5));
+         var bits=hash32(u32(at.x)*15391u+u32(at.y)*26393u+u32(at.z)*86561u+key+(draw&3u));
+         let seed=f32(bits&255u)/256.;
+         var N=leafNormal(leafAim(bits),leafLean(bits,kind,loose,k));
+         // A leaf that shows its edge is seldom the one that was met.
+         if(abs(dot(N,d))<f32((draw>>2u)&63u)/63.){bits=hash32(bits);N=leafNormal(leafAim(bits),leafLean(bits,kind,loose,k));}
+         leaf=LeafSample(vec4f(select(N,-N,dot(N,d)>0.),t),vec3f(0.,0.,seed));found=true;
+       }else{tau+=part;if(veil&&tau>5.){break;}}
+     }else{
+       let begin:vec3f=(x+d*here)/pitch;
+       var cell:vec3f=floor(begin+.5);
+       var edge:vec3f=here+(cell+stepDir*.5-begin)*stride*stepDir;
+       let cover=density*full;
+       for(;left>0&&here<to&&!found;left--){
+         let bits:u32=hash32(u32(i32(cell.x))*15391u+u32(i32(cell.y))*26393u+u32(i32(cell.z))*86561u+key);
+         let seedling:f32=f32(bits&255u)/256.;
+         if(seedling<cover){
+           let aim=leafAim(bits);let lean=leafLean(bits,kind,loose,k);let up=1./sqrt(1.+lean*lean);
+           let N=leafNormal(aim,lean);
+           // Which leaf grows here has nothing to do with whether one does.
+           let grain=fract(seedling*29.73+.31);
+           let jitter:f32=select((grain-.5)*.61,0.,kind==125);
+           let center:vec3f=cell+vec3f(.32*(fract(seedling*51.67)-.5),0.,.32*(fract(seedling*13.89)-.5));
+           let fold:vec3f=vec3f(aim.y,0.,-aim.x);
+           let entry:vec3f=x+d*here-center*pitch;
+           let roots:vec2f=bladeRoots(dot(entry,fold),dot(entry,N)-jitter*pitch,dot(d,fold),dot(d,N),.14*freq/pitch);
+           for(var root:i32=0;root<2;root++){
+             let tLeaf:f32=here+roots[root];
+             if(tLeaf<here){continue;}
+             if(tLeaf>=to||tLeaf>least(edge)){break;}
+             let pt:vec3f=(x+d*tLeaf)/pitch-center;
+             let U:f32=dot(pt,fold)*freq;
+             let W:f32=(dot(pt.xz,aim)+pt.y*lean)*up*2.107;
+             if(W*W+U*U*(1.+.47*W)<leafRim(shape,U,W,grain)){
+               var blade:vec3f=N+fold*(.28*U);
+               let px:f32=streetFootprint(tLeaf)/pitch;
+               if(!veil&&px<.089){
+                 let axis:vec3f=vec3f(aim.x,lean,aim.y)*up;
+                 let ridges:vec3f=leafNetwork(U,W,grain);
+                 blade+=(fold*ridges.y+axis*ridges.z)*(1.-smoothstep(.007,.089,px));
+                 if(px*pitch<.00086){
+                   let lace=leafLace(U*pitch/freq,W*pitch/2.107,px*pitch);
+                   blade-=fold*lace.y+axis*lace.z;
+                 }
+               }
+               let normal:vec3f=normalize(blade);
+               t=tLeaf;found=true;
+               leaf=LeafSample(vec4f(select(normal,-normal,dot(normal,d)>0.),t),vec3f(U,W,grain));
+               break;
+             }
+           }
          }
-         if(px*pitch<.00086){
-           let lace=leafLace(U*pitch/freq,W*pitch/2.107,px*pitch);
-           blade-=fold*lace.y+axis*lace.z;
-         }
-         let normal:vec3f=normalize(blade);
-         return LeafSample(vec4f(select(normal,-normal,dot(normal,d)>0.),tLeaf),vec3f(U,W,seedling));
+         if(edge.x<=edge.y&&edge.x<=edge.z){here=edge.x;edge.x+=stride.x;cell.x+=stepDir.x;}
+         else if(edge.y<=edge.z){here=edge.y;edge.y+=stride.y;cell.y+=stepDir.y;}
+         else{here=edge.z;edge.z+=stride.z;cell.z+=stepDir.z;}
        }
      }
    }
-   if(edge.x<=edge.y&&edge.x<=edge.z){t=edge.x;edge.x+=stride.x;cell.x+=stepDir.x;}
-   else if(edge.y<=edge.z){t=edge.y;edge.y+=stride.y;cell.y+=stepDir.y;}
-   else{t=edge.z;edge.z+=stride.z;cell.z+=stepDir.z;}
+   if(found){break;}
+   if(next.x<=next.y&&next.x<=next.z){t=next.x;next.x+=wide.x;room.x+=stepDir.x;}
+   else if(next.y<=next.z){t=next.y;next.y+=wide.y;room.y+=stepDir.y;}
+   else{t=next.z;next.z+=wide.z;room.z+=stepDir.z;}
  }
- return none;
+ if(found){
+   // How much of the sky the leaves above leave over, in fifteenths before the point.
+   let e=(x+d*t)/sz;
+   let above=sz.y*(sqrt(max(0.,1.-e.x*e.x-e.z*e.z))-e.y);
+   leaf.coord.z+=floor(15.99*select(.2+.8*exp(-.42*density/pitch*max(0.,above)),1.,kind==125));
+ }else if(distant&&veil&&tau>0.){
+   // Leaves let a little light through and hand some on.
+   leaf=LeafSample(vec4f(0.,1.,0.,-2.),exp(vec3f(-.93,-.83,-.95)*tau));
+ }
+ return leaf;
 }
 fn openSegment(p:vec3f,d:vec3f,reach:f32,lamp:u32,receiver:u32)->bool{
  return reach<=.001||districtQuery(p,d,true,false,reach,lamp,receiver,0u,false).kind<0;
@@ -202,6 +355,55 @@ fn closestBounded(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32,below:bool
 }
 // Tank and dome materials enclose even a resident district.
 fn hasPlanet()->bool{return u[54]==0.&&u[1800]==12.;}
+// Where a ray meets the plane of a triangle, and how far along it: below 0 if it
+// does not. ab and ac lead from its first corner to the others, o to the ray.
+fn flatHit(o:vec3f,d:vec3f,ab:vec3f,ac:vec3f)->vec3f{
+ let r1:vec3f=cross(d,ac);
+ let r2:vec3f=cross(o,ab);
+ let detT:f32=dot(ab,r1);
+ if(abs(detT)<.000001){return vec3f(0.,0.,-1.);}
+ return vec3f(dot(o,r1),dot(d,r2),dot(ac,r2))/detT;
+}
+// Only what does not move counts for the next ray.
+var<private> still:bool;
+// A skin (solid 26) is a smooth triangle with a colour at each corner, matched to
+// optics/street.h. Its words are written by dist/skin-words.js.
+fn skinCorner(code:f32)->vec3f{
+ let k=u32(code);let m=(vec2f(f32(k&4095u),f32(k>>12u))-2047.)/2047.;
+ let y=1.-abs(m.x)-abs(m.y);let fold=max(0.,-y);
+ return normalize(vec3f(m.x,y,m.y)+vec3f(select(-fold,fold,m.x<0.),0.,select(-fold,fold,m.y<0.)));
+}
+// The colour between the corners, written as finishInk() reads one.
+fn skinInk(first:f32,second:f32,share:vec3f)->f32{
+ let a=u32(first);let b=u32(second);
+ let code=vec3u(a&65535u,b&65535u,(a>>16u)*256u+(b>>16u));
+ let red=vec3f(code>>vec3u(11u))/31.;let green=vec3f((code>>vec3u(5u))&vec3u(63u))/63.;let blue=vec3f(code&vec3u(31u))/31.;
+ let c=floor(255.*sqrt(saturate(vec3f(dot(red*red,share),dot(green*green,share),dot(blue*blue,share))))+.5);
+ return 1.+65536.*c.x+256.*c.y+c.z;
+}
+// What a ray sees of one. n: smooth and on the side of the ray. Close to an outline it
+// can look away from a ray that sees the face, and is bent back until it does not.
+// sz: the way from the flat triangle up to the round body that it stands for (Hanika
+// 2021, Hacking the shadow terminator), and whether it is one that moves. Rays that
+// leave from there do not meet the corners of their own body.
+fn skinLook(met:Hit,d:vec3f,k:u32,dyn:bool)->Hit{
+ var h=met;
+ let v=load4(k,dyn);let z=load4(k+1u,dyn);let a=load4(k+2u,dyn);let e=load4(k+3u,dyn);
+ // The painter also asks beside a corner.
+ var share=max(vec3f(0.),vec3f(1.-h.uv.x-h.uv.y,h.uv.xy));share/=share.x+share.y+share.z;
+ let ab=z.xyz-v.xyz;let ac=vec3f(a.x,e.xy)-v.xyz;let at=ab*share.y+ac*share.z;
+ let one=skinCorner(z.w);let two=skinCorner(e.z);let three=skinCorner(e.w);
+ let n=one*share.x+two*share.y+three*share.z;
+ let side=select(1.,-1.,dot(n,h.n)<0.);
+ let below=-side*share*min(vec3f(0.),side*vec3f(dot(at,one),dot(at-ab,two),dot(at-ac,three)));
+ h.sz=vec4f(one*below.x+two*below.y+three*below.z,select(0.,1.,dyn));
+ let near=normalize(n*side+h.n*.0001);let away=dot(near,d)+.02;
+ h.n=normalize(near-d*max(0.,away));
+ h.prop=vec4f(a.x,skinInk(a.y,a.w,share),a.z,0.);
+ return h;
+}
+// Where a hit is, for whatever starts there.
+fn skinPlace(p:vec3f,d:vec3f,h:Hit)->vec3f{return p+d*h.t+select(vec3f(0.),h.sz.xyz,h.kind==26);}
 fn districtQuery(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32,lamp:u32,receiver:u32,list:u32,below:bool)->Hit{
  let id=1./(d+vec3f(1e-12));
  let far=select(1200.,min(54000.,cutoff),hasPlanet());
@@ -236,11 +438,17 @@ fn districtQuery(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32,lamp:u32,re
      if(h.kind<0||length(p.xz+h.t*d.xz)>278.){h.t=54000.;h.kind=-1;}
    }
  }
- var sheet=vec3f(-2.,0.,0.);
+ var sheet=vec3f(-2.,0.,0.);var level=0.;
+ // The painted picture lays the panes over what these rays measure.
+ let through=primary&&quick&&(u32(u[1019])&128u)!=0u;
  if(shadow){h.t=cutoff;h.kind=-1;}
  else if(h.t>cutoff){h.t=cutoff;h.kind=-1;}
  for(var layer=0;layer<2;layer++){
+   if(still&&layer>0){break;}
    let dyn=layer==1;let base=select(0u,u32(scene[0].z)/4u,primary&&!dyn);var end=u32(load4(base,dyn).x);var j=0u;var best=0u;
+   // The loop runs for every ray and only carries what it compares: a distance, a
+   // normal and a place on the solid. The rest is read once, from the best leaf.
+   var strand=0u;
    let indexed=list>0u&&!dyn;
    if(indexed){end=u32(u[list]);}
    while(j<end){
@@ -253,28 +461,50 @@ fn districtQuery(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32,lamp:u32,re
     let k=u32(b.w)/4u;let v=load4(k,dyn);let z=load4(k+1u,dyn);let a=load4(k+2u,dyn);
     let t=i32(v.w);var o=p-v.xyz;
     if(t==9&&a.w<0.&&a.z>=83.&&a.z<=86.&&refinedAt(v.xz,a.w)){continue;}
+    if(through&&!dyn&&t==7&&a.z==96.){continue;}
+    // Roads and paint are layers of one ground. Nothing leaves it through them.
+    if((t==3||t==16)&&d.y>0.&&v.y<.3){continue;}
     if(lamp!=0u&&(((t==18||t==19)&&a.y==u[lamp+7u])||
        (t==8&&a.w<0.&&a.w==u[lamp+7u]))){continue;}
-    if(dyn&&!quick){let vel=load4(k+3u,true).xy;o-=vec3f(vel.x,0,vel.y)*(tm-u[38]);}
-    if(t==20){
-      if(!dyn&&k==receiver){continue;}
-      let extra:vec4f=load4(k+3u,false);
+    if(dyn&&!quick&&t!=26){let vel=load4(k+3u,true).xy;o-=vec3f(vel.x,0,vel.y)*(tm-u[38]);}
+    // Slopes and turned solids are rare, and every ray comes by here. This one
+    // question is all that the other solids notice of them.
+    if(t>=20){
+      if(t>=22&&t<26){
+        var tilt=load4(k+3u,dyn).zw;if(tilt.x==0.){tilt.y=1.;}
+        let from0=turn(o,z.w,a.x);let along=turn(d,z.w,a.x);
+        let x=leanIn(from0,tilt);
+        let y=leanIn(along,tilt);
+        var c:Turned;
+        if(t==22){c=turnedHit(x,y,z.xyz,a.w);}else if(t==24){c=limbHit(x,y,z.xyz,a.w);}else{c=hullHit(x,y,z.xyz,a.w);}
+        if(c.t<=.001||c.t>h.t||(c.t==h.t&&k>=best)){continue;}
+        if(shadow&&t==25&&a.z==96.){sunFilter*=vec3f(.976,.997,.986)*(1.-paneReflect(-dot(y,c.n)))*(1.-a.y);continue;}
+        h.t=c.t;h.kind=t;h.n=turn(leanOut(c.n,tilt),z.w,-a.x);h.uv=x+y*c.t;best=k;
+        if(shadow){return h;}
+        continue;
+      }
+      if((k|select(0u,0x80000000u,dyn))==receiver){continue;}
+      let extra:vec4f=load4(k+3u,dyn);
       let ab:vec3f=z.xyz-v.xyz;
       let ac:vec3f=vec3f(a.x,extra.x,extra.y)-v.xyz;
-      let r1:vec3f=cross(d,ac);
-      let r2:vec3f=cross(o,ab);
-      let detT:f32=dot(ab,r1);
-      if(abs(detT)<.000001){continue;}
-      let bary:vec3f=vec3f(dot(o,r1),dot(d,r2),dot(ac,r2))/detT;
-      if(bary.x< -.000004||bary.y< -.000004||bary.x+bary.y>1.000004||bary.z<.001||bary.z>=h.t){continue;}
-      let smoothN:vec3f=normalize((1.-bary.x-bary.y)*topoNormal(z.w)+bary.x*topoNormal(extra.z)+bary.y*topoNormal(extra.w));
-      h=Hit(bary.z,t,smoothN,o,z,a,vec2f(0),k,vec2f(0,1),vec2f(0));best=k;if(shadow){return h;}
+      let bary=flatHit(o,d,ab,ac);
+      if(bary.z<0.){continue;}
+      // A gable touches the underside of its roof. No light comes in between.
+      if(bary.x< -.000004||bary.y< -.000004||bary.x+bary.y>1.000004||bary.z<select(.00002,.001,t==20)||bary.z>=h.t){continue;}
+      // Terrain bends between its corners. A roof is flat and has two sides. Both
+      // are worked out: a branch at this place, though no ray of a city came here,
+      // made every ray of a city a tenth slower on an Apple M4.
+      let bent=(1.-bary.x-bary.y)*topoNormal(z.w)+bary.x*topoNormal(extra.z)+bary.y*topoNormal(extra.w);
+      let across=cross(ab,ac);
+      h.n=normalize(select(select(across,-across,dot(across,d)>0.),bent,t==20));
+      h.t=bary.z;h.kind=t;h.uv=select(o,bary,t==26);best=k;if(shadow){return h;}
     }else if(t==2||t==4||t==5){
       if(below&&t!=4){continue;}
       var dist=-o.y*id.y;
       var normal=vec3f(0,1,0);
       if(t==4&&u[1914]>0.){
-        if(sheet.x== -2.){sheet=waterRay(p,d,v.y,0.,select(1.,-1.,below),.001,h.t);}
+        // A pool, a canal and the sea need not lie equally high.
+        if(sheet.x== -2.||v.y!=level){level=v.y;sheet=waterRay(p,d,level,0.,select(1.,-1.,below),.001,h.t);}
         dist=sheet.x;
         normal=normalize(vec3f(-sheet.y,1.,-sheet.z));
       }
@@ -282,7 +512,7 @@ fn districtQuery(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32,lamp:u32,re
       let m=z.xy-v.xz;let n=vec2f(z.z,a.x)-v.xz;let w=o.xz+dist*d.xz;
       let det=m.x*n.y-m.y*n.x;
       let x=(w.x*n.y-w.y*n.x)/det;let y=(m.x*w.y-m.y*w.x)/det;
-      if(x>=0.&&y>=0.&&x+y<=1.){h=Hit(dist,t,normal,o,z,a,vec2f(0),0u,vec2f(0,1),vec2f(0));best=k;if(shadow){return h;}}
+      if(x>=0.&&y>=0.&&x+y<=1.){h.t=dist;h.kind=t;h.n=normal;h.uv=o;best=k;if(shadow){return h;}}
     }else if(t==9&&a.z==129.){
       if(below){continue;}
       let grass=load4(k+3u,false);
@@ -293,17 +523,7 @@ fn districtQuery(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32,lamp:u32,re
         sunFilter*=blade.through;
         if(most(sunFilter)>.05){continue;}
       }
-      // Once the mask has selected a root, prop.w is free to carry
-      // its strip identity. Keep displacements in the world frame.
-      let strip=vec4f(a.xyz,f32(blade.token&1023u));
-      var velocity=vec2f(0.);
-      if(primary&&quick&&u[1033]>.5&&u[1038]!=0.){
-        let height=o.y+blade.t*d.y;
-        let delta=grassShear(tm,u[7])-grassShear(tm-u[1038],u[7]);
-        velocity=vec2f(1.,-.39)*(height*delta/u[1038]);
-      }
-      h=Hit(blade.t,t,blade.n,blade.uv,z,strip,velocity,0u,vec2f(0,1),grass.xy);
-      best=k;
+      h.t=blade.t;h.kind=t;h.n=blade.n;h.uv=blade.uv;best=k;strand=blade.token&1023u;
       if(shadow){return h;}
     }else{
       var x=turn(o,z.w,a.x);var y=turn(d,z.w,a.x);
@@ -321,12 +541,12 @@ fn districtQuery(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32,lamp:u32,re
       if(t==14||t==19||t==9||t==7){
         tilt=load4(k+3u,dyn).zw;
         if(tilt.x==0.){tilt.y=1.;}
-        x=vec3f(x.x,tilt.y*x.y+tilt.x*x.z,tilt.y*x.z-tilt.x*x.y);
-        y=vec3f(y.x,tilt.y*y.y+tilt.x*y.z,tilt.y*y.z-tilt.x*y.y);
+        x=leanIn(x,tilt);
+        y=leanIn(y,tilt);
       }
       var normal=vec3f(0);var dist=0.;
       var coord:vec3f=vec3f(0.);
-      let isTree:bool=t==9&&a.z>=120.&&a.z<=128.;
+      let isTree:bool=t==9&&a.z>=120.&&a.z<=130.;
       if(t==9&&leafSheet(a.w,i32(a.z))){
        let blade=sheetQuery(x,y,z.xyz,a.w,h.t,shadow);
        if(blade.t<0.){continue;}
@@ -335,22 +555,31 @@ fn districtQuery(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32,lamp:u32,re
          if(most(sunFilter)>.05){continue;}
        }
        dist=blade.t;normal=blade.n;coord=blade.uv;
-       normal=vec3f(normal.x,tilt.y*normal.y-tilt.x*normal.z,tilt.y*normal.z+tilt.x*normal.y);
+       normal=leanOut(normal,tilt);
       }else if(isTree){
-       if(a.z>=126.){
+       if(a.z==130.){
+         let mass=thicketQuery(x,y,z.xyz,a.y,a.w,grassShear(tm,u[7]),h.t,shadow);
+         if(mass.t<0.){continue;}
+         if(shadow){
+           sunFilter*=mass.through;
+           if(most(sunFilter)>.05){continue;}
+         }
+         dist=mass.t;normal=mass.n;coord=mass.uv;
+       }else if(a.z>=126.){
          let wood:vec4f=woodHit(x,y,z.xyz,a.w,a.y,a.z);
          dist=wood.w;normal=wood.xyz;coord=x+y*dist;
        }else{
-         let leaf:LeafSample=leafHit(x,y,z.xyz,a.y,i32(a.z),a.w,h.t);
+         let leaf:LeafSample=leafHit(x,y,z.xyz,a.y,i32(a.z),a.w,select(u32(load4(k+3u,false).y),0u,dyn),h.t,shadow);
+         if(leaf.tn.w== -2.){sunFilter*=leaf.coord;if(most(sunFilter)>.02){continue;}h.t=.002;h.kind=9;return h;}
          dist=leaf.tn.w;normal=leaf.tn.xyz;coord=leaf.coord;
        }
        if(dist<0.||dist>=h.t){continue;}
        if(shadow&&a.z<126.){
          let path:f32=laminaDepth(coord.x,coord.y,coord.z)/max(.43,abs(dot(normal,y)));
-         sunFilter*=select(vec3f(.114,.294,.068),vec3f(.36,.157,.041),fract(a.w)>.56)*exp(.69*(1.-path));
+         sunFilter*=select(vec3f(.07,.16,.04),vec3f(.2,.1,.03),fract(a.w)>.56)*exp(.69*(1.-path));
          if(most(sunFilter)>.05){continue;}
        }
-       normal=vec3f(normal.x,tilt.y*normal.y-tilt.x*normal.z,tilt.y*normal.z+tilt.x*normal.y);
+       normal=leanOut(normal,tilt);
       }else if(t==9||t==14||t==15||t==12||t==18){
        // Match street.h. Solve for the chord around the nearest point
        // in unit-sphere space, with the ray first shifted near the object.
@@ -369,7 +598,7 @@ fn districtQuery(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32,lamp:u32,re
        }
        coord=unit*z.xyz;
        normal=normalize(unit/z.xyz);
-       if(t==14||(t==9&&tilt.x!=0.)){normal=vec3f(normal.x,tilt.y*normal.y-tilt.x*normal.z,tilt.y*normal.z+tilt.x*normal.y);}
+       if(t==14||(t==9&&tilt.x!=0.)){normal=leanOut(normal,tilt);}
        if(t==15&&dot(normal,y)>0.){normal=-normal;}
       }else{
        let inv=1./(y+vec3f(1e-12));let lo=(-x-z.xyz)*inv;let hi=(-x+z.xyz)*inv;
@@ -408,28 +637,55 @@ fn districtQuery(p:vec3f,d:vec3f,shadow:bool,primary:bool,cutoff:f32,lamp:u32,re
        }
       }
       if(compound){
-        coord=vec3f(coord.x,tilt.y*coord.y-tilt.x*coord.z,tilt.y*coord.z+tilt.x*coord.y)+stroke;
+        coord=leanOut(coord,tilt)+stroke;
         if(tilt.x!=0.){coord=vec3f(coord.z,coord.y,-coord.x);}
       }
-      if((t==7||t==19)&&tilt.x!=0.){normal=vec3f(normal.x,tilt.y*normal.y-tilt.x*normal.z,tilt.y*normal.z+tilt.x*normal.y);}
+      if((t==7||t==19)&&tilt.x!=0.){normal=leanOut(normal,tilt);}
       if(shadow&&t==7&&a.z==96.&&dist>.001&&dist<h.t){
         sunFilter*=vec3f(.976,.997,.986)*(1.-paneReflect(-dot(y,normal)));
         continue;
       }
-      if(dist>.001&&(dist<h.t||(dist==h.t&&k<best))){h=Hit(dist,t,turn(normal,z.w,-a.x),coord,z,a,vec2f(0),0u,tilt,vec2f(0));best=k;if(shadow){return h;}}
+      if(dist>.001&&(dist<h.t||(dist==h.t&&k<best))){h.t=dist;h.kind=t;h.n=turn(normal,z.w,-a.x);h.uv=coord;best=k;if(shadow){return h;}}
     }
    }
-   if(!dyn&&best>0u&&h.kind!=20&&h.kind!=4&&h.kind!=5){
-     h.coat=load4(best+3u,false).xy;
-     if(h.kind==7&&h.prop.z==93.&&h.prop.w==2.&&deckMetal(h.uv.x,h.uv.y,h.uv.z)>0.){
-       h.prop.z=95.;h.coat=vec2f(h.prop.y,6.);
+   if(best>0u){
+     let extra=load4(best+3u,dyn);
+     h.sz=load4(best+1u,dyn);h.prop=load4(best+2u,dyn);
+     h.velocity=vec2f(0);h.triangle=0u;h.tilt=vec2f(0,1);h.coat=vec2f(0);
+     if(h.kind==20||h.kind==21||h.kind==26){
+       h.triangle=best|select(0u,0x80000000u,dyn);
+       if(h.kind==26){h=skinLook(h,d,best,dyn);}
      }
-   }
-   if(dyn&&best>0u){
-     if(primary&&quick&&u[1033]>.5){h.velocity=load4(best+3u,true).xy;}
-     let first=1u+2u*end;let start=u32(load4(0u,true).y)/4u;
-     // Negative values refer to a rest transform in the moving tree.
-     if(first<start){h.coat=vec2f(-f32(first+(best-start)/4u),0.);}
+     else if(h.kind==9&&h.prop.z==129.){
+       // Once the mask has selected a root, prop.w is free to carry
+       // its strip identity. Keep displacements in the world frame.
+       h.prop.w=f32(strand);
+       if(primary&&quick&&u[1033]>.5&&u[1038]!=0.){
+         let height=p.y-load4(best,dyn).y+h.t*d.y;
+         let delta=grassShear(tm,u[7])-grassShear(tm-u[1038],u[7]);
+         h.velocity=vec2f(1.,-.39)*(height*delta/u[1038]);
+       }
+     }else if(h.kind==14||h.kind==19||h.kind==9||h.kind==7||h.kind>=22){
+       h.tilt=extra.zw;
+       if(h.tilt.x==0.){h.tilt.y=1.;}
+     }else if(!dyn&&(h.kind==1||h.kind==3)){
+       // A wall and a road stand level. Their last two words say what they are
+       // made of.
+       h.tilt=extra.zw;
+     }
+     // The words that say how fast a solid moves, or what coats it, are a corner there.
+     if(h.triangle!=0u){}
+     else if(dyn){
+       if(primary&&quick&&u[1033]>.5){h.velocity=extra.xy;}
+       let first=1u+2u*end;let start=u32(load4(0u,true).y)/4u;
+       // Negative values refer to a rest transform in the moving tree.
+       if(first<start){h.coat=vec2f(-f32(first+(best-start)/4u),0.);}
+     }else if(h.kind!=4&&h.kind!=5){
+       h.coat=extra.xy;
+       if(h.kind==7&&h.prop.z==93.&&h.prop.w==2.&&deckMetal(h.uv.x,h.uv.y,h.uv.z)>0.){
+         h.prop.z=95.;h.coat=vec2f(h.prop.y,6.);
+       }
+     }
    }
    if(shadow&&h.kind>0){return h;}
  }
@@ -448,9 +704,23 @@ fn tint(x:i32)->vec3f{
  }
 }
 var<private> day:f32;
+// The sun is up, or the Moon is the light (dist/night.js).
+fn sunOrMoon()->bool{return day>.045||u[2314]>0.||u[2206]>0.;}
 var<private> night:f32;
 var<private> dusk:f32;
 var<private> mist:vec3f;
+// The light of the sky on a street, and what is left of it for eyes far above.
+var<private> ambient:vec3f;
+var<private> streetUnit:f32=1.;
+// The air of a real place: what the dust takes in every km on the ground, all the
+// light on a level street, and how much brighter that is than on the planet.
+var<private> airDust:vec3f;
+var<private> groundLight:vec3f;
+var<private> airGain:f32;
+// The sky on level ground in the open. A still sends a ray for a part of it. Where no
+// ray goes, that part is the mean of the sky one sees (clearSky, tests/open-ground.c).
+var<private> openFill:vec3f;
+var<private> meanSky:vec3f;
 var<private> sunlight:vec3f;
 // Ray intersections with a distant gas giant and the plane of its rings.
 // The planet and the rings occlude one another for the observer and the sun.
@@ -547,9 +817,9 @@ fn dropWater(p:vec3f,d:vec3f,dist:f32)->vec3f{
  let dz:f32=d.z-drift*d.y;
  let X:f32=x-slope*p.y;
  let Z:f32=z-drift*p.y;
- let a:f32=dropBeam(X+dx*8.,Z+dz*8.);
- let b:f32=dropBeam(X+dx*19.,Z+dz*19.);
- let c:f32=dropBeam(X+dx*37.,Z+dz*37.);
+ let steps=vec3f(8.,19.,37.);var beams=vec3f(0.);
+ for(var i=0;i<3;i++){beams[i]=dropBeam(X+dx*steps[i],Z+dz*steps[i]);}
+ let a=beams.x;let b=beams.y;let c=beams.z;
  let shaft:f32=.31*a+.45*b+.24*c;
  let mu:f32=saturate(.14+.46*d.y+.34*dot(d,sun));
  let high:f32=smoothstep(-.42,.93,d.y);
@@ -666,23 +936,31 @@ fn dropPigment(c:i32,q:vec3f,k:f32,footprint:f32)->vec3f{
  }
  return dropMul(vec3f(.021,.136,.137),cloud);
 }
-// Wind-sheared cloud deck, in metres. Keep in sync with optics/street.h.
+// The clouds of a street, in metres. dist/clouds.js says what hangs there: how much of
+// the sky it covers (2169), where it begins (2170), how high it grows (2171), how dense it
+// is (2172), whether it comes in heaps or as a sheet (2173) and what it keeps of the sun
+// (2178). Keep in sync with optics/street.h.
+const cloudReach=46000.;
+// When the sun is far down the light of a street can be the Moon (dist/night.js). Its
+// direction stands in 3 and 4 then, and the height of the sun here.
+fn sunHeight()->f32{return select(u[4],u[2315],u[2314]>0.);}
 fn windOffset()->vec2f{
  return vec2f(1.,-.36)*tm*(1.8+4.2*u[7]);
 }
-fn cloudBase()->f32{return 1370.-640.*u[49];}
+fn cloudBase()->f32{return u[2298];}
 fn cloudCover(q:vec2f)->f32{
  let cells=noise(vec2f(1.74*q.x+.87*q.y,2.19*q.y-1.08*q.x),2048u);
  let curls=noise(vec2f(3.9*q.x-3.1*q.y+13.7,3.9*q.y+3.1*q.x-7.2),2048u);
- // Slot 1852 matches the deck to the observed cloud. See measuredDeck.
- return .64*cells+.36*curls+.237*u[49]+u[1852];
+ return .64*cells+.36*curls+u[2297];
 }
+// The deck goes with the height of the eye (approachShare), and so do its shadows. What
+// a closed sheet takes from the sun is gone already (the veil in streetLighting()).
 fn cloudShadow(p:vec3f)->f32{
- if(u[54]!=0.||sun.y<.026){return 1.;}
- let above=cloudBase()+.36*(458.+170.*u[49])-p.y;
+ if(u[54]!=0.||sun.y<.026||u[2296]==0.||u[2206]>0.){return 1.;}
+ let above=cloudBase()+.2*u[2299]-p.y;
  if(above<=0.){return 1.;}
- let q=(p.xz+vec2f(u[55],u[56])+windOffset()+sun.xz*(above/sun.y))/1800.+vec2f(.027,-.009);
- return 1.-.61*smoothstep(.5,.794,cloudCover(q))*smoothstep(0.,232.,above)*smoothstep(.026,.115,sun.y);
+ let q=(p.xz+vec2f(u[55],u[56])+windOffset()+sun.xz*(above/sun.y))/1800.;
+ return 1.-.86*(1.-u[2306])*smoothstep(.47,.6,cloudCover(q))*smoothstep(0.,232.,above)*smoothstep(.026,.115,sun.y)*approachShare();
 }
 fn billow(q:vec2f,y:f32)->f32{
  let i=floor(y);
@@ -691,6 +969,8 @@ fn billow(q:vec2f,y:f32)->f32{
  let b=noise(q+drift*(i+1.),4096u);
  return mix(a,b,smoothstep(0.,1.,y-i))-.5;
 }
+// Round heads with sharp creases between them, like those that rising air pushes out.
+fn heads(q:vec2f,y:f32)->f32{return .27-abs(2.*billow(q,y));}
 fn cloudChord(y:f32,b:f32,layer:f32)->vec2f{
  let c=(y-layer)*(12742000.+y+layer);let disc=b*b-c;
  if(disc<=0.){return vec2f(0);}
@@ -698,90 +978,287 @@ fn cloudChord(y:f32,b:f32,layer:f32)->vec2f{
  let near=c/far;
  return vec2f(min(near,far),max(near,far));
 }
+// How far a point lies inside a cloud, -1 to 1. q in units of 1800 m, h from the base (0)
+// to the top of the highest heads (1).
+fn cloudBody(q:vec2f,h:f32)->f32{
+ let rise=max(0.,h-.06);
+ return cloudCover(q)-.492-mix(.4*rise,.1*sq(rise),u[2301]);
+}
+// The heads of a cloud, larger ones first. fine: how much of the smallest one sees.
+fn cloudHeads(q:vec2f,h:f32,fine:f32)->f32{
+ let s=vec2f(10.*q.x+5.*q.y,11.*q.y-7.*q.x);let y=h*u[2299]/210.;
+ let a=.2*heads(s,y);
+ if(fine<=0.){return a;}
+ return a+.1*fine*heads(2.3*s+vec2f(1.1,-1.1)*s.yx,2.6*y+7.3);
+}
+// Mie's forward lobe and a wide one, 1 for light that goes everywhere alike.
+fn dropLobe(mu:f32,g:f32)->f32{let q=1.+g*g-2.*g*mu;return (1.-g*g)/(q*sqrt(q));}
 // RGB is the volume source. Alpha is the remaining transmittance.
+// The heat view: what a surface sends out by being warm, instead of the light that falls
+// on it. dist/heat.js works out the numbers from word 2168 on and says what they mean.
+// Light is power here, so sun, shadow and sky go the same way as ever. Only the words of
+// the answer differ: 0 is 45 degrees below the air, .9 the air, and 1 is 50 degrees.
+fn byHeat()->bool{return u[2168]==1.;}
+fn warmSky(y:f32)->f32{return max(.02,u[2176]-u[2177]*exp(-u[2178]/max(y,.02)));}
+// Of a slope: what the air and the clouds before it leave of it, and what they add.
+var<private> slopeVeil:vec2f;
+// How much a kilowatt of light warms it (x), and how warm it is without the sun of the last
+// hour (y). outside: how open it lies. glass: its share of window. moves: a body or a car.
+fn warmth(made:i32,ink:vec3f,glow:vec3f,face:vec3f,d:vec3f,outside:f32,grows:bool,glass:f32,walled:bool,moves:bool)->vec2f{
+ let n=normalize(face);let grey=dot(ink,vec3f(.3,.59,.11));
+ var deep=min(.9,grey+.1);var eps=.93;var store=900.;var leafy=grows;
+ if(made>=0){
+   let word=u32(aspect(u32(made),63));
+   if(word>0u){deep=sq(f32(word&127u)/127.);eps=f32((word>>13u)&63u)/63.;store=100.*f32(word>>19u);}
+   leafy=leafy||made==66||made==100;
+ }
+ let polish=select(glass,1.,eps<.5);
+ let wet=u[2175]*outside;var share=1.-.5*(grey+deep);
+ // A leaf sweats, and stays near the air in full sun.
+ if(leafy){share=.24;store=200.;eps=.97;}
+ // Skin and hair belong to a body, also to one that stands still.
+ let alive=moves||made==97||made==98;
+ if(alive&&made!=91){store=0.;}
+ share=mix(share,.14,glass)*(1.-.5*wet);eps=mix(eps,.84,glass);store*=1.-glass;
+ var gain=20./(u[2172]+u[2173]*store);
+ let thin=min(1.,store/600.);let thick=saturate(store/1200.-.5);
+ let early=max(0.,dot(vec4f(u[2182],u[2183],u[2184],u[2185]),vec4f(1.,n)));
+ let late=max(0.,dot(vec4f(u[2186],u[2187],u[2188],u[2189]),vec4f(1.,n)));
+ var own=.9+thin*(share*outside*mix(early,late,thick)+mix(u[2190],u[2191],thick));
+ own-=eps*(.5+.5*n.y)*outside*mix(mix(u[2192],u[2193],thin),u[2194],thick)+.05*wet;
+ let room=u[2197];
+ own=mix(room,own,outside);
+ if(walled){own+=(room-.9)*mix(.04,.15,glass);}
+ own+=min(.25,.03*most(glow));
+ if(alive){
+   // Skin is kept warm from inside, less so in the cold. Cloth lies between it and the air.
+   let skin=(78.-.25*max(0.,22.-u[2195])-u[2195])/50.;
+   if(made==97){own=skin;gain*=.3;}
+   else if(made==98){own=mix(own,skin,.45);}
+   else if(made>=79&&made<=86){own=mix(own,skin,.42);}
+   else if(made==91){own+=.2;}
+   else if(made==96){own+=.05;}
+ }
+ // What is not black mirrors the rest: a window and polished metal show the cold sky.
+ let facing=saturate(-dot(d,n));let mirrored=1.-eps+eps*polish*pow(1.-facing,5.);let up=reflect(d,n).y;
+ let around=mix(room,select(.9,warmSky(up),up>0.),outside);
+ return vec2f(share*gain*(1.-mirrored),mix(own,around,mirrored));
+}
+// Light that eyes do not see: how much of it a colour gives back. At 850 nm leaves are
+// white, most dyes are clear and show the cloth, water is black. At 360 nm nearly all is
+// dark but snow, metal and what a flower keeps for bees. Measured for all that names a
+// substance (optics/measured/beyond.csv), and a rule by its colour for the rest.
+// What the camera sees moves by one band: red takes the place of green, the unseen that of red.
+fn beyondInk(made:i32,ink:vec3f,grows:bool)->vec3f{
+ let eye=vec3f(.3,.59,.11);let grey=dot(ink,eye);
+ var word=0u;var shade=1.;
+ if(made>=0){
+   word=u32(aspect(u32(made),63));
+   if(word>0u){shade=clamp(grey/max(.002,dot(rowInk(u32(made)),eye)),.35,1.8);}
+ }
+ if(u[2168]==3.){
+   let far=select(min(.3,.03+.16*min(ink.x,min(ink.y,ink.z))),min(.95,sq(f32((word>>7u)&63u)/63.)*shade),word>0u);
+   return select(vec3f(ink.yz,far),vec3f(far),u[2171]>0.);
+ }
+ let leaf=select(saturate(6.*(ink.g/max(.001,max(ink.r,ink.b))-1.03)),1.,grows);
+ let far=select(mix(min(.9,grey+.08),min(.75,.34+1.4*grey),leaf),min(.95,sq(f32(word&127u)/127.)*shade),word>0u);
+ return select(vec3f(far),vec3f(far,ink.xy),u[2171]>0.);
+}
+// The flash: a lamp that burns for a nanosecond, and a clock that stands still. A surface
+// shows the light that is on it now. What comes by way of another surface has the longer
+// way, so it arrives later. All lengths are metres of light, .2998 of them a nanosecond.
+fn byFlash()->bool{return u[2168]==4.;}
+var<private> flashFrom:f32;
+fn byBand()->bool{return u[2168]==2.||u[2168]==3.;}
+// How much of a lamp made for eyes is left there.
+fn lampBand()->f32{return select(.3,.02,u[2168]==3.);}
 fn cloudSegment(p:vec3f,d:vec3f,farT:f32,coarse:bool)->vec4f{
- if(u[54]!=0.||u[4]< -.185){return vec4f(0,0,0,1);}
- let floorY=cloudBase();let depthY=458.+170.*u[49];
+ if(u[54]!=0.||u[2296]==0.||(sunHeight()< -.185&&!byHeat())||byFlash()){return vec4f(0,0,0,1);}
+ let floorY=cloudBase();let depthY=u[2299];let sheet=u[2301];
  let b=(6371000.+p.y)*d.y;
  let top=cloudChord(p.y,b,floorY+depthY);
- let entry=max(0.,top.x);let exit=min(min(top.y,farT),22000.);
+ let entry=max(0.,top.x);let exit=min(min(top.y,farT),cloudReach);
  if(entry>=exit){return vec4f(0,0,0,1);}
  let bottom=cloudChord(p.y,b,floorY);
- let phase=clamp(dot(sun,d),0.,1.);
- let forwardGlow=.034/pow(1.103-phase,1.5);
+ let mu=dot(sun,d);
+ // Light that has met few droplets keeps its way. After many it goes everywhere.
+ let once=.8*min(24.,dropLobe(mu,.82))+.2*dropLobe(mu,-.25);let twice=.6*dropLobe(mu,.45)+.4;
  // Stratify along the ray without consuming the path's sampling stream.
  let shift=select(unit(state^0x3ba1bc29u),.5,quick);
  let offsetXZ=p.xz+vec2f(u[55],u[56])+windOffset();
- let beam=sun.xz*(.068/max(.22,sun.y));
- let sunset=dusk*u[6]*smoothstep(-.127,-.02,u[4]);
- let beamColor=sunlight+vec3f(1.,.284,.095)*sunset*(.41+sq(phase));
- let lower=mix(vec3f(.027,.054,.124),vec3f(.198,.287,.43),day);
+ let dense=u[2300];
+ let sunset=dusk*u[6]*smoothstep(-.127,-.02,sunHeight());
+ // Clouds of a real place stand in the sunlight of their own height.
+ let beamColor=select(sunlight+vec3f(1.,.284,.095)*(sunset*.6*f32(u[2314]==0.)),sunAir(sun.y,.001*(floorY+.5*depthY))*airGain,u[1853]>0.&&u[2314]==0.);
+ let above=openFill*.9;let below=groundLight*.2+townGlow(.05);
+ let to=vec3f(sun.x/1800.,sun.y/depthY,sun.z/1800.);
  var lightSum=vec3f(0.);
  var through=1.;var gain=1.;
  for(var chord=0;chord<2;chord++){
    let startT=select(entry,max(entry,bottom.y),chord>0);
    let endT=select(min(exit,bottom.x),exit,chord>0);
    if(startT>=endT){continue;}
-   let stepT=max(min(select(216.,990.,coarse),(endT-startT)/select(8.,3.,coarse)),(endT-startT)/select(48.,10.,coarse));
-   let coarseFade=1.-smoothstep(130.,480.,stepT);
-   for(var i=0;i<48;i++){
-   let start=startT+f32(i)*stepT;let dt=min(stepT,endT-start);
-   if(dt<=0.||through<.012){break;}
-   let t=start+dt*shift;
-   let height=(p.y-floorY+t*d.y+sq(t)*(1.-sq(d.y))/12742000.)/depthY;
-   let q=(offsetXZ+t*d.xz)/1800.+vec2f(.075,-.025)*height;
-   let edge=cloudCover(q)-.492-.31*sq(max(0.,height-.19));
-   if(edge< -.25){continue;}
-   let shape=vec2f(10.*q.x+5.*q.y,11.*q.y-7.*q.x)+height*vec2f(.41,.59);
-   let margin=edge+.245*billow(shape,2.48*height+.81);
-   if(margin< -.123){continue;}
-   var fine=0.;
-   if(!coarse&&coarseFade>0.&&margin<.264){fine=billow(1.9*shape+vec2f(2.4,-2.4)*shape.yx,7.3*height+3.4);}
-   let density=smoothstep(-.048,.189,margin+.15*fine*coarseFade)*smoothstep(0.,.154,height)*smoothstep(0.,.18,1.-height);
-   if(density<=.001){continue;}
-   let shadow=smoothstep(.464,.775,cloudCover(q+beam));
-   let silver=exp(-2.52*(1.-height)*shadow-.96*density);
-   let extinction=1.-exp(-dt*.0078*density);
-   let fill=lower*(.92+.88*height-.22*u[49]);
-   let scatter=fill+beamColor*silver*(.34+forwardGlow);
-   let fog=exp(-(.000061+.000088*u[49])*t);
-   let weight=through*extinction*smoothstep(-.185,-.046,u[4])*(1.-smoothstep(10400.,22000.,t))*fog;
-   lightSum+=weight*scatter;
-   gain-=weight;
-   through*=1.-extinction;
+   // Fine steps in a cloud, long ones between them, and all of them longer far away.
+   let dt=max(select(16.+startT*.005,90.+startT*.016,coarse),(endT-startT)*select(.0125,.05,coarse));
+   var t=startT+dt*shift;
+   for(var i=0;i<select(96,24,coarse);i++){
+     if(t>=endT||through<.012){break;}
+     let h=(p.y-floorY+t*d.y+sq(t)*(1.-sq(d.y))/12742000.)/depthY;
+     let q=(offsetXZ+t*d.xz)/1800.+vec2f(.045,-.015)*h;
+     let body=cloudBody(q,h);
+     if(body< -.06){
+       // The field changes by less than 1 in 1800 m: nothing can be nearer.
+       t+=max(dt,(-.06-body)*700.);continue;
+     }
+     let edge=body+cloudHeads(q,h,select(1.-smoothstep(60.,190.,dt),0.,coarse))*(.3+.7*smoothstep(0.,.4,h));
+     let density=smoothstep(0.,.09,edge)*smoothstep(0.,.07,h)*smoothstep(0.,.1,1.-h);
+     if(density>.002){
+       // How much cloud lies between here and the sun: four looks, further and further.
+       var depth=0.;var s=24.;
+       for(var j=0;j<4;j++){
+         let mid=s*(.6+.6*shift);let hs=h+to.y*mid;
+         if(hs>1.){break;}
+         depth+=s*1.6*smoothstep(0.,.12,cloudBody(q+to.xz*mid,hs)+.05*(1.-sheet));s*=2.9;
+       }
+       depth*=dense;
+       let up=max(0.,1.-h)*depthY*dense*saturate(.35+1.9*body);
+       let extinction=1.-exp(-dt*dense*density);
+       // Two streams: with a scattering that leans forward by .8 a slab of the depth
+       // T lets 1/(1+.15 T) through, and the light inside falls evenly from top to base.
+       let wide=1./(1.+.17*depth);let open=1./(1.+.13*up);
+       let scatter=beamColor*(.25*(once*exp(-depth)+twice*.7*exp(-.3*depth))+.46*wide)
+         +above*(.12+.7*open)+below*(.55*(1.-.7*saturate(h)));
+       let fog=exp(-(.000028+.00009*u[49])*t);
+       let weight=through*extinction*smoothstep(-.185,-.046,sunHeight())*(1.-smoothstep(.6*cloudReach,cloudReach,t))*fog;
+       lightSum+=weight*scatter;
+       gain-=weight;
+       through*=1.-extinction;
+     }
+     t+=dt;
    }
  }
+ // A cloud is as warm as the air at its foot, by night as well.
+ if(byHeat()){return vec4f(vec3f((1.-through)*mix(.9,u[2181],exp(-.0001*entry))),through);}
  return vec4f(lightSum,clamp(gain,0.,1.));
 }
 fn cloudLight(background:vec3f,p:vec3f,d:vec3f,farT:f32,coarse:bool)->vec3f{
  let layer=cloudSegment(p,d,farT,coarse);
  return layer.xyz+layer.w*background;
 }
+// Hexagonal needles and plates bend light by 22 degrees at least, red a little less than
+// blue: a ring with a sharp inner edge. Plates that float level do it at the height of the
+// sun and make its two dogs (dist/clouds.js has their distance).
+fn iceEdge(x:f32,fall:f32)->vec3f{
+ let e=vec3f(x+.0050,x,x-.0065);
+ return smoothstep(vec3f(-.004),vec3f(.005),e)*exp(-max(vec3f(0.),e)*fall);
+}
+fn iceHalo(d:vec3f,mu:f32)->vec3f{
+ let much=u[2322];
+ if(much<=0.||mu<.6){return vec3f(0.);}
+ var ring=1.5*iceEdge(acos(mu)-.3815,22.);
+ let lean=u[2323];
+ if(lean>0.){
+   let turn=acos(min(1.,dot(d.xz,sun.xz)*inverseSqrt(dot(d.xz,d.xz)*dot(sun.xz,sun.xz)+1e-9)));
+   ring+=iceEdge(turn-lean,19.)*(9.*exp(-sq((asin(d.y)-asin(sun.y))/.013)));
+ }
+ return ring*much;
+}
+// What falling drops send back of the sun (dist/bow.js).
+fn bowLight(d:vec3f)->vec3f{
+ let much=u[2321];
+ if(much<=0.){return vec3f(0.);}
+ let x=acos(clamp(-dot(d,sun),-1.,1.))*(255./1.1170107);
+ if(x>=254.99){return vec3f(0.);}
+ let i=u32(x);let at=u32(u[2320])+i;let a=u32(u[at]);let b=u32(u[at+1u]);
+ let near=vec3f(vec3u(a,a>>8u,a>>16u)&vec3u(255u));let next=vec3f(vec3u(b,b>>8u,b>>16u)&vec3u(255u));
+ return mix(near*near,next*next,fract(x))*rgb(1860u)*(much*smoothstep(-.035,.16,sunHeight())*u[6]*smoothstep(-.02,.02,d.y));
+}
+// Fibres of ice nine kilometres up, combed along the wind. Thin enough for the sun to
+// shine through, so one look at them is all of them.
+fn highIce(p:vec3f,d:vec3f)->vec4f{
+ let amount=u[2302];
+ if(amount<=0.||p.y>8000.||u[54]!=0.||sunHeight()< -.185){return vec4f(0.,0.,0.,1.);}
+ let t=cloudChord(p.y,(6371000.+p.y)*d.y,9000.).y;
+ if(d.y<.015||t<=0.){return vec4f(0.,0.,0.,1.);}
+ let q=p.xz+vec2f(u[55],u[56])+3.*windOffset()+t*d.xz;
+ let a=.941*q.x-.339*q.y;var c=.941*q.y+.339*q.x;
+ let bend=noise(vec2f(a/6100.+3.1,c/4300.),512u);let patches=.62*noise(vec2f(a/11000.,c/6500.+.7*bend),1024u)+.38*bend;
+ c+=1500.*bend+260.*noise(vec2f(a/1900.,c/1700.),1536u);
+ // What is smaller than a pixel is left out, or it crawls.
+ let near=1.-smoothstep(30.,140.,t*terrainPixel());
+ let comb=.5*noise(vec2f(a/5200.,c/1100.),2560u)+.3*noise(vec2f(a/3100.,c/270.),3584u)+.2*mix(.5,noise(vec2f(a/1500.,c/90.),3072u),near);
+ // Fibres, or a thin veil over all of the sky.
+ let ice=mix(smoothstep(.7-.4*amount,1.15-.4*amount,patches)*sq(smoothstep(.2,.95,comb))*2.4,.3+.25*comb+.2*patches,u[2303]);
+ let mu=min(1.,dot(sun,d));
+ let beam=select(sunlight+vec3f(1.,.284,.095)*(dusk*u[6]*.4*f32(u[2314]==0.)),sunAir(sun.y,9.)*airGain,u[1853]>0.&&u[2314]==0.);
+ let light=beam*(.25*(.6*min(9.,dropLobe(mu,.75))+.9+iceHalo(d,mu)))+openFill*.45;
+ // Seen far off it drowns in the air between.
+ let cover=(1.-exp(-.85*amount*ice/max(.1,d.y)))*smoothstep(.015,.2,d.y)*approachShare();
+ return vec4f(light*cover,1.-cover);
+}
+fn overIce(behind:vec3f,p:vec3f,d:vec3f)->vec3f{let ice=highIce(p,d);return ice.xyz+ice.w*behind;}
+// The Moon as dist/heavens.js draws it for this eye, and what it covers.
+fn moonSeen(way:vec3f)->vec4f{
+ let at=u32(u[2311]);
+ if(at==0u){return vec4f(0.);}
+ let center=rgb(at);let delta=way-center;
+ let size=u[at+3u];let soft=max(.00006,.53*terrainPixel());let r=length(delta);
+ if(dot(way,center)<.9||r>size+soft){return vec4f(0.);}
+ let side=normalize(vec3f(center.z,0.,-center.x));let top=cross(center,side);
+ let q=clamp(48.*vec2f(dot(delta,side),dot(delta,top))/size+47.5,vec2f(0.),vec2f(94.99));
+ let i=vec2u(q);let f=fract(q);var sum=0.;
+ for(var k=0u;k<4u;k++){
+   let n=(i.y+(k>>1u))*96u+i.x+(k&1u);let byte=f32((u32(u[at+5u+n/3u])>>(8u*(n%3u)))&255u);
+   sum+=select(1.-f.x,f.x,(k&1u)>0u)*select(1.-f.y,f.y,k>1u)*4.*sq(sq(byte/255.));
+ }
+ let cover=1.-smoothstep(size-soft,size+soft,r);
+ return vec4f(vec3f(1.,.96,.88)*(u[at+4u]*sum*cover),cover);
+}
+// Lamps light the air over a town, most where one looks through much of it.
+fn townGlow(y:f32)->vec3f{return vec3f(1.,.77,.52)*(u[2309]*1.1/(.1+max(0.,y)));}
+// 0.53 degree solar diameter. Filter a subpixel sun with the ray cone.
+// Around it lies the light that a lens scatters, on a street also that of its haze.
+// The Moon is drawn darker than its light says (moonSeen), and so is the glow around it.
+fn sunDisc(d:vec3f,hazy:f32)->f32{
+ let mu=min(1.,dot(sun,d));
+ if(mu<=.9){return 0.;}
+ let r=.00465;
+ let f=clamp(.53*terrainPixel(),.00013,.09);
+ let a=max(f,r);
+ let b=min(f,r);
+ let disc=(1.-smoothstep(a-b,a+b,length(d-sun)))*sq(r/a);
+ return select(68.*disc,0.,u[2314]>0.)+select(1.,.12,u[2314]>0.)*mix(.0001*smoothstep(.9,.97,mu),.00056*smoothstep(.98,.992,mu),hazy)/(1.00013-mu);
+}
 fn clearSky(d:vec3f,indirect:bool,column:f32)->vec3f{
+ if(byHeat()){return vec3f(warmSky(d.y));}
+ if(byFlash()){return vec3f(.0025,.003,.005);}
  let mu=min(1.,dot(sun,d));
  let y=clamp(d.y,0.,1.);
  let zenith=1.-exp(-y*(4.9-2.1*u[49]));
  let air=mix(vec3f(.005,.012,.033),vec3f(.026,.133,.355),day)+vec3f(.014,.034,.083)*day*(1.+mu*mu);
- var col=mix(mist,air,zenith);
+ var col=mix(mist,air*streetUnit,zenith);
  let gold=dusk*pow(max(mu,0.),5.)*exp(-3.2*y);
- col+=vec3f(1.,.348,.086)*gold*1.66;
+ col+=vec3f(1.,.348,.086)*(gold*1.66*streetUnit);
  col+=sunlight*(.0042+.012*u[49])/pow(1.057-mu,1.5);
  col*=column;
- if(!indirect&&mu>.98){
-   let r=.00465;
-   let f=clamp(.53*terrainPixel(),.00013,.09);
-   let a=max(f,r);
-   let b=min(f,r);
-   let disc=(1.-smoothstep(a-b,a+b,length(d-sun)))*sq(r/a);
-   col+=sunlight*(68.*disc+.00056*smoothstep(.98,.992,mu)/(1.00013-mu));
- }
+ if(!indirect){col+=sunlight*sunDisc(d,1.);}
  return col;
+}
+// The flash itself, before the clouds.
+fn boltLight(d:vec3f)->vec3f{
+ if(u[2206]<=0.||d.y<0.){return vec3f(0.);}
+ let top=u[2208];var aside=atan2(d.x,d.z)-u[2207];
+ aside-=6.2831853*floor(aside/6.2831853+.5);
+ let x=aside/top;let h=d.y/(max(.02,length(d.xz))*top);let key=u[2209];
+ var shape=.05*exp(-3.*(x*x+sq(h-1.)));
+ if(key>=0.){shape=boltShape(x,h,key,streetFootprint(1.)/top);}
+ return vec3f(.8,.88,1.1)*(u[2206]*22.*shape);
 }
 fn sky(p:vec3f,d:vec3f,indirect:bool)->vec3f{
  if(u[54]<0.){return dropWater(p,d,1200.);}
  if(u[54]>0.){return meridian(d);}
- let col=clearSky(d,indirect,1.);
- return cloudLight(col,p,d,22000.,quick||pathDepth>0)*select(1.,u[51],indirect);
+ let col=overIce(clearSky(d,indirect,1.),p,d);
+ return cloudLight(col,p,d,cloudReach,quick||pathDepth>0)*select(1.,u[51],indirect)+boltLight(d);
 }
 fn cloth(k:f32)->vec3f{
  switch(i32(k*379.)%14){
@@ -818,6 +1295,139 @@ var<private> mirror:f32;
 var<private> wetRay:vec3f;
 var<private> wetGain:f32;
 var<private> nextDiffuse:vec3f;
+// The gloss of the substance that is being lit. A path keeps it over all of its
+// shadow rays, so these are few words: the row, its colour and the spread of its
+// slopes. 0: there is none, below 0: a mirror whose ray finds the sun and the
+// lamps by itself.
+var<private> glossOf:u32;
+var<private> glossInk:vec3f;
+var<private> glossWide:f32;
+// What it mirrors of the sun and the lamps.
+var<private> glints:vec3f;
+// One over the chance that the path goes on in the gloss, 0 if it does not.
+var<private> nextGloss:f32;
+// The part of an even light from all around that leaves in the gloss, and what
+// it leaves to the colour below.
+struct Below{ink:vec3f,share:vec3f}
+// What the flakes below the clear coat send back, taken from the colour below it.
+var<private> flakes:vec3f;
+fn underGloss(id:u32,ink:vec3f,lost:f32,n:vec3f,d:vec3f,scattered:bool)->Below{
+ glossWide=lobeWidth(id,lost);
+ if(glossWide<=0.){return Below(ink,vec3f(0.));}
+ // Something that is only seen by a scattered ray needs no sharp image.
+ if(scattered){glossWide=max(glossWide,.12);}
+ glossOf=id;glossInk=ink;
+ let lobe=lobeOf(id,ink,glossWide);
+ let share=lobeShare(lobe,max(.001,-dot(normalize(n),d)));
+ let rest=belowGloss(lobe,ink,share);
+ flakes=rest*flakesOf(id);
+ return Below(rest-flakes,share);
+}
+// l: the light that a source leaves on the surface.
+fn catchLight(l:vec3f,wi:vec3f,wide:f32,n:vec3f,d:vec3f){
+ if(glossWide>0.){glints+=bandProduct(lobeLight(lobeOf(glossOf,glossInk,glossWide),normalize(n),d,wi,wide),l);}
+ if(flakes.y>0.){glints+=bandProduct(flakes*lobeLight(flakeLobe(.09),normalize(n),d,wi,wide),l);}
+}
+// Go on in the gloss. Choosing a facet by its visible area leaves the Fresnel
+// term and the masking of the way out. A masked ray meets one more facet.
+// n: the normal of the relief, a unit vector.
+fn glossPath(light:vec3f,weight:vec3f,point:vec3f,normal:vec3f,n:vec3f,d:vec3f)->Event{
+ let lobe=lobeOf(glossOf,glossInk,abs(glossWide));let width=sqrt(lobe.a2);
+ let facet=facetOn(n,d,width,width,0.);
+ let gain=lobeRest(lobe,facet.w,lobeFresnel(lobe,-dot(d,facet.xyz)));
+ let face:vec3f=select(-normal,normal,dot(d,normal)<0.);
+ var ray=reflect(d,facet.xyz);
+ ray-=face*(2.*min(0.,dot(ray,face)));
+ diffuseCone=max(diffuseCone,.5*width);shiny=true;
+ return scatterPath(light,weight*gain*nextGloss,point+face*.003,ray,select(-2,-1,glossWide<0.));
+}
+// How much of a point is the glass in front of a room.
+var<private> glazing:f32;
+// Where the pane in it faces.
+var<private> glassFace:vec3f;
+// How much of a colour each metre of the water takes that was shaded last.
+var<private> boundaryLoss:vec3f;
+// A name for a surface. Rays share their light only under one name, so every
+// face of a box has its own, and so have the pitches of a roof, the ends of a
+// turned solid and the glass in a wall. A hull that turns keeps the names of its
+// faces. A limb of somebody who moves swings as the older parts of a body do.
+// The first two numbers are what the solid says, so that the rest of it need not
+// be kept until its look is known.
+fn nameOf(h:Hit)->vec2f{
+ // One full half-precision exponent band for the 1024 stable strip tags.
+ if(h.kind==9&&h.prop.z==129.){return vec2f(-9.,8192.+8.*h.prop.w);}
+ // A skin that moves bends as well. It has the name of a swinging limb, or else of one
+ // that stands still. Its own colour changes from place to place.
+ if(h.kind==26){return vec2f(select(24.,14.,h.sz.w>0.),fract(h.prop.z*.3719));}
+ var key=fract(h.prop.y*13.719);var glass=0.;
+ if(h.kind==1||h.kind==6||h.kind==21||(h.kind==7&&h.prop.z!=93.&&h.prop.z!=95.)){
+   key+=dot(h.n,vec3f(.3717,1.9313,2.7129));glass=.5;
+ }else if(h.kind==22&&abs(turnedFrame(h.uv,i32(h.prop.w)&3).y)>.99999*h.sz.y){key+=.41;
+ }else if(h.kind==25){key+=dot(intoSolid(h,h.n),vec3f(.3717,1.9313,2.7129));}
+ return vec2f(select(f32(h.kind),14.,h.kind==24&&h.coat.x<0.)+glass,key);
+}
+fn surfaceName(name:vec2f)->f32{
+ if(name.x<-8.){return name.y;}
+ let kind=floor(name.x);
+ // In a wide gloss every ray finds something else. The memory of a moving
+ // frame has to know (surface() in optics/recall.py).
+ return 64.*(select(kind,23.,nextGloss>0.&&glossWide>.002)+1.)+floor(fract(name.y+select(0.,.41,name.x>kind&&glazing>.5))*64.);
+}
+// The radiance of a surface under plain light, through the air in front of it.
+// A joint, a letter or a lane mark is not light and must not cost samples.
+fn plainLook(a:vec3f,e:vec3f,l:vec3f,n:vec3f,wet:f32,h:Hit,p:vec3f,d:vec3f)->vec3f{
+ // The room behind a window is a formula too. What its glass reflects is not:
+ // leave some light to measure that against in a dark one. Open country (wet
+ // below 0) already holds the air before it.
+ if(wet<0.){return a*l+e;}
+ var own=a*l+e+.12*glazing*mist+glints;
+ if(h.kind==4){
+   let share=wetFresnel(-dot(d,n),u[43]);
+   own=own*(1.-share)+mirrorImage(p+d*h.t,reflect(d,n),share);
+ }else if(wet>0.){own+=mirrorImage(p+d*h.t,wetRay,wet);}
+ if(u[54]<0.){return dropFog(own,p,d,h.t);}
+ return throughAir(own,p,d,h.t);
+}
+// The look of a mirror is the look of what it shows. Where the world has also
+// been drawn as the ground mirrors it (bit 8, optics/sight.py), the next step
+// of the path adds that by the same formulas. Without it haze stands in, as it
+// does for a mirror within a mirror.
+var<private> reflecting:bool;
+// The way light swings, as in optics/polar.h: the three colours are three filters, at 0, 60
+// and 120 degrees.
+var<private> shiny:bool;
+fn threeFilters(share:f32,e:vec3f,d:vec3f)->vec3f{
+ let side=normalize(cross(d,vec3f(0.,1.,0.)));let up=cross(side,d);
+ let x=dot(e,side);let y=dot(e,up);let all=max(1e-6,x*x+y*y);
+ let c=share*(x*x-y*y)/all;let s=share*2.*x*y/all;
+ return vec3f(1.+c,1.-.5*c+.8660254*s,1.-.5*c-.8660254*s);
+}
+fn polarised(made:Event,d:vec3f,depth:i32,sky:bool)->Event{
+ var e=made;let eye=vec3f(.3,.59,.11);
+ let blue=saturate(2.2*(1.-e.light.x/max(1e-5,e.light.z)));
+ e.light=vec3f(dot(e.light,eye));e.weight=vec3f(dot(e.weight,eye));
+ if(depth==0&&sky){
+   let beam=normalize(vec3f(sin(u[3])*cos(u[4]),sin(u[4]),cos(u[3])*cos(u[4])));
+   let c=dot(d,beam);let through=threeFilters(.8*blue*(1.-c*c)/(1.+c*c),cross(d,beam),d);
+   e.light*=through;firstLook=vec3f(dot(firstLook,eye))*through;
+ }
+ let turn=e.direction-d;
+ if(depth==0&&!e.transfer&&dot(turn,turn)>.0001&&e.weight.x>0.&&(shiny||e.medium==-1)){
+   let facet=normalize(turn);let mu=saturate(-dot(d,facet));let bent=sqrt(1.-(1.-mu*mu)/2.25);
+   let ps=(mu-1.5*bent)/(mu+1.5*bent);let pp=(bent-1.5*mu)/(bent+1.5*mu);let s=ps*ps;let p=pp*pp;
+   e.weight*=threeFilters((s-p)/(s+p),cross(d,facet),d);
+ }
+ return e;
+}
+fn mirrorImage(at:vec3f,ray:vec3f,share:f32)->vec3f{
+ if(pathDepth>0||(u32(u[1019])&8u)==0u){return share*mist;}
+ reflecting=true;
+ return vec3f(0.);
+}
+fn addLook(look:vec3f,bounce:bool){
+ let own=select(look,vec3f(dot(look,vec3f(.3,.59,.11))),u[2168]==10.);
+ if(bounce){firstLook+=pathWeight*own;reflecting=false;}else{firstLook=passed+pathWeight*own;}
+}
 var<private> scatterNormal:vec3f;
 // [cell offset, unindexed count, total candidates] in practical.js.
 fn lightsAt(pos:vec3f)->vec3u{
@@ -835,7 +1445,7 @@ fn lightsAt(pos:vec3f)->vec3u{
 fn propOffset(i:u32)->u32{return select(1384u,64u,i<24u)+8u*i;}
 fn lampAt(span:vec3u,i:u32)->u32{
  if(i>=span.y){return u32(u[span.x+i-span.y]);}
- return select(2104u,256u,i<8u)+8u*i;
+ return select(2296u,256u,i<8u)+8u*i;
 }
 // Match the previous vertex's direct-light range, taper and depth.
 fn unsampledLamp(id:f32,origin:vec3f,depth:i32)->f32{
@@ -853,11 +1463,27 @@ fn unsampledLamp(id:f32,origin:vec3f,depth:i32)->f32{
 // Where the satellites saw an open sky the air is clean as well. Slot
 // 1852 is zero without a survey and returns to zero in a storm.
 fn airLoad()->f32{return 1.-.6*smoothstep(.12,.42,-u[1852]);}
+// The mean along a segment of what is even below the height 0 and thins out
+// above it by a factor e in every 1/k metres.
+fn airBetween(low:f32,high:f32,k:f32)->f32{
+ if(high<=0.){return 1.;}
+ let z=max(0.,low);let q=(high-z)*k;
+ var mean=1.-q*(.5-q*.16666667);
+ if(q>=.01){mean=(1.-exp(-q))/q;}
+ mean*=exp(-z*k);
+ return select(1.+(mean-1.)*high/max(high-low,1e-9),mean,low>=0.);
+}
 fn streetTransmittance(t:f32,y0:f32,y1:f32)->vec3f{
  if(u[54]<0.){
    let water:f32=exp(-t*(.026+.066*u[49])*(1.+.014*t));
    let red:f32=exp(-.022*t);
    return vec3f(red,.96+.04*red,1.)*water;
+ }
+ // The air of a real place, as far as one sees in it (dist/air.js).
+ if(u[1853]>0.){
+   let low=min(y0,y1);let high=max(y0,y1);
+   var fog=0.;if(u[1855]>0.){fog=t*u[1855]*airBetween(low,high,u[1856]);}
+   return exp(-(vec3f(.0048,.0119,.0297)*airBetween(low,high,1./8000.)+airDust*airBetween(low,high,u[1854]))*(.001*t)-fog);
  }
  // Match the analytic surface layer integral in street.h.
  if(scene[0].w>0.||u[63]>0.){return vec3f(exp(-t*airLoad()*(.000066+u[49]*.0011+u[48]*.0003)));}
@@ -883,6 +1509,127 @@ fn streetTransmittance(t:f32,y0:f32,y1:f32)->vec3f{
  }
  return vec3f(exp(-t*airLoad()*density));
 }
+// Sunlight behind the clear air, h km above the sea. l: sine of the altitude of
+// the sun. White paper that lies under a high sun and a clear sky has the value
+// 1.5 for a camera that is balanced for daylight. See optics/street.h.
+fn sunAir(l:f32,h:f32)->vec3f{
+ let rise=l+.01772*sqrt(h);let up=max(0.,rise);let m=1./(up+.025*exp(-11.*up));
+ return vec3f(1.826,1.858,1.926)*smoothstep(-.016,.016,rise)*
+   exp(-m*(vec3f(.0502,.1070,.2302)*exp(-h/8.)+vec3f(.0728,.0914,.1271)*exp(-h/1.4)+vec3f(.0372,.0229,.0009)));
+}
+// Ozone leaves the twilight blue after the direct beam has gone.
+fn twilight(l:f32)->vec3f{
+ return vec3f(.0016,.0030,.0075)+vec3f(.0031,.0075,.0125)*(smoothstep(-.25,-.02,l)*(1.-smoothstep(.02,.30,l)));
+}
+// The clear sky on level ground in the same measure.
+fn planetSky(l:f32)->vec3f{
+ let up=max(0.,l);
+ return twilight(l)+vec3f(.1668,.2619,.4933)*up/(up+vec3f(.2544,.2964,.4333));
+}
+// The clear air on a ray, from the pavement to space. One integral over the gas
+// that thins out in 8 km, the dust in 1.4 km and the ozone around 22 km. Four
+// steps lead to the lowest point of the ray and four beyond it, short where the
+// air is dense. Light that turns towards the eye once has come through the air
+// above the step. The constants, and the light that turns more often, are a fit
+// to a Monte Carlo of the same air around a round Earth (tests/reference/air.c).
+// The place of the eye is meant from the centre of the Earth, in km. b: place
+// times ray, q: square of the place less that of the ground, light: place times
+// direction of the sun, turn: cosine of ray and sun, dust: 1 on a clear day.
+var<private> airAdds:vec3f; // the light of the air itself
+var<private> airLeft:vec3f; // how much of the light from the end of the ray remains
+var<private> airGlow:vec3f; // how much of the glow of the land below turns into the ray
+fn alongAir(b:f32,q:f32,turn:f32,light:f32,until:f32,dust:f32,origin:f32){
+ airAdds=vec3f(0.);airGlow=vec3f(0.);airLeft=vec3f(1.);
+ let disc=b*b-q;let eye=q/(earthR+sqrt(earthR*earthR+q));let start=max(eye,origin);let top=clamp(start+24.,40.,80.);
+ if(select(eye>top,disc+top*(2.*earthR+top)<=0.,b<0.)){return;}
+ // The steps end at set heights over the lowest point, so rays on both sides of
+ // the horizon are alike.
+ let ground=b<0.&&disc>0.;let roof=min(start,top);let side=max(0.,b);
+ let foot=select(select(eye,-disc/(earthR+sqrt(max(0.,earthR*earthR-disc))),b<0.),0.,ground);
+ var near=select(0.,(eye-roof)*(2.*earthR+eye+roof)/(-b+sqrt(max(0.,disc+roof*(2.*earthR+roof)))),b<0.&&eye>roof);
+ let ray=.1875*(1.+turn*turn);let bend=1.49-1.4*turn;let ahead=.1186/(bend*sqrt(bend));
+ let gas=vec3f(.04301,.09689,.2186);let grain=vec3f(.06784,.08216,.09728)*dust;
+ let last=select(8,4,ground);
+ for(var i=select(4,0,b<0.);i<last&&near<until;i++){
+   let u=.25*f32(select(i-3,3-i,i<4));var next=0.;
+   if(i<4){let z=foot+(roof-foot)*u*u;next=(eye-z)*(2.*earthR+eye+z)/(-b+sqrt(max(0.,disc+z*(2.*earthR+z))));}
+   else{let z=(top-foot)*u*u*u*u;let w=z*(2.*earthR+2.*foot+z);next=max(0.,-b)+w/(side+sqrt(side*side+w));}
+   next=min(next,until);
+   if(next<=near){continue;}
+   let step=next-near;let s=.5*(next+near);let w=q+s*(2.*b+s);let z=max(0.,w/(earthR+sqrt(max(0.,earthR*earthR+w))));let l=(light+s*turn)/(earthR+z);
+   near=next;
+   // How much air the sun shines through. Below the horizontal its light has been
+   // lower than the step, in denser air.
+   let thin=exp(-z/8.);let low=exp(-z/1.4);let x=abs(l);
+   var m=1./(x+.02974*exp(-9.572*x));var n=1./(x+.01269*exp(-70.71*x));
+   if(l<0.){m=67.25*exp(min(30.,398.2*x*x))-m;n=157.6*exp(min(30.,2275.4*x*x))-n;}
+   let over=(1.-smoothstep(7.,37.,z))/sqrt(x*x+.0069*max(.1,1.-z/22.));
+   let rise=l+.01772*sqrt(z);let dusk=select(rise+.01325,.01325*exp(min(0.,rise)/.01325),rise<0.);
+   let g=gas*(thin*step/8.);let grains=grain*(low*step/1.4);let both=g+grains;
+   let all=both+vec3f(.0605,.03622,0.)*(max(0.,1.-abs(z-22.)/15.)*step/15.);let gone=exp(-all);
+   let hold=airLeft*select((1.-gone)/max(vec3f(1e-9),all),1.-.5*all,all<vec3f(.001));
+   let sunny=vec3f(2.339,2.509,3.047)*exp(-(vec3f(.04165,.03471,.02946)*over+gas*(thin*m)+grain*(low*n)))*smoothstep(-.1584,.1584,rise);
+   let more=vec3f(.05605,.07186,.09761)*(dusk*sqrt(thin)/(dusk+.122));
+   airAdds+=hold*(sunny*(g*ray+grains*ahead)+both*more);
+   airGlow+=hold*(g*.5547+grains*(.5547-.3956*(b+s)/(earthR+z)))*(1.-.3075*(1.-thin));
+   airLeft*=gone;
+ }
+}
+// What lies at the end of the ray sends its light on detours as well: its own on
+// a short way, that of the land all around on a long one. Returns what remains.
+fn overLand(glow:vec3f)->vec3f{
+ airAdds+=airGlow*glow*(1.-airLeft);
+ return airLeft*(1.+airGlow);
+}
+// The transmittance of a segment, and what the air adds on it: airColour for
+// every part of the light that it takes. Along the ground that is the colour of
+// the horizon. Who looks down from a height y0 sees the ground through a thin
+// blue layer. Light of the ground that comes on a detour is that of the ground
+// all around. A mist looks alike from everywhere. c: cosine of ray and sun.
+var<private> airColour:vec3f;
+// Above the roofs of a place its own sky and mist turn into the measured ones.
+fn aloft(eye:f32)->f32{return smoothstep(.3,2.5,eye);}
+// The colour of the wide country around a real place (dist/surroundings.js).
+fn country()->vec3f{return rgb(1153u);}
+// Dust of the place for one of a clear day.
+fn dusty()->f32{return airDust.y/.0671;}
+// How much of a segment shows that measured air. The rest looks like a mist.
+var<private> fogLeft:f32; // what a fog on the ground lets through there
+fn airShare(t:f32,y0:f32,y1:f32)->f32{
+ fogLeft=1.;
+ if(!(y0>100.&&u[1853]>0.&&u[54]>=0.)){return 0.;}
+ if(u[1855]>0.){fogLeft=exp(-t*u[1855]*airBetween(min(y0,y1),max(y0,y1),u[1856]));}
+ return smoothstep(100.,400.,y0)*mix(smoothstep(0.,.06,abs(y1-y0)/max(t,1e-3)),1.,aloft(.001*y0))*(1.-smoothstep(2.7,11.,dusty()))*fogLeft;
+}
+fn streetAir(t:f32,y0:f32,y1:f32,c:f32)->vec3f{
+ var left=streetTransmittance(t,y0,y1);
+ if(byHeat()){airColour=vec3f(.9);return vec3f(exp(-u[2196]*t));}
+ if(byFlash()){airColour=vec3f(0.);return vec3f(1.);}
+ let share=airShare(t,y0,y1);
+ airColour=mist;
+ if(share>0.){
+   let h=.001*y0;let r=earthR+h;
+   alongAir(r*(y1-y0)/max(t,1e-3),h*(2.*earthR+h),c,r*sun.y,.001*t,dusty(),u[1819]);
+   left=mix(left,airLeft*(1.+airGlow)*fogLeft,share);
+   let adds=airGlow*(1.-airLeft)*groundLight*country()+airAdds*airGain;
+   airColour=mix(mist,adds/max(vec3f(1e-6),1.-left),share);
+ }
+ return left;
+}
+// What comes from a surface at the distance t, behind the air in front of it.
+fn throughAir(light:vec3f,p:vec3f,d:vec3f,t:f32)->vec3f{
+ let left=streetAir(t,p.y,p.y+d.y*t,dot(d,sun));
+ return mix(airColour,light,left);
+}
+// What the air before a mountain lets through. It adds airColour to the rest.
+// Mountains of a real place stand in the same air as its streets.
+fn mountainAir(p:vec3f,d:vec3f,t:f32,extinction:f32)->vec3f{
+ if(u[1853]>0.){return streetAir(t,p.y,p.y+d.y*t,dot(d,sun));}
+ airColour=mist;
+ return vec3f(exp(-t*extinction));
+}
+// The table of substances (optics/substance.py) lies behind the prints.
+fn aspect(row:u32,slot:i32)->f32{return bitcast<f32>(glyph[1061376u+64u*row+u32(slot)]);}
 fn printInk(index:u32)->vec3f{
  let rgba:u32=glyph[index];
  let v:vec3f=vec3f(f32(rgba&255u),f32((rgba>>8u)&255u),f32((rgba>>16u)&255u))*(1./255.);
@@ -899,10 +1646,8 @@ fn reliefNoise(p:vec2f,footprint:f32)->vec3f{
  let k:u32=u32(i32(floor(p.y)))*83839u+u32(u[0])+u32(i32(floor(p.x)));
  let f:vec2f=fract(p);
  let s:vec2f=f*f*(3.-2.*f);
- let a:f32=unit(k);
- let b:f32=unit(k+1u);
- let c:f32=unit(k+83839u);
- let d:f32=unit(k+83840u);
+ let w=units(k+vec4u(0u,1u,83839u,83840u));
+ let a:f32=w.x;let b:f32=w.y;let c:f32=w.z;let d:f32=w.w;
  let low:f32=mix(a,b,s.x);
  let high:f32=mix(c,d,s.x);
  return vec3f(mix(.5,mix(low,high,s.y),weight),6.*f*(1.-f)*vec2f(mix(b-a,d-c,s.y),high-low)*weight);
@@ -945,57 +1690,898 @@ fn rockNormal(n:vec3f,bump:vec3f)->vec3f{
  let g:vec3f=vec3f(bump.y,.47*bump.y-.74*bump.z,bump.z);
  return normalize(n*(1.+dot(g,n))-g);
 }
+// Directions between the world and the frame of a box or a turned solid.
+fn leanOf(h:Hit)->vec2f{return select(h.tilt,vec2f(0.,1.),h.kind==1||h.kind==3);}
+fn intoSolid(h:Hit,v:vec3f)->vec3f{
+ let x=turn(v,h.sz.w,h.prop.x);let s=leanOf(h);
+ return leanIn(x,s);
+}
+fn outOfSolid(h:Hit,x:vec3f)->vec3f{
+ let s=leanOf(h);
+ return turn(leanOut(x,s),h.sz.w,-h.prop.x);
+}
+// Lean a normal against the slope g. Its mean over a relief stays what it was.
+// A flank that turns away from the sun loses what the other one gains, but
+// never more than all of it.
+fn reliefOn(n:vec3f,slope:vec3f,beam:vec3f)->vec3f{
+ let g=slope-n*dot(slope,n);
+ let facing=dot(n,beam);let lean=abs(dot(g,beam));
+ return n-g*select(1.,facing/lean,facing>0.&&lean>facing);
+}
 fn cellSeed(i:f32,j:f32)->f32{
  return unit(u32(i32(i))*70423u+u32(i32(j))*106013u+u32(u[0]));
 }
-fn practicalLight(diffuse:vec3f,pos:vec3f,n:vec3f,except:f32,lamina:bool,leafDepth:f32,budget:i32,receiver:u32)->vec3f{
- var l=diffuse;
+// The light of one lamp on a surface if nothing is in the way. w: squared
+// distance, 0 if the lamp does not count.
+fn lampOn(j:u32,pos:vec3f,n:vec3f,ignore:f32,leaf:bool,leafDepth:f32)->vec4f{
+ let ray=rgb(j)-pos;let l2=dot(ray,ray);
+ if(l2>=625.||l2<.0001||u[j+7u]==ignore){return vec4f(0.);}
+ var nl=dot(n,ray)/sqrt(l2);
+ if(nl<=0.){if(!leaf){return vec4f(0.);}nl*=-exp(-.45*leafDepth/max(.35,-nl));}
+ let r2=sq(u[j+3u]);
+ return vec4f(rgb(j+4u)*(nl*8.*r2/(l2+r2)*(1.-smoothstep(324.,625.,l2))),l2);
+}
+// All head lamps and stop lamps of vehicles on a surface (optics/beams.wgsl).
+const beamWide=.0144;
+fn beamGlow(pos:vec3f,n:vec3f,d:vec3f,leaf:bool,leafDepth:f32)->vec3f{
+ var sum=vec3f(0.);
+ let first=u32(u[1951])+1u;let count=u32(u[first-1u]);let shift=select(tm-u[38],0.,quick);
+ for(var i=0u;i<count;i++){
+   let j=first+12u*i;
+   let one=beamColour(u[j+11u])*(beamFlux(j,-1.,pos,n,leaf,leafDepth,shift)+beamFlux(j,1.,pos,n,leaf,leafDepth,shift));
+   if(one.x>0.){
+     let ray=beamRay(j,0.,pos,shift);let l2=dot(ray,ray);
+     sum+=one;catchLight(one,ray/sqrt(l2),.25*beamWide/l2,n,d);
+   }
+ }
+ return sum;
+}
+fn lampGlow(pos:vec3f,n:vec3f,d:vec3f,ignore:f32,leaf:bool,leafDepth:f32)->vec3f{
+ var sum=vec3f(0.);
+ if(u[1951]>0.){sum=beamGlow(pos,n,d,leaf,leafDepth);}
+ if(u[53]<=0.){return sum;}
+ let span=lightsAt(pos);
+ for(var i=0u;i<span.z;i++){
+   let j=lampAt(span,i);
+   let one=lampOn(j,pos,n,ignore,leaf,leafDepth);
+   sum+=one.rgb;
+   if(one.w>0.){catchLight(one.rgb,(rgb(j)-pos)/sqrt(one.w),.25*sq(u[j+3u])/one.w,n,d);}
+ }
+ return sum;
+}
+// A moving view already knows that sum for every pixel. Its paths only find
+// out how much of it is hidden, and one lamp each, drawn by its share of the
+// light, answers that without bias.
+fn lampDraw(pos:vec3f,n:vec3f,ignore:f32,leaf:bool,leafDepth:f32,span:vec3u,key:u32)->vec3f{
+ var sum=0.;var kept=1.;var drawn=0u;
+ for(var i=0u;i<span.z;i++){
+   let j=lampAt(span,i);
+   let w=most(lampOn(j,pos,n,ignore,leaf,leafDepth).rgb);
+   sum+=w;
+   if(w>0.&&unit(key^(0x1f98c713u+j*0x9e3779b1u))*sum<w){kept=w;drawn=j;}
+ }
+ return vec3f(f32(drawn),sum/kept,sum);
+}
+// The share of the open sky that comes to a point (a), and what the lamps of its
+// room send to and fro between the walls. sunlit: whether a line towards the sun
+// leaves the room through its front. See optics/street.h.
+var<private> sunlit:bool;
+fn openShare(p:vec3f,sun:vec3f)->vec4f{
+ var k=u32(u[1384]);
+ sunlit=true;
+ if(k>0u){let end=k+16u*u32(u[1385]);for(;k<end;k+=16u){
+   let x=p.x-u[k];let z=p.z-u[k+1u];let c=u[k+2u];let s=u[k+3u];
+   let across=x*c-z*s;let inward=x*s+z*c;
+   if(inward>-.09&&inward<u[k+6u]&&across>u[k+4u]&&across<u[k+5u]&&p.y<u[k+7u]&&p.y>u[k+11u]){
+     let inside=min(1.,(inward+.09)/.26);
+     if(inward>0.&&u[k+8u]>0.){
+       let reach=inward/max(.0001,-sun.x*s-sun.z*c);
+       sunlit=p.y+reach*sun.y<u[k+9u]&&abs(across+reach*(sun.x*c-sun.z*s))<u[k+8u];
+     }
+     return vec4f(inside*rgb(k+12u),1.+inside*(u[k+10u]-1.));
+   }
+ }}
+ return vec4f(0.,0.,0.,1.);
+}
+// What the sun and the lamps bring to a point, each with its own share of what a gloss
+// shows of them. A driver copies the walk through the city into every place that asks for
+// a shadow, so both ask in the same one. The sun comes first where cosine is above 0:
+// start is where its ray begins, and own the triangle that it does not see.
+struct Lighting{sun:vec3f,lit:f32,lamps:vec3f,gleam:vec3f,open:f32}
+// What a place asks for besides its lamps: the sun or a flash (way, span, and how much of it a
+// face takes), and whether snow finds the open sky above it.
+struct Asks{start:vec3f,cosine:f32,way:vec3f,span:f32,tint:vec3f,shine:f32,roof:vec3f,own:u32,land:bool,up:bool}
+fn practicalLight(pos:vec3f,n:vec3f,d:vec3f,except:f32,lamina:bool,leafDepth:f32,budget:i32,receiver:u32,asks:Asks)->Lighting{
+ var l=vec3f(0.);var light=Lighting(vec3f(0.),0.,vec3f(0.),vec3f(0.),0.);let before=glints;glints=vec3f(0.);
  let mounted=!quick&&u[1]==13.&&budget>=3;
- let solar=mounted&&day>.045&&directBeam.y>0.;
+ let solar=mounted&&sunOrMoon()&&directBeam.y>0.;
  var lights=vec3u(0);
  if(u[53]>0.){lights=lightsAt(pos);}
  var choice=vec3f(-1.,1.,0.);
- if(quick&&u[1]!=13.&&day>.55&&lights.z>=2u&&lights.z<=8u){
+ // One ray at most for the lamps of all vehicles, and none by day.
+ var car=vec3f(0.);let shift=select(tm-u[38],0.,quick);
+ if(u[1951]>0.){car=pickBeam(pos,n,lamina,leafDepth,shift,state);}
+ if(quick&&u[1]!=13.&&u[1033]>.5&&lights.z>=2u){
+   choice=lampDraw(pos,n,except,lamina,leafDepth,lights,state);
+   // The same ray serves both kinds.
+   if(car.y>0.){
+     let all=choice.z+car.y;
+     if(unit(state^0x2545f491u)*all<car.y){car.y=all;choice=vec3f(0.,1.,0.);}
+     else{choice.y*=all/choice.z;car.y=0.;}
+   }
+ }else if(quick&&u[1]!=13.&&day>.55&&lights.z>=2u&&lights.z<=8u){
    choice=lampChoice(pos,n,except,lamina,lights,lights.z,state,vec3f(1),vec3f(1));
  }
  let count=select(select(0,1,choice.x>0.),i32(lights.z),choice.x<0.);
- for(var i=select(0,-1,solar);i<count;i++){
+ // The walk through the city is copied to each place that asks for it, so all of them ask at
+ // one: -3 is what lies under the open sky (snow), -2 the sun, -1 the sun in water that
+ // stands on a pane, then the lamps, and last the lamps of a vehicle.
+ for(var i=select(select(select(0,-1,solar),-2,asks.cosine>0.),-3,asks.up);i<count+select(0,1,car.y>0.);i++){
+     if((i== -2&&asks.cosine<=0.)||(i== -1&&!solar)){continue;}
+     let up=i== -3;let sunny=i== -2;let head=i==count;
      var j=0u;
      var ray=directBeam.xyz;var r=0.;var l2=0.;
-     if(i>=0){
+     if(head){ray=beamRay(u32(car.x),car.z,pos,shift);r=.3;l2=dot(ray,ray);}
+     else if(i>=0){
        if(choice.x<0.){j=lampAt(lights,u32(i));}else{j=u32(choice.x);}
        if(except==u[j+7u]){continue;}
        ray=rgb(j)-pos;r=u[j+3u];l2=dot(ray,ray);
        if(l2>625.||l2<.0001){continue;}
      }
-     if(mounted){
-       let reach=select(270.,54000.,scene[0].w>0.||u[63]>0.||receiver!=0u);
+     if(mounted&&i>=-1&&!head){
+       let reach=54000.;
        let beam=wetResponse(pos,n,ray,budget,reach,receiver,j,WetReceiver());
        if(most(beam)>0.){
          if(j>0u){l+=rgb(j+4u)*beam*(1.-smoothstep(324.,625.,l2));}
          else{l+=sunlight*beam*(cloudShadow(pos)/directBeam.w);}
        }
      }
-     if(j==0u){continue;}
+     if(i== -1){continue;}
      beginVisibility();
-     let connection=paneLamp(pos,ray,j,budget);
-     if(connection.w<0.){continue;}
-     let dist=sqrt(l2);let wi=select(ray/dist,connection.xyz,connection.w>0.);
-     var nl=dot(n,wi);if(lamina&&nl<0.){nl*=-exp(-.45*leafDepth/max(.35,-nl));}if(nl<=0.){continue;}
-     if(connection.w==0.){
-       if(!openSegment(pos+select(n*.014,wi*.002,lamina),wi,dist-r-.001,j,receiver)){continue;}
+     var origin=asks.start;var wi=asks.way;var reach=asks.span;var clear=asks.span;var link=0.;var nl=asks.cosine;var unseen=asks.own;
+     if(up){let loose=select(.5,.1,quick);reach=60.;wi=normalize(vec3f(loose*(random()-.5),1.,loose*(random()-.5)));origin=asks.roof;}
+     else if(sunny){link=f32(paneSun(pos,wi,budget,reach,asks.own));if(link<0.){continue;}}
+     else{
+       let dist=sqrt(l2);wi=ray/dist;
+       if(!head){
+         let connection=paneLamp(pos,ray,j,budget);link=connection.w;
+         if(link<0.){continue;}
+         if(link>0.){wi=connection.xyz;}
+       }
+       nl=dot(n,wi);if(lamina&&nl<0.){nl*=-exp(-.45*leafDepth/max(.35,-nl));}if(nl<=0.){continue;}
+       origin=pos+select(n*.014,wi*.002,lamina);clear=dist-r;reach=clear-.001;unseen=receiver;
      }
-     sunFilter*=plantFilter(pos,wi,dist-r,budget);
-     l+=rgb(j+4u)*sunFilter*nl*8.*r*r/(select(l2,connection.w,connection.w>0.)+r*r)*(1.-smoothstep(324.,625.,l2))*choice.y;
+     still=up;
+     let open=link!=0.||openSegment(origin,wi,reach,j,unseen);
+     still=false;
+     if(up){light.open=select(0.,1.,open);continue;}
+     if(!open){continue;}
+     if(sunny&&asks.shine>0.){light.sun=vec3f(1.,.93,.82)*asks.shine;continue;}
+     if(sunny){light.lit=asks.cosine*most(sunFilter);if(asks.land){sunFilter=vec3f(most(sunFilter));}}
+     sunFilter*=plantFilter(pos,wi,clear,budget);
+     var beam:vec3f;var wide=.0000054;
+     if(sunny){beam=sunlight*asks.tint*sunFilter*(asks.cosine/directBeam.w)*cloudShadow(pos);light.sun=beam;}
+     else if(head){beam=beamColour(u[u32(car.x)+11u])*sunFilter*car.y;l+=beam;wide=.25*beamWide/l2;}
+     else{
+       beam=rgb(j+4u)*sunFilter*nl*8.*r*r/(select(l2,link,link>0.)+r*r)*(1.-smoothstep(324.,625.,l2))*choice.y;
+       l+=beam;wide=.25*r*r/l2;
+     }
+     catchLight(beam,wi,wide,n,d);
+     if(sunny){light.gleam=glints;glints=vec3f(0.);}
  }
- return l;
+ light.lamps=l;let caught=glints;glints=before+light.gleam;light.gleam=caught;
+ return light;
 }
+// Light from other surfaces, as a mean over those of one kind that face one way:
+// the ground, what is built, what grows, and what moves (dist/fill-light.js).
+// a: how sure that is.
+fn fillKind(t:i32)->f32{
+ if(t==9){return 2.;}
+ if(t>=10&&t<=15){return 3.;}
+ return select(1.,0.,t==0||t==3||t==5||t==16);
+}
+fn fillSide(k:u32)->vec4f{return vec4f(u[k],u[k+1u],u[k+2u],u[k+3u]);}
+fn fillFrom(n:vec3f,kind:u32)->vec4f{
+ let k=564u+24u*kind+select(vec3u(4u,12u,20u),vec3u(0u,8u,16u),n>vec3f(0.));let w=n*n;
+ return w.x*fillSide(k.x)+w.y*fillSide(k.y)+w.z*fillSide(k.z);
+}
+fn towardsEye(n:vec3f,face:vec3f,d:vec3f)->vec3f{
+ return select(-n,n,dot(n,face)*dot(d,face)<0.);
+}
+// The row of the substance that a solid names, below 0 if it has a look of its
+// own. A street and a mapped wall keep it in another word than all others.
+fn madeOf(kind:i32,prop:vec4f,tilt:vec2f)->i32{
+ if(kind==1){return select(-1,i32(tilt.y)%128,prop.w==5.);}
+ if(kind==3){return i32(tilt.x)-200;}
+ return select(-1,i32(prop.z)-200,kind==2||kind==7||kind==9||(kind>20&&kind<27));
+}
+// The sky of a ray that meets nothing. Written out once for all who ask (districtSurface).
+var<private> skyMet:vec3f;
+// Where dist/weather.js keeps what lies on the ground.
+const weatherAt=2200u;
 // Start analytic panes
 fn fieldValue(x:f32,y:f32)->f32{return noise(vec2f(x,y),4096u);}
+fn fieldRelief(x:f32,y:f32,px:f32)->vec3f{return reliefNoise(vec2f(x,y),px);}
+fn fieldFootprint(x:f32,y:f32,cosine:f32,px:f32)->vec3f{return vec3f(planeFootprint(vec2f(x,y),cosine,px),0.);}
+fn fieldBlur(px:f32)->f32{return select(px,1.41421356*px,quick);}
+fn fieldSky(d:vec3f)->vec3f{return clearSky(d,true,1.)*u[51];}
+fn fieldStreet()->vec3f{return ambient*.15+sunlight*(.13*max(0.,sun.y));}
+const hullAt=1077760u;
+// The coast of the world map follows the hulls.
+const coastAt=1088000u;
+// a*x+b*y+c*z<=k holds inside, for x of either sign.
+struct Cut{a:f32,b:f32,c:f32,k:f32}
+fn hullCuts(row:i32)->i32{return i32(glyph[hullAt+32u*u32(row)]&15u);}
+// 0 where another piece goes on.
+fn hullFoot(row:i32)->f32{return f32(1u-((glyph[hullAt+32u*u32(row)]>>4u)&1u));}
+fn hullTop(row:i32)->f32{return f32(1u-((glyph[hullAt+32u*u32(row)]>>5u)&1u));}
+fn hullEdge(row:i32)->f32{return f32(glyph[hullAt+32u*u32(row)]>>8u)*.001;}
+// How far the middle of a panel stands out: pressed steel is never flat. The
+// normal at its rim leans by this much.
+fn hullCrown(row:i32)->f32{return f32(glyph[hullAt+32u*u32(row)+1u]&255u)*.01;}
+// The shut lines of a car, in metres from the middle of its body. 0 to 2: where the
+// doors begin and end, 3: the wheel behind, 4: the foot of the doors, 5: the height of
+// that wheel, 6: the radius of its arch. The first is 0 where there are none.
+fn hullSeam(row:i32,i:i32)->f32{
+ let at=hullAt+32u*u32(row);
+ if(i<4){let w=glyph[at+30u+u32(i>>1u)];return f32(i32(w<<(16u-16u*u32(i&1)))>>16u)*.01*f32((glyph[at]&15u)<15u);}
+ return f32(i32(glyph[at+1u]<<(48u-8u*u32(i)))>>24u)*.01;
+}
+fn hullCut(row:i32,i:i32)->Cut{
+ let at=hullAt+32u*u32(row)+2u*u32(i);
+ let p=unpack2x16snorm(glyph[at+2u]);let q=unpack2x16snorm(glyph[at+3u]);
+ return Cut(p.x,p.y,q.x,q.y);
+}
 // A civil day runs from 03:00 to the next 03:00. Shift workers, apartments
 // and storefronts may remain lit across midnight. Their stable address picks
 // the routine and tint, the date adds a small variation to arrival and sleep.
-fn lampSchedule(hour:f32,weekend:f32,tenant:f32,routine:f32,room:f32,shop:bool)->f32{
+// use: 0 a sitting room, 1 a study, 2 a bedroom, 3 a kitchen, below 0 any.
+fn lampSchedule(hour:f32,weekend:f32,tenant:f32,routine:f32,room:f32,shop:bool,use1:f32)->f32{
+ if(shop){
+   // Some businesses trade all night. Others are cafes or late restaurants.
+   if(tenant<.071){return .86;}
+   let late:f32=select(0.,1.,tenant>.74);
+   let opens:f32=5.5+4.6*tenant+5.8*late+weekend+.72*routine;
+   let closes:f32=17.3+5.4*tenant+2.1*late-.68*weekend+.55*routine;
+   let trade:f32=smoothstep(opens-.16,opens,hour)*(1.-smoothstep(closes,closes+.22,hour));
+   return .063+.937*trade;
+ }
+ if(tenant<.043){return .25;}
+ let wake:f32=5.2+2.71*tenant+1.18*weekend+.54*routine;
+ let home:f32=15.7+3.8*tenant+1.34*routine-1.45*weekend;
+ let bed:f32=20.3+4.42*tenant+.89*routine+.33*weekend;
+ let morning:f32=smoothstep(wake,wake+.11,hour)*(1.-smoothstep(wake+1.18,wake+1.37,hour));
+ // A bedroom has light for the last hour of a day, a kitchen while they cook and eat.
+ var from1:f32=home;
+ var till:f32=bed;
+ if(use1==2.){from1=max(home,bed-.7-1.1*routine);till=bed+.45;}
+ if(use1==3.){till=min(bed,home+2.1+2.6*room);}
+ let evening:f32=smoothstep(from1,from1+.15,hour)*(1.-smoothstep(till,till+.13,hour));
+ let indoors:f32=select(0.,.61,routine<.17+.32*weekend);
+ let midday:f32=indoors*smoothstep(wake+.81,wake+1.02,hour)*(1.-smoothstep(home+.25,home+.46,hour));
+ let presence:f32=max(midday,max(morning,evening));
+ // A few unoccupied homes and secondary rooms stay dim even at peak hours.
+ return .012+presence*select(.14,.65+.34*room,room>.18&&routine>.082);
+}
+// Each tenant owns an actual shared volume behind two apartment bays or
+// four windows of a shop or an office. X is in bay pitches, Y in window heights, Z in
+// 2.65 m units. A single set of rays handles both reflection and direct views. kind:
+// 0 a flat, 1 a shop, 2 an office. look: one of the eight rooms below, less than 0
+// if the tenant decides. tone: colour of its lamps, screen: light of a television.
+fn bayRoom(x:f32,y:f32,du:f32,dv:f32,kind:f32,detail:f32,lit:f32,tone:vec3f,screen:f32,tenant:f32,bay:f32,inset:f32,look:f32)->vec3f{
+ let shop:bool=kind==1.;
+ let work:bool=kind==2.;
+ let width:f32=select(4.,2.,kind==0.);
+ // Most offices have no wall between them and the next.
+ let open:bool=work&&fract(29.*tenant)<.7;
+ let originX:f32=width*fract(bay/width)+inset+x*(1.-2.*inset);
+ let vx:f32=du*(1.-2.*inset);
+ // A ray straight ahead gets a tiny slope, whose sign tells the walls that it nears.
+ let invX:f32=1./select(vx,.000001,abs(vx)<.000001);
+ let invY:f32=1./select(dv,.000001,abs(dv)<.000001);
+ let fit:f32=fract(17.*tenant);
+ let scheme:f32=fract(53.*tenant);
+ let style:f32=select(floor(fit*4.)+select(0.,4.,shop),look,look>=0.);
+ let depth:f32=.98+.54*fract(7.*tenant)+select(0.,.55,shop)+select(0.,1.3,open);
+ let current:f32=lit*(.2+night*select(1.34,1.92,shop))*(.84+.32*fract(83.*tenant));
+ let coarse:f32=current*select(.33,.29,kind==0.);
+ let flatR:f32=.014*day+coarse*tone.x+.035*screen;
+ let flatG:f32=.018*day+coarse*tone.y+.075*screen;
+ let flatB:f32=.02*day+coarse*tone.z+.17*screen;
+ // Below the room's projected detail threshold avoid all intersections.
+ if(detail<=.001){return vec3f(flatR,flatG,flatB);}
+ let tx:f32=(select(0.,width,invX>0.)-originX)*invX;
+ let ty:f32=(select(0.,1.,invY>0.)-y)*invY;
+ var z:f32=max(0.,min(depth,min(select(tx,1000.,open),ty)));
+ var mat:f32=0.;
+ var facet:f32=1.;
+ var contact:f32=1.;
+ var localX:f32=0.;
+ var localY:f32=0.;
+ var lamp:f32=0.;
+ var printKey:f32=0.;
+ let wallX:f32=originX+vx*z;
+ let wallY:f32=y+dv*z;
+ // Plaster, a shallow coffered ceiling and wood or tiled floor.
+ if(z==ty){
+   if(invY>0.){
+     mat=1.;facet=.89;
+     if(work){
+       // Lamps in rows as long as the storey: panels, lines along the front or
+       // lines that lead away from it.
+       let sort:f32=fract(41.*tenant);
+       let row:f32=.9*abs(fract(z/.9+.35)-.5);
+       let col:f32=abs(fract(wallX)-.5);
+       let strip:bool=select(select(col<.045,row<.038,sort<.66),col<.24&&row<.09,sort<.4);
+       if(strip){lamp=1.9;}
+       else if(fract(z*4.4)<.045||fract(wallX*2.)<.02){facet=.7;}
+     }else if(shop){
+       let strip:f32=abs(fract(wallX)-.5);
+       if(abs(z-.66)<.047&&strip<.32){lamp=2.4;}
+       if(abs(z-.66)<.061&&strip<.34&&lamp==0.){facet=.3;}
+       if(abs(z-.66)<.016){facet=.32;}
+     }
+   }else{
+     mat=2.;
+     if(style==0.||style==2.||style==6.){
+       if(abs(wallX-.5*width)<.32*width&&abs(z-.5*depth)<.31*depth){mat=3.;}
+     }
+   }
+ }else{
+   let tangent:f32=select(z,wallX,z==depth);
+   let span:f32=select(depth,width,z==depth);
+   facet=select(.74,1.,z==depth)*(.44+.56*smoothstep(0.,.21,min(tangent,span-tangent)));
+   if(wallY<.063||wallY>.959){facet*=.42;}
+   if(style==4.&&wallY<.42){mat=4.;}
+   // Framed geometric prints on the back wall, with a dark timber reveal.
+   printKey=fract(tenant*23.+.387*floor(tangent)+select(.24,0.,z==depth));
+   let printX:f32=fract(tangent)-.5;
+   let printY:f32=wallY-.595;
+   let wide:f32=.208+.132*printKey;
+   if(style!=3.&&abs(printX)<wide&&abs(printY)<.176){
+     mat=5.;
+     if(abs(printX)<wide-.018&&abs(printY)<.163){
+       mat=6.;localX=printX/wide;localY=printY/.176;
+       if(abs(localX)>.882||abs(localY)>.857){mat=1.;}
+     }
+   }
+ }
+ // Ray/box slabs. All objects compete for the same nearest depth and hence
+ // can cross the visible mullion. Small fittings are optional at distance.
+ var side:f32=select(-1.,1.,scheme>.5);
+ // The desks of an office come back with every second window.
+ var middle:f32=width*.5;
+ if(work){
+   let nth:f32=max(0.,min(1.,floor(.5*(originX+vx*.55))));
+   middle=1.+2.*select(nth,floor(.5*(originX+vx*.55)),open);
+   side*=1.-2.*fract(.5*floor(.5*middle))*2.;
+ }
+ let count:i32=select(6,12,detail>.28);
+ for(var i:i32=0;i<count;i++){
+   var cx:f32=middle;var cy:f32=.17;var cz:f32=select(depth*.67,.7,open);
+   var rx:f32=.22;var ry:f32=.17;var rz:f32=.18;
+   var finish:f32=4.;
+   if(style==0.){
+     // Sitting room. Low settee, cushions, sideboard, books, coffee table.
+     if(i==0){cx+=.23*side;cy=.096;rx=.54;ry=.068;rz=.235;finish=3.;}
+     if(i==1){cx+=.23*side;cy=.23;cz+=.19;rx=.54;ry=.113;rz=.057;finish=3.;}
+     if(i==2){cx-=.705*side;cy=.352;cz=depth-.12;rx=.217;ry=.352;rz=.12;finish=7.;}
+     if(i==3){cx+=.19*side;cz=.293;cy=.139;rx=.37;ry=.017;rz=.154;}
+     if(i==4||i==5){cx+=.19*side+select(-.295,.295,i==4);cz=.293;cy=.069;rx=.022;ry=.069;rz=.137;finish=5.;}
+     if(i==6||i==7){cx+=.23*side+select(-.48,.48,i==6);cy=.179;rx=.062;ry=.078;rz=.224;finish=3.;}
+     if(i==8||i==9){cx+=.23*side+select(-.315,.283,i==8);cy=.231;cz+=.075;rx=.106;ry=.079;rz=.063;finish=select(1.,8.,i==8);}
+     if(i==10){cz=.262;cy=.171;rx=.118;ry=.014;rz=.074;finish=8.;}
+     if(i==11){cz=.262;cy=.188;rx=.09;ry=.006;rz=.067;finish=1.;}
+   }else if(style==1.){
+     // Workspace. Desk, drawers, monitor, steel armature and high-backed chair.
+     if(i==0){cy=.295;rx=.67;ry=.022;rz=.235;}
+     if(i==1){cx+=.442*side;cy=.136;rx=.185;ry=.136;rz=.21;finish=9.;}
+     if(i==2){cx-=.59*side;cy=.136;rx=.02;ry=.136;rz=.213;finish=5.;}
+     if(i==3){cx-=.177*side;cy=.48;cz+=.102;rx=.231;ry=.116;rz=.022;finish=10.;}
+     if(i==4){cx-=.177*side;cy=.341;cz+=.102;rx=.026;ry=.026;rz=.015;finish=5.;}
+     if(i==5){cx-=.119*side;cy=.293;cz-=.42;rx=.181;ry=.155;rz=.035;finish=3.;}
+     if(i==6){cx-=.119*side;cy=.141;cz-=.31;rx=.18;ry=.03;rz=.154;finish=3.;}
+     if(i==7){cx-=.119*side;cy=.069;cz-=.31;rx=.033;ry=.07;rz=.034;finish=5.;}
+     if(i==8){cx+=.46*side;cy=.375;rx=.128;ry=.06;rz=.082;finish=7.;}
+     if(i==9){cx-=.17*side;cy=.324;cz-=.093;rx=.16;ry=.008;rz=.043;finish=5.;}
+     if(i>=10){cx+=select(-.944,.944,i==10);cy=.42;rx=.056;ry=.42;rz=.251;finish=7.;}
+   }else if(style==2.){
+     // Bedroom. Bed frame, linen, pillows, headboard, two reading lamps.
+     if(i==0){cy=.102;cz=depth-.52;ry=.066;rx=.496;rz=.495;}
+     if(i==1){cy=.2;cz=depth-.52;ry=.056;rx=.505;rz=.49;finish=1.;}
+     if(i==2){cy=.33;cz=depth-.031;ry=.127;rx=.56;rz=.031;finish=3.;}
+     if(i==3){cy=.255;cz=depth-.79;ry=.02;rx=.516;rz=.16;finish=3.;}
+     if(i==4||i==5){cx+=select(-.744,.744,i==4);cy=.1;cz=depth-.177;rx=.134;ry=.1;rz=.123;finish=9.;}
+     if(i==6||i==7){cx+=select(-.234,.234,i==6);cy=.285;cz=depth-.234;rx=.204;ry=.043;rz=.108;finish=1.;}
+     if(i==8||i==9){cx+=select(-.744,.744,i==8);cy=.259;cz=depth-.17;rx=.009;ry=.064;rz=.009;finish=5.;}
+     if(i>=10){cx+=select(-.744,.744,i==10);cy=.357;cz=depth-.17;rx=.083;ry=.039;rz=.076;finish=11.;}
+   }else if(style==3.){
+     // Galley. Porcelain counters, cupboards, lit splashback and island.
+     if(i==0){cy=.16;cz=depth-.146;rx=.98;ry=.16;rz=.144;finish=9.;}
+     if(i==1){cy=.33;cz=depth-.152;rx=.98;ry=.018;rz=.152;finish=1.;}
+     if(i==2){cy=.731;cz=depth-.09;rx=.97;ry=.183;rz=.088;finish=9.;}
+     if(i==3){cy=.543;cz=depth-.147;rx=.91;ry=.006;rz=.018;finish=11.;}
+     if(i==4){cy=.159;cz=.446;rx=.573;ry=.159;rz=.142;}
+     if(i==5){cy=.33;cz=.446;rx=.624;ry=.014;rz=.162;finish=1.;}
+     if(i>=6){
+       let seat:f32=select(-.291,.291,(i%2)==0);
+       cx+=seat;cz=.18;cy=.11;rx=.018;ry=.11;rz=.022;finish=5.;
+       if(i>=8){cy=.226;rx=.113;ry=.015;rz=.082;finish=3.;}
+       if(i>=10){cy=.294;cz=.1;rx=.113;ry=.065;rz=.015;}
+     }
+   }else if(style==4.){
+     // Cafe with built-in banquette, paired tables and three stools.
+     if(i==0){cy=.182;rx=1.85;ry=.16;rz=.152;finish=3.;}
+     if(i==1){cy=.184;cz=.48;rx=1.73;ry=.184;rz=.182;finish=4.;}
+     if(i==2){cy=.376;cz=.48;rx=1.79;ry=.018;rz=.211;finish=1.;}
+     if(i==3){cx+=.98*side;cy=.51;cz=.48;rx=.233;ry=.116;rz=.132;finish=5.;}
+     if(i>=4&&i<=9){
+       cx+=f32((i-4)/2)-1.;cz=.172;cy=.106;rx=.024;ry=.106;rz=.028;finish=5.;
+       if((i%2)==1){cy=.219;rx=.131;ry=.022;rz=.103;finish=3.;}
+     }
+     if(i>=10){cx+=select(-.484,.484,i==10);cy=.427;cz=.4;rx=.04;ry=.033;rz=.046;finish=1.;}
+   }else if(style==5.){
+     // Bookseller with wall shelves and low freestanding display tables.
+     if(i==0){cy=.423;cz=depth-.069;rx=1.98;ry=.423;rz=.069;finish=7.;}
+     if(i==1||i==2){cx+=select(-1.73,1.73,i==1);cy=.375;cz=.87;rx=.23;ry=.375;rz=.437;finish=7.;}
+     if(i==3){cy=.156;cz=.57;rx=1.09;ry=.156;rz=.211;finish=9.;}
+     if(i==4){cy=.318;cz=.57;rx=1.124;ry=.017;rz=.218;finish=1.;}
+     if(i>=5){cx+=(f32(i)-8.)*.294;cz=.52;rx=.126;ry=.017+.053*fract(f32(i)*.39);rz=.141;cy=.335+ry;finish=select(8.,3.,(i%2)==0);}
+   }else if(style==6.){
+     // Ceramic gallery. Plinths and stacked turned forms.
+     cx+=f32(i%3)-1.;cz=.54+.28*fract(cx*.51);
+     let baseY:f32=.265+.199*fract(cx*.43+scheme);
+     cy=baseY*.5;ry=cy;rx=.209;rz=.186;finish=1.;
+     if(i>=3){cy=baseY+.062;rx=.115;ry=.062;rz=.096;finish=select(3.,8.,i%3==0);}
+     if(i>=6){cy=baseY+.171;rx=.07;ry=.047;rz=.059;}
+     if(i>=9){cy=baseY+.234;rx=.096;ry=.016;rz=.082;}
+   }else{
+     // Restaurant. Booths, table linens and rear bar.
+     if(i==0){cy=.324;cz=depth-.108;rx=1.84;ry=.324;rz=.108;finish=7.;}
+     if(i==1){cy=.651;cz=depth-.122;rx=1.84;ry=.008;rz=.108;finish=11.;}
+     if(i>=2){
+       cx+=select(-.968,.968,(i%2)==0);cz=.58;cy=.137;rx=.342;ry=.137;rz=.221;finish=1.;
+       if(i>=4&&i<8){cx+=select(-.481,.481,i<6);cy=.196;rx=.082;ry=.196;rz=.253;finish=3.;}
+       if(i>=8){cx+=.081;cy=.304;rx=.015;ry=.031;rz=.015;finish=11.;}
+       if(i>=10){cx-=.235;cy=.365;rx=.049;ry=.096;rz=.044;finish=5.;}
+     }
+   }
+   // A soft contact shadow around furniture that meets the floor.
+   if((mat==2.||mat==3.)&&z==ty){
+     let edge:f32=max(abs(wallX-cx)-rx,abs(z-cz)-rz);
+     contact=min(contact,.52+.48*smoothstep(-.02,.122,edge+cy-ry));
+   }
+   let ax:f32=(cx-originX)*invX;
+   let ay:f32=(cy-y)*invY;
+   let wx:f32=abs(invX)*rx;
+   let wy:f32=abs(invY)*ry;
+   var hit:f32=max(cz-rz,max(ax-wx,ay-wy));
+   if(style==6.&&i>=3&&hit<z){
+     // Intersect the elliptical cylinder inside a ceramic's bounding box.
+     let ox:f32=(originX-cx)/rx;
+     let dx:f32=vx/rx;
+     let a:f32=dx*dx+1./(rz*rz);
+     let b:f32=ox*dx-cz/(rz*rz);
+     let det:f32=b*b-a*(ox*ox+sq(cz/rz)-1.);
+     if(det<0.){continue;}
+     let span:f32=sqrt(det);
+     hit=max(ay-wy,(-b-span)/a);
+     if(hit>(span-b)/a){continue;}
+   }
+   if(hit>0.&&hit<z&&hit<=min(cz+rz,min(ax+wx,ay+wy))){
+     z=hit;mat=finish;lamp=0.;contact=1.;
+     localX=(originX+vx*z-cx)/rx;
+     localY=(y+dv*z-cy)/ry;
+     facet=select(.68,1.,hit==cz-rz);
+     if(hit==ay-wy){facet=select(1.28,.29,invY>0.);}
+     if(style==6.&&i>=3){
+       facet*=1.52-.74*localX*localX+1.84*sq(max(0.,1.-abs(localX+.49)*8.));
+       if(abs(localY)>.77){facet*=.66;}
+     }
+   }
+ }
+ // A lamp on a cable, a lamp on a stand or a bowl under the ceiling. Shops have
+ // one of the first before every window, a flat has one lamp in a room.
+ let drop:f32=.54+.34*scheme;
+ let fixture:f32=select(floor(3.*fract(29.*tenant)),0.,shop);
+ let pendX:f32=originX+vx*drop;
+ let pendY:f32=y+dv*drop;
+ let hang:f32=select(select(.93,.5,fixture==1.),.656+.12*fract(tenant*8.),fixture==0.);
+ let offset:f32=width*(.22+.56*scheme);
+ let cable:f32=select(abs(pendX-offset),abs(fract(pendX-.3-.42*scheme+.5)-.5),shop);
+ if(!work){
+   if(z>drop&&select(hang-pendY,pendY-hang,fixture==0.)>0.&&cable<.006&&fixture<2.){z=drop;mat=5.;facet=.62;lamp=0.;}
+   if(z>drop&&abs(pendY-hang)<select(.056,.02,fixture==2.)&&cable<.131-.91*(pendY-hang)){
+     z=drop;mat=select(4.,11.,pendY<hang-.026||fixture>0.);facet=.74;lamp=.16;
+   }
+ }
+ // A few have a large plant between the glass and the room, with paired leaves.
+ let stemX:f32=width*.5+side*(width*.5-.205);
+ let leafX:f32=originX+vx*.255-stemX;
+ let leafY:f32=y+dv*.255;
+ if(z>.255&&abs(leafX)<.18&&leafY<.587&&fract(11.3*tenant)<.22){
+   let shoot:f32=fract(8.7*leafY+select(.36,0.,leafX<0.))-.5;
+   let u:f32=abs(leafX)*6.;
+   let mask:f32=sq(2.*u-1.)+sq(4.3*(shoot-.46*(u-.5)));
+   if(leafY>.1&&(mask<1.||abs(leafX)<.007)){
+     z=.255;mat=12.;facet=.76+.36*shoot;lamp=0.;
+   }
+   if(leafY<=.19&&abs(leafX)<.066+leafY*.24){z=.255;mat=8.;facet=.94-3.*leafX;lamp=0.;}
+ }
+ let px:f32=originX+vx*z;
+ let py:f32=y+dv*z;
+ var color:vec3f=vec3f(.66,.618,.53);
+ let accent:vec3f=vec3f(.064+.58*scheme,.155+.22*fract(tenant*71.),.515-.452*scheme);
+ if(mat==1.){color=vec3f(.86,.812,.717);}
+ if(mat==2.||mat==4.){
+   let grain:f32=.85+.1*cos(72.*px+2.*cos(py*37.+z*15.))+.13*fract(px*6.);
+   color=vec3f(.311,.151,.061);facet*=grain;
+   if(mat==2.&&fract(px*5.)<.033){facet*=.51;}
+ }
+ if(mat==3.){
+   color=accent;
+   facet*=.93+.13*cos(54.*px)+.07*cos(py*141.);
+   if(style==0.&&abs(localY)>.89){facet*=.58;}
+ }
+ if(mat==5.){color=vec3f(.026,.024,.021);}
+ if(mat==6.){
+   color=accent;
+   let sun:vec3f=vec3f(.93,.571,.137);
+   let ink:vec3f=vec3f(.035,.067,.105);
+   let paper:vec3f=vec3f(.811,.719,.571);
+   if(printKey<.33){
+     if(sq(localX-.4+2.*printKey)+sq(localY-.27)<.127){color=sun;}
+     if(localY<.24*cos(5.*localX+fit*4.)-.31){color=ink;}
+   }else if(printKey<.66){
+     color=paper;
+     if(sq(localX+.23)+sq(localY-.21)<.247){color=accent;}
+     if(abs(localY+localX*.64)<.126){color=ink;}
+     if(sq(localX-.39)+sq(localY+.35)<.118){color=sun;}
+   }else{
+     color=ink;
+     if(localY<.47-1.42*abs(localX+.19)){color=paper;}
+     if(localY<.19-1.22*abs(localX-.37)){color=accent;}
+     if(localY<-.44){color=vec3f(.05,.27,.296);}
+   }
+ }
+ if(mat==7.){
+   let index:f32=floor(34.*px)+17.*floor(7.*py);
+   let hue:f32=fract(index*.437+scheme);
+   color=vec3f(.044+.45*hue,.088+.297*fract(37.*hue),.36-.326*hue);
+   if(fract(7.*py)>.65+.23*hue){color=vec3f(.033,.027,.019);}
+   if(fract(7.*py)<.066||fract(2.7*px)<.055){color=vec3f(.43,.254,.107);}
+   if(fract(7.*py)>.225&&fract(7.*py)<.31){facet*=2.;}
+ }
+ if(mat==8.){color=vec3f(.78,.246,.073);}
+ if(mat==9.){
+   color=accent;
+   if(fract(px*3.9)<.027||fract(py*7.8)<.045){facet*=.35;}
+   if(fract(py*7.8)>.84&&abs(fract(px*3.9)-.5)<.22){color=vec3f(.73,.48,.19);}
+ }
+ if(mat==10.){
+   color=vec3f(.015,.032,.052);
+   if(abs(localX)<.93&&abs(localY)<.87){lamp=.52+.227*cos(4.*localX+1.3*localY);}
+ }
+ if(mat==11.){color=vec3f(.921,.635,.374);lamp=2.72;}
+ if(mat==12.){color=vec3f(.046,.241,.058);}
+ // Inverse-square falloff softened by finite shade size. The rows of lamps
+ // over an office give the same light everywhere.
+ let distance2:f32=sq(select(px-offset,fract(px-.3-.42*scheme+.5)-.5,shop))+sq(py-hang)+sq(z-drop);
+ let pool:f32=select(.145/(.087+distance2),.42,work);
+ // What comes in from the sky is a few hundredths of the light outside, but close
+ // to the window it is more.
+ let skylight:f32=day*(.012+.16/(1.+6.*z*z));
+ let indirect:f32=facet*contact*current*(.27+pool+.32*py)*(.77+.23*py);
+ let bulbs:f32=current*lamp;
+ let glow1:f32=screen*facet*(.12+.3/(1.+3.*distance2));
+ let red:f32=color.x*(indirect*tone.x+.72*skylight+.3*glow1)+bulbs*select(tone.x,.31,mat==10.);
+ let green:f32=color.y*(indirect*tone.y+.89*skylight+.62*glow1)+bulbs*select(tone.y,.76,mat==10.);
+ let blue:f32=color.z*(indirect*tone.z+skylight+1.5*glow1)+bulbs*select(tone.z,1.32,mat==10.);
+ return vec3f(mix(flatR,red,detail),mix(flatG,green,detail),mix(flatB,blue,detail));
+}
+// Two switches. paneLean 1: every pane has a face of its own. 0: all glass of a front
+// is one mirror.
+fn paneLean()->f32{return 1.;}
+// glassLives 1: every window has a life of its own. 0: the rooms of
+// optics/interior-before.wgsl, because closed curtains near the street look like
+// painted boards and lit windows do not add up to their share.
+fn glassLives()->f32{return 0.;}
+// No two panes lie in one plane, and none is flat. That breaks the roof line that
+// a glass front mirrors at every bar and bows it inside each pane. Slopes along u
+// and v in radians: a lean of the pane in its frame, the pillow of a sealed unit
+// and the ripples of the sheet. Every part has the mean zero and fades before a
+// pixel is wider than what it draws, so a wall keeps its mean reflection.
+// window: its number, pane: which of its panes, u w: metres from the middle, hu
+// hv: half its size, fu fv: what a pixel spans there. wave: as in facade.py.
+fn paneBend(window:u32,pane:f32,u:f32,w:f32,hu:f32,hv:f32,fu:f32,fv:f32,wave:f32)->vec3f{
+ let near:f32=1.-smoothstep(.35,1.,.5*max(fu/hu,fv/hv));
+ if(near<=0.||paneLean()<=0.){return vec3f(0.,0.,0.);}
+ // A third of the old windows has new glass (assumed).
+ let old:bool=wave>0.&&unit(window+4409u)<.67;
+ let key:u32=window+u32(pane)*40503u;
+ let a:f32=2.*unit(key+1187u)-1.;
+ let b:f32=2.*unit(key+2521u)-1.;
+ // Units of a glass front are set to 2 or 3 mm over their width (assumed: within
+ // 3 mrad), sashes and putty are less exact.
+ let lean:f32=select(.003,.0025+.6*wave,wave>0.);
+ var su:f32=lean*a*(.4+.6*a*a);
+ var sv:f32=lean*b*(.4+.6*b*b);
+ let c:f32=2.*unit(key+3643u)-1.;
+ if(!old){
+   // The gas between two panes keeps its mass. 20 K or 40 hPa away from the day
+   // when it was sealed, 16 mm of it move the middle of each pane by 1.7 mm
+   // (ideal gas, a plate on four edges). Panes under 0.4 m are too stiff for that
+   // (characteristic length of EN 16612).
+   let rise:f32=.0017*c/(1.+sq(sq(.195/min(hu,hv))));
+   let x:f32=1.5708*u/hu;
+   let y:f32=1.5708*w/hv;
+   su-=1.5708*rise/hu*sin(x)*cos(y);
+   sv-=1.5708*rise/hv*cos(x)*sin(y);
+ }
+ // Sheet that was drawn from the melt has ripples across its way, most of 5 to 20
+ // cm. Tempered float glass has the print of the rollers of its furnace, less than
+ // a tenth of a millimetre every 27 cm.
+ let deep:f32=select(.0007,wave,old);
+ let turned:bool=old&&c>.4;
+ let s:f32=select(w,u,turned);
+ let t:f32=select(u,w,turned);
+ let f:f32=select(fv,fu,turned);
+ let g:f32=select(fu,fv,turned);
+ let turn:f32=6.2832*unit(key+5689u);
+ var along:f32=0.;
+ var aside:f32=0.;
+ if(old){
+   along=deep*(.5*sin(31.4*s+turn+1.7*sin(2.3*t+turn))*(1.-smoothstep(.05,.13,f))
+     +.36*sin(68.*s+2.*turn+1.1*sin(5.1*t))*(1.-smoothstep(.023,.06,f))
+     +.18*sin(121.*s-turn+1.9*sin(3.7*t-turn))*(1.-smoothstep(.013,.034,f)));
+   aside=.28*deep*sin(17.*t+3.*turn+sin(6.3*s))*(1.-smoothstep(.09,.24,g));
+ }else{
+   along=deep*sin(23.3*s+turn)*(1.-smoothstep(.068,.18,f));
+ }
+ su+=select(aside,along,turned);
+ sv+=select(along,aside,turned);
+ return vec3f(su*near,sv*near,0.);
+}
+// Light of a lamp of so many kelvin beside a white of 4200 K, which a picture of a
+// street at night takes for white. Planck's law, fitted from 2000 to 6500 K.
+fn lampTone(kelvin:f32)->vec3f{
+ let m:f32=1000./kelvin;
+ return vec3f(.149+3.372*m+.929*m*m,1.095-.106*m-1.287*m*m,max(.05,3.367-12.882*m+12.818*m*m));
+}
+// What the people behind a window have done, from a few numbers of its own. lamp:
+// how bright their lamps are, tone: the colour of that light, screen: the light of
+// a television. front: what hangs before the window, 0 nothing, 1 a net curtain,
+// 2 a roller blind, 3 slats. drop: how far it is down. left right: how much of
+// the width a curtain covers from either side. cloth: its colour, paint: that of
+// the blind. still: what stands on the sill.
+struct Life{lamp:f32,tone:vec3f,screen:f32,front:f32,drop:f32,left:f32,right:f32,cloth:vec3f,paint:vec3f,still:f32}
+// kind: 0 a flat, 1 a shop, 2 an office. storey room window: their numbers. share:
+// of the rooms that are lit in the evening. sunny: how much the sun falls on the
+// front.
+fn lifeOf(kind:f32,look:f32,hour:f32,weekend:f32,tenant:f32,routine:f32,storey:u32,room:u32,window:u32,share:f32,net:f32,cool:f32,sunny:f32)->Life{
+ let own:f32=unit(window+571u);
+ let mood:f32=unit(room+1297u);
+ let tint:f32=unit(room+2963u);
+ let cloth:f32=unit(room+4111u);
+ let taste:f32=unit(room+7001u);
+ var lamp:f32=0.;
+ var kelvin:f32=2700.;
+ var screen:f32=0.;
+ var front:f32=0.;
+ var drop:f32=0.;
+ var left:f32=0.;
+ var right:f32=0.;
+ var still:f32=0.;
+ var paint:vec3f=vec3f(.62,.6,.55);
+ if(kind==1.){
+   lamp=lampSchedule(hour,weekend,tenant,routine,fract(31.75*tenant),kind==1.,-1.)*select(.06,1.,unit(room+911u)<=share)*(.7+.7*mood);
+   kelvin=2800.+1700.*tint+900.*cool;
+ }else if(kind==2.){
+   // One firm has a storey. Half of them are gone by seven, one in six still has
+   // light at nine and one in ten at midnight. A few rooms stay on by themselves,
+   // and one in eight is dark all day (assumed).
+   let firm:f32=unit(storey+3331u);
+   let start:f32=6.4+2.6*unit(storey+5227u);
+   let close:f32=17.7+1.6*share*firm/(1.02-firm);
+   let open:f32=select(1.,0.,weekend>.5&&firm<.88);
+   var on:f32=open*smoothstep(start,start+.1,hour)*(1.-smoothstep(close,close+.1,hour))*select(1.,0.,mood<.12);
+   on=max(on,select(0.,1.,firm>.97));
+   on=max(on,select(0.,1.,tint<.09)*smoothstep(8.,8.1,hour)*(1.-smoothstep(19.+40.*tint,19.1+40.*tint,hour)));
+   lamp=(.012+.988*on)*(.8+.45*unit(storey+811u));
+   kelvin=3500.+1500.*unit(storey+811u)+900.*cool;
+   // A house has one sort of blinds. People let them down when the sun is on them,
+   // and many forget to pull them up again.
+   let sort:f32=fract(7.*cool+13.*net+unit(storey%7u+433u));
+   front=select(2.,3.,sort<.5);
+   let level:f32=mix(mood,own,.35);
+   drop=select(.05,.05+.9*fract(5.3*level),level>.62-.42*sunny);
+   if(level>.9-.45*sunny){drop=1.;}
+   paint=vec3f(.5+.2*sort,.5+.18*sort,.48+.16*sort);
+   if(own>.42){still=5.+floor(3.*fract(own*9.7));}
+ }else{
+   let use1:f32=select(floor(4.*fract(17.*tenant)),look,look>=0.);
+   lamp=lampSchedule(hour,weekend,tenant,routine,fract(31.75*tenant),kind==1.,use1)*select(.06,1.,unit(room+911u)<=share);
+   // Most lamps of a home are as warm as a filament. Kitchens are whiter, and in
+   // some countries every room is.
+   kelvin=2150.+950.*tint+select(0.,700.,use1==3.)+select(0.,2300.,unit(room+77u)<cool);
+   if(use1==0.&&taste<.24&&lamp>.2){screen=night;lamp*=.12;}
+   lamp*=.22+1.5*mood*mood+.35*own;
+   // Curtains are drawn when it gets dark, in a bedroom nearly always.
+   let shut:f32=mix(.07+.2*sunny,select(.34,.72,use1==2.),night);
+   let gather:f32=.05+.12*fract(cloth*7.);
+   if(taste<.8){
+     left=gather;
+     right=gather*(.6+.8*own);
+     if(own<shut){left=.5+.02*own;right=.5;}
+     else if(own<shut+.16){left=.12+.36*fract(own*37.);right=.1+.38*fract(own*91.);}
+   }
+   if(unit(room+6133u)<net){front=1.;drop=1.;}
+   else if(taste>.62){
+     front=select(2.,3.,cloth<.4);
+     drop=select(.04+.3*own,.15+.8*fract(own*23.),own<.3+.3*sunny+.2*night);
+   }
+   if(own>.5){still=1.+floor(4.*fract(own*11.3));}
+   paint=vec3f(.74-.3*cloth,.7-.34*cloth,.62-.34*cloth);
+ }
+ // Linen and grey for most, a strong colour for some.
+ var dye:vec3f=vec3f(.7-.25*tint,.66-.27*tint,.57-.27*tint);
+ if(cloth>.62){dye=vec3f(.42,.27,.11);}
+ if(cloth>.71){dye=vec3f(.36,.07,.05);}
+ if(cloth>.8){dye=vec3f(.09,.15,.24);}
+ if(cloth>.88){dye=vec3f(.14,.22,.13);}
+ if(cloth>.95){dye=vec3f(.09,.085,.08);}
+ return Life(lamp,lampTone(kelvin),screen,front,drop,left,right,dye,paint,still);
+}
+// The inner side of the glass as one layer. clear: how much of the room can still
+// be seen, ink: what it sends back of the light from outside, back: what it lets
+// through of the light of the room.
+struct Screen{clear:f32,ink:vec3f,back:vec3f}
+fn stepAt(x:f32,edge:f32,f:f32)->f32{return max(0.,min(1.,.5+(x-edge)/f));}
+// x y: place in the window from its left lower corner in metres, wide high: its
+// size, floor1: how high it begins above the floor. run rise: slope of the ray, fx
+// fy: what a pixel spans.
+fn hungAt(life:Life,x:f32,y:f32,wide:f32,high:f32,floor1:f32,run:f32,rise:f32,fx:f32,fy:f32)->Screen{
+ var clear:f32=1.;
+ var ink:vec3f=vec3f(0.,0.,0.);
+ var back:vec3f=vec3f(0.,0.,0.);
+ // What stands on the sill or close behind the glass, 15 cm away.
+ if(life.still>0.){
+   let sx:f32=x+.15*run;
+   let sy:f32=y+.15*rise;
+   let at:f32=wide*(.2+.6*fract(life.still*.37+life.left*5.+3.*life.cloth.x));
+   let q:f32=sx-at;
+   var share:f32=0.;
+   var c:vec3f=vec3f(.05,.05,.05);
+   if(life.still<3.){
+     // A plant in its pot. Leaves hide half of what is behind them.
+     let big:f32=select(.14,.27,life.still==2.);
+     let pot:f32=stepAt(sx,at-.07,fx)*(1.-stepAt(sx,at+.07,fx))*stepAt(sy,0.,fy)*(1.-stepAt(sy,.13,fy));
+     let r:f32=(sq(q/big)+sq((sy-.13-big)/(1.25*big)))*(1.+.35*sin(23.*q+31.*sy)*cos(41.*q-17.*sy));
+     let leaf:f32=(1.-smoothstep(.6,1.25,r))*(.62+.38*sin(67.*q+29.*sy)*cos(53.*sy-31.*q)*(1.-smoothstep(.03,.1,fx)));
+     share=max(pot,leaf);
+     c=vec3f(mix(.05,.34,pot),mix(.11,.15,pot),mix(.03,.08,pot));
+   }else if(life.still<4.){
+     // Books and boxes.
+     share=stepAt(q,-.2,fx)*(1.-stepAt(q,.2,fx))*stepAt(sy,0.,fy)*(1.-stepAt(sy,.17+.07*floor(6.*q),fy));
+     c=vec3f(.3,.2+.1*sin(40.*q),.16);
+   }else if(life.still<5.){
+     // A table lamp: its shade glows with the others.
+     let shade1:f32=stepAt(.14-.35*(sy-.3),abs(q),fx)*stepAt(sy,.24,fy)*(1.-stepAt(sy,.44,fy));
+     let foot:f32=stepAt(.012+.05*(1.-stepAt(sy,.03,fy)),abs(q),fx)*stepAt(sy,0.,fy)*(1.-stepAt(sy,.24,fy));
+     share=max(shade1,foot);
+     c=vec3f(.5*shade1+.06,.46*shade1+.05,.38*shade1+.04);
+     back=vec3f(6.*shade1,5.6*shade1,5.*shade1);
+   }else{
+     // The backs of screens on their desks, 75 cm above the floor.
+     let h:f32=sy+floor1-.75;
+     let nearest:f32=abs(sx-1.4*floor(sx/1.4)-.7);
+     let screen1:f32=stepAt(.27,nearest,fx)*stepAt(h,.12,fy)*(1.-stepAt(h,.46,fy));
+     let stand:f32=stepAt(.03,nearest,fx)*stepAt(h,0.,fy)*(1.-stepAt(h,.12,fy));
+     let desk:f32=stepAt(h,-.03,fy)*(1.-stepAt(h,0.,fy));
+     share=max(select(0.,max(screen1,stand),life.still<7.),desk);
+     c=vec3f(.045,.047,.05);
+   }
+   ink=vec3f(c.x*share,c.y*share,c.z*share);
+   clear-=share;
+ }
+ // Curtains hang in folds, a hand behind the glass.
+ let cx:f32=(x+.11*run)/wide;
+ let gone:f32=max(1.-stepAt(cx,life.left,fx/wide),stepAt(cx,1.-life.right,fx/wide))*select(0.,1.,life.left>0.);
+ let folds:f32=(1.-smoothstep(.03,.1,fx))*sin(58.*cx*wide+1.3*sin(9.*cx*wide+20.*life.cloth.y));
+ if(gone>0.){
+   let lit:f32=gone*(1.+.34*folds);
+   let thin:f32=gone*(.1+.16*life.cloth.y)*(1.-.4*folds);
+   clear*=1.-gone;
+   ink=vec3f(mix(ink.x,life.cloth.x*lit/max(.001,gone),gone),mix(ink.y,life.cloth.y*lit/max(.001,gone),gone),mix(ink.z,life.cloth.z*lit/max(.001,gone),gone));
+   back=vec3f(back.x*(1.-gone)+thin*(.25+life.cloth.x),back.y*(1.-gone)+thin*(.25+life.cloth.y),back.z*(1.-gone)+thin*(.25+life.cloth.z));
+ }
+ // A net or a blind is the nearest to the glass.
+ if(life.front>0.){
+   let edge:f32=high*(1.-life.drop);
+   let by:f32=y+.05*rise;
+   let down:f32=stepAt(by,edge,fy);
+   var dense:f32=.97;
+   var thin:f32=.16;
+   var c:vec3f=life.paint;
+   var tone:f32=1.-.45*down*(1.-stepAt(by,edge+.03,fy));
+   if(life.front==1.){
+     dense=.6;thin=.33;
+     c=vec3f(.8,.8,.78);
+     tone=1.+.16*(1.-smoothstep(.03,.1,fx))*sin(71.*(x+.05*run)+2.*sin(5.*x));
+   }
+   if(life.front==3.){
+     // Slats of 5 cm, half open. Seen from below, more of the room is hidden.
+     dense=max(.35,min(.95,.62+.5*rise));
+     let slat:f32=lineShare(by*20.,dense,20.*fy);
+     tone*=1.1-.25*fract(by*20.)*(1.-smoothstep(.02,.05,fy));
+     dense=slat;thin=.12;
+   }
+   let hides:f32=down*dense;
+   let behind:f32=thin*(.2+.8*clear);
+   clear*=1.-hides;
+   ink=vec3f(mix(ink.x,c.x*tone,hides),mix(ink.y,c.y*tone,hides),mix(ink.z,c.z*tone,hides));
+   back=vec3f(back.x*(1.-hides)+hides*behind*c.x,back.y*(1.-hides)+hides*behind*c.y,back.z*(1.-hides)+hides*behind*c.z);
+ }
+ return Screen(clear,ink,back);
+}
+// All that a pane shows from behind it. light: what comes out, ink: how much of the
+// light from the street the things behind it send back, sun: share of the sunlight
+// that falls on them.
+struct Behind{light:vec3f,ink:vec3f,sun:f32}
+// x y du dv inset bay look: as bayRoom() has them. half tall: half the width of the
+// window and the height of the storey in metres, foot head: where the window begins
+// and ends in the storey, floor1: how high above the floor. fx fy: metres that a
+// pixel spans. house storey room window: numbers of the place. share net cool: see
+// lifeOf(). deep: metres from the wall to the glass. sun: cosine of the sunlight,
+// and how far a shadow falls to the right and down for every metre of depth.
+fn lifeBehind(x:f32,y:f32,du:f32,dv:f32,kind:f32,look:f32,detail:f32,bay:f32,inset:f32,half:f32,tall:f32,foot:f32,head:f32,floor1:f32,fx:f32,fy:f32,house:u32,storey:u32,room:u32,window:u32,hour:f32,weekend:f32,date:u32,share:f32,net:f32,cool:f32,deep:f32,sun:vec3f)->Behind{
+ let tenant:f32=unit(room+2387u);
+ let routine:f32=unit(room+date*7877u);
+ let sunny:f32=day*smoothstep(.05,.3,sun.x);
+ // Some flats lie beside the stairs, whose lamps burn on every floor.
+ let stairs:bool=kind==0.&&look<0.&&unit(house+8089u)<.6&&bay-8.*floor(.125*bay)==floor(8.*unit(house+6997u));
+ var life:Life=lifeOf(kind,look,hour,weekend,tenant,routine,storey,room,window,share,net,cool,sunny);
+ var close:f32=detail;
+ if(stairs){
+   life=Life(.75,lampTone(3000.+1800.*unit(house+331u)),0.,0.,0.,0.,0.,life.cloth,life.paint,0.);
+   close=0.;
+ }
+ let wide:f32=2.*half;
+ let run:f32=du*half/1.325;
+ let rise:f32=dv*tall/2.65;
+ let px:f32=x*wide;
+ let py:f32=(y-foot)*tall;
+ let high:f32=(head-foot)*tall;
+ let screen:Screen=hungAt(life,px,py,wide,high,floor1,run,rise,fx,fy);
+ var light:vec3f=vec3f(0.,0.,0.);
+ if(screen.clear>.004){
+   light=bayRoom(x,y,du,dv,kind,close,life.lamp,life.tone,life.screen,tenant,bay,inset,look);
+ }
+ // The light of the room on the back of what hangs there.
+ let level:f32=life.lamp*(.2+1.34*night)*.5;
+ let blue:f32=.12*life.screen;
+ let shown:vec3f=vec3f(light.x*screen.clear+screen.back.x*(level*life.tone.x+.3*blue),
+  light.y*screen.clear+screen.back.y*(level*life.tone.y+.6*blue),
+  light.z*screen.clear+screen.back.z*(level*life.tone.z+1.5*blue));
+ // The wall throws its shadow on them.
+ let open:f32=stepAt(high-py,deep*sun.z,fy)*stepAt(select(wide-px,px,sun.y<0.),deep*abs(sun.y),fx);
+ return Behind(shown,screen.ink,sun.x*open);
+}
+// Uncoated air / glass / air slab, incoherent internal reflections and an
+// optional linear analyser. The emerging ray is parallel to the incident ray.
+fn paneFresnel(c:f32,polar:f32)->f32{
+ if(polar<0.){return paneReflect(c);}
+ let w:Dielectric=dielectric(1.,spectralGlass(1.52),c);
+ let s:f32=2.*w.rs/(1.+w.rs);
+ let p:f32=2.*w.rp/(1.+w.rp);
+ return mix(p,s,sq(cos(polar)));
+}
+// The rooms as they were before every window had a life of its own. Only drawn while
+// glassLives() in optics/interior.wgsl is 0. This file goes when that stays 1.
+// A civil day runs from 03:00 to the next 03:00. Shift workers, apartments
+// and storefronts may remain lit across midnight. Their stable address picks
+// the routine and tint, the date adds a small variation to arrival and sleep.
+fn lampBefore(hour:f32,weekend:f32,tenant:f32,routine:f32,room:f32,shop:bool)->f32{
  if(shop){
    // Some businesses trade all night. Others are cafes or late restaurants.
    if(tenant<.071){return .86;}
@@ -1019,16 +2605,18 @@ fn lampSchedule(hour:f32,weekend:f32,tenant:f32,routine:f32,room:f32,shop:bool)-
 }
 // Each tenant owns an actual shared volume behind two apartment bays or
 // four shop windows. X is in bay pitches, Y in window heights, Z in 2.65 m
-// units. A single set of rays handles both reflection and direct views.
-fn bayRoom(x:f32,y:f32,du:f32,dv:f32,f:f32,shop:bool,detail:f32,lit:f32,tenant:f32,bay:f32,inset:f32)->vec3f{
+// units. A single set of rays handles both reflection and direct views. look: one
+// of the eight rooms below, less than 0 if the tenant decides.
+fn roomBefore(x:f32,y:f32,du:f32,dv:f32,f:f32,shop:bool,detail:f32,lit:f32,tenant:f32,bay:f32,inset:f32,look:f32)->vec3f{
  let width:f32=select(2.,4.,shop);
  let originX:f32=width*fract(bay/width)+inset+x*(1.-2.*inset);
  let vx:f32=du*(1.-2.*inset);
+ // A ray straight ahead gets a tiny slope, whose sign tells the walls that it nears.
  let invX:f32=1./select(vx,.000001,abs(vx)<.000001);
  let invY:f32=1./select(dv,.000001,abs(dv)<.000001);
  let fit:f32=fract(17.*tenant);
  let scheme:f32=fract(53.*tenant);
- let style:f32=floor(fit*4.)+select(0.,4.,shop);
+ let style:f32=select(floor(fit*4.)+select(0.,4.,shop),look,look>=0.);
  let depth:f32=.98+.54*fract(7.*tenant)+select(0.,.55,shop);
  let warmth:f32=.21+.74*scheme;
  let current:f32=lit*(.2+night*select(1.34,1.92,shop))*(.84+.32*fract(83.*tenant));
@@ -1038,8 +2626,8 @@ fn bayRoom(x:f32,y:f32,du:f32,dv:f32,f:f32,shop:bool,detail:f32,lit:f32,tenant:f
  let flatB:f32=coarse*(1.14-.85*warmth);
  // Below the room's projected detail threshold avoid all intersections.
  if(detail<=.001){return vec3f(flatR,flatG,flatB);}
- let tx:f32=(select(0.,width,vx>0.)-originX)*invX;
- let ty:f32=(select(0.,1.,dv>0.)-y)*invY;
+ let tx:f32=(select(0.,width,invX>0.)-originX)*invX;
+ let ty:f32=(select(0.,1.,invY>0.)-y)*invY;
  var z:f32=max(0.,min(depth,min(tx,ty)));
  var mat:f32=0.;
  var facet:f32=1.;
@@ -1052,7 +2640,7 @@ fn bayRoom(x:f32,y:f32,du:f32,dv:f32,f:f32,shop:bool,detail:f32,lit:f32,tenant:f
  let wallY:f32=y+dv*z;
  // Plaster, a shallow coffered ceiling and wood or tiled floor.
  if(z==ty){
-   if(dv>0.){
+   if(invY>0.){
      mat=1.;facet=.89;
      let strip:f32=abs(fract(wallX)-.5);
      if(abs(z-.66)<.047&&strip<.32){lamp=select(.74,2.4,shop);}
@@ -1203,7 +2791,7 @@ fn bayRoom(x:f32,y:f32,du:f32,dv:f32,f:f32,shop:bool,detail:f32,lit:f32,tenant:f
      localX=(originX+vx*z-cx)/rx;
      localY=(y+dv*z-cy)/ry;
      facet=select(.68,1.,hit==cz-rz);
-     if(hit==ay-wy){facet=select(1.28,.29,dv>0.);}
+     if(hit==ay-wy){facet=select(1.28,.29,invY>0.);}
      if(style==6.&&i>=3){
        facet*=1.52-.74*localX*localX+1.84*sq(max(0.,1.-abs(localX+.49)*8.));
        if(abs(localY)>.77){facet*=.66;}
@@ -1313,14 +2901,17 @@ fn bayRoom(x:f32,y:f32,du:f32,dv:f32,f:f32,shop:bool,detail:f32,lit:f32,tenant:f
  let blue:f32=color.z*(indirect*(1.12-.81*warmth)+skylight)+bulbs*select(.49,1.32,mat==10.);
  return vec3f(mix(flatR,red,detail),mix(flatG,green,detail),mix(flatB,blue,detail));
 }
-// Uncoated air / glass / air slab, incoherent internal reflections and an
-// optional linear analyser. The emerging ray is parallel to the incident ray.
-fn paneFresnel(c:f32,polar:f32)->f32{
- if(polar<0.){return paneReflect(c);}
- let w:Dielectric=dielectric(1.,spectralGlass(1.52),c);
- let s:f32=2.*w.rs/(1.+w.rs);
- let p:f32=2.*w.rp/(1.+w.rp);
- return mix(p,s,sq(cos(polar)));
+// What a pane showed from behind it, with the numbers that lifeBehind() gets.
+fn lifeBefore(x:f32,y:f32,du:f32,dv:f32,kind:f32,look:f32,detail:f32,bay:f32,inset:f32,storey:u32,hour:f32,weekend:f32,date:u32,share:f32)->vec3f{
+ let shop:bool=kind==1.;
+ let household:u32=storey+u32(i32(floor(bay/select(2.,4.,shop))))*6197u;
+ let tenant:f32=unit(household+2387u);
+ let routine:f32=unit(household+date*7877u);
+ var lamps:f32=select(1.,.06,unit(household+911u)>share);
+ var close:f32=detail;
+ if(look<-1.){lamps=0.;close=0.;}
+ let lit:f32=lamps*lampBefore(hour,weekend,tenant,routine,fract(31.75*tenant),shop);
+ return roomBefore(x,y,du,dv,unit(u32(i32(bay))*139u+storey),shop,close,lit,tenant,bay,inset,look);
 }
 // The same scalar material functions are compiled into the district,
 // linked garden, planet approach and wet-window kernels. Metres throughout.
@@ -1491,20 +3082,36 @@ fn sawnBoard(a:f32,b:f32,c:f32,key:f32,px:f32)->vec3f{
  }
  return vec3f(value,tiltA,tiltB);
 }
+// Where tyres run, from 0 to 1, with x from the middle of the road and half its width, in metres.
+fn wheelPath(x:f32,half:f32)->f32{
+ let lane:f32=half/max(1.,floor(half/3.3+.5));
+ let place:f32=abs(fract(abs(x)/lane)-.5)*lane-.86;
+ return 1.-smoothstep(.12,.52,abs(place));
+}
+// How wet a street is at one place while it dries. High ground and wheel paths go first.
+fn dampness(broad:f32,grain:f32,wet:f32,path:f32)->f32{
+ return min(1.,max(0.,2.4*wet-1.4*(.2+.95*broad+.22*(grain-.5)+.42*path)));
+}
 // Pores fill before low points connect. Broad depressions stay mirror-like,
 // while a thinner film over aggregate inherits the slope of the pavement.
+// level: the height up to which the hollows are full, where the heights have a mean of 1/2
+// and a spread of 1/7, rate: how thick the drops come. kerb: metres to the gutter, below 0
+// where there is none. ja, jb: two normal numbers. The slopes that a pixel cannot show
+// one by one still scatter what it mirrors.
 // xy are normal slopes, z is the wet area fraction under the ray footprint.
-fn pooledFilm(x:f32,z:f32,grain:f32,fine:f32,sx:f32,sz:f32,px:f32,wet:f32,t:f32)->vec3f{
- let broad:f32=fieldValue(x*.47,z*.42);
+fn pooledFilm(x:f32,z:f32,broad:f32,grain:f32,fine:f32,sx:f32,sz:f32,px:f32,wet:f32,t:f32,level:f32,rate:f32,kerb:f32,ja:f32,jb:f32)->vec3f{
  let trough:f32=fieldValue(1.42*x+.81*z,1.26*z-.73*x);
- let height:f32=.59*broad+.28*trough+.1*grain+.03*fine;
- let filterWidth:f32=.042+min(.28,.32*px);
- let pool:f32=smoothstep(height-filterWidth,height+filterWidth,wet*.87-.094);
- let cover:f32=mix(.38*wet,1.,pool)*smoothstep(0.,.24,wet);
- let scale:f32=mix(.043,.0016,pool);
- var a:f32=scale*(sx+.38*(grain-.5));
- var b:f32=scale*(sz+.38*(fine-.5));
- if(px<.042&&pool>.01){
+ var height:f32=.59*broad+.28*trough+.1*grain+.03*fine;
+ if(kerb>=0.){height+=.1*smoothstep(.1,2.6,kerb)-.13*(1.-smoothstep(0.,.55,kerb));}
+ let filterWidth:f32=.02+min(.2,.32*px);
+ let pool:f32=smoothstep(height-filterWidth,height+filterWidth,level);
+ let cover:f32=mix(.55*wet*wet,1.,pool);
+ // Between the pools the film follows the stone: slopes near 1/5 draw lights into streaks.
+ let scale:f32=mix(.16,.0016,pool);
+ let lost:f32=.15*(1.-pool)*smoothstep(.003,.05,px)+.0022;
+ var a:f32=scale*(sx+.38*(grain-.5))+lost*ja;
+ var b:f32=scale*(sz+.38*(fine-.5))+lost*jb;
+ if(px<.042&&pool>.01&&rate>0.){
    // Finite, decaying capillary rings. Each wave dies before it can touch
    // the cell edge. A new impact gets its own position on the next cycle.
    let u:f32=2.4*x+.7*z;
@@ -1513,16 +3120,110 @@ fn pooledFilm(x:f32,z:f32,grain:f32,fine:f32,sx:f32,sz:f32,px:f32,wet:f32,t:f32)
    let j:f32=floor(v);
    let phase:f32=t*1.82+fieldValue(i,j)*21.;
    let age:f32=fract(phase);
-   let du:f32=fract(u)-.36-.28*fieldValue(i+floor(phase),j+73.);
-   let dv:f32=fract(v)-.36-.28*fieldValue(i-15.,j+floor(phase));
-   let r:f32=sqrt(du*du+dv*dv+.00001);
-   let radius:f32=r-.338*age;
-   let window:f32=smoothstep(0.,.09,age)*(1.-smoothstep(.39,.99,age))*(1.-smoothstep(.27,.35,r));
-   let ripple:f32=.013*pool*wet*window*(1.-smoothstep(.006,.042,px))*sin(79.*radius)/(r*(1.+380.*radius*radius));
-   a+=ripple*(.96*du-.28*dv);
-   b+=ripple*(.28*du+.96*dv);
+   if(fieldValue(i+3.*floor(phase),j-7.*floor(phase))<rate){
+     let du:f32=fract(u)-.36-.28*fieldValue(i+floor(phase),j+73.);
+     let dv:f32=fract(v)-.36-.28*fieldValue(i-15.,j+floor(phase));
+     let r:f32=sqrt(du*du+dv*dv+.00001);
+     let radius:f32=r-.338*age;
+     let window:f32=smoothstep(0.,.09,age)*(1.-smoothstep(.39,.99,age))*(1.-smoothstep(.27,.35,r));
+     let ripple:f32=.013*pool*window*(1.-smoothstep(.006,.042,px))*sin(79.*radius)/(r*(1.+380.*radius*radius));
+     a+=ripple*(.96*du-.28*dv);
+     b+=ripple*(.28*du+.96*dv);
+   }
  }
  return vec3f(a,b,cover);
+}
+// How much of a surface snow of this depth hides, from 0 to 1 at most: a thin one lies in patches,
+// and a slope steeper than 50 degrees keeps none. up: how far the surface looks up.
+fn snowOn(up:f32,depth:f32,x:f32,z:f32)->f32{
+ let rough:f32=.62*fieldValue(1.3*x+.4*z,1.3*z-.4*x)+.38*fieldValue(9.1*x-3.*z,9.1*z+3.*x);
+ return smoothstep(0.,.4,80.*depth-1.1*rough)*smoothstep(.46,.8,up+.16*(rough-.5)+min(.08,depth));
+}
+// What wheels and feet leave of it. busy: how many of them there are, path: where they go.
+fn snowWorn(busy:f32,path:f32,x:f32,z:f32)->f32{
+ return min(1.,max(0.,busy*(.45+1.5*path)-.75*fieldValue(.8*x-.3*z,.8*z+.3*x)-.35*fieldValue(6.3*x,6.3*z)));
+}
+// One row of steps along u, as wide as a pace: how the edge of a print leans, and where the snow
+// is trodden down. Somebody has gone here or not, and then all along the row.
+fn stepsOf(u:f32,w:f32,busy:f32,key:f32)->vec3f{
+ let j:f32=floor(w/.8);
+ if(fieldValue(j,key)>busy){return vec3f(0.,0.,0.);}
+ let i:f32=floor(u/.7);
+ let side:f32=i-2.*floor(.5*i)-.5;
+ let p:f32=(u-.7*(i+.5)+.12*(fieldValue(i,j+key)-.5))/.145;
+ let q:f32=(w-.8*(j+.5)-.2*side-.12*sin(.35*u+j))/.055;
+ let r:f32=sqrt(p*p+q*q+.0001);
+ let edge:f32=smoothstep(.6,.95,r)*(1.-smoothstep(.95,1.4,r))/r;
+ return vec3f(-edge*p,-edge*q,1.-smoothstep(.75,1.1,r));
+}
+// The steps of those who came along here and across. px: the ray's footprint, because far away
+// they are only the worn snow of snowWorn.
+fn footprints(x:f32,z:f32,busy:f32,px:f32)->vec3f{
+ let near:f32=1.-smoothstep(.02,.06,px);
+ if(near<=0.||busy<=0.){return vec3f(0.,0.,0.);}
+ let a:vec3f=stepsOf(.96*x+.28*z,.96*z-.28*x,busy,3.);
+ let b:vec3f=stepsOf(.22*x+.975*z,.22*z-.975*x,busy,71.);
+ return vec3f(near*(.96*a.x-.28*a.y+.22*b.x-.975*b.y),near*(.28*a.x+.96*a.y+.975*b.x+.22*b.y),near*max(a.z,b.z));
+}
+// A plume is a chain of six soft balls that rise, widen, fade and go with the wind. Any
+// moment can be asked for. a: how old this ball is, 0 to 1, now: how many went before it.
+// o: the eye from the foot of the plume, d: the ray. How much of the light it takes away.
+fn puffDepth(ox:f32,oy:f32,oz:f32,d:vec3f,reach:f32,a:f32,now:f32,rise:f32,size:f32,wx:f32,wz:f32,key:f32)->f32{
+ let away:f32=a*a*rise*.7;
+ let r:f32=size*(.4+1.5*a);
+ let x:f32=wx*away+size*(fieldValue(key+3.7*a,now)-.5)-ox;
+ let y:f32=rise*a*(1.6-.6*a)-oy;
+ let z:f32=wz*away+size*(fieldValue(key+3.7*a,now+57.)-.5)-oz;
+ let s:f32=x*d.x+y*d.y+z*d.z;
+ let qx:f32=d.x*s-x;let qy:f32=d.y*s-y;let qz:f32=d.z*s-z;
+ let b:f32=(qx*qx+qy*qy+qz*qz)/(r*r);
+ if(b>5.||s< -r){return 0.;}
+ let u0:f32=(qx*d.z-qz*d.x)/r;let v0:f32=qy/r;
+ let n:f32=.6*fieldValue(1.3*u0+now*7.3+key,1.3*v0-1.1*a)+.4*fieldValue(3.6*u0-now*3.1,3.6*v0+key-2.3*a);
+ return exp(-1.4*b)*smoothstep(.22,.74,n+.25*exp(-3.*b))*smoothstep(0.,.1,a)*(1.-a)*smoothstep(-r,r,reach-s)*smoothstep(-r,r,s)*1.9/(.6+1.8*a);
+}
+// Tongues of fire over a foot of the width 1 and as high as 1, and what is left of them there.
+fn flameAt(x:f32,h:f32,key:f32,t:f32)->f32{
+ if(h<0.||h>1.2){return 0.;}
+ let sway:f32=.5*h*(fieldValue(1.7*h-1.9*t,key)-.5);
+ let wide:f32=.56*sqrt(max(0.,1.05-h))*smoothstep(-.12,.16,h);
+ let body:f32=1.-smoothstep(.25*wide,wide+.001,abs(x-sway));
+ let lick:f32=.62*fieldValue(3.4*x+key,2.1*h-2.7*t)+.38*fieldValue(8.*x-key,4.7*h-5.1*t);
+ return body*smoothstep(.72*h-.06,.72*h+.24,lick);
+}
+// A fountain is a sheaf of jets that fall back under their own weight. x in widths of its
+// basin and h in heights of the jet.
+fn jetAt(x:f32,h:f32,key:f32,t:f32)->f32{
+ if(h<0.||h>1.1||abs(x)>.6){return 0.;}
+ var sum:f32=.9*(1.-smoothstep(.01,.035+.05*h,abs(x)))*(1.-smoothstep(.93,1.04,h));
+ let out:f32=abs(x)*2.;
+ let sheet:f32=.86*(1.-(2.*out-1.)*(2.*out-1.));
+ sum+=.8*(1.-smoothstep(.02,.1,abs(h-sheet)));
+ sum+=.35*(1.-smoothstep(sheet-.2,sheet+.02,h));
+ let drops:f32=.55*fieldValue(41.*x+key,9.*h+7.3*t)+.45*fieldValue(97.*x,23.*h+16.*t);
+ return min(1.,sum*smoothstep(.3,.72,drops)*1.5);
+}
+// Where the channel of a flash is at this height, 0 at the ground and 1 in the cloud.
+fn boltWay(h:f32,key:f32)->f32{
+ return min(1.,5.*h)*(.34*(fieldValue(2.7*h,key)-.5)+.13*(fieldValue(9.*h,key+37.)-.5)+.05*(fieldValue(33.*h,key+71.)-.5));
+}
+// The brightness of a flash beside the light that it throws on the street. x: how far to
+// the right of its foot, h: how high, both in heights of the cloud. px: a pixel in them.
+fn boltShape(x:f32,h:f32,key:f32,px:f32)->f32{
+ if(h<0.||h>1.15){return 0.;}
+ let wide:f32=.0022+.6*px;
+ let off:f32=abs(x-boltWay(h,key));
+ var sum:f32=(1.-smoothstep(0.,2.*wide,off))*.0022/wide+.0011/(.012+off);
+ let h1:f32=.48+.3*fieldValue(key,3.);let h2:f32=.3+.3*fieldValue(key,9.);
+ if(h<h1&&h>h1-.3){
+   let side:f32=abs(x-boltWay(h1,key)-(h1-h)*(.55+.4*fieldValue(key,5.))-.6*boltWay(h1-h,key+111.));
+   sum+=.4*(1.-smoothstep(0.,2.*wide,side))*.0022/wide*(1.-(h1-h)/.3);
+ }
+ if(h<h2&&h>h2-.25){
+   let side:f32=abs(x-boltWay(h2,key)+(h2-h)*(.5+.5*fieldValue(key,7.))-.6*boltWay(h2-h,key+151.));
+   sum+=.3*(1.-smoothstep(0.,2.*wide,side))*.0022/wide*(1.-(h2-h)/.25);
+ }
+ return sum*(1.-smoothstep(.96,1.15,h));
 }
 // Reflected energy of the air-water interface. The analyser angle is
 // relative to horizontal for the nearly level surfaces used here.
@@ -1588,7 +3289,8 @@ fn landPalette(red:f32,green:f32,blue:f32,up:f32,height:f32,region:f32,settled:f
 // YZ are slopes. The two closest seeds define a bisector. Measure distance
 // to that line rather than to a seed so the gaps have a consistent width.
 // Widen the profile and fade unresolved features with the ray footprint.
-fn plateProfile(x:f32,y:f32,px:f32,radius:f32,area:f32)->vec3f{
+// dome: how far a plate leans outwards on its way to the border.
+fn plateProfile(x:f32,y:f32,px:f32,radius:f32,area:f32,dome:f32)->vec3f{
  if(px>=.62){return vec3f(0.,0.,0.);}
  let u0:f32=fract(x);
  let v0:f32=fract(y);
@@ -1624,15 +3326,15 @@ fn plateProfile(x:f32,y:f32,px:f32,radius:f32,area:f32)->vec3f{
  let resolved:f32=1.-smoothstep(.12,.62,px);
  let slope:f32=resolved*signal*3.6*t*seam*seam*invLen;
  let dye:f32=.53*(fract(23.*shadeSeed)-.5)*(1.-signal*seam)-.58*(signal*seam-area);
- return vec3f(resolved*dye,slope*(bx-ax),slope*(by-ay));
+ return vec3f(resolved*dye,slope*(bx-ax)-dome*resolved*ax,slope*(by-ay)-dome*resolved*ay);
 }
 
 fn cellPlate(x:f32,y:f32,px:f32)->vec3f{
- return plateProfile(x,y,px,.047,.228);
+ return plateProfile(x,y,px,.047,.228,0.);
 }
 // Cell walls have finite width even in a perfectly resolved section.
 fn cellWall(x:f32,y:f32,px:f32)->vec3f{
- return plateProfile(x,y,px,.065,.29);
+ return plateProfile(x,y,px,.065,.29,0.);
 }
 
 // Raised veinlets surround small patches of mesophyll. The finer pattern
@@ -1697,6 +3399,1177 @@ fn pineCover(x:f32,y:f32,z:f32,k:f32,leader:f32)->f32{
  let rim:f32=reach*(.77+.47*plume);
  return (1.-smoothstep(.76,1.12,radius2/(rim*rim+.0001)))*(.68+.32*plume);
 }
+// The finish of a solid, one text for both ray kernels (optics/interior.py).
+// @name is a slot of a substance's row, see SLOTS in optics/substance.py. A new
+// substance is a new row there and never a new line here.
+//
+// Every term swings around zero over its own period and fades before it gets
+// narrower than a pixel, so that a surface keeps its measured mean colour from
+// any distance. Lengths are metres.
+
+// Where a ray met the solid. u v: along the surface, fu fv: what the pixel
+// spans there, cu cv: 0 where one piece goes through and has no joints. a b c:
+// the same place inside the block, a along its grain. face: 0 shows b, 1 shows
+// c, 2 goes across the grain, 3 is turned. t and b: directions of u and v.
+struct Place{u:f32,v:f32,fu:f32,fv:f32,cu:f32,cv:f32,a:f32,b:f32,c:f32,face:i32,tx:f32,ty:f32,tz:f32,bx:f32,by:f32,bz:f32}
+// tone: brightness of the units, 1 on average. seam: share of the pixel that is
+// joint. gu gv: slope of the relief. lost: variance of the slopes that a pixel
+// is too wide to show. They still blur what a glossy surface mirrors. sun: the
+// sunlight on it, compared with a flat piece.
+struct Finish{tone:f32,seam:f32,gu:f32,gv:f32,lost:f32,sun:f32}
+
+fn axisOf(p:vec3f,i:i32)->f32{
+ return select(select(p.z,p.y,i==1),p.x,i==0);
+}
+fn axisUnit(i:i32,s:f32)->vec3f{
+ return vec3f(select(0.,s,i==0),select(0.,s,i==1),select(0.,s,i==2));
+}
+fn placeOn(u:f32,v:f32,cu:f32,cv:f32,a:f32,b:f32,c:f32,face:i32,t:vec3f,s:vec3f,d:vec3f,cosine:f32,px:f32)->Place{
+ // Straight on, a pixel is as wide as it is high.
+ let f:vec3f=fieldFootprint(dot(d,t),dot(d,s),cosine,px);
+ return Place(u,v,max(px,f.x),max(px,f.y),cu,cv,a,b,c,face,t.x,t.y,t.z,s.x,s.y,s.z);
+}
+// Without units a ground goes on from one piece of street to the next.
+fn laidOut(id:u32)->bool{return aspect(id,26)>0.;}
+// Lane lines are painted on asphalt and concrete only.
+fn paintedGround(id:u32)->f32{return aspect(id,7);}
+// Stones and slabs are cut to size: up to two and a half units are one piece.
+fn jointed(cut:bool,unit:f32,extent:f32)->f32{return select(1.,0.,cut&&extent<2.5*unit);}
+// The chart of a street (kind 3), a box, a hull, an ellipsoid (kind 9), a turned
+// solid or a limb (kinds 22 and 24, axis: see turnedFrame) in its own frame. Wood and
+// veined stone are cut from one block, so their pattern goes on inside.
+// Everything else is laid around the sides, course by course from the bottom.
+fn placeSolid(id:u32,kind:i32,axis:i32,p:vec3f,size:vec3f,n:vec3f,d:vec3f,px:f32)->Place{
+ let cosine:f32=abs(dot(n,d));
+ // Setts, slabs and boards lie in rows across a street.
+ if(kind==3){
+   return placeOn(p.x,p.z,1.,1.,p.x,p.z,p.y,0,axisUnit(0,1.),axisUnit(2,1.),d,cosine,px);
+ }
+ let wood:bool=aspect(id,55)>0.;
+ let block:bool=wood||aspect(id,58)>0.;
+ let pv:f32=aspect(id,27);
+ // Not bricks and small tiles, the beams of a frame, or tiles that overlap.
+ let cut:bool=pv>.15&&aspect(id,29)<.02&&aspect(id,38)==0.;
+ if(kind==22||kind==24){
+   let q:vec3f=turnedFrame(p,axis);
+   let x:f32=q.x;
+   let y:f32=q.z;
+   let axle:vec3f=turnedFrame(vec3f(0.,1.,0.),axis);
+   if(abs(dot(n,axle))>.9){
+     return placeOn(x,y,select(1.,0.,block),select(1.,0.,block),q.y,y,x,2,turnedFrame(vec3f(1.,0.,0.),axis),turnedFrame(vec3f(0.,0.,1.),axis),d,cosine,px);
+   }
+   let r:f32=sqrt(x*x+y*y+.000000000001);
+   let turn:vec3f=turnedFrame(vec3f(-y/r,0.,x/r),axis);
+   let girth:f32=3.14159265*(size.x+size.z);
+   // Whole units go around, so that no joint shows where they meet.
+   let unit:f32=max(aspect(id,26),aspect(id,39));
+   let whole:f32=select(girth,unit*max(1.,floor(girth/max(unit,.0001)+.5)),unit>0.&&!block);
+   let round:f32=.159154943*atan2(y,x)*whole;
+   if(block){return placeOn(q.y,round,0.,0.,q.y,y,x,3,axle,turn,d,cosine,px);}
+   // A drum of a column is one stone up to twice a stone's length across.
+   let drums:f32=jointed(cut,pv,2.*size.y);
+   return placeOn(round,q.y+size.y-.5*pv,drums*jointed(cut,unit,2.5*size.x),drums,q.y,y,x,3,turn,axle,d,cosine,px);
+ }
+ let ax:f32=abs(n.x);
+ let ay:f32=abs(n.y);
+ let az:f32=abs(n.z);
+ let face:i32=select(select(2,1,ay>=az),0,ax>ay&&ax>=az);
+ let wide:i32=select(2,0,size.x>=size.z);
+ if(block){
+   // a is the longest side. Slabs of stone stand upright, boards lie along.
+   var a:i32=wide;
+   var b:i32=select(1,2-wide,size.y<min(size.x,size.z));
+   if(wood&&size.y>max(size.x,size.z)){a=1;b=wide;}
+   let c:i32=3-a-b;
+   let A:f32=axisOf(p,a);
+   var B:f32=axisOf(p,b);
+   let C:f32=axisOf(p,c);
+   // Whole boards fill the width. A narrow piece is one of them.
+   let width:f32=2.*axisOf(size,b);
+   var ends:f32=1.;
+   if(wood){
+     if(width>pv){
+       let count:f32=max(1.,floor(width/pv+.5));
+       B=B*count*pv/width+select(0.,.5*pv,fract(.5*count)<.25);
+     }
+     ends=select(0.,1.,2.*axisOf(size,a)>1.25*aspect(id,26));
+   }
+   if(face==a){return placeOn(C,B,0.,1.,A,B,C,2,axisUnit(c,1.),axisUnit(b,1.),d,cosine,px);}
+   if(face==b){return placeOn(A,C,ends,0.,A,B,C,1,axisUnit(a,1.),axisUnit(c,1.),d,cosine,px);}
+   return placeOn(A,B,ends,1.,A,B,C,0,axisUnit(a,1.),axisUnit(b,1.),d,cosine,px);
+ }
+ if(face==1){
+   return placeOn(axisOf(p,wide),axisOf(p,2-wide),jointed(cut,aspect(id,26),2.*axisOf(size,wide)),jointed(cut,pv,2.*axisOf(size,2-wide)),0.,0.,0.,0,axisUnit(wide,1.),axisUnit(2-wide,1.),d,cosine,px);
+ }
+ let side:f32=select(-1.,1.,axisOf(n,face)>=0.);
+ let half:f32=size.x+size.z;
+ let u:f32=select(select(3.*half,half,side>0.)-side*p.z,select(2.*half,0.,side>0.)+side*p.x,face==2);
+ return placeOn(u,p.y+size.y-.5*pv,jointed(cut,aspect(id,26),2.*axisOf(size,2-face)),jointed(cut,pv,2.*size.y),0.,0.,0.,0,axisUnit(2-face,select(-side,side,face==2)),axisUnit(1,1.),d,cosine,px);
+}
+// The chart of a plane in the world: a flat roof, the pitch of a roof, a square.
+// Courses run level. The directions are rounded, so that all triangles of one
+// plane agree about every tile.
+fn placePlane(p:vec3f,n:vec3f,d:vec3f,px:f32)->Place{
+ let cosine:f32=abs(dot(n,d));
+ let steep:f32=sqrt(n.x*n.x+n.z*n.z);
+ if(steep<.05){
+   return placeOn(p.x,p.z,1.,1.,p.x,p.z,p.y,0,vec3f(1.,0.,0.),vec3f(0.,0.,1.),d,cosine,px);
+ }
+ let i:f32=floor(128.*n.x/steep+.5);
+ let j:f32=floor(128.*n.z/steep+.5);
+ let k:f32=1./sqrt(i*i+j*j);
+ let rise:f32=max(1.,floor(256.*steep+.5))/256.;
+ let along:f32=(j*p.x-i*p.z)*k;
+ let up:f32=p.y/rise;
+ return placeOn(along,up,1.,1.,along,up,0.,0,vec3f(j*k,0.,-i*k),vec3f(-n.x*n.y/steep,steep,-n.z*n.y/steep),d,cosine,px);
+}
+// Mean slope of round threads that lie side by side, over a pixel f wide.
+fn threadSlope(x:f32,f:f32)->f32{
+ let w:f32=max(.001,f);
+ let a:f32=fract(x-.5*w);
+ let b:f32=fract(x+.5*w);
+ return (b*(b-1.)-a*(a-1.))/w;
+}
+// How far the sunlight comes down along v on its last metre to the surface.
+fn sunFall(at:Place,sun:vec3f,facing:f32)->f32{
+ return (at.bx*sun.x+at.by*sun.y+at.bz*sun.z)/max(.001,facing);
+}
+// key: a number of its own for every solid, 0 where neighbours share a pattern.
+fn finishAt(id:u32,at:Place,key:f32,fall:f32)->Finish{
+ var tone:f32=1.;
+ var seam:f32=0.;
+ var gu:f32=0.;
+ var gv:f32=0.;
+ var lost:f32=0.;
+ var sun:f32=1.;
+ // A still blurs a pattern by this formula and once more by the many places in a
+ // pixel that it asks for. A moving view asks for one, so its formula has to
+ // blur for both, or grain gets crisp and beats against the pixels as soon as
+ // the camera moves. Lines are exact in both (lineShare) and take the pixel.
+ let wu:f32=fieldBlur(at.fu);
+ let wv:f32=fieldBlur(at.fv);
+ let ring:f32=aspect(id,55);
+ let pu:f32=aspect(id,26);
+ let pv:f32=aspect(id,27);
+ // The edge of a table top shows the board that lies there.
+ var row:f32=0.;
+ // The lap of a rolled tile follows its wave.
+ var swell:f32=0.;
+ let wave:f32=aspect(id,39);
+ // Below 1: how round the backs of loose stones are. Above: crystals in a metre
+ // of granite. A seventh of them are black mica, two sevenths grey quartz and
+ // the rest feldspar.
+ let stone:f32=aspect(id,61);
+ if(stone>1.){
+   let near:f32=1.-smoothstep(.3,1.3,stone*max(wu,wv));
+   if(near>0.){
+     let r:f32=plateProfile(at.u*stone+key,at.v*stone,0.,.00001,.00006,0.).x;
+     tone+=near*select(.315,select(-.21,-.84,r<-.189),r<-.038);
+   }
+ }
+ if(wave>0.){
+   let near:f32=1.-smoothstep(.25,1.,wu/wave);
+   let crest:f32=aspect(id,40);
+   let skew:f32=aspect(id,60);
+   let phase:f32=6.28318531*(at.u/wave+.2);
+   let s:f32=sin(phase);
+   let c:f32=cos(phase);
+   gu-=near*crest*(s+4.*skew*s*c);
+   // A trough sees less of the sky.
+   tone+=.22*near*crest*c;
+   lost+=.5*crest*crest*(1.+4.*skew*skew)*(1.-near*near);
+   swell=.055*wave*crest*c;
+ }
+ if(pu>0.){
+   let fu:f32=wu/pu;
+   let fv:f32=wv/pv;
+   let lu:f32=at.fu/pu;
+   let lv:f32=at.fv/pv;
+   let ju:f32=aspect(id,28)/pu;
+   let jv:f32=aspect(id,29)/pv;
+   let bond:f32=aspect(id,30);
+   let vary:f32=aspect(id,34);
+   let slope:f32=aspect(id,37);
+   let weave:f32=aspect(id,41);
+   let near:f32=1.-smoothstep(.4,1.4,max(fu,fv));
+   // What only stands out near its rim is gone earlier.
+   let close:f32=1.-smoothstep(0.,.8,max(fu,fv));
+   var X:f32=at.u/pu+.5;
+   var Y:f32=(at.v+swell)/pv+.5;
+   row=floor(select(Y,at.b/pv+.5,ring>0.));
+   if(stone>0.&&stone<1.){
+     // A pixel as wide as a stone still sees a third of its light and shade. The
+     // samples of a still find that by themselves.
+     let plate:vec3f=plateProfile(X+key,Y,.45*max(fu,fv),stone,stone/(stone+.158),1.4);
+     let blur:f32=1./(1.+6.*(max(fu,fv)-max(lu,lv)));
+     tone+=blur*vary*plate.x;
+     gu+=blur*slope*plate.y;
+     gv+=blur*slope*plate.z;
+   }else if(aspect(id,8)>0.){
+     let radius:f32=aspect(id,8);
+     let x:f32=pu*(fract(X)-.5);
+     let y:f32=pv*(fract(Y)-.5);
+     let r:f32=sqrt(x*x+y*y+.0000001)/radius;
+     let steep:f32=close*slope*smoothstep(.45,1.,r)*(1.-smoothstep(1.,1.2,r));
+     gu-=steep*x/(r*radius);
+     gv-=steep*y/(r*radius);
+   }else if(weave>0.){
+     // Warp and weft take turns on top. A thread is round, and bends a
+     // little where it dives under the next one.
+     let over:bool=fract((floor(X)+floor(Y))/weave+.01)<bond;
+     tone+=close*vary*select(-bond,1.-bond,over);
+     gu-=slope*threadSlope(X,fu)*select(1.,.4,over);
+     gv-=slope*threadSlope(Y,fv)*select(.4,1.,over);
+     lost+=.19*slope*slope*(1.-near*near);
+     seam=1.-(1.-lineShare(X-.5*ju,ju,lu))*(1.-lineShare(Y-.5*jv,jv,lv));
+   }else{
+     X=select(.5,X+select(bond*row,cellSeed(row,key+71.),bond<0.),at.cu>0.);
+     Y=select(.5,Y,at.cv>0.);
+     // A second joint in every period makes long and short units.
+     let split:f32=aspect(id,31);
+     let x:f32=fract(X);
+     let y:f32=fract(Y);
+     let second:bool=split>0.&&x>=split;
+     var su:f32=lineShare(X-.5*ju,ju,lu);
+     var joints:f32=ju;
+     if(split>0.){
+       su+=lineShare(X-split-.5*ju,ju,lu);
+       joints+=ju;
+     }
+     let sv:f32=at.cv*lineShare(Y-.5*jv,jv,lv);
+     // A pixel over several courses sees the joints of all of them.
+     if(bond!=0.){su=mix(su,joints,smoothstep(.5,1.5,lv));}
+     seam=1.-(1.-at.cu*su)*(1.-sv);
+     let r:f32=cellSeed(2.*floor(X)+select(0.,1.,second)+key,row);
+     // Metres to the four borders of the unit.
+     let left:f32=pu*(x-select(0.,split,second)-.5*ju);
+     let right:f32=pu*(select(select(1.,split,split>0.),1.,second)-x-.5*ju);
+     let low:f32=pv*(y-.5*jv);
+     let high:f32=pv*(1.-y-.5*jv);
+     let du:f32=min(left,right);
+     let dv:f32=min(low,high);
+     tone+=near*vary*(r-.5)*max(0.,min(1.,.5+min(du/max(.000001,wu),dv/max(.000001,wv))));
+     let edge:f32=aspect(id,36);
+     if(edge>0.){
+       let cu:f32=1.-smoothstep(.3,1.2,wu/edge);
+       let cv:f32=1.-smoothstep(.3,1.2,wv/edge);
+       if(du>0.&&du<edge){gu+=cu*slope*(1.-du/edge)*select(-1.,1.,left<right);}
+       if(dv>0.&&dv<edge){gv+=cv*slope*(1.-dv/edge)*select(-1.,1.,low<high);}
+       lost+=.67*slope*slope*edge*((1.-cu*cu)/pu+(1.-cv*cv)/pv);
+     }
+     let lay:f32=2.*aspect(id,35);
+     gu+=near*lay*(fract(r*173.1)-.5);
+     gv+=near*lay*(fract(r*71.44)-.5);
+     lost+=.083*lay*lay*(1.-near*near);
+     // Every course leans out over the one below it. A sun from above lights
+     // the boards a little more and leaves a shadow under each of them, a sun
+     // from below lights their edges. Together they receive what a flat wall
+     // does. The gap is dark for the light of the sky, and in the shadow anyway,
+     // so it must not count twice where a pixel is wider.
+     let lap:f32=aspect(id,38);
+     if(lap>0.&&at.cv>0.){
+       let lean:f32=max(-jv,min(8.,lap*fall));
+       let above:f32=max(0.,lean);
+       let gap:f32=1.-aspect(id,33);
+       sun=((1.-lineShare(Y-.5*jv,above/(1.+above),lv))*(1.+lean)+(above-lean)*sv/jv)*(1.-gap*jv)/(1.-gap*sv);
+     }
+   }
+ }
+ if(ring>0.){
+   // Every board is cut from a log. Its heart lies beside and below the
+   // board, the trunk is a little bent and the rings are not quite round.
+   let r:f32=cellSeed(row+key,57.);
+   let y:f32=at.b-row*pv+.24*(r-.5)+.02*(fieldValue(.8*at.a+97.*r,row)-.5);
+   let z:f32=at.c+.045+.09*fract(r*61.7);
+   let r2:f32=y*y+z*z+.000001;
+   let radius:f32=sqrt(r2);
+   let turn:f32=radius/ring+1.3*fieldValue(2.6*at.a+31.*r,11.*radius);
+   // How fast rings and rays pass along v on this face.
+   // v runs up a board, across its top, or around what was turned on a lathe.
+   let round:f32=1./sqrt(sq(at.b)+sq(at.c)+.000001);
+   let up:f32=select(select(0.,1.,at.face==0),at.c*round,at.face==3);
+   let deep:f32=select(select(1.,0.,at.face==0),-at.b*round,at.face==3);
+   let rate:f32=select(abs(y*up+z*deep)/radius,1.,at.face==2);
+   let fan:f32=select(abs(z*up-y*deep)/r2,1./radius,at.face==2);
+   let px:f32=max(wv,select(0.,wu,at.face==2));
+   let near:f32=1.-smoothstep(.3,1.1,px*rate/ring);
+   let phase:f32=fract(turn);
+   // Pale wood of spring darkens towards autumn and ends sharply.
+   let late:f32=smoothstep(.25,.95,phase)*(1.-smoothstep(.95,1.,phase));
+   tone-=aspect(id,56)*near*(late-.375);
+   // Rays run from the heart outwards: lines on the end of a log, flecks on
+   // the face of a board.
+   let ray:f32=aspect(id,57);
+   if(ray>0.){
+     let around:f32=atan2(y,z)*190.;
+     tone+=ray*(fieldRelief(around+31.*r,38.*at.a,max(190.*px*fan,select(38.*wu,0.,at.face==2))).x-.5);
+   }
+ }
+ let vein:f32=aspect(id,58);
+ if(vein>0.){
+   // Veins are sheets through the block, so they turn every corner. Most of
+   // them follow the bed that the stone was pressed in.
+   let x:f32=vein*(at.a+.47*at.c);
+   let y:f32=vein*(at.b-.74*at.c);
+   let a:f32=.34*(.83*x+.56*y)+3.1*key;
+   let b:f32=1.25*(.83*y-.56*x);
+   let px:f32=1.25*vein*max(wu,wv);
+   let bend:f32=fieldValue(1.3*a,.8*b+7.);
+   let fold:f32=fieldRelief(6.*a+2.*bend,2.4*b,3.*px).x;
+   let field:f32=fieldValue(a+1.4*bend,b+1.6*bend+.27*fold)-.5;
+   let blur:f32=.6*px;
+   let width:f32=sqrt(sq(.012+.05*fold*fold)+blur*blur);
+   // The second term is the measured mean of the first for a pixel this wide.
+   tone+=aspect(id,59)*(.018/(width*(1.+sq(field/width)))-.0843/sqrt(1.+2.15*blur+20.4*blur*blur));
+ }
+ let sharp:f32=aspect(id,54);
+ for(var i:i32=0;i<3;i++){
+   let along:f32=aspect(id,42+4*i);
+   if(along==0.){break;}
+   let across:f32=aspect(id,43+4*i);
+   // Fibres that run along the grain are pores on its cut end.
+   let u:f32=select(along,across,at.face==2&&ring>0.);
+   let px:f32=max(wu*u,wv*across);
+   // Every size has a lattice of its own, turned by another angle. Otherwise
+   // rows and squares show.
+   let c:f32=select(.8,.28,i==1);
+   let s:f32=select(.6,.96,i==1);
+   let grit:vec3f=fieldRelief(c*at.u*u-s*at.v*across+13.*f32(i)+key,s*at.u*u+c*at.v*across,px);
+   tone+=aspect(id,44+4*i)*select(grit.x-.5,max(-.5,min(.5,sharp*(grit.x-.5))),i<2);
+   let steep:f32=aspect(id,45+4*i);
+   gu+=steep*(c*grit.y+s*grit.z);
+   gv+=steep*(c*grit.z-s*grit.y);
+   lost+=.3*steep*steep*(1.-sq(1.-smoothstep(.26,1.5,px)));
+ }
+ // Years of rain and dust.
+ let age:f32=aspect(id,22);
+ if(age>0.){tone+=age*(fieldRelief(.37*at.u+key,.23*at.v,.37*max(wu,wv)).x-.5);}
+ return Finish(max(0.,tone),seam,gu,gv,lost,sun);
+}
+// What wheels and years leave on a road. x: metres from its middle, z: along
+// it, half: half its width, fx fz: what a pixel spans, age: that of its
+// substance, sealed: 1 where cracks are filled and patches cut, as in asphalt,
+// and 0 for stones. Comes back as: tone of the surface, what is left of its paint, how
+// far the wheels have polished it. The kinds and their sizes follow the
+// Distress Identification Manual of the FHWA (2014): polished aggregate in the
+// wheel paths, bleeding and drippings between them, sealed cracks of 10 to 40
+// mm across and along, patches and cuts for pipes, covers of 600 mm. How
+// often they come is assumed, for a street of a city some twenty years old.
+// A lane is some three metres wide, the wheels of a car a metre and a half apart.
+fn wornTo(x:f32,s:f32,f:f32)->f32{
+ let w:f32=sqrt(s*s+.08*f*f);
+ return s/w*exp(-x*x/(w*w));
+}
+fn roadWear(age:f32,sealed:f32,x:f32,z:f32,half:f32,fx:f32,fz:f32)->vec3f{
+ let lanes:f32=max(1.,floor(half/1.625+.5));
+ let wide:f32=2.*half/lanes;
+ let lane:f32=max(0.,min(lanes-1.,floor((x+half)/wide)));
+ let xl:f32=x+half-(lane+.5)*wide;
+ let wheel:f32=min(.8,.27*wide);
+ let tracks:f32=wornTo(abs(xl)-wheel,.24,fx);
+ let far:f32=max(fx,fz);
+ // Engines drip where cars wait, more in some places than in others.
+ let drips:f32=fieldRelief(.07*z+17.*lane,3.*lane,.07*fz).x;
+ let oil:f32=wornTo(xl,.3,fx)*(.2+1.6*drips*drips);
+ let mottle:f32=fieldRelief(.23*x+.11*z,.19*z-.07*x,.23*far).x-.5;
+ let fine:f32=fieldRelief(1.7*x,1.3*z,1.7*far).x-.5;
+ // Dust and damp lie along the kerb.
+ let gutter:f32=smoothstep(half-.6,half-.05,abs(x))*(.5+fieldRelief(.4*z,lane,.4*fz).x)*.3/(.3+fx*fx);
+ var tone:f32=1.+.09*tracks-.16*oil+.22*mottle+.10*fine-.16*gutter;
+ // A patch is younger than the road around it, and its rim is sealed.
+ let piece:f32=floor(z/11.);
+ let r:f32=cellSeed(piece+31.*lane,7.);
+ if(sealed>.5&&r<.2){
+   let q:f32=cellSeed(piece+31.*lane,19.);
+   let reach:f32=1.2+3.6*q;
+   let broad:f32=select(wide,.7+.5*q,r<.11);
+   let zm:f32=z-11.*(piece+.25+.5*fract(57.*r));
+   let xm:f32=xl-select(0.,(wide-broad)*(fract(91.*r)-.5),r<.11);
+   let inside:f32=stripeShare(zm,reach,fz)*stripeShare(xm,broad,fx);
+   let rim:f32=stripeShare(zm,reach+.07,fz)*stripeShare(xm,broad+.07,fx)-inside;
+   tone=mix(tone,select(.74,1.16,q>.8)*(1.+.12*fine),inside)*(1.-.45*max(0.,rim));
+ }
+ // Cracks across the road, filled with bitumen, every few metres.
+ let span:f32=floor(z/7.);
+ let s:f32=cellSeed(span,23.);
+ if(sealed>.5&&s<.6){
+   let bend:f32=.5*(fieldRelief(.9*x+span,span,.9*fx).x-.5);
+   tone*=1.-.5*stripeShare(z-7.*(span+.2+s)-bend,.024,fz);
+ }
+ // And along it, where two widths of asphalt were laid side by side.
+ if(sealed>.5&&lanes>1.&&cellSeed(floor(z/19.),29.+lane)<.55){
+   let seam:f32=abs(xl)-.5*wide+.06*fieldRelief(.6*z,lane,.6*fz).x;
+   tone*=1.-.4*stripeShare(seam-.12,.016,fx);
+ }
+ // The cover of a shaft: cast iron in a collar of concrete.
+ let shaft:f32=floor(z/29.);
+ let m:f32=cellSeed(shaft,37.);
+ if(m<.6){
+   let dz:f32=z-29.*(shaft+.3+.6*m);
+   let dx:f32=x+half-(floor(lanes*fract(13.*m))+.5)*wide-.5*(fract(29.*m)-.5);
+   let d:f32=sqrt(dx*dx+dz*dz);
+   if(d<.6){
+     let e:f32=max(.003,.5*far);
+     // A cover that is smaller than a pixel darkens it by its share.
+     let share:f32=.09/(.09+.5*far*far);
+     let cover:f32=(1.-smoothstep(.3-e,.3+e,d))*share;
+     let collar:f32=(1.-smoothstep(.42-e,.42+e,d))*share-cover;
+     let ribs:f32=(1.-smoothstep(.01,.03,far))*cos(105.*d)*cos(26.*atan2(dz,dx));
+     tone=mix(mix(tone,1.5,collar),.5+.16*ribs,cover);
+   }
+ }
+ // Paint chips off, most where wheels cross it.
+ let chips:f32=fieldRelief(6.*x,6.*z,6.*far).x;
+ let kept:f32=1.-age*(.3+.5*tracks)*smoothstep(.42,.7,chips);
+ return vec3f(max(.2,1.+age*(tone-1.)),kept,age*tracks);
+}
+// How old a substance looks, 1 for a road of asphalt.
+fn worn(id:u32)->f32{return aspect(id,22)/.18;}
+// What people walk on: cast concrete and the rows from asphalt to brick paving.
+// Saved scenes hold these numbers, so they stay.
+fn pavedGround(id:u32)->f32{return select(0.,1.,id==5u||(id>=55u&&id<=61u));}
+// What feet and years leave on a pavement: gum trodden flat, two or three
+// pieces to a square metre and 2 to 4 cm across, what was spilled, and the grey
+// of dust. x z: metres on the ground, fx fz: what a pixel spans, age: that of
+// the substance. Comes back as the tone of the stone. How much there is of each
+// is assumed, for a pavement that is swept but not washed.
+fn walkWear(age:f32,x:f32,z:f32,fx:f32,fz:f32)->f32{
+ let far:f32=max(fx,fz);
+ let mottle:f32=fieldRelief(.31*x+.12*z,.27*z-.1*x,.31*far).x-.5;
+ let spill:f32=fieldRelief(.9*x+7.,.9*z+3.,.9*far).x;
+ var tone:f32=1.+.2*mottle-.16*smoothstep(.66,.8,spill);
+ let cx:f32=floor(x/.4);
+ let cz:f32=floor(z/.4);
+ let r:f32=cellSeed(cx,cz);
+ if(r<.4){
+   let size:f32=.011+.011*fract(31.*r);
+   let dx:f32=x-.4*(cx+.2+.6*fract(57.*r));
+   let dz:f32=z-.4*(cz+.2+.6*fract(91.*r));
+   let e:f32=max(.002,.5*far);
+   // A piece that is smaller than a pixel darkens it by its share.
+   let piece:f32=(1.-smoothstep(size-e,size+e,sqrt(dx*dx+dz*dz)))*size*size/(size*size+.5*far*far);
+   tone*=1.-(.25+.3*fract(13.*r))*piece;
+ }
+ return max(.3,1.+age*(tone-1.));
+}
+// Linear colour of a row, or its reflectance at the wavelength of a spectral
+// lane, which is measured and not guessed from the colour.
+fn rowInk(id:u32)->vec3f{
+ if(wavelength>0.){
+   let band:f32=aspect(id,9+i32(max(0.,min(11.,(wavelength-397.)*.04))));
+   return vec3f(band,band,band);
+ }
+ return vec3f(aspect(id,0),aspect(id,1),aspect(id,2));
+}
+// 1+r*65536+g*256+b, square roots of linear values in 8 bits.
+fn ownInk(k:f32)->vec3f{
+ let code:f32=k-1.;
+ let r:f32=floor(code/65536.);
+ let g:f32=floor((code-65536.*r)/256.);
+ let b:f32=code-65536.*r-256.*g;
+ return bandValue(vec3f(sq(r/255.),sq(g/255.),sq(b/255.)));
+}
+// k below 1 varies the measured colour, 0 keeps it. From 1 on it is a colour of
+// its own.
+fn finishInk(id:u32,k:f32,f:Finish)->vec3f{
+ var ink:vec3f=rowInk(id);
+ var tone:f32=f.tone;
+ if(k>=1.){ink=ownInk(k);}else if(k>0.){tone*=.85+.3*k;}
+ let swing:vec3f=bandValue(vec3f(1.+(tone-1.)*aspect(id,23),1.+(tone-1.)*aspect(id,24),1.+(tone-1.)*aspect(id,25)));
+ var gap:vec3f=ink;
+ let joint:f32=aspect(id,32);
+ if(joint>0.){gap=rowInk(u32(joint));}
+ let unit:f32=1.-f.seam;
+ let seam:f32=f.seam*aspect(id,33);
+ return vec3f(min(1.,max(0.,ink.x*swing.x)*unit+gap.x*seam),min(1.,max(0.,ink.y*swing.y)*unit+gap.y*seam),min(1.,max(0.,ink.z*swing.z)*unit+gap.z*seam));
+}
+
+// A glossy surface is a crowd of small mirrors. f0: what they send back straight
+// on, a b: how their curve bends towards grazing angles (grazing() in
+// optics/colour.py), a2: the spread of their slopes, 0 for a matte surface.
+struct Lobe{f0:vec3f,a:vec3f,b:vec3f,a2:f32}
+// The spread of a substance and of the relief that a pixel does not show. If it
+// is any rougher nothing stands out, and the measured colour holds all of the
+// light.
+fn lobeWidth(id:u32,lost:f32)->f32{
+ let rough:f32=aspect(id,3);
+ return select(0.,min(.5,sq(rough*rough)+lost),rough<.7);
+}
+fn lobeOf(id:u32,ink:vec3f,a2:f32)->Lobe{
+ let f:f32=aspect(id,4);
+ let a:f32=aspect(id,5);
+ let b:f32=aspect(id,6);
+ if(f<1.){return Lobe(vec3f(f,f,f),vec3f(a,a,a),vec3f(b,b,b),a2);}
+ // A metal keeps both in rows of their own, one for each colour and band.
+ return Lobe(ink,rowInk(u32(f)),rowInk(u32(f)+1u),a2);
+}
+// Metals and smooth surfaces show what stands around them. Where a rough one
+// mirrors a few percent of it, the sky and the street stand in for the rest.
+fn showsWorld(id:u32,a2:f32)->bool{return a2<.0005||aspect(id,4)>1.;}
+// The Fresnel equations of the row's metal or glass at the cosine mu.
+fn lobeFresnel(s:Lobe,mu:f32)->vec3f{
+ let x:f32=1.-max(0.,min(1.,mu));
+ let p:f32=x*x*x*x;
+ let q:f32=(1.-x)*p;
+ let r:f32=q*p;
+ let e:f32=p*x;
+ return vec3f(max(0.,min(1.,s.f0.x+(1.-s.f0.x)*e-q*s.a.x-r*s.b.x)),max(0.,min(1.,s.f0.y+(1.-s.f0.y)*e-q*s.a.y-r*s.b.y)),max(0.,min(1.,s.f0.z+(1.-s.f0.z)*e-q*s.a.z-r*s.b.z)));
+}
+// The mirrors stand in each other's way. This share of the light leaves at the
+// first try. A fit to the integral over the lobe, and never below it, or a
+// surface would send out more than it receives (tests/reflection.mjs).
+fn lobeKept(a2:f32,mu:f32)->f32{
+ let a:f32=sqrt(a2);
+ let m:f32=max(0.,min(1.,mu));
+ let w2:f32=sq(a/(m+a));
+ return 1.-w2*max(0.,10.906*a-.205)/(1.+w2*(7.647+20.952*w2))-.105*m*m*m*max(0.,a-.23);
+}
+// The rest hits one more mirror and takes its colour once more.
+fn lobeRest(s:Lobe,kept:f32,f:vec3f)->vec3f{
+ return vec3f(f.x*(kept+s.f0.x*(1.-kept)),f.y*(kept+s.f0.y*(1.-kept)),f.z*(kept+s.f0.z*(1.-kept)));
+}
+// How much of an even light from all around it sends towards an eye at mu. The
+// mirrors that an eye at a grazing angle sees lean towards it. A fit to the
+// paths of a still exposure.
+fn lobeShare(s:Lobe,mu:f32)->vec3f{
+ let a:f32=sqrt(s.a2);
+ let lean:f32=s.a2*(.242+.872*min(a,.15))*(1.-mu*mu)/(a+.285*mu);
+ return lobeRest(s,lobeKept(s.a2,mu),lobeFresnel(s,sqrt(mu*mu+lean)));
+}
+// What is left of the measured colour below the gloss. Straight on, both
+// together are the measurement. Gold leaves nothing of red, and no paint sends
+// back more than .98.
+fn belowGloss(s:Lobe,ink:vec3f,share:vec3f)->vec3f{
+ let own:vec3f=lobeShare(s,1.);
+ let r:f32=min(.98,max(0.,ink.x-own.x)/max(.0001,1.-own.x));
+ let g:f32=min(.98,max(0.,ink.y-own.y)/max(.0001,1.-own.y));
+ let b:f32=min(.98,max(0.,ink.z-own.z)/max(.0001,1.-own.z));
+ return vec3f(r*(1.-share.x),g*(1.-share.y),b*(1.-share.z));
+}
+// The image of a small bright source, for a source that leaves the light 1 on
+// this surface. wide: half its radius over its distance, squared.
+fn lobeLight(s:Lobe,n:vec3f,d:vec3f,wi:vec3f,wide:f32)->vec3f{
+ let nl:f32=dot(n,wi);
+ if(nl<=0.){return vec3f(0.,0.,0.);}
+ let nv:f32=max(.001,-dot(n,d));
+ let m:vec3f=normalize(vec3f(wi.x-d.x,wi.y-d.y,wi.z-d.z));
+ let a2:f32=s.a2+wide;
+ // The sine comes from the cross product. One minus a cosine near 1 has no
+ // digits left for the image of the sun in a mirror.
+ let t:f32=a2+(1.-a2)*(sq(n.y*m.z-n.z*m.y)+sq(n.z*m.x-n.x*m.z)+sq(n.x*m.y-n.y*m.x));
+ let kept:f32=lobeKept(s.a2,nv);
+ let k:f32=a2/(t*t*(nl+sqrt(nl*nl*(1.-a2)+a2))*(nv+sqrt(nv*nv*(1.-a2)+a2))*kept);
+ let f:vec3f=lobeRest(s,kept,lobeFresnel(s,dot(m,wi)));
+ return vec3f(k*f.x,k*f.y,k*f.z);
+}
+// Where the eye's ray d goes on from a relief of the normal n. A facet that
+// turns away from the eye is not seen, and a ray that would enter the solid
+// meets the next flank and leaves again, as it does on the path of a still. side:
+// the normal of the solid.
+fn sentOut(d:vec3f,n:vec3f,side:vec3f)->vec3f{
+ let a:f32=2.*min(0.,dot(d,n));
+ let r:vec3f=vec3f(d.x-a*n.x,d.y-a*n.y,d.z-a*n.z);
+ let b:f32=2.*min(0.,dot(r,side));
+ return vec3f(r.x-b*side.x,r.y-b*side.y,r.z-b*side.z);
+}
+// The part of the sky in what a gloss shows there. A lobe as wide as w blurs the
+// horizon. Below an eave most of that lobe is sent down again.
+fn skyShare(r:vec3f,side:vec3f,w:f32)->f32{
+ return smoothstep(-w,w,r.y-.03+.5*min(0.,side.y)*max(0.,w-dot(r,side)));
+}
+// What a gloss shows where nothing is traced: the open sky, and below the roofs
+// the daylight of a street.
+fn aroundLook(d:vec3f,n:vec3f,side:vec3f,a2:f32)->vec3f{
+ let w:f32=.05+.9*sqrt(a2);
+ let r:vec3f=sentOut(d,n,side);
+ let up:f32=skyShare(r,side,w);
+ let high:vec3f=fieldSky(normalize(vec3f(r.x,max(r.y,.5*w),r.z)));
+ let low:vec3f=fieldStreet();
+ return vec3f(low.x+(high.x-low.x)*up,low.y+(high.y-low.y)*up,low.z+(high.z-low.z)*up);
+}
+// The flakes in a metallic paint lie almost flat below its clear coat, and each
+// is a small mirror. So the paint is bright where it would mirror the light and
+// dark where it turns away. This is one even white light in them.
+fn flakesOf(id:u32)->f32{return max(0.,-aspect(id,60));}
+fn flakeLobe(spread:f32)->Lobe{return Lobe(vec3f(1.,1.,1.),vec3f(0.,0.,0.),vec3f(0.,0.,0.),spread);}
+// The road leaves its dust and its splashes on the lower part of a body. low: metres
+// above the sill, key: a number of the car, because not everybody washes theirs.
+// Rain rinses most of it away.
+fn roadDirt(low:f32,s:f32,t:f32,key:f32,rain:f32)->f32{
+ let own:f32=fieldValue(floor(17.*key),3.);
+ let film:f32=fieldValue(2.3*s+31.*own,6.*t)+.5*fieldValue(19.*s,23.*t);
+ return min(1.,max(0.,(1.-smoothstep(.02,.52,low))*(.08+.8*own*own)*(.35+film)))*(1.-.75*rain);
+}
+// Rain stands on glass in beads. The slope of the bead at this place, and 1 where
+// one is. They fade before they get narrower than a pixel.
+fn beadOn(s:f32,t:f32,px:f32,rain:f32)->vec3f{
+ let near:f32=1.-smoothstep(.0022,.0075,px);
+ if(near<=0.||rain<=.03){return vec3f(0.,0.,0.);}
+ let cell:f32=.0125;
+ let i:f32=floor(s/cell);
+ let j:f32=floor(t/cell);
+ let r:f32=cell*(.13+.31*fieldValue(i+7.,j+91.));
+ let x:f32=s-cell*(i+.5)-(.46*cell-r)*(2.*fieldValue(i+41.,j+3.)-1.);
+ let y:f32=t-cell*(j+.5)-(.46*cell-r)*(2.*fieldValue(i+5.,j+57.)-1.);
+ let q:f32=(x*x+y*y)/(r*r);
+ if(q>=1.||fieldValue(i+23.,j+29.)>.2+.7*rain){return vec3f(0.,0.,0.);}
+ let steep:f32=near*.9/(r*sqrt(1.25-q));
+ return vec3f(steep*x,steep*y,near);
+}
+// The same slope on a hull of glass in its own frame. n: the way that the pane faces.
+fn beadSlope(p:vec3f,n:vec3f,px:f32,rain:f32)->vec3f{
+ if(abs(n.x)>.6){
+   let b:vec3f=beadOn(p.z,p.y,px,rain);
+   return vec3f(0.,b.y,b.x);
+ }
+ let c:vec3f=beadOn(p.x,p.y*abs(n.z)-p.z*n.y*select(-1.,1.,n.z>0.),px,rain);
+ return vec3f(c.x,c.y*abs(n.z),-c.y*n.y*select(-1.,1.,n.z>0.));
+}
+// A mapped wall: type 1 with the code 5. Its style is a row of numbers, see
+// optics/facade.py. One text for both ray kernels: a new style is a new row
+// there and never a new line here.
+//
+// Every part is a rectangle that comes back with each bay and each storey, and
+// a pixel sees the share that a box filter finds, once across and once up. So
+// bars and joints never break into dots, and a wall keeps its colour from any
+// distance. What stands out or lies deep is a shift: metres of depth times the
+// slope of the ray that looks past it, or of the sunlight that falls past it.
+
+// What the wall shows where a ray met it. id: the substance that is drawn with
+// its pattern, ink: its colour (finishInk), main: how much of it there is, times
+// its brightness. other: the light of all the rest. n: where the parts face, on
+// average. lit: how much of them faces forward and has the sun, aside: sunlight
+// on those that face elsewhere. glass: share of the pixel, coat: what it mirrors
+// more than plain glass. x y dx dy inset: place and ray in the window, as
+// bayRoom() has them. soil: what years of weather have left of the colour of all
+// that is not glass. row: the row of the window. half: half its width, tall: height
+// of the storey, foot head: where the window begins and ends in it. pane: number of
+// the pane, u v: metres from its middle, hu hv: half its size.
+struct Front{id:i32,ink:f32,main:f32,other:vec3f,n:vec3f,lit:f32,aside:f32,glass:f32,coat:f32,x:f32,y:f32,dx:f32,dy:f32,inset:f32,bay:f32,level:f32,soil:f32,row:i32,half:f32,tall:f32,foot:f32,head:f32,pane:f32,u:f32,v:f32,hu:f32,hv:f32,at:Place}
+
+// Share of a pixel between a and b, which come back with every period.
+fn between(x:f32,a:f32,b:f32,period:f32,f:f32)->f32{
+ let width:f32=(b-a)/period;
+ if(width<=0.){return 0.;}
+ return lineShare((x-b)/period,min(1.,width),f/period);
+}
+// The same for what is there once.
+fn once(x:f32,a:f32,b:f32,f:f32)->f32{
+ if(b<=a){return 0.;}
+ return stripeShare(x-.5*(a+b),b-a,f);
+}
+// Shelves differ from storey to storey. From a to b at the floor of this one,
+// from c to d at the next. A pixel higher than a storey sees the mean.
+fn shelves(y:f32,a:f32,b:f32,c:f32,d:f32,tall:f32,f:f32)->f32{
+ if(f>=tall){return between(y,a,b,tall,f);}
+ return once(y,a,b,f)+once(y,tall+c,tall+d,f);
+}
+// What a railing leaves of the heights from low to high. It stands from a to b
+// in this storey and from c to e before the next, dense: how much it covers.
+fn past(y:f32,low:f32,high:f32,a:f32,b:f32,c:f32,e:f32,dense:f32,tall:f32,f:f32)->f32{
+ let all:f32=between(y,low,high,tall,f);
+ if(dense==0.){return all;}
+ return max(0.,all-dense*(shelves(y,max(a,low),min(b,high),0.,0.,tall,f)+shelves(y,0.,0.,max(c,low-tall),min(e,high-tall),tall,f)));
+}
+// Parts share a pixel in the order of their depth.
+fn taken(rest:f32,share:f32)->f32{return max(0.,min(rest,share));}
+fn besides(a:vec3f,b:vec3f,s:f32)->vec3f{return vec3f(a.x+b.x*s,a.y+b.y*s,a.z+b.z*s);}
+// How far the head of an arch lies below its top, x from the middle. A pixel
+// wider than the arch sees its mean height.
+fn headDrop(row:u32,x:f32,half:f32,f:f32)->f32{
+ let r:f32=aspect(row,12);
+ if(r==0.){return 0.;}
+ let c:f32=aspect(row,11);
+ let t:f32=min(1.,abs(x)/half);
+ let here:f32=sqrt(max(0.,r-sq(c+t)));
+ return half*(sqrt(r-c*c)-here-(aspect(row,13)-here)*smoothstep(.3,1.2,f/half));
+}
+// A part has the colour of a substance, or one of its own (tint() in solids.js).
+fn partInk(code:f32)->vec3f{
+ if(code<256.){return rowInk(u32(code));}
+ return ownInk(code);
+}
+fn glow(c:vec3f)->f32{return .25*c.x+.65*c.y+.1*c.z;}
+// Mean colour of a substance with its joints.
+fn plainInk(id:u32,k:f32)->vec3f{
+ let pu:f32=aspect(id,26);
+ var joints:f32=0.;
+ if(pu>0.&&aspect(id,41)==0.&&aspect(id,61)==0.){
+   joints=1.-(1.-aspect(id,28)/pu*select(1.,2.,aspect(id,31)>0.))*(1.-aspect(id,29)/aspect(id,27));
+ }
+ return finishInk(id,k,Finish(1.,joints,0.,0.,0.,1.));
+}
+// What runs along the wall at the floor of a storey, the slab of a balcony or a
+// string course. x: its height, y: how far it stands out, z: 1 for a balcony.
+// level counts from the street, left from the roof.
+fn shelfAt(row:u32,level:f32,left:f32)->vec3f{
+ if(level<1.){return vec3f(0.,0.,0.);}
+ let first:f32=aspect(row,40);
+ if(first<0.||first==level||aspect(row,41)==left){return vec3f(aspect(row,42),aspect(row,43),1.);}
+ if(level==1.||aspect(row,46)>0.){return vec3f(aspect(row,44),aspect(row,45),0.);}
+ return vec3f(0.,0.,0.);
+}
+// The rooms behind a wall, four programs in a row of the table.
+fn roomOf(program:f32,slot:i32)->f32{
+ let row:f32=floor(.25*program);
+ return aspect(176u+u32(row),16*i32(program-4.*row)+slot);
+}
+fn roomLook(program:f32)->f32{return roomOf(program,0);}
+// 0 a flat, 1 a shop, 2 an office.
+fn roomKind(program:f32)->f32{return roomOf(program,1)+2.*roomOf(program,2);}
+// The glass of a window and the habits of its country: ripples, net curtains, cool
+// lamps. And how deep the glass lies.
+fn paneRow(row:i32)->vec3f{return vec3f(aspect(u32(row),60),aspect(u32(row),61),aspect(u32(row),62));}
+fn paneDeep(row:i32)->f32{return aspect(u32(row),10);}
+// What somebody points at: a pane, one of the wall's own two substances, or the
+// paint on frames, doors and railings.
+fn facedWith(word:f32,front:Front)->f32{
+ let row:u32=224u+u32(floor(word/128.)-32.*floor(word/4096.));
+ if(front.glass>.5){return aspect(row,59);}
+ return select(0.,f32(front.id),front.main>.5);
+}
+// word: substance, style, height of a storey, width of a bay. k: a number of the
+// house. foot: height above the street. p n d s: place, normal, ray and sun in
+// the frame of the solid.
+fn frontAt(word:f32,k:f32,ink:f32,size:vec3f,foot:f32,p:vec3f,n:vec3f,d:vec3f,s:vec3f,px:f32)->Front{
+ // The wall as a drawing: X from its left end, Y from its foot.
+ let along:bool=abs(n.z)>abs(n.x);
+ let side:f32=select(-1.,1.,n.x+n.z>0.);
+ let right:vec3f=vec3f(select(0.,side,along),0.,select(-side,0.,along));
+ let half:f32=select(size.z,size.x,along);
+ let X:f32=half+dot(p,right);
+ let Y:f32=p.y+size.y;
+ let cosine:f32=max(.02,abs(dot(n,d)));
+ let f:vec3f=fieldFootprint(dot(d,right),d.y,cosine,px);
+ let fu:f32=max(px,f.x);
+ let fv:f32=max(px,f.y);
+ let run:f32=dot(d,right)/cosine;
+ let rise:f32=d.y/cosine;
+ let facing:f32=dot(n,s);
+ let sunny:f32=select(0.,1.,facing>0.);
+ let sx:f32=dot(s,right)/max(.05,facing);
+ let sy:f32=max(0.,s.y)/max(.05,facing);
+ let style:f32=floor(word/128.);
+ let high:f32=floor(word/4096.);
+ let wide:f32=floor(word/524288.);
+ let front:u32=224u+u32(style-32.*high);
+ // Whole storeys fill the wall and whole bays every storey.
+ let want:f32=max(1.,.0625*(high-128.*wide));
+ let storeys:f32=max(1.,floor(2.*size.y/want+.5));
+ let tall:f32=2.*size.y/storeys;
+ let j:f32=max(0.,min(storeys-1.,floor(Y/tall)));
+ let y:f32=Y-j*tall;
+ let level:f32=floor(foot/tall+j+.5);
+ let left:f32=storeys-j;
+ var row:u32=front;
+ if(level<1.&&aspect(front,56)>0.){row=u32(aspect(front,56));}
+ let corner:f32=aspect(row,3);
+ let room:f32=2.*half-2.*corner;
+ var pitch:f32=select(aspect(front,0),.125*wide,wide>0.)/aspect(row,1);
+ let bays:f32=select(0.,floor(room/pitch+.5),room>.7*pitch&&tall>.6*want);
+ if(bays>0.){pitch=room/bays;}
+ let bay:f32=floor((X-corner)/pitch);
+ let inside:bool=bay>=0.&&bay<bays;
+ let x:f32=X-corner-(bay+.5)*pitch;
+ let house:f32=floor(997.*k);
+ // row: the wall of this storey, part: what stands in this bay of it.
+ var part:u32=row;
+ let door:f32=aspect(row,57);
+ if(door>0.&&level<1.&&inside){
+   let every:f32=min(bays,aspect(row,58));
+   if(bay-every*floor(bay/every)==floor(every*cellSeed(house,floor(16.*half)))){part=u32(door);}
+ }
+ let hw:f32=.5*min(aspect(part,5),pitch-aspect(part,4));
+ let sill:f32=aspect(part,6);
+ let head:f32=min(tall-aspect(part,7)-aspect(part,9)*max(0.,level-1.),sill+aspect(part,8));
+ // Windows stand close in the middle. Beside them every second place is wall.
+ let middle:f32=aspect(row,2);
+ let beside:f32=abs(bay+.5-.5*bays)-.5*middle;
+ let filled:bool=middle==0.||bays<=middle||beside<0.||fract(.5*floor(beside))>.25;
+ let open:bool=inside&&filled&&hw>.12&&head-sill>.25;
+
+ // Two substances share the wall. Light weighs a part by its brightness.
+ let base:f32=aspect(row,19);
+ var dress:f32=aspect(part,18);
+ if(dress<0.){dress=aspect(row,18);}
+ var id:i32=i32(word-128.*style);
+ var own:f32=ink;
+ if(base>=0.){id=i32(base);own=0.;}
+ let fieldInk:vec3f=plainInk(u32(id),own);
+ var trimInk:vec3f=fieldInk;
+ if(dress>=0.){trimInk=plainInk(u32(dress),0.);}
+ let wf:f32=glow(fieldInk);
+ let wt:f32=glow(trimInk);
+ // Shares of the wall and of its trim, and the light of what faces forward, of
+ // that in the sun, of what faces up, down and to the right.
+ var field:f32=0.;
+ var trim:f32=0.;
+ var other:vec3f=vec3f(0.,0.,0.);
+ var ahead:f32=0.;
+ var sun:f32=0.;
+ var over:f32=0.;
+ var under:f32=0.;
+ var flank:f32=0.;
+ // Share of the pixel that is still free, and share of the wall in shadow.
+ var rest:f32=1.;
+ var shade:f32=0.;
+ let across:f32=select(0.,between(x,-hw,hw,pitch,fu),open);
+
+ // A railing stands before everything else: on the balcony of this storey or in
+ // the window, and on the balcony of the next one, which hangs before this one
+ // when somebody looks down on it.
+ let here:vec3f=shelfAt(front,level,left);
+ let next:vec3f=shelfAt(front,select(0.,level+1.,left>1.),left-1.);
+ let balcony:bool=here.z>0.;
+ var owner:u32=part;
+ if(next.z>0.&&aspect(part,35)==0.){owner=front;}
+ let rail:f32=aspect(owner,35);
+ // It stands from a to b in this storey and from c to e before the next.
+ var a:f32=0.;
+ var b:f32=0.;
+ var c:f32=0.;
+ var e:f32=0.;
+ var dense:f32=0.;
+ let guard:bool=balcony||(open&&aspect(part,39)>0.);
+ if(rail>0.&&(guard||next.z>0.)){
+   var o:f32=.06;
+   var broad:f32=1.;
+   if(guard){
+     if(balcony){o=here.y;}else{broad=between(x-o*run,-hw-.05,hw+.05,pitch,fu);}
+     a=o*rise+select(sill,here.x,balcony);
+     b=a+select(min(rail,head-sill),rail,balcony);
+   }
+   var over1:f32=1.;
+   if(next.z>0.){
+     c=next.x+next.y*rise;
+     e=c+rail;
+     if(y>tall+c-.5*fv){o=next.y;}
+   }else if(guard&&!balcony&&left>1.){c=a;e=b;over1=broad;}
+   let near:f32=shelves(y,a,b,0.,0.,tall,fv)*broad;
+   let above:f32=shelves(y,0.,0.,c,e,tall,fv)*over1;
+   let gap:f32=aspect(owner,36);
+   dense=1.;
+   if(gap>0.){
+     let bars:f32=between(X-o*run,0.,aspect(owner,37),gap,fu);
+     let rims:f32=broad*(shelves(y,b-.045,b,0.,0.,tall,fv)+shelves(y,a+.05,a+.075,0.,0.,tall,fv))+over1*(shelves(y,0.,0.,e-.045,e,tall,fv)+shelves(y,0.,0.,c+.05,c+.075,tall,fv));
+     dense=bars+(1.-bars)*min(1.,rims/max(.0001,near+above));
+   }
+   let r:f32=(near+above)*dense;
+   let iron:f32=aspect(owner,38);
+   var weight:f32=wf;
+   if(iron<0.){field+=r;}else{
+     let metal:vec3f=partInk(iron);
+     other=besides(other,metal,r);
+     weight=glow(metal);
+   }
+   ahead+=r*weight;
+   sun+=r*weight;
+   rest-=r;
+ }
+ // Between bottom and lid no shelf and no cornice hides the wall.
+ var bottom:f32=-1.;
+ var lid:f32=tall+1.;
+ // The cornice, with its teeth.
+ let crown:f32=aspect(front,47);
+ if(crown>0.){
+   let eaves:f32=aspect(front,48);
+   let tooth:f32=aspect(front,49);
+   let from1:f32=2.*size.y-crown;
+   let o:f32=max(0.,min(.55*crown,eaves*rise));
+   // The wall ends here. Mirrored there, it keeps its share of a wide pixel.
+   lid=min(lid,from1-j*tall);
+   let face:f32=taken(rest,once(Y,from1+o,from1+2.*crown-o,fv));
+   rest-=face;
+   let below:f32=taken(rest,once(Y,from1,from1+o,fv));
+   rest-=below;
+   var tone:f32=face;
+   if(tooth>0.){tone-=.55*between(X,0.,.45*tooth,tooth,fu)*taken(face,once(Y,from1+o,from1+o+.3*crown,fv));}
+   trim+=tone+.6*below;
+   ahead+=tone*wt;
+   sun+=tone*wt;
+   under+=.6*below*wt;
+   shade=min(1.,once(Y,from1-eaves*sy,from1,fv)/max(.01,rest));
+ }
+ // What runs along the floor of this storey and of the next, and its shadow.
+ if(here.x+next.x>0.){
+   let o:f32=here.y*rise;
+   let o2:f32=next.y*rise;
+   if(here.x>0.){bottom=here.x+max(0.,o);}
+   if(next.x>0.){lid=min(lid,tall+min(0.,o2));}
+   let face:f32=taken(rest,shelves(y,o,here.x+o,o2,next.x+o2,tall,fv));
+   rest-=face;
+   let edge:f32=taken(rest,select(shelves(y,here.x+o,here.x,next.x+o2,next.x,tall,fv),shelves(y,0.,o,0.,o2,tall,fv),rise>0.));
+   rest-=edge;
+   trim+=face+edge*select(1.,.6,rise>0.);
+   ahead+=face*wt;
+   sun+=face*wt*(1.-shade);
+   if(rise>0.){under+=.6*edge*wt;}else{over+=edge*wt;}
+   shade=1.-(1.-shade)*(1.-min(1.,shelves(y,-here.y*sy,0.,-next.y*sy,0.,tall,fv)/max(.01,rest)));
+ }
+ // Posts between the bays.
+ let post:f32=.5*aspect(row,50);
+ if(post>0.&&bays>0.){
+   let depth:f32=aspect(row,51);
+   let q:f32=x+.5*pitch;
+   let o:f32=max(-.4*pitch,min(.4*pitch,depth*run));
+   // They pass behind what runs along the wall.
+   let face:f32=rest*between(q,o-post,o+post,pitch,fu);
+   let edge:f32=rest*select(between(q,post+o,post,pitch,fu),between(q,-post,o-post,pitch,fu),o>0.);
+   rest-=face+edge;
+   field+=face+.8*edge;
+   ahead+=face*wf;
+   sun+=face*wf*(1.-shade);
+   flank+=edge*wf*select(.8,-.8,o>0.);
+   shade=1.-(1.-shade)*(1.-select(between(q,post,post-depth*sx,pitch,fu),between(q,-post-depth*sx,-post,pitch,fu),sx>0.)/max(.01,1.-between(q,-post,post,pitch,fu)));
+ }
+ // A pipe brings the rain down from the gutter, at one end of most houses that
+ // stand on the street: 9 cm of zinc, 7 cm before the wall, held by a clasp
+ // every two metres. It throws its shadow beside itself.
+ let drain:f32=min(.5*corner,.4);
+ if(corner>.24&&foot<.5&&storeys>1.&&aspect(u32(id),22)>.05&&cellSeed(house,11.)<.7){
+   let pipeAt:f32=select(drain,2.*half-drain,cellSeed(house,13.)<.5)+.07*run;
+   let clasp:f32=between(Y,0.,.05,2.,fv);
+   let tube:f32=rest*(once(X,pipeAt-.045,pipeAt+.045,fu)*(1.-clasp)+once(X,pipeAt-.07,pipeAt+.07,fu)*clasp);
+   let zinc:vec3f=vec3f(.2,.21,.22);
+   rest-=tube;
+   other=besides(other,zinc,tube);
+   ahead+=tube*glow(zinc);
+   sun+=tube*glow(zinc)*(1.-shade);
+   let fallen:f32=pipeAt-.07*(run+sx);
+   shade=1.-(1.-shade)*(1.-min(1.,once(X,fallen-.045,fallen+.045,fu)/max(.01,rest)));
+ }
+ var glass:f32=0.;
+ var pane1:f32=0.;
+ var paneU:f32=0.;
+ var paneV:f32=0.;
+ var paneW:f32=1.;
+ var paneH:f32=1.;
+ let reveal:f32=aspect(part,10);
+ let gx:f32=x+reveal*run;
+ let gy:f32=y+reveal*rise;
+ if(open){
+   let jamb:f32=aspect(part,14);
+   let ledge:f32=aspect(part,16);
+   let stand:f32=aspect(part,17);
+   let top:f32=min(lid,head-headDrop(part,x,hw,fu));
+   let foot1:f32=max(sill,bottom);
+   // The sill. inner: what is taken inside the border.
+   let whole1:f32=across*between(y,foot1,top,tall,fv);
+   var inner:f32=whole1;
+   let high1:f32=past(y,foot1,top,a,b,c,e,dense,tall,fv);
+   var hole:f32=across*high1;
+   if(ledge>0.){
+     let o:f32=max(-.6*ledge,stand*rise);
+     let w:f32=between(x,-hw-jamb-.03,hw+jamb+.03,pitch,fu);
+     let face:f32=taken(rest,w*between(y,sill-ledge+o,sill+o,tall,fv));
+     rest-=face;
+     let edge:f32=taken(rest,w*select(between(y,sill+o,sill,tall,fv),between(y,sill-ledge,sill-ledge+o,tall,fv),o>0.));
+     rest-=edge;
+     inner+=face+edge;
+     trim+=face+edge*select(1.,.6,o>0.);
+     ahead+=face*wt;
+     sun+=face*wt*(1.-shade);
+     if(o>0.){under+=.6*edge*wt;}else{over+=edge*wt;}
+   }
+   // Shutters lie beside the window or close it.
+   let shut:f32=aspect(part,32);
+   if(shut>0.){
+     let leaf:f32=min(hw,.5*pitch-hw-.02);
+     let closed:bool=cellSeed(bay+57.*level,house+floor(16.*half))<shut;
+     var s1:f32=(between(x,-hw-leaf,hw+leaf,pitch,fu)-across)*between(y,sill,head,tall,fv);
+     if(closed){s1=hole;hole=0.;}else{inner+=s1*min(1.,jamb/leaf);}
+     s1=taken(rest,s1);
+     rest-=s1;
+     // Slats, and the gap between two leaves.
+     let slats:f32=1.-.35*between(y,0.,.02,.055,fv)-.5*between(x,-.008,.008,pitch,fu);
+     let paint:f32=select(aspect(part,33),aspect(part,34),cellSeed(house,5.)<.35);
+     let wood:vec3f=partInk(paint);
+     other=besides(other,wood,s1*slats);
+     ahead+=s1*slats*glow(wood);
+     sun+=s1*slats*glow(wood)*(1.-shade);
+   }
+   if(hole>0.){
+     let keep:f32=min(1.,rest/hole);
+     // The frame lies deep. Around it the ray sees the sides of the hole.
+     let x0:f32=max(-hw,-hw-reveal*run);
+     let x1:f32=min(hw,hw-reveal*run);
+     let y0:f32=max(foot1,sill-reveal*rise);
+     let y1:f32=min(top,head-headDrop(part,gx,hw,fu)-reveal*rise);
+     let w:f32=between(x,x0,x1,pitch,fu);
+     let h:f32=past(y,y0,y1,a,b,c,e,dense,tall,fv);
+     let border:f32=aspect(part,26);
+     let panel:f32=aspect(part,30);
+     let low:f32=sill+border+panel;
+     let up:f32=head-border-headDrop(part,gx,hw-border,fu);
+     let w1:f32=between(x,max(x0,border-hw-reveal*run),min(x1,hw-border-reveal*run),pitch,fu);
+     let pane:f32=w1*past(y,max(y0,low-reveal*rise),min(y1,up-reveal*rise),a,b,c,e,dense,tall,fv);
+     var solid:f32=0.;
+     if(panel>0.){solid=w1*past(y,max(y0,sill+border-reveal*rise),min(y1,min(up,low)-reveal*rise),a,b,c,e,dense,tall,fv);}
+     // Posts between lights, then the bars of each.
+     let lights:f32=aspect(part,20);
+     let mull:f32=aspect(part,21);
+     let bar:f32=aspect(part,24);
+     let light:f32=(2.*(hw-border)-(lights-1.)*mull)/lights;
+     let across1:f32=gx+hw-border;
+     var mulls:f32=0.;
+     if(lights>1.){
+       let nth:f32=max(0.,min(lights-2.,floor((across1-.5*light)/(light+mull))));
+       let from2:f32=light+nth*(light+mull);
+       mulls=mix(once(across1,from2,from2+mull,fu),.5*(lights-1.)*mull/(hw-border),smoothstep(.3,1.2,fu/light));
+     }
+     let across2:f32=across1-(light+mull)*floor(across1/(light+mull));
+     let cols:f32=aspect(part,22);
+     let rows:f32=aspect(part,23);
+     let meet:f32=aspect(part,25);
+     let panes:f32=max(.1,head-border-low);
+     // Bars cut a window into panes, and every one was set by itself.
+     paneW=.5*light/cols;
+     paneH=.5*panes/rows;
+     let nthU:f32=max(0.,min(cols-1.,floor(.5*across2/paneW)));
+     let nthV:f32=max(0.,min(rows-1.,floor(.5*(gy-low)/paneH)));
+     paneU=max(-paneW,min(paneW,across2-(2.*nthU+1.)*paneW));
+     paneV=max(-paneH,min(paneH,gy-low-(2.*nthV+1.)*paneH));
+     pane1=nthU+cols*max(0.,min(lights-1.,floor(across1/(light+mull))))+32.*nthV;
+     var clear:f32=1.;
+     if(cols>1.){clear*=1.-between(across2,-.5*bar,.5*bar,light/cols,fu);}
+     let leaves:f32=1.-clear;
+     if(rows>1.){clear*=1.-between(gy-low,-.5*bar,.5*bar,panes/rows,fv);}
+     if(meet>0.){clear*=1.-between(gy-low,meet*panes-.024,meet*panes+.024,panes,fv);}
+     glass=keep*pane*(1.-mulls)*clear;
+     let posts:f32=keep*w*h*mulls;
+     // A door has sunk panels.
+     let doors:f32=keep*solid*(1.-.5*leaves)*(1.-.3*between(gy-low,.05,.075,.66,fv))*(1.-.3*between(across2,.11,.135,.5*light,fu));
+     let frame:f32=max(0.,keep*(1.-mulls)*(w*h-solid-pane*clear));
+     // The sun comes in past the head and the sides.
+     let past1:f32=reveal*(run+sx);
+     let deep:f32=(1.-shade)*min(1.,between(x,max(x0,-hw-past1),min(x1,hw-past1),pitch,fu)*past(y,y0,min(y1,up-reveal*(rise+sy)),a,b,c,e,dense,tall,fv)/max(.0001,w*h));
+     let paint:f32=select(aspect(part,27),aspect(part,28),cellSeed(house,3.)<.4);
+     var bright:f32=posts*wt;
+     if(paint<0.){field+=frame;bright+=frame*wf;}else{
+       let wood:vec3f=partInk(paint);
+       other=besides(other,wood,frame);
+       bright+=frame*glow(wood);
+     }
+     if(solid>0.){
+       let leaf:vec3f=partInk(aspect(part,31));
+       other=besides(other,leaf,doors);
+       bright+=doors*glow(leaf);
+     }
+     // Its sides and its head get less light than the front, the sill more.
+     let jambs:f32=.8*keep*max(0.,hole-w*high1);
+     let ends:f32=keep*max(0.,w*(high1-h))*select(1.,.7,rise>0.);
+     trim+=jambs+ends+posts;
+     ahead+=bright;
+     sun+=bright*deep;
+     flank+=jambs*wt*select(1.,-1.,run>0.);
+     if(rise>0.){under+=ends*wt;}else{over+=ends*wt;}
+     rest-=keep*hole;
+   }
+   // Its border of stone.
+   let lintel:f32=aspect(part,15);
+   let low2:f32=max(bottom,sill-ledge);
+   let high2:f32=min(lid,head+lintel-headDrop(part,x,hw+jamb,fu));
+   if(jamb+lintel>0.){
+     let ring:f32=taken(rest,between(x,-hw-jamb,hw+jamb,pitch,fu)*between(y,low2,high2,tall,fv)-inner);
+     rest-=ring;
+     trim+=ring;
+     ahead+=ring*wt;
+     sun+=ring*wt*(1.-shade);
+   }
+   // It throws a shadow on the wall beside and below it, but not on itself.
+   if(jamb+lintel+ledge>0.){
+     let mx:f32=stand*sx;
+     let my:f32=stand*sy;
+     let high3:f32=head+lintel-headDrop(part,x+mx,hw+jamb,fu)-my;
+     let gloom:f32=between(x,-hw-jamb-mx,hw+jamb-mx,pitch,fu)*between(y,max(0.,low2-my),high3,tall,fv)
+       -between(x,max(-hw-jamb,-hw-jamb-mx),min(hw+jamb,hw+jamb-mx),pitch,fu)*between(y,low2,min(high2,high3),tall,fv);
+     shade=1.-(1.-shade)*(1.-min(1.,max(0.,gloom)/max(.01,rest)));
+   }
+   let apron:f32=aspect(row,52);
+   if(apron>=0.){
+     let filled1:f32=taken(rest,across-whole1);
+     let plate:vec3f=partInk(apron);
+     rest-=filled1;
+     other=besides(other,plate,filled1);
+     ahead+=filled1*glow(plate);
+     sun+=filled1*glow(plate)*(1.-shade);
+   }
+ }
+ // The wall itself, with the joints of its panels or courses.
+ var tone:f32=rest;
+ let seam:f32=aspect(row,53);
+ if(seam>0.){tone*=1.-.62*(1.-(1.-select(0.,between(x+.5*pitch,-.5*seam,.5*seam,pitch,fu),bays>0.))*(1.-between(y,0.,seam,tall,fv)));}
+ let groove:f32=aspect(row,54);
+ if(groove>0.){tone*=1.-.5*between(y,0.,.03,tall/max(1.,floor(tall/groove+.5)),fv);}
+ let quoin:f32=aspect(front,55);
+ if(quoin>0.){
+   let long1:bool=fract(.5*floor(Y/.34))<.25;
+   let w:f32=min(half,quoin*select(.62,1.,long1));
+   // Mirrored at both ends, as the cornice at the top.
+   let stones:f32=taken(tone,once(X,-w,w,fu)+once(X,2.*half-w,2.*half+w,fu));
+   trim+=stones;
+   tone-=stones;
+   ahead+=stones*wt;
+   sun+=stones*wt*(1.-shade);
+ }
+ field+=tone;
+ ahead+=tone*wf;
+ sun+=tone*wf*(1.-shade);
+
+ // One of the two substances is drawn with its pattern, the larger one.
+ if(dress<0.){field+=trim;trim=0.;}
+ var whole:f32=1.;
+ var main:f32=field;
+ if(trim>field){
+   other=besides(other,fieldInk,field);
+   id=i32(dress);own=0.;main=trim;
+   // A lintel or a post is one stone.
+   whole=0.;
+ }else{other=besides(other,trimInk,trim);}
+ // Courses fill a storey and slabs a bay, so that joints meet the windows.
+ let pu:f32=aspect(u32(id),26);
+ let pv:f32=aspect(u32(id),27);
+ var U:f32=X;
+ var W:f32=Y;
+ if(pu>0.&&bays>0.){U=(X-corner)*max(1.,floor(pitch/pu+.5))*pu/pitch-.5*pu;}
+ if(pv>0.){W=Y*max(1.,floor(tall/pv+.5))*pv/tall-.5*pv;}
+ let at:Place=Place(U,W,fu,fv,whole,whole,U,W,0.,0,right.x,right.y,right.z,0.,1.,0.);
+ // Glass has a face as well, but hardly any light of its own.
+ let dark:f32=.002*glass+.000001;
+ let total:f32=ahead+over+under+abs(flank)+dark;
+ let up:f32=(over-under)/total;
+ let out:f32=(ahead+dark)/total;
+ let turn:f32=flank/total;
+ let mean:vec3f=vec3f(n.x*out+right.x*turn,up,n.z*out+right.z*turn);
+ // Years of weather, each mark with its cause. Rain splashes dirt up the foot of
+ // a wall that stands on the street, and dust gathers in the corner. Water runs
+ // off the two ends of a sill and leaves a streak below each. Under a ledge the
+ // rain does not wash, so soot stays there, and what it washes elsewhere runs
+ // down in stripes. How dark each mark is, is assumed: about a fifth, as on
+ // rendered and stone fronts some decades after their last cleaning. A
+ // substance that ages little (glass, metal, glazed tiles) shows little of it.
+ let years:f32=min(1.5,aspect(u32(id),22)/.12);
+ let above:f32=foot+Y;
+ var marks:f32=0.;
+ if(above<1.2){
+   let splash:f32=.25+.6*fieldRelief(.8*X+house,3.,.8*fu).x;
+   marks-=.24*(1.-smoothstep(0.,splash+fv,above))+.22*(1.-smoothstep(0.,.05+fv,above));
+ }
+ if(open&&y<sill){
+   let down:f32=sill-y;
+   let seed:f32=cellSeed(bay+57.*level,house+3.);
+   let end:f32=abs(x)-hw-aspect(part,14);
+   marks-=(.1+.3*seed)*stripeShare(end+.02,.09,fu)*smoothstep(0.,.04+fv,down)*(1.-smoothstep(.1,.5+1.3*fract(7.*seed),down));
+ }
+ let ledge1:f32=select(0.,1.,next.x>0.||(left==1.&&crown>0.));
+ let sooty:f32=ledge1*(1.-smoothstep(.05,.5,lid-y));
+ let wash:f32=fieldRelief(6.*X+house,.27*above,max(6.*fu,.27*fv)).x-.5;
+ let patch1:f32=fieldRelief(.19*X+3.*house,.13*above+house,max(.19*fu,.13*fv)).x-.5;
+ marks+=wash*(.1+.25*ledge1*(1.-smoothstep(.2,2.2,lid-y)))+.2*patch1-.16*sooty;
+ let soil:f32=max(.3,1.+years*marks);
+ let aside:f32=sunny*(over*max(0.,s.y)+max(0.,flank*dot(s,right)))/total;
+ return Front(id,own,main,other,mean,sunny*sun/total,aside,glass,aspect(part,29),.5+.5*gx/max(.01,hw),gy/tall,1.325*run/max(.01,hw),2.65*rise/tall,.5-hw/pitch,bay,level,soil,i32(part),max(.01,hw),tall,sill/tall,head/tall,pane1,paneU,paneV,paneW,paneH,at);
+}
 // A 4 m footprint takes 64 occupancy bits. Inside it a signed 62.5 mm
 // address denotes one tuft. The search visits slabs along the major ray
 // direction and expands them by the maximum blade radius. A blade may
@@ -1725,7 +4598,14 @@ fn grassVigor(x:u32,z:u32,key:u32)->f32{
  let value:f32=((A+(B-A)*dx)*(1.-dz)+(C+(D-C)*dx)*dz)*.0000152587890625;
  return smoothstep(.193,.806,value);
 }
-fn grassQuery(o:vec3f,d:vec3f,mx:f32,mz:f32,surveyX:f32,surveyZ:f32,hw:f32,hl:f32,first:f32,columns:f32,level:f32,key:f32,green:f32,lean:f32,limit:f32,shadow:bool)->TurfHit{
+// One number says how a lawn stands: below two how green it is, and in the
+// steps above how short it is cut (3 bits), how many daisies and how many
+// dandelions there are (3 bits each). What nobody mows has no step.
+fn grassCut(state:f32)->f32{
+ let cut:u32=u32(state*.5)&7u;
+ return select(.26+.1*f32(cut),1.,cut==0u);
+}
+fn grassQuery(o:vec3f,d:vec3f,mx:f32,mz:f32,surveyX:f32,surveyZ:f32,hw:f32,hl:f32,first:f32,columns:f32,level:f32,key:f32,state:f32,lean:f32,limit:f32,shadow:bool)->TurfHit{
  var hit:TurfHit=TurfHit(-1.,vec3f(0.,1.,0.),vec3f(0.,0.,0.),vec3f(1.,1.,1.),0u);
  let shiftX:f32=-lean*o.y;
  let shiftZ:f32=.39*lean*o.y;
@@ -1750,14 +4630,20 @@ fn grassQuery(o:vec3f,d:vec3f,mx:f32,mz:f32,surveyX:f32,surveyZ:f32,hw:f32,hl:f3
  let az:f32=(-radius-b0)*ib;
  let bz:f32=(lengthB+radius-b0)*ib;
  let ay:f32=(-o.y)*iy;
- let by:f32=(.154-o.y)*iy;
+ let code:u32=u32(state*.5);
+ let green:f32=state-2.*f32(code);
+ let cut:f32=grassCut(state);
+ let by:f32=(.154*cut-o.y)*iy;
  let entry:f32=max(.001,max(min(ax,bx),max(min(az,bz),min(ay,by))));
  var bound:f32=min(limit,min(max(ax,bx),min(max(az,bz),max(ay,by))));
  if(entry>=bound){return hit;}
  let rootX:u32=u32(i32(floor((mx+surveyX)*.25+.5)))*64u;
  let rootZ:u32=u32(i32(floor((mz+surveyZ)*.25+.5)))*64u;
  let full:bool=first>=0.;
- let grow:f32=.62+.38*green;
+ let grow:f32=cut*(.62+.38*green);
+ let even:f32=select(0.,.36,code>0u);
+ let daisies:f32=f32((code>>3u)&7u)*.0086;
+ let flowers:f32=daisies+f32((code>>6u)&7u)*.0043;
  let along:f32=select(-1.,1.,da>=0.);
  let nA:f32=lengthA*16.-1.;
  let nB:f32=lengthB*16.-1.;
@@ -1811,6 +4697,34 @@ fn grassQuery(o:vec3f,d:vec3f,mx:f32,mz:f32,surveyX:f32,surveyZ:f32,hw:f32,hl:f3
      if(vx*vx+vz*vz>radius*radius){continue;}
      let lush:f32=grassVigor(X,Z,u32(key));
      let height:f32=potential*(.668+.332*lush);
+     if(flowers>0.&&!shadow){
+       // Weeds of a lawn stand together where it is moist. A head is a low dome.
+       let bud:u32=hash32(id+30011u);
+       let draw:f32=f32(bud&65535u)*.0000152587890625;
+       let many:f32=lush*lush*(1.+lush);
+       if(draw<flowers*many){
+         let gold:f32=select(0.,1.,draw>=daisies*many);
+         let wideness:f32=(.0088+.0062*gold)*(.8+.4*f32((bud>>16u)&255u)*.00390625);
+         let squash:f32=2.6-1.1*gold;
+         let up:f32=(y-.92*potential)*squash;
+         let climb:f32=d.y*squash;
+         let a2:f32=dx*dx+climb*climb+dz*dz;
+         let b2:f32=u*dx+up*climb+v0*dz;
+         let c2:f32=u*u+up*up+v0*v0-wideness*wideness;
+         let root:f32=b2*b2-a2*c2;
+         if(root>0.){
+           let l:f32=(-b2-sqrt(root))/a2;
+           let t:f32=nearT+l;
+           if(t>.001&&t<bound){
+             let X1:f32=(u+dx*l)/wideness;
+             let Z1:f32=(v0+dz*l)/wideness;
+             let n1:vec3f=normalize(vec3f(.6*X1,.8,.6*Z1));
+             bound=t;
+             hit=TurfHit(t,n1,vec3f(X1*X1+Z1*Z1,2.+gold,f32(bud>>24u)*.00390625),hit.through,bud);
+           }
+         }
+       }
+     }
      if(minY>=height){continue;}
      let twist:f32=f32(id>>24u)*.0245436926;
      let distance:f32=dx*v0-dz*u;
@@ -1822,7 +4736,7 @@ fn grassQuery(o:vec3f,d:vec3f,mx:f32,mz:f32,surveyX:f32,surveyZ:f32,hw:f32,hl:f3
        startX= -.737368879*cs-.675490294*sn;
        startZ=.675490294*cs-.737368879*sn;
        let rand:u32=hash32(id+u32(line)*45889u);
-       let tip:f32=height*(.46+.54*f32(rand&255u)*.00390625);
+       let tip:f32=height*(.46+even+(.54-even)*f32(rand&255u)*.00390625);
        let spread:f32=.011+.031*f32((rand>>8u)&255u)*.00390625;
        let wide:f32=.00267+.0039*f32((rand>>16u)&255u)*.00390625;
        // Project the tapered strip and the incoming ray onto the
@@ -1879,7 +4793,14 @@ fn grassQuery(o:vec3f,d:vec3f,mx:f32,mz:f32,surveyX:f32,surveyZ:f32,hw:f32,hl:f3
  }
  return hit;
 }
-fn grassTint(x:f32,y:f32,tint:f32,green:f32,px:f32)->vec3f{
+fn grassTint(x:f32,y:f32,tint:f32,state:f32,px:f32)->vec3f{
+ if(y>=2.){
+   // A daisy is a yellow button in a white frill, a dandelion is all yellow.
+   let heart:f32=max(1.-smoothstep(.13,.21,x),y-2.);
+   let shade:f32=.8+.2*tint;
+   return vec3f(shade*(.71+.05*heart),shade*(.71-.23*heart),shade*(.67-.64*heart));
+ }
+ let green:f32=state-2.*floor(state*.5);
  let rim:f32=smoothstep(.76,1.,abs(x));
  let vein:f32=1.-smoothstep(.03,.18,abs(x));
  let detail:f32=1.-smoothstep(.00025,.004,px);
@@ -1972,6 +4893,575 @@ fn sheetQuery(o:vec3f,d:vec3f,ext:vec3f,code:f32,limit:f32,shadow:bool)->TurfHit
  }
  return hit;
 }
+// A solid turned around its long axis: a pipe, a column, a cone, a chimney pot.
+// Half extents: one radius, half the length, the other radius. The code says
+// where the axis lies, how much narrower the far end is and how wide the hole:
+// axis (0 y, 1 x, 2 z) + 4*round(63*taper) + 256*round(63*hole).
+// brim: how close the next face is along the ray, 0 on an edge of a hull.
+struct Turned{t:f32,n:vec3f,brim:f32}
+// The frame in which the axis is y. The same swap leads back out of it.
+fn turnedFrame(p:vec3f,axis:i32)->vec3f{
+ return vec3f(select(p.x,p.y,axis==1),select(select(p.y,p.x,axis==1),p.z,axis==2),select(p.z,p.y,axis==2));
+}
+// The part of a ray inside a cone. Its radius is sqrt(g)*(r-slope*t), and at t=0
+// the ray is nearest to the axis. If it passes by, the second number is the
+// smaller one.
+fn coneSpan(w:f32,miss:f32,r:f32,slope:f32,g:f32)->vec3f{
+ // b*b-a*c, without the large terms that cancel along the axis.
+ let root:f32=g*(w*r*r+slope*slope*miss)-w*miss;
+ if(root<0.){return vec3f(1.,0.,0.);}
+ let a:f32=w-g*slope*slope;
+ let b:f32=g*r*slope;
+ let q:f32=-b-select(-1.,1.,b>=0.)*sqrt(max(.00000000000000000001,root));
+ let near:f32=(miss-g*r*r)/q;
+ let away:f32=q/select(a,.000000000001,abs(a)<.000000000001);
+ let low:f32=min(near,away);
+ let high:f32=max(near,away);
+ if(a>=0.){return vec3f(low,high,0.);}
+ // Steeper than the side, a ray meets it once. The other root lies in the
+ // mirror image of the cone beyond its tip.
+ return vec3f(select(-1000000000.,high,slope<0.),select(low,1000000000.,slope<0.),0.);
+}
+// A turned solid is met from outside, like a box, or from within its hole.
+// Every ray of a city passes this code, so it stays short (tests/solids.mjs
+// knows the long way round).
+fn turnedHit(p:vec3f,d:vec3f,size:vec3f,code:f32)->Turned{
+ let shape:i32=i32(code);
+ let axis:i32=shape&3;
+ let s:f32=f32((shape>>2u)&63)/126.;
+ let hole:f32=f32((shape>>8u)&63)/63.;
+ // Rebase near the solid, then where the ray passes the axis. A distant or a
+ // long thin pipe would lose its width to rounding otherwise.
+ let shift:f32=-(p.x*d.x+p.y*d.y+p.z*d.z);
+ let o:vec3f=turnedFrame(vec3f(p.x+d.x*shift,p.y+d.y*shift,p.z+d.z*shift),axis);
+ let e:vec3f=turnedFrame(d,axis);
+ let dx:f32=e.x/size.x;
+ let dy:f32=e.y/size.y;
+ let dz:f32=e.z/size.z;
+ // Along the axis it passes it a kilometre away at most, or the way back from
+ // there costs millimetres.
+ let w:f32=max(.000001,dx*dx+dz*dz);
+ let mid:f32=-(o.x*dx/size.x+o.z*dz/size.z)/w;
+ let x:f32=o.x/size.x+mid*dx;
+ let y:f32=o.y/size.y+mid*dy;
+ let z:f32=o.z/size.z+mid*dz;
+ let miss:f32=x*x+z*z;
+ let none:Turned=Turned(1000000000.,vec3f(0.,1.,0.),0.);
+ if(miss>1.){return none;}
+ // Between the two ends, and inside the wall between them.
+ let r:f32=1.-s-s*y;
+ let slope:f32=s*dy;
+ let k:f32=1./select(dy,.000000000001,abs(dy)<.000000000001);
+ let first:f32=-y*k-abs(k);
+ let last:f32=-y*k+abs(k);
+ let start:f32=.001-shift-mid;
+ let wall:vec3f=coneSpan(w,miss,r,slope,1.);
+ var t:f32=max(wall.x,first);
+ var side:f32=select(1.,0.,first>wall.x);
+ if(min(wall.y,last)<max(t,start)){return none;}
+ if(hole>0.){
+   // In through an end, or inside from the start: the far side of the hole.
+   let core:vec3f=coneSpan(w,miss,r,slope,hole*hole);
+   let now:f32=max(t,start);
+   if(core.x<=now&&core.y>now){
+     if(core.y>=last){return none;}
+     t=core.y;
+     side=-1.;
+   }
+ }
+ if(t<=start){return none;}
+ let lean:f32=side*select(1.,hole*hole,side<0.)*s*(r-slope*t);
+ let n:vec3f=vec3f(side*(x+t*dx)/size.x,select(lean,select(1.,-1.,dy>0.),side==0.)/size.y,side*(z+t*dz)/size.z);
+ return Turned(shift+mid+t,turnedFrame(normalize(n),axis),1.);
+}
+// A limb: all that a ball passes on its way along the axis while its radius
+// changes. An arm, a neck, a bottle, a cushion. Its box and its axis are those of
+// a turned solid. The code says how much smaller the last ball is than the first
+// one, and how far the way between them swells:
+// axis (0 y, 1 x, 2 z) + 4*round(63*taper) + 256*round(63*bulge).
+// Let t go from -1 to 1 on the way and the first ball have the radius 1. Then the
+// square of the radius is (a+b*t)^2+belly*(1-t*t), and because that is a
+// quadratic in t, the outside is one quadric between two balls and has no crease.
+// unit: from metres to these lengths, reach: half the way.
+struct Limb{unit:vec3f,a:f32,b:f32,belly:f32,reach:f32}
+fn limbOf(size:vec3f,code:f32)->Limb{
+ let shape:i32=i32(code);
+ let b:f32=-f32((shape>>2u)&63)/126.;
+ let a:f32=1.+b;
+ // The ends of a flat one are as long as its two radii are on average. The way
+ // is never nothing, or the quadric would be.
+ let s:f32=min(sqrt(size.x*size.z),.995*size.y);
+ let high:f32=size.y/s;
+ // A ball cannot swell: nothing on the way may reach beyond the ends.
+ let belly:f32=min(f32((shape>>8u)&63)/31.5,(1.+2.*b)*(high-1.));
+ // The widest ball fills the box.
+ let g:f32=belly-b*b;
+ let at:f32=max(-1.,a*b/max(.000001,g));
+ let wide:f32=sqrt(a*a+belly+at*(2.*a*b-g*at));
+ return Limb(vec3f(wide/size.x,wide/s,wide/size.z),a,b,belly,high*wide-a);
+}
+fn limbHit(p:vec3f,d:vec3f,size:vec3f,code:f32)->Turned{
+ let axis:i32=i32(code)&3;
+ let k:Limb=limbOf(size,code);
+ // Rebased twice, as above.
+ let shift:f32=-(p.x*d.x+p.y*d.y+p.z*d.z);
+ let o:vec3f=turnedFrame(vec3f(p.x+d.x*shift,p.y+d.y*shift,p.z+d.z*shift),axis);
+ let e:vec3f=turnedFrame(d,axis);
+ let dx:f32=e.x*k.unit.x;
+ let dy:f32=e.y*k.unit.y;
+ let dz:f32=e.z*k.unit.z;
+ let w:f32=max(.000001,dx*dx+dz*dz);
+ let mid:f32=-(o.x*k.unit.x*dx+o.z*k.unit.z*dz)/w;
+ let x:f32=o.x*k.unit.x+mid*dx;
+ let y:f32=o.y*k.unit.y+k.b+mid*dy;
+ let z:f32=o.z*k.unit.z+mid*dz;
+ let miss:f32=x*x+z*z;
+ let none:Turned=Turned(1000000000.,vec3f(0.,1.,0.),0.);
+ // The quadric. It holds the balls as well, so whoever misses it misses all.
+ let ab:f32=k.a*k.b;
+ let g:f32=k.belly-k.b*k.b;
+ let r:f32=k.a+k.b;
+ let span:f32=k.reach*k.reach+g;
+ let c:f32=span*(miss-k.a*k.a-k.belly)+(g*y-2.*k.reach*ab)*y-ab*ab;
+ let root:f32=dy*dy*(k.belly*(r+k.belly)-g*miss)-w*c;
+ if(root<0.){return none;}
+ let u:f32=span*w+g*dy*dy;
+ let q:f32=dy*(g*y-k.reach*ab);
+ let s:f32=sqrt(span*root);
+ // Of the two forms of a root the one that takes no difference.
+ var t:f32=select(c/max(.000000000001,s-q),-(q+s)/select(u,.000000000001,abs(u)<.000000000001),q>=0.);
+ // The place on the way of the ball that the quadric touches there. Beyond the
+ // ends the last ball takes over. A ray steeper than the side of a cone that
+ // comes from its wide end has been within the quadric all the time.
+ var at:f32=min(1.,max(-1.,(k.reach*(y+t*dy)+ab)/span));
+ if(u<0.&&dy>0.){at=-1.;}
+ if(abs(at)==1.){
+   let up:f32=y-k.reach*at;
+   let l:f32=w+dy*dy;
+   let ball:f32=l*(select(1.,r*r,at>0.)-miss)-w*up*up;
+   if(ball<0.){return none;}
+   t=-(up*dy+sqrt(ball))/l;
+ }
+ if(t<=.001-shift-mid){return none;}
+ let n:vec3f=vec3f((x+t*dx)*k.unit.x,(y+t*dy-k.reach*at)*k.unit.y,(z+t*dz)*k.unit.z);
+ return Turned(shift+mid+t,turnedFrame(normalize(n),axis),1.);
+}
+// A hull: a box cut by planes, the body of a car, a seat, a boat. The code is a
+// row of optics/hull.py. A cut keeps a*x+b*y+c*z<=k in the box from -1 to 1, for x
+// of either sign.
+fn hullHit(p:vec3f,d:vec3f,size:vec3f,code:f32)->Turned{
+ let row:i32=i32(code);
+ let shift:f32=-(p.x*d.x+p.y*d.y+p.z*d.z);
+ let x:f32=(p.x+d.x*shift)/size.x;
+ let y:f32=(p.y+d.y*shift)/size.y;
+ let z:f32=(p.z+d.z*shift)/size.z;
+ let dx:f32=d.x/size.x;
+ let dy:f32=d.y/size.y;
+ let dz:f32=d.z/size.z;
+ let ix:f32=1./(dx+.000000000001);
+ let iy:f32=1./(dy+.000000000001);
+ let iz:f32=1./(dz+.000000000001);
+ let nx:f32=-x*ix-abs(ix);
+ let ny:f32=-y*iy-abs(iy);
+ let nz:f32=-z*iz-abs(iz);
+ // The last plane that the ray enters, the one before it, and the first that it
+ // leaves. Where two of them meet is an edge.
+ var first:f32=max(nx,max(ny,nz));
+ var second:f32=max(min(nx,ny),min(max(nx,ny),nz));
+ var last:f32=min(abs(ix)-x*ix,min(abs(iy)-y*iy,abs(iz)-z*iz));
+ let none:Turned=Turned(1000000000.,vec3f(0.,1.,0.),0.);
+ if(first>last){return none;}
+ var n:vec3f=vec3f(select(0.,select(1.,-1.,dx>0.),first==nx),select(0.,select(1.,-1.,dy>0.),first==ny),select(0.,select(1.,-1.,dz>0.),first==nz));
+ let cuts:i32=hullCuts(row);
+ for(var i:i32=0;i<cuts;i++){
+   let c:Cut=hullCut(row,i);
+   let rate:f32=c.b*dy+c.c*dz;
+   let room:f32=c.k-c.b*y-c.c*z;
+   for(var s:i32=-1;s<2;s+=2){
+     let a:f32=f32(s)*c.a;
+     let r:f32=rate+a*dx+.000000000001;
+     let t:f32=(room-a*x)/r;
+     if(r>0.){last=min(last,t);}
+     else if(t>first){second=first;first=t;n=vec3f(a,c.b,c.c);}
+     else{second=max(second,t);}
+     // A cut that runs straight across is only one plane.
+     if(c.a==0.){break;}
+   }
+   if(first>last){return none;}
+ }
+ if(first<=.001-shift){return none;}
+ return Turned(shift+first,normalize(vec3f(n.x/size.x,n.y/size.y,n.z/size.z)),min(first-second,last-first));
+}
+// The edges of a hull look round: near one, its two planes share the normal. All
+// planes count by how close they are, so the look has no step where they meet. An
+// end that goes on in another piece looks upright instead.
+fn hullLook(p:vec3f,size:vec3f,code:f32)->vec3f{
+ let row:i32=i32(code);
+ let soft:f32=1./max(.0001,hullEdge(row)*min(size.x,min(size.y,size.z)));
+ let near:vec3f=vec3f(max(0.,1.-(size.x-abs(p.x))*soft),max(0.,1.-(size.y-abs(p.y))*soft),max(0.,1.-(size.z-abs(p.z))*soft));
+ var x:f32=near.x*near.x*select(-1.,1.,p.x>0.);
+ let end:f32=select(hullFoot(row),hullTop(row),p.y>0.);
+ var y:f32=near.y*near.y*select(-end,end,p.y>0.);
+ var z:f32=near.z*near.z*select(-1.,1.,p.z>0.);
+ let cuts:i32=hullCuts(row);
+ for(var i:i32=0;i<cuts;i++){
+   let c:Cut=hullCut(row,i);
+   let a:f32=c.a/size.x;
+   let b:f32=c.b/size.y;
+   let e:f32=c.c/size.z;
+   let g:f32=1./sqrt(a*a+b*b+e*e);
+   let room:f32=c.k-b*p.y-e*p.z;
+   for(var s:i32=-1;s<2;s+=2){
+     let f:f32=f32(s)*a;
+     let close:f32=min(1.,max(0.,1.-(room-f*p.x)*g*soft));
+     let share:f32=close*close*g;
+     x+=share*f;
+     y+=share*b;
+     z+=share*e;
+     if(c.a==0.){break;}
+   }
+ }
+ y=y*(1.-(1.-end)*near.y*near.y);
+ // A panel bulges, so that what it mirrors runs over it as on pressed steel.
+ let crown:f32=hullCrown(row);
+ x+=crown*p.x/size.x;
+ y+=crown*p.y/size.y;
+ z+=crown*p.z/size.z;
+ return normalize(vec3f(x,y,z+.000000000001));
+}
+// How far a place is from the rim of a rectangle with round corners.
+fn roundBox(x:f32,y:f32,w:f32,h:f32,r:f32)->f32{
+ let a:f32=abs(x)-w+r;
+ let b:f32=abs(y)-h+r;
+ let c:f32=max(a,0.);
+ let d:f32=max(b,0.);
+ return sqrt(c*c+d*d)+min(max(a,b),0.)-r;
+}
+// How far the nearest shut line of a body is: around the doors, of which the last
+// one gives way to the wheel, the lid of the tank, the bonnet and the boot. n: the way
+// that the panel faces.
+fn shutLine(p:vec3f,n:vec3f,size:vec3f,code:f32)->f32{
+ let row:i32=i32(code);
+ let a:f32=hullSeam(row,0);
+ if(a<=0.){return 9.;}
+ let low:f32=hullSeam(row,4);
+ if(abs(n.x)>.55){
+   let b:f32=hullSeam(row,1);
+   let c:f32=hullSeam(row,2);
+   let wheel:f32=p.z-hullSeam(row,3);
+   let axle:f32=p.y-hullSeam(row,5);
+   let arch:f32=hullSeam(row,6);
+   var gap:f32=abs(roundBox(p.z-.5*(a+b),p.y-low-1.,.5*(a-b),1.,.05));
+   if(c<b){gap=min(gap,abs(max(roundBox(p.z-.5*(b+c),p.y-low-1.,.5*(b-c),1.,.05),arch-sqrt(wheel*wheel+axle*axle))));}
+   if(p.x>0.){gap=min(gap,abs(roundBox(wheel,axle-arch-.1,.07,.065,.02)));}
+   return gap;
+ }
+ if(n.z<-.5){return abs(roundBox(p.x,p.y-low-1.1,.78*size.x,1.,.06));}
+ if(n.y<.4){return 9.;}
+ if(p.z<0.){return abs(abs(p.x)-.78*size.x);}
+ return abs(roundBox(p.x,p.z-size.z+2.17,.83*size.x,2.,.12));
+}
+// The part of a pixel that a line covers. reach: half of its width.
+fn gapShare(gap:f32,reach:f32,px:f32)->f32{return max(0.,min(min(1.,2.*reach/px),(reach+.5*px-gap)/px));}
+// Leaves that stand close: hedges, climbers on a wall, plants in a bed or a pot,
+// and what the trees have dropped. A solid of type 9 with theme 130 is a box in
+// metres. The walk goes through the cells of its outer layer, one leaf in each.
+// Behind that layer a hedge is dark and lets nothing through. Its code holds
+// kind + 16 * cover (31) + 512 * tint (63) + 32768 * share of flowers (63).
+// 0 box 1 yew 2 privet 3 beech 4 ivy 5 creeper 6 bedding 7 geranium 8 bulbs
+// 9 azalea 10 fallen leaves 11 weeds. dist/verdure.js writes them. Fallen leaves have
+// their outline and their red in the place of the flowers.
+fn thicketPitch(kind:i32)->f32{
+ if(kind==0){return .027;}
+ if(kind==1){return .034;}
+ if(kind==2){return .046;}
+ if(kind==3){return .068;}
+ if(kind==4){return .076;}
+ if(kind==5){return .098;}
+ if(kind==6){return .046;}
+ if(kind==7){return .058;}
+ if(kind==8){return .064;}
+ if(kind==9){return .034;}
+ if(kind==10){return .088;}
+ return .05;
+}
+// Two smooth octaves of a field on the wall: where a climber has come to.
+fn thicketField(x:f32,y:f32,key:u32)->f32{
+ let i:f32=floor(x);
+ let j:f32=floor(y);
+ let a:f32=x-i;
+ let b:f32=y-j;
+ let u:f32=a*a*(3.-2.*a);
+ let w:f32=b*b*(3.-2.*b);
+ let p:u32=u32(i32(i))*0x4c2688fbu;
+ let q:u32=u32(i32(j))*0x8262a14bu;
+ let A:f32=f32(hash32((p+q)^key)&65535u);
+ let B:f32=f32(hash32((p+0x4c2688fbu+q)^key)&65535u);
+ let C:f32=f32(hash32((p+q+0x8262a14bu)^key)&65535u);
+ let D:f32=f32(hash32((p+0x4c2688fbu+q+0x8262a14bu)^key)&65535u);
+ return ((A+(B-A)*u)*(1.-w)+(C+(D-C)*u)*w)*.0000152587890625;
+}
+// The outline of a leaf or a flower over its own length and width: inside below 1.
+fn thicketShape(kind:i32,flower:bool,u:f32,w:f32,form:i32,grain:f32)->f32{
+ let r:f32=u*u+w*w;
+ if(flower){
+   if(kind==8){return u*u*1.7+w*w;}
+   let petal:f32=.62+.36*abs(cos(2.5*atan2(u,w)+grain));
+   return r/(petal*petal);
+ }
+ if(kind==1){
+   // A sprig: needles on both sides of a twig.
+   let comb:f32=fract(5.5*w+1.3*abs(u));
+   return select(r*1.05,9.,abs(u)>.09&&comb>.56);
+ }
+ if(kind==4||(kind==10&&form==1)){
+   let lobe:f32=.73+.25*cos(5.*atan2(u,w));
+   return r/(lobe*lobe);
+ }
+ if(kind==5){
+   let lobe:f32=.72+.27*cos(3.*atan2(u,w));
+   return r/(lobe*lobe);
+ }
+ if(kind==7){
+   let lobe:f32=.93+.05*cos(9.*atan2(u,w));
+   return r/(lobe*lobe);
+ }
+ if(kind==8||kind==11){return u*u*13.+w*w;}
+ if(kind==10&&form==2){
+   // The fan of a ginkgo.
+   return select(r*1.02,9.,abs(u)>.16+.86*(w+.72));
+ }
+ return u*u*(1.75+.85*w)+w*w;
+}
+fn thicketQuery(o:vec3f,d:vec3f,ext:vec3f,k:f32,code:f32,sway:f32,limit:f32,shadow:bool)->TurfHit{
+ var hit:TurfHit=TurfHit(-1.,vec3f(0.,1.,0.),vec3f(0.,0.,0.),vec3f(1.,1.,1.),0u);
+ let ix:f32=1./(d.x+1e-12);
+ let iy:f32=1./(d.y+1e-12);
+ let iz:f32=1./(d.z+1e-12);
+ let ex:f32=ext.x*abs(ix);
+ let ey:f32=ext.y*abs(iy);
+ let ez:f32=ext.z*abs(iz);
+ var t:f32=max(.0011,max(-o.x*ix-ex,max(-o.y*iy-ey,-o.z*iz-ez)));
+ var last:f32=min(limit,min(-o.x*ix+ex,min(-o.y*iy+ey,-o.z*iz+ez)));
+ if(t>=last){return hit;}
+ let bits:u32=u32(code);
+ let kind:i32=i32(bits&15u);
+ let cover:f32=f32((bits>>4u)&31u)*.0322580645;
+ let bloom:f32=f32((bits>>15u)&63u)*.0158730159;
+ let form:i32=i32((bits>>15u)&3u);
+ let pitch:f32=thicketPitch(kind);
+ let climber:bool=kind==4||kind==5;
+ let fallen:bool=kind==10;
+ let loose:bool=climber||fallen||kind==11;
+ let low:bool=kind>=6&&kind<=8;
+ // Behind the leaves stands the wood, and no light comes through.
+ let shell:f32=pitch*select(2.7,1.9,low);
+ var wood:f32=1e8;
+ if(!loose&&ext.x>shell&&ext.z>shell&&ext.y>.5*shell){
+   let cx:f32=(ext.x-shell)*abs(ix);
+   let cz:f32=(ext.z-shell)*abs(iz);
+   let cy:f32=(ext.y-.5*shell)*abs(iy);
+   let my:f32=-(o.y+.5*shell)*iy;
+   let enter:f32=max(-o.x*ix-cx,max(my-cy,-o.z*iz-cz));
+   let leave:f32=min(-o.x*ix+cx,min(my+cy,-o.z*iz+cz));
+   if(enter<leave&&leave>t&&enter<last){wood=max(t,enter);last=wood;}
+ }
+ let key:u32=u32(k*65535.)*0x9e3779b1u;
+ let inv:f32=1./pitch;
+ let sx:f32=select(-1.,1.,d.x>=0.);
+ let sy:f32=select(-1.,1.,d.y>=0.);
+ let sz:f32=select(-1.,1.,d.z>=0.);
+ var i:f32=floor((o.x+t*d.x)*inv+.5);
+ var j:f32=floor((o.y+t*d.y)*inv+.5);
+ var l:f32=floor((o.z+t*d.z)*inv+.5);
+ let tx:f32=pitch*abs(ix);
+ let ty:f32=pitch*abs(iy);
+ let tz:f32=pitch*abs(iz);
+ var nx:f32=((i+.5*sx)*pitch-o.x)*ix;
+ var ny:f32=((j+.5*sy)*pitch-o.y)*iy;
+ var nz:f32=((l+.5*sz)*pitch-o.z)*iz;
+ for(var walk:i32=0;walk<30&&t<last;walk++){
+   let end:f32=min(last,min(nx,min(ny,nz)));
+   let id:u32=hash32((u32(i32(i))*15391u+u32(i32(j))*26393u+u32(i32(l))*86561u)^key);
+   let grain:f32=f32(id&255u)*.00390625;
+   let X:f32=i*pitch;
+   let Y:f32=j*pitch;
+   let Z:f32=l*pitch;
+   // How far this cell lies below the clipped face, in cells.
+   let dx:f32=ext.x-abs(X);
+   let dy:f32=ext.y-Y;
+   let dz:f32=ext.z-abs(Z);
+   let deep:f32=min(dx,min(dy,dz))*inv;
+   var share:f32=cover;
+   if(climber){
+     // It starts at the foot of the wall and thins out above and beside.
+     let high:f32=.5+.5*Y/ext.y;
+     let side:f32=X/ext.x;
+     let reach:f32=1.35*thicketField(X*.62,Y*.27,key)+.55*thicketField(X*2.3,Y*1.7,key);
+     share=cover*smoothstep(-.06,.10,reach-.93*high-.42*side*side*side*side);
+   }else if(fallen){
+     let rx:f32=X/ext.x;
+     let rz:f32=Z/ext.z;
+     // The wind heaps them. At its edge a tile is like its neighbour.
+     let e2:f32=max(rx*rx,rz*rz);
+     let edge:f32=e2*e2*e2;
+     share=cover*(1.+(1.5*thicketField(X*1.3,Z*1.3,key)-.75)*(1.-edge))*select(1.,.6,edge>.9);
+   }else if(kind==11){
+     share=cover*smoothstep(.42,.75,thicketField(X*3.1+Z*3.1,.5,key));
+   }else if(deep<.5){share=cover*.55;}
+   if(grain<share){
+     let r0:f32=f32((id>>8u)&255u)*.0078431373-1.;
+     let r1:f32=f32((id>>16u)&255u)*.0078431373-1.;
+     let r2:f32=f32(id>>24u)*.0078431373-1.;
+     let flower:bool=low&&deep<1.6&&abs(r1)<bloom;
+     // A clipped face shows its leaves flat, the crown of a bed shows them the sky.
+     var ax:f32=.8*r0;
+     var ay:f32=.35+.6*r1;
+     var az:f32=.8*r2;
+     if(fallen){ax=.42*r0;ay=1.;az=.42*r2;}
+     else if(climber){ax=.55*r0;ay=.34+.35*r1;az=1.;}
+     else if(kind==11||(kind==8&&!flower)){ay=.12*r1;}
+     else if(flower){ax=.5*r0+.4*X/ext.x;ay=1.;az=.5*r2+.4*Z/ext.z;}
+     else if(dy<=dx&&dy<=dz){ay+=.9;}
+     else if(dx<dz){ax+=select(-.9,.9,X>0.);}
+     else{az+=select(-.9,.9,Z>0.);}
+     ax+=sway*(1.+r2)*select(1.,0.,fallen);
+     let nn:f32=1./sqrt(ax*ax+ay*ay+az*az+1e-9);
+     ax*=nn;ay*=nn;az*=nn;
+     // The tip hangs on a wall and stands in a bed.
+     var bx:f32=r1;
+     var by:f32=.4*r0;
+     var bz:f32=.31+.69*r0;
+     if(climber){bx=.6*r2;by=-1.;bz=0.;}
+     else if(kind==8||kind==11){bx=.25*r2;by=1.;bz=.25*r1;}
+     let along:f32=bx*ax+by*ay+bz*az;
+     bx-=along*ax;by-=along*ay;bz-=along*az;
+     let bn:f32=1./sqrt(bx*bx+by*by+bz*bz+1e-9);
+     bx*=bn;by*=bn;bz*=bn;
+     let fx:f32=ay*bz-az*by;
+     let fy:f32=az*bx-ax*bz;
+     let fz:f32=ax*by-ay*bx;
+     let off:f32=select(.24,0.,fallen)*(2.*fract(grain*29.73)-1.)*pitch;
+     let px:f32=X+off*ax-o.x;
+     let py:f32=Y+off*ay-o.y;
+     let pz:f32=Z+off*az-o.z;
+     let facing:f32=ax*d.x+ay*d.y+az*d.z;
+     let at:f32=(px*ax+py*ay+pz*az)/(facing+select(-1e-9,1e-9,facing>=0.));
+     if(at>=t&&at<end){
+       let qx:f32=at*d.x-px;
+       let qy:f32=at*d.y-py;
+       let qz:f32=at*d.z-pz;
+       let size:f32=inv*select(1.62,1.38,flower)*(1.+.3*(fract(grain*12.223)-.3));
+       let u:f32=(qx*fx+qy*fy+qz*fz)*size;
+       let w:f32=(qx*bx+qy*by+qz*bz)*size;
+       if(thicketShape(kind,flower,u,w,form,grain)<1.){
+         let flip:f32=select(1.,-1.,facing>0.);
+         // The two halves of a leaf rise from its midrib.
+         let bend:f32=select(.34,.12,fallen)*u;
+         let mx:f32=flip*ax+bend*fx;
+         let my:f32=flip*ay+bend*fy;
+         let mz:f32=flip*az+bend*fz;
+         let mn:f32=1./sqrt(mx*mx+my*my+mz*mz);
+         hit.t=at;
+         hit.n=vec3f(mx*mn,my*mn,mz*mn);
+         hit.uv=vec3f(u,w,grain/max(.01,share)*.98+select(0.,2.,flower));
+         if(!shadow){return hit;}
+         let thru:vec3f=hit.through;
+         hit.through=vec3f(thru.x*.10,thru.y*.23,thru.z*.06);
+         if(hit.through.y<.05){return hit;}
+       }
+     }
+   }
+   if(nx<=ny&&nx<=nz){t=nx;nx+=tx;i+=sx;}
+   else if(ny<=nz){t=ny;ny+=ty;j+=sy;}
+   else{t=nz;nz+=tz;l+=sz;}
+ }
+ if(wood<1e7&&t>=wood){
+   // Twigs and shade. The third coordinate below zero names them.
+   hit.t=max(.0011,wood);
+   hit.n=vec3f(-d.x,-d.y,-d.z);
+   hit.uv=vec3f(o.x+wood*d.x,o.y+wood*d.y,-1.);
+   hit.through=vec3f(0.,0.,0.);
+ }
+ return hit;
+}
+fn thicketMix(a:vec3f,b:vec3f,t:f32)->vec3f{
+ return vec3f(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,a.z+(b.z-a.z)*t);
+}
+// The petals of one plant have one colour. A bed has two or three.
+fn thicketPetal(kind:i32,k:f32,grain:f32)->vec3f{
+ let pick:f32=fract(k*7.31+select(0.,.37,grain>.62)+select(0.,.21,grain>.9));
+ if(kind==7){
+   if(pick<.62){return vec3f(.62,.025,.022);}
+   if(pick<.85){return vec3f(.72,.14,.24);}
+   return vec3f(.78,.72,.7);
+ }
+ if(pick<.18){return vec3f(.78,.75,.68);}
+ if(pick<.36){return vec3f(.80,.47,.022);}
+ if(pick<.52){return vec3f(.60,.028,.03);}
+ if(pick<.68){return vec3f(.68,.17,.30);}
+ if(pick<.84){return vec3f(.20,.075,.42);}
+ return vec3f(.78,.21,.025);
+}
+fn thicketTint(u:f32,w:f32,grain:f32,k:f32,code:f32,px:f32)->vec3f{
+ let bits:u32=u32(code);
+ let kind:i32=i32(bits&15u);
+ let tint:f32=f32((bits>>9u)&63u)*.0158730159;
+ if(grain<0.){
+   let bare:f32=.6+.8*thicketField(u*31.,w*31.,7u);
+   return vec3f(.021*bare,.019*bare,.011*bare);
+ }
+ if(grain>=2.){
+   let petal:vec3f=thicketPetal(kind,k,grain-2.);
+   let r:f32=sqrt(u*u+w*w);
+   let eye:f32=select(1.-smoothstep(.16,.3,r),0.,kind!=6);
+   let shade:f32=.62+.5*min(1.,r)+.12*cos(23.*atan2(u,w));
+   return thicketMix(vec3f(petal.x*shade,petal.y*shade,petal.z*shade),vec3f(.55,.36,.03),eye);
+ }
+ // Dark and light of the year, and what a leaf turns to.
+ var dark:vec3f=vec3f(.022,.053,.016);
+ var fresh:vec3f=vec3f(.082,.155,.034);
+ var old:vec3f=vec3f(.28,.16,.05);
+ if(kind==1){dark=vec3f(.014,.036,.014);fresh=vec3f(.055,.105,.026);}
+ if(kind==2){dark=vec3f(.04,.085,.024);fresh=vec3f(.11,.19,.04);}
+ if(kind==3){dark=vec3f(.038,.09,.026);fresh=vec3f(.10,.185,.04);old=vec3f(.27,.115,.042);}
+ if(kind==4){dark=vec3f(.02,.052,.019);fresh=vec3f(.06,.12,.034);}
+ if(kind==5){dark=vec3f(.035,.088,.026);fresh=vec3f(.085,.17,.037);old=vec3f(.36,.026,.014);}
+ if(kind==6||kind==8){dark=vec3f(.045,.11,.03);fresh=vec3f(.10,.20,.045);}
+ if(kind==7){dark=vec3f(.06,.13,.035);fresh=vec3f(.12,.22,.05);}
+ if(kind==9){dark=vec3f(.028,.068,.02);fresh=vec3f(.08,.16,.035);}
+ if(kind==11){dark=vec3f(.05,.105,.026);fresh=vec3f(.13,.21,.05);}
+ // What is green all year turns only from the pale green of its new shoots.
+ if(kind<=2||kind==4||kind==9){old=vec3f(1.5*fresh.x,1.4*fresh.y,1.2*fresh.z);}
+ var tone:vec3f=thicketMix(dark,fresh,.22+.5*fract(grain*5.17));
+ if(kind==10){
+   // The colour of the genus: how much red it throws back and how much green beside
+   // that. Each leaf dries in its own time.
+   let leaf:f32=fract(grain*9.71);
+   let red:f32=.12+.04*f32((bits>>17u)&15u);
+   let hue:vec3f=vec3f(red,red*tint,.045);
+   tone=thicketMix(hue,vec3f(.15,.085,.038),smoothstep(.2,1.,leaf));
+ }else{
+   let age:f32=smoothstep(.0,1.,1.5*tint+.6*(fract(grain*3.31)-.5));
+   tone=thicketMix(tone,old,select(age,0.,tint<=0.));
+ }
+ // The veins, as long as a pixel can show them.
+ let size:f32=.62*thicketPitch(kind);
+ let seen:f32=1.-smoothstep(.03,.3,px/size);
+ var veins:f32=0.;
+ if(seen>0.&&kind!=1&&kind!=8&&kind!=11){veins=seen*(leafNetwork(u,w,grain).x-.12)*select(.5,1.1,kind==4);}
+ let shade:f32=max(.2,.82+.2*w+.25*(fract(grain*41.7)-.5)+veins);
+ return vec3f(tone.x*shade,tone.y*shade,tone.z*shade);
+}
+// Between the blades of a lawn that is mown there is no bare soil but a mat of
+// shoots and dry clippings. k is minus how green it is, less a hundredth.
+fn lawnFloor(k:f32,cover:f32,fleck:f32,grit:f32,wet:f32)->vec3f{
+ let green:f32=min(1.,max(0.,-k-.01));
+ let live:f32=green*(.55+.45*cover)*(.72+.5*fleck);
+ let dark:f32=(.62+.6*grit)*(1.-.2*wet);
+ let mat:vec3f=thicketMix(vec3f(.15,.112,.052),vec3f(.047,.094,.02),min(1.,live*1.15));
+ return vec3f(mat.x*dark,mat.y*dark,mat.z*dark);
+}
 // One independent light dimension in a motion sample. Sum per-source
 // upper bounds on the RGB reaching the camera, including distance taper.
 // Retain a slot with probability w / sum(w) and compensate by sum(w) / w.
@@ -2053,14 +5543,165 @@ fn returnLight(p:vec3f,pos:vec3f,n:vec3f,span:vec3u,count:u32,key:u32,sky:vec3f)
  }
  return vec3f(-2.,sum/kept,f32(selected));
 }
+// The dipped beam of one head lamp in candela. h and v: how far to the near side
+// and how far up, each as 57.3 times the tangent, so degrees where it matters.
+// It keeps the points of UN Regulation 112 (class B) and 149, table 8, for lamps
+// of today (tests/beams.mjs has the table): an edge half a degree below the
+// lamp that rises by 15 degrees on the near side, a hot spot just below it,
+// a wide weak foreground, and a little stray light above for signs.
+fn headlight(h:f32,v:f32)->f32{
+ let near:f32=max(0.,h);
+ let edge:f32=-.64+1.14*(1.-exp(-.235*near));
+ let low:f32=max(0.,edge-v);
+ let high:f32=max(0.,v-edge);
+ let lit:f32=1./(1.+exp(min(40.,(v-edge)*12.)));
+ let a:f32=(h-1.3)/6.6;
+ let b:f32=(low-.45)/1.5;
+ let c:f32=h/24.;
+ let e:f32=low/8.;
+ let hot:f32=9500./((1.+a*a)*(1.+a*a)*(1.+b*b));
+ let wide:f32=3500./((1.+c*c)*(1.+c*c)*(1.+e*e));
+ let f:f32=high/5.;
+ let g:f32=h/15.;
+ return lit*(hot+wide)+(1.-lit)*205./((1.+f*f)*(1.+g*g));
+}
+// The colour of a lamp with a luminance of 1: from a white diode (0) to a glowing
+// wire (1). Below 0 it is one that warns of braking.
+fn beamColour(tone:f32)->vec3f{
+ if(tone<0.){return vec3f(3.1,.07,.02);}
+ return vec3f(.96+.52*tone,1.01-.08*tone,1.05-.67*tone);
+}
+// What the pair of lamps of record j sends to one side of a surface, without
+// shadows. The record (dist/beams.js): the middle between both, half of what is
+// between them, the way they point (x and z of a unit vector) and the tangent it
+// climbs by, which side is the near one, how fast it goes (x and z), light for
+// one candela, tone. side: -1 or 1. shift: seconds since the middle of the picture.
+fn beamFlux(j:u32,side:f32,pos:vec3f,n:vec3f,leaf:bool,depth:f32,shift:f32)->f32{
+ let fx:f32=u[j+4u];
+ let fz:f32=u[j+5u];
+ let x:f32=pos.x-u[j]-u[j+8u]*shift-side*u[j+3u]*fz;
+ let y:f32=pos.y-u[j+1u];
+ let z:f32=pos.z-u[j+2u]-u[j+9u]*shift+side*u[j+3u]*fx;
+ let ahead:f32=x*fx+z*fz;
+ let l2:f32=x*x+y*y+z*z;
+ if(ahead<.05||l2>8100.){return 0.;}
+ var nl:f32=-(x*n.x+y*n.y+z*n.z)/sqrt(l2);
+ if(nl<=0.){
+   if(!leaf){return 0.;}
+   nl=-nl*exp(-.45*depth/max(.35,-nl));
+ }
+ let h:f32=57.3*(x*fz-z*fx)*u[j+7u]/ahead;
+ let v:f32=57.3*(y/ahead-u[j+6u]);
+ var power:f32=0.;
+ if(u[j+11u]>=0.){power=headlight(h,v);}
+ else{power=1./((1.+h*h/900.)*(1.+v*v/200.));}
+ // It ends without an edge, below what anybody would see.
+ return max(0.,power*u[j+10u]*nl/(l2+.01)*(1.-smoothstep(3600.,8100.,l2))-.0002);
+}
+// One lamp of all of them, drawn by its share of the light: the record, all of
+// the light, and which of the pair. The word 1951 of a street says where the records
+// start, behind their number. It is 0 by day.
+fn pickBeam(pos:vec3f,n:vec3f,leaf:bool,depth:f32,shift:f32,key:u32)->vec3f{
+ let first:u32=u32(u[1951])+1u;
+ let count:u32=u32(u[first-1u])*2u;
+ var sum:f32=0.;
+ var drawn:u32=0u;
+ var side:f32=1.;
+ for(var i:u32=0u;i<count;i++){
+   let j:u32=first+12u*(i>>1u);
+   let s:f32=f32(i&1u)*2.-1.;
+   let w:f32=beamFlux(j,s,pos,n,leaf,depth,shift);
+   if(w<=0.){continue;}
+   sum+=w;
+   let xi:f32=f32(hash32(key^(0x3c6ef372u+i*0x9e3779b1u))>>8u)*.000000059604644775390625;
+   if(xi*sum<w){drawn=j;side=s;}
+ }
+ return vec3f(f32(drawn),sum,side);
+}
+fn beamRay(j:u32,side:f32,pos:vec3f,shift:f32)->vec3f{
+ let s:f32=side*u[j+3u];
+ return vec3f(u[j]+u[j+8u]*shift+s*u[j+5u]-pos.x,u[j+1u]-pos.y,u[j+2u]+u[j+9u]*shift-s*u[j+4u]-pos.z);
+}
+// How bright the glass of a lamp looks from somewhere: x to its right, y up and z
+// ahead, and the area it shines from. 4 and 5 are dipped beams where people drive
+// on the right and on the left, 6 is what a car shows by day. A unit of light at
+// night is 239 cd/m2. By day the sun on a white wall is 2.5 units.
+fn lampLook(theme:i32,x:f32,y:f32,z:f32,area:f32)->f32{
+ let ahead:f32=max(z,.001);
+ let h:f32=57.3*x/ahead;
+ let v:f32=57.3*y/ahead;
+ if(theme==6){return .25+3.6/((1.+h*h/900.)*(1.+v*v/200.));}
+ let side:f32=1.-2.*f32(theme-4);
+ return min(400.,(12.+headlight(h*side,v)*smoothstep(0.,.3,z))/(239.*area));
+}
 // End analytic panes
 fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bool,topography:Relief,below:bool)->vec3f{
  let more=budget>0;
- let substrate=select(0.,h.prop.w,h.kind==20&&h.prop.w>=4.&&h.prop.w<=7.);
- mirror=0.;nextDiffuse=vec3f(0.);let t=select(h.kind,5,substrate>0.);if(t<0){return sky(p,d,indirect);}
+ let substrate=select(0.,floor(h.prop.w),h.kind==20&&h.prop.w>=4.&&h.prop.w<8.);
+ mirror=0.;nextDiffuse=vec3f(0.);glazing=0.;glossWide=0.;glints=vec3f(0.);flakes=vec3f(0.);nextGloss=0.;let t=select(select(h.kind,5,substrate>0.),select(2,7,h.kind!=21&&h.kind!=26),h.kind>20);if(t<0){return skyMet;}
  var e=vec3f(0);var a=vec3f(.16);let k=h.prop.y;let c=i32(h.prop.z);
- let pos=p+d*h.t;var n=h.n;let angle=1.-clamp(-dot(d,n),0.,1.);var gloss=0.;
- if(u[54]<0.&&t==9&&c>=140){
+ let pos=skinPlace(p,d,h);var n=h.n;let angle=1.-clamp(-dot(d,n),0.,1.);var gloss=0.;
+ let land=t==20;
+ // A solid may name the substance that it is made of. The relief is a slope
+ // on the surface and leaves its mean light alone, so n is not a unit vector.
+ var made=madeOf(h.kind,h.prop,h.tilt);
+ var ink=vec3f(0.);
+ // A mapped wall also says how it is divided.
+ let walled=t==1&&h.prop.w==5.&&abs(n.y)<.5;
+ var bays:Front;
+ if(walled){
+   bays=frontAt(h.tilt.y,k,h.tilt.x,h.sz.xyz,pos.y-h.uv.y-h.sz.y,h.uv,intoSolid(h,n),intoSolid(h,d),intoSolid(h,directBeam.xyz),streetFootprint(h.t));
+   made=bays.id;
+ }
+ // The side of a sheet that the ray sees, and the slopes it does not.
+ let front=select(h.n,-h.n,made>=0&&t==2&&dot(d,h.n)>0.);
+ // Sunlight on it, compared with a flat surface. For a wall, all that it gets.
+ var frontal=1.;
+ var lost=0.;
+ if(made>=0){
+   n=front;
+   // The edges of a hull look round, its chart stays that of its faces.
+   if(h.kind==25){n=outOfSolid(h,hullLook(h.uv,h.sz.xyz,h.prop.w));}
+   let id=u32(made);let loose=t==7||t==9;
+   let framed=loose||(t==3&&laidOut(id));
+   let px=streetFootprint(h.t);
+   var at:Place;
+   if(walled){at=bays.at;}
+   else if(framed){at=placeSolid(id,h.kind,i32(h.prop.w)&3,h.uv,h.sz.xyz,intoSolid(h,front),intoSolid(h,d),px);}
+   else{at=placePlane(pos+vec3f(u[55],0.,u[56]),n,d,px);}
+   // The pattern of a substance would swim over a body that moves. Seen from so far
+   // away it is even, and keeps its roughness.
+   if(h.kind==26){at.fu=1000.;at.fv=1000.;}
+   let fall=sunFall(at,select(directBeam.xyz,intoSolid(h,directBeam.xyz),framed||walled),dot(n,directBeam.xyz));
+   let finish=finishAt(id,at,select(select(0.,f32(u32(h.coat.x)%991u),loose&&h.coat.x>0.),floor(997.*k),walled),fall);
+   frontal=finish.sun;
+   var g=vec3f(at.tx,at.ty,at.tz)*finish.gu+vec3f(at.bx,at.by,at.bz)*finish.gv;
+   if(walled){g*=bays.main;}
+   if(framed||walled){g=outOfSolid(h,g);}
+   n=reliefOn(n,g,directBeam.xyz);
+   ink=finishInk(id,select(select(k,0.,t==3),select(h.tilt.x,bays.ink,walled),t==1),finish);
+   // A pixel on something round sees many directions at once.
+   lost=finish.lost+select(0.,.5*sq(px/least(h.sz.xyz)),t==9||(h.kind>=22&&h.kind<26));
+   if(h.kind==25&&h.sz.z>1.6&&flakesOf(id)>0.){
+     let dirt=roadDirt(h.uv.y+h.sz.y,h.uv.z,h.uv.y,fract(k*.0137),u[48]);
+     let seam=gapShare(shutLine(h.uv,intoSolid(h,h.n),h.sz.xyz,h.prop.w),.0027,px);
+     ink=mix(ink,vec3f(.2,.17,.13),.6*dirt)*(1.-.94*seam);lost+=.05*dirt+.3*seam;
+   }
+ }
+ // The parts of a wall do not all face the same way.
+ if(walled){
+   ink=(ink*bays.main+bays.other)*bays.soil;
+   frontal=dot(n,directBeam.xyz)*(1.+(frontal-1.)*min(1.,bays.main))*bays.lit+bays.aside;
+   n+=outOfSolid(h,bays.n)-h.n;
+ }
+ if(made>=0&&t!=3&&!walled){
+   a=ink;
+   // What feet have left on a pavement (optics/substance.wgsl).
+   if((t==7||t==2)&&h.n.y>.9&&u[54]==0.&&pavedGround(u32(made))>.5){
+     let span=planeFootprint(d.xz,abs(d.y),streetFootprint(h.t));
+     a*=walkWear(worn(u32(made)),pos.x+u[55],pos.z+u[56],span.x,span.y);
+   }
+ }else if(u[54]<0.&&t==9&&c>=140){
    let coord:vec3f=h.uv/h.sz.xyz;
    let footprint:f32=streetFootprint(h.t)/max(.001,most(h.sz.xyz));
    a=dropPigment(c,coord,k,footprint);
@@ -2092,14 +5733,21 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
    var contact:f32=1.-.55*fracture*faceSlope*(1.-smoothstep(13.,77.,texel));
    let strataScale:f32=pos.y+.021*world.x+7.*sin(.004*world.z)+8.2*(seams-.5);
    var rock:vec3f=vec3f(.16);
+   // The country that satellites saw shows its rock where it is steep. On level ground
+   // it is as even as their pictures.
+   var even:f32=0.;let own:f32=.25+.75*faceSlope;let pixel:f32=streetFootprint(h.t);
    var snow:f32=0.;
    var extinction:f32=.000039+u[49]*.00029+u[48]*.000029;
+   let high=smoothstep(-407.,-73.,pos.y+h.prop.z);
+   var look=vec4f(0.);if(h.prop.w!=3.){look=countryLook(pos,texel,pixel,select(high,0.,h.prop.w==2.));}
    if(h.prop.w==3.){
      let highlands:f32=smoothstep(6.,160.,pos.y+84.*(fault.x-.5));
      rock=mix(vec3f(.105,.092,.093),vec3f(.327,.275,.253),.64*highlands+.36*faceSlope);
      extinction=.000003;
    }else if(h.prop.w==2.){
      rock=sandstone(world.x,world.z,pos.y,strataScale,slope,grain,seams,texel);
+     if(look.w>0.){rock=mix(rock,likeSeen(rock,mix(vec3f(.378,.143,.086),vec3f(.471,.238,.149),slope),look.xyz,own),look.w);}
+     even=look.w*(1.-own);
      contact*=.89+.21*grain;
      extinction=.000109+.00023*u[49];
    }else{
@@ -2113,18 +5761,32 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
      let meadow:vec3f=mix(vec3f(.052,.084,.034),vec3f(.213,.205,.058),seams);
      let conifer:vec3f=vec3f(.026,.079,.043)*(.38+1.12*crown);
      let cover:vec3f=mix(meadow,conifer,forest);
-     rock=mix(mix(strata,cover,face*(1.-smoothstep(-407.,-73.,pos.y+h.prop.z))),vec3f(.885,.943,.999),snow);
+     let white=vec3f(.885,.943,.999);
+     rock=mix(mix(strata,cover,face*(1.-high)),white,snow);
      contact*=1.-.32*forest*(1.-crown);
+     // Where satellites have seen the place they know what grows here and where the
+     // snow lay on that day. Slot 1152 is how many metres lower it lies today.
+     even=look.w*(1.-own);
+     if(look.w>0.){
+       let seen=look.xyz;let green=smoothstep(1.,1.2,seen.y/max(.003,seen.x));let woods=1.-smoothstep(.03,.08,dot(seen,vec3f(.2126,.7152,.0722)));let lay=seenSnow(seen);
+       let mean=mix(mix(vec3f(.195,.177,.158),mix(vec3f(.123,.134,.043),vec3f(.019,.058,.032),woods),green),vec3f(.823,.877,.929),lay);
+       let made=likeSeen(mix(mix(strata,mix(meadow,conifer,woods),green),white,lay),mean,seen,own);
+       let share=look.w*(1.-lay*smoothstep(300.,900.,-u[1152]));
+       let fresh=snow*smoothstep(50.,550.,u[1152]);
+       rock=mix(rock,mix(made,white,max(0.,fresh-lay)/max(.0001,1.-lay)),share);
+       snow=mix(snow,max(lay,fresh),share);
+     }
      if(h.prop.w==0.){extinction=(.000017+u[49]*.00017+u[48]*.000029)*exp(-max(0.,pos.y)*.00021);}
    }
    var relief:vec3f=fault*.38+chips*.29+pebbles*.23;
+   relief*=1.-.8*even;
    if(texel<4.&&!bounce){
      let lamina:f32=fieldValue(.21*strataScale+chips.x,.3*fault.x);
-     rock*=1.+(.43*(chips.x-.5)+.33*faceSlope*(lamina-.5))*(1.-smoothstep(.45,4.,texel));
+     rock*=1.+(1.-.8*even)*(.43*(chips.x-.5)+.33*faceSlope*(lamina-.5))*(1.-smoothstep(.45,4.,texel));
      relief+=reliefNoise(ridge*5.7,texel*5.7)*.15;
      let breaks:vec3f=seamRelief(chips,.158*texel);
      let edge:vec3f=seamRelief(pebbles,.861*texel);
-     let exposed:f32=(.35+.65*faceSlope)*(1.-snow);
+     let exposed:f32=(.35+.65*faceSlope)*(1.-snow)*(1.-.8*even);
      rock*=1.+exposed*(.59*breaks.x+.46*edge.x);
      relief+=(.53*breaks+.39*edge)*exposed;
      if(texel<.071){
@@ -2133,30 +5795,19 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
        relief+=.19*shards*exposed;
      }
    }
-   let bumped:vec3f=siteNormal(rockNormal(n,relief*(1.-.7*snow)*(.41+.74*faceSlope)),topography);
-   let wi=directBeam.xyz;
-   var incidence:f32=clamp(dot(bumped,wi),0.,1.)*smoothstep(-.12,.08,dot(n,wi));
-   if(wi.y<=0.){incidence=0.;}
-   var solar=sunlight;
-   if(incidence>0.){
-     beginVisibility();
-     let pane=paneSun(pos,wi,budget,54000.,h.triangle);
-     if(pane!=0){solar=select(vec3f(0.),solar*sunFilter,pane>0);}
-     else if(incidence>.001){
-       if(!openSegment(pos+vec3f(0.,.56,0.),wi,54000.,0u,h.triangle)){incidence=0.;}
-       else{incidence*=most(sunFilter);}
-     }
-     if(pane>=0&&incidence>0.){solar*=plantFilter(pos,wi,54000.,budget);}
-   }
-   var lighting:vec3f=vec3f(.073,.096,.135)*(.17+day*1.8)*u[51]*(.84+.21*bumped.y+.28*bumped.x+.16*bumped.z)+solar*(incidence/directBeam.w)*cloudShadow(pos);
-   lighting=practicalLight(lighting,pos,bumped,1.e8,false,0.,budget,h.triangle);
-   if(h.prop.w==2.){lighting+=vec3f(.174,.076,.031)*day*(1.-.66*incidence)*(.37+.63*faceSlope)*u[51];}
-   else if(h.prop.w!=3.){
-     lighting+=vec3f(.042,.063,.099)*day*u[51];
-     extinction+=.000121*exp(-max(0.,pos.y)*.00155);
-   }
-   let veil:f32=1.-exp(-h.t*extinction);
-   return cloudLight(mix(rock*lighting*contact*(.41+1.13*grain),mist,veil),p,d,h.t,quick||bounce);
+   n=siteNormal(rockNormal(n,relief*(1.-.7*snow)*(.41+.74*faceSlope)),topography);
+   if(h.prop.w!=2.&&h.prop.w!=3.){extinction+=.000121*exp(-max(0.,pos.y)*.00155);}
+   // The air before a mountain belongs to its look: the eye receives a times the
+   // light that falls on it, plus e. The low clouds are those of a street, and
+   // from high above they give way to the ones that satellites saw.
+   let clouds=lowerClouds(p,d,h.t,quick||bounce);
+   let left=mountainAir(p,d,h.t,extinction);
+   if(byBand()){rock=beyondInk(-1,rock,false);}
+   a=clouds.w*left*mix(contact*(.41+1.13*grain),1.,even)*rock;
+   var town=vec3f(0.);let air=airColour;
+   if(u[1853]>0.){town=townUnder(pos,texel);}
+   e=clouds.xyz+clouds.w*mix(air,town,left);
+   if(byHeat()){a=rock;slopeVeil=vec2f(clouds.w*left.x,clouds.x+clouds.w*(1.-left.x)*.9);}
  }else if(t>=18){
    let j=propOffset(u32(k));let color=rgb(j+4u);
    a=color;
@@ -2164,6 +5815,32 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
    if(u[j]==3.){e=color*u[j+3u]*(1.6+.8*(1.-angle));a*=.085;}
    if(indirect&&u[j+3u]>0.){e*=unsampledLamp(k,p,pathDepth);}
  }else if(t==1){
+   // Glass in this pixel, and where to look into the room behind it.
+   var cover=0.;var coat=0.;var kind=0.;var wallKey=0u;var bay=0.;var storey=0u;
+   var view=vec4f(0.);var inset=0.;var look= -1.;var lamps=1.;var wall=ink;
+   // The window in metres, the way of its glass, and the sun on what hangs behind it.
+   var size=vec4f(1.,1.,0.,1.);var above=0.;var habit=vec3f(0.,.15,.12);var deep=.03;
+   var bend=vec3f(0.);var span=vec2f(0.);var right=vec3f(n.z,0.,-n.x);
+   let cosineG:f32=max(.025,1.-angle);
+   let footprint=streetFootprint(h.t);
+   var detail:f32=1.-smoothstep(.045,.163,footprint/cosineG);
+   let code=i32(round(h.n.x*32.))*5617+i32(round(h.n.z*32.))*3671;
+   if(walled){
+     cover=bays.glass;coat=bays.coat;bay=bays.bay;inset=bays.inset;
+     view=vec4f(bays.x,bays.y,bays.dx,bays.dy);
+     let program=f32(c%64);
+     kind=roomKind(program);look=roomLook(program);
+     storey=u32(i32(bays.level))*781u;
+     wallKey=u32(k*10007.)+u32(u[0])+u32(code)+u32(i32(16.*h.sz.x))*2371u;
+     // The rest of its windows stays dark in the evening.
+     lamps=(f32(c/64)+.5)/7.;
+     size=vec4f(bays.half,bays.tall,bays.foot,bays.head);above=bays.foot*bays.tall;
+     habit=paneRow(bays.row);deep=paneDeep(bays.row);span=vec2f(bays.at.fu,bays.at.fv);
+     right=outOfSolid(h,vec3f(bays.at.tx,bays.at.ty,bays.at.tz));
+     bend=paneBend(wallKey+storey+u32(i32(bay))*139u,bays.pane,bays.u,bays.v,bays.hu,bays.hv,span.x,span.y,habit.x);
+     a=ink;
+     if(cover<1.){wall=ink/(1.-cover);}
+   }else{
    // Address bays along the world-space wall instead of the centre of
    // a temporary polygon or a distant box. Sample the same room in mirrors.
    let sx=(pos.x+u[55])*n.z-(pos.z+u[56])*n.x;
@@ -2173,29 +5850,29 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
    let X=sx/pitchX+k*7.;let Y=pos.y/pitchY;
    let x=fract(X);let y=fract(Y);let shop=Y<1.;
    let b=select(select(select(.115,.022,curtain),.184,h.prop.w==2.),.039,shop);
-   let wallKey:u32=u32(k*10007.)+u32(u[0])+u32(i32(floor(Y)))*781u+u32(i32(round(n.x*32.)))*5617u+u32(i32(round(n.z*32.)))*3671u;
-   let f=unit(u32(i32(floor(X)))*139u+wallKey);
+   wallKey=u32(k*10007.)+u32(u[0])+u32(code);storey=u32(i32(floor(Y)))*781u;
+   kind=select(select(0.,2.,curtain),1.,shop);
    a=mix(vec3f(.092,.127,.166),vec3f(.61,.49,.38),k);
    if(h.prop.w==2.){a=vec3f(.66,.56,.45);}
+   let texels=planeFootprint(vec2f(dot(d,vec3f(n.z,0.,-n.x)),d.y),1.-angle,streetFootprint(h.t));
    if(h.t<108.&&abs(n.y)<.5){
      if(k<.38){
-       let row=pos.y*7.;let brick=fract(sx*2.7+.5*floor(row));
+       let row=pos.y*7.;
        a*=.54+.18*noise(vec2f(sx*2.7,row),512u);
        a+=vec3f(.082,.036,.014);
-       if(fract(row)<.072||brick<.027){a*=.58;}
+       a*=1.-.42*max(lineShare(row-.072,.072,7.*texels.y),lineShare(sx*2.7+.5*floor(row)-.027,.027,2.7*texels.x));
      }else{
        a*=.88+.13*noise(vec2f(sx*2.,pos.y*.28),512u);
-       if(x<.028||y<.018){a*=.37;}
+       a*=1.-.63*max(lineShare(X-.028,.028,texels.x/pitchX),lineShare(Y-.018,.018,texels.y/pitchY));
      }
    }
    if(curtain){
      a=mix(vec3f(.024,.049,.076),vec3f(.115,.193,.243),fract(k*24.));
-     if(y>.92||y<.022){a*=.45;}
+     a*=1.-.55*lineShare(Y-.022,.102,texels.y/pitchY);
    }
-   let wall=a;
+   wall=a;
    // Project a pixel onto the facade for motion. Jittered photo samples
    // integrate the true edges instead.
-   let footprint=streetFootprint(h.t);
    let dx=select(0.,min(.34,.52*footprint/(pitchX*max(.13,1.-angle))),quick||indirect);
    let dy=select(0.,min(.21,.52*footprint/pitchY),quick||indirect);
    if(h.prop.w==4.){
@@ -2209,7 +5886,6 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
      let ey:f32=min(y-sill,head-y);
      if(ex> -dx&&ey> -dy){
        let coverage:f32=smoothstep(-dx-.00001,dx+.00001,ex)*smoothstep(-dy-.00001,dy+.00001,ey);
-       let cosineG:f32=max(.025,1.-angle);
        let tangent:f32=dot(d,vec3f(n.z,0.,-n.x));
        let run:f32=tangent/cosineG;
        let rise:f32=d.y/cosineG;
@@ -2218,24 +5894,18 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
        let gy:f32=y+recess*rise/pitchY;
        let trim:f32=min((min(gx,1.-gx)-b)*pitchX,min(gy-sill,head-gy)*pitchY);
        let border:bool=(abs(gy-.728)<.009&&(shop||!curtain))||(abs(gx-.5)<.012&&!curtain);
-       let detail:f32=1.-smoothstep(.045,.163,footprint/cosineG);
        if((trim<.036||border)&&detail>.35){
          a=mix(wall,select(vec3f(.026,.034,.042),wall*.56,trim<0.),coverage);
          if(trim>.023&&!border){a+=vec3f(.13,.14,.15);}
        }else{
-         let reflectance:f32=paneFresnel(cosineG,u[43]);
-         let F:f32=reflectance+(1.-reflectance)*select(.008,.105,curtain);
-         let hue:f32=fract(k*32.);
-         let glassColor:vec3f=mix(vec3f(.56,.82,.92),vec3f(.95,.89,.75),hue);
-         let household:u32=wallKey+u32(i32(floor(X/select(2.,4.,shop))))*6197u;
-         let tenant:f32=unit(household+2387u);
-         let routine:f32=unit(household+u32(i32(u[58]))*7877u);
-         let lit:f32=lampSchedule(u[57]+(tm-u[38])/3600.,u[59],tenant,routine,fract(31.75*tenant),shop);
-         let room:vec3f=bayRoom((gx-b)/(1.-2.*b),(gy-sill)/(head-sill),run*2.65/(pitchX*(1.-2.*b)),rise*2.65/(pitchY*(head-sill)),f,shop,detail,lit,tenant,floor(X),b);
-         let emission:vec3f=room*glassColor;
-         e=emission*(1.-F)*coverage;
-         a=mix(wall,glassColor*(.028+.025*day),coverage);
-         gloss=F*coverage;
+         cover=coverage;coat=select(.008,.105,curtain);bay=floor(X);inset=b;
+         view=vec4f((gx-b)/(1.-2.*b),(gy-sill)/(head-sill),run*2.65/(pitchX*(1.-2.*b)),rise*2.65/(pitchY*(head-sill)));
+         size=vec4f(pitchX*(.5-b),pitchY*(head-sill),0.,1.);above=sill*pitchY;deep=recess;
+         // A bar divides a window, and glass fronts have none.
+         let wing=select(gx-.25-.5*floor(2.*gx),gx-.5,curtain);
+         let half=select(.25-.5*b,.5-b,curtain);
+         span=texels.xy;
+         bend=paneBend(wallKey+storey+u32(i32(bay))*139u,floor(2.*gx),wing*pitchX,(gy-.5*(sill+head))*pitchY,half*pitchX,.5*size.y,span.x,span.y,select(.004,0.,curtain||shop));
        }
      }else{
        if(ey> -.052&&ey<=0.&&ex> -.035){a*=select(.44,1.34,y<sill);}
@@ -2243,62 +5913,135 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
        if(shop&&y>.923&&y<.951){e=mix(vec3f(1.,.68,.35),tint(c),.22)*(night*1.7+.17);}
      }
    }
+   }
+   if(cover>0.){
+     // An open deck has no glass to mirror anything.
+     let reflectance:f32=paneFresnel(cosineG,u[43]);
+     let F:f32=select(reflectance+(1.-reflectance)*coat,0.,coat<0.);
+     let hue:f32=fract(k*32.);
+     var glassColor:vec3f=mix(vec3f(.56,.82,.92),vec3f(.95,.89,.75),hue);
+     // Soda lime glass is a little green. A coat keeps light out as well.
+     if(walled){glassColor=vec3f(.86,.905,.88)*(1.-1.6*max(0.,coat));}
+     glassFace=siteNormal(h.n-right*bend.x-vec3f(0.,bend.y,0.),topography);
+     var pane=glassColor*(.028+.025*day);
+     if(glassLives()<=0.){
+       e=lifeBefore(view.x,view.y,view.z,view.w,kind,look,detail,bay,inset,wallKey+storey,u[57]+(tm-u[38])/3600.,u[59],u32(i32(u[58])),lamps)*glassColor*(1.-F)*cover;
+     }else if(look>= -1.){
+       let beam=directBeam.xyz;let facing=dot(h.n,beam);
+       let room=wallKey+storey+u32(i32(floor(bay/select(4.,2.,kind==0.))))*6197u;
+       let inside=lifeBehind(view.x,view.y,view.z,view.w,kind,look,detail,bay,inset,size.x,size.y,size.z,size.w,above,span.x,span.y,
+         wallKey,wallKey+storey,room,wallKey+storey+u32(i32(bay))*139u,u[57]+(tm-u[38])/3600.,u[59],u32(i32(u[58])),lamps,habit.y,habit.z,deep,
+         vec3f(facing,vec2f(dot(beam,right),beam.y)/max(.05,facing)));
+       e=inside.light*glassColor*(1.-F)*cover;
+       // Light goes through the glass twice before it comes back from a curtain.
+       pane+=inside.ink*glassColor*glassColor*(1.-F);
+       // What hangs there has its own share of the sun.
+       let bright=glow(pane)*cover;let rest=glow(wall)*(1.-cover);
+       frontal=(frontal*rest+inside.sun*select(1./max(.05,facing),1.,walled)*bright)/max(.0001,rest+bright);
+     }
+     a=mix(wall,pane,cover);
+     gloss=F*cover;glazing=cover;
+   }
  }else if(t==6){
-   let orient=select(1.,-1.,dot(n,vec3f(h.prop.x,0,h.sz.w))<0.);
+   // Whoever stands before the sign has its x axis on the left.
+   let orient=select(1.,-1.,dot(n,vec3f(h.prop.x,0,h.sz.w))>0.);
    let b=u32(h.prop.w)*32768u+u32(clamp(.5-.5*h.uv.y/h.sz.y,0.,1.)*255.)*128u+u32(clamp(.5+.5*orient*h.uv.x/h.sz.x,0.,1.)*127.);
    let mask=(glyph[b>>5u]&(1u<<(b&31u)))!=0u;
-   e=tint(c)*select(.058,2.9+2.4*k,mask);
-   if(i32(h.prop.w)%3==0&&!mask){e=vec3f(1.55);}
-   if(abs(h.uv.z)<h.sz.z-.001){e=tint(c)*.25;}
-   a=vec3f(.065);
+   // A lit sign has 1000 to 5000 cd/m2 and paper in the sun 25000. By day the
+   // eye is set for the sun, so a sign is a tenth of what it is at night, and
+   // one sees what it is made of: letters of coloured glass on a dark or a
+   // white box.
+   let byDay=1.-.9*day;
+   let box=i32(h.prop.w)%3==0;
+   e=tint(c)*(select(.058,2.9+2.4*k,mask)*byDay);
+   if(box&&!mask){e=vec3f(1.55*byDay);}
+   if(abs(h.uv.z)<h.sz.z-.001){e=tint(c)*(.25*byDay);}
+   a=select(select(vec3f(.03)+.07*tint(c),vec3f(.6),box),vec3f(.065)+.4*tint(c),mask);
  }else if(t==4){
    if(quick&&bounce&&u[63]==4.){
      let change=hydroReturn(pos.x,pos.z,streetFootprint(h.t));
      n=facetRelief(n,Relief(change*n.y,0.),d,false);
    }
    a=select(vec3f(.0193,.1242,.1555),vec3f(.0101,.0396,.0442),scene[0].w>0.||u[63]==4.);
+   boundaryLoss=vec3f(.50,.24,.18);
+   // A water of the map was measured (dist/waters.js). What absorbs a colour
+   // both darkens the water and hides what lies in it.
+   let marine=u[63]==4.&&u[1853]>0.;
+   if(k>=1.||marine){
+     if(marine){a=rgb(1857u);}
+     else{a=ownInk(k);boundaryLoss=min(vec3f(8.),most(a)/max(vec3f(.0001),a))*h.prop.w;}
+     // A satellite saw what comes back out of this very water.
+     let here=groundUnder(pos,streetFootprint(h.t),d.y);
+     a=mix(a,here.sea,here.share*smoothstep(.3,.9,here.water));
+   }
    // From the air a shore continues into the planet's own open water.
-   if(u[1827]>0.){a=mix(a,vec3f(.0027,.027,.063),smoothstep(400.,7000.,pathLength+h.t));}
+   else if(u[1827]>0.){a=mix(a,vec3f(.0027,.027,.063),smoothstep(400.,7000.,pathLength+h.t));}
  }else if(t==0||t==3||t==16){
    let q=pos.xz+vec2f(u[55],u[56]);
    let texel:f32=streetFootprint(h.t)/max(.24,abs(d.y));
    let grain:vec3f=reliefNoise(q*11.,texel*11.);
    let fine:vec3f=reliefNoise(q*128.,texel*128.);
-   var paint=t==16;
-   if(t==3){paint=(abs(h.uv.x)>h.sz.x-.285&&abs(h.uv.x)<h.sz.x-.14)||(h.prop.w>=0.&&h.prop.z>5.&&abs(h.uv.x)<.065&&fract(h.uv.z*.147+select(0.,-k-1.,k<= -1.))<.46);}
-   a=select(vec3f(.159,.17,.18),vec3f(.07,.085,.104),t==3);
-   if(paint){a=vec3f(.65);}
+   let texels=planeFootprint(d.xz,abs(d.y),streetFootprint(h.t));
+   var marking=select(0.,1.,t==16);
+   if(t==3){
+     let across=planeFootprint(turn(vec3f(d.x,0.,d.z),h.sz.w,h.prop.x).xz,abs(d.y),streetFootprint(h.t));
+     marking=stripeShare(abs(h.uv.x)-h.sz.x+.2125,.145,across.x);
+     if(h.prop.w>=0.&&h.prop.z>5.){
+       marking=max(marking,stripeShare(h.uv.x,.13,across.x)*lineShare(h.uv.z*.147+select(0.,-k-1.,k<= -1.)-.46,.46,.147*across.y));
+     }
+   }
+   // What wheels and years have left on a road (optics/substance.wgsl).
+   var wear=vec3f(1.,1.,0.);
+   if(t==3&&h.sz.x>1.2&&u[54]==0.){
+     let across=planeFootprint(turn(vec3f(d.x,0.,d.z),h.sz.w,h.prop.x).xz,abs(d.y),streetFootprint(h.t));
+     var years=1.;var sealed=1.;if(made>=0){years=worn(u32(made));sealed=paintedGround(u32(made));}
+     wear=roadWear(years,sealed,h.uv.x,h.uv.z,h.sz.x,across.x,across.y);
+     marking*=wear.y;
+   }
+   let paint=marking>.5;
+   a=mix(select(vec3f(.159,.17,.18),vec3f(.07,.085,.104),t==3),vec3f(.65),marking);
    if(t==0&&u[54]>0.){
      let dust:vec3f=reliefNoise(.78*q,.78*texel);
      a=vec3f(.213,.168,.146)*(.38+.82*noise(q*.09,4096u)+.48*dust.x);
      n=rockNormal(n,dust*.23+grain*.19+fine*.14);
    }
-   if(t==0&&u[54]==0.&&u[63]==0.&&(fract(q.x)>.974||fract(q.y)>.974)){a*=.51;}
+   if(t==0&&u[54]==0.&&u[63]==0.){a*=1.-.49*max(lineShare(q.x,.026,texels.x),lineShare(q.y,.026,texels.y));}
    a*=.47+.58*fine.x+.32*grain.x;
    // Millimetre-scale aggregate and pores. Attenuate both with the ray
    // footprint and let pooled water flatten the apparent roughness.
-   if(u[54]==0.&&texel<.03){
+   if(made>=0){a=mix(ink,vec3f(.65),marking*paintedGround(u32(made)));}
+   else if(u[54]==0.&&texel<.03){
      let grit:vec3f=reliefNoise(q*628.,texel*628.);
      let rough:f32=select(.27,.08,paint)*(1.-.73*u[48]);
      n=rockNormal(n,(fine+.5*grit+.21*grain)*rough*(1.-smoothstep(.009,.03,texel)));
      a*=1.+rough*(grit.x-.5);
    }
+   a*=wear.x;
    if(wetMirror&&more){
-     let film=pooledFilm(q.x,q.y,grain.x,fine.x,grain.y,grain.z,texel,u[48],tm);
+     // On a road the water runs from the crown to the kerb, and tyres carry it off.
+     let broad=fieldValue(q.x*.47,q.y*.42);
+     let damp=dampness(broad,grain.x,u[48],select(0.,wheelPath(h.uv.x,h.sz.x),t==3));
+     // The grain of a moving view stays with the ground.
+     let grid=floor(q/exp2(ceil(log2(max(.004,texel)))));let key=hash32((u32(i32(grid.x))*73856093u)^(u32(i32(grid.y))*19349663u));
+     let turnBy=6.2831853*select(random(),unit(key),quick);let far=sqrt(-2.*log(max(1e-6,select(random(),unit(key+1u),quick))));
+     let film=pooledFilm(q.x,q.y,broad,grain.x,fine.x,grain.y,grain.z,texel,damp,tm,u[weatherAt],u[weatherAt+1u],select(-1.,h.sz.x-abs(h.uv.x),t==3),far*cos(turnBy),far*sin(turnBy));
      let m=siteNormal(normalize(vec3f(film.x,1.,film.y)),topography);
-     a*=1.-.39*u[48];
+     a*=1.-.45*damp;
      wetRay=reflect(d,m);wetRay.y=abs(wetRay.y);
      wetGain=film.z*wetFresnel(-dot(d,m),u[43]);
      a*=1.-wetGain;
    }
  }else if(t==8){
-   e=select(vec3f(9,5.3,2.53),select(vec3f(.03,6,2),vec3f(9,.04,.01),fract(tm/28.)<.5),k>.5);
+   // A lamp switches a moment before the timetable says so (dist/junctions.js).
+   // A place opens at time 0, and its shutter must not see both states.
+   let shown=tm+.1;
+   e=select(vec3f(9,5.3,2.53),select(vec3f(.03,6,2),vec3f(9,.04,.01),fract(shown/28.)<.5),k>.5);
    if(h.prop.w<= -9.){
-     e=vec3f(14.,7.7,3.52)*saturate((.18-u[4])/.24);
+     e=vec3f(14.,7.7,3.52)*saturate((.18-sunHeight())/.24);
    }
    if(h.prop.w<0.&&indirect){e*=unsampledLamp(h.prop.w,p,pathDepth);}
    if(c>0){
-     let phase:f32=fract(tm/40.)*40.;
+     let phase:f32=fract(shown/40.)*40.;
      let elapsed:f32=phase-select(15.,28.,c==2);
      let go:bool=select(elapsed>=0.&&elapsed<9.,phase<14.,c==3);
      e=select(vec3f(9,.04,.01),vec3f(.03,6,2),go);
@@ -2310,7 +6053,10 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
  else if(t==2){
    let roof=pos.xz+vec2f(u[55],u[56]);
    a=mix(vec3f(.122,.126,.139),vec3f(.36,.338,.304),k)*(.81+.31*noise(roof*1.9,4096u));
-   if(h.t<210.&&min(fract(roof.x*.28),fract(roof.y*.28))<.014){a*=.61;}
+   if(h.t<210.){
+     let texels=.28*planeFootprint(d.xz,abs(d.y),streetFootprint(h.t));
+     a*=1.-.39*max(lineShare(.28*roof.x-.014,.014,texels.x),lineShare(.28*roof.y-.014,.014,texels.y));
+   }
    let px=streetFootprint(h.t)/max(.2,abs(d.y));
    let grit=reliefNoise((pos.xz+vec2f(u[55],u[56]))*114.,114.*px);
    let joint=fract(roof*.28)-vec2f(.007);
@@ -2333,7 +6079,7 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
      let grain=sawnBoard(select(h.uv.z,h.uv.x,axial),select(h.uv.x,h.uv.z,axial),h.uv.y,h.coat.x,px);
      let raw=vec3f(grain.y,.71*grain.z,grain.z);
      var g=select(raw.zyx,raw,axial);
-     if(h.tilt.x!=0.){g=vec3f(g.x,h.tilt.y*g.y-h.tilt.x*g.z,h.tilt.y*g.z+h.tilt.x*g.y);}
+     if(h.tilt.x!=0.){g=leanOut(g,h.tilt);}
      g=turn(g,h.sz.w,-h.prop.x);
      let cover=smoothstep(.18,.94,u[48])*(.32+.68*saturate(n.y));
      n=normalize(n+(g-n*dot(g,n))*(.52*cover-1.));
@@ -2407,6 +6153,7 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
    a=mix(a,vec3f(.314,.227,.15),gravel*.72);
    a*=.49+.42*fleck.x+.58*grit.x;
    if(!sandy&&substrate==0.){a=mix(forestFloor(coverage,bank,fleck.x,pebble.x,grit.x,u[48]),vec3f(.188,.128,.065),gravel*.69);}
+   if(k<0.&&substrate==0.){a=lawnFloor(k,coverage,fleck.x,grit.x,u[48]);}
    var bump:vec3f=turf*.17+fleck*.18+pebble*(.21+gravel*.53)+grit*.18;
    if(texel<.063&&!bounce){
      let sand:vec3f=reliefNoise(uv*482.,482.*texel);
@@ -2435,11 +6182,37 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
        bump.z+=leaves*(.53*broad.y+.85*broad.z-.59*slim.y+.8*slim.z);
      }
    }
-   if(substrate>0.){a=landPalette(a.x,a.y,a.z,n.y,pos.y+h.prop.z,u[63],k,bank,fleck.x,turf.x,u[48]);}
+   if(!sandy&&substrate==0.){
+     // Trees stand only on the map of the place itself. Farther out a park has
+     // the colour that a satellite saw, crowns and all.
+     let out=smoothstep(250.,330.,max(abs(uv.x),abs(uv.y)));
+     let here=groundUnder(pos,select(0.,streetFootprint(h.t),out>0.),d.y);
+     a=mix(a,here.land*min(1.7,.5+6.3*most(a)),out*here.share*(1.-here.water));
+   }
+   if(substrate>0.){
+     a=landPalette(a.x,a.y,a.z,n.y,pos.y+h.prop.z,u[63],k,bank,fleck.x,turf.x,u[48]);
+     // The open country under a pin has the colour that satellites saw, and so has a
+     // forest from outside. Below its crowns nobody has looked.
+     // The ground of a town is known as far as its map is drawn.
+     var wild=select(1.,smoothstep(250.,330.,max(abs(uv.x),abs(uv.y))),substrate==7.);
+     if(substrate==7.&&wild>0.){wild*=groundUnder(pos,texel,1.).share;}
+     if(wild>0.){
+       var look=countryLook(pos,texel,streetFootprint(h.t),select(smoothstep(-407.,-73.,pos.y+h.prop.z),0.,sandy));
+       look.w*=wild;
+       if(look.w>0.){
+         let seen=look.xyz;let lay=seenSnow(seen);let woods=1.-smoothstep(.048,.085,seen.x);
+         let made=likeSeen(a,select(select(vec3f(.120,.138,.047),vec3f(.174,.168,.086),substrate==6.),vec3f(.470,.222,.095),sandy),seen,1.-.75*smoothstep(.02,.3,texel));
+         a=mix(a,mix(made,seen*(.8+.4*fleck.x),lay),look.w*(1.-woods*(1.-smoothstep(250.,330.,max(abs(uv.x),abs(uv.y))))));
+       }
+     }
+   }
    n=rockNormal(n,bump);
  }
  else if(t==9&&c==129){
    a=grassTint(h.uv.x,h.uv.y,h.uv.z,k,streetFootprint(h.t));
+ }
+ else if(t==9&&c==130){
+   a=thicketTint(h.uv.x,h.uv.y,h.uv.z,k,h.prop.w,streetFootprint(h.t));
  }
  else if(t==9){
    a=select(select(vec3f(.08,.23,.064),vec3f(.034,.108,.059),c==81),vec3f(.57,.242,.091),k>1.)*(.54+noise(vec2f(pos.x,pos.z+pos.y*.75)*4.,512u));
@@ -2504,26 +6277,39 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
    if(c>=120&&c<=128){
      let pixel:f32=streetFootprint(h.t);
      if(c<=125){
-       let tintAge:f32=fract(h.prop.w);
-       let pigment:f32=saturate(tintAge+.129*(k-.5)+.095*(h.uv.z-.5));
-       var green:vec3f=mix(vec3f(.29,.45,.062),vec3f(.038,.163,.021),smoothstep(.01,.247,pigment));
-       if(c==122){green=mix(vec3f(.013,.075,.046),vec3f(.089,.217,.076),k);}
-       if(c==124){green=mix(vec3f(.095,.124,.069),vec3f(.261,.32,.18),k);}
-       let gold:vec3f=mix(vec3f(.59,.057,.009),vec3f(.92,.417,.017),select(k,.94,c==121));
-       a=mix(green,gold,smoothstep(.284,.745,pigment));
-       if(c==123&&tintAge>.90){a=mix(vec3f(.91,.37,.47),vec3f(1.,.851,.776),h.uv.z);}
-       if(c==125){a=mix(vec3f(.124,.052,.021),vec3f(.41,.132,.014),h.uv.z);}
-       let pitch=leafPitch(most(h.sz.xyz),c);
+       let tintAge:f32=fract(h.prop.w);let grain=fract(h.uv.z);
+       // Solids that move keep no words of their own, h.coat is then not above 0.
+       let code=select(0u,u32(h.coat.y),h.coat.x>0.);
+       let pigment:f32=saturate(tintAge+.129*(k-.5)+.095*(grain-.5));
+       var blade:f32=.79+.36*grain+.134*h.uv.y;
+       if(code!=0u){
+         // The green of the genus, and the colour of the leaves that have turned or are blossom.
+         // Leaves turn one after the other.
+         let wear=attire[(code>>8u)&127u];let state=(code>>15u)&3u;
+         let green=select(leafRoot(wear.x)*(1.+vec3f(.5,.5,.05)*(f32(code>>17u)/7.)),.8*leafRoot(wear.w),state==2u);
+         let late=leafRoot(select(select(wear.y,wear.z,state==1u),wear.w,state==2u));
+         let turned=select(0.,smoothstep(0.,.17,1.17*tintAge-fract(7.31*grain+3.7*k)),tintAge>0.);
+         a=mix(green*(.78+.44*grain),late*select(.72+.56*grain,.42+.7*grain,c==125),turned)*(.93+.14*k);
+         blade=1.+.12*h.uv.y;
+       }else{
+         var green:vec3f=mix(vec3f(.075,.14,.043),vec3f(.043,.1,.029),smoothstep(.01,.247,pigment));
+         if(c==122){green=mix(vec3f(.022,.052,.026),vec3f(.04,.078,.034),k);}
+         if(c==124){green=mix(vec3f(.095,.124,.069),vec3f(.261,.32,.18),k);}
+         let gold:vec3f=mix(vec3f(.45,.09,.03),vec3f(.62,.41,.04),select(k,.94,c==121));
+         a=mix(green,gold,smoothstep(.284,.745,pigment));
+         if(c==123&&tintAge>.90){a=mix(vec3f(.91,.37,.47),vec3f(1.,.851,.776),grain);}
+         if(c==125){a=mix(vec3f(.124,.052,.021),vec3f(.41,.132,.014),grain);}
+       }
+       let pitch=leafPitch(most(h.sz.xyz),c,code);
        let px:f32=pixel/(.33*pitch);
-       var blade:f32=.79+.36*h.uv.z+.134*h.uv.y;
        if(px<.29){
-         let veins:vec3f=leafNetwork(h.uv.x,h.uv.y,h.uv.z);
-         let cells:vec3f=reliefNoise(vec2f(h.uv.x*62.+h.uv.z*17.,h.uv.y*71.),px*62.);
-         let net:f32=noise(vec2f(h.uv.x*18.+h.uv.z*23.,h.uv.y*23.),1024u);
-         blade+=(1.-smoothstep(.023,.29,px))*(veins.x+.21*(net-.5)+.37*(cells.x-.5));
+         let veins:vec3f=leafNetwork(h.uv.x,h.uv.y,grain);
+         let cells:vec3f=reliefNoise(vec2f(h.uv.x*62.+grain*17.,h.uv.y*71.),px*62.);
+         let net:f32=noise(vec2f(h.uv.x*18.+grain*23.,h.uv.y*23.),1024u);
+         blade+=(1.-smoothstep(.023,.29,px))*(.7*veins.x+.21*(net-.5)+.37*(cells.x-.5));
        }
        if(pixel<.00086){
-         blade+=leafLace(h.uv.x*pitch/select(2.95,3.79,c==121),h.uv.y*pitch/2.107,pixel).x;
+         blade+=leafLace(h.uv.x*pitch/select(2.95,3.79,c==121&&code==0u),h.uv.y*pitch/2.107,pixel).x;
        }
        a*=max(.12,blade);
      }else{
@@ -2548,11 +6334,29 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
          depth=.84+.32*plate.x;
          cleft=vec3f(0.,.056*pore.y,.86*pore.z);
        }else{depth*=1.+.75*cleft.x+.26*(ridge.x-.5);}
-       let moss=smoothstep(.046,.11,h.sz.x)*smoothstep(.528,.788,warp+.23*n.z-.16*(h.uv.y+h.sz.y)+.12*flake.x);
+       let word=select(0u,u32(h.coat.y),h.coat.x>0.);let skin=i32(word&255u);
+       if(skin!=0){
+         var coat=leafRoot(attire[(word>>8u)&127u].w);
+         var shade=.8+.4*warp;
+         if(skin==2){
+           // A plane sheds its bark in plates: cream where it fell this year, olive where it did
+           // last year, grey brown where it still holds. Thin limbs are cream all over.
+           let flakes=noise(vec2f(U*6.1+1.9*warp,y*4.3+k*31.),1024u);let chips=noise(vec2f(U*14.7+7.,y*9.1+1.3*warp),2048u);
+           let old=.62*flakes+.38*chips+.9*smoothstep(.03,.3,h.sz.x)-.45;let soft=.03+px*3.;
+           coat=mix(mix(coat,vec3f(.2,.205,.112),smoothstep(.34-soft,.34+soft,old)),vec3f(.125,.108,.08),smoothstep(.53-soft,.53+soft,old));
+           depth=1.+.25*(plate.x-.5)+.2*(depth-.6);cleft*=.12;shade=.92+.16*warp;
+         }else if(skin==3){depth=1.+.12*(plate.x-.5)+.1*(depth-.6);cleft*=.06;shade=.85+.3*warp;}
+         else if(skin==4){
+           let bands=reliefNoise(vec2f(U*7.+warp,y*61.),px*61.).x;
+           depth=1.+.2*(plate.x-.5);cleft*=.08;shade=(.9+.2*warp)*(1.-.6*smoothstep(.62,.8,bands));
+         }else if(skin==5){depth*=1.1;}
+         a=coat*shade*select(1.,1.25,skin==1||skin==5);
+       }
+       let moss=select(1.,.25,skin==2||skin==3)*smoothstep(.046,.11,h.sz.x)*smoothstep(.528,.788,warp+.23*n.z-.16*(h.uv.y+h.sz.y)+.12*flake.x);
        a=mix(a,vec3f(.103,.154,.041),moss);
        let scales=barkScale(U,y,px,warp,c==128,moss);
        a*=max(.12,depth)*max(.21,1.+scales.x);
-       let limb=vec3f(h.prop.x*h.tilt.x,h.tilt.y,h.sz.w*h.tilt.x);
+       let limb=outOfSolid(h,vec3f(0.,1.,0.));
        let tangent=cross(limb,n);
        let gradients=(.19*plate+.18*flake+.14*grain+.71*crack)*select(1.,.21,c==128)+.68*cleft;
        n=normalize(n+tangent*(gradients.y+scales.y)+cross(n,tangent)*(gradients.z*.28-scales.z));
@@ -2567,7 +6371,11 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
    }
    if(k>1.){a*=.79+.33*noise(pos.xz*.6,1024u);}
  }
- else if(t==13){e=select(select(vec3f(9,8,6.8),vec3f(4,2,.25),c==2),vec3f(12,.035,.008),c==1);}
+ else if(t==13){
+   e=select(select(select(vec3f(9,8,6.8),vec3f(.12,.6,9),c==3),vec3f(4,2,.25),c==2),vec3f(12,.035,.008),c==1);
+   // Whoever stands in the beam is dazzled. What lights a surface comes from the records.
+   if(c>3&&!indirect){let w=turn(-d,h.sz.w,h.prop.x);e=beamColour(k)*lampLook(c,w.x,w.y,w.z,4.*h.sz.x*h.sz.y);}
+ }
  else if(t==10||t==11){
    a=select(enamel(k),vec3f(.99,.53,.034),h.prop.w==1.);
    if(t==11){
@@ -2614,60 +6422,235 @@ fn shade(p:vec3f,d:vec3f,h:Hit,bounce:bool,indirect:bool,budget:i32,wetMirror:bo
      a=vec3f(select(.04,.49,spoke>.71||length(h.uv.yz)<.064||length(h.uv.yz)>.161));gloss=.105;
    }
  }else if(t==17){a=vec3f(.81);}
- n=siteNormal(n,topography);a*=1.+topography.tint;
- if(t<18){e*=u[52];}
- var l=mix(vec3f(.084,.10,.172),vec3f(.63,.75,.94),day)*u[51]*(.46+.27*n.y+.14*n.x);
+ // Light starts here. Everything above is the look of the surface itself, and
+ // optics/sight.py evaluates the same lines at every output pixel. From here on
+ // open country shares every line that asks the city for a shadow. The driver
+ // copies the whole walk through the city to each place that asks, and a second
+ // set of such places took a sixth of the time to compile this kernel.
+ if(!land){n=siteNormal(n,topography);a*=1.+topography.tint;}
+ // Snow lies on what looks up and has nothing above it. dist/weather.js says how deep.
+ var lies=0.;var snow=vec3f(0.);
+ if(u[weatherAt+2u]>0.&&t!=4&&t!=6&&t!=8&&t!=12&&t!=13&&t!=17){
+   let q=pos.xz+vec2f(u[55],u[56]);let deep=u[weatherAt+2u];let face=select(h.n.y,select(0.,abs(n.y),d.y<0.),t==9);
+   lies=snowOn(face,deep,q.x,q.y)*select(1.,.35,t==14);
+   if(lies>0.){
+     let street=t==3||t==16||t==0;
+     let worn=select(select(0.,snowWorn(u[weatherAt+5u],0.,q.x,q.y),face>.99&&pos.y<.5),snowWorn(u[weatherAt+4u],select(0.,wheelPath(h.uv.x,h.sz.x),t==3),q.x,q.y),street);
+     snow=mix(vec3f(.975,.995,1.02)*u[weatherAt+3u],.8*a,worn);
+     snow=mix(snow,vec3f(.36,.36,.37),.75*max(0.,1.-abs(2.*worn-.9)));
+     if(t!=9&&t!=14){let soft=reliefNoise(q*2.3,2.3*streetFootprint(h.t));n=normalize(mix(n,h.n+.11*vec3f(soft.y,0.,soft.z),lies*min(1.,25.*deep)));}
+     if(!street&&face>.99&&pos.y<.5){
+       let foot=footprints(q.x,q.y,u[weatherAt+5u],streetFootprint(h.t));
+       n=normalize(n+lies*min(.8,16.*deep)*vec3f(foot.x,0.,foot.y));
+       snow*=1.-.22*foot.z;lies*=1.-foot.z*(1.-smoothstep(.015,.05,deep));
+     }
+     gloss*=1.-lies;if(lies>.5){made=-1;}
+     wetGain*=1.-lies;
+   }
+ }
+ if(byHeat()&&lies>0.){a=mix(a,snow,lies);lies=0.;}
+ let wiSun=directBeam.xyz;let heat=byHeat();let flash=byFlash();
+ var around=openShare(pos,wiSun);let outside=around.a;
+ if(heat){
+   var warm=warmth(made,a,e,n,d,outside,(t==9&&made<0&&c!=82&&(c<126||c>128))||(land&&a.y>1.03*a.x),glazing,walled,h.coat.x<0.);
+   if(t==4||below){warm=vec2f(0.,u[2174]);}
+   if(land){warm=warm*slopeVeil.x+vec2f(0.,slopeVeil.y);}
+   a=vec3f(warm.x);e=vec3f(warm.y);made=-1;gloss=0.;glazing=0.;
+ }else if(t<18){e*=u[52];}
+ // Lamps of today send out hardly any light beyond red.
+ if(byBand()&&!land){a=beyondInk(made,a,t==9&&made<0&&c!=82&&(c<126||c>128));if(t==4){a=vec3f(.004);}if(!land){e*=lampBand();}}
+ if(flash){if(!bounce){flashFrom=-1.;}e=vec3f(0.);around=vec4f(0.,0.,0.,outside);}
+ // The gloss takes its share of the light first. What is left goes to the
+ // colour below it.
+ var left=1.;
+ // Panes, frames and doors have no substance that is drawn with its gloss.
+ if(walled&&bays.main<.5){made=-1;}
+ if(made>=0&&!wetMirror){
+   let rest=underGloss(u32(made),a,lost,n,d,indirect);
+   a=rest.ink;
+   if(glossWide>0.){
+     if(quick){
+       if(more&&!bounce&&showsWorld(u32(made),glossWide)){nextGloss=1.;}
+     }else if(more&&!indirect){
+       // One ray goes on, in the gloss or from the colour below.
+       let chance=clamp(most(rest.share)/(most(rest.share)+.5*most(a)),.25,1.);
+       if(random()<chance){nextGloss=1./chance;}
+       left=1.-chance;
+       // A true mirror shows the lamps and the sun themselves.
+       if(glossWide<.000032){glossWide=-glossWide;}
+     }
+   }
+ }
  let sheet:bool=t==9&&leafSheet(h.prop.w,c);
- let lamina:bool=sheet||(t==9&&((c>=120&&c<=125)||c==129));
+ let lamina:bool=sheet||(t==9&&((c>=120&&c<=125)||c==129||(c==130&&h.uv.z>=0.)));
  var leafDepth:f32=0.;
- let wiSun=directBeam.xyz;
- var cosine=dot(n,wiSun);
+ var cosine=dot(n,wiSun)*frontal;
+ // What shines through a leaf is yellower than what it throws back, and the leaves above it
+ // take their share of the sky.
+ var leafGlow=vec3f(1.);var leafSky=1.;
+ if(walled){cosine=frontal;}
+ if(land){cosine=clamp(cosine,0.,1.)*smoothstep(-.12,.08,dot(h.n,wiSun));}
  if(lamina){
-   l*=.84+.2*abs(n.y);
-   l+=mix(vec3f(.084,.10,.172),vec3f(.63,.75,.94),day)*u[51]*.175*(1.-n.y);
    let gleam:f32=pow(saturate(2.*dot(n,d)*cosine-dot(d,wiSun)),34.);
    if(sheet){leafDepth=sheetDepth(h.uv.x/h.sz.x,h.uv.z/h.sz.z,c==84);}
    else{leafDepth=laminaDepth(h.uv.x,h.uv.y,h.uv.z);}
    let through:f32=exp(-.45*leafDepth/max(.35,abs(cosine)));
-   cosine=max(0.,cosine)+through*max(0.,-cosine)+(.34+.41*u[48])*gleam;
+   if(!sheet&&c!=129){leafSky=floor(h.uv.z)/15.;if(cosine<0.){leafGlow=vec3f(1.,1.2,.5);}}
+   cosine=max(0.,cosine)+through*max(0.,-cosine)+(select(.1,.34,sheet)+.41*u[48])*gleam;
  }
  // A cosine sample replaces a share of the analytic fill. Keep the
  // explicit solar and practical lights outside this split.
- if(!quick&&more&&!indirect&&gloss<=0.&&!wetMirror&&t!=4){
+ var share=0.;
+ let matte=!heat&&!indirect&&gloss<=0.&&!wetMirror&&t!=4&&!land;
+ // A moving view knows what such samples bring on the average.
+ let filled=quick&&u[1138]>.5&&u[1033]>.5&&matte&&!flash;
+ if(filled&&gauging&&!bounce){nextDiffuse=vec3f(1.);nextGloss=0.;scatterNormal=normalize(n);gauged=fillKind(t);return vec3f(0.);}
+ if(!quick&&more&&matte&&nextGloss==0.){
    // Compensate both terms of the correction on accepted rays.
-   let probability:f32=clamp(1.5*most(a),.5,1.);
+   let probability:f32=clamp(1.5*max(most(a),lies*most(snow)),.5,1.);
    if(random()<probability){
-     let share:f32=.36/probability;
+     share=select(min(1.,.36/(probability*left)),1./probability,flash);
      nextDiffuse=clamp(a,vec3f(0.),vec3f(1.))*share;
-     l*=1.-share;
    }
  }
- if(day>.045&&cosine>0.&&wiSun.y>0.){
-   let reach=select(270.,54000.,scene[0].w>0.||u[63]>0.);
-   beginVisibility();
-   let pane=paneSun(pos,wiSun,budget,reach,0u);
-   if(pane>0||(pane==0&&openSegment(pos+select(n*select(.035,.003,t==9),wiSun*.002,lamina),wiSun,reach,0u,0u))){l+=sunlight*sunFilter*plantFilter(pos,wiSun,reach,budget)*(cosine/directBeam.w)*cloudShadow(pos);}
+ // A shadow ray keeps everything that is known before it out of the way of the
+ // solids that it tries. What can wait is worked out after it.
+ seenFrom=h.t;
+ // The flash asks for its shadow at the same place as the sun.
+ var beamWay=wiSun;var span=54000.;var shine=0.;var facing=n;
+ if(flash){
+   let to=rgb(2172u)-pos;let far=max(.05,length(to));beamWay=to/far;span=far-.04;
+   facing=select(-h.n,h.n,dot(d,h.n)<0.);
+   let own=normalize(n);let onto=select(dot(select(-own,own,dot(own,facing)>0.),beamWay)*step(0.,dot(facing,beamWay)),.6*abs(dot(own,beamWay)),lamina);
+   let behind=select(pathLength+h.t-flashFrom,0.,flashFrom<0.);
+   shine=max(0.,onto)*exp(-.5*sq((behind+far-u[2175])/u[2176]));
+   cosine=select(0.,shine,shine>.003);
+   shine*=u[2177]/(far*far+.03);
  }
- if(u[63]==0.&&u[54]>=0.&&night>.01&&pos.y<12.){
+ let except=select(1.e8,k,t>=18&&!land);
+ let start=select(pos+select(select(select(n*select(.035,.003,t==9),front*.003,made>=0&&t!=3),wiSun*.002,lamina),vec3f(0.,.56,0.),land),pos+facing*.01,flash);
+ let asks=Asks(start,select(0.,cosine,flash||(sunlit&&(land||sunOrMoon())&&wiSun.y>0.)),beamWay,span,leafGlow,shine,pos+.02*h.n,select(0u,h.triangle,land),land,lies>0.);
+ let lights=practicalLight(pos,n,d,except,lamina,leafDepth,budget,h.triangle,asks);
+ let direct=lights.sun;let lit=lights.lit;
+ if(lies>0.){a=mix(a,snow,lies*lights.open);}
+ if(lit>0.){
+   if(t==4&&!below){glints+=direct*sunInWater(n,d,wiSun,cosine);}
+   if(!bounce){firstSun=1.;}
+ }
+ let open=ambient;
+ var l=select(around.rgb,vec3f(0.),heat)+open*((.46+.27*n.y+.14*n.x)*outside);
+ if(lamina){l*=.84+.2*abs(n.y);l+=open*(.175*(1.-n.y)*outside);l*=leafSky;}
+ if(filled){
+   let known=fillFrom(towardsEye(normalize(n),h.n,d),u32(fillKind(t)));
+   l=(1.-.36*known.a)*l+.36*known.rgb;
+ }
+ if(land){
+   // A real slope sees the same sky as the streets, and the country below it.
+   let real=u[1853]>0.;
+   l=select(vec3f(.073,.096,.135)*(.17+day*1.8)*u[51]*(.84+.21*n.y+.28*n.x+.16*n.z),openFill*(.5+.5*n.y)+groundLight*country()*(.5-.5*n.y),real);
+   // What the slopes around it send back.
+   if(heat){}
+   else if(h.prop.w==2.){e+=a*vec3f(.174,.076,.031)*day*(1.-.66*lit)*(1.-.63*smoothstep(.49,.952,h.n.y))*u[51];}
+   else if(h.prop.w!=3.&&!real){e+=a*vec3f(.042,.063,.099)*day*u[51];}
+ }
+ if(flash&&indirect){l=vec3f(0.);}
+ l=l*max(0.,1.-share)+direct;
+ // The glow of a street at night. On what names a substance it ends without an
+ // edge, as houses are often light and higher than that. Its signs are seen from
+ // few places of a room, and through its front.
+ if(!land&&u[63]==0.&&u[54]>=0.&&night>.01&&pos.y<12.){
    let color=noise((pos.xz+vec2f(u[55],u[56]))*vec2f(.083,.078),2048u);
-   l+=mix(vec3f(.04,.57,1.45),vec3f(1.19,.12,.1),smoothstep(.34,.74,color))*night*(.14+.71*n.x*n.x)*(1.-.068*pos.y);
+   // Large screens throw a cool light on the fronts, and shops a warm one.
+   l+=mix(vec3f(.21,.34,.55),vec3f(.60,.36,.19),smoothstep(.34,.74,color))*night*(.14+.71*n.x*n.x)*(1.-.068*pos.y)*select(1.,1.-smoothstep(4.,12.,pos.y),made>=0)*outside*outside
+     *select(1.,1.-smoothstep(250.,330.,max(abs(pos.x+u[55]),abs(pos.z+u[56]))),u[1863]>0.);
  }
- l=practicalLight(l,pos,n,select(1.e8,k,t>=18),lamina,leafDepth,budget,h.triangle);
+ if(flakes.y>0.){e+=bandProduct(flakes,around.rgb+outside*aroundLook(d,normalize(n),front,flakeLobe(.09).a2));}
+ // What a gloss shows of everything else, where no ray follows it. Where one
+ // does, the look of the surface only has to be of the right size.
+ var shown=vec3f(0.);
+ if(glossWide>0.&&(quick||!more||indirect)){
+   let lobe=lobeOf(glossOf,glossInk,glossWide);let facing=normalize(n);
+   shown=bandProduct(lobeShare(lobe,max(.001,-dot(facing,d))),around.rgb+outside*aroundLook(d,facing,front,max(glossWide,.2*nextGloss)));
+ }
+ if(heat){glints=vec3f(0.);}
+ let caught=glints;
+ if(quick&&(land||!below)&&(!bounce||reflecting)){addLook(plainLook(a,e+shown,l+lampGlow(pos,n,d,except,lamina,leafDepth),n,select(select(0.,wetGain,wetMirror&&more),-1.,land),h,p,d),bounce);}
+ glints=caught;
+ if(nextGloss==0.){e+=shown;}
+ l+=lights.lamps;glints+=lights.gleam;
+ if(land){return a*l+e;}
+ e+=glints;
  // Use the displaced normal for both direct illumination and the
  // continuation direction. Keep the launch offset on the geometry.
- scatterNormal=n;
+ scatterNormal=select(n,normalize(n),made>=0||walled);
+ // Glass has a face of its own, whatever stands beside it in the pixel.
+ if(t==1&&glazing>0.&&gloss>0.&&paneLean()>0.){scatterNormal=normalize(glassFace);}
  // Filter the window footprint above. Its reflected ray still sees
  // the district, including off-screen emitters and shadow casters.
  mirror=gloss;
  if(t==4||below){return bandProduct(a,l)+e;}
  if(u[54]<0.){return dropFog(bandProduct(a,l*vec3f(.54,.71,.79))+e,p,d,h.t);}
- return mix(mist,bandProduct(a,l)+e,streetTransmittance(h.t,p.y,p.y+d.y*h.t).x);
+ return throughAir(bandProduct(a,l)+e,p,d,h.t);
+}
+// What water sends back of the sun that lights it. The boundary takes its own
+// share off everything below, which this is not.
+fn sunInWater(n:vec3f,d:vec3f,wi:vec3f,cosine:f32)->f32{
+ return min(sunImage,sunOnWater(n,d,wi,fineRipples))*directBeam.w/max(.02,cosine)/(1.-min(.95,wetFresnel(max(0.,-dot(d,n)),u[43])));
+}
+fn skyMean()->vec3f{
+ let l=sin(sunHeight());let k=4.9-2.1*u[49];let low=2./(k*k)*(1.-exp(-k)*(1.+k));
+ var sky=mist*low+mix(vec3f(.005,.012,.033),vec3f(.026,.133,.355),day)*(1.-low);
+ sky+=vec3f(.014,.034,.083)*(day*(1.-low)*(1.2365+.288*l*l));
+ sky+=vec3f(1.,.348,.086)*(dusk*(.0244+.056*l-.042*l*l));
+ return sky+sunlight*((.0042+.012*u[49])*(2.206+l*(5.+5.9*l-2.7*l*l)));
 }
 fn streetLighting()->f32{
- day=smoothstep(-.14,.23,u[4]);night=1.-smoothstep(-.14,.06,u[4]);
- dusk=smoothstep(-.21,.015,u[4])*(1.-smoothstep(.015,.48,u[4]));
+ day=smoothstep(-.14,.23,sunHeight());night=1.-smoothstep(-.14,.06,sunHeight());
+ dusk=smoothstep(-.21,.015,sunHeight())*(1.-smoothstep(.015,.48,sunHeight()));
+ let open=mix(vec3f(.084,.10,.172),vec3f(.63,.75,.94),day);
+ ambient=open*u[51];
  mist=mix(vec3f(.035,.074,.149),vec3f(.63,.76,.94),day)+vec3f(1,.37,.145)*dusk*.225;
- sunlight=mix(vec3f(1,.285,.075),vec3f(1,.87,.68),smoothstep(.02,.67,u[4]))*smoothstep(-.035,.16,u[4])*2.55*u[6]*(1.-u[49]*.6);
+ // A real place has the sunlight that comes through its own air (dist/air.js).
+ sunlight=select(mix(vec3f(1,.285,.075),vec3f(1,.87,.68),smoothstep(.02,.67,sunHeight())),rgb(1860u),u[1853]>0.);
+ sunlight*=smoothstep(-.035,.16,sunHeight())*2.55*u[6]*(1.-u[49]*.6);
+ // Droplets take all colours alike, fine dust more of the blue.
+ let dust=1000.*u[1853]-.0119;var up=max(0.,sin(sunHeight()));let weights=vec3f(.2126,.7152,.0722);
+ airDust=mix(vec3f(.813,1.,1.283),vec3f(1.),smoothstep(.07,.4,dust))*dust;
+ var sky=skyMean();
+ // The sky one sees does not depend on how much of it fills the shadows.
+ airGain=dot(open*.4672+sky*.36+sunlight*up,weights)/(.02+dot(planetSky(sin(sunHeight()))+sunAir(sin(sunHeight()),0.)*up,weights));
+ // A closed sheet of cloud lets a quarter of the light through, from everywhere and in
+ // no colour. Eyes and cameras open up by some of what it takes.
+ let veil=u[2306];
+ if(veil>0.){
+   let grey=vec3f(.96,1.,1.05);let under=.36*dot(open*.4672+sky*.36+sunlight*up,weights);
+   sunlight*=1.-veil;sky=mix(sky,grey*under,veil);
+   ambient=mix(ambient,grey*(under*u[51]/.73),veil);mist=mix(mist,grey*(.9*under),veil);
+ }
+ // Moonlight, for eyes that have waited for it.
+ if(u[2314]>0.){sunlight=rgb(2316u)*((1.-veil)*u[6]);up=max(0.,sun.y);sky+=.05*sunlight;ambient+=sunlight*(.08*u[51]);}
+ // A street is exposed for eyes that adapt to it. On the way up its light turns
+ // into that of the planet, with everything that stands on it.
+ if(u[1853]>0.&&u[1819]>9.){
+   let far=smoothstep(9.,30.,u[1819]);let l=sin(sunHeight());
+   streetUnit=mix(1.,1./airGain,far);
+   ambient=mix(ambient,planetSky(l)/.73,far);sunlight=mix(sunlight,sunAir(l,0.),far);mist*=streetUnit;
+   airGain=mix(airGain,1.,far);
+ }
+ meanSky=sky*streetUnit;openFill=ambient*.4672+meanSky*(.36*u[51]);
+ groundLight=openFill+sunlight*up;
+ // A flash is the only beam while it lasts (dist/lightning.js).
+ let bolt=u[2206];
+ if(bolt>0.){let blue=vec3f(.8,.88,1.05);sunlight=blue*bolt;ambient+=blue*(.2*bolt);mist+=blue*(.2*bolt);openFill+=blue*(.09*bolt);}
+ // By warmth there is no night: the numbers are power, and in the dark they are 0.
+ if(byHeat()){
+   day=1.;night=0.;dusk=0.;ambient=vec3f(u[2180]);sunlight=vec3f(u[2179]);mist=vec3f(.9);
+   openFill=.73*ambient;groundLight=vec3f(0.);meanSky=vec3f(0.);airGain=1.;streetUnit=1.;
+ }
+ if(byFlash()){
+   day=1.;night=0.;dusk=0.;ambient=vec3f(.034,.042,.062);sunlight=vec3f(0.);mist=vec3f(0.);
+   openFill=vec3f(0.);groundLight=vec3f(0.);meanSky=vec3f(0.);airGain=1.;streetUnit=1.;
+ }
  return 0.;
 }
 // One segment only. The shared integrator owns throughput and continuation.
@@ -2675,13 +6658,17 @@ fn streetLighting()->f32{
 
 // The homogeneous source term is local to one camera path. See
 // optics/street.h for the matching water and immersed glass states.
+// The loss per metre is that of the water it entered.
 var<private> columnLight:vec3f;
+var<private> columnLoss:vec3f;
 fn volumeEntry(point:vec3f,ray:vec3f,j:u32)->bool{
  if(u[j+3u]==0.){return false;}
  let id=1./(ray+vec3f(1e-16));
  let a=(rgb(j)-point)*id;let b=(rgb(j+4u)-point)*id;
  return max(0.,most(min(a,b)))<=least(max(a,b))+.0001;
 }
+// The box around a slanting wall or a slope would hold much more water than what it
+// hides, so the ray has to meet the triangle itself.
 fn columnCandidate(dyn:bool,p:vec3f,d:vec3f,j:u32)->bool{
  if(!volumeEntry(p,d,j)){return false;}
  let id=1./(d+vec3f(1e-12));
@@ -2696,7 +6683,12 @@ fn columnCandidate(dyn:bool,p:vec3f,d:vec3f,j:u32)->bool{
    k++;
    if(hi.w==0.){continue;}
    let q=u32(hi.w)/4u;
-   let kind=i32(load4(q,dyn).w);
+   let first=load4(q,dyn);let kind=i32(first.w);
+   if(kind==20||kind==21||kind==26){
+     let c=load4(q+2u,dyn).x;let e=load4(q+3u,dyn);
+     let at=flatHit(p-first.xyz,d,load4(q+1u,dyn).xyz-first.xyz,vec3f(c,e.xy)-first.xyz);
+     if(least(at)<0.||at.x+at.y>1.||at.z>60.){continue;}
+   }
    if(kind!=2&&kind!=4&&kind!=5&&!(kind==9&&load4(q+2u,dyn).z==129.)){return true;}
  }
  return false;
@@ -2707,7 +6699,7 @@ fn freeBoundary(point:vec3f,d:vec3f,normal:vec3f,m:vec3f,col:vec3f,tr:vec3f,belo
  let ior=cauchyIndex(1.333,56.);
  let law=dielectric(select(1.,ior,below),select(ior,1.,below),-dot(d,incident));
  let f=select(mix(law.rp,law.rs,sq(cos(u[43]))),unpolarized(law),u[43]<0.);
- let fog=mist*(1.-tr.x);
+ let fog=airColour*(1.-tr);
  if(!more){return finishPath(select(fog+tr*col*(1.-f),vec3f(0),below));}
  let rd=d+incident*(2.*law.ci);
  let reflectedStart=point+side*.00025;
@@ -2719,8 +6711,10 @@ fn freeBoundary(point:vec3f,d:vec3f,normal:vec3f,m:vec3f,col:vec3f,tr:vec3f,belo
  if(!below&&!columnCandidate(false,through,td,2152u)&&!columnCandidate(true,through,td,2160u)){
    return scatterPath(fog+tr*col*(1.-f),tr*f,reflectedStart,rd,-1);
  }
+ // Either branch is only a part of this look. The painted one has to serve.
+ if(reflecting){reflecting=false;firstLook=vec3f(0.);}
  if(law.ct>0.&&random()>=f){
-   if(!below){columnLight=col;}
+   if(!below){columnLight=col;columnLoss=boundaryLoss;}
    return scatterPath(fog,tr,through,td,select(-3,-1,below));
  }
  return scatterPath(fog,tr,reflectedStart,rd,select(-1,-3,below));
@@ -2728,7 +6722,7 @@ fn freeBoundary(point:vec3f,d:vec3f,normal:vec3f,m:vec3f,col:vec3f,tr:vec3f,belo
 fn submergedSegment(t:f32,input:Event,medium:i32,kind:i32)->Event{
  var e=input;
  if(medium!= -5){
-   let tr=exp(-t*bandValue(vec3f(.50,.24,.18)));
+   let tr=exp(-t*bandValue(columnLoss));
    e.light=tr*e.light+(1.-tr)*columnLight;
    e.weight*=tr;
  }
@@ -2742,13 +6736,11 @@ fn districtSurface(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32,h:Hit)->Event{
  let below=medium<= -3;
  if(below&&h.kind<0){return finishPath(columnLight);}
  if(depth==0&&quick&&u[1033]>.5){
-   var code=64.*f32(h.kind+1)+floor(fract(h.prop.y*13.719)*64.);
-   // One full half-precision exponent band for the 1024 stable strip tags.
-   if(h.kind==9&&h.prop.z==129.){code=8192.+8.*h.prop.w;}
-   motionGuide=vec4f(h.t,code,h.velocity);
+   glazing=0.;nextGloss=0.;
+   motionGuide=vec4f(pathLength+h.t,surfaceName(nameOf(h)),h.velocity);
  }
  let prop=h.kind==18||h.kind==19;
- let tracked=h.kind==i32(u[1312])&&(!prop||h.prop.y==u[1393]);
+ let tracked=h.kind==i32(u[1312])&&h.kind!=26&&(!prop||h.prop.y==u[1393]);
  let contact=p+d*h.t;
  var relative=contact+vec3f(u[55],0,u[56]);
  var angle=0.;
@@ -2760,10 +6752,11 @@ fn districtSurface(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32,h:Hit)->Event{
    }else{
      switch h.kind{
        case 0:{coat=vec2f(u[1552],u[1553]);}
-       case 2:{coat=select(vec2f(u[1554],u[1555]),h.coat,h.coat.x>0.);}
+       case 2,21:{coat=select(vec2f(u[1554],u[1555]),h.coat,h.coat.x>0.);}
        case 4:{coat=vec2f(u[1556],u[1557]);}
        case 5:{coat=vec2f(u[1558],u[1559]);}
        case 20:{coat=vec2f(u[1560],u[1561]);}
+       case 9:{coat=select(h.coat,vec2f(h.coat.x,0.),h.coat.x>0.&&h.prop.z>=120.&&h.prop.z<=128.);}
        default:{coat=h.coat;}
      }
    }
@@ -2775,16 +6768,15 @@ fn districtSurface(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32,h:Hit)->Event{
    let frame=load4(u32(-coat.x),true);
    coat=vec2f(0);
    if(frame.w!=0.){
-     let b=h.tilt.x;let c=h.tilt.y;
      right=vec3f(h.sz.w,0,-h.prop.x);front=vec3f(h.prop.x,0,h.sz.w);
      rest=h.uv;
      if(frame.w<0.){
-       up=vec3f(h.prop.x*b,c,h.sz.w*b);
-       front=vec3f(h.prop.x*c,-b,h.sz.w*c);
+       right=outOfSolid(h,vec3f(1.,0.,0.));up=outOfSolid(h,vec3f(0.,1.,0.));front=outOfSolid(h,vec3f(0.,0.,1.));
      }else{
-       rest=vec3f(rest.x,c*rest.y-b*rest.z,c*rest.z+b*rest.y)+frame.xyz;
+       rest=leanOut(rest,h.tilt)+frame.xyz;
      }
      coat=vec2f(abs(frame.w),select(2.,1.,h.kind==14||h.kind==15));
+     if(h.prop.z>=200.){coat.y=aspect(u32(h.prop.z)-200u,62);}
      if(h.kind==9){
        coat.y=frame.z;
        if(u[54]<0.){up*=frame.y;rest.y*=frame.y;}
@@ -2798,82 +6790,109 @@ fn districtSurface(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32,h:Hit)->Event{
  }
  let same=tracked&&(coat.x<=0.||coat.x==u[1290]);
  let topography=posedRelief(contact,h.n,d,h.t,depth>0,same,rest,right,up,front,coat.x,coat.y);
- if(h.kind==7&&h.prop.z==96.){
-   let normal=siteNormal(h.n,topography);
+ // Where this path ends it looks at the sky: a ray that meets nothing, one that a thing
+ // sends on, and what an open pane mirrors. They share the one call below.
+ var eyes=array<vec3f,2>(p,p);var ways=array<vec3f,2>(d,d);
+ var shares=array<vec3f,2>(vec3f(select(0.,1.,h.kind<0)),vec3f(0.));
+ var sends=false;var air=vec3f(1.);var glow=vec3f(0.);var base=vec3f(0.);
+ var launch=contact;var onward=d;var kept=vec3f(1.);var into=medium;var roofed=false;
+ if((h.kind==7||h.kind==25)&&h.prop.z==96.&&!byHeat()){
+   var normal=siteNormal(h.n,topography);
+   // The windows of a car are bent, and rain stands on them in beads.
+   var bead=vec3f(0.);
+   if(h.kind==25){
+     let bent=outOfSolid(h,hullLook(h.uv,h.sz.xyz,h.prop.w));
+     if(dot(bent,d)<-.02){normal=bent;}
+     bead=outOfSolid(h,beadSlope(h.uv,intoSolid(h,h.n),streetFootprint(h.t),u[48]));
+     let wet=normalize(normal+bead);
+     if(dot(wet,d)<-.02){normal=wet;}
+   }
    let R:f32=paneReflect(-dot(d,normal));
    let reflected:vec3f=reflect(d,normal);
-   let fog:vec3f=streetTransmittance(h.t,p.y,p.y+d.y*h.t);
-   let startPoint:vec3f=p+d*h.t;
-   var emission:vec3f=vec3f(0.);
-   var direction:vec3f=d;
-   var attenuation:vec3f=vec3f(.976,.997,.986);
-   if(quick){
-     emission=sky(startPoint,reflected,false)*R;
-     attenuation*=1.-R;
-   }else{
-     var paneSample:f32=primaryPaneSample;
-     if(depth>0){paneSample=random();}
-     if(paneSample<R){
-       direction=reflected;
-       attenuation=vec3f(1.);
-     }
+   air=streetAir(h.t,p.y,p.y+d.y*h.t,dot(d,sun));glow=airColour;
+   onward=normalize(d-.3*bead);
+   // A hull of glass is a shell, met once on the way in: its tone is the share
+   // of the light that it keeps.
+   kept=vec3f(.976,.997,.986)*select(1.,1.-h.prop.y,h.kind==25);
+   var paneSample:f32=primaryPaneSample;
+   if(depth>0){paneSample=random();}
+   // Moving views have few rays. The open sky in a pane is a formula, so that
+   // no ray depends on chance there. Indoors a pane shows the room.
+   let open=quick&&reflected.y>0.&&openSegment(contact,reflected,2000.,0u,0u);
+   let mirrored=!open&&paneSample<R;
+   if(mirrored){onward=reflected;kept=vec3f(1.);}
+   launch=contact+onward*.002;
+   if(open){eyes[0]=contact;ways[0]=reflected;shares[0]=vec3f(R);kept*=1.-R;}
+   // The last ray of a path ends here. Behind the window of a car is its dim
+   // inside, and what a pane mirrors is the sky only above the roofs.
+   if(!more&&h.kind==25){
+     roofed=true;let facing=normalize(normal);
+     base=kept*select(.4*fieldStreet(),aroundLook(d,facing,facing,.0025),mirrored);
    }
-   let launch:vec3f=startPoint+direction*.002;
-   if(!more){emission+=attenuation*sky(launch,direction,false);}
-   let value:vec3f=mix(mist,emission,fog.x);
-   if(!more){return finishPath(value);}
-   return scatterPath(value,fog*attenuation,launch,direction,medium);
+   sends=true;
  }
- if(h.kind==18||h.kind==19){
+ if(prop){
    let j=propOffset(u32(h.prop.y));
-   if(u[j]<2.){
-     let pos=p+h.t*d;let color=rgb(j+4u);let rough=u[j+2u];
+   if(u[j]<2.&&!(byHeat()&&u[j]==0.)){
+     let color=rgb(j+4u);let rough=u[j+2u];
      let leaving=dot(d,h.n)>0.;
      let normal=facetRelief(h.n,topography,d,u[j]==0.);
      let facet=materialFacet(select(normal,-normal,leaving),d,u[j]==1.,rough,atan2(h.prop.x,h.sz.w));
      let face=facet.xyz;
-     var rd=reflect(d,face);var atten=conductor(color,-dot(d,face),facet.w);
-     var destination= -1;
+     onward=reflect(d,face);kept=conductor(color,-dot(d,face),facet.w);into= -1;
      if(u[j]==0.){
        let ior=spectralGlass(u[j+1u]);
        let outer=select(1.,cauchyIndex(1.333,56.),below);
        let wave=dielectric(select(outer,ior,leaving),select(ior,outer,leaving),-dot(d,face));
        let through=wave.ct>0.&&(quick||random()>=unpolarized(wave));
-       if(through){rd=transmitRay(wave,d,face);}
-       if(below){destination=select(-5,-3,through==leaving);}
-       atten=select(vec3f(1),exp(-h.t*bandValue(color)),leaving);
+       if(through){onward=transmitRay(wave,d,face);}
+       if(below){into=select(-5,-3,through==leaving);}
+       kept=select(vec3f(1),exp(-h.t*bandValue(color)),leaving);
      }
-     let launch:vec3f=pos+rd*.002;
-     let tr:vec3f=select(streetTransmittance(h.t,p.y,p.y+d.y*h.t),vec3f(1.),below);
-     var emitted:vec3f=vec3f(0.);
+     launch=contact+onward*.002;
+     air=select(streetAir(h.t,p.y,p.y+d.y*h.t,dot(d,sun)),vec3f(1.),below);glow=airColour;
      if(u[j+3u]>0.&&!leaving){
-       emitted=select(color,exp(-color),u[j]==0.)*u[j+3u];
-       if(indirect){emitted*=unsampledLamp(h.prop.y,p,depth);}
+       base=select(color,exp(-color),u[j]==0.)*u[j+3u];
+       if(indirect){base*=unsampledLamp(h.prop.y,p,depth);}
      }
-     if(!more&&!below){emitted+=atten*sky(launch,rd,false);}
-     var value:vec3f=mix(mist,emitted,tr.x);
-     if(u[54]<0.){value=dropFog(emitted,p,d,h.t);}
-     if(!more){return finishPath(value);}
-     return scatterPath(value,tr*atten,launch,rd,destination);
+     sends=true;
    }
  }
+ if(sends&&!more&&!roofed&&!(prop&&below)){eyes[1]=launch;ways[1]=onward;shares[1]=kept;}
+ for(var i=0;i<2;i++){
+   if(most(shares[i])>0.){base+=shares[i]*sky(eyes[i],ways[i],indirect&&!sends);}
+ }
+ if(sends){
+   var value:vec3f=mix(glow,base,air);
+   if(prop&&u[54]<0.){value=dropFog(base,p,d,h.t);}
+   if(!more){return finishPath(value);}
+   return scatterPath(value,air*kept,launch,onward,into);
+ }
+ skyMet=base;
  let wet:bool=(h.kind==0||h.kind==3||h.kind==16)&&u[48]>.015;
  let light:vec3f=shade(p,d,h,depth>0,indirect,limit-depth,wet,topography,below);
- let weight:vec3f=select(streetTransmittance(h.t,p.y,p.y+d.y*h.t),vec3f(1.),below);
+ if(depth==0&&quick&&u[1033]>.5){
+   if(h.kind<0){firstLook=light;}
+   if(glazing>.5||nextGloss>0.){motionGuide.y=surfaceName(nameOf(h));}
+ }
+ let first=gauging&&depth==0;
+ if(first&&gauged<0.){return finishPath(vec3f(0.));}
+ let weight:vec3f=select(streetAir(h.t,p.y,p.y+d.y*h.t,dot(d,sun)),vec3f(1.),below||first);
  if(h.kind==4){return freeBoundary(p+h.t*d,d,h.n,scatterNormal,light,weight,below,more);}
  if(!more||h.kind<0){return finishPath(light);}
  if(wet){
-   var start=p+h.t*d+h.n*.018;
-   if(u[63]==0.){start.y=max(start.y,.105);}
-   return scatterPath(light,weight*wetGain,start,wetRay,-1);
+   return scatterPath(light,weight*wetGain,p+h.t*d+h.n*.002,wetRay,-1);
  }
- let point:vec3f=p+d*h.t;
+ let point:vec3f=skinPlace(p,d,h);
+ if(nextGloss>0.){return glossPath(light,weight,point,h.n,scatterNormal,d);}
  if(mirror>0.){
    return scatterPath(light,weight*mirror,point+h.n*.012,reflect(d,scatterNormal),-1);
  }
  if(most(nextDiffuse)>0.){
    let face:vec3f=select(-h.n,h.n,dot(d,h.n)<0.);
    let normal=select(-scatterNormal,scatterNormal,dot(face,scatterNormal)>0.);
+   if(first){gaugedWay=normal;}
+   if(flashFrom<0.){flashFrom=pathLength+h.t;}
    let bounce=diffusePath(light,weight*nextDiffuse,point+face*.003,normal,-2);
    if(dot(bounce.direction,face)>0.){return bounce;}
  }
@@ -2916,10 +6935,50 @@ fn precipitation(p:vec3f,d:vec3f,reach:f32)->f32{
  }
  return min(.93,cover*select(.66,.95,snow));
 }
+// Steam, smoke, breath, fire and fountains, matched to optics/street.h. Alpha is what is left
+// of the light behind them.
+fn plumes(p:vec3f,d:vec3f,reach:f32)->vec4f{
+ var sum=vec3f(0.);var open=1.;let wx=u[2210];let wz=u[2211];
+ let white=mist+vec3f(.19+.29*day)+sunlight*(.16*max(0.,sun.y));
+ for(var i=0u;i<u32(u[2215]);i++){
+   let q=2216u+8u*i;
+   let rise=u[q+3u];let size=u[q+4u];let thick=u[q+5u];let kind=i32(u[q+6u]);let key=u[q+7u];
+   let o=p-rgb(q);
+   let far=1.2*rise+2.6*size;let s=dot(vec3f(0.,.5*rise,0.)-o,d);
+   let m=o+d*s-vec3f(0.,.5*rise,0.);
+   if(dot(m,m)>far*far||s< -far){continue;}
+   if(kind==2||kind==4){
+     let flat=length(d.xz);let at=-dot(o.xz,d.xz)/max(1e-4,flat*flat);
+     if(flat<.03||at<.05||at>reach){continue;}
+     let x=(o.x*d.z-o.z*d.x)/(flat*size);let h=(o.y+d.y*at)/rise;
+     if(kind==2){
+       let f=flameAt(x,h,key,tm);
+       sum+=mix(vec3f(11.,5.2,1.3),vec3f(7.,1.5,.12),saturate(1.15*h))*(open*f*thick);open*=1.-.55*f;
+     }else{let f=.8*thick*jetAt(x,h,key,tm);sum+=white*(1.25*open*f);open*=1.-f;}
+     continue;
+   }
+   let span=select(rise/select(1.05,1.5,kind==1),3.4,kind==3);var thickness=0.;
+   for(var j=0;j<6;j++){
+     // Breath comes in one cloud with every exhalation, all else without a pause.
+     let beat=tm/span+select(f32(j)/6.,-.035*f32(j),kind==3)+.01*key;let now=floor(beat);
+     let a=(beat-now)*select(1.,1.7,kind==3);
+     if(a>=1.){continue;}
+     thickness+=puffDepth(o.x,o.y,o.z,d,reach,a,now+f32(j)*31.,rise,size,select(wx,sin(key)*2.6,kind==3),select(wz,cos(key)*2.6,kind==3),key);
+   }
+   let f=1.-exp(-thick*thickness);
+   sum+=white*(open*f*select(1.05,.2,kind==1));open*=1.-f;
+ }
+ return vec4f(sum,open);
+}
 fn streetStepHit(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32,h:Hit)->Event{
  var e=districtSurface(p,d,depth,medium,limit,h);
  if(medium<= -3){return submergedSegment(h.t,e,medium,h.kind);}
- if(depth==0&&u[60]!=0.){
+ // A moving view keeps falling drops out of its memory. optics/motion.py
+ // draws them in front of it at the full output resolution.
+ if(depth==0&&u[2215]>0.&&!(quick&&u[1033]>.5)){
+   let seen=plumes(p,d,h.t);e.light=e.light*seen.a+seen.rgb;e.weight*=seen.a;
+ }
+ if(depth==0&&u[60]!=0.&&!(quick&&u[1033]>.5)){
    let f=precipitation(p,d,h.t);
    e.light=mix(e.light,mist+vec3f(.19+.29*day),f);
    e.weight*=1.-f;
@@ -2939,21 +6998,136 @@ fn orb(index:u32)->f32{return u[1804u+index];}
 fn polarStar()->vec3f{return normalize(rgb(1804u));}
 fn planetBasis(n:vec3f)->vec3f{return n.x*rgb(1807u)+n.y*rgb(1810u)+n.z*rgb(1813u);}
 fn planetNormal(p:vec3f)->vec3f{return normalize(p+vec3f(0.,0.,earthR));}
-fn focalPixels()->f32{return orb(14u)*u[1021]/u[1802];}
-fn coastByte(i:u32)->f32{return f32((glyph[1061376u+(i>>2u)]>>((i&3u)*8u))&255u);}
-fn coastBit(start:u32,i:u32)->f32{return f32((glyph[1061376u+start+(i>>5u)]>>(i&31u))&1u);}
-fn planetMask(start:u32,w:u32,h:u32,uv:vec2f)->f32{
- let size=vec2f(f32(w),f32(h));
- let p=clamp(uv*size-.5,vec2f(0.),size-1.001);
- let i=u32(p.x)+w*u32(p.y);
- let f=fract(p);
- let a=mix(coastBit(start,i),coastBit(start,i+1u),f.x);
- let b=mix(coastBit(start,i+w),coastBit(start,i+w+1u),f.x);
- return smoothstep(.27,.73,mix(a,b,f.y));
+fn focalPixels()->f32{return orb(14u)*u[1021]/(u[1802]*footprintStretch);}
+fn coastByte(i:u32)->f32{return f32((glyph[coastAt+(i>>2u)]>>((i&3u)*8u))&255u);}
+fn coastBit(start:u32,i:u32)->f32{return f32((glyph[coastAt+start+(i>>5u)]>>(i&31u))&1u);}
+// The coast is a map of single bits. A cubic curve between them makes bays of its
+// steps, and the line in the middle is as sharp as a pixel. pixel: its width in cells.
+fn cubic(t:f32)->vec4f{
+ return vec4f(t*(-.5+t*(1.-.5*t)),1.+t*t*(-2.5+1.5*t),t*(.5+t*(2.-1.5*t)),.5*t*t*(t-1.));
 }
-// Measured surface, cloud, light and slope, packed by earth-survey.js.
-// The address follows the largest survey chart in the same storage.
-const surveyAt=2912768u;
+fn planetMask(start:u32,w:u32,h:u32,uv:vec2f,pixel:f32)->f32{
+ let p=uv*vec2f(f32(w),f32(h))-.5;let f=floor(p);
+ let a=cubic(p.x-f.x);let b=cubic(p.y-f.y);
+ let x=(vec4u(vec4i(i32(f.x+f32(w)))+vec4i(-1,0,1,2)))&vec4u(w-1u);
+ var land=0.;
+ for(var r=0;r<4;r++){
+   let row=w*u32(clamp(i32(f.y)-1+r,0,i32(h)-1));
+   land+=b[r]*dot(a,vec4f(coastBit(start,row+x.x),coastBit(start,row+x.y),coastBit(start,row+x.z),coastBit(start,row+x.w)));
+ }
+ let soft=clamp(.5*pixel,.01,.5);
+ return smoothstep(.5-soft,.5+soft,land);
+}
+// The ground around one point, packed by surroundings.js. The address follows
+// the largest survey chart in the same storage. The first word is the number of
+// squares and 256 times the cells along a side. Then follow sine and cosine of
+// latitude and longitude, the width of the finest cell, that of what the satellite
+// told apart, and how far from the middle the pictures show the light and shade of
+// the relief themselves, all in metres. Beyond that the slopes of the globe do it.
+const groundAddress=coastAt+1851392u;
+// Land and sea each have the mean colour of their own cells, so that a bank is
+// a line and no mixture of both. bank: 0 on land and 1 on the water, water: how much
+// of the pixel is. cell: the width of what the picture tells apart, in metres.
+struct Ground{land:vec3f,sea:vec3f,water:f32,bank:f32,lamp:f32,share:f32,shaded:f32,cell:f32}
+fn noGround()->Ground{return Ground(vec3f(0.),vec3f(0.),0.,0.,0.,0.,0.,1.);}
+fn hasGround()->bool{return arrayLength(&glyph)>groundAddress+8u&&glyph[groundAddress]>0u;}
+fn groundHead(i:u32)->f32{return bitcast<f32>(glyph[groundAddress+i]);}
+struct Square{land:vec3f,deep:f32,sea:vec3f,water:f32,lamp:f32}
+// lines: each cell shows land or water, whichever covers more of it.
+fn groundSquare(side:u32,level:u32,at:vec2f,cell:f32,lines:bool)->Square{
+ let h=f32(side)*.5-.5;
+ let xy=clamp(vec2f(h+at.x/cell,h-at.y/cell),vec2f(0.),vec2f(f32(side)-1.001));
+ let ij=vec2u(xy);let f=xy-vec2f(ij);
+ let first=groundAddress+8u+(level*side+ij.y)*side+ij.x;
+ let words=vec4u(glyph[first],glyph[first+1u],glyph[first+side],glyph[first+side+1u]);
+ let part=vec4f((1.-f.x)*(1.-f.y),f.x*(1.-f.y),(1.-f.x)*f.y,f.x*f.y);
+ let light=vec4f((words>>vec4u(24u))&vec4u(15u))/15.;
+ let r=vec4f(words&vec4u(255u))/255.;let g=vec4f((words>>vec4u(8u))&vec4u(255u))/255.;let b=vec4f((words>>vec4u(16u))&vec4u(255u))/255.;
+ let wet=part*vec4f(words>>vec4u(28u))/15.;let deep=select(wet,part*vec4f(words>>vec4u(31u)),lines);let dry=part-deep;
+ return Square(vec3f(dot(r,dry),dot(g,dry),dot(b,dry)),dot(deep,vec4f(1.)),vec3f(dot(r,deep),dot(g,deep),dot(b,deep)),dot(wet,vec4f(1.)),
+   dot(light*light,part));
+}
+// What a satellite saw this many metres east and north of its centre. share
+// fades to zero towards the edge of the widest square. A pixel that covers many
+// metres gets wide cells.
+fn groundLook(at:vec2f,footprint:f32)->Ground{
+ if(!hasGround()){return noGround();}
+ let first=glyph[groundAddress];let squares=first&255u;let side=first>>8u;
+ let cell=groundHead(5u);let whole=groundHead(6u);let shady=groundHead(7u);let lines=whole>cell;
+ let far=max(abs(at.x),abs(at.y));let r=far/(cell*f32(side)*.5);let widest=f32(1u<<(squares-1u));
+ if(!(r<.98*widest)){return noGround();}
+ var inner=1.;var level=0u;
+ while(r>.97*inner&&level<squares-1u){inner*=2.;level++;}
+ var lod=f32(level)+smoothstep(.78,.97,r/inner);
+ lod=min(f32(squares-1u),max(lod,log2(max(1.,footprint/cell))));
+ level=u32(lod);
+ var a=groundSquare(side,level,at,cell*f32(1u<<level),lines);
+ let t=lod-f32(level);
+ if(t>.002){
+   let b=groundSquare(side,level+1u,at,cell*f32(2u<<level),lines);
+   a.land=mix(a.land,b.land,t);a.sea=mix(a.sea,b.sea,t);
+   a.deep=mix(a.deep,b.deep,t);a.water=mix(a.water,b.water,t);
+   a.lamp=mix(a.lamp,b.lamp,t);
+ }
+ let width=cell*exp2(lod);
+ // The bank lies where half is water. It is as sharp as the pixel.
+ let soft=clamp(.5*footprint/width,.01,.5);let bank=smoothstep(.5-soft,.5+soft,a.water);
+ let land=a.land/max(.0001,1.-a.deep);let sea=a.sea/max(.0001,a.deep);
+ return Ground(land*land,sea*sea,select(a.water,bank,lines),bank,4.*a.lamp,
+   1.-smoothstep(.80*widest,.98*widest,r),select(0.,1.-smoothstep(.78*shady,.97*shady,far),shady>0.),max(whole,width));
+}
+// The same from the coordinates of a street, for a line of sight that falls by
+// fall and a pixel that is so many metres wide.
+fn groundUnder(pos:vec3f,footprint:f32,fall:f32)->Ground{
+ if(u[1863]<=0.){return noGround();}
+ return groundLook(pos.xz+vec2f(u[1162],u[1163]),footprint/sqrt(max(.03,abs(fall))));
+}
+// What satellites saw at a point of the country, and how far to trust it. The
+// squares around a place show every meadow. Everywhere else there is the map of
+// the globe, whose cells are 10 to 20 km wide. They know nothing of the bare rock
+// and the snow above the trees: high says how far up it is. On an ice sheet the
+// whole cell is white, and so is every height in it. What is smaller than their
+// cells varies as on the globe itself (landGrain()). texel: the width of a pixel on
+// the slope, pixel: across the line of sight, in metres.
+fn countryLook(pos:vec3f,texel:f32,pixel:f32,high:f32)->vec4f{
+ let here=groundUnder(pos,texel,1.);var seen=select(here.land,here.sea,here.water>.95);var share=here.share;
+ // A coarse slope rises out of its lake before the shore does. It is that shore, and
+ // wider cells know its colour.
+ if(here.water>.5&&share>0.){
+   let around=groundUnder(pos,max(texel,7.*here.cell),1.).land;
+   if(around.x+around.y+around.z>.0003){seen=around;}
+ }
+ if(share<1.&&u[1853]>0.&&u[1800]==12.&&hasSurvey()){
+   let wide=surveyColour(surveyUnder(planetBasis(planetNormal(orbitPoint(pos)))),vec3f(.1),vec3f(0.)).land;
+   let rest=(1.-here.share)*(1.-high*(1.-seenSnow(wide)));share+=rest;
+   seen=(seen*here.share+wide*rest)/max(.0001,share);
+ }
+ if(share<=0.){return vec4f(0.);}
+ let grain=countryGrain(pos,pixel,here.share,here.cell)*grainOf(seen);
+ return vec4f(seen*exp(grain*vec3f(1.,1.,1.2)),share);
+}
+// Sand is more even than soil, and snow far more than both.
+fn grainOf(c:vec3f)->f32{let sum=c.x+c.y+c.z;return 1.-.6*smoothstep(.35,1.1,sum)-.3*smoothstep(1.2,1.9,sum);}
+fn countryGrain(pos:vec3f,pixel:f32,seen:f32,cell:f32)->f32{
+ if(!(u[1853]>0.&&u[1800]==12.)){return 0.;}
+ let p=orbitPoint(pos);
+ return landGrain(rgb(1828u)+planetBasis(p),planetBasis(planetNormal(p)),.001*pixel,seen,cell,select(0.,1.,hasSurvey()));
+}
+// How much of what they saw is snow. A bright desert is red.
+fn seenSnow(seen:vec3f)->f32{return smoothstep(.25,.5,dot(seen,vec3f(.2126,.7152,.0722)))*smoothstep(.7,.9,seen.z/max(.003,seen.x));}
+// A material with another colour on average. own: how much of its structure it keeps.
+fn likeSeen(made:vec3f,mean:vec3f,seen:vec3f,own:f32)->vec3f{return mix(seen,made*min(vec3f(5.),seen/mean),own);}
+// The same for a point of the globe, or of a scene that knows its place.
+fn groundAt(g:vec3f,p:vec3f,footprint:f32)->Ground{
+ if(u[1863]>0.){return groundLook(sitePoint(p).xz+vec2f(u[1162],u[1163]),1000.*footprint);}
+ if(!hasGround()){return noGround();}
+ let phi=vec2f(groundHead(1u),groundHead(2u));let lambda=vec2f(groundHead(3u),groundHead(4u));
+ let flat=lambda.y*g.x+lambda.x*g.z;
+ if(phi.x*g.y+phi.y*flat<.5){return noGround();}
+ return groundLook(1000.*earthR*vec2f(lambda.y*g.z-lambda.x*g.x,phi.y*g.y-phi.x*flat),1000.*footprint);
+}
+// Measured surface, cloud, light and slope, packed by earth-survey.js, come last.
+const surveyAt=coastAt+6045704u;
 fn hasSurvey()->bool{return orb(23u)>0.&&arrayLength(&glyph)>surveyAt+1u;}
 struct SurveyCell{i:vec4u,f:vec2f}
 fn surveyCell(uv:vec2f)->SurveyCell{
@@ -2977,13 +7151,13 @@ fn surveySlope(q:vec4u,f:vec2f,shift:u32)->f32{
  return .25*k*abs(k);
 }
 fn planetInset(p:vec2f)->f32{return smoothstep(0.,.08,min(min(p.x,1.-p.x),min(p.y,1.-p.y)));}
-fn planetLand(x:f32,y:f32)->f32{
- var land=planetMask(0u,4096u,2048u,vec2f((180.+x)/360.,(90.-y)/180.));
+fn planetLand(x:f32,y:f32,pixel:f32)->f32{
+ var land=planetMask(0u,4096u,2048u,vec2f((180.+x)/360.,(90.-y)/180.),pixel/9.77);
  let nw=vec2f((x+132.)/16.,(54.-y)/12.);
  if(planetInset(nw)>0.){
-   land=mix(land,planetMask(262144u,2048u,1536u,nw),planetInset(nw));
+   land=mix(land,planetMask(262144u,2048u,1536u,nw,pixel/.869),planetInset(nw));
    let sound=vec2f(x+123.,48.-y);
-   if(planetInset(sound)>0.){land=mix(land,planetMask(360448u,1024u,1536u,sound),planetInset(sound));}
+   if(planetInset(sound)>0.){land=mix(land,planetMask(360448u,1024u,1536u,sound,pixel/.0724),planetInset(sound));}
  }
  return land;
 }
@@ -3021,14 +7195,8 @@ fn cloudVolume(p:vec3f)->f32{
 fn surveyCover(q:vec3f,radius:f32,footprint:f32)->f32{
  var uv=vec2f(.5+atan2(q.z,q.x)/tau+orb(23u),.5-asin(clamp(q.y,-1.,1.))*2./tau);
  let p=q*radius;
- var broad=.5;var core=.5;var fine=.5;var fibre=.5;
- if(footprint<34.){
-   broad=mix(cloudVolume(.031*p),.5,smoothstep(12.,34.,footprint));
-   if(footprint<14.){core=mix(cloudVolume(.117*p+vec3f(2.,-1.,0.)*broad),.5,smoothstep(4.,14.,footprint));}
-   if(footprint<3.){fine=mix(cloudVolume(.96*p.yzx+vec3f(3.,-1.,0.)*core),.5,smoothstep(.7,3.,footprint));}
-   if(footprint<.63){fibre=mix(cloudVolume(4.7*p.zxy+vec3f(fine,-fine,0.)),.5,smoothstep(.15,.63,footprint));}
-   uv+=vec2f(.00016*(core-.5),.00032*(broad-.5));
- }
+ let w=cloudGrains(p,footprint,true);
+ if(footprint<34.){uv+=vec2f(.00016*(w.y-.5),.00032*(w.x-.5));}
  let c=surveyCell(uv);
  let code=surveyMix(surveyWord(c,0u),c.f,24u);
  let weather=orb(17u);let more=max(0.,weather-.3);
@@ -3036,23 +7204,41 @@ fn surveyCover(q:vec3f,radius:f32,footprint:f32)->f32{
  if(more>0.){
    depth+=5.*more*smoothstep(.62-.5*more,.95-.4*more,.6*cloudVolume(7.*q+vec3f(31.,0.,0.))+.4*cloudVolume(23.*q));
  }
- let shape=.9*(broad-.5)+1.3*(core-.5)+1.1*(fine-.5)+.7*(fibre-.5);
+ let shape=.9*(w.x-.5)+1.3*(w.y-.5)+1.1*(w.z-.5)+.7*(w.w-.5);
  return .315*max(0.,depth*(1.+shape)+.35*shape*smoothstep(.02,.5,depth));
+}
+// The grain of a cloud at four sizes, each bent by the one before. The widest only
+// belongs to measured weather. What is finer than a pixel is its mean.
+fn cloudGrains(p:vec3f,footprint:f32,measured:bool)->vec4f{
+ var w=vec4f(.5);
+ let first=select(vec4f(12.,6.,.7,.15),vec4f(12.,4.,.7,.15),measured);
+ let gone=select(vec4f(34.,26.,3.,.63),vec4f(34.,14.,3.,.63),measured);
+ for(var i=select(1,0,measured);i<4;i++){
+   if(footprint>=gone[i]){break;}
+   var at=.031*p;
+   if(i==1){at=.117*p+vec3f(2.,-1.,0.)*select(0.,w.x,measured);}
+   if(i==2){at=.96*p.yzx+vec3f(3.,-1.,0.)*w.y;}
+   if(i==3){at=4.7*p.zxy+vec3f(w.z,-w.z,0.);}
+   w[i]=mix(cloudVolume(at),.5,smoothstep(first[i],gone[i],footprint));
+ }
+ return w;
 }
 fn planetCover(n:vec3f,radius:f32,footprint:f32)->f32{
  let q=planetBasis(n);
  if(hasSurvey()){return surveyCover(q,radius,footprint);}
  let m=q*q*q*q*abs(q);
  var deck=0.;
- if(m.x>.002){deck+=m.x*planetCloud(q.zy*24.24);}
- if(m.y>.002){deck+=m.y*planetCloud(q.xz*24.);}
- if(m.z>.002){deck+=m.z*planetCloud(q.xy*26.16);}
- let p=q*radius+vec3f(4.,3.,0.)*orb(16u);
- var core=.5;var fine=.5;var fibre=.5;
- if(footprint<26.){core=mix(cloudVolume(p*.117),.5,smoothstep(6.,26.,footprint));}
- if(footprint<3.){fine=mix(cloudVolume(p.yzx*.96+vec3f(3.,-1.,0.)*core),.5,smoothstep(.7,3.,footprint));}
- if(footprint<.63){fibre=mix(cloudVolume(p.zxy*4.7+vec3f(fine,-fine,0.)),.5,smoothstep(.15,.63,footprint));}
- let density=.45*(deck/(m.x+m.y+m.z))+.25*core+.18*fine+.12*fibre;
+ // A driver copies a function into every place that calls it, and these are called from
+ // many. So a map of three sides is one call in a loop, here and further down.
+ for(var side=0;side<3;side++){
+   if(m[side]<=.002){continue;}
+   var at=q.xy*26.16;
+   if(side==0){at=q.zy*24.24;}
+   if(side==1){at=q.xz*24.;}
+   deck+=m[side]*planetCloud(at);
+ }
+ let w=cloudGrains(q*radius+vec3f(4.,3.,0.)*orb(16u),footprint,false);
+ let density=.45*(deck/(m.x+m.y+m.z))+.25*w.y+.18*w.z+.12*w.w;
  return smoothstep(.57-.185*orb(17u),.82-.16*orb(17u),density);
 }
 fn surveyCoverage(q:vec2f)->f32{
@@ -3060,13 +7246,90 @@ fn surveyCoverage(q:vec2f)->f32{
  return 1.-smoothstep(284.,447.,length(q)+edge);
 }
 struct PlanetMaterial{albedo:vec3f,ocean:f32,urban:f32,relief:vec3f}
-fn planetDiffuse(p:vec3f,n:vec3f)->PlanetMaterial{
- let g=planetBasis(n);
+fn surveyUnder(g:vec3f)->SurveyCell{return surveyCell(vec2f(.5+atan2(g.z,g.x)/tau,.5-asin(clamp(g.y,-1.,1.))*2./tau));}
+// The normal n on the slope of the measured terrain. g is n in the axes of the Earth.
+fn surveyTilt(c:SurveyCell,n:vec3f,g:vec3f)->vec3f{
+ // Minus the gradient, with east (-z, 0, x) and north towards the pole.
+ let b=surveyWord(c,1u);let flat=sqrt(max(1.e-9,g.x*g.x+g.z*g.z));
+ let east=surveySlope(b,c.f,8u)/flat;let north=surveySlope(b,c.f,16u);
+ let lean=g.y*north/flat;
+ let tilt=vec3f(g.z*east+g.x*lean,-flat*north,g.z*lean-g.x*east);
+ return normalize(n+vec3f(dot(tilt,rgb(1807u)),dot(tilt,rgb(1810u)),dot(tilt,rgb(1813u))));
+}
+// Each cell has the colour of land or that of water, whichever covers more of
+// it. Both go on to the coast, which is sharper than a cell. lake: how much of
+// this point is water. land and sea come in as what stands in for neither.
+struct SurveyColour{land:vec3f,sea:vec3f,lake:f32,lamp:f32}
+fn surveyColour(c:SurveyCell,land:vec3f,sea:vec3f)->SurveyColour{
+ let a=surveyWord(c,0u);let b=surveyWord(c,1u);let lakes=vec4f((b>>vec4u(24u))&vec4u(127u))/127.;
+ let part=vec4f((1.-c.f.x)*(1.-c.f.y),c.f.x*(1.-c.f.y),(1.-c.f.x)*c.f.y,c.f.x*c.f.y);
+ let deep=part*vec4f(b>>vec4u(31u));let dry=part-deep;let most=dot(deep,vec4f(1.));
+ let r=vec4f(a&vec4u(255u))/255.;let g=vec4f((a>>vec4u(8u))&vec4u(255u))/255.;let q=vec4f((a>>vec4u(16u))&vec4u(255u))/255.;
+ let soil=vec3f(dot(r,dry),dot(g,dry),dot(q,dry))/max(.0001,1.-most);
+ let water=vec3f(dot(r,deep),dot(g,deep),dot(q,deep))/max(.0001,most);
+ return SurveyColour(mix(land,soil*soil,smoothstep(0.,.05,1.-most)),mix(sea,water*water,smoothstep(0.,.05,most)),
+   smoothstep(.45,.55,dot(part,lakes)),surveyMix(b,c.f,0u));
+}
+// The country as it comes, land and water, for the light that it sends up. All water
+// mirrors a twentieth of the sky and the sun as well.
+fn surveyWide(c:SurveyCell)->vec3f{
+ let a=surveyWord(c,0u);let water=vec4f(surveyWord(c,1u)>>vec4u(31u));
+ let part=vec4f((1.-c.f.x)*(1.-c.f.y),c.f.x*(1.-c.f.y),(1.-c.f.x)*c.f.y,c.f.x*c.f.y);
+ let r=vec4f(a&vec4u(255u))/255.;let g=vec4f((a>>vec4u(8u))&vec4u(255u))/255.;let q=vec4f((a>>vec4u(16u))&vec4u(255u))/255.;
+ return vec3f(dot(r*r,part),dot(g*g,part),dot(q*q,part))+.05*dot(water,part);
+}
+// Land is as varied at ten metres as at a kilometre: from one width to the next,
+// twice as large, the logarithm of its brightness has a standard deviation of .11
+// (nine places in Sentinel-2, 10 to 320 m). The fourth channel of the noise has three
+// such octaves in cells of 4, 8 and 16 texels. The mean stays what satellites saw.
+fn landOctaves(q:vec3f,w:vec3f,near:f32)->f32{
+ if(near<=0.){return 0.;}
+ var s=0.;
+ if(w.x>0.){s+=w.x*(planetField(q.yz,3u)-.5);}
+ if(w.y>0.){s+=w.y*(planetField(q.zx,3u)-.5);}
+ if(w.z>0.){s+=w.z*(planetField(q.xy,3u)-.5);}
+ return (1.6*s-.025*near)*near;
+}
+// A map fades while a pixel grows from .7 to 6 of its smallest cells, so that land
+// is as varied for a wide pixel as for a narrow one. q: the place within 16 km, g: the
+// direction from the middle of the Earth. seen: the share of a picture whose cells are
+// so many metres wide. It has all that is wider. far: 1 where nothing else gives the
+// land its hills and woods.
+//
+// How much of a map is left: a pixel of 2^l km takes what is narrower, a picture with
+// cells of 2^c km has what is wider. The squares of both and of the rest add up to one.
+fn lacking(seen:f32,l:f32,c:f32,finest:f32,end:f32)->f32{
+ let p=1.-smoothstep(finest-.5,finest+end,l);let q=smoothstep(finest,finest+3.,c);
+ return (1.-seen)*p+seen*sqrt(max(0.,p*p+q*q-1.));
+}
+fn landGrain(q:vec3f,g:vec3f,footprint:f32,seen:f32,cell:f32,far:f32)->f32{
+ // Three maps, one along each axis of the Earth, share the slopes between them.
+ let e=max(abs(g)-.45,vec3f(0.));let w=normalize(e*e);
+ let l=log2(footprint);let c=log2(.001*cell);
+ var sum=0.;
+ for(var i=0;i<5;i++){
+   let near=lacking(seen,l,c,1.-3.*f32(i),select(2.6,1.3,i==0));
+   if(i<2){sum+=landOctaves(g*(earthR*select(16.,2.,i==0)),w,far*near);}
+   else{sum+=landOctaves(q*f32(1u<<u32(3*i+1)),w,near);}
+ }
+ return sum;
+}
+// Ice on it is white and does not mirror.
+fn openWater(sea:vec3f)->f32{return 1.-smoothstep(.35,1.1,sea.x+sea.y+sea.z);}
+fn planetWide(p:vec3f,n:vec3f,g:vec3f,footprint:f32)->PlanetMaterial{
  let x=atan2(g.z,g.x)*(360./tau);
  let y=asin(clamp(g.y,-1.,1.))*(360./tau);
- let land=planetLand(x,y);
+ let land=planetLand(x,y,footprint/sqrt(max(.03,planetFall)));
  let uv=vec2f(x*77.,y*111.)+orb(18u);
  let lat=abs(y);
+ if(hasSurvey()){
+   // The satellites supply the colour. The vector coast stays sharper than a
+   // cell of 10 km. An island that no cell knows is green, or white by the poles.
+   let seen=surveyColour(surveyUnder(g),mix(vec3f(.050,.057,.028),vec3f(.80,.83,.84),smoothstep(61.,77.,lat)),vec3f(.0003,.0050,.0180));
+   let lake=seen.lake*land;let lamp=seen.lamp*seen.lamp*(.25+.75*land);
+   return PlanetMaterial(mix(seen.sea,mix(seen.land,seen.sea,lake),land),max(1.-land,lake)*openWater(seen.sea),
+     lamp*mix(1.,.10+3.*sq(planetField(uv*.075,0u)),1.-smoothstep(4.,14.,footprint)),n);
+ }
  let ab=uv+11.*(vec2f(planetField(uv*.005,0u),planetField(uv*.005,1u))-.5);
  let detail=planetFbm(ab*.52);
  let ridges=1.-abs(2.*planetFbm(.038*ab)-1.);
@@ -3080,97 +7343,214 @@ fn planetDiffuse(p:vec3f,n:vec3f)->PlanetMaterial{
  var snow=max(smoothstep(.80,.92,relief+(lat-44.)*.006),smoothstep(61.,77.,lat+5.*(peak-.5)));
  var dry=.83*(1.-smoothstep(3.,15.,abs(lat-28.)))+.36*planetFbm(ab*.001);
  dry+=nw*.55*smoothstep(-8.,218.,dx+310.*(peak-.64)+53.*sin(.01*dy));
- var rock=mix(vec3f(.032,.094,.048),vec3f(.46,.265,.129),smoothstep(.29,.94,dry));
- rock=mix(rock,vec3f(.63,.76,.94),snow);
+ // Woods, deserts and snow as MODIS measures them, and seas with little and
+ // with much plankton (optics/sea.py).
+ var rock=mix(vec3f(.045,.054,.026),vec3f(.39,.27,.15),smoothstep(.29,.94,dry));
+ rock=mix(rock,vec3f(.80,.83,.84),snow);
  rock*=.32+detail*.89+ridges*.33+.30*planetField(uv*.17,0u);
- let water=mix(vec3f(.0013,.009,.043),vec3f(.004,.044,.083),planetFbm(.004*ab));
- var color=mix(water,rock,land);
+ let water=mix(vec3f(0.,.0040,.0270),vec3f(.0010,.0085,.0098),planetFbm(.004*ab));
+ let color=mix(water,rock,land);
  let i=u32(min(1023.,saturate((x+180.)/360.)*1024.));
  let j=u32(min(511.,saturate((90.-y)/180.)*512.));
- var urban=land*(coastByte(1638400u+i+j*1024u)/255.)*(.04+1.4*sq(planetField(uv*.075,0u)));
- var ocean=1.-land;var tilted=n;
- let footprint=(pathLength+length(p))/focalPixels();
- if(hasSurvey()){
-   let c=surveyCell(vec2f((x+180.)/360.,(90.-y)/180.));
-   let a=surveyWord(c,0u);let b=surveyWord(c,1u);
-   var m=vec3f(surveyMix(a,c.f,0u),surveyMix(a,c.f,8u),surveyMix(a,c.f,16u));
-   m*=m;
-   let near=1.-smoothstep(3.,14.,footprint);let sum=m.x+m.y+m.z;
-   let grain=.83*(.32+detail*.89+ridges*.33+.30*planetField(uv*.17,0u));
-   let ice=smoothstep(.35,1.1,sum);
-   let wet=smoothstep(1.15,1.6,(m.z+.002)/(m.x+.002))*(1.-ice);
-   let sea=mix(mix(water,m,wet*smoothstep(.012,.06,sum)),m,ice);
-   let lake=land*wet*(1.-smoothstep(.02,.06,sum));
-   color=mix(sea,mix(m*mix(1.,grain,near*(1.-.6*ice)),sea,lake),land);
-   ocean=max(1.-land,lake)*(1.-ice);
-   let lamp=surveyMix(b,c.f,0u);
-   urban=lamp*lamp*(.25+.75*land)*mix(1.,.10+3.*sq(planetField(uv*.075,0u)),1.-smoothstep(4.,14.,footprint));
-   // Minus the gradient, with east (-z, 0, x) and north towards the pole.
-   let flat=sqrt(max(1.e-9,g.x*g.x+g.z*g.z));
-   let east=surveySlope(b,c.f,8u)/flat;let north=surveySlope(b,c.f,16u);
-   let lean=g.y*north/flat;
-   let tilt=vec3f(g.z*east+g.x*lean,-flat*north,g.z*lean-g.x*east);
-   tilted=normalize(n+vec3f(dot(tilt,rgb(1807u)),dot(tilt,rgb(1810u)),dot(tilt,rgb(1813u))));
+ let urban=land*(coastByte(1638400u+i+j*1024u)/255.)*(.04+1.4*sq(planetField(uv*.075,0u)));
+ return PlanetMaterial(color,1.-land,urban,n);
+}
+// --- Towns at night ---
+// A satellite tells no street from the next: it knows the light of cells of half a
+// kilometre and more. Seen from closer up that light comes from lines. In North America
+// they are section roads a mile apart with streets between them, elsewhere a net that
+// is bent and turns from quarter to quarter. Out in the country single villages send
+// it. Busy roads are brighter than others, and that changes along their way. The mean
+// of all of it is 1.
+// The square of the noise with a mean of 1.
+fn unevenLight(p:vec2f,k:u32)->f32{return 3.48*sq(planetField(p,k));}
+// Roads so many metres apart, x metres across them and y along. width is the standard
+// deviation of what a pixel sees of one.
+fn roadLight(p:vec2f,apart:f32,width:f32,seed:f32)->f32{
+ let s=width/apart;let i=floor(p.x/apart+.5);let a=p.x/apart-i;
+ if(s>.3){return 1.+2.*exp(-19.7392*s*s)*cos(6.283185*a);}
+ let off=vec2f(a,1.-abs(a))/s;var both=exp(-.5*off*off);let uneven=1.-smoothstep(.12,.3,s);
+ if(uneven>0.){
+   both*=mix(vec2f(1.),vec2f(unevenLight(vec2f(7.31*i+seed,p.y/1900.),1u),unevenLight(vec2f(7.31*(i+select(-1.,1.,a>0.))+seed,p.y/1900.),1u)),uneven);
  }
- if(footprint<.06||orb(19u)>1.5){
-   let t=rgb(1828u)+planetBasis(p);
-   let shade=.5*planetField(t.xy*64.,2u)+.28*planetField(t.zx*450.,2u)+.22*planetField(t.yz*3800.,2u);
-   let s=sitePoint(p).xz*.001;
-   if(orb(19u)>1.5){
-     let fill=surveyCoverage(s*1000.);
-     if(fill>0.){
-       let addr=vec2u((.5+s*vec2f(1.,-1.)/.96)*1024.);
-       let chart=unpack4x8unorm(glyph[1864192u+addr.x+1024u*addr.y]).rgb;
-       color=mix(color,chart*chart*.85,fill);
-       urban=mix(urban,select(0.,.13*chart.x*smoothstep(.44,.70,shade),orb(19u)<2.5),fill);
-       ocean=mix(ocean,smoothstep(.15,.24,chart.z-chart.x),fill);
-     }
+ return (both.x+both.y)*.398942/s;
+}
+// A random number from 0 to 1 for a cell of a grid.
+fn cellChance(ij:vec2f,seed:f32)->f32{return fract(41.*planetField(ij*vec2f(21.5,33.5)+vec2f(seed,.5),0u));}
+fn townStreets(g:vec3f,footprint:f32,lamp:f32)->f32{
+ if(footprint>=2000.){return 1.;}
+ let north=6371000.*asin(clamp(g.y,-1.,1.));let lon=atan2(g.z,g.x);let blur=sq(.42*footprint);
+ // Meridians draw together towards the pole. At a correction line, every 24 miles,
+ // the roads that follow them start anew.
+ let band=(floor(north/38624.)+.5)*38624.;let at=vec2f(6371000.*cos(band/6371000.)*lon,north);
+ var streets=1.;var villages=1.;let town=smoothstep(.015,.16,lamp);
+ if(town>0.){
+   var q=at;var apart=1609.;
+   if(lon> -.9||north<2700000.){
+     let bend=vec2f(planetField(at/2600.,0u),planetField(at.yx/2600.+vec2f(41.,17.),0u))-.5;
+     let ij=floor((at+2400.*bend)/4100.);let turn=6.283185*cellChance(ij,.5);
+     let c=cos(turn);let s=sin(turn);let r=at-4100.*ij+700.*bend;
+     q=vec2f(c*r.x-s*r.y,s*r.x+c*r.y)+40000.*vec2f(cellChance(ij,5.5),cellChance(ij,6.5));apart=1180.;
    }
-   color*=1.+1.1*(shade-.53)*(1.-smoothstep(.003,.06,footprint));
+   let a=sqrt(324.+blur);let b=sqrt(196.+blur);let e=sqrt(81.+blur);
+   let h=vec2f(.5*apart,0.);
+   streets=.2+.17*(roadLight(q,apart,a,.5)+roadLight(q.yx,apart,a,3.5))+.11*(roadLight(q+h,apart,b,5.5)+roadLight(q.yx+h,apart,b,8.5))
+     +.12*(roadLight(q,.125*apart,e,1.5)+roadLight(q.yx,.125*apart,e,6.5));
+   streets*=mix(unevenLight(at/900.,0u),1.,smoothstep(300.,1100.,footprint));
+ }
+ if(town<1.){
+   let ij=floor(at/2400.);let q=at/2400.-ij-.3-.4*vec2f(cellChance(ij,1.5),cellChance(ij,2.5));let wide=(32400.+blur)/5760000.;
+   villages=mix(2.*cellChance(ij,3.5)*exp(-.5*dot(q,q)/wide)*.159155/wide,1.,smoothstep(.015,.06,wide));
+ }
+ return mix(mix(villages,streets,town),1.,smoothstep(900.,2000.,footprint));
+}
+// The squares of the nine places know their streets.
+fn townShape(g:vec3f,footprint:f32,lamp:f32)->f32{
+ if(hasGround()&&groundHead(6u)<=groundHead(5u)){return 1.;}
+ return townStreets(g,footprint,lamp);
+}
+// Near the ground the lamps of a town send up what the mapped streets do. From far
+// above a camera opens up for the night, as on the pictures from orbit. l: sine of
+// the height of the sun.
+fn townLight(urban:f32,l:f32)->vec3f{
+ let opened=.085*pow(clamp(orb(15u)/9.,1.,90.),.79);
+ if(!hasSurvey()){return vec3f(1.,.46,.10)*(urban*1.4*opened*(1.-smoothstep(-.17,.10,l)));}
+ return mix(vec3f(1.,.56,.20),vec3f(1.,.78,.44),saturate(.5*urban))*(urban*opened*(1.-smoothstep(-.14,.06,l)));
+}
+fn townUnder(pos:vec3f,texel:f32)->vec3f{
+ if(!(u[1853]>0.&&u[1800]==12.)||!hasSurvey()){return vec3f(0.);}
+ let n=planetNormal(orbitPoint(pos));let l=dot(n,polarStar());
+ if(l>=.06){return vec3f(0.);}
+ let g=planetBasis(n);let here=groundUnder(pos,texel,1.);var lamp=here.lamp;
+ if(here.share<1.){let c=surveyUnder(g);lamp=mix(sq(surveyMix(surveyWord(c,1u),c.f,0u)),lamp,here.share);}
+ if(lamp<=0.){return vec3f(0.);}
+ var shape=1.;
+ if(here.share>0.){shape=mix(1.,townShape(g,texel,lamp),here.share);}
+ return townLight(lamp*shape,l);
+}
+// --- The sea in the sun ---
+// The share of facets that mirror the sun into the lens follows from the variance of
+// their slopes (Cox and Munk). Wind comes in patches of 30 to 150 km. Where it is
+// light, films lie on the water in lines, wound up by eddies, and take the small waves
+// off it. A pixel that is narrower than the swell sees that lean the water: xyz. w is
+// the variance. at: the place in km from the middle of the Earth. footprint: km as well.
+fn seaSlopes(at:vec3f,footprint:f32)->vec4f{
+ let wind=.6*cloudVolume(.0061*at)+.4*cloudVolume(.037*at.xzy);
+ var mss=.005+.055*wind*wind;var film=.2;let near=1.-smoothstep(.15,1.1,footprint);
+ if(near>0.){
+   let bend=vec3f(cloudVolume(.047*at.yzx),cloudVolume(.047*at.zxy+vec3f(7.,0.,0.)),cloudVolume(.047*at+vec3f(3.,5.,0.)))-.5;
+   let q=.13*at+5.5*bend;let a=cloudVolume(q);let b=cloudVolume(2.7*q+a*vec3f(4.,0.,-3.));
+   film=mix(film,.62*(1.-smoothstep(0.,.085,abs(a-.5)))*(.3+1.4*b)+.5*(1.-smoothstep(0.,.11,abs(b-.47)))*(.2+.9*a),near);
+ }
+ mss*=1.-.32*film*(1.-smoothstep(.45,.62,wind));
+ let swell=1.-smoothstep(.015,.07,footprint);var lean=vec2f(0.);
+ if(swell>0.){lean=.22*swell*(vec2f(cloudVolume(6.7*at.zxy),cloudVolume(6.7*at.yzx+vec3f(9.,0.,0.)))-.5);}
+ return vec4f(lean,0.,mss);
+}
+// What the sea mirrors (optics/material.h).
+fn slopeAt(y:f32)->f32{
+ let l=log(max(1.e-7,1.-y*y));let h=4.33075+.5*l;let x=sqrt(max(0.,sqrt(h*h-6.802721*l)-h));
+ return select(x,-x,y<0.);
+}
+fn waveShade(q:f32)->f32{let c=max(q,.0001);return select(0.,(1.-1.259*c+.396*c*c)/(3.535*c+2.181*c*c),c<1.6);}
+const waveFaces=8;
+struct SeaWaves{n:vec3f,ahead:vec3f,side:vec3f,a:f32,seen:f32,bend:f32,own:f32}
+fn wavesFrom(n:vec3f,d:vec3f,mss:f32)->SeaWaves{
+ let a=sqrt(mss);let mu=clamp(-dot(d,n),.0005,1.);let flat=sqrt(max(1.e-7,1.-mu*mu));let c=mu/(a*flat);
+ var ahead=(-d-n*mu)/flat;
+ if(flat<=.001){ahead=normalize(cross(n,select(vec3f(0.,1.,0.),vec3f(1.,0.,0.),abs(n.y)>.9)));}
+ let side=cross(n,ahead);
+ // The quantile in closed form, after the first guess of a numerical one.
+ let c2=c*c;let seen=sqrt(1.-exp(-c2*(1.27324+.147*c2)/(1.+.147*c2)));let lean=atan2(1.,c);
+ let bend=1.+lean*(-.876+lean*(.4265-.0594*lean));let own=1.+waveShade(c);
+ return SeaWaves(n,ahead,side,a,seen,bend,own);
+}
+struct WaveFace{back:vec3f,up:f32,part:f32}
+fn waveFace(w:SeaWaves,d:vec3f,at:f32,turn:f32)->WaveFace{
+ let y=w.seen-(1.+w.seen)*pow(1.-at,w.bend);
+ let along=-w.a*slopeAt(clamp(y,-.9999,.9999));let across=w.a*slopeAt(1.9998*fract(turn)-.9999);
+ let face=normalize(w.n+w.ahead*along+w.side*across);
+ let k=max(.0005,-dot(d,face));var part=waterReflectance(k);var back=d+face*(2.*k);var up=dot(back,w.n);
+ if(up>0.){part*=w.own/(w.own+waveShade(up/(w.a*sqrt(max(1.e-7,1.-up*up)))));}
+ else{part*=part;back=normalize(back+w.n*(2.*(w.a-up)));up=dot(back,w.n);}
+ return WaveFace(back,up,part);
+}
+struct SeaRay{ray:vec3f,weight:f32,share:f32}
+fn seaRay(n:vec3f,d:vec3f,mss:f32)->SeaRay{
+ let w=wavesFrom(n,d,mss);
+ let begin=random();let turn=random();var choice=random();var sum=0.;var all=0.;var high=0.;var out=n;
+ for(var i=0;i<waveFaces;i++){
+   let f=waveFace(w,d,(f32(i)+begin)/f32(waveFaces),turn+f32(i)*.618034);
+   let likely=f.part/(f.up+.1);sum+=likely;all+=f.part;
+   let p=likely/sum;
+   if(choice<p){choice/=p;out=f.back;high=f.up;}else{choice=(choice-p)/(1.-p);}
+ }
+ return SeaRay(normalize(out),(high+.1)*sum/f32(waveFaces),all/f32(waveFaces));
+}
+// Around a place the water is as calm as in its harbour. The open sea begins outside.
+fn sheltered(q:vec3f)->f32{return 1.-smoothstep(320.,3200.,length(q.xz));}
+// How steeply the ray comes down and how far it came, in km.
+var<private> planetFall:f32=1.;var<private> planetReach:f32;
+fn planetDiffuse(p:vec3f,n:vec3f)->PlanetMaterial{
+ let g=planetBasis(n);
+ let footprint=planetReach/focalPixels();
+ let here=groundAt(g,p,footprint/sqrt(max(.03,planetFall)));
+ var color=mix(here.land,here.sea,here.bank);var ocean=here.water*openWater(here.sea);var urban=here.lamp;var tilted=n;
+ if(urban>0.){urban*=townShape(g,1000.*footprint/sqrt(max(.03,planetFall)),urban);}
+ if(here.shaded<1.&&hasSurvey()){tilted=mix(surveyTilt(surveyUnder(g),n,g),n,here.shaded);}
+ if(here.share<1.){
+   let wide=planetWide(p,n,g,footprint);
+   color=mix(wide.albedo,color,here.share);
+   ocean=mix(wide.ocean,ocean,here.share);urban=mix(wide.urban,urban,here.share);
+ }
+ // Where there are no squares the coast around a place has the water that its map
+ // has. From higher up the satellites see more of the sea than one place knows.
+ if(u[1853]>0.&&here.share<1.&&ocean>0.){color=mix(color,rgb(1857u),ocean*(1.-here.share)*(1.-smoothstep(8.,80.,length(sitePoint(p).xz)*.001))*(1.-smoothstep(5000.,60000.,u[31])));}
+ let t=rgb(1828u)+planetBasis(p);
+ if(footprint<5.&&ocean<1.){
+   let grain=landGrain(t,g,footprint,here.share,here.cell,select(0.,1.,hasSurvey()))*grainOf(color)*(1.-ocean);
+   // Brighter land is a little less yellow.
+   color*=exp(grain*vec3f(1.,1.,1.2));
+ }
+ if(orb(19u)>1.5&&here.share<1.){
+   let s=sitePoint(p).xz*.001;let fill=surveyCoverage(s*1000.)*(1.-here.share);
+   if(fill>0.){
+     let addr=vec2u((.5+s*vec2f(1.,-1.)/.96)*1024.);
+     let chart=unpack4x8unorm(glyph[coastAt+802816u+addr.x+1024u*addr.y]).rgb;
+     color=mix(color,chart*chart*.85,fill);
+     urban=mix(urban,select(0.,chart.x*smoothstep(.44,.70,planetField(t.xz*450.,2u)),orb(19u)<2.5),fill);
+     ocean=mix(ocean,smoothstep(.15,.24,chart.z-chart.x),fill);
+   }
  }
  return PlanetMaterial(color,ocean,urban,tilted);
 }
-// Sunlight after Rayleigh, ozone and aerosol extinction, relative to an
-// overhead sun. A point h km up sees past the horizon of the ground.
-fn sunAir(l:f32,h:f32)->vec3f{
- let rise=l+.01772*sqrt(h);let up=max(0.,rise);
- let mass=exp(-h/8.)/(up+.025*exp(-11.*up))-1.;
- return smoothstep(-.016,.016,rise)*exp(vec3f(-.075,-.150,-.262)*mass);
-}
 fn planetCloudLight(l:f32)->vec3f{
- if(hasSurvey()){
-   let direct=sunAir(l,6.5)*(.10+.90*smoothstep(-.03,.62,l));
-   return vec3f(.0035,.0055,.0105)+vec3f(.030,.052,.090)*smoothstep(-.16,.12,l)+vec3f(1.,1.,1.02)*direct;
- }
- let background=mix(vec3f(.007,.012,.022),vec3f(.94,1.01,1.09),smoothstep(-.087,.55,l));
- return background+vec3f(.59,.105,.012)*exp(-sq((l-.058)/.12));
+ // The last light reaches the tops of the deck after the ground is dark. White
+ // clouds send back about two thirds of it.
+ return vec3f(.0035,.0055,.0105)+.28*planetSky(l)+sunAir(l,6.5)*(.63*(.16+.84*smoothstep(-.03,.62,l)));
 }
-fn planetScatter(l:f32)->vec3f{
- if(hasSurvey()){
-   let direct=sunAir(l,5.)*vec3f(.088,.155,.29)*smoothstep(-.09,.30,l);
-   let dusk=vec3f(.010,.022,.058)*(smoothstep(-.24,-.02,l)*(1.-smoothstep(.02,.30,l)));
-   return vec3f(.0016,.0030,.0075)+direct+dusk;
- }
- let lit=smoothstep(-.20,.26,l);
- return mix(vec3f(.003,.006,.017),vec3f(.088,.155,.29),lit)+vec3f(.49,.098,.007)*exp(-sq(l/.097));
-}
-fn planetTrans(mass:f32)->vec3f{return exp(vec3f(-.043,-.082,-.155)*mass);}
 // Evaluate the same three-dimensional cloud deck on the primary,
 // transmitter, reflected and direct visibility segments.
+var<private> cloudWay:f32; // how far away what one sees of it is, on average
 fn cloudOpacity(p:vec3f,d:vec3f,start:f32,end:f32,footprint:f32,direct:bool)->f32{
+ cloudWay=.5*(start+end);
  if(end<=start){return 0.;}
  let count=select(select(select(7,4,direct),2,footprint>=.7),1,footprint>=4.);
  let stepKm=(end-start)/f32(count);
- var depth=0.;
+ var depth=0.;var open=1.;var way=0.;
  for(var i=0;i<count;i++){
-   let pos=p+d*(start+stepKm*(f32(i)+.5))+vec3f(0.,0.,earthR);
+   let s=start+stepKm*(f32(i)+.5);
+   let pos=p+d*s+vec3f(0.,0.,earthR);
    let radius=length(pos);
    let height=(radius-earthR-baseKm)/(topKm-baseKm);
    let envelope=smoothstep(0.,.17,height)*(1.-smoothstep(.65,1.,height));
    depth+=planetCover(pos/radius,radius,footprint)*envelope;
-   if(depth*stepKm>11.){return 1.;}
+   let left=exp(-depth*stepKm);
+   way+=(open-left)*s;open=left;
+   if(depth*stepKm>11.){break;}
  }
- return 1.-exp(-depth*stepKm*select(.979,.755,count==1));
+ if(open<.999){cloudWay=way/(1.-open);}
+ return select(1.-exp(-depth*stepKm*select(.979,.755,count==1)),1.,depth*stepKm>11.);
 }
 // Height of the deck against the sun. Thicker cloud stands taller, so
 // one step towards the sun gives its slope and a second one its shadow.
@@ -3180,11 +7560,15 @@ fn cloudRelief(n:vec3f,radius:f32,footprint:f32,l:f32)->f32{
  if(flat<.03||l< -.06){return 1.;}
  s/=flat;
  let grain=max(1.5*footprint,9.);let a=max(11.,1.4*footprint);let b=3.1*a;let rise=max(.045,l+.045);
- let here=1.-exp(-3.2*planetCover(n,radius,grain));
- let near=1.-exp(-3.2*planetCover(normalize(n+s*(a/radius)),radius,grain));
- let far=1.-exp(-3.2*planetCover(normalize(n+s*(b/radius)),radius,grain));
- let facing=(rise-7.5*(near-here)/a*flat)/rise;
- let shade=smoothstep(-.4,2.4,7.5*(far-here)-b*rise/flat);
+ // Here, a little towards the star, and further on.
+ var over=vec3f(0.);
+ for(var i=0;i<3;i++){
+   var at=n;
+   if(i>0){at=normalize(n+s*(select(a,b,i==2)/radius));}
+   over[i]=1.-exp(-3.2*planetCover(at,radius,grain));
+ }
+ let facing=(rise-7.5*(over.y-over.x)/a*flat)/rise;
+ let shade=smoothstep(-.4,2.4,7.5*(over.z-over.x)-b*rise/flat);
  return clamp(facing,.34,1.35)*(1.-.45*shade);
 }
 fn risingOpacity(p:vec3f,n:vec3f,d:vec3f,path:f32,cone:f32)->f32{
@@ -3202,25 +7586,70 @@ fn streetVector(d:vec3f)->vec3f{
  if(u[1803]==0.){return d.xzy;}
  return vec3f(dot(d,rgb(1837u)),dot(d,rgb(1840u)),dot(d,rgb(1843u)));
 }
+// The streets of a town lie higher than the sea or the lake beside it. The sphere
+// of the planet is that water: u[1156] metres below the streets, and so many more
+// for a lake at another height that a ray has met.
+var<private> deeper:f32=0.;
 fn sitePoint(p:vec3f)->vec3f{
- if(u[1803]!=0.){return rgb(1846u)+streetVector(p-rgb(1849u))*1000.;}
- return vec3f(orb(20u)+p.x,p.z,orb(21u)+p.y)*1000.;
+ let down=vec3f(0.,u[1156]+deeper,0.);
+ if(u[1803]!=0.){return rgb(1846u)+streetVector(p-rgb(1849u))*1000.-down;}
+ return vec3f(orb(20u)+p.x,p.z,orb(21u)+p.y)*1000.-down;
 }
-fn orbitPoint(p:vec3f)->vec3f{
+fn orbitPoint(at:vec3f)->vec3f{
+ let p=at+vec3f(0.,u[1156]+deeper,0.);
  if(u[1803]!=0.){return rgb(1849u)+orbitVector(p-rgb(1846u))*.001;}
  return p.xzy*.001-vec3f(orb(20u),orb(21u),0.);
 }
+fn overSphere(p:vec3f)->f32{let o=orbitPoint(p);return 1000.*(o.z+dot(o,o)/(2.*earthR));}
+// Water on the slopes of a real place, where satellites saw it. The facets of its
+// mesh are coarse, and only their corners lie as high as the land does: the lowest
+// one of them is the level of the sea or the lake beside it. The water is where the
+// ray comes down to that level, and what rises above it on the way is the shore. A
+// lake that the mesh has missed lies on the slope that it hides in.
+const lakeName=1728.;
+// All else that the planet shows. Nothing of it waits for a ray.
+const planetName=1856.;
+// A mountain or a house of the place may hide what this water mirrors.
+var<private> besidePlace:bool;
+fn overWater(q:vec3f,r:vec3f,h:Hit)->bool{
+ if(h.kind!=20||h.triangle==0u||u[1853]<=0.){return false;}
+ let p=q+r*h.t;let pixel=streetFootprint(h.t);
+ let b=load4(h.triangle+2u,false);let c=load4(h.triangle+3u,false);
+ let high=vec3f(overSphere(load4(h.triangle,false).xyz),overSphere(load4(h.triangle+1u,false).xyz),overSphere(vec3f(b.x,c.xy)));
+ let here=groundUnder(p,pixel,r.y);let seen=here.share>.5;let mark=fract(b.w);
+ // Without the pictures of a satellite there is what the map has marked, and beside a
+ // sea all that lies as low. On a quay the map is always right.
+ if(mark>.6||select(mark<.25&&(u[1157]<=0.||most(high)>.4),here.water<=.5,seen)){return false;}
+ let up=overSphere(q);let own=overSphere(p);
+ deeper= -least(high);
+ if(up>0.){
+   let o=orbitPoint(q);let v=orbitVector(r);
+   let b0=dot(o,v)+earthR*v.z;let c0=dot(o,o)+2.*earthR*o.z;let disc=b0*b0-c0;
+   if(disc>=0.&&b0<0.){
+     let there=groundUnder(q+r*(1000.*max(0.,c0)/(-b0+sqrt(disc))),pixel,r.y);
+     if(there.share<=.5||there.water>.5){return true;}
+   }
+ }
+ deeper=0.;
+ if(r.y> -.35){return false;}
+ deeper= -own;
+ return true;
+}
 // From orbit the measured cloud and one planetary atmosphere are all
 // there is. The deck and the haze of the district take over during the
-// descent. Travel is the distance in km from the eye to this segment.
-fn approachShare(travel:f32)->f32{
- return select(1.,1.-smoothstep(9.,30.,travel),hasSurvey());
+// descent, for the whole picture at once: what lies far away under a low
+// eye is seen through the same air as what lies near.
+fn approachShare()->f32{
+ return select(1.,1.-smoothstep(9.,30.,orb(15u)),hasSurvey()||u[1853]>0.);
 }
-fn lowerClouds(q:vec3f,r:vec3f,reach:f32,eventIn:Event,travel:f32)->Event{
+fn lowerShare(q:vec3f)->f32{return select(1.,districtAir(q)*approachShare(),hasSurvey()||u[1853]>0.);}
+fn lowerClouds(q:vec3f,r:vec3f,reach:f32,coarse:bool)->vec4f{
+ let share=lowerShare(q);
+ if(share<=0.){return vec4f(0.,0.,0.,1.);}
+ return mix(vec4f(0.,0.,0.,1.),cloudSegment(q,r,reach,coarse),share);
+}
+fn behindClouds(layer:vec4f,eventIn:Event)->Event{
  var e=eventIn;
- let share=select(1.,districtAir(q)*approachShare(travel),hasSurvey());
- if(share<=0.){return e;}
- let layer=mix(vec4f(0.,0.,0.,1.),cloudSegment(q,r,reach,false),share);
  e.light=layer.xyz+layer.w*e.light;
  e.weight*=layer.w;
  return e;
@@ -3229,11 +7658,21 @@ fn paved(p:vec3f)->bool{
  let xz=p.xz+vec2f(u[55],u[56]);
  let span=max(abs(xz.x),abs(xz.y));
  if(span<312.){return true;}
- if(span>2400.){return false;}
+ if(span>2400.||u[1863]>0.){return false;}
  let ij=floor(xz/81.);
  let radius=length((ij+.5)*81.);
  let parcels=.63*cellSeed(ij.x,ij.y)+.37*noise(ij*.17,2048u);
  return parcels>smoothstep(405.,select(595.,2320.,u[1388]>0.),radius);
+}
+// What a ray meets is part of the place, or of the planet around it. A pin at sea has
+// waves of its own, but no land in them, and from high above there is one sea.
+fn ofPlace(kind:i32,p:vec3f)->bool{
+ if(kind==4&&u[63]==4.){
+   if(placeShare()<.5){return false;}
+   let here=groundUnder(p,1.,1.);
+   return here.share*(1.-here.bank)<.5;
+ }
+ return kind>0||(kind==0&&paved(p));
 }
 fn districtAir(p:vec3f)->f32{
  let xz=p.xz+vec2f(u[55],u[56]);
@@ -3242,7 +7681,9 @@ fn districtAir(p:vec3f)->f32{
  let envelope=.72+.28*noise(.000129*xz,2048u);
  return 1.-smoothstep(5100.,53000.*envelope,sqrt(r2));
 }
+// The air of a real place does not end at the edge of its map.
 fn airFraction(q:vec3f,r:vec3f,reach:f32)->f32{
+ if(u[1853]>0.){return 1.;}
  if(reach<1.){return districtAir(q);}
  let xz=q.xz+vec2f(u[55],u[56]);
  if(length(xz)<5100.&&length(xz+reach*r.xz)<5100.){return 1.;}
@@ -3257,186 +7698,405 @@ fn airFraction(q:vec3f,r:vec3f,reach:f32)->f32{
  let m=.5*(start+end);let d=.387298335*(end-start);
  return (end-start)/(18.*reach)*(5.*districtAir(q+r*(m-d))+8.*districtAir(q+r*m)+5.*districtAir(q+r*(m+d)));
 }
-fn escapeCloud(p:vec3f,d:vec3f,b:f32,disc:f32)->f32{
- if(disc+layerHi<=0.){return 0.;}
+// The high clouds that a ray meets before it leaves the globe: near ones on its
+// way down, and far ones on its way up or around its lowest point. How much of
+// what is behind them they hide (x near, y far), and how far away they are.
+fn escapeCloud(p:vec3f,d:vec3f,b:f32,disc:f32)->vec4f{
+ if(disc+layerHi<=0.){return vec4f(0.);}
  let radius=sqrt(disc+layerHi);let t= -b;
  let start=max(0.,t-radius);let end=t+radius;
- if(end<=start){return 0.;}
+ if(end<=start){return vec4f(0.);}
  let footprint=.5*(start+end)/focalPixels();
- if(disc+layerLo<=0.){return cloudOpacity(p,d,start,end,footprint,false);}
- let chord=sqrt(disc+layerLo);
- let first=cloudOpacity(p,d,start,t-chord,footprint,false);
- let second=cloudOpacity(p,d,max(0.,t+chord),end,footprint,false);
- return 1.-(1.-first)*(1.-second);
+ // A ray that dips below the clouds goes through them twice.
+ let dips=disc+layerLo>0.;let chord=sqrt(max(0.,disc+layerLo));
+ var seen=vec4f(0.);
+ for(var i=select(1,0,dips);i<2;i++){
+   var enter=start;var leave=end;
+   if(i==0){leave=t-chord;}else if(dips){enter=max(0.,t+chord);}
+   seen[i]=cloudOpacity(p,d,enter,leave,footprint,false);seen[i+2]=cloudWay;
+ }
+ return seen;
+}
+// How much of the light on the open ground is that of the place below. One
+// picture has one exposure, for the houses and for the country around them.
+fn placeShare()->f32{return select(0.,1.-smoothstep(9.,30.,orb(15u)),orb(29u)>0.||u[1801]>0.);}
+// The light that the wide country below that place sends up.
+fn landGlow(n:vec3f,l:f32)->vec3f{
+ var land=vec3f(.15);
+ if(hasSurvey()){land=surveyWide(surveyUnder(planetBasis(n)));}
+ return (planetSky(l)+sunAir(l,0.)*max(0.,l))*land;
+}
+// The light of both, behind the air in front of them, times what they hide.
+fn highDeck(k:vec4f,n:vec3f,lit:vec3f,b:f32,c:f32,turn:f32,around:f32,light:f32,eye:f32,high:f32)->vec3f{
+ var sum=vec3f(0.);
+ if(high<=0.||k.x+k.y<=0.){return sum;}
+ let glow=landGlow(n,light);
+ if(k.x>0.){
+   alongAir(b,c,turn,around,k.z,1.,orb(15u));let open=overLand(glow);
+   sum=(airAdds+open*lit*((.65+.38*k.x)*(.58+.42*smoothstep(baseKm,topKm,eye))))*k.x;
+ }
+ if(k.y>0.){
+   alongAir(b,c,turn,around,k.w,1.,orb(15u));let open=overLand(glow);
+   sum+=(airAdds+open*lit*(.32+.47*k.y))*((1.-k.x)*k.y);
+ }
+ return sum;
+}
+// The open sky: from the street the one of the place, from above its roofs that of
+// the planet. bright: how much more a camera at the place takes in. airAdds and
+// airLeft are those of the whole ray.
+fn openAir(d:vec3f,n:vec3f,column:f32,b:f32,c:f32,turn:f32,around:f32,light:f32,bright:f32,high:f32)->vec3f{
+ airAdds=vec3f(0.);airLeft=vec3f(1.);var light0=vec3f(0.);
+ if(high<1.){light0=clearSky(streetVector(d),true,column)*(1.-high);}
+ if(high>0.){alongAir(b,c,turn,around,1e6,1.,orb(15u));airAdds=(airAdds+airGlow*landGlow(n,light))*bright;}
+ return light0+airAdds*high;
+}
+// The sky over a point of the ground, in the direction d. l: sine of the height of the
+// sun there. ours: how much of the light is that of the place below the eye.
+fn clearOver(n:vec3f,d:vec3f,l:f32,ours:f32)->vec3f{
+ var light=planetSky(l)*(.47+.48*sq(1.-saturate(dot(n,d))));
+ if(ours>0.){light=mix(light,clearSky(streetVector(d),true,1.),ours);}
+ return light;
+}
+// The same behind the high clouds, from which the light of their underside comes, and
+// behind those of the place. a: what the high ones hide (risingOpacity).
+fn cloudedOver(p:vec3f,n:vec3f,d:vec3f,l:f32,clear:vec3f,a:f32)->vec3f{
+ var light=mix(clear,planetCloudLight(l)*(.077+.37*smoothstep(-.17,.31,l)),a);
+ if(orb(29u)>0.){
+   let spot=sitePoint(p);
+   light=mix(light,cloudLight(overIce(light,spot,streetVector(d)),spot,streetVector(d),cloudReach,true),districtAir(spot));
+ }
+ return light;
+}
+// What the sea mirrors of an open sky: the mean of all that seaRay() can draw. A moving
+// picture has one look at each point, and no chance may be left in it. way: where most
+// of it comes from. share: the part of all light that is mirrored.
+struct SeaSky{light:vec3f,share:f32,way:vec3f}
+// Eight faces are enough for that: where each stands among all (at, turn) and its weight,
+// as tests/reference/faces.c finds them. They are off by .6 % on average.
+const seaFaces=array<vec3f,8>(vec3f(.0210,.0803,.0416),vec3f(.0865,.7772,.1319),vec3f(.3133,.3143,.2505),vec3f(.8071,.5770,.2399),vec3f(.4847,.9246,.1506),vec3f(.5689,.0310,.0895),vec3f(.9416,.1421,.0650),vec3f(.9828,.9634,.0305));
+fn seaSky(level:vec3f,n:vec3f,d:vec3f,mss:f32,l:f32,ours:f32)->SeaSky{
+ let w=wavesFrom(level,d,mss);var sum=vec3f(0.);var way=vec3f(0.);var all=0.;
+ for(var i=0;i<8;i++){
+   let f=waveFace(w,d,seaFaces[i].x,seaFaces[i].y);let part=f.part*seaFaces[i].z;
+   sum+=clearOver(n,f.back,l,ours)*part;way+=f.back*part;all+=part;
+ }
+ return SeaSky(sum/all,all,normalize(way));
+}
+// What a ray brings that meets nothing on its way from the sea to the sky. Near a real
+// place there may be a mountain or a house in it. One that goes to the sun, sunward,
+// brings nothing else.
+var<private> awaited:vec3f;
+var<private> awaiting=false;
+var<private> sunward=false;
+// The high clouds, and the air down to their foot, that lie in front of all that an eye
+// above them sees below: their light, what they leave of the rest, and where they end.
+struct UpperAir{light:vec3f,left:vec3f,end:f32}
+fn upperAir(p:vec3f,d:vec3f,b:f32,c:f32,disc:f32,bright:f32)->UpperAir{
+ let polar=polarStar();
+ let start=max(0.,(c-layerHi)/(-b+sqrt(disc+layerHi)));
+ let end=(c-layerLo)/(-b+sqrt(disc+layerLo));
+ let n=planetNormal(p+d*end);let l=dot(n,polar);let footprint=(start+end)*.5/focalPixels();
+ let opacity=cloudOpacity(p,d,start,end,footprint,false);
+ if(byHeat()){return UpperAir(vec3f(.1*opacity),vec3f(1.-opacity),end);}
+ alongAir(b,c,dot(d,polar),dot(p,polar)+earthR*polar.z,end,1.,orb(15u));
+ var cloud=planetCloudLight(l)*(opacity*(.65+.38*opacity)*(.58+.42*smoothstep(baseKm,topKm,p.z)));
+ if(hasSurvey()&&opacity>.004){cloud*=cloudRelief(n,earthR+baseKm,footprint,l);}
+ // What is on a detour here comes from the clouds and the country below. The air
+ // under the clouds has all of its own light already, so none is added to that.
+ return UpperAir((airAdds+airGlow*(cloud+landGlow(n,l)*(1.-opacity))+airLeft*cloud)*bright,airLeft*(1.-opacity),end);
+}
+// Space with its stars. dist/heavens.js says how its table is read: a cube of cells, each
+// with the stars whose light can reach it. A star is a point, so its light goes to the
+// pixels around it in the same amounts whatever the lens. What a lens scatters of a bright one
+// is wider.
+fn starlight(d:vec3f)->vec3f{
+ var sum=vec3f(.0011,.0016,.0024);
+ let at=u32(u[2310]);
+ if(at==0u){return sum;}
+ var e=streetVector(d);
+ // The air lifts what stands low: by half a degree at the horizon.
+ if(e.y>-.03){e.y-=.000297/(max(0.,e.y)+.028)*saturate(1.-u[1819]/60.);e=normalize(e);}
+ e=vec3f(dot(rgb(at),e),dot(rgb(at+3u),e),dot(rgb(at+6u),e));
+ let s=abs(e);let a=select(select(2u,1u,s.y>=s.z),0u,s.x>=s.y&&s.x>=s.z);
+ let q=vec2f(e[(a+1u)%3u],e[(a+2u)%3u])/s[a];let far=1.+dot(q,q);
+ let cell=min(vec2f(23.),floor((q+1.)*12.));let table=at+9u;
+ let head=u32(u[table+(2u*a+u32(e[a]<0.))*576u+u32(cell.y)*24u+u32(cell.x)]);
+ let first=table+3456u+2u*(head&65535u);
+ let pixel=max(1./focalPixels(),.00004);let tight=.5/sq(.62*pixel);let wide=.5/sq(2.6*pixel+.00045);
+ for(var i=0u;i<(head>>16u);i++){
+   let w=u32(u[first+2u*i]);let look=u32(u[first+2u*i+1u]);
+   let gap=(cell-.25+vec2f(f32(w&4095u),f32(w>>12u))*(1.5/4096.))/12.-1.-q;
+   // The square of the angle between them, from the plane of the face.
+   let r=(dot(gap,gap)-sq(dot(gap,q))/far)/far;
+   let flux=u[2313]*exp(-.921034*(f32(look&255u)*(13./255.)-5.));let bv=f32((look>>8u)&255u)*(3.5/255.)-.5;
+   let glow=flux*.3183*(.93*tight*exp(-min(40.,r*tight))+.07*wide*exp(-min(40.,r*wide)));
+   sum+=vec3f(.8+.3*bv,.99-.05*bv,1.2-.44*min(bv,2.))*glow;
+ }
+ return sum;
+}
+fn warmVault(p:vec3f,d:vec3f)->vec3f{
+ let way=streetVector(d);let clear=vec3f(warmSky(way.y));
+ if(orb(29u)>0.||u[1801]>0.){return cloudLight(clear,sitePoint(p),way,22000.,quick);}
+ return clear;
 }
 fn planetStep(p:vec3f,d:vec3f,depth:i32,medium:i32,limit:i32)->Event{
- let polar=polarStar();
+ let polar=polarStar();let ours=placeShare();let bright=select(1.,airGain,ours>0.);
  if(medium==2){
-   let n=planetNormal(p);
-   let a=risingOpacity(p,n,d,pathLength,diffuseCone);let l=dot(n,polar);
-   let light=planetScatter(l)*(.47+.48*sq(1.-saturate(dot(n,d))));
-   let under=planetCloudLight(l)*(.077+.37*smoothstep(-.17,.31,l));
-   var background=mix(light,under,a);
-   if(orb(29u)>0.){
-     let spot=sitePoint(p);
-     let local=cloudLight(background,spot,streetVector(d),22000.,true);
-     background=mix(background,local,districtAir(spot));
-   }
-   return finishPath(background*select(1.,u[51],medium== -2));
+   if(awaiting){return finishPath(awaited);}
+   let n=planetNormal(p);let l=dot(n,polar);
+   return finishPath(cloudedOver(p,n,d,l,clearOver(n,d,l,ours),risingOpacity(p,n,d,pathLength,diffuseCone)));
  }
  let b=dot(p,d)+earthR*d.z;
  let c=dot(p,p)+2.*earthR*p.z;
  let disc=b*b-c;
  if(disc<0.||b>=0.){
+   if(byHeat()){return finishPath(warmVault(p,d));}
    let edge=select(sqrt(max(0.,earthR*earthR-disc))-earthR,max(0.,p.z),b>=0.);
-   let star=planetBasis(d)*936.;
-   let cell=vec3u(vec3i(floor(star)));
-   let key=cell.x*3517u+cell.y*9137u+cell.z*123217u;
-   var space=vec3f(.0018,.0035,.007);
-   if(unit(key)>.998){
-     let delta=fract(star)-.5;
-     space+=vec3f(.67,.81,1.)*(4.*sq(unit(key+1u))*saturate(1.-4.*dot(delta,delta)));
-   }
-   if(edge>310.||medium==1){return finishPath(space);}
+   let moon=moonSeen(streetVector(d))*vec4f(vec3f(select(1.,0.,medium== -2)),1.);let space=starlight(d)*(1.-moon.a);
+   // Outside the air nothing takes light from the sun.
+   if(edge>310.||medium==1){return finishPath(space+moon.rgb+vec3f(1.826,1.858,1.926)*(bright*select(0.,sunDisc(streetVector(d),0.),medium== -1)));}
    let n=planetNormal(p+d*max(0.,-b));
-   var halo=planetScatter(dot(n,polar))*(2.37*exp(-edge/24.)+.28*exp(-edge/76.));
-   if(hasSurvey()){
-     // Optical depth of a grazing ray at its tangent height. The three
-     // channels saturate at different heights, which leaves a blue rim.
-     let sunny=dot(n,polar);
-     let full=1.-exp(-vec3f(.056,.128,.265)*(70.7*exp(-edge/8.4))-vec3f(11.*exp(-edge/2.1)));
-     let beam=sunAir(sunny,min(40.,edge)+2.)*smoothstep(-.13,.34,sunny);
-     let glow=vec3f(.50,.62,.80)*beam+vec3f(.012,.030,.085)*smoothstep(-.27,-.03,sunny);
-     halo=full*glow+vec3f(.0032,.0068,.0030)*exp(-sq((edge-95.)/7.));
-   }
-   let rho=exp(-max(0.,p.z)/8.);
+   let turn=dot(d,polar);let sunny=dot(n,polar);let around=dot(p,polar)+earthR*polar.z;
+   // Slant optical depth of the air of an invented world is finite at the limb.
+   let high=aloft(p.z);let rho=exp(-max(0.,p.z)/8.);
    let tauAir=(.147+.21*u[49])/sqrt(.0016+sq(max(0.,d.z)));
-   let tr=exp(-tauAir*rho);
-   let daylight=clearSky(streetVector(d),true,(1.-tr)/(1.-exp(-tauAir)));
-   let cloud=escapeCloud(p,d,b,disc);
-   let layer=planetCloudLight(dot(n,polar))*(.32+.47*cloud);
-   let tangent=1.-exp(-max(0.,-b)/194.);
-   let beyond=space*exp(-day*18.*rho)+halo*tangent;
-   let solar=select(clearSky(streetVector(d),false,0.),vec3f(0.),medium== -2);
-   var background=daylight+mix(solar+tr*beyond,tr*layer,cloud);
+   let gone=1.-exp(-tauAir*rho);let tr=mix(1.-gone,1.,high);
+   // From above most of the air its edge is thin.
+   let fine=smoothstep(8.,22.,p.z);
+   let daylight=openAir(d,n,gone/(1.-exp(-tauAir)),b,c,turn,around,sunny,bright,high)+townGlow(d.z)*(1.-high);
+   let left=airLeft;
+   let clouds=escapeCloud(p,d,b,disc);
+   let cloud=1.-(1.-clouds.x)*(1.-clouds.y);
+   // From the street the high cloud is behind the local column.
+   let layer=mix(planetCloudLight(sunny)*((.32+.47*cloud)*cloud),highDeck(clouds,n,planetCloudLight(sunny),b,c,turn,around,sunny,max(0.,p.z),high)*bright-daylight*cloud,high);
+   // Airglow is a thin shell near 95 km that is visible against the night.
+   let beyond=mix(vec3f(1.),left,high)*space*exp(-day*18.*rho-150./bright*high*dot(daylight,vec3f(.2126,.7152,.0722)))+vec3f(.0032,.0068,.0030)*(exp(-sq((edge-95.)/7.))*(1.-exp(-max(0.,-b)/194.))*fine);
+   // Above most of the air the sun is white.
+   let solar=mix(sunlight,sunAir(sunny,max(0.,p.z))*bright,high)*select(sunDisc(streetVector(d),1.-high),0.,medium== -2)+moon.rgb*tr;
+   var background=daylight+(solar+tr*beyond)*(1.-cloud)+tr*layer;
    if(orb(29u)>0.||u[1801]>0.){
-     background=cloudLight(background,sitePoint(p),streetVector(d),22000.,quick);
+     background=overIce(background,sitePoint(p),streetVector(d));
+     background=cloudLight(background,sitePoint(p),streetVector(d),cloudReach,quick);
+     background+=bowLight(streetVector(d));
+     background+=boltLight(streetVector(d));
    }
    return finishPath(background*select(1.,u[51],medium== -2));
  }
  let t=max(0.,c)/(-b+sqrt(disc));
+ if(medium== -1&&p.z>baseKm){
+   let above=upperAir(p,d,b,c,disc,bright);
+   return passSegment(above.light,above.left,p+d*above.end,d,1);
+ }
+ let parent=planetGround(p,d,b,c,disc,t,depth,limit);
+ let q=sitePoint(p);
+ if((orb(29u)>0.||u[1801]>0.)&&districtAir(q)>0.){return behindClouds(lowerClouds(q,streetVector(d),t*1000.,false),parent);}
+ return parent;
+}
+// The ground that a ray p, d meets after t km, through the air in front of it.
+fn planetGround(p:vec3f,d:vec3f,b:f32,c:f32,disc:f32,t:f32,depth:i32,limit:i32)->Event{
+ let polar=polarStar();let ours=placeShare();let bright=select(1.,airGain,ours>0.);
  let ground=p+d*t;
  let n=planetNormal(ground);
- let mu=min(1.,sqrt(disc)/earthR);let l=dot(n,polar);
- var mass=(1.-exp(-max(0.,p.z)/8.))/sqrt(.0016+mu*mu);
- if(medium== -1&&p.z>baseKm){
-   let start=max(0.,(c-layerHi)/(-b+sqrt(disc+layerHi)));
-   let end=(c-layerLo)/(-b+sqrt(disc+layerLo));
-   let contact=p+d*end;let cl=dot(planetNormal(contact),polar);
-   let opacity=cloudOpacity(p,d,start,end,(start+end)*.5/focalPixels(),false);
-   let tr=planetTrans((exp(-baseKm/8.)-exp(-p.z/8.))/sqrt(.003+mu*mu));
-   var cloud=planetCloudLight(cl)*(opacity*(.65+.38*opacity)*(.58+.42*smoothstep(baseKm,topKm,p.z)));
-   if(hasSurvey()&&opacity>.004){
-     cloud*=cloudRelief(planetNormal(contact),earthR+baseKm,(start+end)*.5/focalPixels(),cl);
-   }
-   let source=(1.-tr)*planetScatter(cl)+tr*cloud+planetScatter(cl)*(1.10*exp(-mu*14.)*(1.-exp(-(p.z-baseKm)*.13)));
-   return passSegment(source,tr*(1.-opacity),contact,d,1);
- }
- if(medium==1){mass=(1.-exp(-baseKm/8.))/sqrt(.0016+mu*mu);}
- var tr=planetTrans(mass);var scatter=(1.-tr)*planetScatter(l);
- let surface=planetDiffuse(ground,n);
- var lamps=vec3f(1.,.46,.10)*(surface.urban*2.4*(1.-smoothstep(-.17,.10,l)));
- if(hasSurvey()){
-   lamps=mix(vec3f(1.,.52,.17),vec3f(1.,.80,.52),saturate(surface.urban))*(surface.urban*1.7*(1.-smoothstep(-.14,.02,l)));
- }
- let daylight=smoothstep(-.19,.28,l);
- var solar=mix(vec3f(1.17,.38,.16),vec3f(1.58,1.55,1.52),smoothstep(.018,.33,l));
- var beam=max(0.,l);
- if(hasSurvey()){
-   solar=vec3f(1.62,1.60,1.56)*sunAir(l,0.);
-   beam=select(0.,max(0.,dot(surface.relief,polar))*smoothstep(-.02,.02,l),l> -.02);
- }
- if(beam>0.){
-   beam*=1.-risingOpacity(ground,n,polar,pathLength+t,0.);
-   if(orb(29u)>0.){
-     let spot=sitePoint(ground);
-     beam*=mix(1.,cloudShadow(spot),districtAir(spot)*approachShare(pathLength));
-   }
- }
- let incident=vec3f(.017,.022,.036)+vec3f(.073,.090,.110)*daylight+solar*beam;
- var direct=incident*surface.albedo+lamps;
- var continuation:vec3f;var weight:vec3f;
- if(surface.ocean>.5){
-   let F=waterReflectance(mu);
-   let reflected=d+n*(2.*mu);
-   let glint=pow(saturate(dot(reflected,polar)),86.);
-   if(hasSurvey()){
-     // Cox and Munk slope statistics. Wind roughens the surface in broad
-     // patches, so the glitter shows slicks and streaks, never a disc.
-     let middle=normalize(polar-d);
-     let up=max(.05,dot(n,middle));let t2=1./(up*up)-1.;
-     let at=planetBasis(n)*earthR;
-     let gust=.6*cloudVolume(.0061*at)+.4*cloudVolume(.037*at.xzy);
-     let mss=.005+.055*gust*gust;
-     // Close up the patch breaks into wind lanes and single swells.
-     let detail=1.-smoothstep(.25,2.5,(pathLength+t)/focalPixels());
-     let lanes=cloudVolume(at*vec3f(.9,.35,.9)+4.);let swell=cloudVolume(at.zxy*vec3f(5.3,3.1,4.7));
-     let chop=mix(1.,.10+1.5*lanes*(.35+1.1*swell),detail);
-     let energy=waterReflectance(max(.02,dot(middle,polar)))*exp(-t2/mss)/(4.*mss*max(.12,mu)*sq(sq(up)));
-     direct=direct*(1.-F)+solar*(min(2.6,energy*chop)*select(0.,beam/max(l,.02),l>0.));
-   }else{direct=direct*(1.-F)+solar*(38.*glint*F*beam);}
-   continuation=normalize(reflected+cosineRay(n)*.092);
-   weight=vec3f(F);
- }else{
-   continuation=cosineRay(n);
-   weight=surface.albedo*(.66+.24*daylight);
- }
- let q=sitePoint(p);let spot=sitePoint(ground);
+ let mu=min(1.,sqrt(disc)/earthR);let l=dot(n,polar);let view=dot(d,polar);let around=dot(p,polar)+earthR*polar.z;
+ // Air is the same everywhere. Only the dust of a place lies over its own country.
+ let q=sitePoint(p);
  let reach=t*1000.;
  let low=orb(29u)>0.||u[1801]>0.;
+ var near=0.;var same=0.;var dust=1.;
  if(low){
-   let f=airFraction(q,streetVector(d),reach)*approachShare(pathLength);
-   if(f>0.){
-     let local=streetTransmittance(reach,max(0.,q.y),0.).x;
-     let optical= -log(max(1.e-25,local))*f;
-     let remote=planetTrans(mass*(1.-f));
-     let through=exp(-optical);
-     tr=remote*through;
-     scatter=mix(mist,(1.-remote)*planetScatter(l),through);
+   near=airFraction(q,streetVector(d),reach)*approachShare();same=airShare(reach,max(0.,q.y),0.);
+   if(near*same>0.){dust=mix(1.,dusty(),near);}
+ }
+ alongAir(b,c,view,around,t,dust,orb(15u));var tr=overLand(landGlow(n,l));var scatter=airAdds*bright;
+ planetFall=mu;planetReach=pathLength+t;besidePlace=false;
+ var surface=planetDiffuse(ground,n);
+ if(byBand()){surface.albedo=mix(beyondInk(-1,surface.albedo,false),vec3f(.004),surface.ocean);surface.urban=0.;}
+ if(byHeat()){
+   let warm=warmth(-1,surface.albedo,vec3f(0.),vec3f(0.,1.,0.),d,1.,surface.albedo.y>1.03*surface.albedo.x,0.,false,false);
+   let land=mix(warm.y+warm.x*(max(0.,l)*u[2179]+.73*u[2180]),u[2174],surface.ocean);
+   return finishPath(vec3f(mix(.9,land,exp(-1000.*u[2196]*min(t,8./max(.02,mu))))));
+ }
+ let lamps=townLight(surface.urban,l);
+ let daylight=smoothstep(-.19,.28,l);
+ var solar=sunAir(l,0.);
+ var beam=select(0.,max(0.,dot(surface.relief,polar))*smoothstep(-.02,.02,l),l> -.02);
+ // The waves of the sea, and what a moving view needs of the sky: on water from where
+ // most of its light comes, on land the mean, for which slanted rays have a longer way
+ // through the clouds (Elsasser).
+ let wet=surface.ocean>.5;let far=1.-saturate(4.*ours);
+ var level=n;var rough=.018;var mss=0.;var open:SeaSky;var above=n;var cone=1.2;
+ if(wet){
+   if(hasSurvey()){
+     let slopes=seaSlopes(planetBasis(n)*earthR,(pathLength+t)/focalPixels());mss=slopes.w;rough=mss;var lean=slopes.xyz;
+     // The waves around a place are its own (dist/water.js).
+     let trains=u[waterIndex+1912u];
+     if(ours>0.&&trains>0.){
+       let calm=ours*sheltered(sitePoint(ground));let own=sq(u[waterIndex+1915u])/(8.*trains);
+       mss=mix(mss,fineRipples+own,calm);rough=mix(rough,own,calm);lean*=1.-calm;
+     }
+     level=normalize(n+lean);
+   }
+   diffuseCone=max(diffuseCone,1.4*sqrt(rough));
+   if(quick){open=seaSky(level,n,d,rough,l,ours);above=open.way;cone=diffuseCone;}
+ }
+ // The clouds before the sun and before that sky.
+ var hides=vec2f(0.);
+ for(var i=0;i<2;i++){
+   if((i==0&&beam<=0.)||(i==1&&!(quick&&(wet||far>0.)))){continue;}
+   hides[i]=risingOpacity(ground,n,select(polar,above,i==1),pathLength+t,select(0.,cone,i==1));
+ }
+ if(beam>0.){
+   beam*=1.-hides.x;
+   if(orb(29u)>0.){
+     let spot=sitePoint(ground);
+     beam*=mix(1.,cloudShadow(spot),districtAir(spot));
    }
  }
- let parent=scatterPath(scatter+tr*direct,tr*weight,ground,continuation,2);
- if(low&&districtAir(q)>0.){return lowerClouds(q,streetVector(d),reach,parent,pathLength);}
- return parent;
+ // The continuation brings a part of the sky, and at night a trace of light is left.
+ let later=.66+.24*daylight;
+ var fill=planetSky(l)*(1.-.55*later)+vec3f(.017,.022,.036)*(1.-daylight);
+ if(ours>0.){
+   // As on a level street. A still samples a part of the sky on land. A moving view
+   // takes the mean of it.
+   // Its light is that of the planet for eyes far above (streetLighting).
+   let own=saturate(4.*ours);
+   fill=mix(fill,select(select(ambient*.4672,openFill,quick),ambient*.73,surface.ocean>.5),own);
+   solar=mix(solar,sunlight,own);
+ }
+ let incident=fill+solar*beam;
+ var direct=incident*surface.albedo+lamps;
+ var continuation=n;var weight=vec3f(0.);var held=vec3f(0.);
+ if(wet){
+   var glint:f32;
+   if(hasSurvey()){
+     glint=min(sunImage,sunOnWater(level,d,polar,mss))*select(0.,beam/max(l,.02),l>0.);
+   }else{glint=38.*waterReflectance(mu)*beam*pow(saturate(dot(d+n*(2.*mu),polar)),86.);}
+   // From high above nobody can tell what hides the sun from a wave.
+   besidePlace=ours>0.&&u[1853]>0.&&districtAir(sitePoint(ground))>0.;
+   let apart=select(0.,ours,besidePlace&&depth<limit&&(!quick||depth==0));
+   let luma=vec3f(.2126,.7152,.0722);
+   if(quick){
+     let mirror=cloudedOver(ground,n,open.way,l,open.light,hides.y)*open.share;let image=solar*glint;
+     direct=mirror+image+direct*(1.-open.share);
+     if(apart>0.){
+       // One ray looks whether there is something in the way, to the sky or to the sun.
+       // If it finds nothing it brings back just what was taken off here.
+       let own=dot(image,luma);let share=min(.9,own/(own+dot(mirror,luma)+1.e-6));
+       held=image*(apart/share);var brought=1.;sunward=random()<share;
+       if(sunward){continuation=polar;}
+       else{
+         // The sky of that wave face, behind the same clouds as all of it.
+         let drawn=seaRay(level,d,rough);continuation=drawn.ray;brought=drawn.weight*apart/(1.-share);
+         held=clearOver(n,continuation,l,ours)*mirror/max(vec3f(1.e-9),open.light*open.share)*brought;
+       }
+       weight=vec3f(brought);awaiting=true;
+     }
+   }else{
+     let mirrored=seaRay(level,d,rough);
+     direct*=1.-mirrored.share;
+     continuation=mirrored.ray;
+     weight=vec3f(mirrored.weight);
+     direct+=solar*(glint*(1.-apart));
+     if(apart>0.){
+       // One ray goes to the sky or to the sun, each as often as it brings light. As long
+       // as nothing stands in their way all of them bring the same.
+       let image=solar*(glint*apart);let own=dot(image,luma);
+       let share=min(.5,own/(own+mirrored.weight*dot(clearSky(streetVector(continuation),true,1.),luma)+1.e-6));
+       if(random()<share){continuation=polar;weight=vec3f(1.);awaited=image/share;awaiting=true;sunward=true;}
+       else{weight/=1.-share;}
+     }
+   }
+ }else if(quick){
+   // The mean of all rays to the sky. Around a place this light is in the fill already.
+   if(far>0.){
+     let mean=mix(planetSky(l)*.55,meanSky,ours);
+     let a=1.-pow(1.-hides.y,1.66);
+     direct+=surface.albedo*mix(mean,planetCloudLight(l)*(.077+.37*smoothstep(-.17,.31,l)),a)*(later*far);
+   }
+ }else{
+   continuation=cosineRay(n);
+   weight=surface.albedo*mix(later,.36,saturate(4.*ours));
+ }
+ if(near>0.&&same<1.){
+   // From a street all of it looks like the horizon of the place, as its sky does.
+   // Both columns share the ray. In a power of what one leaves its depths add.
+   let through=pow(max(vec3f(1.e-25),streetTransmittance(reach,max(0.,q.y),0.)),vec3f(near));
+   let remote=pow(tr,vec3f(1.-near));
+   scatter=mix(mix(mist,scatter*(1.-remote)/max(vec3f(1e-6),1.-tr),through),scatter,same);
+   tr=mix(remote*through,tr,same);
+ }
+ if(quick&&awaiting){
+   // No more than there is, with the light of the water itself and of the air.
+   held=min(held,direct+scatter/max(vec3f(1.e-6),tr));direct-=held;awaited=held/weight.x;
+ }
+ return scatterPath(scatter+tr*direct,tr*weight,ground,continuation,2);
 }
 // Route one query to the nearest available material. The local survey
 // uses district metres, including its lens, clocks and ray offsets. The
 // atmosphere uses kilometres. Conversion consumes no path vertices.
 fn worldStepHit(q:vec3f,r:vec3f,depth:i32,medium:i32,limit:i32,h:Hit)->Event{
+ shiny=false;
+ var event=worldMatter(q,r,depth,medium,limit,h);
+ if(u[2168]==10.){event=polarised(event,r,depth,h.kind<0);}
+ // A mirror that shows the sky, or glass, which has no look of its own.
+ if(reflecting&&depth==1){firstLook+=pathWeight*select(mist,event.light,h.kind<=0&&most(event.weight)<=0.);reflecting=false;}
+ return event;
+}
+fn worldMatter(q:vec3f,r:vec3f,depth:i32,medium:i32,limit:i32,h:Hit)->Event{
  let region=select(medium,medium-sitePath,medium>=sitePath);
  let spot=q+r*h.t;
- let local=h.kind>0||(h.kind==0&&paved(spot));
+ let aimed=sunward&&depth>0;let known=awaiting&&depth>0;
+ sunward=false;awaiting=false;
+ let wet=depth==0&&hasPlanet()&&overWater(q,r,h);
+ let local=!wet&&ofPlace(h.kind,spot);
  if(medium<= -3||!hasPlanet()||(local&&(region!=2||h.kind>0))){
+   if(aimed){return finishPath(vec3f(0.));}
    let mat=select(region,-1,medium==sitePath+1);
    let event=streetStepHit(q,r,depth,mat,limit,h);
-   if(hasPlanet()&&(q.y>cloudBase()||q.y+r.y*h.t>cloudBase())){return lowerClouds(q,r,h.t,event,.001*pathLength);}
+   // A slope has drawn them already.
+   if(hasPlanet()&&h.kind!=20&&(q.y>cloudBase()||q.y+r.y*h.t>cloudBase())){
+     let layer=lowerClouds(q,r,h.t,false);
+     // A ray that drew one of two ways has marked its look with 0.
+     if(depth==0&&most(firstLook)>0.){firstLook=passed+pathWeight*layer.xyz+layer.w*(firstLook-passed);}
+     return behindClouds(layer,event);
+   }
    return event;
  }
  let p=orbitPoint(q);
  let d=orbitVector(r);
  let previous=pathLength;
  pathLength*=.001;
+ awaiting=known;
  var result=planetStep(p,d,depth,region,limit);
+ if(region==2){awaiting=false;}
  pathLength=previous;
+ // The sky and all that the planet shows are formulas, which optics/sight.py paints
+ // like a wall. What a ray may still find is something that stands before the sky.
+ if(depth==0&&quick&&u[1033]>.5&&!result.transfer){
+   let whole=result.light+result.weight*select(vec3f(0.),awaited,awaiting);
+   firstLook=max(passed+pathWeight*whole,vec3f(.0001));motionGuide=vec4f(0.);
+   if(result.medium==2){motionGuide=vec4f(previous+1000.*length(result.origin-p),select(planetName,lakeName,besidePlace),0.,0.);}
+ }
  if(any(result.weight>vec3f(0.))){
-   result.origin=sitePoint(result.origin);
+   // The mirrored ray starts above the facet that the water shines through.
+   result.origin=select(sitePoint(result.origin),spot+vec3f(0.,.3,0.),wet);
    result.direction=streetVector(result.direction);
    result.medium+=sitePath;
  }
+ deeper=0.;
  return result;
 }
-fn upperTransfer(q:vec3f,depth:i32,medium:i32)->bool{
- return hasPlanet()&&depth==0&&medium== -1&&orbitPoint(q).z>baseKm;
+// An eye above the high clouds looks through them and most of the air before the place
+// begins: how far, in km, on a ray that comes down to the ground. A summit that stands
+// above the horizon up there is seen without them.
+fn upperWay(p:vec3f,d:vec3f)->f32{
+ if(p.z<=baseKm){return 0.;}
+ let b=dot(p,d)+earthR*d.z;let c=dot(p,p)+2.*earthR*p.z;let disc=b*b-c;
+ if(disc<0.||b>=0.){return 0.;}
+ return (c-layerLo)/(-b+sqrt(disc+layerLo));
+}
+fn upperTransfer(q:vec3f,r:vec3f,depth:i32,medium:i32)->bool{
+ return hasPlanet()&&depth==0&&medium== -1&&upperWay(orbitPoint(q),orbitVector(r))>0.;
 }
 fn distantHit()->Hit{
  return Hit(54000.,-1,vec3f(0,1,0),vec3f(0),vec4f(1),vec4f(0),vec2f(0),0u,vec2f(0,1),vec2f(0));
@@ -3460,11 +8120,117 @@ fn shutterInterval(origin:vec3f,d:vec3f)->vec3f{
    if((typeID!=9&&typeID!=12&&typeID!=14&&typeID!=15&&typeID!=18)||
       (typeID==9&&prop.z>=120.&&prop.z<=128.)||all(m.xy==vec2f(0))){continue;}
    let tilt=select(vec2f(0,1),m.zw,(typeID==9||typeID==14)&&m.z!=0.);
+   // What tumbles is met by chance alone.
+   if(dot(tilt,tilt)>2.){continue;}
    let t=sweepSpan(p-v.xyz,d,z.xyz,vec3f(m.x,0,m.y)*u[36],z.w,prop.x,tilt.x,tilt.y);
    if(t.z>best.z||(t.z==best.z&&(t.x<best.x||(t.x==best.x&&t.y<best.y)))){best=t;}
  }
  return best;
 }
+// The X-ray view: nothing stops a ray but the ground. What it meets takes its part of it
+// by Beer and Lambert's law, exp(-(mu/rho) * mass per square metre), so the masses on the
+// way add up. The tube is as hard as that of a scanner for lorries, 6 MeV. NIST gives for
+// it .00277 m2/kg in water and flesh, .00268 in concrete and glass, .00306 in iron. The
+// three are kept apart, as a scanner at an airport tells them apart by two voltages.
+//
+// The scene knows surfaces. What stands behind them is taken from how such things are
+// built: a house has floors of a quarter of a metre at the height of its storeys and walls
+// between its rooms, a limb has a bone, a car body and a post are sheets round a hollow.
+fn byRay()->bool{return u[2168]==5.;}
+// Metres that a ray spends in slabs of the width w, one at every pitch from 0 up.
+fn inSlabs(start:f32,along:f32,way:f32,pitch:f32,w:f32)->f32{
+ let a=start/pitch;let b=(start+along*way)/pitch;
+ if(abs(along)<.0005){return select(0.,way,fract(a)*pitch<w);}
+ let F=floor(a)*w+min(fract(a)*pitch,w);let G=floor(b)*w+min(fract(b)*pitch,w);
+ return abs(G-F)/abs(along);
+}
+// Of one thing: flesh, wood and cloth, then stone and glass, then metal, as optical depth.
+fn rayMass(h:Hit,d:vec3f)->vec3f{
+ let kind=h.kind;let code=i32(h.prop.w);let mapped=kind==1&&code==5;let word=i32(h.tilt.y);
+ let made=select(select(-1,i32(h.prop.z)-200,kind==2||kind==7||kind==9||kind>20),word%128,mapped);
+ let metal=(made>=25&&made<=39&&made!=29)||made==51||made==96||made==104||made==109;
+ let soft=(made>=70&&made<=101)||made==21||made==22||made==24||made==48||made==49||(made>=52&&made<=54)||(made>=66&&made<=68)||made==106||made==108||made==111;
+ let facing=max(.12,abs(dot(h.n,d)));var wood=0.;var stone=0.;var iron=0.;
+ let D=intoSolid(h,d);let l=h.uv;var e=h.sz.xyz;
+ if((kind==22||kind==24)&&(code&3)!=0){e=select(e.xzy,e.yxz,(code&3)==1);}
+ var way=max(0.,least((e-l*select(vec3f(1.),vec3f(-1.),D<vec3f(0.)))/max(vec3f(.00001),abs(D))));
+ if(kind==21){wood=30./facing;stone=60./facing;}
+ else if(kind==2){if(metal){iron=12./facing;}else if(soft){wood=15./facing;}else{stone=60./facing;}}
+ else if(kind==1){
+   if(min(e.x,e.z)>.7&&e.y>1.2){
+     var rise=select(0.,f32((word/4096)%128)/16.,mapped);if(rise<2.2){rise=3.2;}
+     let floors=inSlabs(l.y+e.y,D.y,way,rise,.26);
+     let rooms=inSlabs(l.x+e.x+.06,D.x,way,4.4,.12)+inSlabs(l.z+e.z+.06,D.z,way,5.2,.12);
+     stone=2200.*(floors+.6*rooms+min(way,.5/facing));
+     iron=150.*floors;wood=12.*way;
+   }else{stone=2200.*way;}
+ }else{
+   let turned=kind==22||kind==24;let theme=h.prop.z;
+   let r=select(least(e),min(h.sz.x,h.sz.z),turned);
+   if(turned||kind==9||kind==12||kind==14||kind==15||kind==18){way=min(way,2.*r*facing);}
+   if(kind==9&&(theme<126.||theme==129.||leafSheet(h.prop.w,i32(theme)))&&made<0){wood=.25/facing;}
+   else if(kind==14||kind==15||(made>=79&&made<=87)||made==97||made==98||made==106){
+     wood=1000.*way;
+     // The bone lies in the axis of a limb.
+     let off=r*r-.25*way*way;let bone=.09*r*r-off;
+     if((kind==24||kind==14)&&r>.02&&bone>0.){stone=1700.*sqrt(bone);}
+   }else if(kind==12){iron=900.*way;wood=500.*way;}
+   else if(made==96||kind==10||kind==11){iron=15./facing+18.*way;wood=45.*way;}
+   else if(metal||(kind==7&&made<0&&(theme==91.||theme==94.||theme==95.))||kind==19){iron=15600.*min(.5*way,.003/facing)+90.*way;wood=40.*way;}
+   else if((made>=40&&made<=42)||theme==96.){stone=2500.*min(way,.006/facing);}
+   else if(soft||kind==9||theme==93.){wood=select(560.,160.,made>=88&&made<=95)*way;}
+   else{stone=2300.*min(way,.4+.3*way);}
+ }
+ return vec3f(.00277*wood,.00268*stone,.00306*iron);
+}
+// Two more ways that ask only where a ray ends, not what light is there: the call of a bat,
+// and the strength of wifi and phones. optics/waves.h says what they mean and where the
+// numbers are from.
+fn echoOf(h:Hit,d:vec3f)->vec3f{
+ let kind=h.kind;let made=select(-1,i32(h.prop.z)-200,kind==2||kind==7||kind==9||kind>20);
+ let facing=abs(dot(h.n,d));var rough=.05;
+ if(kind==9||kind==5||kind==16||kind==20){rough=.6;}
+ else if(kind==14||kind==15||kind==24||(made>=79&&made<=106)){rough=.35;}
+ else if(kind==0||kind==3){rough=.12;}
+ else if(kind==4){rough=.004;}
+ let back=rough*facing+(1.-rough)*exp(-(1.-facing*facing)/.03);let r=max(.1,h.t);
+ let level=saturate((100.-6.0205999*log2(r)-2.*u[2172]*r+3.0103*log2(max(1e-9,back)))/100.);
+ return vec3f(level,level*min(1.,r/25.),0.);
+}
+fn senderPlace(word:f32)->vec3f{
+ let n=i32(abs(word))-1;
+ return vec3f(u[2169],u[2170],u[2172])+.5*vec3f(f32(n&511),f32(n>>18),f32((n>>9)&511))-vec3f(128.,8.,128.);
+}
+fn senderPower(word:f32,at:vec3f)->f32{
+ let place=senderPlace(word);let to=place-at;
+ let wave=select(.123,.171,word<0.);let far=max(.3,length(to));
+ let low=place.y+at.y-2.*u[2173];let image=sqrt(max(far*far,to.x*to.x+to.z*to.z+low*low));
+ let angle=6.2831853*fract((image-far)/wave);let part=.5*far/image;let spread=wave/(12.5663706*far);
+ return select(100.,50.,word<0.)*spread*spread*(1.+part*part-2.*part*cos(angle));
+}
+// Decibels that a thing takes.
+fn radioLoss(h:Hit)->f32{
+ let kind=h.kind;let made=select(-1,i32(h.prop.z)-200,kind==2||kind==7||kind==9||kind>20);
+ if(kind==0||(kind>=3&&kind<=5)||kind==16||kind==20){return 28.;}
+ if(kind==21||(kind==1&&h.sz.y>1.2)){return 14.2;}
+ if(kind==9&&made<0){return .35;}
+ if(kind==14||kind==15||kind==24||(made>=79&&made<=95)||made==97||made==98){return 2.;}
+ if((kind>=10&&kind<=12)||kind==19||made==96||(made>=25&&made<=39&&made!=29)){return 4.;}
+ return 3.;
+}
+// All senders of one sort together, and one of them by its share, to follow the way to it.
+fn radioSum(at:vec3f,phones:bool)->vec2f{
+ var all=0.;var chosen=0.;
+ for(var i=2174;i<2198;i++){
+   let word=u[i];
+   if(word==0.||(word<0.)!=phones){continue;}
+   let power=senderPower(word,at);
+   all+=power;
+   if(random()*all<power){chosen=word;}
+ }
+ return vec2f(all,chosen);
+}
+fn radioLevel(all:f32,loss:f32)->f32{return saturate((3.0103*log2(max(1e-12,all))-min(28.,loss)+95.)/75.);}
 // Same geometry layout, transport and surface definitions as optics/subjects.h.
 @group(0) @binding(6) var<storage,read> mesh:array<vec4f>;
 @group(0) @binding(7) var<storage,read> verts:array<vec4f>;
@@ -3602,6 +8368,10 @@ fn wingRand(i:i32,j:i32,salt:u32)->f32{
 fn wingHashStep(x:f32)->f32{
  return bitcast<f32>(min(bitcast<u32>(x),0xff7fffffu));
 }
+// The same at the four corners of a cell: x and x+1 at y, then both at y+1.
+fn wingSteps(x:vec4f)->vec4f{
+ return bitcast<vec4f>(min(bitcast<vec4u>(x),vec4u(0xff7fffffu)));
+}
 fn wingHash(x:f32,y:f32,k:f32)->f32{
  let a=fract(wingHashStep(x*.1031)+k);
  let b=fract(wingHashStep(y*.103)+k);
@@ -3613,7 +8383,14 @@ fn wingHash(x:f32,y:f32,k:f32)->f32{
 fn wingNoise(x:f32,y:f32,k:f32)->f32{
  let i=floor(x);let j=floor(y);
  let t=smoothstep(vec2f(0),vec2f(1),fract(vec2f(x,y)));
- return mix(mix(wingHash(i,j,k),wingHash(i+1.,j,k),t.x),mix(wingHash(i,j+1.,k),wingHash(i+1.,j+1.,k),t.x),t.y);
+ let across=vec4f(i,i,i+1.,i+1.);let along=vec4f(j,j+1.,j,j+1.);
+ let a=fract(wingSteps(across*.1031)+k);
+ let b=fract(wingSteps(along*.103)+k);
+ let c=fract(wingSteps(across*.0973)+k);
+ let first=wingSteps(a*(b+33.33))+wingSteps(b*(c+33.33));
+ let d=wingSteps(wingSteps(first)+wingSteps(c*(a+33.33)));
+ let w=fract((wingSteps(a+b)+2.*d)*(c+d));let e=mix(w.xy,w.zw,t.x);
+ return mix(e.x,e.y,t.y);
 }
 // Height in unrolled chart units. y and z are quantized pigment/glow.
 // w is the MicroSite class, with the common 12 marker for free space.
@@ -3624,15 +8401,36 @@ fn membrane(pos:vec2f,pitch:f32)->vec4f{
  let edge=min(y-mix(veinAt(ix),veinAt(ix+1u),fract(x)),mix(veinAt(1000u+ix),veinAt(1001u+ix),fract(x))-y);
  if(edge<0.){return vec4f(0,0,0,12);}
  let k=wingRand(7,2,0u);
- let folds=wingNoise(x*.046,y*.049,k)+.35*wingNoise(x*.15,y*.12,k)+.11*wingNoise(x*.77,y*.64,k);
- let curl=y+.12*x+14.*sin(.009*x)+8.*folds;
+ // Three widths of folds, then how far the scales follow them, and up close three finer
+ // grains. All come from one call, because a driver copies what a function calls.
+ var folds=0.;var curl=0.;var drift=0.;var fold=0.;var crest=0.;var grain=0.;
+ for(var i=0;i<select(7,4,pitch>=.18);i++){
+   var fine=vec2f(.046,.049);var row=y;
+   switch i{
+     case 1:{fine=vec2f(.15,.12);}
+     case 2:{fine=vec2f(.77,.64);}
+     case 3:{curl=y+.12*x+14.*sin(.009*x)+8.*folds;fine=vec2f(.006,.011);row=curl;}
+     case 4:{fine=vec2f(1.7,1.6);}
+     case 5:{fine=vec2f(.6,3.4);}
+     case 6:{fine=vec2f(4.6,5.1);}
+     default:{}
+   }
+   let w=wingNoise(x*fine.x,row*fine.y,k);
+   switch i{
+     case 0:{folds=w;}
+     case 1:{folds+=.35*w;}
+     case 2:{folds+=.11*w;}
+     case 3:{drift=w;}
+     case 4:{fold=w-.5;}
+     case 5:{crest=w;}
+     default:{grain=w-.5;}
+   }
+ }
  let ripple=.25*cos(curl*.57)+.19*sin(3.*curl)+.1*cos(x*2.8+y*13.+folds*.45);
- var phase=tau*k+3.*wingNoise(x*.006,curl*.011,k)+.023*x+.03*curl+folds*.34;
+ var phase=tau*k+3.*drift+.023*x+.03*curl+folds*.34;
  var z=.21+.91*folds+.066*ripple+.042*cos(phase);
  if(pitch<.18){
-   let fold=wingNoise(x*1.7,y*1.6,k)-.5;
-   let ridge=cos(13.*curl+5.*fold+4.*wingNoise(.6*x,3.4*y,k));
-   let grain=wingNoise(4.6*x,5.1*y,k)-.5;
+   let ridge=cos(13.*curl+5.*fold+4.*crest);
    let coarse=1.-smoothstep(.07,.18,pitch);let fine=1.-smoothstep(.025,.08,pitch);
    z+=coarse*(.058*fold+.016*ridge)+fine*.03*grain;
    phase+=coarse*(1.3*fold+.34*ridge)+fine*.52*grain;
@@ -3830,7 +8628,52 @@ fn paintSubject(h:Contact,p:vec3f)->vec3f{
  }
  return c;
 }
-fn garden(d:vec3f)->vec3f{
+// Another way to see it (dist/eyes-film.js). Leaves and petals throw back what is just
+// beyond red. In ultraviolet a plant is dark, and only the outer half of a petal shines, as
+// that of a sunflower does: the dark ring is the sign that shows a bee where to land.
+fn beyondSubject(kind:i32,along:f32,c:vec3f)->vec3f{
+ if(u[2168]!=2.&&u[2168]!=3.){return c;}
+ let leaf=kind==33||kind==34||kind==39;let grey=dot(c,vec3f(.3,.59,.11));
+ if(u[2168]==3.){
+   var far=select(.04,.055,leaf);
+   if(kind==31){far=.03+.46*smoothstep(.42,.64,along);}
+   if(kind==37){far=.93;}
+   if(kind==38){far=.03+.4*c.z;}
+   return select(vec3f(c.yz,far),vec3f(far),u[2171]>0.);
+ }
+ var far=min(.75,.24+.8*grey);
+ if(leaf){far=.52+.3*grey;}
+ if(kind==31){far=.6+.25*grey;}
+ if(kind==37){far=.95;}
+ return select(vec3f(far),vec3f(far,c.xy),u[2171]>0.);
+}
+// The bushes far behind: leaves again.
+fn beyondGarden(c:vec3f)->vec3f{
+ if(u[2168]==2.){let far=2.1*c.y;return select(vec3f(far),vec3f(far,c.xy),u[2171]>0.);}
+ if(u[2168]==3.){let far=.22*c.z;return select(vec3f(c.yz,far),vec3f(far),u[2171]>0.);}
+ return c;
+}
+// X-rays of ten kilovolts, as a flower needs them: NIST gives .5329 m2/kg in water. A petal
+// is a fifth of a millimetre of it. The rest is as thick as the ray finds it, and a body
+// of an insect is half air. Nothing scatters, so every surface on the way adds its part.
+fn subjectRays(origin:vec3f,d:vec3f)->Event{
+ var p=origin;var mass=0.;var since=-1.;
+ for(var i=0;i<64;i++){
+   let h=intersect(p,d,30.,false);
+   if(h.kind<0||mass>12.){break;}
+   if(since>=0.){since+=h.t;}
+   let facing=dot(h.n,d);
+   if(h.kind==31||h.kind==34||h.kind==39){mass+=.18/max(.09,abs(facing));}
+   else if(h.kind==38){mass+=.012/max(.09,abs(facing));}
+   else if(facing<0.){since=0.;if(h.kind>=35&&h.kind<=36){mass+=.09/max(.12,-facing);}}
+   else if(since>=0.){mass+=select(select(700.,1000.,h.kind==37||h.kind==33),450.,h.kind>=35&&h.kind<=36)*min(since,.02);since=-1.;}
+   let step=h.t+select(.000004,.0000006,u[1]==9.);
+   p+=d*step;
+ }
+ return finishPath(vec3f(1.8*.5329*mass,0.,0.));
+}
+fn garden(d:vec3f)->vec3f{return beyondGarden(gardenLight(d));}
+fn gardenLight(d:vec3f)->vec3f{
  if(u[1]==8.){return rgb(48u)*(.23+1.45*exp(-9.*(sq(d.x+.1)+sq(d.y-.045))));}
  let a=atan2(d.x,d.z);let b=d.y;let cloud=noise(vec2f(a,b)*12.,8192u);
  var c=mix(vec3f(.004,.017,.019),vec3f(.088,.225,.108),saturate(.14+1.35*b+cloud*.74));
@@ -3843,29 +8686,82 @@ fn garden(d:vec3f)->vec3f{
  }
  return c;
 }
+// The garden as an open iris shows it (opening() in dist/iris.js). outward:
+// away from the middle of the picture. Every lamp turns into a disc as wide as
+// the iris, with the light of the lamp.
+fn gardenThrough(d:vec3f,open:vec3f,outward:vec2f)->vec3f{
+ if(u[1]==8.){return garden(d);}
+ let a=atan2(d.x,d.z);let b=d.y;var cloud=0.;
+ for(var i=0;i<4;i++){
+   let t=.6+.25*tau*f32(i);
+   cloud+=.25*noise((vec2f(a,b)+.7*open.z*vec2f(cos(t),sin(t)))*12.,8192u);
+ }
+ var c=mix(vec3f(.004,.017,.019),vec3f(.088,.225,.108),saturate(.14+1.35*b+cloud*.74));
+ for(var j=0;j<2;j++){
+   let f=select(8.,12.,u[1]==9.)*(1.+f32(j)*1.5);
+   let xy=vec2f(a,b)*f+vec2f(11.7,28.4);
+   // A lamp has the light of an even disc with this radius, in cells.
+   let lamp=.1204;let iris=max(vec2f(.0001),open.yz*f);
+   let share=min(1.,sq(lamp)/(iris.x*iris.y));
+   // It keeps .18 cells away from the border of its own.
+   let reach=clamp(i32(ceil(max(iris.x,iris.y)+lamp-.135)),0,3);
+   for(var y=-reach;y<=reach;y++){for(var x=-reach;x<=reach;x++){
+     let cell=floor(xy)+vec2f(f32(x),f32(y));
+     let q=vec2u(vec2i(cell));let k=q.x*9323u+q.y*175927u+u32(u[0]);
+     let away=xy-cell-.18-.64*vec2f(unit(k+1u),unit(k+2u))+open.x*f*outward;
+     let r=length(away);let along=dot(away,outward)/max(r,.0001);
+     let rim=inverseSqrt(sq(along/iris.x)+max(0.,1.-along*along)/sq(iris.y));
+     let outer=rim+lamp+.045;let inner=max(0.,abs(rim-lamp)-.045);
+     if(r>=outer){continue;}
+     let t=unit(k);
+     c+=mix(vec3f(.48,.87,.61),vec3f(1,.76,.25),t)*(.08+5.5*t*t*t)*share*(1.-smoothstep(inner,outer,r));
+   }}
+ }
+ return beyondGarden(c);
+}
 // Relief heights in metres. Reciprocal UV basis follows deformed geometry
 // and keeps pores, ridges and veins independent of the camera resolution.
-fn tissueHeight(kind:i32,uv:vec2f)->f32{
+// grain: how much of the pores and cells, the finest part, there is to see.
+fn tissueHeight(kind:i32,uv:vec2f,grain:f32)->f32{
  let x=uv.x-.5;let y=uv.y;
  if(kind==31){
    let arc=x*(6.2+2.5*y)+.125*sin(9.*y+12.*x);
    let vein=1.-smoothstep(0.,.14,abs(wrap(arc)));
    let fork=1.-smoothstep(0.,.12,abs(wrap(3.*arc+.58*sin(13.*y+arc))));
-   return .000083*vein+.000021*fork+.000007*sin(175.*x+8.*y)+.000024*noise(uv*vec2f(141,227),2048u);
+   var z=.000083*vein+.000021*fork+.000007*sin(175.*x+8.*y);
+   if(grain>0.){z+=grain*.000024*noise(uv*vec2f(141,227),2048u);}
+   return z;
  }
  if(kind==34){
    let a=x*86.;let z=abs((y-.5)*25.);let arc=a*.56-z*.67-.023*z*z;
    let vein=1.-smoothstep(0.,.057,abs(wrap(arc)));
    let fork=1.-smoothstep(0.,.091,abs(wrap(arc*4.+z*7.+.2*noise(vec2f(arc*7.,z*4.),4096u))));
-   return .000032*vein+.0000037*fork+.000005*noise(vec2f(a,z)*25.,4096u);
+   var y=.000032*vein+.0000037*fork;
+   if(grain>0.){y+=grain*.000005*noise(vec2f(a,z)*25.,4096u);}
+   return y;
  }
  if(kind==39){return .000075*(1.-smoothstep(0.,.074,abs(x)))+.000012*sin(100.53*uv.x+1.5*noise(uv*vec2f(9,2),512u));}
  if(kind==32){return napHeight(uv.x,uv.y);}
  if(kind==38){return .0000027*noise(uv*vec2f(120,140),4096u)+.0000014*cos(378.*y+2.*sin(520.*uv.x));}
  return .000032*noise(uv*620.,4096u);
 }
+// How far a pixel of the coat reaches over the leaf, as a part of the leaf. A
+// ray goes to a single point.
+var<private> leafStep:vec2f;
 fn tissueNormal(h:Contact,n:vec3f)->vec3f{
  if(mesh[h.primitive+1u].w>0.){return n;}
+ // What is finer than a pixel evens out.
+ var grain=1.;
+ if(painting){
+   var cells=vec2f(620.);var folds=vec2f(620.);
+   if(h.kind==31){cells=vec2f(141.,227.);folds=vec2f(40.,25.);}
+   if(h.kind==34){cells=vec2f(2150.,625.);folds=vec2f(190.,70.);}
+   if(h.kind==38){cells=vec2f(120.,140.);folds=cells;}
+   if(h.kind==39){cells=vec2f(16.,2.);folds=cells;}
+   cells*=leafStep;folds*=leafStep;
+   if(max(folds.x,folds.y)>.9){return n;}
+   grain=1.-smoothstep(.4,.8,max(cells.x,cells.y));
+ }
  let idx=faceCorners(h);
  let a=faceVertex(h,idx.x);let b=faceVertex(h,idx.y);let c=faceVertex(h,idx.z);
  let e=b.xyz-a.xyz;let f=c.xyz-a.xyz;
@@ -3873,8 +8769,10 @@ fn tissueNormal(h:Contact,n:vec3f)->vec3f{
  if(abs(det)<1e-13){return n;}
  let d=select(.00051,.00013,h.kind==34);
  let u0=vec2f(d,0);let v0=vec2f(0,d);
- let du=tissueHeight(h.kind,h.uv.xy+u0)-tissueHeight(h.kind,h.uv.xy-u0);
- let dv=tissueHeight(h.kind,h.uv.xy+v0)-tissueHeight(h.kind,h.uv.xy-v0);
+ // One call in a loop: a driver copies a function into every place that calls it.
+ var high=vec4f(0.);
+ for(var i=0;i<4;i++){high[i]=tissueHeight(h.kind,h.uv.xy+select(u0,v0,i>1)*(1.-2.*f32(i&1)),grain);}
+ let du=high.x-high.y;let dv=high.z-high.w;
  let av=faceVertex(h,idx.x+1u).w;
  let slope=(t*(du*(b.w-a.w)+dv*(faceVertex(h,idx.y+1u).w-av))+r*(du*(c.w-a.w)+dv*(faceVertex(h,idx.z+1u).w-av)))*(.5/(d*det));
  return normalize(n-slope*min(1.,.52*inverseSqrt(dot(slope,slope)+1e-16)));
@@ -3945,6 +8843,9 @@ fn skinThrough(p:vec3f,n:vec3f,l:vec3f,color:vec3f,dist:f32,eps:f32,budget:i32)-
 // The material table lies between the threaded bounds and the solids.
 // Both table offsets and part ordinals are local to the winning bed.
 fn subjectRelief(p:vec3f,d:vec3f,depth:i32,h:Contact)->Relief{
+ // The coat has a shader without all this for places where it would find
+ // nothing (dist/gpu.js).
+ if(!grainy||(u[1280]<=0.&&grainPitch(h.t)>=56.)){return Relief(vec3f(0),0.);}
  var tracked=h.kind==i32(u[1312])&&!(h.kind==38&&h.uv.y< -1.5);
  var key=0.;var kind=0.;var uv=vec3f(0);
  var a=vec3f(0);var b=vec3f(0);
@@ -3995,11 +8896,21 @@ fn subjectRelief(p:vec3f,d:vec3f,depth:i32,h:Contact)->Relief{
 // weight. The adapter which owns the light list can extend the rig,
 // without introducing a second traversal for the same material.
 struct SubjectLight{direction:vec3f,reach:f32,tint:vec3f,gain:f32,wet:vec3f}
+// Where on the lamp this frame looks for shadows, and how far that is. The
+// light itself comes from the whole lamp (rigGloss).
+var<private> lampSpot:vec4f;
+var<private> lampRig:vec2u;
 fn rigLight(j:u32,p:vec3f,q:u32,sky:bool)->SubjectLight{
+ lampSpot=vec4f(0.);lampRig=vec2u(q,select(0u,1u,sky));
  let tint=rgb(q+4u);if(largest(tint)<=0.){return SubjectLight();}
  let plane=normalize(rgb(q));let a=normalize(cross(plane,vec3f(0,1,0)));let b=cross(a,plane);
  var l=select(rgb(q)-p,plane,sky);
- if(!quick||u[1033]>.5){
+ if(watched){
+   let turn=vec2u(hash32(filmIndex*3u+j),hash32(filmIndex*3u+j+90001u))+u32(u[1018])*vec2u(3242174889u,2447445414u);
+   let e=vec2f(turn>>vec2u(8u))/16777216.;
+   let s=l+u[q+3u]*sqrt(e.x)*(a*cos(tau*e.y)+b*sin(tau*e.y));let far=length(s);
+   lampSpot=vec4f(s/far,select(far,270.,sky));
+ }else if(!quick||u[1033]>.5){
    // Keep the dimensions of the following BSDF sample independent
    // of the temporal area light distribution.
    var t=tau*random();var rad=u[q+3u]*sqrt(random());
@@ -4013,37 +8924,126 @@ fn rigLight(j:u32,p:vec3f,q:u32,sky:bool)->SubjectLight{
  let l2=dot(l,l);let dist=sqrt(l2);
  return SubjectLight(l/dist,select(dist,270.,sky),tint,1./max(.012,l2),vec3f(0));
 }
+// The gloss of a whole lamp: the mean over places on its disc, more of them on
+// a surface that nearly mirrors it.
+fn rigGloss(p:vec3f,q:u32,sky:bool,n:vec3f,d:vec3f,gloss:f32)->f32{
+ let plane=normalize(rgb(q));let a=normalize(cross(plane,vec3f(0,1,0)));let b=cross(a,plane);
+ let l=select(rgb(q)-p,plane,sky);
+ let turn=f32((hash32(filmIndex)+u32(u[1018])*2654435769u)>>8u)/16777216.;
+ var sum=0.;let count=select(4,8,gloss>100.);
+ for(var i=0;i<count;i++){
+   let r=u[q+3u]*sqrt((f32(i)+turn)/f32(count));let t=tau*turn+2.399963*f32(i);
+   sum+=pow(saturate(dot(n,normalize(normalize(l+r*(a*cos(t)+b*sin(t)))-d))),gloss);
+ }
+ return sum/f32(count);
+}
 
+// What a surface is called in the guide of a moving frame. A planting is
+// negative on the street camera, a street is negative on the plant camera.
+// Both fit exactly in the half-float tag.
+fn subjectName(kind:i32,primitive:u32)->f32{
+ if(kind<0){return 0.;}
+ if(u[1]==10.){return select(1920.,320.,kind==4);}
+ let tag=f32(64*(kind-9));
+ if(u[1]!=7.&&u[1]!=6.){return tag;}
+ let group=mesh[primitive+3u].w;
+ var bed=0u;
+ for(var k=1u;2u*k<=u32(u[1090]);k++){
+   if(4u*primitive<u32(u[371u+8u*k])){break;}
+   bed=k;
+ }
+ // 1..17 are measured head displacements. Codes 18..57 name each bed and one
+ // of its three heads, blades, or pollinator.
+ if(bed==0u&&group>0.&&group<=17.&&u[1]==7.){return tag+group;}
+ let code=18.+5.*f32(bed)+clamp(select(group+2.,group+1.,group>0.),0.,4.);
+ return select(-(tag+code),tag+code,u[1]==7.);
+}
+// A moving view paints every surface as if nothing stood between it and its
+// lights (dist/outline-subject.wgsl sets painting). A ray then only has to
+// bring how much of that light arrives, which no pattern of the surface shows.
+const painting=false;
+const grainy=true;
+var<private> bare:vec3f;
+// The leaf below the beetle is a parabola with a thin midrib (beetleLeaf in
+// dist/subjects.js). So it takes no walk through the tree to know where a ray
+// from above meets it. xyz: the slope there, w: how far away it is, or 0.
+const leafForm=vec4f(-.003,.155,13.,.00036);
+const leafSize=vec2f(.043,.0125);
+const leafTint=vec3f(.126,.272,.021);
+fn leafAhead(p:vec3f,d:vec3f,reach:f32)->vec4f{
+ let a=leafForm.z*d.z*d.z;let b=d.y-leafForm.y*d.x+2.*leafForm.z*p.z*d.z;
+ let c=p.y-leafForm.x-leafForm.y*p.x+leafForm.z*p.z*p.z;
+ // Where it would meet the leaf without a rib.
+ var far=1.e9;let disc=b*b-4.*a*c;
+ if(b<0.&&disc>=0.){far=2.*c/(sqrt(disc)-b);}
+ // It passes the rib before, above its edge or into its near side.
+ let edge=-p.z/d.z;var near=0.;var side=select(-1.,1.,p.z>=0.);
+ if(edge>0.&&edge<far){
+   if((a*edge+b)*edge+c<leafForm.w){far=edge;}else{near=edge;side=-side;}
+ }
+ if(far>1.){return vec4f(0.);}
+ var t=max(0.,far);var rib=0.;
+ for(var i=0;i<4;i++){
+   rib=leafForm.w*exp(-850.*side*(p.z+t*d.z));
+   t=clamp(t-((a*t+b)*t+c-rib)/min(2.*a*t+b+850.*side*d.z*rib,-.01),near,max(near,far));
+ }
+ let z=p.z+t*d.z;if(t>=reach||abs(p.x+t*d.x)>leafSize.x||abs(z)>leafSize.y){return vec4f(0.);}
+ return vec4f(normalize(vec3f(-leafForm.y,1.,2.*leafForm.z*z+850.*side*rib)),max(t,1.e-7));
+}
+// What a shell or a drop shows is the light of something else: of the garden,
+// or of the leaf in front of it, as if nothing stood between that and its lamps.
+// The rays find how much of this is true.
+fn mirrored(p:vec3f,d:vec3f,reach:f32)->vec4f{
+ var leaf=vec4f(0.);
+ if(leaf.w<=0.){return vec4f(garden(d),0.);}
+ let q=p+d*leaf.w;var lit=vec3f(.085);
+ for(var j=0u;j<3u;j++){
+   let lamp=rigLight(j,q,64u+8u*j,false);lit+=lamp.tint*(lamp.gain*abs(dot(leaf.xyz,lamp.direction)));
+ }
+ var h:Contact;h.kind=34;h.tint=leafTint;
+ return vec4f(saturate(paintSubject(h,q))*lit,1.);
+}
+// The way that a ray of a moving frame takes through a drop, and what it sees
+// in the end. In paint the rim of the drop mirrors, too.
+fn throughDrop(start:vec3f,dir:vec3f,first:vec3f,inside:bool,eps:f32,k:u32)->vec3f{
+ var p=start;var d=dir;var n=first;var wet=inside;var rim=vec3f(0.);var left=.974;
+ let extent=.5*(mesh[k+1u].xyz-mesh[k].xyz);let middle=mesh[k].xyz+extent;let ior=cauchyIndex(1.333,56.);
+ for(var i=0;i<5;i++){
+   let wave=dielectric(select(1.,ior,wet),select(ior,1.,wet),-dot(d,n));let f=unpolarized(wave);
+   if(wave.ct<=0.||f>.54){d=reflect(d,n);p+=n*eps;}
+   else{
+     if(painting&&i==0){rim=f*mirrored(p+n*eps,reflect(d,n),30.).rgb;left*=1.-f;}
+     d=transmitRay(wave,d,n);p-=n*eps;wet=!wet;
+   }
+   // In the water nothing is farther away than the other side of the drop.
+   let a=(p-middle)/extent;let v=d/extent;let il=1./dot(v,v);let mid=-dot(a,v)*il;let perp=a+v*mid;
+   let far=select(30.,mid+sqrt(max(0.,(1.-dot(perp,perp))*il)),wet);
+   let seen=mirrored(p,d,far);if(!wet||seen.a>0.){return rim+left*seen.rgb;}
+   p+=d*far;n=-normalize((a+v*far)/extent);
+ }
+ return rim;
+}
+// The few surfaces of a moving path are used up behind a drop. What lies there
+// is lit through the same water, and light may turn around in it.
+var<private> submerged:bool;
+// The lens blurs this place more than any fold of a leaf is wide.
+var<private> hazy:bool;
 fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contact)->Event{
    var p=origin;var d=dir;
+   submerged=quick&&(h.kind==37||(submerged&&depth>0));
    if(depth==0&&quick&&u[1033]>.5){
-     var tag=f32(64*(h.kind-9));
-     if(h.kind<0){tag=0.;}
-     motionGuide=vec4f(h.t,tag,0.,0.);
-     if((u[1]==7.||u[1]==6.)&&h.kind>=0){
-       // A planting is negative on the street camera. A street is negative
-       // on the plant camera. Both fit exactly in the half-float tag.
-       let group=mesh[h.primitive+3u].w;
-       var bed=0u;
-       for(var k=1u;2u*k<=u32(u[1090]);k++){
-         if(4u*h.primitive<u32(u[371u+8u*k])){break;}
-         bed=k;
-       }
-       if(bed==0u&&group>0.&&group<=17.&&u[1]==7.){
-         let head=352u+3u*(u32(group)-1u);
-         motionGuide=vec4f(h.t,tag+group,u[head],u[head+1u]);
-       }else{
-         // 1..17 are measured head displacements. Codes 18..57 name
-         // each bed and one of its three heads, blades, or pollinator.
-         let code=18.+5.*f32(bed)+clamp(select(group+2.,group+1.,group>0.),0.,4.);
-         motionGuide.y=select(-(tag+code),tag+code,u[1]==7.);
-       }
+     let name=subjectName(h.kind,h.primitive);
+     motionGuide=vec4f(h.t,name,0.,0.);
+     let group=u32(abs(name))%64u;
+     if(u[1]==7.&&name>=64.&&group>0u&&group<=17u){
+       let head=352u+3u*(group-1u);
+       motionGuide.z=u[head];motionGuide.w=u[head+1u];
      }
    }
    if(h.kind<0){if(medium== -2){return finishPath(vec3f(0));}return finishPath(garden(d));}
    p+=d*h.t;let inside=dot(h.n,d)>0.;var n=select(h.n,-h.n,inside);
    let relief=subjectRelief(p,d,depth,h);
-   let color=paintSubject(h,p)*(1.+relief.tint);var light=color*select(.085,.035,h.kind==30)*min(1.,u[1892]+u[1900]+u[1908]);
+   let color=beyondSubject(h.kind,h.uv.y,paintSubject(h,p)*(1.+relief.tint));var light=color*select(.085,.035,h.kind==30)*min(1.,u[1892]+u[1900]+u[1908]);
    var gloss=select(select(30.,190.,h.kind>=35&&h.kind<=37),54.,h.kind==30);
    var shine=select(select(.034,1.45,h.kind>=35&&h.kind<=37),.116,h.kind==30);
    var eps=select(.000012,.0000009,u[1]==9.);
@@ -4054,7 +9054,7 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
    let rib=h.kind==38&&mesh[h.primitive+2u].w==0.&&h.uv.y< -1.5;
    if(rib){shine=.31;gloss=47.;}
    if(jacket){shine=.074;gloss=43.;}
-   if((tissue||jacket)&&depth==0){shade=tissueNormal(h,h.n);}
+   if((tissue||jacket)&&depth==0&&!hazy){shade=tissueNormal(h,h.n);}
    shade=siteNormal(shade,relief);
    if(inside){shade=-shade;}
    var albedo=select(color,saturate(color),tissue);
@@ -4095,6 +9095,8 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
    let offer=subjectChoice(p,shade,sheet,lights,reflected,through,depth>1&&medium== -2);
    let single=offer.x== -2.;
    let count=select(select(0u,1u,offer.x>0.),lights.z,offer.x<0.);
+   // Only a mesh that fills a world of its own is painted, no bed in a street.
+   
    for(var index=0u;index<select(3u+count,1u,single);index++){
      let slot=select(index,3u+u32(offer.z),index>=3u&&offer.x>0.);
      let j=select(slot,u32(offer.z),single);
@@ -4103,9 +9105,10 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
      light+=lamp.wet;
      if(lamp.gain<=0.||largest(lamp.tint)<=0.){continue;}
      let l=lamp.direction;let practical=j>=3u;
+     let toward=select(vec4f(l,lamp.reach),lampSpot,lampSpot.w>0.&&!practical);
      let fine=dot(shade,l);let nd=select(dot(n,l),fine,practical);
      if(nd<0.&&skin){
-       if(!quick&&depth==0){light+=lamp.tint*skinThrough(p,n,l,albedo,lamp.reach,eps,limit-depth)*lamp.gain;}
+       
        continue;
      }
      if(nd<0.&&!sheet){continue;}
@@ -4118,7 +9121,8 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
        let direction=select(n,baseNormal,displaced);
        let c=select(nd,dot(baseNormal,l),displaced);
        let source=select(p,site,displaced)+direction*select(eps,-eps,c<0.);
-       let gate=subjectVisibility(source,l,lamp.reach,limit-depth);
+       var gate=vec3f(1.);
+       if(!painting){gate=subjectVisibility(source,toward.xyz,toward.w,max(limit-depth,select(0,2,submerged)));}
        let cosine=select(max(0.,select(fine,-fine,c<0.)),abs(c),displaced);
        let response=select(reflected,through,c<0.)*(cosine*gate);
        if(displaced){diff=mix(diff,response,scatter);}
@@ -4129,11 +9133,17 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
        continue;
      }
      var spec=0.;
-     if(nd>0.){spec=shine*pow(saturate(dot(shade,normalize(l-d))),gloss);}
+     if(nd>0.){
+       if(toward.w!=lamp.reach){spec=shine*rigGloss(p,lampRig.x,lampRig.y>0u,shade,d,gloss);}
+       else{spec=shine*pow(saturate(dot(shade,normalize(l-d))),gloss);}
+     }
      let highlight=select(vec3f(1.),4.*film,foil)*(spec*vis);
      light+=bandProduct(lamp.tint,diff+highlight)*lamp.gain;
+     
    }
-   if(depth>=limit){return finishPath(light);}
+   
+   if(painting){return finishPath(painted.rgb);}
+   if(depth>=limit&&!(submerged&&h.kind==37)){return finishPath(light);}
    if(h.kind==37){
      n=facetRelief(n,relief,d,false);
      let ior=cauchyIndex(1.333,56.);
@@ -4141,7 +9151,7 @@ fn subjectStepHit(origin:vec3f,dir:vec3f,depth:i32,medium:i32,limit:i32,h:Contac
      let f=unpolarized(wave);
      if(wave.ct<=0.||select(random()<f,f>.54,quick)){d=reflect(d,n);p+=n*eps;}
      else{d=transmitRay(wave,d,n);p-=n*eps;}
-     return scatterPath(light*.045,vec3f(.987),p,d,medium);
+     var on=scatterPath(light*.045,vec3f(.987),p,d,medium);on.transfer=submerged&&depth>=limit;return on;
    }
    if(h.kind==35||h.kind==36){
      n=facetRelief(n,relief,d,true);
@@ -4309,10 +9319,10 @@ fn linkedHit(p:vec3f,d:vec3f,q:vec3f,r:vec3f,launch:bool,primary:bool,reach:f32,
 fn plantStepHit(p:vec3f,d:vec3f,q:vec3f,r:vec3f,depth:i32,medium:i32,limit:i32,flower:Contact)->Event{
   var m=subjectStepHit(p,d,depth,select(medium,-1,medium==sitePath+1),limit,flower);
   if(medium<= -3){return submergedSegment(flower.t,m,medium,flower.kind);}
-  let tr=streetTransmittance(flower.t,q.y,q.y+r.y*flower.t);
-  m.light=mix(mist,m.light,tr.x);
+  let tr=streetAir(flower.t,q.y,q.y+r.y*flower.t,dot(r,sun));
+  m.light=mix(airColour,m.light,tr);
   m.weight*=tr;
-  if(q.y>cloudBase()||q.y+r.y*flower.t>cloudBase()){return lowerClouds(q,r,flower.t,m,.001*pathLength);}
+  if(q.y>cloudBase()||q.y+r.y*flower.t>cloudBase()){return behindClouds(lowerClouds(q,r,flower.t,false),m);}
   return m;
 }
 fn capWord(i:i32)->f32{
@@ -5448,7 +10458,7 @@ fn surfaceStep(p:vec3f,d:vec3f,depth:i32,tag:i32,limit:i32)->Event{
  var e=paneStep(mm,d,depth,medium,limit,h,dt,true);
  if(air){
    let tr=streetTransmittance(segment,q.y,q.y+r.y*segment);
-   e.light=mist*(1.-tr.x);
+   e.light=mist*(1.-tr);
    e.weight*=tr;
  }
  e.medium=(state&1020)+max(0,e.medium);

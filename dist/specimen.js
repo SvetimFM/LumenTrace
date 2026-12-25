@@ -7,6 +7,7 @@ import {entryField,totalZoom,maxDepth,minimumField,specimenKey,shiftDepth,edgeOf
 import {wingFrame,wingLimit,constrainWing,wingGeometry,wingProjection,hindwing,wingPitch,wingSection} from './wing.js'
 import {wingStrip,wingId} from './continuum.js'
 import {generate} from './world.js'
+import {isModel} from './probe.js'
 
 // At a deep zoom, retain the exact high bits and convert only a local
 // neighbourhood to floats. The camera can cross the usual 2^53 wall.
@@ -61,6 +62,27 @@ function at(m,u,v,w,h){
    inTicks(correction[+(k==='y')]/span(m),bits)
  return {bits,x:tick('x',a),y:tick('y',b)}
 }
+// What the film shows of a slide: which one, the place under its middle, and
+// where one film width to the right and one down lead from there, in widths of
+// the slide at zoom z. Three of the slides move with their clock.
+const alive=[3,4,6]
+export function slideWindow(s,w,h){
+ const m=s.specimen,k=ratio(m),across=axes(m,1,0,w,h),down=axes(m,0,1,w,h)
+ return {slide:[m.mode,m.seed,+!!m.pupal,m.angle,m.view,materialOf(m),m.na,m.offset,m.incident].join(),
+   clock:alive.includes(m.mode)?s.time:0,z:m.z,centre:at(m,0,0,w,h),frame:[across[0],down[0],across[1],down[1]].map(v=>v*k)}
+}
+// So where a point q of the film was in the last picture of the same slide, at
+// A q + b, like windowStep in surface-frame.js for a place in the world.
+export function slideStep(now,old){
+ if(!now||!old||now.slide!==old.slide||now.clock!==old.clock)return null
+ const [a,b,c,d]=old.frame,det=a*d-b*c,back=(x,y)=>[(d*x-b*y)/det,(a*y-c*x)/det]
+ const bits=Math.max(now.centre.bits,old.centre.bits),tail=Math.max(0,Math.floor(bits-old.z)-112)
+ const moved=k=>Number(((now.centre[k]<<BigInt(bits-now.centre.bits))-(old.centre[k]<<BigInt(bits-old.centre.bits)))>>BigInt(tail))*2**(tail+old.z-bits)
+ const zoom=2**(old.z-now.z),[xx,xy,yx,yy]=now.frame.map(v=>v*zoom)
+ const x=back(xx,yx),y=back(xy,yy),slide=back(moved('x'),moved('y')),A=[x[0],y[0],x[1],y[1]]
+ // Nothing is left of a picture that lies elsewhere.
+ return [...A,...slide].every(v=>Math.abs(v)<1e4)?{turned:false,A,b:slide,distances:[1,1]}:null
+}
 export function onSpecimen(m,point){
  if(m.mode!==8)return true
  const [,,,x,y]=wingProjection({...m,...point},1,1)
@@ -74,7 +96,7 @@ function portable(point){
 export function pickSpecimen(m,{x,y,w,h,core}){
  const side=Math.max(w,h)
  const u=(x-w/2)/side,v=(y-h/2)/side
- if(core&&!m.deep)throw Error('Choose an illustrative section first.')
+ if(core&&!m.deep)throw Error('Zoom in below 30 µm first.')
  const selected=selectSpecimen(m,u,v,w,h,core)
  return selected?{u:m.anchor[0],v:m.anchor[1],selected}:{u,v,selected}
 }
@@ -197,19 +219,22 @@ export function specimenInfo(m,aspect){
  const point=m.pin??(m.anchor?at(m,...m.anchor,aspect,1):m)
  const key=specimenKey(m,point)
  return modelInfo({field:width/1e9,unit:unitLabel(width),material:name,level,title,note,atom,
-   ...sampleName(wingSite(m,point,false)?.id??[m.seed,m.mode,key].join('/'),m.sample),science:!!m.deep},m.sample,m.sample&&m.deep?section(m,point).selected:null)
+   ...sampleName(wingSite(m,point,false)?.id??[m.seed,m.mode,key].join('/'),m.sample),science:!!m.deep,model:!!m.deep&&m.view==='model'},m.sample,m.sample&&m.deep?section(m,point).selected:null)
 }
 export function specimenFrame(s,params,aspect){
  const m={...s.specimen,time:s.time}
  const wing=m.mode===8,ratio=m.deep?m.deep.nm/m.deep.entry:1
  const data=slideParams(m)
- const centre=m.pin&&m.deep?at(m,0,0,aspect,1):null
+ // Below the last slide a drag moves the gate, and the relief with it.
+ const centre=m.deep?at(m,0,0,aspect,1):null
  const dx=centre?difference(centre,m,'x'):0,dy=centre?difference(centre,m,'y'):0
  if(!wing&&m.deep)for(let k=2;k<15;k+=5){
    data[k-2]+=dx*data[k]*2**m.z;data[k-1]+=dy*data[k]*2**m.z
    data[k]*=ratio
  }
  params.set([11,m.seed&65535,m.seed>>>16,m.deep?.entry||0],1324)
+ // The objective blurs what is out of its focus, and no photographic lens does.
+ params[34]=1e30
  params.set(data,1344)
  if(wing){
    const p=wingProjection(m,aspect,1)
@@ -219,12 +244,16 @@ export function specimenFrame(s,params,aspect){
    params[1370]=m.angle
    params[1371]=wingStrip(wingId(m.continuum))
  }
- if(m.deep){
-   const {nm,x,y}=m.deep,point=m.pin??m
+ // A probe needs the address of the surface at every stop. A drawing only
+ // starts below the last slide.
+ if(m.deep||!isModel(s)){
+   const nm=fieldOf(m,aspect,1),point=m.pin??m
+   const {x,y}=m.deep??{x:-(m.pin?m.anchor[0]:0),y:-(m.pin?m.anchor[1]:0)}
    const {positionTicks,seed,selected}=section(m,point)
    const J=differential(m,aspect,1)
    params.set([nm*1e-9,-x,y,materialOf(m),0,0,...J,
      seed,seed&65535,seed>>>16,data[16],data[17],m.mode],1280)
+   params[1308]=1
    params[1311]=1/.56
    params.set(nanoOrigin(positionTicks,J,nm*1e-9,-x,y),1317)
    if(nm<451)putLattice(params,selected)

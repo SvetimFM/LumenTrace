@@ -30,5 +30,5 @@ export function inspectFrame(e,atlas,s,side=2048){
  e.upload(geometry,dynamic,atlas);e.set(params)
  const hit=e.pick(350,180,700,360)
  hit.meter=spotMeter(e,params,hit)
- return {city,hit,chosen:selection(hit)}
+ return {city,params,hit,chosen:selection(hit)}
 }
