@@ -2,6 +2,7 @@
 // walk into, down to its hall and on to a platform. All of it can be walked as well.
 // This is for whoever does not know yet that the stairs lead somewhere.
 import {toMap,toStation,HALL,DEEP} from './platforms.js'
+import {relit} from './indoors.js'
 const {abs,atan2,hypot,max,min}=Math
 const EYE=1.62,PATIENCE=12000
 // Below the street there is no sky, only lamps. A camera that has just come from the day opens
@@ -16,6 +17,14 @@ export function adapted(s,below,kept){
  }
  // What somebody has turned down there stays.
  for(const k of ['ev','wb'])if(s[k]===kept.now[k])s[k]=kept.was[k]
+ return null
+}
+// The same for the lamps of the town where they are out for the stars. dark: the moment at which
+// they were when one went down, or null. Above they are out again, unless it is another one by then.
+const momentOf=s=>s.date+' '+s.hour
+export function lit(s,below,dark){
+ if(below){const on=relit(s);Object.assign(s,on);return 'neon' in on?momentOf(s):null}
+ if(dark===momentOf(s)&&s.neon===1)s.neon=0
  return null
 }
 // The entrance nearest to a place: {s: its station, m}. The one that somebody faces comes
@@ -69,12 +78,18 @@ export function start(world){
  const bar=Object.assign(document.createElement('div'),{id:'metro',hidden:true})
  bar.setAttribute('role','group');world.layer('metro-layer').append(bar)
  // The station that is meant, kept for the time in which one stands on the street.
- let own=null,then=null,since=0,side=1,kept=null
+ let own=null,then=null,since=0,side=1,kept=null,inside=false,dark=null
  const downs=()=>world.city()?.downs??[]
+ function light(s){
+   const below=!!depthAt(downs(),s.target)
+   if(below!==inside){dark=lit(s,below,dark);inside=below}
+   kept=adapted(s,below,kept)
+   return s
+ }
  function go(place,next=null){
    const was=world.playing()
    then=next;since=performance.now()
-   world.change(s=>{s.target=place.target;s.yaw=place.yaw;s.pitch=place.pitch;s.focus=max(.8,min(9,place.far*.7));kept=adapted(s,!!depthAt(downs(),s.target),kept);return s})
+   world.change(s=>{s.target=place.target;s.yaw=place.yaw;s.pitch=place.pitch;s.focus=max(.8,min(9,place.far*.7));return light(s)})
    if(was)world.play(true)
  }
  // The street is asked for first, so that the station is built when one gets below.
@@ -102,7 +117,7 @@ export function start(world){
    const h=depthAt(downs(),world.scene().target)
    if(h)own=h.s
    // Somebody may also have walked down or up.
-   if(!!h!==!!kept&&world.scene().auto)world.change(s=>{kept=adapted(s,!!h,kept);return s})
+   if(!!h!==inside||!!h!==!!kept&&world.scene().auto)world.change(light)
    const at=h?.at??'street',had=bar.contains(document.activeElement)?document.activeElement.value:null
    bar.setAttribute('aria-label',own?.name?'Station '+own.name:'Station')
    bar.replaceChildren(...Object.entries(choices).filter(([k])=>k!=='next'||downs().length>1).map(([k,[name]])=>{

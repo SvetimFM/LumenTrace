@@ -1,7 +1,7 @@
 // "Go inside" (dist/indoors.js) without a city: which door it takes, on which storey and
 // side somebody is, and where it puts them. tests/upstairs.mjs goes there in real houses.
 import assert from 'node:assert/strict'
-import {nextDoor,before,inHall,atFlat,inRoom,offers,onRoof,houseAt,wishOf,say} from '../dist/indoors.js'
+import {nextDoor,before,inHall,atFlat,inRoom,offers,onRoof,houseAt,wishOf,say,relit,outdoors} from '../dist/indoors.js'
 import {buttonOf,ride,paceOf} from '../dist/lift.js'
 import {roomId} from '../dist/storeys.js'
 import {within} from '../dist/premises.js'
@@ -36,6 +36,15 @@ assert.equal(onRoof({...hall,up:{...hall.up,ring:null}}),null)
  assert.equal(inRoom(all,hall,1,left).room.i,id(1,4),'the living room of this flat, not of the next one, another storey or another house')
  assert.equal(inRoom(all,hall,1,-left).room.i,id(1,5));assert.equal(inRoom(all,hall,3,1),null)
 }
+// Whoever is in a house stands before its door again when they want to see the sky, from every storey.
+// On the roof and in the street they are outdoors already.
+const town={rooms:[hall],doorsteps:[]}
+for(const p of [inHall(hall),atFlat(hall,2,1)])assert.deepEqual(outdoors(town,p.target).target,out.target)
+assert.equal(outdoors(town,roof.target),null);assert.equal(outdoors(town,out.target),null);assert.equal(outdoors(null,out.target),null)
+{
+ const shop={...hall,up:undefined,top:3},p=inHall(shop);assert.deepEqual(outdoors({rooms:[shop]},p.target).target,out.target,'out of a shop')
+}
+assert.deepEqual([relit({neon:0}),relit({neon:.4}),relit({})],[{neon:1},{},{}])
 // A ride starts and ends at rest, never goes back, and is as fast as the rules of the trade.
 for(const far of [2.8,12,60,240]){
  const {whole}=ride(far,0);let last=0,fastest=0

@@ -5,6 +5,8 @@ import {heavens,known,auroraOf} from './night.js'
 import {cloudsOf} from './clouds.js'
 import * as weather from './weather.js'
 import {sunlight} from './mapdata.js'
+import {relit,outdoors} from './indoors.js'
+import {depthAt,nearest,atMouth} from './metro.js'
 const {PI,atan2,asin,abs,max,min,round}=Math,deg=180/PI
 // What the last weather left on the ground stays when another one comes (dist/weather.js).
 const turned=(s,want)=>weather.turned?.(s,want)??want
@@ -58,6 +60,13 @@ export const wonders=[
 ]
 // Ends what falls, so that a clear sky is no longer that of the rain which was there before.
 const dry=s=>s.forecast||s.rain?{...turned(s,{forecast:0}),record:undefined,rain:0}:{}
+// The sky is seen from the street: whoever is in a house or in a station goes out for it.
+function outside(world){
+ const s=world.scene(),city=world.city?.(),h=depthAt(city?.downs??[],s.target),at=h?atMouth(...(m=>[m,m.y])(nearest([h.s],s).m)):outdoors(city,s.target)
+ return at?{target:at.target}:{}
+}
+// What a wonder makes of the scene. Only some of them want the lamps of the town out.
+export const wonderOf=(world,w,found)=>({...w.id==='rainbow'?{}:dry(world.scene()),...relit(world.scene()),...found,...outside(world),optic:0,inspect:undefined})
 const covers=[['As it comes',undefined],['Clear',clear],['A few',{cover:.25}],['Half',{cover:.5}],['Mostly',{cover:.8}],['Closed',{cover:.996,sheet:1,veil:.9,cirrus:0,halo:0}]]
 const same=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null)
 // What stands up there now, the brightest first: {name, az, up, lens, text}.
@@ -158,7 +167,7 @@ export async function start(world,given,end=()=>document.querySelector('[data-fe
    if(b.dataset.wonder){
      const w=wonders.find(w=>w.id===b.dataset.wonder),s=world.scene(),found=known()&&w.find(s)
      if(!found)return world.tell(known()?`No ${w.name.toLowerCase()} here at this time of the year`:'The almanac is still on its way')
-     turning++;apply({...w.id==='rainbow'?{}:dry(s),...found,optic:0,inspect:undefined})
+     turning++;apply(wonderOf(world,w,found))
    }
  }
  el.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();end()}}
@@ -185,7 +194,8 @@ export async function say(world,wish){
  if(id){
    const w=wonders.find(w=>w.id===id),found=w?.find(s)
    if(!found)return `No ${w.name.toLowerCase()} here at this time of the year.`
-   world.change(s=>Object.assign(s,{...id==='rainbow'?{}:dry(s),...found,optic:0,inspect:undefined}))
+   const to=wonderOf(world,w,found)
+   world.change(s=>Object.assign(s,to))
    return id==='aurora'?'The northern lights of the tenth of May 2024.':`${w.name}, ${found.date??s.date} at ${clock(found.hour??s.hour)}.`
  }
  // By its name: what is up, and what is not.

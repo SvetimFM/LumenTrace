@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs'
 import {attach,buildCity,detailView} from '../dist/streets.js'
 import {barriers,move} from '../dist/walk.js'
 import {downsOf,stationsOf,footAt,toStation} from '../dist/platforms.js'
-import {nearest,atMouth,inHall,onPlatform,depthAt,wishOf,say,adapted} from '../dist/metro.js'
+import {nearest,atMouth,inHall,onPlatform,depthAt,wishOf,say,adapted,lit} from '../dist/metro.js'
 const {abs,hypot,sin,cos}=Math
 const read=key=>attach(key,JSON.parse(readFileSync(new URL('../dist/locations/'+key+'.json',import.meta.url))))
 const maps=Object.fromEntries(['paris','london','tokyo','nyc','seattle','venice'].map(k=>[k,read(k)]))
@@ -60,6 +60,13 @@ for(const [text,want] of [['take the metro','hall'],['subway','hall'],['ticket h
  const t={...s,wb:4500}
  assert.equal(adapted(s,false,kept),null);assert.deepEqual([s.ev,s.wb],[.3,5400]);adapted(t,false,kept);assert.deepEqual([t.ev,t.wb],[.3,4500])
  const own={auto:false,ev:0,wb:5400};assert.equal(adapted(own,true,null),null);assert.equal(own.ev,0,'who sets the exposure keeps it')
+}
+// The stars put the lamps of the town out. A station has no other light: they are on below, and
+// out again above. What somebody turned down stays.
+{
+ const s={neon:0,date:'2024-05-10',hour:23},dark=lit(s,true,null);assert.equal(s.neon,1,'a black station');assert(dark);lit(s,false,dark);assert.equal(s.neon,0)
+ const evening={neon:1,date:'2024-05-11',hour:20};lit(evening,false,dark);assert.equal(evening.neon,1,'a dark town at sunset, after the stars and the metro')
+ const own={neon:.4};assert.equal(lit(own,true,null),null);assert.equal(own.neon,.4);lit(own,false,null);assert.equal(own.neon,.4)
 }
 const asked=[],world=downs=>({city:()=>({downs}),feature:async(id,on)=>{asked.push([id,on])}})
 assert.match(await say(world([]),{text:'metro'}),/No station/);assert.deepEqual(asked,[])
