@@ -1,6 +1,6 @@
 // Fetches what a satellite saw around a pin, off the thread that flies the camera. The
 // page ends this worker when somebody chooses another pin, and all its requests with it.
-import {groundOf} from './satellite.js?v=21db25e10399'
+import {groundOf} from './satellite.js?v=0e2865b371bb'
 // A browser opens six connections to the archive. A request that waits for one of them
 // must not run out of time meanwhile.
 const waiting=[]

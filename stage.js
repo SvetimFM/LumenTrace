@@ -1,23 +1,23 @@
-import {basinFloor} from './water.js?v=21db25e10399'
-import {propOffset,lampOffset,indexLights,maxPacket} from './practical.js?v=21db25e10399'
-import {appendEntity,removeEntity,maxDistrictProps,propCapacity} from './entity.js?v=21db25e10399'
-import {heightAt} from './ground.js?v=21db25e10399'
-import {conditions,packWeather} from './weather.js?v=21db25e10399'
-import {packFlash} from './lightning.js?v=21db25e10399'
-import {packAir} from './air.js?v=21db25e10399'
-import {packClouds} from './clouds.js?v=21db25e10399'
-import {packNight} from './night.js?v=21db25e10399'
-import {frameBasis} from './spatial.js?v=21db25e10399'
+import {basinFloor} from './water.js?v=0e2865b371bb'
+import {propOffset,lampOffset,indexLights,maxPacket} from './practical.js?v=0e2865b371bb'
+import {appendEntity,removeEntity,maxDistrictProps,propCapacity} from './entity.js?v=0e2865b371bb'
+import {heightAt} from './ground.js?v=0e2865b371bb'
+import {conditions,packWeather} from './weather.js?v=0e2865b371bb'
+import {packFlash} from './lightning.js?v=0e2865b371bb'
+import {packAir} from './air.js?v=0e2865b371bb'
+import {packClouds} from './clouds.js?v=0e2865b371bb'
+import {packNight} from './night.js?v=0e2865b371bb'
+import {frameBasis} from './spatial.js?v=0e2865b371bb'
 export {frameBasis}
 // City editing is expressed in world metres. Camera motion leaves props in place.
-import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=21db25e10399';
-import {sculpture,textLabel,TEXT_FORM} from './lettering.js?v=21db25e10399';
-import {structural,structureNames,structureRecipe} from './structure-geometry.js?v=21db25e10399';
-import {isThing,thingRecipe,thingLights} from './catalogue.js?v=21db25e10399';
-import {lampsOf} from './made.js?v=21db25e10399'
-import {shopLights} from './pier-site.js?v=21db25e10399'
-import {within} from './premises.js?v=21db25e10399'
-import {sunlight} from './mapdata.js?v=21db25e10399';
+import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=0e2865b371bb';
+import {sculpture,textLabel,TEXT_FORM} from './lettering.js?v=0e2865b371bb';
+import {structural,structureNames,structureRecipe} from './structure-geometry.js?v=0e2865b371bb';
+import {isThing,thingRecipe,thingLights} from './catalogue.js?v=0e2865b371bb';
+import {lampsOf} from './made.js?v=0e2865b371bb'
+import {shopLights} from './pier-site.js?v=0e2865b371bb'
+import {within} from './premises.js?v=0e2865b371bb'
+import {sunlight} from './mapdata.js?v=0e2865b371bb';
 const {cos,sin,tan,atan2,hypot,PI}=Math,rad=PI/180;
 export const instants=['Clock','Sunrise','Noon','Golden hour','Blue hour','Night','Manual'];
 export const finishes=['Light','Chrome','Crystal','Gold','Amber','Lagoon','Porcelain','Obsidian'];

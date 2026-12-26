@@ -2,7 +2,7 @@
 // is from what it circles, from the edge of the globe to the first light, and everything
 // else follows from it: which way is up, what the distance is called, how bright the film is.
 // Going out and coming back are the same path, so one returns to the same paving stone.
-import {bodies,rad,au,lightYear,lightSpeed,dot,cross,add,sub,scaled,size,unit,apply,flip,angle,turnOf,daylight,lit,sunLux} from './cosmos-bodies.js?v=21db25e10399'
+import {bodies,rad,au,lightYear,lightSpeed,dot,cross,add,sub,scaled,size,unit,apply,flip,angle,turnOf,daylight,lit,sunLux} from './cosmos-bodies.js?v=0e2865b371bb'
 
 const {PI,sin,cos,asin,atan2,sqrt,min,max,log,exp,round,abs}=Math
 // Where the globe hands over, in km from the Earth's centre, and where the first light comes from today.

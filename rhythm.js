@@ -7,7 +7,7 @@
 //   drive   vehicles in Manhattan on all days: New York City, Automated Traffic
 //     Volume Counts, 343,555 quarters of an hour
 // Which of them a place follows is what the map says of the doors around it.
-import {filled} from './years.js?v=21db25e10399'
+import {filled} from './years.js?v=0e2865b371bb'
 const {min,floor,hypot}=Math
 const counts=Object.fromEntries(Object.entries({
  work:'4 2 1 2 2 5 15 40 95 69 53 55 86 82 61 64 81 100 59 36 27 24 20 13/17 13 10 10 4 4 6 11 18 28 39 45 45 43 44 47 48 46 45 36 27 23 26 21',

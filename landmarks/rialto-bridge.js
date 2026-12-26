@@ -1,7 +1,7 @@
 // The Rialto Bridge. One flat arch of Istrian stone over the Grand Canal, three
 // stairs side by side over it, and between them two rows of shops under arches
 // that climb to an open portico in the middle. y=0 is the water.
-import {archLine} from '../landmark-kit.js?v=21db25e10399'
+import {archLine} from '../landmark-kit.js?v=0e2865b371bb'
 const stone='limestone #ddd5c5|d5ccba|e2dbcd',white='limestone #e2dbcd',old='limestone #b9b1a2|a9a294',weed='limestone #6f7263',deep='limestone #1f1c19',lead='lead #8b908f',shut='painted-wood #4a3b2c|3d4a3f|5b4632',relief='marble-white #d9d2c4'
 // The floor: level for four metres to both sides, down to a landing on each bank, and
 // from there to the quay in front and beside it.

@@ -1,12 +1,12 @@
 // The trains of a station below the street (dist/platforms.js). A timetable without a
 // list: where a train is follows from the map, the station and the time alone, so that
 // two people with the same address see the same train at the same second.
-import {cultureAt} from './cultures.js?v=21db25e10399'
-import {countryOf} from './things.js?v=21db25e10399'
-import {THING_FORM} from './catalogue.js?v=21db25e10399'
-import {finish} from './parts.js?v=21db25e10399'
-import {substanceId} from './substance.js?v=21db25e10399'
-import {lotSeed} from './architecture.js?v=21db25e10399'
+import {cultureAt} from './cultures.js?v=0e2865b371bb'
+import {countryOf} from './things.js?v=0e2865b371bb'
+import {THING_FORM} from './catalogue.js?v=0e2865b371bb'
+import {finish} from './parts.js?v=0e2865b371bb'
+import {substanceId} from './substance.js?v=0e2865b371bb'
+import {lotSeed} from './architecture.js?v=0e2865b371bb'
 const {abs,min,max,floor,sin,cos,hypot,ceil}=Math
 
 // What runs in a city, by its makers and operators. In metres and seconds:

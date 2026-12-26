@@ -2,14 +2,14 @@
 // Thing is a row of it at its real size, in the colour and the substance that
 // somebody chose. It is drawn by the program that furnishes streets and rooms.
 // Links keep the row's number, the colour and the substance.
-import {kinds,parse} from './things.js?v=21db25e10399'
-import {drawnAt,setPart} from './parts.js?v=21db25e10399'
-import {support} from './solid-outline.js?v=21db25e10399'
-import {substances,substanceId} from './substance.js?v=21db25e10399'
-import {lampLight} from './practical.js?v=21db25e10399'
-import {frameBasis} from './spatial.js?v=21db25e10399'
-import {filmScale} from './world.js?v=21db25e10399'
-import {heightAt} from './ground.js?v=21db25e10399'
+import {kinds,parse} from './things.js?v=0e2865b371bb'
+import {drawnAt,setPart} from './parts.js?v=0e2865b371bb'
+import {support} from './solid-outline.js?v=0e2865b371bb'
+import {substances,substanceId} from './substance.js?v=0e2865b371bb'
+import {lampLight} from './practical.js?v=0e2865b371bb'
+import {frameBasis} from './spatial.js?v=0e2865b371bb'
+import {filmScale} from './world.js?v=0e2865b371bb'
+import {heightAt} from './ground.js?v=0e2865b371bb'
 const {abs,max,min,sin,cos,tan,atan2,hypot,round}=Math
 export const THING_FORM=15
 export const isThing=o=>o?.form===THING_FORM

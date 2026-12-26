@@ -1,13 +1,13 @@
 // Bells: those of the churches at the quarters and the hours, the bell of a temple at six, and
 // the small voices of a crossing that say when one may walk (the evening of Japan: sound-chime.js). A stroke is a function of
 // the world's clock and of the tower, so the same moment always has the same sound.
-import {pascals,weighA} from './acoustics.js?v=21db25e10399'
-import {signalAt} from './junctions.js?v=21db25e10399'
-import {cultureAt} from './cultures.js?v=21db25e10399'
-import {countryOf} from './things.js?v=21db25e10399'
-import {heightAt} from './ground.js?v=21db25e10399'
-import {evening,words as more} from './sound-chime.js?v=21db25e10399'
-import {dayOf,mute,ringing} from './sound-calendar.js?v=21db25e10399'
+import {pascals,weighA} from './acoustics.js?v=0e2865b371bb'
+import {signalAt} from './junctions.js?v=0e2865b371bb'
+import {cultureAt} from './cultures.js?v=0e2865b371bb'
+import {countryOf} from './things.js?v=0e2865b371bb'
+import {heightAt} from './ground.js?v=0e2865b371bb'
+import {evening,words as more} from './sound-chime.js?v=0e2865b371bb'
+import {dayOf,mute,ringing} from './sound-calendar.js?v=0e2865b371bb'
 const {min,max,abs,sqrt,cbrt,pow,log10,log2,exp,floor,round,hypot,cos,sin}=Math
 export const words={bell:'A church bell',bells:'Church bells',westminster:'Big Ben','temple bell':'A temple bell',crossing:'The crossing says walk',cuckoo:'A cuckoo at the crossing',chirp:'A chirp at the crossing',...more}
 

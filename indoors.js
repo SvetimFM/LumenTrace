@@ -1,15 +1,27 @@
 // "Go inside": from any street through the nearest front door, and from the hall up into
 // a flat and on to the roof. All of it can be walked as well. This is for whoever does not
 // know yet that the doors open, and for whoever cannot or will not climb six floors.
-import {outOf,within} from './premises.js?v=21db25e10399'
-import {storeyAt,doorOfRoom} from './storeys.js?v=21db25e10399'
-import {buttonOf} from './lift.js?v=21db25e10399'
+import {outOf,within} from './premises.js?v=0e2865b371bb'
+import {storeyAt,doorOfRoom} from './storeys.js?v=0e2865b371bb'
+import {buttonOf} from './lift.js?v=0e2865b371bb'
 const {abs,atan2,hypot,max,min,PI}=Math
 const EYE=1.6,PATIENCE=12000
 // A place in the frame of a hall or a room, and where one looks from there.
 function stand(r,[u,v,y],[U,V,Y]){
  const [x,z]=outOf(r,u,v),[X,Z]=outOf(r,U,V)
  return {target:[x,y,z],yaw:atan2(X-x,Z-z),pitch:-atan2(Y-y,hypot(X-x,Z-z)),far:hypot(X-x,Z-z)}
+}
+// For the stars the lamps of the whole town go out (dist/sky-panel.js). Whoever goes in, or wants
+// to see something else, has them on again.
+export const relit=s=>s.neon===0?{neon:1}:{}
+// Where somebody stands in the street who is in a room now, or null.
+export function outdoors(city,[x,y,z]){
+ const h=houseAt(city?.rooms,[x,y,z]),r=h?.r??city?.rooms?.find(r=>{
+   if(!r.door||!r.open||y<r.y-.3||y>r.y+r.top)return false
+   const [u,v]=within(r,x,z)
+   return u>=r.a&&u<=r.b&&v>=0&&v<=r.d
+ })
+ return r&&!h?.roof?before(city.doorsteps?.find(q=>q.i===r.i)??r):null
 }
 // The doors of houses near a place, the one that somebody faces before the one behind.
 export function nextDoor(list,{target:[x,,z],yaw=0},not=new Set()){
@@ -98,6 +110,7 @@ export function start(world,given,end){
  function enter(){
    const s=world.scene(),q=nextDoor(world.city()?.doorsteps??[],s,tried)
    if(!q){tried.clear();world.tell('No front door near here. Go to a street with houses');if(bar.hidden)end?.();return}
+   if(s.neon===0)world.change(s=>Object.assign(s,relit(s)))
    go(before(q),()=>{
      const r=world.city()?.rooms?.find(r=>r.i===q.i)
      if(!r?.open||!r.up)return late()?(tried.add(q.i),enter(),true):false

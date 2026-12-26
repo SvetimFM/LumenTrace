@@ -1,4 +1,4 @@
-import {observationLog} from './photograph.js?v=21db25e10399'
+import {observationLog} from './photograph.js?v=0e2865b371bb'
 // Offline video. The frame index is the only clock. Both containers carry a seek
 // index and an explicit duration, including the last exposure. Sound is a second
 // track that is as long as the picture, to the sample.

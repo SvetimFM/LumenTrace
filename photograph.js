@@ -1,4 +1,4 @@
-import {lightsOf,withLights} from './gain-map.js?v=21db25e10399'
+import {lightsOf,withLights} from './gain-map.js?v=0e2865b371bb'
 // Export a strict allowlist. Never serialize scene objects, private map
 // coordinates, lamp edits, image assets, browser data or arbitrary labels.
 const encode=s=>new TextEncoder().encode(s)

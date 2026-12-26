@@ -1,11 +1,11 @@
-import {imageRef,bindPrint} from './print-asset.js?v=21db25e10399'
-import {saveFrame,cloth} from './drape.js?v=21db25e10399'
-import {formats,glass} from './world.js?v=21db25e10399'
-import {helios,section,profileSpec} from './profiles.js?v=21db25e10399'
-import {frameSize} from './gate.js?v=21db25e10399'
+import {imageRef,bindPrint} from './print-asset.js?v=0e2865b371bb'
+import {saveFrame,cloth} from './drape.js?v=0e2865b371bb'
+import {formats,glass} from './world.js?v=0e2865b371bb'
+import {helios,section,profileSpec} from './profiles.js?v=0e2865b371bb'
+import {frameSize} from './gate.js?v=0e2865b371bb'
 const round=(x,n=1)=>+x.toFixed(n)
-import {atFocal,focalAt,focalGroup,imageScale,objective,zoomSpec,limitZoom} from './zoom.js?v=21db25e10399'
-import {irisLabel} from './readout.js?v=21db25e10399'
+import {atFocal,focalAt,focalGroup,imageScale,objective,zoomSpec,limitZoom} from './zoom.js?v=0e2865b371bb'
+import {irisLabel} from './readout.js?v=0e2865b371bb'
 const focalStops=[6,16,24,35,50,85,135,300,600,1200,2400]
 const angle=(s,w)=>360/Math.PI*Math.atan(w/(2*s.lens*imageScale(s)*(s.inspect?.ratio||1)))
 export function opticalReadout(s){

@@ -18,11 +18,11 @@
 // thicker than 1 cm and as painted steel where it is thinner. The theme 96 is clear glass.
 // What is lit is a skin of matte plastic of 1 mm, and paper that is round (a lantern, a
 // label, a globe) is a sheet of .3 mm: both assumed. Paper with corners is a book or a stack.
-import {extents,frameOf,themeOf} from './solids.js?v=21db25e10399'
-import {hullBody} from './solid-outline.js?v=21db25e10399'
-import {hulls} from './hull.js?v=21db25e10399'
-import {substanceId} from './substance.js?v=21db25e10399'
-import {densityOf,wallOf,fillOf} from './weights.js?v=21db25e10399'
+import {extents,frameOf,themeOf} from './solids.js?v=0e2865b371bb'
+import {hullBody} from './solid-outline.js?v=0e2865b371bb'
+import {hulls} from './hull.js?v=0e2865b371bb'
+import {substanceId} from './substance.js?v=0e2865b371bb'
+import {densityOf,wallOf,fillOf} from './weights.js?v=0e2865b371bb'
 const {abs,sqrt,max,min,hypot,PI,floor}=Math
 const paintedWood=substanceId('painted-wood'),paintedSteel=substanceId('steel-painted'),glass=substanceId('glass-clear'),plastic=substanceId('plastic-matte'),paper=substanceId('paper')
 const metal=new Set('steel-painted stainless-steel corrugated-steel galvanized-steel corten copper brass bronze zinc chrome cast-iron aluminium'.split(' ').map(substanceId)),clear=new Set(['glass-clear','glass-tinted','ice'].map(substanceId))

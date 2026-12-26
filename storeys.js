@@ -6,9 +6,9 @@
 // Everything is in the frame of the hall behind the door (dist/premises.js): the
 // origin on the line of the wall in the middle of the door, u to the right of
 // whoever comes in, v inward.
-import {rng} from './world.js?v=21db25e10399'
-import {lotSeed} from './architecture.js?v=21db25e10399'
-import {parapet} from './fabric.js?v=21db25e10399'
+import {rng} from './world.js?v=0e2865b371bb'
+import {lotSeed} from './architecture.js?v=0e2865b371bb'
+import {parapet} from './fabric.js?v=0e2865b371bb'
 const {abs,min,max,ceil,floor,round}=Math
 
 // Two risers and a going are a pace of 63 cm (Blondel 1675, DIN 18065). No riser is

@@ -6,17 +6,17 @@
 // district BVH and its roof, glass, wetting, shadow and emission models.
 // Work is bounded by the catchment of the bundled charts. Never apply
 // these inferences on top of a streamed survey or a private pin.
-import {rng} from './world.js?v=21db25e10399'
-import {lotSeed} from './architecture.js?v=21db25e10399'
-import {inside,spots} from './mapdata.js?v=21db25e10399'
-import {survey} from './fabric.js?v=21db25e10399'
-import {finish,dress} from './parts.js?v=21db25e10399'
-import {wallWord} from './solids.js?v=21db25e10399'
-import {substanceId} from './substance.js?v=21db25e10399'
-import {storeys} from './cultures.js?v=21db25e10399'
-import {facadeOf} from './facts.js?v=21db25e10399'
-import {landmarksIn,factsOf} from './landmarks.js?v=21db25e10399'
-import {coversPoint} from './famous.js?v=21db25e10399'
+import {rng} from './world.js?v=0e2865b371bb'
+import {lotSeed} from './architecture.js?v=0e2865b371bb'
+import {inside,spots} from './mapdata.js?v=0e2865b371bb'
+import {survey} from './fabric.js?v=0e2865b371bb'
+import {finish,dress} from './parts.js?v=0e2865b371bb'
+import {wallWord} from './solids.js?v=0e2865b371bb'
+import {substanceId} from './substance.js?v=0e2865b371bb'
+import {storeys} from './cultures.js?v=0e2865b371bb'
+import {facadeOf} from './facts.js?v=0e2865b371bb'
+import {landmarksIn,factsOf} from './landmarks.js?v=0e2865b371bb'
+import {coversPoint} from './famous.js?v=0e2865b371bb'
 
 const cache=new WeakMap()
 const {hypot,sin,cos,atan2,min,max}=Math

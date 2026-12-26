@@ -1,6 +1,6 @@
-import {mapOf} from './years.js?v=21db25e10399'
-import {frameSampler} from './track.js?v=21db25e10399'
-import {exposeFrame,resolution} from './exposure.js?v=21db25e10399'
+import {mapOf} from './years.js?v=0e2865b371bb'
+import {frameSampler} from './track.js?v=0e2865b371bb'
+import {exposeFrame,resolution} from './exposure.js?v=0e2865b371bb'
 
 // A take owns a world snapshot and a single shutter lock. Fractions of a
 // frame are legal pose indices. An offline encoder never advances time.

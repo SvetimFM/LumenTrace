@@ -2,14 +2,14 @@
 // about and can be lifted follows the pointer, near as well as far. With the panel open a
 // tap throws what was chosen to where it was tapped. Without it,
 // holding still on something lifts it. What moves is moved by dist/falling.js.
-import * as made from './made.js?v=21db25e10399'
-import {falling,heard,look,isLoose,weightOf,thrown,taken} from './falling.js?v=21db25e10399'
-import {looseAt} from './loosen.js?v=21db25e10399'
-import {frameBasis,lensCentre} from './spatial.js?v=21db25e10399'
-import {filmScale} from './world.js?v=21db25e10399'
-import {heightAt} from './ground.js?v=21db25e10399'
-import {floorAt} from './pavement.js?v=21db25e10399'
-import {substances} from './substance.js?v=21db25e10399'
+import * as made from './made.js?v=0e2865b371bb'
+import {falling,heard,look,isLoose,weightOf,thrown,taken} from './falling.js?v=0e2865b371bb'
+import {looseAt} from './loosen.js?v=0e2865b371bb'
+import {frameBasis,lensCentre} from './spatial.js?v=0e2865b371bb'
+import {filmScale} from './world.js?v=0e2865b371bb'
+import {heightAt} from './ground.js?v=0e2865b371bb'
+import {floorAt} from './pavement.js?v=0e2865b371bb'
+import {substances} from './substance.js?v=0e2865b371bb'
 const {max,min,hypot,sqrt,abs,PI,cos,sin,atan2}=Math
 const add=(a,b,k=1)=>a.map((v,i)=>v+k*b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),size=a=>hypot(...a)
 

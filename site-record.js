@@ -1,12 +1,12 @@
-import {inspectionNear} from './zoom.js?v=21db25e10399'
-import {compositions} from './composition.js?v=21db25e10399'
-import {flightPose} from './flight.js?v=21db25e10399'
-import {validSample} from './lattice.js?v=21db25e10399'
+import {inspectionNear} from './zoom.js?v=0e2865b371bb'
+import {compositions} from './composition.js?v=0e2865b371bb'
+import {flightPose} from './flight.js?v=0e2865b371bb'
+import {validSample} from './lattice.js?v=0e2865b371bb'
 // Public setup links carry a bounded numeric address. The serializer
 // intentionally ignores screenshots, user labels, imported profiles,
 // map records, solver caches and all unrecognised properties.
-import {nameSite} from './surface-site.js?v=21db25e10399'
-import {endField,relayFraction} from './inspection.js?v=21db25e10399'
+import {nameSite} from './surface-site.js?v=0e2865b371bb'
+import {endField,relayFraction} from './inspection.js?v=0e2865b371bb'
 
 const range=(x,a,b)=>Number.isFinite(x)&&x>=a&&x<=b
 const uint=(x,max=0xffffffff)=>Number.isInteger(x)&&range(x,0,max)

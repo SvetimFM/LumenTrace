@@ -1,5 +1,5 @@
-import {rng} from './world.js?v=21db25e10399'
-import {digest} from './continuum.js?v=21db25e10399'
+import {rng} from './world.js?v=0e2865b371bb'
+import {digest} from './continuum.js?v=0e2865b371bb'
 
 // Centres, radii, pitch and yaw for the three heads in a linked planting.
 // The last number is its distant pigment sample.

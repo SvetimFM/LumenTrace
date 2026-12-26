@@ -6,17 +6,17 @@
 //
 // They join the shops of dist/shops.js, so that the same programs find the rooms
 // behind them, cut the walls, draw them and tell about them.
-import {openBefore,openRun,partsAt} from './fabric.js?v=21db25e10399'
-import {interiors,kindOf} from './interiors.js?v=21db25e10399'
-import {tradeProgram} from './rooms.js?v=21db25e10399'
-import {inside} from './mapdata.js?v=21db25e10399'
-import {covers} from './famous.js?v=21db25e10399'
-import {surface} from './parts.js?v=21db25e10399'
-import {lotSeed} from './architecture.js?v=21db25e10399'
-import {rng} from './world.js?v=21db25e10399'
-import {around,cellAt,put} from './cells.js?v=21db25e10399'
-import {polyBounds,covered} from './habitat.js?v=21db25e10399'
-import {climbs} from './storeys.js?v=21db25e10399'
+import {openBefore,openRun,partsAt} from './fabric.js?v=0e2865b371bb'
+import {interiors,kindOf} from './interiors.js?v=0e2865b371bb'
+import {tradeProgram} from './rooms.js?v=0e2865b371bb'
+import {inside} from './mapdata.js?v=0e2865b371bb'
+import {covers} from './famous.js?v=0e2865b371bb'
+import {surface} from './parts.js?v=0e2865b371bb'
+import {lotSeed} from './architecture.js?v=0e2865b371bb'
+import {rng} from './world.js?v=0e2865b371bb'
+import {around,cellAt,put} from './cells.js?v=0e2865b371bb'
+import {polyBounds,covered} from './habitat.js?v=0e2865b371bb'
+import {climbs} from './storeys.js?v=0e2865b371bb'
 const {abs,min,max,hypot}=Math
 
 // half and high: the opening. side: how much of the wall the frame around it

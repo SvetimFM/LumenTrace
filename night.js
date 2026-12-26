@@ -1,9 +1,9 @@
-import {cloudSlots,cloudsOf,dogsAt} from './clouds.js?v=21db25e10399'
-import {bowTable,bowTop} from './bow.js?v=21db25e10399'
-import {realAir} from './air.js?v=21db25e10399'
-import {maxPacket} from './practical.js?v=21db25e10399'
-import {skyTable} from './skylight.js?v=21db25e10399'
-import {conditions} from './weather.js?v=21db25e10399'
+import {cloudSlots,cloudsOf,dogsAt} from './clouds.js?v=0e2865b371bb'
+import {bowTable,bowTop} from './bow.js?v=0e2865b371bb'
+import {realAir} from './air.js?v=0e2865b371bb'
+import {maxPacket} from './practical.js?v=0e2865b371bb'
+import {skyTable} from './skylight.js?v=0e2865b371bb'
+import {conditions} from './weather.js?v=0e2865b371bb'
 // The lights of the night in the packet that both kernels read: the stars and planets where
 // they stand, the face of the Moon and its light on the street, and the glow over a town.
 // The almanac (dist/heavens.js) and its catalogue come after the first picture (dist/sky.js).
@@ -19,8 +19,8 @@ const SKY=6.4e-4,STAR=5.8e-5
 const {min,max,sin,cos,exp,asin,abs,hypot,floor,round,PI}=Math
 const smooth=(a,b,x)=>{const t=min(1,max(0,(x-a)/(b-a)));return t*t*(3-2*t)}
 export function heavens(given){
- return loading??=import('./heavens.js?v=21db25e10399').then(async m=>{await m.ready(given)
-   const b=given?given.milky:new Uint8Array(await (await fetch('./milkyway.bin?v=21db25e10399')).arrayBuffer())
+ return loading??=import('./heavens.js?v=0e2865b371bb').then(async m=>{await m.ready(given)
+   const b=given?given.milky:new Uint8Array(await (await fetch('./milkyway.bin?v=0e2865b371bb')).arrayBuffer())
    milky=b&&Float32Array.from({length:b.length/3},(_,i)=>b[3*i]+256*b[3*i+1]+65536*b[3*i+2])
    return almanac=m}).catch(e=>{loading=null;throw e})
 }

@@ -1,6 +1,6 @@
-import {heavens,known} from './night.js?v=21db25e10399'
-import {pointRay} from './stage.js?v=21db25e10399'
-import {cloudsOf} from './clouds.js?v=21db25e10399'
+import {heavens,known} from './night.js?v=0e2865b371bb'
+import {pointRay} from './stage.js?v=0e2865b371bb'
+import {cloudsOf} from './clouds.js?v=0e2865b371bb'
 // What stands in the sky, by name: a tap on a star, a planet, the Moon or the Sun says what
 // it is. The almanac comes with it, and the sky is drawn again with everything in its place.
 export function attach(world){
@@ -16,5 +16,5 @@ export function attach(world){
  })
 }
 // The strip with everything that can be looked for (dist/sky-panel.js).
-export const start=async(...a)=>(await import('./sky-panel.js?v=21db25e10399')).start(...a)
-export const say=async(...a)=>(await import('./sky-panel.js?v=21db25e10399')).say(...a)
+export const start=async(...a)=>(await import('./sky-panel.js?v=0e2865b371bb')).start(...a)
+export const say=async(...a)=>(await import('./sky-panel.js?v=0e2865b371bb')).say(...a)

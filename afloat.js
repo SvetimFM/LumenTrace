@@ -2,7 +2,7 @@
 // closed way of its own within the free water of its home, which is known for all times.
 // What frightens them pushes the ways apart for a while: ducks paddle off, fish dart.
 // The numbers of an animal are those of a bird on a square (flock.js).
-import {MODES,STRIDE} from './flock.js?v=21db25e10399'
+import {MODES,STRIDE} from './flock.js?v=0e2865b371bb'
 const {abs,atan2,ceil,cos,exp,floor,hypot,max,min,PI,sin,sqrt}=Math,TAU=2*PI
 const hash=(a,b=0,c=0)=>{const s=sin(a%9973*127.1+b*311.7+c*74.7)*43758.5453;return s-floor(s)}
 // under: how deep below the surface, 0 for whoever floats.

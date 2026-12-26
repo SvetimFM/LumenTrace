@@ -1,8 +1,8 @@
 // The horns of the street. The sirens of ambulances and fire engines, each in the manner of its country. Whoever has its
 // blue lights flashing (actors.js) is on the way to somebody, and more than half of these are heard.
-import {cultureAt} from './cultures.js?v=21db25e10399'
-import {countryOf} from './things.js?v=21db25e10399'
-import {pascals} from './acoustics.js?v=21db25e10399'
+import {cultureAt} from './cultures.js?v=0e2865b371bb'
+import {countryOf} from './things.js?v=0e2865b371bb'
+import {pascals} from './acoustics.js?v=0e2865b371bb'
 const {hypot,max,min,abs,round,log2}=Math
 export const words={siren:'A siren',horn:'Somebody honks'}
 // low, high: hertz. every: seconds for one round. wail: it glides up and down, else it jumps.

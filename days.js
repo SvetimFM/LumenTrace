@@ -3,18 +3,18 @@
 // shops, stations and parks are those of the map, the ways between them lie on its
 // pavements and crossings, and nobody stands before a shut door. That this person
 // lives here or works there is assumed, always.
-import {lotSeed} from './architecture.js?v=21db25e10399'
-import {rng} from './world.js?v=21db25e10399'
-import {survey,partsAt,openBefore,wallAhead} from './fabric.js?v=21db25e10399'
-import {settleShops} from './shops.js?v=21db25e10399'
-import {openFront,hasDoor,isOpen,outOf} from './premises.js?v=21db25e10399'
-import {kindOf as roomOf} from './interiors.js?v=21db25e10399'
-import {weekFrom,openAt} from './hours.js?v=21db25e10399'
-import {kindOf as useOf,known} from './facts.js?v=21db25e10399'
-import {carriageways} from './pavement.js?v=21db25e10399'
-import {mapped} from './things.js?v=21db25e10399'
-import {inside} from './mapdata.js?v=21db25e10399'
-import {put,cellAt,around,spread,away} from './cells.js?v=21db25e10399'
+import {lotSeed} from './architecture.js?v=0e2865b371bb'
+import {rng} from './world.js?v=0e2865b371bb'
+import {survey,partsAt,openBefore,wallAhead} from './fabric.js?v=0e2865b371bb'
+import {settleShops} from './shops.js?v=0e2865b371bb'
+import {openFront,hasDoor,isOpen,outOf} from './premises.js?v=0e2865b371bb'
+import {kindOf as roomOf} from './interiors.js?v=0e2865b371bb'
+import {weekFrom,openAt} from './hours.js?v=0e2865b371bb'
+import {kindOf as useOf,known} from './facts.js?v=0e2865b371bb'
+import {carriageways} from './pavement.js?v=0e2865b371bb'
+import {mapped} from './things.js?v=0e2865b371bb'
+import {inside} from './mapdata.js?v=0e2865b371bb'
+import {put,cellAt,around,spread,away} from './cells.js?v=0e2865b371bb'
 const {abs,atan2,cos,floor,hypot,max,min,round,sin,sqrt,exp,PI}=Math
 // Corners of the ways lie so far apart, two ways side by side join within LINK, and
 // a door is no further than REACH from the pavement before it.

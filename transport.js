@@ -1,4 +1,4 @@
-import {lightShare,isModel} from './probe.js?v=21db25e10399'
+import {lightShare,isModel} from './probe.js?v=0e2865b371bb'
 // Below its last share of light a picture needs no optical parent. A drawing
 // hands over at 450 nm. Both devices make this test on the same f32 packet.
 const drawn=field=>field>0&&Math.fround(field*1e9)<=450

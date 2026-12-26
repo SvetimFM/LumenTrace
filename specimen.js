@@ -1,13 +1,13 @@
-import {displacement,materialPoint,moveSample,sampleName,putLattice,followCore,slideTicks,nanoOrigin} from './lattice.js?v=21db25e10399'
+import {displacement,materialPoint,moveSample,sampleName,putLattice,followCore,slideTicks,nanoOrigin} from './lattice.js?v=0e2865b371bb'
 // An orthographic starting setup on a calibrated specimen. No camera,
 // time source or renderer belongs to the slide. Keep dyadics in JS.
-import {wingSite} from './wing-field.js?v=21db25e10399'
-import {lotSeed} from './architecture.js?v=21db25e10399'
-import {entryField,totalZoom,maxDepth,minimumField,specimenKey,shiftDepth,edgeOf,modelInfo,fieldOf,describeDepth,unitLabel,materialOf} from './matter-depth.js?v=21db25e10399'
-import {wingFrame,wingLimit,constrainWing,wingGeometry,wingProjection,hindwing,wingPitch,wingSection} from './wing.js?v=21db25e10399'
-import {wingStrip,wingId} from './continuum.js?v=21db25e10399'
-import {generate} from './world.js?v=21db25e10399'
-import {isModel} from './probe.js?v=21db25e10399'
+import {wingSite} from './wing-field.js?v=0e2865b371bb'
+import {lotSeed} from './architecture.js?v=0e2865b371bb'
+import {entryField,totalZoom,maxDepth,minimumField,specimenKey,shiftDepth,edgeOf,modelInfo,fieldOf,describeDepth,unitLabel,materialOf} from './matter-depth.js?v=0e2865b371bb'
+import {wingFrame,wingLimit,constrainWing,wingGeometry,wingProjection,hindwing,wingPitch,wingSection} from './wing.js?v=0e2865b371bb'
+import {wingStrip,wingId} from './continuum.js?v=0e2865b371bb'
+import {generate} from './world.js?v=0e2865b371bb'
+import {isModel} from './probe.js?v=0e2865b371bb'
 
 // At a deep zoom, retain the exact high bits and convert only a local
 // neighbourhood to floats. The camera can cross the usual 2^53 wall.

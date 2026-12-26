@@ -1,7 +1,7 @@
 // Independent streams for an entire neighbourhood, an individual parcel and
 // its roof. Sampling order and a floating origin must never change a lot.
-import {rng} from './world.js?v=21db25e10399'
-import {inside} from './mapdata.js?v=21db25e10399'
+import {rng} from './world.js?v=0e2865b371bb'
+import {inside} from './mapdata.js?v=0e2865b371bb'
 const {sin,cos,min,max,hypot,floor,atan2,abs}=Math
 export function lotSeed(world,i,j,channel=0){
  // For odd inputs, (-a)^(-b) equals a^b in two's complement. Tag

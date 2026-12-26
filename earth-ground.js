@@ -1,16 +1,16 @@
 // One sampled surface serves flight, the ground camera, walking, plants,
 // rain-glass and the shutter. Keep the high-resolution centre on a fixed
 // lattice so neighbouring extracts overlap on the same 16 m vertices.
-import {packSlope,seasonalRelief,waterline} from './relief.js?v=21db25e10399'
-import {half,n,step} from './ground.js?v=21db25e10399'
-import {lotSeed} from './architecture.js?v=21db25e10399'
-import {enrichCover,settlement,density,coverAt} from './land-cover.js?v=21db25e10399'
-import {inside} from './mapdata.js?v=21db25e10399'
-import {heightAt} from './ground.js?v=21db25e10399'
-import {cellAt,put,covering,crossed,boundsOf,spread,corners} from './cells.js?v=21db25e10399'
-import {settle,sheets,levelAt} from './water-levels.js?v=21db25e10399'
-import {spans} from './decks.js?v=21db25e10399'
-import {grade,facetsOf,SIDE,PITCH} from './slopes.js?v=21db25e10399'
+import {packSlope,seasonalRelief,waterline} from './relief.js?v=0e2865b371bb'
+import {half,n,step} from './ground.js?v=0e2865b371bb'
+import {lotSeed} from './architecture.js?v=0e2865b371bb'
+import {enrichCover,settlement,density,coverAt} from './land-cover.js?v=0e2865b371bb'
+import {inside} from './mapdata.js?v=0e2865b371bb'
+import {heightAt} from './ground.js?v=0e2865b371bb'
+import {cellAt,put,covering,crossed,boundsOf,spread,corners} from './cells.js?v=0e2865b371bb'
+import {settle,sheets,levelAt} from './water-levels.js?v=0e2865b371bb'
+import {spans} from './decks.js?v=0e2865b371bb'
+import {grade,facetsOf,SIDE,PITCH} from './slopes.js?v=0e2865b371bb'
 const {max,min,abs,floor,ceil,hypot,sin,cos,atan2,PI}=Math
 const clamp=t=>max(0,min(1,t)),smooth=t=>clamp(t)**2*(3-2*clamp(t))
 const span=n-1,around=4*span

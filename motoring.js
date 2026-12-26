@@ -1,10 +1,10 @@
 // At the wheel. How the vehicle moves is worked out in vehicle-dynamics.js, who else is on
 // the road in the solver. Here one meets the walls, and the car itself brakes before it
 // touches anybody: nobody is ever run over.
-import {newBody,advance,bump,stoppingDistance} from './vehicle-dynamics.js?v=21db25e10399'
-import {overlap} from './contact.js?v=21db25e10399'
-import {solidsNear,dryAt} from './traffic.js?v=21db25e10399'
-import {HZ,LEAD,WIDTH,write} from './driven.js?v=21db25e10399'
+import {newBody,advance,bump,stoppingDistance} from './vehicle-dynamics.js?v=0e2865b371bb'
+import {overlap} from './contact.js?v=0e2865b371bb'
+import {solidsNear,dryAt} from './traffic.js?v=0e2865b371bb'
+import {HZ,LEAD,WIDTH,write} from './driven.js?v=0e2865b371bb'
 const {abs,min,max,sin,cos,floor,hypot,sign}=Math
 export const EDGE=303
 const box=(b,row,more=0)=>({x:b.x,z:b.z,c:cos(b.angle),d:sin(b.angle),w:row.wide/2+more,l:row.long/2+more})

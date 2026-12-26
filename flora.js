@@ -1,16 +1,16 @@
 // The trees of a mapped city. The map says where they stand, often what they
 // are and how tall. The canopy grows them. What a genus is like: dist/genus.js
-import {treeIn} from './tree-years.js?v=21db25e10399'
-import {cultureAt} from './cultures.js?v=21db25e10399'
-import {loops,signed} from './facts.js?v=21db25e10399'
-import {countryOf} from './things.js?v=21db25e10399'
-import {onCarriageway} from './pavement.js?v=21db25e10399'
-import {lotSeed,placeSeed,perWorld} from './architecture.js?v=21db25e10399'
-import {inside} from './mapdata.js?v=21db25e10399'
-import {cellAt,put,around,away,boundsOf,covering} from './cells.js?v=21db25e10399'
-import {polyBounds,covered} from './habitat.js?v=21db25e10399'
-import {rng} from './world.js?v=21db25e10399'
-import {genera,trunkOf,wideOf,wideFor} from './genus.js?v=21db25e10399'
+import {treeIn} from './tree-years.js?v=0e2865b371bb'
+import {cultureAt} from './cultures.js?v=0e2865b371bb'
+import {loops,signed} from './facts.js?v=0e2865b371bb'
+import {countryOf} from './things.js?v=0e2865b371bb'
+import {onCarriageway} from './pavement.js?v=0e2865b371bb'
+import {lotSeed,placeSeed,perWorld} from './architecture.js?v=0e2865b371bb'
+import {inside} from './mapdata.js?v=0e2865b371bb'
+import {cellAt,put,around,away,boundsOf,covering} from './cells.js?v=0e2865b371bb'
+import {polyBounds,covered} from './habitat.js?v=0e2865b371bb'
+import {rng} from './world.js?v=0e2865b371bb'
+import {genera,trunkOf,wideOf,wideFor} from './genus.js?v=0e2865b371bb'
 export {genera}
 const {abs,min,max,hypot,floor,ceil,round,exp,log,sin,cos,PI}=Math
 

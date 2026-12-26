@@ -12,9 +12,9 @@
 // eight kinds, farms and mines left out: nobody in a street works there.
 // Assumed: how work thins out from 65 to 89 (only the whole is counted), who studies, who
 // stays at home, how many are on a visit, titles, shifts and holidays, tempers and likes.
-import {rng} from './world.js?v=21db25e10399'
-import {agesOf} from './wardrobe.js?v=21db25e10399'
-import {given,family,pyramid} from './names.js?v=21db25e10399'
+import {rng} from './world.js?v=0e2865b371bb'
+import {agesOf} from './wardrobe.js?v=0e2865b371bb'
+import {given,family,pyramid} from './names.js?v=0e2865b371bb'
 const {min,max,floor,round,imul}=Math
 
 // The same person draws the same lot for the same question, whatever was asked before.

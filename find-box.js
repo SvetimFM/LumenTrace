@@ -1,8 +1,8 @@
 // The field in which somebody types where they want to be. The names come from the packed
 // list (dist/find.js), so that nothing is sent while somebody types. Streets and houses
 // are not in it: they are asked for once, when somebody chooses that row.
-import {find,lookup} from './find.js?v=21db25e10399'
-import {spots} from './cities.js?v=21db25e10399'
+import {find,lookup} from './find.js?v=0e2865b371bb'
+import {spots} from './cities.js?v=0e2865b371bb'
 // The built-in city that a found town is, by its number, so that nobody loads a thinner one
 // in its place. Paris in Texas is not one.
 const cityName={nyc:'New York'}

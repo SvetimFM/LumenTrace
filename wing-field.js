@@ -1,16 +1,16 @@
-import {plantingRig} from './practical.js?v=21db25e10399'
+import {plantingRig} from './practical.js?v=0e2865b371bb'
 // Old links carry the rest UV of a wing. Mount the objective on that
 // actual instance. Keep a recipe, never a frozen mesh or radiance map.
-import {sameLocation,beeWing,garden,here,wingId,wingStrip,digest} from './continuum.js?v=21db25e10399'
-import {advanceTo} from './clock.js?v=21db25e10399'
-import {habitatFrame} from './roam.js?v=21db25e10399'
-import {plantedScene} from './light-field.js?v=21db25e10399'
-import {wingPoint} from './bee.js?v=21db25e10399'
-import {wingProjection,irisOf} from './wing.js?v=21db25e10399'
-import {siteBasis,resolveSupport,nameSite} from './surface-site.js?v=21db25e10399'
-import {packSite,surfaceGate} from './surface-frame.js?v=21db25e10399'
-import {fieldOf,entryField} from './matter-depth.js?v=21db25e10399'
-import {districtVector} from './spatial.js?v=21db25e10399'
+import {sameLocation,beeWing,garden,here,wingId,wingStrip,digest} from './continuum.js?v=0e2865b371bb'
+import {advanceTo} from './clock.js?v=0e2865b371bb'
+import {habitatFrame} from './roam.js?v=0e2865b371bb'
+import {plantedScene} from './light-field.js?v=0e2865b371bb'
+import {wingPoint} from './bee.js?v=0e2865b371bb'
+import {wingProjection,irisOf} from './wing.js?v=0e2865b371bb'
+import {siteBasis,resolveSupport,nameSite} from './surface-site.js?v=0e2865b371bb'
+import {packSite,surfaceGate} from './surface-frame.js?v=0e2865b371bb'
+import {fieldOf,entryField} from './matter-depth.js?v=0e2865b371bb'
+import {districtVector} from './spatial.js?v=0e2865b371bb'
 
 export function wingSource(room,m){
  if(m.mode!==8||m.continuum?.kind!=='wing')return null

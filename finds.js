@@ -1,10 +1,10 @@
 // Find the best picture here. The scouting of the director (director.js) without the film:
 // six pictures of this place, each with its own subject, light and moment. Whoever chooses
 // one stands there with the camera, and Undo leads back.
-import {direct,framesFrom} from './director.js?v=21db25e10399'
-import {renderFilm} from './agent-film.js?v=21db25e10399'
-import {captureTrack} from './track.js?v=21db25e10399'
-import {offered,pause,styled,solids} from './film.js?v=21db25e10399'
+import {direct,framesFrom} from './director.js?v=0e2865b371bb'
+import {renderFilm} from './agent-film.js?v=0e2865b371bb'
+import {captureTrack} from './track.js?v=0e2865b371bb'
+import {offered,pause,styled,solids} from './film.js?v=0e2865b371bb'
 const {round,max}=Math,names={wide:'The place',walk:'Somebody',face:'A face',crane:'From above'}
 export {offered}
 

@@ -1,9 +1,9 @@
 // Things that want to be thrown, rolled and knocked over. Written in the words of
 // dist/parts.js like everything small, and as large as the real ones.
-import {solidsOf as written,setPart,drawnAt} from './parts.js?v=21db25e10399'
-import {balls} from './weights.js?v=21db25e10399'
-import {substanceId} from './substance.js?v=21db25e10399'
-import {register} from './made.js?v=21db25e10399'
+import {solidsOf as written,setPart,drawnAt} from './parts.js?v=0e2865b371bb'
+import {balls} from './weights.js?v=0e2865b371bb'
+import {substanceId} from './substance.js?v=0e2865b371bb'
+import {register} from './made.js?v=0e2865b371bb'
 const {cos,sin,round,sqrt,max,min}=Math
 const n=v=>+v.toFixed(5),hex=c=>c.map(v=>round(255*sqrt(max(0,min(1,v)))).toString(16).padStart(2,'0')).join('')
 // The seams of a ball: thin rings that stand a hair out of it.

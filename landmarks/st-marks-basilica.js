@@ -1,7 +1,7 @@
 // San Marco. A Greek cross under five domes of lead, and before it a front of
 // marble in two storeys: five deep portals with mosaics, a terrace with the four
 // horses, five lunettes under ogee gables that are crowned with leaves and saints.
-import {archLine} from '../landmark-kit.js?v=21db25e10399'
+import {archLine} from '../landmark-kit.js?v=0e2865b371bb'
 const marble='marble-white #d6cbb9|cabdaa|c4b6a4|ddd4c5',white='marble-white #e4ddd0',slab='marble-dark #8f8a80|a3756a|7d8479|b09c86|8d7b74',brick='brick-red #a87257|b17d60',lead='lead #9a9d9b|a2a4a0',seam='lead #83888a',mosaic='ceramic-tile #c79f49|bd9340|cfa955',gold='gold #d0a040',deep='limestone #1f1a17',shaft='marble-dark #6d4a44|8a8f86|a9a59a|5c6b5f|b3a893',bronze='bronze #54472f'
 const robes=['ceramic-tile #3b5a86','ceramic-tile #8d3a35','ceramic-tile #e3dccb','ceramic-tile #4d7259'],night='ceramic-tile #28467e'
 // The domes: [right, ahead, radius, how high the drum begins, height of the shell, top of its cross].

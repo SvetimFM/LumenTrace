@@ -1,10 +1,10 @@
 // Does what a plan of dist/ask-parse.js says, with what the page has already: the tools of
 // dist/webmcp.js through world.call, the list of dist/made.js, the shelf, the clock. There is
 // no second set of actions here. An act that can not be done says why, and the acts after it are still done.
-import {labelOf,refText,whereText} from './ask-parse.js?v=21db25e10399'
-import {colours} from './ask-words.js?v=21db25e10399'
-import {famous} from './landmark-index.js?v=21db25e10399'
-import {standing} from './stood.js?v=21db25e10399'
+import {labelOf,refText,whereText} from './ask-parse.js?v=0e2865b371bb'
+import {colours} from './ask-words.js?v=0e2865b371bb'
+import {famous} from './landmark-index.js?v=0e2865b371bb'
+import {standing} from './stood.js?v=0e2865b371bb'
 
 const rad=Math.PI/180
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))

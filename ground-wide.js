@@ -1,8 +1,8 @@
 // The Earth between the squares of Sentinel-2 and the globe's own cells: what NASA
 // shows of land, water, plants and lamps, on a grid around a place. A page can ask
 // for the same pictures that optics/surroundings.mjs bakes.
-import {side,home,brightest,tangent,lightCode} from './surroundings.js?v=21db25e10399'
-import {wideLand,marbleColour,wetHue,around,nightLight} from './ground-colour.js?v=21db25e10399'
+import {side,home,brightest,tangent,lightCode} from './surroundings.js?v=0e2865b371bb'
+import {wideLand,marbleColour,wetHue,around,nightLight} from './ground-colour.js?v=0e2865b371bb'
 const {min,max,round,floor,sqrt,cos,exp,log,hypot,abs,PI}=Math,many=side*side
 const smooth=(a,b,x)=>{const t=min(1,max(0,(x-a)/(b-a)));return t*t*(3-2*t)}
 const service='https://gibs.earthdata.nasa.gov/'

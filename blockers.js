@@ -5,7 +5,7 @@
 // A turned solid, a limb and a hull count as the box around them: whoever plans a
 // camera wants to be on the safe side. The crown of a tree is an ellipsoid, a
 // little smaller than its leaves reach. Water, paint and grass are no obstacle.
-import {extents} from './solids.js?v=21db25e10399'
+import {extents} from './solids.js?v=0e2865b371bb'
 const {abs,max,min,hypot,sqrt}=Math
 const flat=new Set([2,3,4,5]),leafy=.8
 

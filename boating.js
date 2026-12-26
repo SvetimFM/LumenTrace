@@ -1,9 +1,9 @@
 // A boat that somebody steers for a visitor: a water taxi or a gondola to a place that they
 // have named. It is a body of the same traffic, as a car at the wheel is (motoring.js), and
 // it has the same handles, so that wheel.js need not know which of the two it is.
-import {follow,bankAt} from './wayfinding.js?v=21db25e10399'
-import {room,press} from './motoring.js?v=21db25e10399'
-import {HZ,LEAD,WIDTH,write} from './driven.js?v=21db25e10399'
+import {follow,bankAt} from './wayfinding.js?v=0e2865b371bb'
+import {room,press} from './motoring.js?v=0e2865b371bb'
+import {HZ,LEAD,WIDTH,write} from './driven.js?v=0e2865b371bb'
 const {abs,min,max,sin,cos,atan2,floor,sign,sqrt,PI}=Math
 const clamp=(v,a,b)=>max(a,min(b,v)),turned=a=>a-2*PI*Math.round(a/(2*PI))
 // m/s²: how a hull of some tonnes gathers way is that of the traffic (pullOf in driving.js).

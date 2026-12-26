@@ -3,7 +3,7 @@
 // packed by optics/places.mjs). Nothing is read before the first question.
 // find() answers from that file. lookup() asks the public search of
 // OpenStreetMap, once for each search that a person has started.
-import {famous} from './landmark-index.js?v=21db25e10399'
+import {famous} from './landmark-index.js?v=0e2865b371bb'
 const {min,max,abs,hypot,cos,exp,round}=Math
 
 // The kinds, in the order of the packed file. New ones go to the end.
@@ -41,7 +41,7 @@ let opened
 // The one file, once. After a failure the next question tries again.
 const atlas=()=>opened??=read().catch(error=>{opened=null;throw error})
 async function read(){
- const answer=await fetch(new URL('./places.bin?v=21db25e10399',import.meta.url),{credentials:'omit'})
+ const answer=await fetch(new URL('./places.bin?v=0e2865b371bb',import.meta.url),{credentials:'omit'})
  if(!answer.ok)throw Error('The list of places did not arrive.')
  return unpack(await answer.arrayBuffer())
 }

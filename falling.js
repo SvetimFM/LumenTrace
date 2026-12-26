@@ -5,24 +5,24 @@
 // the world's clock (120 a second), place, turn (a quaternion), speed and spin. Where it is
 // now follows from that alone, so that seeking, a film and a link show the same throw. When
 // everything has come to rest, the records get their new places, at that time in the journal.
-import {createRigid} from './rigid.js?v=21db25e10399'
-import {TICK,tickOf,turnOf,thrown} from './throw.js?v=21db25e10399'
+import {createRigid} from './rigid.js?v=0e2865b371bb'
+import {TICK,tickOf,turnOf,thrown} from './throw.js?v=0e2865b371bb'
 export {tickOf,thrown}
-import {strike,piecesOf,wheels,put,boxOf as reach,bulk,ball as sphere} from './pieces.js?v=21db25e10399'
-import {massOf,substanceAt} from './mass.js?v=21db25e10399'
-import {balls,frictionOf,slidingOf,bounceOf,rollOf,ballBounce,ballRoll,breakSpeed,breaks} from './weights.js?v=21db25e10399'
-import {substanceId} from './substance.js?v=21db25e10399'
-import {complete,shapeOf,boxOf,add,remove,change,at as recordAt,kindOf,nameOf,live,onFall,poseOf,frameAt} from './made.js?v=21db25e10399'
-import {anglesOf,frameFrom,themeOf} from './solids.js?v=21db25e10399'
-import {heightAt} from './ground.js?v=21db25e10399'
-import {floorAt} from './pavement.js?v=21db25e10399'
-import {waterAt,basinFloor,waterImpacts} from './water.js?v=21db25e10399'
-import {breakUp,piecesOf as shardsOf} from './shards.js?v=21db25e10399'
-import {bang,unheard} from './startle.js?v=21db25e10399'
-import {looseAt,loosenNear,agree} from './loosen.js?v=21db25e10399'
-import {edition,gone as away} from './hidden.js?v=21db25e10399'
-import {edited} from './world-edits.js?v=21db25e10399'
-import {passersAt,STEPS} from './passers.js?v=21db25e10399'
+import {strike,piecesOf,wheels,put,boxOf as reach,bulk,ball as sphere} from './pieces.js?v=0e2865b371bb'
+import {massOf,substanceAt} from './mass.js?v=0e2865b371bb'
+import {balls,frictionOf,slidingOf,bounceOf,rollOf,ballBounce,ballRoll,breakSpeed,breaks} from './weights.js?v=0e2865b371bb'
+import {substanceId} from './substance.js?v=0e2865b371bb'
+import {complete,shapeOf,boxOf,add,remove,change,at as recordAt,kindOf,nameOf,live,onFall,poseOf,frameAt} from './made.js?v=0e2865b371bb'
+import {anglesOf,frameFrom,themeOf} from './solids.js?v=0e2865b371bb'
+import {heightAt} from './ground.js?v=0e2865b371bb'
+import {floorAt} from './pavement.js?v=0e2865b371bb'
+import {waterAt,basinFloor,waterImpacts} from './water.js?v=0e2865b371bb'
+import {breakUp,piecesOf as shardsOf} from './shards.js?v=0e2865b371bb'
+import {bang,unheard} from './startle.js?v=0e2865b371bb'
+import {looseAt,loosenNear,agree} from './loosen.js?v=0e2865b371bb'
+import {edition,gone as away} from './hidden.js?v=0e2865b371bb'
+import {edited} from './world-edits.js?v=0e2865b371bb'
+import {passersAt,STEPS} from './passers.js?v=0e2865b371bb'
 const {abs,sqrt,max,min,floor,hypot}=Math
 const sinus=n=>Math.sin(12.9898*n+4.1)
 const flat=[1,0,0,0,1,0,0,0,1]

@@ -1,7 +1,7 @@
 // How old a tree is in another year. Nobody has mapped when a street tree was
 // planted: that it grew up, was felled and planted anew is assumed, for each tree
 // at its own time. A street tree gets 60 to 110 years old, one in a park older.
-import {NOW} from './stood.js?v=21db25e10399'
+import {NOW} from './stood.js?v=0e2865b371bb'
 // When a town began to plant trees along its streets.
 const first={Paris:1840,London:1862,'New York':1868,Seattle:1908,Tokyo:1907,Venice:1810,'*':1885}
 const {exp,floor,min}=Math

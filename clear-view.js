@@ -2,7 +2,7 @@
 // may have a house in between. Then this finds the place next to it that sees most:
 // first around the building at eye level, and only when all of that is built up, from
 // the air. Metres in the plan of the map, x to the east and z to the north.
-import {survey} from './fabric.js?v=21db25e10399'
+import {survey} from './fabric.js?v=0e2865b371bb'
 const {abs,atan2,cos,sin,hypot,log,max,min,tan,PI}=Math
 const TURNS=[0,4,-4,8,-8,13,-13,19,-19,26,-26,35,-35,46,-46,60,-60,80,-80,105,-105,135,-135,180],REACH=[1,.85,1.2,.7,1.45,.55]
 // All that can stand in the way, as [x,z,radius,height,outline or half sizes with yaw,foot,opacity].

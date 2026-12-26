@@ -3,7 +3,7 @@
 // heard is computed: hearing.js listens to the scene, sound-worklet.js plays it.
 // The clock of the world is that of the sound: slow motion sounds slow, a world that stands
 // still is silent, and a jump to another moment fades out and in.
-import {mapOf} from './years.js?v=21db25e10399'
+import {mapOf} from './years.js?v=0e2865b371bb'
 // So often the hearing listens, in ms. The engine leads every sound from one picture to the next.
 const TICK=120
 const KEY='lumenSound',saved=()=>{try{return localStorage[KEY]}catch{}},save=v=>{try{localStorage[KEY]=v}catch{}}
@@ -16,7 +16,7 @@ export function attach(world){
    if(!fetched&&saved()!=='off'){
      fetched=true
      const idle=globalThis.requestIdleCallback??setTimeout,go=it=>idle(()=>{if(!sounds&&!it.next().done)go(it)})
-     idle(()=>import('./sound-all.js?v=21db25e10399').then(({warm})=>{const s=world.scene();if(s)go(warm(s,{city:world.city(),map:mapOf(s)}))}).catch(()=>{}))
+     idle(()=>import('./sound-all.js?v=0e2865b371bb').then(({warm})=>{const s=world.scene();if(s)go(warm(s,{city:world.city(),map:mapOf(s)}))}).catch(()=>{}))
    }
    if(asked||!navigator.userActivation?.hasBeenActive)return
    asked=true
@@ -47,7 +47,7 @@ export async function start(world){
  }
  const layer=world.layer('heard'),line=Object.assign(document.createElement('div'),{className:'heard'}),undo=[]
  try{
-   const [hear]=await Promise.all([import('./sound-all.js?v=21db25e10399'),ctx.audioWorklet.addModule(new URL('./sound-worklet.js?v=21db25e10399',import.meta.url))])
+   const [hear]=await Promise.all([import('./sound-all.js?v=0e2865b371bb'),ctx.audioWorklet.addModule(new URL('./sound-worklet.js?v=0e2865b371bb',import.meta.url))])
    ;({phrases}=hear);hearing=new hear.Listener()
    node=new AudioWorkletNode(ctx,'world-sound',{numberOfInputs:0,outputChannelCount:[2]})
    node.connect(ctx.destination)

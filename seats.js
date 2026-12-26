@@ -1,7 +1,7 @@
 // What one can get into, where one sits in it, and where one stands afterwards.
 // Nothing here draws or listens: riding.js asks, and the same answers hold for a test.
-import {vehicles,templateOf} from './vehicles.js?v=21db25e10399'
-import {boxFree,dryAt} from './traffic.js?v=21db25e10399'
+import {vehicles,templateOf} from './vehicles.js?v=0e2865b371bb'
+import {boxFree,dryAt} from './traffic.js?v=0e2865b371bb'
 const {cos,sin,hypot,PI}=Math
 // What stands on its tile: the words that its row has already.
 export const nameOf=row=>row.label

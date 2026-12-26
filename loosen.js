@@ -15,13 +15,13 @@
 // A key says seed, row and piece: `1x3k9a~seating~2.1`. What the map or a hand chose about
 // the thing (stretched, painted) follows, so the key is enough to draw it. Neither the
 // camera nor the level of detail is in it.
-import {kinds,parse} from './things.js?v=21db25e10399'
-import {copiesOf,setPart} from './parts.js?v=21db25e10399'
-import {vehicles,templateOf,setVehicle,lettersOf} from './vehicles.js?v=21db25e10399'
-import {substances} from './substance.js?v=21db25e10399'
-import {extents,frameFrom,moveSolid,themeOf} from './solids.js?v=21db25e10399'
-import {rng} from './world.js?v=21db25e10399'
-import {rewrite,speck,gone} from './hidden.js?v=21db25e10399'
+import {kinds,parse} from './things.js?v=0e2865b371bb'
+import {copiesOf,setPart} from './parts.js?v=0e2865b371bb'
+import {vehicles,templateOf,setVehicle,lettersOf} from './vehicles.js?v=0e2865b371bb'
+import {substances} from './substance.js?v=0e2865b371bb'
+import {extents,frameFrom,moveSolid,themeOf} from './solids.js?v=0e2865b371bb'
+import {rng} from './world.js?v=0e2865b371bb'
+import {rewrite,speck,gone} from './hidden.js?v=0e2865b371bb'
 const {abs,min,max,sin,cos,hypot,round}=Math
 
 // --- what stays where it is ----------------------------------------------

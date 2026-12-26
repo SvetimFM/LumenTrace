@@ -2,9 +2,9 @@
 // gazetteer is the middle of a word on a map, a car park as often as a market. So look at
 // the streets around it, both ways along each, and take the one with the most to see:
 // fronts on both sides, shops, a long view, a hill or water at its end.
-import {put,around,cellAt,boundsOf,spread} from './cells.js?v=21db25e10399'
-import {inside} from './mapdata.js?v=21db25e10399'
-import {landAt} from './earth-ground.js?v=21db25e10399'
+import {put,around,cellAt,boundsOf,spread} from './cells.js?v=0e2865b371bb'
+import {inside} from './mapdata.js?v=0e2865b371bb'
+import {landAt} from './earth-ground.js?v=0e2865b371bb'
 const {abs,min,max,hypot,atan2,sin,cos,exp,PI}=Math
 const size=24,most=170,sight=240
 const quiet={pedestrian:.3,living_street:.22,residential:.12,tertiary:.15,secondary:.08,minor:.12,primary:0,service:-.35,track:-.3,trunk:-.5,motorway:-2}

@@ -1,4 +1,4 @@
-import {um,nm,grey,step,look,cells,core,strand,beds,grid,wave,layer} from './ladder-forms.js?v=21db25e10399'
+import {um,nm,grey,step,look,cells,core,strand,beds,grid,wave,layer} from './ladder-forms.js?v=0e2865b371bb'
 // Metals, glass, plastics and coats: what people have made, from a centimetre
 // down to a few nanometres. dist/ladder.js says what a row means. A pitch is
 // the width of a part with the room around it, so a body of radius .3 is

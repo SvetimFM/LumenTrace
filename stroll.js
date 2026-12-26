@@ -1,12 +1,12 @@
 // Somebody shows the way: the visitor walks to a place of the map and only has to look.
 // The way is that of wayfinding.js, and every step is one of walk.js, so walls, bridges
 // and whoever is about are what they are for anybody on foot.
-import {barriers,move} from './walk.js?v=21db25e10399'
-import {routeTo,follow,rebase} from './wayfinding.js?v=21db25e10399'
-import {advance} from './stream.js?v=21db25e10399'
-import {heightAt} from './ground.js?v=21db25e10399'
-import {floorAt} from './pavement.js?v=21db25e10399'
-import {near} from './seats.js?v=21db25e10399'
+import {barriers,move} from './walk.js?v=0e2865b371bb'
+import {routeTo,follow,rebase} from './wayfinding.js?v=0e2865b371bb'
+import {advance} from './stream.js?v=0e2865b371bb'
+import {heightAt} from './ground.js?v=0e2865b371bb'
+import {floorAt} from './pavement.js?v=0e2865b371bb'
+import {near} from './seats.js?v=0e2865b371bb'
 const {abs,min,max,sin,cos,atan2,hypot,exp,round}=Math
 const EYE=1.64
 // Comfortable walking speed of adults, m/s (Bohannon 1997: 1.27 to 1.46).

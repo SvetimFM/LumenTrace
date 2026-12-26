@@ -16,10 +16,10 @@
 //   coats    colours of its back, of its legs with muzzle and chest, and of its head,
 //            fur: a substance
 //   share    how many of all dogs, home: how many times as many in that country (assumed)
-import {solidsOf,setPart} from './parts.js?v=21db25e10399'
-import {packed,roleOf} from './vehicles.js?v=21db25e10399'
-import {finishTone} from './facts.js?v=21db25e10399'
-import {substanceId} from './substance.js?v=21db25e10399'
+import {solidsOf,setPart} from './parts.js?v=0e2865b371bb'
+import {packed,roleOf} from './vehicles.js?v=0e2865b371bb'
+import {finishTone} from './facts.js?v=0e2865b371bb'
+import {substanceId} from './substance.js?v=0e2865b371bb'
 const {abs,acos,atan2,cos,floor,hypot,max,min,PI,sin,sqrt}=Math
 const smooth=x=>{x=max(0,min(1,x));return x*x*(3-2*x)},round=a=>a-2*PI*Math.round(a/(2*PI))
 export const breeds=[

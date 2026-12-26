@@ -1,7 +1,7 @@
 // The numbers behind two ways to see (key I, dist/eyes.js): the call of a bat, and radio.
 // optics/waves.h and dist/viewfinder.wgsl hold the part that depends on the place.
-import {filmWay} from './eyes-film.js?v=21db25e10399'
-import {frameBasis} from './spatial.js?v=21db25e10399'
+import {filmWay} from './eyes-film.js?v=0e2865b371bb'
+import {frameBasis} from './spatial.js?v=0e2865b371bb'
 const {exp,sqrt,floor,round,hypot,max,min}=Math
 
 // What air swallows of a tone, in decibels a metre (ISO 9613-1). tone in hertz, t in degrees

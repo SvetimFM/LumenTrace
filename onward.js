@@ -3,10 +3,10 @@
 // Its traffic is another one, but who is in the street goes on there. Where this car did
 // not come along, it takes the number of the one that would be nearest there, never that of
 // a carriage on its rails, and keeps its paint, its plate and its driver.
-import {advance,peekMesh,scheduled} from './stream.js?v=21db25e10399'
-import {trafficAt} from './streets.js?v=21db25e10399'
-import {tapeOf,HZ} from './driven.js?v=21db25e10399'
-import {cameAlong} from './traffic-time.js?v=21db25e10399'
+import {advance,peekMesh,scheduled} from './stream.js?v=0e2865b371bb'
+import {trafficAt} from './streets.js?v=0e2865b371bb'
+import {tapeOf,HZ} from './driven.js?v=0e2865b371bb'
+import {cameAlong} from './traffic-time.js?v=0e2865b371bb'
 const {hypot,floor}=Math
 // The town that belongs to the scene. Between two pictures the page still has the last one.
 export function townOf(world,s){

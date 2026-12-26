@@ -1,10 +1,10 @@
 // What a flight meets on its way: the land, roofs to stand on, and walls. The boxes are
 // those that a walker bumps into (barriers in walk.js), so nobody flies through a house
 // that one can not walk through.
-import {barriers} from './walk.js?v=21db25e10399'
-import {heightAt} from './ground.js?v=21db25e10399'
-import {landAt} from './earth-ground.js?v=21db25e10399'
-import {floorAt} from './pavement.js?v=21db25e10399'
+import {barriers} from './walk.js?v=0e2865b371bb'
+import {heightAt} from './ground.js?v=0e2865b371bb'
+import {landAt} from './earth-ground.js?v=0e2865b371bb'
+import {floorAt} from './pavement.js?v=0e2865b371bb'
 const {abs,min,max,hypot}=Math
 // As walk.js files its boxes.
 const cell=12,far=320,key=(x,z)=>Math.floor(x/cell)*10000+Math.floor(z/cell)

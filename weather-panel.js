@@ -2,10 +2,10 @@
 // one of the day somebody was born. A strip at the foot of the picture and no dialog, so
 // that the sky changes before one's eyes. What the weather is and does: dist/weather.js.
 // Where a real one comes from: dist/weather-now.js, and only after a press on a button.
-import {skies,conditions,turned,said,hasWeather} from './weather.js?v=21db25e10399'
-import {fetchWeather,nowAt,dayOf,dayWords,dayName,firstDay,credit,unreachable} from './weather-now.js?v=21db25e10399'
-import {sunAt} from './stage.js?v=21db25e10399'
-import {sunlight} from './mapdata.js?v=21db25e10399'
+import {skies,conditions,turned,said,hasWeather} from './weather.js?v=0e2865b371bb'
+import {fetchWeather,nowAt,dayOf,dayWords,dayName,firstDay,credit,unreachable} from './weather-now.js?v=0e2865b371bb'
+import {sunAt} from './stage.js?v=0e2865b371bb'
+import {sunlight} from './mapdata.js?v=0e2865b371bb'
 
 const RECORD=skies.indexOf('Record'),cloud='<path d="M7 15a4 4 0 0 1-.5-7.97A5.5 5.5 0 0 1 17.2 8.1 3.5 3.5 0 0 1 17 15Z"/>'
 const draw=body=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`
@@ -50,10 +50,10 @@ export function tellingHour(day,hour){
  return best<0?hour:best+.5
 }
 
-export {say} from './weather-said.js?v=21db25e10399'
+export {say} from './weather-said.js?v=0e2865b371bb'
 export async function start(world,given,end=()=>world.leave?world.leave('weather'):document.querySelector('[data-feature=weather]')?.click()){
  if(!document.getElementById('weatherStyle')){
-   const link=Object.assign(document.createElement('link'),{rel:'stylesheet',id:'weatherStyle',href:new URL('./weather-panel.css?v=21db25e10399',import.meta.url).href})
+   const link=Object.assign(document.createElement('link'),{rel:'stylesheet',id:'weatherStyle',href:new URL('./weather-panel.css?v=0e2865b371bb',import.meta.url).href})
    await new Promise(done=>{link.onload=link.onerror=done;document.head.append(link)})
  }
  const el=document.createElement('section'),came=document.activeElement

@@ -5,7 +5,7 @@
 //
 // A page reads the clearest days of a pin with this file (dist/satellite.js), and
 // optics/surroundings.mjs bakes the median of many for the built-in places.
-import {tangent} from './surroundings.js?v=21db25e10399'
+import {tangent} from './surroundings.js?v=0e2865b371bb'
 const {sin,cos,atan2,sinh,asinh,atanh,cosh,sqrt,floor,ceil,min,max,round,PI}=Math
 const rad=PI/180,R=6371000
 

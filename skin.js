@@ -11,7 +11,7 @@
 //          rays come from, melt: over how many metres cones flow together, tone(u,y,v,n):
 //          the linear colour of a corner
 // mirror: the same once more on the other side, with the bones whose names end in R.
-import {packNormal,packColour,skinFacet} from './skin-words.js?v=21db25e10399'
+import {packNormal,packColour,skinFacet} from './skin-words.js?v=0e2865b371bb'
 const {cos,exp,floor,hypot,log,max,min,PI,round,sin,sqrt}=Math
 const other=name=>name.replace(/L$/,'R')
 const flipped=([u,y,v])=>[-u,y,v]

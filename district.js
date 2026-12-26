@@ -1,26 +1,26 @@
-import {ready} from './made.js?v=21db25e10399'
-import {takePlant} from './subjects.js?v=21db25e10399'
-import {overlooks} from './overlooks.js?v=21db25e10399'
-import {extract} from './live-map.js?v=21db25e10399'
-import {complete} from './facts.js?v=21db25e10399'
-import {reliefAt} from './relief.js?v=21db25e10399'
-import {generateField} from './field.js?v=21db25e10399'
-import {prepareLand} from './earth-ground.js?v=21db25e10399'
-import {mappedBiome,generatedTile} from './pin-terrain.js?v=21db25e10399'
-import {settleVillages} from './villages.js?v=21db25e10399'
-import {nativeTrees} from './native-trees.js?v=21db25e10399'
-import {prepareDistrict,trafficAhead} from './streets.js?v=21db25e10399'
-import {settleShops} from './shops.js?v=21db25e10399'
-import {whatStands,placeSummary} from './gazetteer.js?v=21db25e10399'
-import {mapFor} from './years.js?v=21db25e10399'
-import {fetchFamous} from './famous.js?v=21db25e10399'
+import {ready} from './made.js?v=0e2865b371bb'
+import {takePlant} from './subjects.js?v=0e2865b371bb'
+import {overlooks} from './overlooks.js?v=0e2865b371bb'
+import {extract} from './live-map.js?v=0e2865b371bb'
+import {complete} from './facts.js?v=0e2865b371bb'
+import {reliefAt} from './relief.js?v=0e2865b371bb'
+import {generateField} from './field.js?v=0e2865b371bb'
+import {prepareLand} from './earth-ground.js?v=0e2865b371bb'
+import {mappedBiome,generatedTile} from './pin-terrain.js?v=0e2865b371bb'
+import {settleVillages} from './villages.js?v=0e2865b371bb'
+import {nativeTrees} from './native-trees.js?v=0e2865b371bb'
+import {prepareDistrict,trafficAhead} from './streets.js?v=0e2865b371bb'
+import {settleShops} from './shops.js?v=0e2865b371bb'
+import {whatStands,placeSummary} from './gazetteer.js?v=0e2865b371bb'
+import {mapFor} from './years.js?v=0e2865b371bb'
+import {fetchFamous} from './famous.js?v=0e2865b371bb'
 
 // The vector streets and the height field have independent coverage and caches.
 // A missing source must never silently substitute a fictional city.
 async function terrain(lat,lon){
  const p=overlooks.find(p=>Math.abs(p.lat-lat)<.000001&&Math.abs(p.lon-lon)<.000001)
  if(p)try{
-   const {relief}=await fetch('./locations/'+p.id+'.json?v=21db25e10399').then(r=>r.json())
+   const {relief}=await fetch('./locations/'+p.id+'.json?v=0e2865b371bb').then(r=>r.json())
    relief.y=Float32Array.from(relief.y)
    return relief
  }catch{}

@@ -1,23 +1,23 @@
-import {filmWay} from './eyes-film.js?v=21db25e10399'
-import {airAt,heatSpan} from './heat.js?v=21db25e10399'
-import {callWay} from './waves.js?v=21db25e10399'
-import {preparePlants} from './plant-stream.js?v=21db25e10399'
-import {fixedShutter} from './shutter.js?v=21db25e10399'
-import {detectorDetail,pinhole} from './zoom.js?v=21db25e10399'
-import {printBlob,printURL,canvasHolds} from './photograph.js?v=21db25e10399'
-import {lightsOf} from './gain-map.js?v=21db25e10399'
-import {ready} from './highlights.js?v=21db25e10399'
-import {frameAspect,frameSize,nativeFrame,native} from './gate.js?v=21db25e10399'
-import {photoMemory} from './device.js?v=21db25e10399'
-import {prepareLight,prepareTables,shutterRevision} from './residency.js?v=21db25e10399'
-import {observe} from './observation.js?v=21db25e10399'
-import {specimenInfo} from './specimen.js?v=21db25e10399'
-import {sceneFrame,primaryTree} from './scene-frame.js?v=21db25e10399'
-import {trackedInfo} from './surface-frame.js?v=21db25e10399'
-import {sceneReadout,irisLabel} from './readout.js?v=21db25e10399'
-import {dimensions,passes,opaqueDistrict,sectionOnly} from './transport.js?v=21db25e10399'
-import {reconstruct,counted} from './world.js?v=21db25e10399'
-import {resolveDistrict} from './stream.js?v=21db25e10399'
+import {filmWay} from './eyes-film.js?v=0e2865b371bb'
+import {airAt,heatSpan} from './heat.js?v=0e2865b371bb'
+import {callWay} from './waves.js?v=0e2865b371bb'
+import {preparePlants} from './plant-stream.js?v=0e2865b371bb'
+import {fixedShutter} from './shutter.js?v=0e2865b371bb'
+import {detectorDetail,pinhole} from './zoom.js?v=0e2865b371bb'
+import {printBlob,printURL,canvasHolds} from './photograph.js?v=0e2865b371bb'
+import {lightsOf} from './gain-map.js?v=0e2865b371bb'
+import {ready} from './highlights.js?v=0e2865b371bb'
+import {frameAspect,frameSize,nativeFrame,native} from './gate.js?v=0e2865b371bb'
+import {photoMemory} from './device.js?v=0e2865b371bb'
+import {prepareLight,prepareTables,shutterRevision} from './residency.js?v=0e2865b371bb'
+import {observe} from './observation.js?v=0e2865b371bb'
+import {specimenInfo} from './specimen.js?v=0e2865b371bb'
+import {sceneFrame,primaryTree} from './scene-frame.js?v=0e2865b371bb'
+import {trackedInfo} from './surface-frame.js?v=0e2865b371bb'
+import {sceneReadout,irisLabel} from './readout.js?v=0e2865b371bb'
+import {dimensions,passes,opaqueDistrict,sectionOnly} from './transport.js?v=0e2865b371bb'
+import {reconstruct,counted} from './world.js?v=0e2865b371bb'
+import {resolveDistrict} from './stream.js?v=0e2865b371bb'
 
 export {dimensions}
 // One output pixel per photosite, in a file this device can develop. A phone
@@ -122,7 +122,7 @@ export function recordSensor(rgb,w,h,scene,choice,signal,composite='',reusable=n
  const options={spectral:!!choice.spectral,coating:choice.coating||0,raw:choice.raw??1,lights:!!choice.lights}
  return new Promise((resolve,reject)=>{
    signal.throwIfAborted()
-   const worker=reusable?.worker||new Worker('./sensor-worker.js?v=21db25e10399',{type:'module'})
+   const worker=reusable?.worker||new Worker('./sensor-worker.js?v=0e2865b371bb',{type:'module'})
    if(reusable)reusable.worker=worker
    const abort=()=>finish(signal.reason)
    function finish(error,data){

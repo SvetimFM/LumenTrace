@@ -2,14 +2,14 @@
 // a terrace: as high as they climb, laid with slabs, closed by a rail that is
 // open where one arrives, with places to sit. The map knows the outline and the
 // steps. The slabs, the rail and the seats are assumed.
-import {inside} from './mapdata.js?v=21db25e10399'
-import {around,boundsOf,cellAt,spread,put as keep} from './cells.js?v=21db25e10399'
-import {raisedWays} from './pavement.js?v=21db25e10399'
-import {roofOver} from './roofs.js?v=21db25e10399'
-import {inPassage} from './passages.js?v=21db25e10399'
-import {covers} from './famous.js?v=21db25e10399'
-import {rng} from './world.js?v=21db25e10399'
-import {placeSeed} from './architecture.js?v=21db25e10399'
+import {inside} from './mapdata.js?v=0e2865b371bb'
+import {around,boundsOf,cellAt,spread,put as keep} from './cells.js?v=0e2865b371bb'
+import {raisedWays} from './pavement.js?v=0e2865b371bb'
+import {roofOver} from './roofs.js?v=0e2865b371bb'
+import {inPassage} from './passages.js?v=0e2865b371bb'
+import {covers} from './famous.js?v=0e2865b371bb'
+import {rng} from './world.js?v=0e2865b371bb'
+import {placeSeed} from './architecture.js?v=0e2865b371bb'
 const {abs,min,max,hypot,ceil,sin,cos,atan2,sqrt,PI}=Math
 
 // How far a roof of known height may lie from the end of its steps, the headroom

@@ -1,7 +1,7 @@
 // The sensor alone decides the shape of a picture. A window can have any
 // shape and CSS rounds what it lays out, so nothing divides two CSS lengths
 // to find an aspect. The finder, picks, photographs and films all ask here.
-import {formats} from './world.js?v=21db25e10399'
+import {formats} from './world.js?v=0e2865b371bb'
 
 const gcd=(a,b)=>b?gcd(b,a%b):a
 const body=s=>formats[s?.sensor||0]

@@ -1,4 +1,4 @@
-import {conditions} from './weather.js?v=21db25e10399'
+import {conditions} from './weather.js?v=0e2865b371bb'
 // The clouds over a street. One answer for the eye, the shadows on the ground, the glass
 // that mirrors them and the rain that falls out of them. The kernels turn it into shapes
 // (cloudSegment in optics/street.h and dist/viewfinder.wgsl).

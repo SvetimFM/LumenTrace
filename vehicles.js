@@ -36,14 +36,14 @@
 //   wears            what the one who drives has on, and what the others have:
 //                    rows of `uniforms` in wardrobe.js
 // A new kind is a new row. Ids belong to saved scenes and are append-only.
-import {solidsOf,setPart,pulled,isBar,drawnAt} from './parts.js?v=21db25e10399'
-import {finishTone} from './facts.js?v=21db25e10399'
-import {substanceId} from './substance.js?v=21db25e10399'
-import {tip,pitched} from './solids.js?v=21db25e10399'
-import {bodyFrames,onSprings} from './sway.js?v=21db25e10399'
-import {driveOf,onLoop} from './chain.js?v=21db25e10399'
-import {hulls} from './hull.js?v=21db25e10399'
-import {moreRows,moreRims,morePlans} from './vehicles-more.js?v=21db25e10399'
+import {solidsOf,setPart,pulled,isBar,drawnAt} from './parts.js?v=0e2865b371bb'
+import {finishTone} from './facts.js?v=0e2865b371bb'
+import {substanceId} from './substance.js?v=0e2865b371bb'
+import {tip,pitched} from './solids.js?v=0e2865b371bb'
+import {bodyFrames,onSprings} from './sway.js?v=0e2865b371bb'
+import {driveOf,onLoop} from './chain.js?v=0e2865b371bb'
+import {hulls} from './hull.js?v=0e2865b371bb'
+import {moreRows,moreRims,morePlans} from './vehicles-more.js?v=0e2865b371bb'
 const {abs,asin,atan2,cos,sin,hypot,max,min,sqrt,PI}=Math
 
 // What stands in a row in place of a substance: its two colours, its glass, its

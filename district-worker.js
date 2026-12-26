@@ -1,4 +1,4 @@
-import {district} from './district.js?v=21db25e10399'
+import {district} from './district.js?v=0e2865b371bb'
 // The last maps that a mesh was made of, oldest first.
 const maps=new Map(),most=3
 // What the colour of the land is, for the jobs that were faster than the map of the globe.

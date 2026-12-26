@@ -1,4 +1,4 @@
-import {um,nm,grey,step,look,cells,core,strand,beds,felt,grid,wave,layer,helix,cellulose,shared} from './ladder-forms.js?v=21db25e10399'
+import {um,nm,grey,step,look,cells,core,strand,beds,felt,grid,wave,layer,helix,cellulose,shared} from './ladder-forms.js?v=0e2865b371bb'
 // Ladders of everything that has grown: wood, leaves, grass, bark, cloth,
 // leather, hair and bread. dist/ladder.js says what a level is.
 const mm=1e-3

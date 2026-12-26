@@ -4,10 +4,10 @@
 // its name. All of it is assumed, after dated photographs of streets and trade
 // directories, but for the years in `dated`. The words are those of trades and of
 // common family names. No name belongs to a firm.
-import {rng} from './world.js?v=21db25e10399'
-import {cultureAt} from './cultures.js?v=21db25e10399'
-import {countryOf} from './things.js?v=21db25e10399'
-import {lotSeed} from './architecture.js?v=21db25e10399'
+import {rng} from './world.js?v=0e2865b371bb'
+import {cultureAt} from './cultures.js?v=0e2865b371bb'
+import {countryOf} from './things.js?v=0e2865b371bb'
+import {lotSeed} from './architecture.js?v=0e2865b371bb'
 const {floor,min,max,round}=Math
 
 // Years as general histories of signs give them. They were not looked up in papers of

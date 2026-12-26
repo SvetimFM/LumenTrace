@@ -1,14 +1,14 @@
-import {compositions} from './composition.js?v=21db25e10399'
-import {cell} from './continuum.js?v=21db25e10399'
-import {facadeStyles} from './substance.js?v=21db25e10399'
-import {substanceOf} from './surface-material.js?v=21db25e10399'
-import {validSample,coreInfo} from './lattice.js?v=21db25e10399'
+import {compositions} from './composition.js?v=0e2865b371bb'
+import {cell} from './continuum.js?v=0e2865b371bb'
+import {facadeStyles} from './substance.js?v=0e2865b371bb'
+import {substanceOf} from './surface-material.js?v=0e2865b371bb'
+import {validSample,coreInfo} from './lattice.js?v=0e2865b371bb'
 // Field widths are in nm along the long edge. Only the wing has an
 // anatomical calibration. Other slides and the lower scales are models.
 // Keep the optical address separate, including the exact source pan.
-import {wingLimit,wingPitch,wingFrame,hindwing} from './wing.js?v=21db25e10399'
-import {unitLabel,furthest} from './probe.js?v=21db25e10399'
-import {stepAt,stepNote} from './micro.js?v=21db25e10399'
+import {wingLimit,wingPitch,wingFrame,hindwing} from './wing.js?v=0e2865b371bb'
+import {unitLabel,furthest} from './probe.js?v=0e2865b371bb'
+import {stepAt,stepNote} from './micro.js?v=0e2865b371bb'
 export {unitLabel}
 
 // The zoom ends where experiments end. See probe.js for the reason.

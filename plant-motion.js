@@ -1,7 +1,7 @@
-import {stepGarden,plants} from './garden.js?v=21db25e10399'
-import {seedBlooms} from './seasons.js?v=21db25e10399'
-import {subjectBase} from './subjects.js?v=21db25e10399'
-import {solverInstant,startForces,inputDrive,replay,record,same,HOLD,RELEASE,GUST} from './forces.js?v=21db25e10399'
+import {stepGarden,plants} from './garden.js?v=0e2865b371bb'
+import {seedBlooms} from './seasons.js?v=0e2865b371bb'
+import {subjectBase} from './subjects.js?v=0e2865b371bb'
+import {solverInstant,startForces,inputDrive,replay,record,same,HOLD,RELEASE,GUST} from './forces.js?v=0e2865b371bb'
 
 const grabbed=new WeakSet()
 function apply(b,kind,v){

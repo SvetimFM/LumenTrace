@@ -1,7 +1,7 @@
 // What one hears in the craft that one flies: an engine and its propeller, four rotors, a
 // burner, the air that goes by. In a balloon it is still, because it drifts with the wind.
 // All pressures are those at the ear, dB over 20 micropascals.
-import {levelA,pascals,p0} from './acoustics.js?v=21db25e10399'
+import {levelA,pascals,p0} from './acoustics.js?v=0e2865b371bb'
 const {log10,log2,max,min,round,sin,cos,sqrt,abs,PI}=Math
 export const words={propeller:'The propeller',rotors:'Four rotors',burner:'The burner roars',slipstream:'The air goes by',stall:'The stall horn',wings:'Wings'}
 // A shape over the octaves from 63 Hz to 8 kHz, as loud in dB(A) as is asked.

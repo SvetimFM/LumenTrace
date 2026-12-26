@@ -12,14 +12,14 @@
 //   options  {turn,tilt} in degrees, turn as a compass: 90 looks to the right
 // Frames nest: at() moves and turns what is drawn within it, mirror() draws it on
 // both sides, ring() around the middle and row() along a line.
-import {substanceId,styleId} from './substance.js?v=21db25e10399'
-import {finish} from './parts.js?v=21db25e10399'
-import {turned,limb,tint,wallWord} from './solids.js?v=21db25e10399'
-import {hullId} from './hull.js?v=21db25e10399'
-import {inscription} from './lettering.js?v=21db25e10399'
-import {programOf} from './rooms.js?v=21db25e10399'
-import {earcut} from './geo.js?v=21db25e10399'
-import {rng} from './world.js?v=21db25e10399'
+import {substanceId,styleId} from './substance.js?v=0e2865b371bb'
+import {finish} from './parts.js?v=0e2865b371bb'
+import {turned,limb,tint,wallWord} from './solids.js?v=0e2865b371bb'
+import {hullId} from './hull.js?v=0e2865b371bb'
+import {inscription} from './lettering.js?v=0e2865b371bb'
+import {programOf} from './rooms.js?v=0e2865b371bb'
+import {earcut} from './geo.js?v=0e2865b371bb'
+import {rng} from './world.js?v=0e2865b371bb'
 const {abs,sin,cos,atan2,hypot,min,max,round,sqrt,PI}=Math
 const RAD=PI/180,WEDGE=hullId('wedge'),PYRAMID=hullId('pyramid')
 const looks=new Map()

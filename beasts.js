@@ -14,9 +14,9 @@
 //   whole               lengths are shares of the whole height and not of the withers
 //   wears               back, side, belly, leg, foot, face, muzzle, mane, ear, eye
 //   coat                how the colours lie (below)
-import {skinOf,newPose,turnBone,turnOf,aim,carry,bonesOf,drawSkin} from './skin.js?v=21db25e10399'
-import {footOn,lags,strideOf,dutyOf,froude} from './gaits.js?v=21db25e10399'
-import {substanceId} from './substance.js?v=21db25e10399'
+import {skinOf,newPose,turnBone,turnOf,aim,carry,bonesOf,drawSkin} from './skin.js?v=0e2865b371bb'
+import {footOn,lags,strideOf,dutyOf,froude} from './gaits.js?v=0e2865b371bb'
+import {substanceId} from './substance.js?v=0e2865b371bb'
 const {abs,acos,asin,atan2,cos,floor,hypot,max,min,PI,round,sin,sqrt}=Math,TAU=2*PI
 const smooth=x=>{x=max(0,min(1,x));return x*x*(3-2*x)},mix=(a,b,t)=>a+(b-a)*t
 const parts=['back','side','belly','leg','foot','face','muzzle','mane','ear','eye']

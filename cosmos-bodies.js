@@ -7,7 +7,7 @@
 // Measured: orbits and poles (JPL, IAU 2015). Filled in: moons run on the ellipse that fitted them on
 // 24 December 2026 with their mean motion, Pluto and the comets on theirs of that day: within .1 degree from
 // 2010 to 2045, half a degree off in 1969. tests/cosmos-bodies.mjs says how far that holds.
-import {vectors} from './heavens.js?v=21db25e10399'
+import {vectors} from './heavens.js?v=0e2865b371bb'
 const {PI,sin,cos,asin,acos,atan2,sqrt,hypot,abs,min,max,floor}=Math
 export const rad=PI/180,au=149597870.7,lightYear=9.4607304725808e12,parsec=3.0856775814914e13,lightSpeed=299792.458
 export const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2]

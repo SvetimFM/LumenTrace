@@ -7,9 +7,9 @@
 //   Seattle      planks and mud until the regrading, then brick, asphalt from the 1920s
 //   Tokyo        earth and gravel. Main streets after the earthquake of 1923, the small
 //                ones only in the years around the Olympic Games of 1964
-import {cultureAt} from './cultures.js?v=21db25e10399'
-import {substanceId as id} from './substance.js?v=21db25e10399'
-import {chains} from './chains.js?v=21db25e10399'
+import {cultureAt} from './cultures.js?v=0e2865b371bb'
+import {substanceId as id} from './substance.js?v=0e2865b371bb'
+import {chains} from './chains.js?v=0e2865b371bb'
 const {hypot,max}=Math
 const paved={
  Paris:{wide:[[1928,'granite-sett']],small:[[1952,'granite-sett']]},

@@ -5,7 +5,7 @@
 // The way: words → terms (numbers with units, names of the tables, small words) →
 // chunks (a thing with its number, colour and size; a place; a time; a weather) →
 // clauses → acts. Whatever no chunk and no clause has taken is named as unknown.
-import {fold,single,nearest,distance} from './ask-words.js?v=21db25e10399'
+import {fold,single,nearest,distance} from './ask-words.js?v=0e2865b371bb'
 
 // A word may be several things: "in" is a place word and a direction, "back" a direction and a time.
 const table=rows=>{const m=new Map();for(const [canon,words] of Object.entries(rows))for(const w of words.split('|'))m.set(w,[...m.get(w)??[],canon]);return m}

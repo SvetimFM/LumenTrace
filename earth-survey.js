@@ -11,7 +11,7 @@ export const surveyDay='2026-06-14'
 // WASM keeps one level. A desktop GPU can replace it with the finer one.
 export const baseWidth=2048,fineWidth=4096
 // Whole names, so that optics/release.py can pin them to the site revision.
-const files={2048:['./earth-surface-2k.webp?v=21db25e10399','./earth-fields-2k.webp?v=21db25e10399'],4096:['./earth-surface-4k.webp?v=21db25e10399','./earth-fields-4k.webp?v=21db25e10399']}
+const files={2048:['./earth-surface-2k.webp?v=0e2865b371bb','./earth-fields-2k.webp?v=0e2865b371bb'],4096:['./earth-surface-4k.webp?v=0e2865b371bb','./earth-fields-4k.webp?v=0e2865b371bb']}
 export const surveyWords=w=>1+w*w
 
 // Append rows of the images to the packed words, starting at pixel first. Land and sea

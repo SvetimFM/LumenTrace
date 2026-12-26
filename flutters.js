@@ -4,9 +4,9 @@
 // and so it is caught in a round about it (Fabian et al. 2024, Nature Communications 15:689).
 // Bats hunt what the lamps gather: loops with sudden turns, some 12 beats of the wings in a
 // second for a mouse-sized one (Norberg & Rayner 1987, Phil. Trans. R. Soc. B 316:335).
-import {newPose,turnBone,turnOf,halved,drawSkin} from './skin.js?v=21db25e10399'
-import {packColour,packNormal} from './skin-words.js?v=21db25e10399'
-import {substanceId} from './substance.js?v=21db25e10399'
+import {newPose,turnBone,turnOf,halved,drawSkin} from './skin.js?v=0e2865b371bb'
+import {packColour,packNormal} from './skin-words.js?v=0e2865b371bb'
+import {substanceId} from './substance.js?v=0e2865b371bb'
 const {abs,atan2,cos,floor,hypot,max,min,PI,round,sin,sqrt}=Math,TAU=2*PI
 const mix=(a,b,t)=>a+(b-a)*t,smooth=x=>{x=max(0,min(1,x));return x*x*(3-2*x)}
 const hash=(a,b=0,c=0)=>{const s=sin(a%9973*127.1+b*311.7+c*74.7)*43758.5453;return s-floor(s)}

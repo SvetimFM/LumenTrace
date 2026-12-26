@@ -1,8 +1,8 @@
 // A footprint as a few upright boxes. They stand for a house that is too small
 // in the picture for its true walls: an L is two boxes, a court is four. The
 // same cuts as boxes() of optics/skyline.py, in the frame of the house.
-import {loops,signed} from './facts.js?v=21db25e10399'
-import {boundsOf} from './cells.js?v=21db25e10399'
+import {loops,signed} from './facts.js?v=0e2865b371bb'
+import {boundsOf} from './cells.js?v=0e2865b371bb'
 const {abs,min,max,sqrt,round,cos,sin}=Math
 
 function clip(r,axis,at,keep){

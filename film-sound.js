@@ -1,10 +1,10 @@
 // What a film sounds like: the place itself, heard from where the camera is, and music that
 // is written for its cuts. Both are computed from the same data as the picture, so the
 // finder and the file have the same sound.
-import {compose,mix} from './score.js?v=21db25e10399'
-import {poseOf,shotAt} from './director.js?v=21db25e10399'
-import {places,trafficAt} from './streets.js?v=21db25e10399'
-import {mapOf} from './years.js?v=21db25e10399'
+import {compose,mix} from './score.js?v=0e2865b371bb'
+import {poseOf,shotAt} from './director.js?v=0e2865b371bb'
+import {places,trafficAt} from './streets.js?v=0e2865b371bb'
+import {mapOf} from './years.js?v=0e2865b371bb'
 const {min,max,round,ceil}=Math,RATE=48000
 
 export const cutsOf=film=>film.shots.slice(1).map(q=>q.at)
@@ -17,7 +17,7 @@ export function paceAt(film,t,h=1/48){
 // The sound of the street along the way of the camera. Where hours pass in seconds the
 // street steps back and the music goes on alone, as nobody can hear a day in ten seconds.
 export async function street(film,base,city,{breathe=async()=>{},step=.05}={}){
- const [{Listener},{Engine}]=await Promise.all([import('./sound-all.js?v=21db25e10399'),import('./sound-engine.js?v=21db25e10399')])
+ const [{Listener},{Engine}]=await Promise.all([import('./sound-all.js?v=0e2865b371bb'),import('./sound-engine.js?v=0e2865b371bb')])
  const n=ceil(film.seconds*RATE/128),out=[new Float32Array(n*128),new Float32Array(n*128)],every=round(step*RATE/128)
  const hearing=new Listener(),engine=new Engine(RATE),map=mapOf(base)
  // A camera has no feet. The ears of the page hear the steps of whoever walks with them.

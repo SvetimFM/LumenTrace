@@ -1,18 +1,18 @@
 // Tree local axes: +Y along each branch, X/Z along its cross section.
 // The existing oriented-ellipsoid BVH bounds also bound tapered wood and leaf
 // volumes. The ray kernel resolves individual leaves *inside* each volume.
-import {heightAt} from './ground.js?v=21db25e10399'
-import {settlement,coverAt} from './land-cover.js?v=21db25e10399'
-import {onWalk} from './seasons.js?v=21db25e10399'
-import {lotSeed} from './architecture.js?v=21db25e10399'
-import {inside} from './mapdata.js?v=21db25e10399'
-import {openSight,sown} from './famous.js?v=21db25e10399'
-import {rng} from './world.js?v=21db25e10399'
-import {datesOf} from './phenology.js?v=21db25e10399'
-import {extents,inTheWay} from './solids.js?v=21db25e10399'
-import {trunkOf,footOf} from './genus.js?v=21db25e10399'
-import {dress,autumnOf} from './leaves.js?v=21db25e10399'
-import {habitOf,cutBack,pollard} from './habits.js?v=21db25e10399'
+import {heightAt} from './ground.js?v=0e2865b371bb'
+import {settlement,coverAt} from './land-cover.js?v=0e2865b371bb'
+import {onWalk} from './seasons.js?v=0e2865b371bb'
+import {lotSeed} from './architecture.js?v=0e2865b371bb'
+import {inside} from './mapdata.js?v=0e2865b371bb'
+import {openSight,sown} from './famous.js?v=0e2865b371bb'
+import {rng} from './world.js?v=0e2865b371bb'
+import {datesOf} from './phenology.js?v=0e2865b371bb'
+import {extents,inTheWay} from './solids.js?v=0e2865b371bb'
+import {trunkOf,footOf} from './genus.js?v=0e2865b371bb'
+import {dress,autumnOf} from './leaves.js?v=0e2865b371bb'
+import {habitOf,cutBack,pollard} from './habits.js?v=0e2865b371bb'
 const {PI,sin,cos,atan2,asin,abs,min,max,hypot,round,floor,sqrt}=Math
 const smooth=(a,b,v)=>{const t=max(0,min(1,(v-a)/(b-a)));return t*t*(3-2*t)}
 // A climatological approximation, not an observed weather record. Opposite

@@ -1,9 +1,9 @@
 // A flight record is a rest-space address. Lane centres, flower heads
 // and the endpoints of a nectar visit use absolute district metres.
 // Only the fitted size of a primitive can depend on the camera.
-import {rng} from './world.js?v=21db25e10399'
-import {shelterOf} from './weather.js?v=21db25e10399'
-import {districtVector} from './spatial.js?v=21db25e10399'
+import {rng} from './world.js?v=0e2865b371bb'
+import {shelterOf} from './weather.js?v=0e2865b371bb'
+import {districtVector} from './spatial.js?v=0e2865b371bb'
 const {PI,cos,sin,max,min,round,hypot,atan2}=Math,TAU=2*PI
 
 export const flightTag=a=>['flight',a[0],a[1],a[2],a[11]]

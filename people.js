@@ -7,14 +7,14 @@
 // Metres and radians, in the frame of the person: u to the right, y up from the
 // ground, v ahead. A bone has a frame of its own, with its origin at the joint it
 // starts from and y pointing back along it, up in whoever stands.
-import {rng} from './world.js?v=21db25e10399'
-import {measures,men,women,boys,girls} from './bodies.js?v=21db25e10399'
-import {agesOf,outfitOf} from './wardrobe.js?v=21db25e10399'
-import {solidsOf,setPart,finish} from './parts.js?v=21db25e10399'
-import {turned,limb,tip,pitched,extents} from './solids.js?v=21db25e10399'
-import {substanceId} from './substance.js?v=21db25e10399'
-import {hullId,hulls} from './hull.js?v=21db25e10399'
-import {face,locks,moves,reach,upTo} from './faces.js?v=21db25e10399'
+import {rng} from './world.js?v=0e2865b371bb'
+import {measures,men,women,boys,girls} from './bodies.js?v=0e2865b371bb'
+import {agesOf,outfitOf} from './wardrobe.js?v=0e2865b371bb'
+import {solidsOf,setPart,finish} from './parts.js?v=0e2865b371bb'
+import {turned,limb,tip,pitched,extents} from './solids.js?v=0e2865b371bb'
+import {substanceId} from './substance.js?v=0e2865b371bb'
+import {hullId,hulls} from './hull.js?v=0e2865b371bb'
+import {face,locks,moves,reach,upTo} from './faces.js?v=0e2865b371bb'
 const {abs,min,max,sqrt,sin,cos,exp,log,floor,round,PI}=Math,hypot=(x,y,z=0)=>sqrt(x*x+y*y+z*z)
 const at=Object.fromEntries(measures.map((m,i)=>[m,i])),K=men.axes.length
 const smooth=x=>{x=max(0,min(1,x));return x*x*(3-2*x)}

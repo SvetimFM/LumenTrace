@@ -2,15 +2,15 @@
 // a map, as rounds like those beside the kerbs (footways.js). There on one side of
 // the path and back on the other, around whatever stands on it, and never where
 // somebody already walks or drives. Metres.
-import {chains,dotted,swerve,runs} from './chains.js?v=21db25e10399'
-import {endsOf,ring} from './footways.js?v=21db25e10399'
-import {clearOf,dryAt,onRoad} from './traffic.js?v=21db25e10399'
-import {taken} from './ways.js?v=21db25e10399'
-import {survey,indoorsAt} from './fabric.js?v=21db25e10399'
-import {raisedWays,jetties} from './pavement.js?v=21db25e10399'
-import {cellAt,covering,put} from './cells.js?v=21db25e10399'
-import {lotSeed} from './architecture.js?v=21db25e10399'
-import {inside} from './mapdata.js?v=21db25e10399'
+import {chains,dotted,swerve,runs} from './chains.js?v=0e2865b371bb'
+import {endsOf,ring} from './footways.js?v=0e2865b371bb'
+import {clearOf,dryAt,onRoad} from './traffic.js?v=0e2865b371bb'
+import {taken} from './ways.js?v=0e2865b371bb'
+import {survey,indoorsAt} from './fabric.js?v=0e2865b371bb'
+import {raisedWays,jetties} from './pavement.js?v=0e2865b371bb'
+import {cellAt,covering,put} from './cells.js?v=0e2865b371bb'
+import {lotSeed} from './architecture.js?v=0e2865b371bb'
+import {inside} from './mapdata.js?v=0e2865b371bb'
 const {abs,min,max,round,hypot,sin,cos}=Math
 // How far from the middle of the map, and how much room somebody needs to each side.
 const REACH=240,BODY=.32,SIZE=8

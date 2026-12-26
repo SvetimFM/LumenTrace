@@ -2,13 +2,13 @@
 // says whether a half-metre square can hold roots. Four 16-bit words
 // travel in the existing solid record, independent of resolution or time.
 // Complete squares merge without moving a single seed in the child cells.
-import {lotSeed} from './architecture.js?v=21db25e10399'
-import {grounds} from './facts.js?v=21db25e10399'
-import {pierUV,shop} from './pier-site.js?v=21db25e10399'
-import {phenology} from './canopy.js?v=21db25e10399'
-import {paved} from './pavement.js?v=21db25e10399'
-import {lawnOn,lawnWord,tall,worn,isBed} from './verdure.js?v=21db25e10399'
-import {polyBounds,covered} from './habitat.js?v=21db25e10399'
+import {lotSeed} from './architecture.js?v=0e2865b371bb'
+import {grounds} from './facts.js?v=0e2865b371bb'
+import {pierUV,shop} from './pier-site.js?v=0e2865b371bb'
+import {phenology} from './canopy.js?v=0e2865b371bb'
+import {paved} from './pavement.js?v=0e2865b371bb'
+import {lawnOn,lawnWord,tall,worn,isBed} from './verdure.js?v=0e2865b371bb'
+import {polyBounds,covered} from './habitat.js?v=0e2865b371bb'
 
 const {ceil,floor,abs,min,max}=Math
 const cache=new WeakMap()

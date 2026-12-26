@@ -1,11 +1,11 @@
 // Clearly labelled synthetic landscapes keep a selected location walkable
 // without tile providers. Never infer streets, buildings or addresses.
-import {shifted,invented,countryside} from './relief.js?v=21db25e10399'
-import {prepareLand} from './earth-ground.js?v=21db25e10399'
-import {inside} from './mapdata.js?v=21db25e10399'
-import {coastalLand,shores} from './earth-coast.js?v=21db25e10399'
-import {landAround} from './earth-survey.js?v=21db25e10399'
-import {banksAround} from './country.js?v=21db25e10399'
+import {shifted,invented,countryside} from './relief.js?v=0e2865b371bb'
+import {prepareLand} from './earth-ground.js?v=0e2865b371bb'
+import {inside} from './mapdata.js?v=0e2865b371bb'
+import {coastalLand,shores} from './earth-coast.js?v=0e2865b371bb'
+import {landAround} from './earth-survey.js?v=0e2865b371bb'
+import {banksAround} from './country.js?v=0e2865b371bb'
 const {abs,min,max}=Math
 // colour: what satellites saw of the land there, if anybody knows. Ice is bright
 // and blue, dry land bright and red. Woods are dark.

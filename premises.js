@@ -5,18 +5,18 @@
 //
 // A room has a frame of its own: the origin on the line of the wall in the
 // middle of the front, u to the right of whoever comes in, v inward, in metres.
-import {interiors,kindOf} from './interiors.js?v=21db25e10399'
-import {weekFrom,openAt} from './hours.js?v=21db25e10399'
-import {partsOf,stepsOf} from './gates.js?v=21db25e10399'
-import {mapped,footprints} from './things.js?v=21db25e10399'
-import {raisedWays,pierPlaces,overhead} from './pavement.js?v=21db25e10399'
-import {BODY} from './furnish.js?v=21db25e10399'
-import {lotSeed,perWorld} from './architecture.js?v=21db25e10399'
-import {canopyPosts,parapet,isColumn} from './fabric.js?v=21db25e10399'
-import {inside} from './mapdata.js?v=21db25e10399'
-import {rng} from './world.js?v=21db25e10399'
-import {around,boundsOf,cellAt,put,spread} from './cells.js?v=21db25e10399'
-import {polyBounds,covered} from './habitat.js?v=21db25e10399'
+import {interiors,kindOf} from './interiors.js?v=0e2865b371bb'
+import {weekFrom,openAt} from './hours.js?v=0e2865b371bb'
+import {partsOf,stepsOf} from './gates.js?v=0e2865b371bb'
+import {mapped,footprints} from './things.js?v=0e2865b371bb'
+import {raisedWays,pierPlaces,overhead} from './pavement.js?v=0e2865b371bb'
+import {BODY} from './furnish.js?v=0e2865b371bb'
+import {lotSeed,perWorld} from './architecture.js?v=0e2865b371bb'
+import {canopyPosts,parapet,isColumn} from './fabric.js?v=0e2865b371bb'
+import {inside} from './mapdata.js?v=0e2865b371bb'
+import {rng} from './world.js?v=0e2865b371bb'
+import {around,boundsOf,cellAt,put,spread} from './cells.js?v=0e2865b371bb'
+import {polyBounds,covered} from './habitat.js?v=0e2865b371bb'
 const {abs,min,max,sin,cos,hypot,atan2,ceil,floor,round,imul,fround}=Math
 
 // Where the kernels put the panes and the door of a painted front: style 20 in

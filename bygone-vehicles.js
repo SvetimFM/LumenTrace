@@ -15,9 +15,9 @@
 //   loud      how loud it is beside a car of today at the same speed: 2 is twice as loud.
 //             Assumed. voice: what makes the noise (engine, hooves, rail, motor, none)
 // Numbers 101 to 160. They belong to saved scenes and are append-only.
-import {vehicles,asVehicle,rims} from './vehicles.js?v=21db25e10399'
-import {finishTone} from './facts.js?v=21db25e10399'
-import {substanceId} from './substance.js?v=21db25e10399'
+import {vehicles,asVehicle,rims} from './vehicles.js?v=0e2865b371bb'
+import {finishTone} from './facts.js?v=0e2865b371bb'
+import {substanceId} from './substance.js?v=0e2865b371bb'
 const {abs,atan2,acos,cos,floor,hypot,max,min,PI,sin,sqrt}=Math
 const each=(list,line)=>list.map(line).join('\n'),span=(n,from,to)=>Array.from({length:n},(_,i)=>+(from+(to-from)*(n>1?i/(n-1):.5)).toFixed(3))
 const smooth=x=>{x=max(0,min(1,x));return x*x*(3-2*x)}

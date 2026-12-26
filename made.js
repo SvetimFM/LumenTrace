@@ -9,28 +9,28 @@
 // the camera: 0 looks north (+z), positive turns to the east. A record is never
 // changed in place: a change puts a new one into a new list, so that undo, the
 // journal and a picture that is still under way keep theirs.
-import {heightAt} from './ground.js?v=21db25e10399'
-import {frameFrom,moveSolid} from './solids.js?v=21db25e10399'
+import {heightAt} from './ground.js?v=0e2865b371bb'
+import {frameFrom,moveSolid} from './solids.js?v=0e2865b371bb'
 const {cos,sin,abs,max,min,round,floor,hypot,sqrt,PI}=Math
 
 // Where the maker of each kind lives. A team adds its line under its own remark.
 const homes={
  // make
- thing:()=>import('./made-core.js?v=21db25e10399'),shape:()=>import('./made-core.js?v=21db25e10399'),
- person:()=>import('./made-core.js?v=21db25e10399'),light:()=>import('./made-core.js?v=21db25e10399'),text:()=>import('./made-core.js?v=21db25e10399'),
- house:()=>import('./made-house.js?v=21db25e10399'),mesh:()=>import('./made-mesh.js?v=21db25e10399'),
+ thing:()=>import('./made-core.js?v=0e2865b371bb'),shape:()=>import('./made-core.js?v=0e2865b371bb'),
+ person:()=>import('./made-core.js?v=0e2865b371bb'),light:()=>import('./made-core.js?v=0e2865b371bb'),text:()=>import('./made-core.js?v=0e2865b371bb'),
+ house:()=>import('./made-house.js?v=0e2865b371bb'),mesh:()=>import('./made-mesh.js?v=0e2865b371bb'),
  // animals
- animal:()=>import('./made-animal.js?v=21db25e10399'),
+ animal:()=>import('./made-animal.js?v=0e2865b371bb'),
  // plants
- tree:()=>import('./growth.js?v=21db25e10399'),
+ tree:()=>import('./growth.js?v=0e2865b371bb'),
  // landmarks
- landmark:()=>import('./landmark-made.js?v=21db25e10399'),
+ landmark:()=>import('./landmark-made.js?v=0e2865b371bb'),
  // weather
- fire:()=>import('./made-air.js?v=21db25e10399'),fountain:()=>import('./made-air.js?v=21db25e10399'),smoke:()=>import('./made-air.js?v=21db25e10399'),steam:()=>import('./made-air.js?v=21db25e10399'),
+ fire:()=>import('./made-air.js?v=0e2865b371bb'),fountain:()=>import('./made-air.js?v=0e2865b371bb'),smoke:()=>import('./made-air.js?v=0e2865b371bb'),steam:()=>import('./made-air.js?v=0e2865b371bb'),
  // hands
  // cars
- vehicle:()=>import('./made-vehicles.js?v=21db25e10399'),
- toy:()=>import('./toys.js?v=21db25e10399'),shard:()=>import('./shards.js?v=21db25e10399'),loose:()=>import('./loosen.js?v=21db25e10399').then(m=>({default:[m.maker]})),
+ vehicle:()=>import('./made-vehicles.js?v=0e2865b371bb'),
+ toy:()=>import('./toys.js?v=0e2865b371bb'),shard:()=>import('./shards.js?v=0e2865b371bb'),loose:()=>import('./loosen.js?v=0e2865b371bb').then(m=>({default:[m.maker]})),
 }
 const makers=new Map(),loading=new Map()
 let revision=0
@@ -64,7 +64,7 @@ const makersOf=what=>{
 export function ready(wanted){
  const kinds=wanted==null?Object.keys(homes):[...new Set(wanted.flatMap(w=>makersOf(w?.what??w)))]
  // What is in the air knows its way only with the module that lets things fall.
- if(!mover&&wanted?.some(falls))return Promise.all([import('./falling.js?v=21db25e10399'),ready(kinds)]).then(()=>true)
+ if(!mover&&wanted?.some(falls))return Promise.all([import('./falling.js?v=0e2865b371bb'),ready(kinds)]).then(()=>true)
  const waits=kinds.filter(k=>!makers.has(k)&&homes[k]).map(k=>{
    if(!loading.has(k))loading.set(k,homes[k]().then(m=>{register(m.default??[]);return m},error=>{loading.delete(k);console.warn('Nobody can make a '+k,error)}))
    return loading.get(k)

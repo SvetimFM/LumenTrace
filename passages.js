@@ -3,8 +3,8 @@
 // that stand on it. The walls that such a way meets get an opening as high as
 // the storeys it needs, a house has a ceiling over it, and a side that runs
 // along the front stands on piers.
-import {inside} from './mapdata.js?v=21db25e10399'
-import {crossed,put} from './cells.js?v=21db25e10399'
+import {inside} from './mapdata.js?v=0e2865b371bb'
+import {crossed,put} from './cells.js?v=0e2865b371bb'
 const {abs,min,max,hypot,ceil,round}=Math
 
 const kinds=new Set(['footway','sidewalk','pedestrian','path','cycleway','steps','road'])

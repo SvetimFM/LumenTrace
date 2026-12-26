@@ -11,11 +11,11 @@
 //            places (style 21 in optics/facade.py).
 // Everything is worked out from the size that the room has. A nave that is too
 // low for its arches has none.
-import {partsOf} from './gates.js?v=21db25e10399'
-import {partAt} from './fabric.js?v=21db25e10399'
-import {hullId} from './hull.js?v=21db25e10399'
-import {rng} from './world.js?v=21db25e10399'
-import {lotSeed} from './architecture.js?v=21db25e10399'
+import {partsOf} from './gates.js?v=0e2865b371bb'
+import {partAt} from './fabric.js?v=0e2865b371bb'
+import {hullId} from './hull.js?v=0e2865b371bb'
+import {rng} from './world.js?v=0e2865b371bb'
+import {lotSeed} from './architecture.js?v=0e2865b371bb'
 const {abs,min,max,sin,cos,asin,atan2,hypot,round,floor,sqrt,PI}=Math
 const FRONT=.17,WALL=.26
 

@@ -1,5 +1,5 @@
 // Lays the land of dist/country.js out around a point, off the thread that flies the camera.
-import {squaresAround,readTile} from './country.js?v=21db25e10399'
+import {squaresAround,readTile} from './country.js?v=0e2865b371bb'
 let survey=null
 self.onmessage=async({data:{place,layout,words}})=>{
  if(words)survey=words
