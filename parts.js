@@ -44,12 +44,12 @@
 //              to a share ^.2 lower than the rest (^-.2 shorter from below, as
 //              what hangs) and is there with the chance %.6. A solid without a
 //              row chooses among several colours in the same way.
-import {substanceId} from './substance.js?v=0e2865b371bb'
-import {rng} from './world.js?v=0e2865b371bb'
-import {finishTone} from './facts.js?v=0e2865b371bb'
-import {turned,limb} from './solids.js?v=0e2865b371bb'
-import {hullId,hulls} from './hull.js?v=0e2865b371bb'
-import {inscription} from './lettering.js?v=0e2865b371bb'
+import {substanceId} from './substance.js?v=1f299a82ae99'
+import {rng} from './world.js?v=1f299a82ae99'
+import {finishTone} from './facts.js?v=1f299a82ae99'
+import {turned,limb} from './solids.js?v=1f299a82ae99'
+import {hullId,hulls} from './hull.js?v=1f299a82ae99'
+import {inscription} from './lettering.js?v=1f299a82ae99'
 const {abs,asin,atan2,max,min,floor,sin,cos,hypot,PI}=Math
 const RAD=PI/180
 

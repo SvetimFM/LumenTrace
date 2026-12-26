@@ -7,10 +7,10 @@
 // since everybody leaves the map at the end of their way, nobody waits for good.
 // A permit holds until the zone is left. Who has it is blocked only by bodies and
 // by older permits.
-import {gap,overlap} from './contact.js?v=0e2865b371bb'
-import {overRoad} from './footways.js?v=0e2865b371bb'
-import {gap as before,signalAt,stopping} from './junctions.js?v=0e2865b371bb'
-import {rides,limitAt} from './ways.js?v=0e2865b371bb'
+import {gap,overlap} from './contact.js?v=1f299a82ae99'
+import {overRoad} from './footways.js?v=1f299a82ae99'
+import {gap as before,signalAt,stopping} from './junctions.js?v=1f299a82ae99'
+import {rides,limitAt} from './ways.js?v=1f299a82ae99'
 const {abs,min,max,cos,sin,sqrt,hypot,floor,ceil}=Math
 // What the solver keeps of each vehicle behind the first eight numbers that all
 // participants share: where a permit ends and begins and since when it holds, how

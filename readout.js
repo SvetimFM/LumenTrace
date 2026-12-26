@@ -2,14 +2,14 @@
 // detail it shows here, the particles behind a pixel, and how each of these
 // is known. The viewfinder, the microscope, the files and the agent all take
 // their text from this module. Its numbers come from probe.js.
-import {probeFacts,probeLine,probeShares,laboratory,furthest,isModel,handover,bands,lengthLabel,energyLabel,countLabel} from './probe.js?v=0e2865b371bb'
-import {probeField,materialOf,minimumField} from './matter-depth.js?v=0e2865b371bb'
-import {response} from './negative.js?v=0e2865b371bb'
-import {filmScale,formats} from './world.js?v=0e2865b371bb'
-import {filmAspect} from './gate.js?v=0e2865b371bb'
-import {lensAperture,pinhole} from './zoom.js?v=0e2865b371bb'
-import {terrestrial} from './earth-flight.js?v=0e2865b371bb'
-import {surfaceRay} from './earth-navigation.js?v=0e2865b371bb'
+import {probeFacts,probeLine,probeShares,laboratory,furthest,isModel,handover,bands,lengthLabel,energyLabel,countLabel} from './probe.js?v=1f299a82ae99'
+import {probeField,materialOf,minimumField} from './matter-depth.js?v=1f299a82ae99'
+import {response} from './negative.js?v=1f299a82ae99'
+import {filmScale,formats} from './world.js?v=1f299a82ae99'
+import {filmAspect} from './gate.js?v=1f299a82ae99'
+import {lensAperture,pinhole} from './zoom.js?v=1f299a82ae99'
+import {terrestrial} from './earth-flight.js?v=1f299a82ae99'
+import {surfaceRay} from './earth-navigation.js?v=1f299a82ae99'
 
 // What stands where the f-number would. Close up, deep focus looks through the
 // objective of the probe. A scattering experiment has only its beam. Farther

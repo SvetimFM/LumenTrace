@@ -1,4 +1,4 @@
-import {viewer} from './mirror.js?v=0e2865b371bb'
+import {viewer} from './mirror.js?v=1f299a82ae99'
 // From a point to a solid. The upright box around a long wall that runs at 45
 // degrees reaches over the whole street, so walls and boxes use their own.
 function beside(tree,q,[x,y,z]){

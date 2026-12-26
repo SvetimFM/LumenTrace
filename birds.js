@@ -10,10 +10,10 @@
 //   wing    arm: the share of the arm in the half span, sharp: how pointed, slot: open
 //           fingers at the end
 //   wears   colours of its parts in the order of `places`, a dot for the one before
-import {skinOf,newPose,turnBone,turnOf,aim,carry,bonesOf} from './skin.js?v=0e2865b371bb'
-import {packNormal,packColour,skinFacet} from './skin-words.js?v=0e2865b371bb'
-import {substanceId} from './substance.js?v=0e2865b371bb'
-import {bodyOf} from './flock.js?v=0e2865b371bb'
+import {skinOf,newPose,turnBone,turnOf,aim,carry,bonesOf} from './skin.js?v=1f299a82ae99'
+import {packNormal,packColour,skinFacet} from './skin-words.js?v=1f299a82ae99'
+import {substanceId} from './substance.js?v=1f299a82ae99'
+import {bodyOf} from './flock.js?v=1f299a82ae99'
 const {abs,atan2,cos,floor,hypot,max,min,PI,sin,sqrt}=Math,TAU=2*PI,RAD=PI/180
 const smooth=x=>{x=max(0,min(1,x));return x*x*(3-2*x)},mix=(a,b,t)=>a+(b-a)*t
 export const places=['crown','face','throat','neck','breast','belly','back','rump','covert','arm','hand','tip','under','tail','band','bill','leg','eye']
@@ -444,4 +444,4 @@ export function drawDot(out,at,kit,s,j){
  }
  return at
 }
-import {drawSkin as skin,facetsOf} from './skin.js?v=0e2865b371bb'
+import {drawSkin as skin,facetsOf} from './skin.js?v=1f299a82ae99'

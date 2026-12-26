@@ -3,13 +3,13 @@
 // in it. The places lie in a grid that is fixed to the land, so a walk that lays the map
 // anew finds the same flocks where it left them. All coordinates here are those of the
 // land (ox and oz of the map are added).
-import {clearOf,dryAt,onRoad} from './traffic.js?v=0e2865b371bb'
-import {indoorsAt} from './fabric.js?v=0e2865b371bb'
-import {inside} from './mapdata.js?v=0e2865b371bb'
-import {heightAt} from './ground.js?v=0e2865b371bb'
-import {widthAt} from './junctions.js?v=0e2865b371bb'
-import {lotSeed} from './architecture.js?v=0e2865b371bb'
-import {rng} from './world.js?v=0e2865b371bb'
+import {clearOf,dryAt,onRoad} from './traffic.js?v=1f299a82ae99'
+import {indoorsAt} from './fabric.js?v=1f299a82ae99'
+import {inside} from './mapdata.js?v=1f299a82ae99'
+import {heightAt} from './ground.js?v=1f299a82ae99'
+import {widthAt} from './junctions.js?v=1f299a82ae99'
+import {lotSeed} from './architecture.js?v=1f299a82ae99'
+import {rng} from './world.js?v=1f299a82ae99'
 const {abs,ceil,cos,floor,hypot,max,min,PI,round,sin}=Math,TAU=2*PI
 const REACH=230,CELL=38,SKY=150,STEP=6
 

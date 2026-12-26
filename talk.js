@@ -8,7 +8,7 @@
 // words: the choice is a hash of her seed, the question and nothing else.
 // Metres, hours of the clock of the world, radians. Her heading is 0 to the
 // north (+z) and grows to the east (+x).
-import {openAt,weekFrom} from './hours.js?v=0e2865b371bb'
+import {openAt,weekFrom} from './hours.js?v=1f299a82ae99'
 const {sin,cos,atan2,hypot,round,floor,abs,max,PI}=Math
 
 export const topics=[

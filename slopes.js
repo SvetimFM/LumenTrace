@@ -5,13 +5,13 @@
 // streets.js, pavement.js and fabric.js build as if the town were level is laid on it by
 // drape(). All of it depends on a point of the world and its neighbourhood alone, so two
 // extracts of one town agree where they overlap.
-import {boundsOf,cellAt,put as keep,covering} from './cells.js?v=0e2865b371bb'
-import {inside} from './mapdata.js?v=0e2865b371bb'
-import {heightAt} from './ground.js?v=0e2865b371bb'
-import {within} from './water-levels.js?v=0e2865b371bb'
-import {finish} from './parts.js?v=0e2865b371bb'
-import {substanceId} from './substance.js?v=0e2865b371bb'
-import {plots} from './famous.js?v=0e2865b371bb'
+import {boundsOf,cellAt,put as keep,covering} from './cells.js?v=1f299a82ae99'
+import {inside} from './mapdata.js?v=1f299a82ae99'
+import {heightAt} from './ground.js?v=1f299a82ae99'
+import {within} from './water-levels.js?v=1f299a82ae99'
+import {finish} from './parts.js?v=1f299a82ae99'
+import {substanceId} from './substance.js?v=1f299a82ae99'
+import {plots} from './famous.js?v=1f299a82ae99'
 const {abs,min,max,hypot,floor,ceil,round,sin,cos,atan2,sqrt}=Math
 const clamp=t=>max(0,min(1,t)),smooth=t=>clamp(t)**2*(3-2*clamp(t))
 // The surface: 2 m between two points, 320 m to each side.

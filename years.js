@@ -12,20 +12,20 @@
 // assumed is spread here over the time in which such houses were built, so that a
 // town grows and does not appear at once. Every house that stood before is assumed,
 // and says so: `f.bygone` is the name of its time in the table below.
-import {places} from './places.js?v=0e2865b371bb'
-import {cultureAt,storeys} from './cultures.js?v=0e2865b371bb'
-import {facadeSpan,kindOf,known,riseOf} from './facts.js?v=0e2865b371bb'
-import {lotSeed,roofPlan} from './architecture.js?v=0e2865b371bb'
-import {substanceId,substances} from './substance.js?v=0e2865b371bb'
-import {citySeed} from './cities.js?v=0e2865b371bb'
-import {inside} from './mapdata.js?v=0e2865b371bb'
-import {cellAt,put,covering,boundsOf} from './cells.js?v=0e2865b371bb'
-import {rng} from './world.js?v=0e2865b371bb'
-import {streetsIn} from './bygone-streets.js?v=0e2865b371bb'
-import {tradesIn} from './bygone-trades.js?v=0e2865b371bb'
-import {aheadIn,pathOf} from './years-ahead.js?v=0e2865b371bb'
-import {NOW,stood,standing} from './stood.js?v=0e2865b371bb'
-import {famous} from './landmark-index.js?v=0e2865b371bb'
+import {places} from './places.js?v=1f299a82ae99'
+import {cultureAt,storeys} from './cultures.js?v=1f299a82ae99'
+import {facadeSpan,kindOf,known,riseOf} from './facts.js?v=1f299a82ae99'
+import {lotSeed,roofPlan} from './architecture.js?v=1f299a82ae99'
+import {substanceId,substances} from './substance.js?v=1f299a82ae99'
+import {citySeed} from './cities.js?v=1f299a82ae99'
+import {inside} from './mapdata.js?v=1f299a82ae99'
+import {cellAt,put,covering,boundsOf} from './cells.js?v=1f299a82ae99'
+import {rng} from './world.js?v=1f299a82ae99'
+import {streetsIn} from './bygone-streets.js?v=1f299a82ae99'
+import {tradesIn} from './bygone-trades.js?v=1f299a82ae99'
+import {aheadIn,pathOf} from './years-ahead.js?v=1f299a82ae99'
+import {NOW,stood,standing} from './stood.js?v=1f299a82ae99'
+import {famous} from './landmark-index.js?v=1f299a82ae99'
 export {NOW,stood,standing}
 const {abs,min,max,round,floor,ceil,hypot,sin,cos,sqrt}=Math
 

@@ -1,10 +1,10 @@
-import {worldInputs} from './world-edits.js?v=0e2865b371bb'
-import {frameBasis,aloft} from './spatial.js?v=0e2865b371bb'
-import {propOffset,plantingRig} from './practical.js?v=0e2865b371bb'
-import {filmScale} from './world.js?v=0e2865b371bb'
-import {sharp} from './autofocus.js?v=0e2865b371bb'
-import {surfaceWindow,windowStep} from './surface-frame.js?v=0e2865b371bb'
-import {slideWindow,slideStep} from './specimen.js?v=0e2865b371bb'
+import {worldInputs} from './world-edits.js?v=1f299a82ae99'
+import {frameBasis,aloft} from './spatial.js?v=1f299a82ae99'
+import {propOffset,plantingRig} from './practical.js?v=1f299a82ae99'
+import {filmScale} from './world.js?v=1f299a82ae99'
+import {sharp} from './autofocus.js?v=1f299a82ae99'
+import {surfaceWindow,windowStep} from './surface-frame.js?v=1f299a82ae99'
+import {slideWindow,slideStep} from './specimen.js?v=1f299a82ae99'
 
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2]
 // Between the axes of a picture over the globe and those that stand still.

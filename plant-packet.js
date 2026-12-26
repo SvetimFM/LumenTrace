@@ -1,4 +1,4 @@
-import {poseGarden,pollinatorBasis,pollinatorPose} from './garden.js?v=0e2865b371bb'
+import {poseGarden,pollinatorBasis,pollinatorPose} from './garden.js?v=1f299a82ae99'
 // Share repeated topology while preserving every triangle. The coordinates, normals,
 // material addresses and bounds remain f32, including the smallest hairs.
 // A bed has a pose and per-part properties. Its vertices' UVs and indices

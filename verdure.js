@@ -1,15 +1,15 @@
 // What grows close to the ground and on walls, and what the trees drop: hedges, beds,
 // climbers, weeds and fallen leaves. Each is one box full of leaves (type 9, theme
 // 130), which the kernels fill cell by cell (optics/verdure.wgsl).
-import {phenology} from './canopy.js?v=0e2865b371bb'
-import {lotSeed} from './architecture.js?v=0e2865b371bb'
-import {countryOf} from './things.js?v=0e2865b371bb'
-import {cultureAt} from './cultures.js?v=0e2865b371bb'
-import {polyBounds,covered} from './habitat.js?v=0e2865b371bb'
-import {inside} from './mapdata.js?v=0e2865b371bb'
-import {readWall} from './solids.js?v=0e2865b371bb'
-import {wears,autumnOf} from './leaves.js?v=0e2865b371bb'
-import {substanceId} from './substance.js?v=0e2865b371bb'
+import {phenology} from './canopy.js?v=1f299a82ae99'
+import {lotSeed} from './architecture.js?v=1f299a82ae99'
+import {countryOf} from './things.js?v=1f299a82ae99'
+import {cultureAt} from './cultures.js?v=1f299a82ae99'
+import {polyBounds,covered} from './habitat.js?v=1f299a82ae99'
+import {inside} from './mapdata.js?v=1f299a82ae99'
+import {readWall} from './solids.js?v=1f299a82ae99'
+import {wears,autumnOf} from './leaves.js?v=1f299a82ae99'
+import {substanceId} from './substance.js?v=1f299a82ae99'
 const {min,max,round,floor,hypot,atan2,abs}=Math
 const clamp=v=>min(1,max(0,v))
 

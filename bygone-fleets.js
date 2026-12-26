@@ -8,8 +8,8 @@
 // general knowledge of the place. `like` takes the list of today and changes the share of
 // some kinds by a factor. Between two periods the one fades into the other over eight years,
 // and no kind is drawn before its own first year or after its last one.
-import {bygone,FIRST} from './bygone-vehicles.js?v=0e2865b371bb'
-import {vehicles,vehicleId} from './vehicles.js?v=0e2865b371bb'
+import {bygone,FIRST} from './bygone-vehicles.js?v=1f299a82ae99'
+import {vehicles,vehicleId} from './vehicles.js?v=1f299a82ae99'
 const {max,min}=Math
 
 // From these years the kinds of today are met. Shapes of a class, so give or take some
@@ -128,7 +128,7 @@ const ahead={from:2035,to:Infinity,traffic:.75,like:{'large-suv':.25,crossover:.
  source:'A guess: smaller cars, more bicycles and buses. New cars in the European Union have no exhaust from 2035 on (regulation 2023/851).'}
 export const rowsOf=name=>{
  const own=periods[name]??periods.Elsewhere
- return [...own,...(own.at(-1).to<lately.from?[lately]:[]),{from:now[0],to:now[1],traffic:1,like:{},source:'fleets.js?v=0e2865b371bb'},ahead]
+ return [...own,...(own.at(-1).to<lately.from?[lately]:[]),{from:now[0],to:now[1],traffic:1,like:{},source:'fleets.js?v=1f299a82ae99'},ahead]
 }
 export const asToday=year=>!(year<now[0]||year>now[1])
 

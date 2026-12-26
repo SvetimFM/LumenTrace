@@ -1,12 +1,12 @@
 // The sky in the hand: what stands in it at this moment, by name and place, the hours that
 // are worth looking up for, and the clouds. A strip at the foot of the picture, so that the
 // sky changes before one's eyes. Places come from dist/heavens.js, clouds from dist/clouds.js.
-import {heavens,known,auroraOf} from './night.js?v=0e2865b371bb'
-import {cloudsOf} from './clouds.js?v=0e2865b371bb'
-import * as weather from './weather.js?v=0e2865b371bb'
-import {sunlight} from './mapdata.js?v=0e2865b371bb'
-import {relit,outdoors} from './indoors.js?v=0e2865b371bb'
-import {depthAt,nearest,atMouth} from './metro.js?v=0e2865b371bb'
+import {heavens,known,auroraOf} from './night.js?v=1f299a82ae99'
+import {cloudsOf} from './clouds.js?v=1f299a82ae99'
+import * as weather from './weather.js?v=1f299a82ae99'
+import {sunlight} from './mapdata.js?v=1f299a82ae99'
+import {relit,outdoors} from './indoors.js?v=1f299a82ae99'
+import {depthAt,nearest,atMouth} from './metro.js?v=1f299a82ae99'
 const {PI,atan2,asin,abs,max,min,round}=Math,deg=180/PI
 // What the last weather left on the ground stays when another one comes (dist/weather.js).
 const turned=(s,want)=>weather.turned?.(s,want)??want
@@ -106,7 +106,7 @@ const dot=q=>q.id==='moon'?moonIcon(q):`<i style="background:${q.id==='sun'?'#ff
 
 export async function start(world,given,end=()=>document.querySelector('[data-feature=sky]')?.click()){
  if(!document.getElementById('skyStyle')){
-   const link=Object.assign(document.createElement('link'),{rel:'stylesheet',id:'skyStyle',href:new URL('./sky-panel.css?v=0e2865b371bb',import.meta.url).href})
+   const link=Object.assign(document.createElement('link'),{rel:'stylesheet',id:'skyStyle',href:new URL('./sky-panel.css?v=1f299a82ae99',import.meta.url).href})
    await new Promise(done=>{link.onload=link.onerror=done;document.head.append(link)})
  }
  const el=document.createElement('section'),came=document.activeElement

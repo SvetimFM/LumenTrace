@@ -1,18 +1,18 @@
 // Who lives here now. The map says where animals are at home (roosts.js), the table of
 // species who they are (species.js), and the clock what they do (flock.js). Nothing is
 // remembered from picture to picture: the same scene has the same birds in the same places.
-import {roostsOf,clearance} from './roosts.js?v=0e2865b371bb'
-import {living} from './species.js?v=0e2865b371bb'
-import {squareFlock,airFlock,STRIDE,MODES} from './flock.js?v=0e2865b371bb'
-import {drawAsked} from './made-animal.js?v=0e2865b371bb'
-import {beastOf,beastLevel,drawBeast} from './beasts.js?v=0e2865b371bb'
-import {strollFlock} from './strollers.js?v=0e2865b371bb'
-import {floatFlock} from './afloat.js?v=0e2865b371bb'
-import {birdOf,birdLevel,drawBird,drawSpeck,solidsOf,SPECK,DOT,drawDot} from './birds.js?v=0e2865b371bb'
-import {flutterKit,flutterLevel,drawFlutter,mothAt,batAt} from './flutters.js?v=0e2865b371bb'
-import {clearOf,dryAt,onRoad} from './traffic.js?v=0e2865b371bb'
-import {standsAt} from './pavement.js?v=0e2865b371bb'
-import {spots} from './cities.js?v=0e2865b371bb'
+import {roostsOf,clearance} from './roosts.js?v=1f299a82ae99'
+import {living} from './species.js?v=1f299a82ae99'
+import {squareFlock,airFlock,STRIDE,MODES} from './flock.js?v=1f299a82ae99'
+import {drawAsked} from './made-animal.js?v=1f299a82ae99'
+import {beastOf,beastLevel,drawBeast} from './beasts.js?v=1f299a82ae99'
+import {strollFlock} from './strollers.js?v=1f299a82ae99'
+import {floatFlock} from './afloat.js?v=1f299a82ae99'
+import {birdOf,birdLevel,drawBird,drawSpeck,solidsOf,SPECK,DOT,drawDot} from './birds.js?v=1f299a82ae99'
+import {flutterKit,flutterLevel,drawFlutter,mothAt,batAt} from './flutters.js?v=1f299a82ae99'
+import {clearOf,dryAt,onRoad} from './traffic.js?v=1f299a82ae99'
+import {standsAt} from './pavement.js?v=1f299a82ae99'
+import {spots} from './cities.js?v=1f299a82ae99'
 const {abs,atan2,cos,floor,hypot,max,min,PI,round,sqrt}=Math
 export {roostsOf}
 

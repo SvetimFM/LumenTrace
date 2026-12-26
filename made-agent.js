@@ -1,10 +1,10 @@
 // What an agent, a sentence or a script can say about the things that are made: the
 // actions make, remake and unmake of lumen_edit, and the list that lumen_inspect shows.
 // They write the same records as a hand does (dist/made.js).
-import {add,change,remove,at,named,kinds,offer,sizeOf,boxOf,stand,spare,complete,makerOf,LIMIT} from './made.js?v=0e2865b371bb'
-import {frameBasis,lensCentre} from './spatial.js?v=0e2865b371bb'
-import {thrown} from './throw.js?v=0e2865b371bb'
-import {substanceId} from './substance.js?v=0e2865b371bb'
+import {add,change,remove,at,named,kinds,offer,sizeOf,boxOf,stand,spare,complete,makerOf,LIMIT} from './made.js?v=1f299a82ae99'
+import {frameBasis,lensCentre} from './spatial.js?v=1f299a82ae99'
+import {thrown} from './throw.js?v=1f299a82ae99'
+import {substanceId} from './substance.js?v=1f299a82ae99'
 const {max,min,hypot,round,PI,cos,sin}=Math
 const number=(minimum,maximum,description)=>({type:'number',minimum,maximum,description})
 export const madeActions=['make','remake','unmake','throw']

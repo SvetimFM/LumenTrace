@@ -10,21 +10,21 @@
 // ticket hall and a passage from every entrance. The lower one has the platforms and the
 // tracks. So a passage can cross a tunnel. A station has its own axes: v along its
 // tracks, u to the right of whoever looks along them. The gates are at v=0.
-import {rowOf,countryOf} from './things.js?v=0e2865b371bb'
-import {cultureAt} from './cultures.js?v=0e2865b371bb'
-import {thingIn} from './bygone-things.js?v=0e2865b371bb'
-import {drawnAt,finish,letters,setPart,surface} from './parts.js?v=0e2865b371bb'
-import {floorAt,raiseFloor} from './pavement.js?v=0e2865b371bb'
-import {survey,indoorsAt} from './fabric.js?v=0e2865b371bb'
-import {inside} from './mapdata.js?v=0e2865b371bb'
-import {glowOf,lampLight,luxPerUnit} from './practical.js?v=0e2865b371bb'
-import {signLabel} from './lettering.js?v=0e2865b371bb'
-import {substanceId} from './substance.js?v=0e2865b371bb'
-import {lotSeed} from './architecture.js?v=0e2865b371bb'
-import {cellAt,covering,put} from './cells.js?v=0e2865b371bb'
-import {rng} from './world.js?v=0e2865b371bb'
-import {stockOf,GAP} from './metro-trains.js?v=0e2865b371bb'
-import {knownStations} from './district-views.js?v=0e2865b371bb'
+import {rowOf,countryOf} from './things.js?v=1f299a82ae99'
+import {cultureAt} from './cultures.js?v=1f299a82ae99'
+import {thingIn} from './bygone-things.js?v=1f299a82ae99'
+import {drawnAt,finish,letters,setPart,surface} from './parts.js?v=1f299a82ae99'
+import {floorAt,raiseFloor} from './pavement.js?v=1f299a82ae99'
+import {survey,indoorsAt} from './fabric.js?v=1f299a82ae99'
+import {inside} from './mapdata.js?v=1f299a82ae99'
+import {glowOf,lampLight,luxPerUnit} from './practical.js?v=1f299a82ae99'
+import {signLabel} from './lettering.js?v=1f299a82ae99'
+import {substanceId} from './substance.js?v=1f299a82ae99'
+import {lotSeed} from './architecture.js?v=1f299a82ae99'
+import {cellAt,covering,put} from './cells.js?v=1f299a82ae99'
+import {rng} from './world.js?v=1f299a82ae99'
+import {stockOf,GAP} from './metro-trains.js?v=1f299a82ae99'
+import {knownStations} from './district-views.js?v=1f299a82ae99'
 const {abs,min,max,floor,ceil,round,sin,cos,atan2,hypot,sqrt,PI}=Math
 const RAD=PI/180
 

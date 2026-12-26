@@ -3,7 +3,7 @@ export function createTray({cancel,download,release}){
  const host=document.createElement('div')
  host.id='agentTray'
  const root=host.attachShadow({mode:'open'})
- const sheet=new URL('./agent-tray.css?v=0e2865b371bb',import.meta.url).href
+ const sheet=new URL('./agent-tray.css?v=1f299a82ae99',import.meta.url).href
  root.innerHTML=`
   <link rel="stylesheet">
   <section aria-label="Agent capture">

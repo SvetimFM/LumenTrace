@@ -1,10 +1,10 @@
 // The way down into a thing: which level the picture shows, what comes next,
 // and a glide that leads there. The levels are those of dist/ladder.js.
-import {stepAt,sizeLabel,ladderOf,rowOf} from './micro.js?v=0e2865b371bb'
-import {setField} from './inspection.js?v=0e2865b371bb'
-import {substances} from './substance.js?v=0e2865b371bb'
-import {frameBasis,lensCentre} from './spatial.js?v=0e2865b371bb'
-import {filmScale} from './world.js?v=0e2865b371bb'
+import {stepAt,sizeLabel,ladderOf,rowOf} from './micro.js?v=1f299a82ae99'
+import {setField} from './inspection.js?v=1f299a82ae99'
+import {substances} from './substance.js?v=1f299a82ae99'
+import {frameBasis,lensCentre} from './spatial.js?v=1f299a82ae99'
+import {filmScale} from './world.js?v=1f299a82ae99'
 
 // A glide goes at a constant speed, in octaves for each second.
 const pace=1.5
@@ -178,14 +178,14 @@ export async function say(world,{text=''}){
 }
 // Always there, and only to be seen once somebody has come close to a thing.
 export async function attach(world){
- await import('./ladder.js?v=0e2865b371bb')
+ await import('./ladder.js?v=1f299a82ae99')
  world.on('shown',()=>arrive(world));draw(world)
  // A link may have opened right at a surface.
  if(ladderOf(world.scene().inspect?.site))world.redraw()
 }
 // Turned on by hand, the next tap leads down.
 export async function start(world){
- await import('./ladder.js?v=0e2865b371bb')
+ await import('./ladder.js?v=1f299a82ae99')
  const s=world.scene()
  if(s.inspect?.base&&ladderOf(s.inspect.site)){draw(world);const l=ladderOf(s.inspect.site);glide(world,lookAt(l[0]))}
  else{asked=true;draw(world)}

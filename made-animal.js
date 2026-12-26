@@ -3,13 +3,13 @@
 // grazes, looks about, washes. does.path sends it along a way with feet that do not slide,
 // does.roam lets it wander within so many metres. The skins themselves are drawn by
 // animals.js with everything else that lives.
-import {beatOf,species,speciesOf} from './species.js?v=0e2865b371bb'
-import {drawBeast,beastOf,beastLevel,has as beast} from './beasts.js?v=0e2865b371bb'
-import {drawBird,birdOf,birdLevel,MODES,lookOf} from './birds.js?v=0e2865b371bb'
-import {drawSwimmer,swimmerKit,has as swimmer} from './swimmers.js?v=0e2865b371bb'
-import {drawFlutter,flutterKit,flutterLevel,has as flutter} from './flutters.js?v=0e2865b371bb'
-import {strideOf} from './gaits.js?v=0e2865b371bb'
-import {strollFlock} from './strollers.js?v=0e2865b371bb'
+import {beatOf,species,speciesOf} from './species.js?v=1f299a82ae99'
+import {drawBeast,beastOf,beastLevel,has as beast} from './beasts.js?v=1f299a82ae99'
+import {drawBird,birdOf,birdLevel,MODES,lookOf} from './birds.js?v=1f299a82ae99'
+import {drawSwimmer,swimmerKit,has as swimmer} from './swimmers.js?v=1f299a82ae99'
+import {drawFlutter,flutterKit,flutterLevel,has as flutter} from './flutters.js?v=1f299a82ae99'
+import {strideOf} from './gaits.js?v=1f299a82ae99'
+import {strollFlock} from './strollers.js?v=1f299a82ae99'
 
 const {abs,atan2,cos,floor,hypot,max,min,PI,round,sin}=Math,TAU=2*PI
 const hash=(a,b=0)=>{const s=sin(a%9973*127.1+b*311.7)*43758.5453;return s-floor(s)}

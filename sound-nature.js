@@ -8,11 +8,11 @@
 // (treecreeper and flycatcher at the lower end, collared dove 86 to 93, wood pigeon 89 to 96, blackcap 92 to 99:
 // arXiv 2409.10957, table 2). Those of all others are set between them (assumed). Songs are
 // contours after sonagrams and field guides; where a number was looked up its source stands beside it.
-import {p0,pascals,levelA} from './acoustics.js?v=0e2865b371bb'
-import {lapping} from './sound-causes.js?v=0e2865b371bb'
-import {dice,chance} from './sound-impacts.js?v=0e2865b371bb'
-import {sunlight,inside} from './mapdata.js?v=0e2865b371bb'
-import {heightAt} from './ground.js?v=0e2865b371bb'
+import {p0,pascals,levelA} from './acoustics.js?v=1f299a82ae99'
+import {lapping} from './sound-causes.js?v=1f299a82ae99'
+import {dice,chance} from './sound-impacts.js?v=1f299a82ae99'
+import {sunlight,inside} from './mapdata.js?v=1f299a82ae99'
+import {heightAt} from './ground.js?v=1f299a82ae99'
 const {PI,sqrt,pow,sin,cos,exp,abs,max,min,floor,round,log10,hypot}=Math
 const DEG=180/PI,CELL=40,AROUND=150,MOST=20
 const smooth=(a,b,x)=>{const u=max(0,min(1,(x-a)/(b-a)));return u*u*(3-2*u)}

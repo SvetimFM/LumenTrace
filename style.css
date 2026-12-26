@@ -1,4 +1,4 @@
-@font-face{font-family:Inter;src:url(inter.woff2?v=0e2865b371bb) format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:Inter;src:url(inter.woff2?v=1f299a82ae99) format('woff2');font-weight:100 900;font-display:swap}
 :host{color-scheme:dark;--line:rgba(222,232,255,.115);--muted:#a8aab8;--bright:#c1afff;--accent:#b59bff;--tint:#bdaaff22;--gap:24px;--head:68px;font-family:Inter,system-ui,sans-serif;letter-spacing:-.015em;color:#f6f7fb;background:#080a10}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}

@@ -2,14 +2,14 @@
 // worker, rejecting dry-land candidates under buildings or on carriageways.
 // The first planter of each bundled location is surveyed against its offline
 // footprint. It is fictional, like the other generated street furniture.
-import {coverAt,settlement} from './land-cover.js?v=0e2865b371bb'
-import {heightAt} from './ground.js?v=0e2865b371bb'
-import {inside} from './mapdata.js?v=0e2865b371bb'
-import {lawnsOf,covered} from './habitat.js?v=0e2865b371bb'
-import {lotSeed} from './architecture.js?v=0e2865b371bb'
-import {grounds} from './facts.js?v=0e2865b371bb'
-import {pier} from './continuum.js?v=0e2865b371bb'
-import {extents,inTheWay} from './solids.js?v=0e2865b371bb'
+import {coverAt,settlement} from './land-cover.js?v=1f299a82ae99'
+import {heightAt} from './ground.js?v=1f299a82ae99'
+import {inside} from './mapdata.js?v=1f299a82ae99'
+import {lawnsOf,covered} from './habitat.js?v=1f299a82ae99'
+import {lotSeed} from './architecture.js?v=1f299a82ae99'
+import {grounds} from './facts.js?v=1f299a82ae99'
+import {pier} from './continuum.js?v=1f299a82ae99'
+import {extents,inTheWay} from './solids.js?v=1f299a82ae99'
 
 const starts={
  tokyo:[1.0625,-6.125],seattle:[-5.25,-.75],nyc:[-4.5,4.3125],

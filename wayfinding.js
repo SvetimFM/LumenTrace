@@ -5,17 +5,17 @@
 // that goes on while somebody walks (stream.js) is built around a new middle: s.ox and
 // s.oz say how far that has moved. So whoever keeps a route over such a move calls
 // rebase(). Metres, seconds and radians.
-import {districtMap} from './district-views.js?v=0e2865b371bb'
-import {places} from './places.js?v=0e2865b371bb'
-import {along} from './ways.js?v=0e2865b371bb'
-import {lanesOf,sweep,oneWay} from './lanes.js?v=0e2865b371bb'
-import {dotted,swerve} from './chains.js?v=0e2865b371bb'
-import {boxFree,clearOf,dryAt} from './traffic.js?v=0e2865b371bb'
-import {floorAt} from './pavement.js?v=0e2865b371bb'
-import {chart} from './waterways.js?v=0e2865b371bb'
-import {landmarksIn} from './landmarks.js?v=0e2865b371bb'
-import {inside} from './mapdata.js?v=0e2865b371bb'
-import {cellAt,spread,around,boundsOf} from './cells.js?v=0e2865b371bb'
+import {districtMap} from './district-views.js?v=1f299a82ae99'
+import {places} from './places.js?v=1f299a82ae99'
+import {along} from './ways.js?v=1f299a82ae99'
+import {lanesOf,sweep,oneWay} from './lanes.js?v=1f299a82ae99'
+import {dotted,swerve} from './chains.js?v=1f299a82ae99'
+import {boxFree,clearOf,dryAt} from './traffic.js?v=1f299a82ae99'
+import {floorAt} from './pavement.js?v=1f299a82ae99'
+import {chart} from './waterways.js?v=1f299a82ae99'
+import {landmarksIn} from './landmarks.js?v=1f299a82ae99'
+import {inside} from './mapdata.js?v=1f299a82ae99'
+import {cellAt,spread,around,boundsOf} from './cells.js?v=1f299a82ae99'
 const {abs,min,max,sin,cos,tan,atan2,hypot,floor,ceil,round,sqrt,log2,sign,PI}=Math
 const wrap=a=>a-2*PI*round(a/(2*PI))
 export const mapOf=city=>city.map||districtMap(city)||places.get(city.key)

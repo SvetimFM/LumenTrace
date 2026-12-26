@@ -1,7 +1,7 @@
 // The outline of a solid for scripts: how far it reaches in a direction, and
 // its faces for a drawing. The kernels cut rays with the same sixteen words.
-import {extents,frameOf} from './solids.js?v=0e2865b371bb'
-import {hulls} from './hull.js?v=0e2865b371bb'
+import {extents,frameOf} from './solids.js?v=1f299a82ae99'
+import {hulls} from './hull.js?v=1f299a82ae99'
 const {abs,cos,sin,sqrt,hypot,max,min,atan2,PI}=Math
 
 // A limb is the way of a ball that changes its width, optics/street.h: limbOf.

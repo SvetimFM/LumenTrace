@@ -1,7 +1,7 @@
 // A jet high up and the trail behind it, as twelve numbers for the kernels. Its way, the
 // age of its trail and how wide that has become follow from the place and the clock.
-import {lotSeed} from './architecture.js?v=0e2865b371bb'
-import {rng} from './world.js?v=0e2865b371bb'
+import {lotSeed} from './architecture.js?v=1f299a82ae99'
+import {rng} from './world.js?v=1f299a82ae99'
 const {PI,sin,cos,min,max,floor,round,hypot}=Math
 // An airliner cruises at some 230 metres a second, ten to twelve kilometres up. EARTH: the
 // ground falls away below a straight line, so what is far off stands lower. A slot is longer

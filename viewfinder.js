@@ -1,4 +1,4 @@
-import {gateRatio,filmAspect,wholeFrame,formatLabel} from './gate.js?v=0e2865b371bb'
+import {gateRatio,filmAspect,wholeFrame,formatLabel} from './gate.js?v=1f299a82ae99'
 // Hold the camera. The gate's size and position are plain CSS, see
 // viewfinder.css. This only names the mounted sensor and how the body is
 // held, and tells the controls how much of the window the picture leaves.

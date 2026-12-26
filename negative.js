@@ -1,10 +1,10 @@
 // Camera response for final photographs. The tracer supplies scene-linear RGB.
 // One simulated native photosite is sampled per output position. The field of
 // view, not the marketing megapixel count, determines diffraction on export.
-import {formats,exposure,counted} from './world.js?v=0e2865b371bb'
-import {sampleCharge,countPixel,signalGain} from './probe.js?v=0e2865b371bb'
-import {lostLights} from './gain-map.js?v=0e2865b371bb'
-import {imageScale,detectorDetail,pinhole as idealPupil} from './zoom.js?v=0e2865b371bb'
+import {formats,exposure,counted} from './world.js?v=1f299a82ae99'
+import {sampleCharge,countPixel,signalGain} from './probe.js?v=1f299a82ae99'
+import {lostLights} from './gain-map.js?v=1f299a82ae99'
+import {imageScale,detectorDetail,pinhole as idealPupil} from './zoom.js?v=1f299a82ae99'
 
 export {sampleCharge}
 export const blackLevel=512,whiteLevel=16383

@@ -3,7 +3,7 @@
 // spot. All of it follows from the seed and the number of the stretch, so any moment can be
 // asked for by itself. A fright breaks the plan: the animal runs to where it is safe, stays
 // there to look back, and takes the plan up again from there.
-import {wayOf,onWay,strideOf} from './gaits.js?v=0e2865b371bb'
+import {wayOf,onWay,strideOf} from './gaits.js?v=1f299a82ae99'
 const {atan2,cos,floor,hypot,max,min,PI,sin,sqrt}=Math,TAU=2*PI
 const hash=(a,b=0,c=0)=>{const s=sin(a%9973*127.1+b*311.7+c*74.7)*43758.5453;return s-floor(s)}
 // What they do between walks, and how often: [act, share].

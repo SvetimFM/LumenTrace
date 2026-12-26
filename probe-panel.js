@@ -4,7 +4,7 @@
 // beside it wherever a coloured drawing of the same place exists.
 // It lies over the picture and must not hold up the zoom: whatever covers the
 // picture hands the wheel on to it. Only the open table scrolls for itself.
-import {readings} from './viewfinder.js?v=0e2865b371bb'
+import {readings} from './viewfinder.js?v=1f299a82ae99'
 export function passWheel(cover,picture){
  cover.addEventListener('wheel',e=>{
    if(e.target.closest('.probeTable'))return

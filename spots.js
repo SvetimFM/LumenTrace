@@ -2,16 +2,16 @@
 // `seats` and `stands` of its row in things.js or wares.js. Which of them somebody
 // takes follows from the map, from the hour and from the weather, never from how
 // long the film has been running: that moves their hands and heads, not them.
-import {boxFree,clearOf,dryAt,onRoad} from './traffic.js?v=0e2865b371bb'
-import {inside} from './mapdata.js?v=0e2865b371bb'
-import {indoorsAt} from './fabric.js?v=0e2865b371bb'
-import {overhead} from './pavement.js?v=0e2865b371bb'
-import {footfall,pulse} from './rhythm.js?v=0e2865b371bb'
-import {conditions} from './weather.js?v=0e2865b371bb'
-import {airOf,climateOf} from './wardrobe.js?v=0e2865b371bb'
-import {pastime,gestures} from './postures.js?v=0e2865b371bb'
-import {lotSeed} from './architecture.js?v=0e2865b371bb'
-import {rng} from './world.js?v=0e2865b371bb'
+import {boxFree,clearOf,dryAt,onRoad} from './traffic.js?v=1f299a82ae99'
+import {inside} from './mapdata.js?v=1f299a82ae99'
+import {indoorsAt} from './fabric.js?v=1f299a82ae99'
+import {overhead} from './pavement.js?v=1f299a82ae99'
+import {footfall,pulse} from './rhythm.js?v=1f299a82ae99'
+import {conditions} from './weather.js?v=1f299a82ae99'
+import {airOf,climateOf} from './wardrobe.js?v=1f299a82ae99'
+import {pastime,gestures} from './postures.js?v=1f299a82ae99'
+import {lotSeed} from './architecture.js?v=1f299a82ae99'
+import {rng} from './world.js?v=1f299a82ae99'
 const {min,max,sin,cos,floor,ceil,round,abs,hypot,PI}=Math,RAD=PI/180,REACH=285
 
 // Some stand on the thing itself, on the floor of a cart or a step.

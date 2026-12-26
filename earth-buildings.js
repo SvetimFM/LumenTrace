@@ -1,8 +1,8 @@
 // Both the planet's chart and district geometry derive each building's
 // material and missing height from its absolute half-metre grid address.
 // Return the advanced random stream so later façade details stay stable.
-import {rng} from './world.js?v=0e2865b371bb'
-import {substances,substanceId} from './substance.js?v=0e2865b371bb'
+import {rng} from './world.js?v=1f299a82ae99'
+import {substances,substanceId} from './substance.js?v=1f299a82ae99'
 
 export function buildingRegion(city,lon){
  return city==='nyc'?1:city==='paris'||city==='venice'?2:city==='tokyo'||(lon>120&&lon<143)?3:0

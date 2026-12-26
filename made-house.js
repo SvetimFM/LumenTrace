@@ -13,14 +13,14 @@
 // Everything is planned once, in a frame where the door is in front (a to the right, b
 // from the front to the back), and then turned to the side of the door. The solids, the
 // walls that people go around, the rooms and the people read the same plan.
-import {register,nameOf,kindOf} from './made.js?v=0e2865b371bb'
-import {cultures,storeys,styles} from './cultures.js?v=0e2865b371bb'
-import {substanceId} from './substance.js?v=0e2865b371bb'
-import {facadeOf,riseOf,complete} from './facts.js?v=0e2865b371bb'
-import {lotSeed} from './architecture.js?v=0e2865b371bb'
-import {dress} from './parts.js?v=0e2865b371bb'
-import {tint,turned} from './solids.js?v=0e2865b371bb'
-import {rng,clamp} from './world.js?v=0e2865b371bb'
+import {register,nameOf,kindOf} from './made.js?v=1f299a82ae99'
+import {cultures,storeys,styles} from './cultures.js?v=1f299a82ae99'
+import {substanceId} from './substance.js?v=1f299a82ae99'
+import {facadeOf,riseOf,complete} from './facts.js?v=1f299a82ae99'
+import {lotSeed} from './architecture.js?v=1f299a82ae99'
+import {dress} from './parts.js?v=1f299a82ae99'
+import {tint,turned} from './solids.js?v=1f299a82ae99'
+import {rng,clamp} from './world.js?v=1f299a82ae99'
 const {abs,min,max,floor,ceil,round,sin,cos,atan2,hypot,PI}=Math
 
 // What a house can be, in metres. A storey has the height of the culture, within these.

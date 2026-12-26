@@ -1,10 +1,10 @@
-import {ceiling,terrestrial,orbitLimit,flightHeight,clearance,terrainWeight,touchdown,settling} from './earth-flight.js?v=0e2865b371bb'
-import {heightAt} from './ground.js?v=0e2865b371bb'
-import {moveThroughTraffic} from './traffic.js?v=0e2865b371bb'
-import {extents,inTheWay,roundPost} from './solids.js?v=0e2865b371bb'
-import {floorAt} from './pavement.js?v=0e2865b371bb'
-import {footAt,COVERED} from './platforms.js?v=0e2865b371bb'
-import {edition} from './hidden.js?v=0e2865b371bb'
+import {ceiling,terrestrial,orbitLimit,flightHeight,clearance,terrainWeight,touchdown,settling} from './earth-flight.js?v=1f299a82ae99'
+import {heightAt} from './ground.js?v=1f299a82ae99'
+import {moveThroughTraffic} from './traffic.js?v=1f299a82ae99'
+import {extents,inTheWay,roundPost} from './solids.js?v=1f299a82ae99'
+import {floorAt} from './pavement.js?v=1f299a82ae99'
+import {footAt,COVERED} from './platforms.js?v=1f299a82ae99'
+import {edition} from './hidden.js?v=1f299a82ae99'
 // Index the actual oriented boxes used for walls, including simplified distant buildings.
 const cell=12, radius=.34;
 const key=(x,z)=>Math.floor(x/cell)*10000+Math.floor(z/cell);

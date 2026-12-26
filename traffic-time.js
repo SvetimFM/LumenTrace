@@ -3,21 +3,21 @@
 // between two ticks lies on the line from the one to the next. So a foot
 // that is down stays where it is, and the pictures between two ticks cost no
 // step. Reuse across chart detail changes is keyed by map.
-import {resolveTraffic,obstaclesKey,STRIDE} from './traffic.js?v=0e2865b371bb'
-import {walkAt,newWalk,round} from './gait.js?v=0e2865b371bb'
-import {dogAt,newTrot} from './dogs.js?v=0e2865b371bb'
-import {circulate} from './circulation.js?v=0e2865b371bb'
-import {seat,outlineOf} from './driving.js?v=0e2865b371bb'
-import {sway} from './sway.js?v=0e2865b371bb'
-import {lagOf} from './footways.js?v=0e2865b371bb'
-import {replayEdits} from './world-edits.js?v=0e2865b371bb'
-import {geometryKey} from './stage.js?v=0e2865b371bb'
-import {bustle} from './rhythm.js?v=0e2865b371bb'
-import {partOf} from './company.js?v=0e2865b371bb'
-import {mapOf} from './years.js?v=0e2865b371bb'
-import {shelterOf} from './weather.js?v=0e2865b371bb'
-import {takeOver} from './handover.js?v=0e2865b371bb'
-import {outline,lay,known as written,tail,wordsOf,tapeOf} from './driven.js?v=0e2865b371bb'
+import {resolveTraffic,obstaclesKey,STRIDE} from './traffic.js?v=1f299a82ae99'
+import {walkAt,newWalk,round} from './gait.js?v=1f299a82ae99'
+import {dogAt,newTrot} from './dogs.js?v=1f299a82ae99'
+import {circulate} from './circulation.js?v=1f299a82ae99'
+import {seat,outlineOf} from './driving.js?v=1f299a82ae99'
+import {sway} from './sway.js?v=1f299a82ae99'
+import {lagOf} from './footways.js?v=1f299a82ae99'
+import {replayEdits} from './world-edits.js?v=1f299a82ae99'
+import {geometryKey} from './stage.js?v=1f299a82ae99'
+import {bustle} from './rhythm.js?v=1f299a82ae99'
+import {partOf} from './company.js?v=1f299a82ae99'
+import {mapOf} from './years.js?v=1f299a82ae99'
+import {shelterOf} from './weather.js?v=1f299a82ae99'
+import {takeOver} from './handover.js?v=1f299a82ae99'
+import {outline,lay,known as written,tail,wordsOf,tapeOf} from './driven.js?v=1f299a82ae99'
 
 const {min}=Math
 const histories=new WeakMap()

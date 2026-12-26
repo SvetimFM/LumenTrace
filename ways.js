@@ -2,18 +2,18 @@
 // map. A way is a table of places along a line, so that a pose is a function of
 // how far somebody has come: nothing can slide sideways, and any moment can be
 // reached without driving up to it. Metres, seconds and radians.
-import {track,journey,opens,oneWay,lanesOf,laneLine,rise} from './lanes.js?v=0e2865b371bb'
-import {chains,dotted,swerve,runs} from './chains.js?v=0e2865b371bb'
-import {easeOf,planLaps,wideOf} from './footways.js?v=0e2865b371bb'
-import {planParking} from './parking.js?v=0e2865b371bb'
-import {boatWays,moorings} from './waterways.js?v=0e2865b371bb'
-import {planWalks} from './walks.js?v=0e2865b371bb'
-import {overlap} from './contact.js?v=0e2865b371bb'
-import {dryAt,boxFree} from './traffic.js?v=0e2865b371bb'
-import {vehicles,vehicleId} from './vehicles.js?v=0e2865b371bb'
-import {lotSeed} from './architecture.js?v=0e2865b371bb'
-import {landAt} from './earth-ground.js?v=0e2865b371bb'
-import {heightAt} from './ground.js?v=0e2865b371bb'
+import {track,journey,opens,oneWay,lanesOf,laneLine,rise} from './lanes.js?v=1f299a82ae99'
+import {chains,dotted,swerve,runs} from './chains.js?v=1f299a82ae99'
+import {easeOf,planLaps,wideOf} from './footways.js?v=1f299a82ae99'
+import {planParking} from './parking.js?v=1f299a82ae99'
+import {boatWays,moorings} from './waterways.js?v=1f299a82ae99'
+import {planWalks} from './walks.js?v=1f299a82ae99'
+import {overlap} from './contact.js?v=1f299a82ae99'
+import {dryAt,boxFree} from './traffic.js?v=1f299a82ae99'
+import {vehicles,vehicleId} from './vehicles.js?v=1f299a82ae99'
+import {lotSeed} from './architecture.js?v=1f299a82ae99'
+import {landAt} from './earth-ground.js?v=1f299a82ae99'
+import {heightAt} from './ground.js?v=1f299a82ae99'
 const {abs,min,max,cos,sin,tan,atan,atan2,exp,hypot,floor,ceil,round,sqrt,PI}=Math
 const wrap=a=>a-2*PI*round(a/(2*PI))
 const STEP=.5

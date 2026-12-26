@@ -4,7 +4,7 @@
 //
 // A record is what dist/weather.js reads: hours of the clock on the wall from 00:00 of
 // `from`. rain[i] and snow[i] are what falls between i and i+1 o'clock, in mm of water.
-import {zone} from './mapdata.js?v=0e2865b371bb'
+import {zone} from './mapdata.js?v=1f299a82ae99'
 export const credit={name:'Open-Meteo',link:'https://open-meteo.com',licence:'CC BY 4.0'}
 export const unreachable='I can’t reach the weather service right now. The sky stays as it is.'
 // The archive begins on 1 January 1940, and a day needs the two before it.

@@ -6,8 +6,8 @@
 //
 // `tiles` is a list of [tile, column, row]. `pick(properties)` returns what to
 // keep of a feature, or nothing. Pieces join where they kept the same.
-import {features} from './mapdata.js?v=0e2865b371bb'
-import {put,boundsOf as box} from './cells.js?v=0e2865b371bb'
+import {features} from './mapdata.js?v=1f299a82ae99'
+import {put,boundsOf as box} from './cells.js?v=1f299a82ae99'
 const {abs,min,max,floor,hypot,atan2,PI}=Math
 export const unit=4096
 // The margin of a tile, and how far apart two halves of one point can lie

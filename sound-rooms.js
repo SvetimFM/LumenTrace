@@ -2,12 +2,12 @@
 // out of what it is really made and furnished of: its floor, walls and ceiling from the rows of
 // dist/interiors.js, its columns and vaults from dist/halls.js, every chair from dist/furnish.js.
 // Pure functions, and three causes for dist/hearing.js: umbrella, drip and suit.
-import {swallows,sabine,areaOf,airLosses,levelA,pascals,sortOf} from './acoustics.js?v=0e2865b371bb'
-import {dropsOn,rateOf} from './sound-causes.js?v=0e2865b371bb'
-import {interiors} from './interiors.js?v=0e2865b371bb'
-import {hallOf} from './halls.js?v=0e2865b371bb'
-import {furnish} from './furnish.js?v=0e2865b371bb'
-import {within} from './premises.js?v=0e2865b371bb'
+import {swallows,sabine,areaOf,airLosses,levelA,pascals,sortOf} from './acoustics.js?v=1f299a82ae99'
+import {dropsOn,rateOf} from './sound-causes.js?v=1f299a82ae99'
+import {interiors} from './interiors.js?v=1f299a82ae99'
+import {hallOf} from './halls.js?v=1f299a82ae99'
+import {furnish} from './furnish.js?v=1f299a82ae99'
+import {within} from './premises.js?v=1f299a82ae99'
 const {PI,abs,min,max,sqrt,pow,log10,hypot,floor,ceil,round,sin,cos,exp}=Math
 const none=()=>new Float64Array(8),FRONT=.17
 const hash=(a,b=0)=>{let h=Math.imul(a^0x9e3779b9,0x85ebca6b)^Math.imul(b+77,0xc2b2ae35);h^=h>>>15;h=Math.imul(h,0x27d4eb2d);return ((h^h>>>13)>>>0)/4294967296}

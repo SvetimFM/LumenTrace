@@ -1,8 +1,8 @@
 // A centreline, single-weight drafting alphabet. Every pair is an (x,y)
 // point on a 6 x 8 em grid. Spaces lift the pen between separate strokes.
 // Apertures, reflections, shadows and picking see the same extruded solid.
-import {structural,structureGeometry,structureRecipe} from './structure-geometry.js?v=0e2865b371bb'
-import {isThing,thingPlan} from './catalogue.js?v=0e2865b371bb'
+import {structural,structureGeometry,structureRecipe} from './structure-geometry.js?v=1f299a82ae99'
+import {isThing,thingPlan} from './catalogue.js?v=1f299a82ae99'
 export const TEXT_FORM=4,TEXT_LIMIT=16
 const outlines={
  A:'003860 1353', B:'00084857655404 5463615000', C:'6758180701105061',

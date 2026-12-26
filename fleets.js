@@ -11,8 +11,8 @@
 //
 // Lorries, tippers and mixers take their share from the box trucks before them, and open
 // and fast cars from the coupes, so that every other driver stays who they were.
-import {vehicles,vehicleId,paintTone} from './vehicles.js?v=0e2865b371bb'
-import {asToday,fleetIn} from './bygone-fleets.js?v=0e2865b371bb'
+import {vehicles,vehicleId,paintTone} from './vehicles.js?v=1f299a82ae99'
+import {asToday,fleetIn} from './bygone-fleets.js?v=1f299a82ae99'
 
 // Shares of the colours of cars. The hues stand for a whole family each.
 const colours={

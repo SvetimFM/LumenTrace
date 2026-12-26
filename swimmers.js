@@ -12,9 +12,9 @@
 //   eyeAt  [v, how high as a share of the radius]
 //   slits  dark lines on the skin of the left side: [v, height] as in eyeAt, from end to end
 //   wears  back, side, belly, fin, eye
-import {skinOf,newPose,turnBone,turnOf,bonesOf,drawSkin} from './skin.js?v=0e2865b371bb'
-import {substanceId} from './substance.js?v=0e2865b371bb'
-import {hash,noise,blend,cells,hex} from './beasts.js?v=0e2865b371bb'
+import {skinOf,newPose,turnBone,turnOf,bonesOf,drawSkin} from './skin.js?v=1f299a82ae99'
+import {substanceId} from './substance.js?v=1f299a82ae99'
+import {hash,noise,blend,cells,hex} from './beasts.js?v=1f299a82ae99'
 const {abs,atan,cos,floor,hypot,max,min,PI,round,sin}=Math,TAU=2*PI
 const smooth=x=>{x=max(0,min(1,x));return x*x*(3-2*x)},mix=(a,b,t)=>a+(b-a)*t
 const spindle=(deep,wide,tail=.022)=>[[-.4,0,tail,.6],[-.3,0,tail*1.35+.2*deep*.3,.6],[-.14,0,.34*deep,wide],[.05,0,.48*deep,wide],[.2,0,.5*deep,wide],[.34,-.004,.4*deep,wide*1.05],[.44,-.008,.22*deep,wide*1.1],[.485,-.012,.08*deep,wide]]

@@ -1,12 +1,12 @@
-import {cpuFilm} from './device.js?v=0e2865b371bb'
-import {setBedBudget} from './instances.js?v=0e2865b371bb'
-import {profile3070,walkTest} from './walk-test.js?v=0e2865b371bb'
-import {response} from './negative.js?v=0e2865b371bb'
-import {capture,resolution} from './exposure.js?v=0e2865b371bb'
-import {native,nativeGrid,ratioLabel} from './gate.js?v=0e2865b371bb'
-import {readings} from './viewfinder.js?v=0e2865b371bb'
-import {abilities,ready} from './highlights.js?v=0e2865b371bb'
-import {irisLabel,sceneReadout} from './readout.js?v=0e2865b371bb'
+import {cpuFilm} from './device.js?v=1f299a82ae99'
+import {setBedBudget} from './instances.js?v=1f299a82ae99'
+import {profile3070,walkTest} from './walk-test.js?v=1f299a82ae99'
+import {response} from './negative.js?v=1f299a82ae99'
+import {capture,resolution} from './exposure.js?v=1f299a82ae99'
+import {native,nativeGrid,ratioLabel} from './gate.js?v=1f299a82ae99'
+import {readings} from './viewfinder.js?v=1f299a82ae99'
+import {abilities,ready} from './highlights.js?v=1f299a82ae99'
+import {irisLabel,sceneReadout} from './readout.js?v=1f299a82ae99'
 const $=id=>document.getElementById(id);
 const stillLevels=[0,4,16,32,64,128,512,4096];
 const sizes=[0,1280,1920,2560,3840,native],samples=[0,4,8,16,32,64,128,256,512,1024,2048,4096],bounces=[0,1,2,3,4,6,8,10,12,16,24,32];

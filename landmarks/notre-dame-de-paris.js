@@ -1,7 +1,7 @@
 // Notre-Dame de Paris as it stands again since 2024. A calm square front in
 // three storeys by three bays under two towers, a long lead roof with the oak
 // spire over the crossing, and flying buttresses all the way around the choir.
-import {archLine} from '../landmark-kit.js?v=0e2865b371bb'
+import {archLine} from '../landmark-kit.js?v=1f299a82ae99'
 const stone='limestone #dccfb2|d6c8a9|e1d5ba|d1c3a5',white='limestone #e1d5ba',shade='limestone #bfb193',deep='limestone #231f1a',glass='glass-tinted #262b38',lead='lead #8c9396',seam='lead #757d81',door='oak #6b4a33',patina='copper-patina #7f9c8c'
 const C=-5,E=-40 // the crossing, the middle of the apse
 export default {

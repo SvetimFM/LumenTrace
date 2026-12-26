@@ -5,13 +5,13 @@
 // the map draws that building as it always has. What a file draws, the map does not:
 // covers() says so for a house, a statue or a box of the wider city. The outline of the
 // map stays, so people still walk around it.
-import {famous} from './landmark-index.js?v=0e2865b371bb'
-import {lotSeed} from './architecture.js?v=0e2865b371bb'
-import {landAt} from './earth-ground.js?v=0e2865b371bb'
-import {raiseFloor} from './pavement.js?v=0e2865b371bb'
-import {inside} from './mapdata.js?v=0e2865b371bb'
-import {standing,stood} from './stood.js?v=0e2865b371bb'
-import {light,isLit} from './landmark-light.js?v=0e2865b371bb'
+import {famous} from './landmark-index.js?v=1f299a82ae99'
+import {lotSeed} from './architecture.js?v=1f299a82ae99'
+import {landAt} from './earth-ground.js?v=1f299a82ae99'
+import {raiseFloor} from './pavement.js?v=1f299a82ae99'
+import {inside} from './mapdata.js?v=1f299a82ae99'
+import {standing,stood} from './stood.js?v=1f299a82ae99'
+import {light,isLit} from './landmark-light.js?v=1f299a82ae99'
 const {abs,cos,sin,hypot,max,min,round,PI}=Math,RAD=PI/180
 // A tower is seen from forty times its height, but never from beyond the haze.
 const FLOODS=4500
@@ -22,7 +22,7 @@ let kit=null,notes=null
 const read=globalThis.process?.versions?.node?globalThis.process.getBuiltinModule('node:module').createRequire(import.meta.url):null
 function load({id}){
  if(files.has(id))return
- if(!coming.has(id))coming.set(id,Promise.all([import('./landmark-kit.js?v=0e2865b371bb'),import(`./landmarks/${id}.js?v=0e2865b371bb`),import('./landmark-notes.js?v=0e2865b371bb')]).then(([k,m,n])=>{kit=k.kit;notes=n.notes;files.set(id,m.default)})
+ if(!coming.has(id))coming.set(id,Promise.all([import('./landmark-kit.js?v=1f299a82ae99'),import(`./landmarks/${id}.js?v=1f299a82ae99`),import('./landmark-notes.js?v=1f299a82ae99')]).then(([k,m,n])=>{kit=k.kit;notes=n.notes;files.set(id,m.default)})
    .catch(error=>{console.warn('The map draws '+id+' itself.',error)}).finally(()=>coming.delete(id)))
  return coming.get(id)
 }
@@ -44,9 +44,9 @@ export {load as fetchFile}
 export const fetchFamous=async g=>{await Promise.all(rowsNear(g).map(load))}
 function readNow(id){
  if(!read||files.has(id))return
- kit??=read('./landmark-kit.js?v=0e2865b371bb').kit
- notes??=read('./landmark-notes.js?v=0e2865b371bb').notes
- files.set(id,read(`./landmarks/${id}.js?v=0e2865b371bb`).default)
+ kit??=read('./landmark-kit.js?v=1f299a82ae99').kit
+ notes??=read('./landmark-notes.js?v=1f299a82ae99').notes
+ files.set(id,read(`./landmarks/${id}.js?v=1f299a82ae99`).default)
 }
 // A building on its own, around its foot and looking north. Null until its file is here.
 export function solidsAlone(id,level){

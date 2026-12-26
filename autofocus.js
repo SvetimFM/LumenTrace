@@ -1,9 +1,9 @@
-import {addressHit,resolveSupport} from './surface-site.js?v=0e2865b371bb'
-import {frameBasis,lensCentre,worldPoint,localPoint} from './spatial.js?v=0e2865b371bb'
-import {surfaceGate} from './surface-frame.js?v=0e2865b371bb'
-import {formats,filmScale,clamp} from './world.js?v=0e2865b371bb'
-import {objective,pinhole,infinity,farthest,endless,dioptres,metres} from './zoom.js?v=0e2865b371bb'
-import {moveAnchor} from './inspection.js?v=0e2865b371bb'
+import {addressHit,resolveSupport} from './surface-site.js?v=1f299a82ae99'
+import {frameBasis,lensCentre,worldPoint,localPoint} from './spatial.js?v=1f299a82ae99'
+import {surfaceGate} from './surface-frame.js?v=1f299a82ae99'
+import {formats,filmScale,clamp} from './world.js?v=1f299a82ae99'
+import {objective,pinhole,infinity,farthest,endless,dioptres,metres} from './zoom.js?v=1f299a82ae99'
+import {moveAnchor} from './inspection.js?v=1f299a82ae99'
 // One autofocus for everything that changes the picture: a tap, the wheel,
 // a pinch, a dial, an orbit, a walk, another lens and the clock.
 //

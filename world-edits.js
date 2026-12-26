@@ -1,7 +1,7 @@
 // Only authored data belongs in an edit. Transient acceleration structures,
 // view parameters, typed arrays and rendered poses have different lifetimes.
 // A same-time pointer drag replaces one change, keeping undo inexpensive.
-import {tidy,madeKey} from './made.js?v=0e2865b371bb'
+import {tidy,madeKey} from './made.js?v=1f299a82ae99'
 const fields=['experiment','objects','lights','sunMode','az','alt','backdrop','rig','neon','fill','signs','power','wildlife','people','traffic',
   'forecast','weatherStrength','past','snow','warmer','record','clouds','finish','skyMode','glow','waves','water','liquid','disp','ripple','ripples','poolDepth',
   'glassMM','fluid','density','tilt','wetting','sheet','lightField','dabs','nextMade','loosened']

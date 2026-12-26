@@ -1,13 +1,13 @@
-import {opaqueDistrict} from './transport.js?v=0e2865b371bb'
+import {opaqueDistrict} from './transport.js?v=1f299a82ae99'
 // Load immutable botanical topology on the same worker as the district.
 // A cancellation releases its interest in a recipe. An overlapping pick,
 // film or camera move may still be waiting for that exact geometry.
-import {loadedPlant,installPlant,plantKey} from './subjects.js?v=0e2865b371bb'
-import {hasWorker} from './seasons.js?v=0e2865b371bb'
-import {habitatFrame} from './roam.js?v=0e2865b371bb'
-import {paneContext} from './window-frame.js?v=0e2865b371bb'
-import {plantingEye,plantingsFor} from './light-field.js?v=0e2865b371bb'
-import {plantWorkersAvailable,requestPlant} from './stream.js?v=0e2865b371bb'
+import {loadedPlant,installPlant,plantKey} from './subjects.js?v=1f299a82ae99'
+import {hasWorker} from './seasons.js?v=1f299a82ae99'
+import {habitatFrame} from './roam.js?v=1f299a82ae99'
+import {paneContext} from './window-frame.js?v=1f299a82ae99'
+import {plantingEye,plantingsFor} from './light-field.js?v=1f299a82ae99'
+import {plantWorkersAvailable,requestPlant} from './stream.js?v=1f299a82ae99'
 
 const pending=new Map()
 function plan(scene,city,aspect,side){

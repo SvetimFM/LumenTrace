@@ -1,7 +1,7 @@
-import {phenology} from './canopy.js?v=0e2865b371bb'
-import {timeLabel,sunlight} from './mapdata.js?v=0e2865b371bb'
-import {sunAt} from './stage.js?v=0e2865b371bb'
-import {NOW} from './stood.js?v=0e2865b371bb'
+import {phenology} from './canopy.js?v=1f299a82ae99'
+import {timeLabel,sunlight} from './mapdata.js?v=1f299a82ae99'
+import {sunAt} from './stage.js?v=1f299a82ae99'
+import {NOW} from './stood.js?v=1f299a82ae99'
 export const months='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')
 const $=id=>document.getElementById(id)
 export const calendarLabel=date=>months[+date.slice(5,7)-1]+' '+Number(date.slice(8,10))

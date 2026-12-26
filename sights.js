@@ -1,7 +1,7 @@
 // What a good driver says when something famous comes into view: which side to look, its name
 // and the one thing to know about it. Once for each, and only if no house hides it.
-import {famousIn,noteOf,footReach} from './famous.js?v=0e2865b371bb'
-import {obstacles,detour} from './obstacles.js?v=0e2865b371bb'
+import {famousIn,noteOf,footReach} from './famous.js?v=1f299a82ae99'
+import {obstacles,detour} from './obstacles.js?v=1f299a82ae99'
 const {hypot,atan2,PI,min,round}=Math
 // So high above the horizon that nobody misses it: 9 degrees. A tower of 330 m counts from 2 km.
 const TALL=.16

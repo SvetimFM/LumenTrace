@@ -10,8 +10,8 @@
 //   core  [from,to] heights with lamps along the middle, for towers lit from within
 //   at    single places [u,y,v]
 //   lux   on the wall next to a lamp, k kelvin, or rgb for coloured light
-import {glowOf,luxPerUnit} from './practical.js?v=0e2865b371bb'
-import {extents} from './solids.js?v=0e2865b371bb'
+import {glowOf,luxPerUnit} from './practical.js?v=1f299a82ae99'
+import {extents} from './solids.js?v=1f299a82ae99'
 const {abs,atan2,ceil,cos,floor,hypot,max,min,round,sin,PI}=Math
 const RADIUS=.6,MOST=140
 const white=4000

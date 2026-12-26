@@ -1,10 +1,10 @@
 // The lamps of vehicles as they light a street at night. Their shape is in
 // optics/beams.wgsl, one text for both kernels. Here is which of them count for a
 // picture, and their records at the end of its packet.
-import {shining} from './actors.js?v=0e2865b371bb'
-import {setVehicle} from './vehicles.js?v=0e2865b371bb'
-import * as light from './practical.js?v=0e2865b371bb'
-import {conditions} from './weather.js?v=0e2865b371bb'
+import {shining} from './actors.js?v=1f299a82ae99'
+import {setVehicle} from './vehicles.js?v=1f299a82ae99'
+import * as light from './practical.js?v=1f299a82ae99'
+import {conditions} from './weather.js?v=1f299a82ae99'
 
 const {luxPerUnit,maxPacket}=light
 // How many pairs of head lamps and of stop lamps a picture has at most, and the

@@ -2,7 +2,7 @@
 // Left of the line lies the picture that was there when they were asked for, right of it
 // the camera goes on. It holds for as long as the camera stands still: from another place
 // the two would not fit each other.
-import {months} from './calendar.js?v=0e2865b371bb'
+import {months} from './calendar.js?v=1f299a82ae99'
 const {min,max,round}=Math
 // Where the camera stands and how it looks. The year is not part of it, nor the sun of the day.
 export const stance=s=>JSON.stringify([s.key,s.type,s.sensor??0,s.portrait??0,s.lens,s.yaw,s.pitch,s.roll??0,s.target,round(4*(s.hour??0)),!!s.inspect,!!s.home,!!s.field])

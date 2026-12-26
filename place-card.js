@@ -1,7 +1,7 @@
 // The card of a tapped building, shop, tree or street: its name, and on demand
 // every fact with how it is known. Names come from a public map. They are
 // written as text, never as markup.
-import {basisOf} from './gazetteer.js?v=0e2865b371bb'
+import {basisOf} from './gazetteer.js?v=1f299a82ae99'
 
 const put=(parent,tag,text,props={})=>{
  const node=Object.assign(document.createElement(tag),props)

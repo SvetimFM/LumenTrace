@@ -1,11 +1,11 @@
 // Who walks, sits and drives, as bodies that a ball bounces off. Their places follow from
 // the clock of the traffic alone, never from the picture, so a throw ends in the same way
 // at every speed of playing.
-import {trafficAt} from './streets.js?v=0e2865b371bb'
-import {vehicles} from './vehicles.js?v=0e2865b371bb'
-import {heightAt} from './ground.js?v=0e2865b371bb'
-import {substanceId} from './substance.js?v=0e2865b371bb'
-import {box,ball,round} from './pieces.js?v=0e2865b371bb'
+import {trafficAt} from './streets.js?v=1f299a82ae99'
+import {vehicles} from './vehicles.js?v=1f299a82ae99'
+import {heightAt} from './ground.js?v=1f299a82ae99'
+import {substanceId} from './substance.js?v=1f299a82ae99'
+import {box,ball,round} from './pieces.js?v=1f299a82ae99'
 const {atan2,min}=Math
 const cloth=substanceId('cotton'),paint=substanceId('car-paint'),as=(id,...list)=>list.map(p=>Object.assign(p,{does:id}))
 // Steps of the traffic in a second: between two of them everybody goes straight on.

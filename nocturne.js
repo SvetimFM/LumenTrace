@@ -1,8 +1,8 @@
-import {splashAt,liquidHit} from './impacts.js?v=0e2865b371bb'
-import {imageRef,imageLight,sealPrint,bindPrint} from './print-asset.js?v=0e2865b371bb'
+import {splashAt,liquidHit} from './impacts.js?v=1f299a82ae99'
+import {imageRef,imageLight,sealPrint,bindPrint} from './print-asset.js?v=1f299a82ae99'
 // Nocturne's gesture mapping, photographic fabric and plucked-string instrument.
-import {cloth,STRIDE,COLS,ROWS,HZ,COUNT} from './drape.js?v=0e2865b371bb';
-import {filmScale,clamp} from './world.js?v=0e2865b371bb';
+import {cloth,STRIDE,COLS,ROWS,HZ,COUNT} from './drape.js?v=1f299a82ae99';
+import {filmScale,clamp} from './world.js?v=1f299a82ae99';
 const {sin,cos,abs,round,min,max,hypot}=Math;
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 

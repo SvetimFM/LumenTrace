@@ -1,8 +1,8 @@
 // The convex pieces that things are made of when they fall, and where two of them touch.
 // A piece is a body with flat sides, a ball, an egg or a round thing between two discs.
 // Only plain arithmetic and square roots, so that every machine finds the same numbers.
-import {extents,frameOf} from './solids.js?v=0e2865b371bb'
-import {hullBody} from './solid-outline.js?v=0e2865b371bb'
+import {extents,frameOf} from './solids.js?v=1f299a82ae99'
+import {hullBody} from './solid-outline.js?v=1f299a82ae99'
 const {abs,sqrt,max,min}=Math
 export const FLAT=0,BALL=1,ROUND=2,EGG=3
 let count=1

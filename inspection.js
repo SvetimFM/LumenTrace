@@ -1,15 +1,15 @@
-import {inspectionNear,pinhole,dioptres,metres} from './zoom.js?v=0e2865b371bb'
-import {surfaceGate} from './surface-frame.js?v=0e2865b371bb'
-import {wingPoint} from './bee.js?v=0e2865b371bb'
-import {wingHit} from './continuum.js?v=0e2865b371bb'
-import {substanceOf} from './surface-material.js?v=0e2865b371bb'
+import {inspectionNear,pinhole,dioptres,metres} from './zoom.js?v=1f299a82ae99'
+import {surfaceGate} from './surface-frame.js?v=1f299a82ae99'
+import {wingPoint} from './bee.js?v=1f299a82ae99'
+import {wingHit} from './continuum.js?v=1f299a82ae99'
+import {substanceOf} from './surface-material.js?v=1f299a82ae99'
 // Every scale down to the microscope uses the same district, material and
 // camera projection. Store one chief ray in district metres. Reconstruct
 // from it on each gesture to avoid incremental drift through the surface.
-import {addressHit,resolveSite,resolveSupport} from './surface-site.js?v=0e2865b371bb'
-import {minimumField} from './matter-depth.js?v=0e2865b371bb'
-import {filmScale,formats,glass} from './world.js?v=0e2865b371bb'
-import {frameBasis,lensCentre,nadir} from './spatial.js?v=0e2865b371bb'
+import {addressHit,resolveSite,resolveSupport} from './surface-site.js?v=1f299a82ae99'
+import {minimumField} from './matter-depth.js?v=1f299a82ae99'
+import {filmScale,formats,glass} from './world.js?v=1f299a82ae99'
+import {frameBasis,lensCentre,nadir} from './spatial.js?v=1f299a82ae99'
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 const delta=a=>Math.atan2(Math.sin(a),Math.cos(a))

@@ -1,8 +1,8 @@
 // The kinds of made things that live in the air: fire, smoke, steam and fountains. Here are
 // the wood, the stones and the basins, and the light that a fire throws. What burns, rises
 // and splashes is drawn by dist/plumes.js.
-import {solidsOf as written,setPart} from './parts.js?v=0e2865b371bb'
-import {lampLight} from './practical.js?v=0e2865b371bb'
+import {solidsOf as written,setPart} from './parts.js?v=1f299a82ae99'
+import {lampLight} from './practical.js?v=1f299a82ae99'
 const {cos,sin,PI}=Math,n=v=>+v.toFixed(4)
 export const nameOf=r=>r.what.slice(r.what.indexOf(':')+1)
 export const scaleOf=r=>Array.isArray(r.size)?r.size[1]:r.size??1

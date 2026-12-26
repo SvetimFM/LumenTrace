@@ -1,5 +1,5 @@
-import {compositions} from './composition.js?v=0e2865b371bb'
-import {cell} from './continuum.js?v=0e2865b371bb'
+import {compositions} from './composition.js?v=1f299a82ae99'
+import {cell} from './continuum.js?v=1f299a82ae99'
 // The structural motifs in optics/molecule.h are periodic. Orient each
 // material once. Integer plane counts per 4096 nm parent tile give the
 // neighbouring tile *exactly* the same phase, including on negative faces.

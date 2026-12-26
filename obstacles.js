@@ -1,7 +1,7 @@
 // The houses of a map as sound meets them: walls with a height in a grid of cells. What
 // stands between two places, by how much the way over it or around it is longer, and how
 // far the walls of a street are apart. Built from the outlines alone, within milliseconds.
-import {crossed,spread} from './cells.js?v=0e2865b371bb'
+import {crossed,spread} from './cells.js?v=1f299a82ae99'
 const {hypot,min,max,abs,sin,cos,PI}=Math
 const cell=16,known=new WeakMap()
 export function obstacles(map){

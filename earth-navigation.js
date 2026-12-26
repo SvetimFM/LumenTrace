@@ -1,10 +1,10 @@
-import {shifted} from './relief.js?v=0e2865b371bb'
-import {frameBasis,nadir} from './spatial.js?v=0e2865b371bb'
-import {filmScale} from './world.js?v=0e2865b371bb'
-import {metres} from './zoom.js?v=0e2865b371bb'
-import {rad,spots,sunlight,wrap,zone,project,meters} from './mapdata.js?v=0e2865b371bb'
-import {orbitHeight,viewHeading,orbitProgress,ceiling} from './earth-flight.js?v=0e2865b371bb'
-import {pier} from './continuum.js?v=0e2865b371bb'
+import {shifted} from './relief.js?v=1f299a82ae99'
+import {frameBasis,nadir} from './spatial.js?v=1f299a82ae99'
+import {filmScale} from './world.js?v=1f299a82ae99'
+import {metres} from './zoom.js?v=1f299a82ae99'
+import {rad,spots,sunlight,wrap,zone,project,meters} from './mapdata.js?v=1f299a82ae99'
+import {orbitHeight,viewHeading,orbitProgress,ceiling} from './earth-flight.js?v=1f299a82ae99'
+import {pier} from './continuum.js?v=1f299a82ae99'
 
 const {sin,cos,asin,atan2,hypot,max,min,sqrt}=Math
 const R=6371

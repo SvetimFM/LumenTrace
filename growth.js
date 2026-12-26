@@ -21,13 +21,13 @@
 // chestnut and robinia, and the height of plane and robinia at that thickness: Moser-Reischl and others 2021.
 // Rings of lime and horse chestnut are those of the streets of Warsaw.
 // Everything else, and how a crown widens beyond that, is assumed.
-import {genera} from './genus.js?v=0e2865b371bb'
-import {habitOf} from './habits.js?v=0e2865b371bb'
-import {phenology} from './canopy.js?v=0e2865b371bb'
-import {dress,autumnOf} from './leaves.js?v=0e2865b371bb'
-import {lotSeed} from './architecture.js?v=0e2865b371bb'
-import {inside} from './mapdata.js?v=0e2865b371bb'
-import {rng} from './world.js?v=0e2865b371bb'
+import {genera} from './genus.js?v=1f299a82ae99'
+import {habitOf} from './habits.js?v=1f299a82ae99'
+import {phenology} from './canopy.js?v=1f299a82ae99'
+import {dress,autumnOf} from './leaves.js?v=1f299a82ae99'
+import {lotSeed} from './architecture.js?v=1f299a82ae99'
+import {inside} from './mapdata.js?v=1f299a82ae99'
+import {rng} from './world.js?v=1f299a82ae99'
 const {PI,sin,cos,atan2,asin,abs,min,max,hypot,round,floor,sqrt,exp,log,log2}=Math
 const smooth=(a,b,v)=>{const t=max(0,min(1,(v-a)/(b-a)));return t*t*(3-2*t)}
 const golden=2.399963,rad=PI/180

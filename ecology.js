@@ -1,12 +1,12 @@
-export {wildlife,insectPose} from './flight.js?v=0e2865b371bb'
-import {onWalk,shoreline,plantBeds} from './seasons.js?v=0e2865b371bb'
-import {lotSeed} from './architecture.js?v=0e2865b371bb'
-import {grounds} from './facts.js?v=0e2865b371bb'
-import {rng} from './world.js?v=0e2865b371bb'
-import {urbanHabitat,pairBlooms,polyBounds,lawnsOf,covered} from './habitat.js?v=0e2865b371bb'
-import {phenology} from './canopy.js?v=0e2865b371bb'
-import {heightAt} from './ground.js?v=0e2865b371bb'
-import {coverAt,settlement} from './land-cover.js?v=0e2865b371bb'
+export {wildlife,insectPose} from './flight.js?v=1f299a82ae99'
+import {onWalk,shoreline,plantBeds} from './seasons.js?v=1f299a82ae99'
+import {lotSeed} from './architecture.js?v=1f299a82ae99'
+import {grounds} from './facts.js?v=1f299a82ae99'
+import {rng} from './world.js?v=1f299a82ae99'
+import {urbanHabitat,pairBlooms,polyBounds,lawnsOf,covered} from './habitat.js?v=1f299a82ae99'
+import {phenology} from './canopy.js?v=1f299a82ae99'
+import {heightAt} from './ground.js?v=1f299a82ae99'
+import {coverAt,settlement} from './land-cover.js?v=1f299a82ae99'
 
 const {PI,cos,sin,max,min,round,hypot,abs,atan2}=Math, TAU=2*PI
 // Vegetation is generated on the district worker. It never takes space

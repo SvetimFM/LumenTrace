@@ -1,4 +1,4 @@
-import {earthMasks} from './earth-masks.js?v=0e2865b371bb'
+import {earthMasks} from './earth-masks.js?v=1f299a82ae99'
 export {earthMasks}
 // The coast of the globe is that of the tiles in dist/country.js, that of the north west of
 // America comes from Natural Earth (earth-atlas.js). See optics/earth-masks.py.

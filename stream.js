@@ -1,22 +1,22 @@
-import {districtViews,districtMap} from './district-views.js?v=0e2865b371bb'
-import {settled} from './made-static.js?v=0e2865b371bb'
-import {trafficJob,trafficState,acceptTraffic,helpWith,handOver} from './traffic-time.js?v=0e2865b371bb'
-import {dressing} from './actors.js?v=0e2865b371bb'
-import {geometrySide} from './spatial.js?v=0e2865b371bb'
-import {shiftEdits} from './world-edits.js?v=0e2865b371bb'
-import {heightAt,groundsAt} from './ground.js?v=0e2865b371bb'
-import {terrainWeight,ceiling} from './earth-flight.js?v=0e2865b371bb'
-import {district} from './district.js?v=0e2865b371bb'
-import {places,attach,street,detailView,geometryID,sample,trafficAt} from './streets.js?v=0e2865b371bb'
-import {shifted} from './relief.js?v=0e2865b371bb'
-import {sunlight,spots} from './mapdata.js?v=0e2865b371bb'
-import {overlooks} from './overlooks.js?v=0e2865b371bb'
-import {fields,frameField} from './field.js?v=0e2865b371bb'
-import {landAround,surveyWithin} from './earth-survey.js?v=0e2865b371bb'
-import {seePin} from './surroundings.js?v=0e2865b371bb'
-import {outlook} from './arrive.js?v=0e2865b371bb'
-import {deviceProfile,generous} from './device.js?v=0e2865b371bb'
-import {mapOf,mapSoon,yearOf,NOW} from './years.js?v=0e2865b371bb'
+import {districtViews,districtMap} from './district-views.js?v=1f299a82ae99'
+import {settled} from './made-static.js?v=1f299a82ae99'
+import {trafficJob,trafficState,acceptTraffic,helpWith,handOver} from './traffic-time.js?v=1f299a82ae99'
+import {dressing} from './actors.js?v=1f299a82ae99'
+import {geometrySide} from './spatial.js?v=1f299a82ae99'
+import {shiftEdits} from './world-edits.js?v=1f299a82ae99'
+import {heightAt,groundsAt} from './ground.js?v=1f299a82ae99'
+import {terrainWeight,ceiling} from './earth-flight.js?v=1f299a82ae99'
+import {district} from './district.js?v=1f299a82ae99'
+import {places,attach,street,detailView,geometryID,sample,trafficAt} from './streets.js?v=1f299a82ae99'
+import {shifted} from './relief.js?v=1f299a82ae99'
+import {sunlight,spots} from './mapdata.js?v=1f299a82ae99'
+import {overlooks} from './overlooks.js?v=1f299a82ae99'
+import {fields,frameField} from './field.js?v=1f299a82ae99'
+import {landAround,surveyWithin} from './earth-survey.js?v=1f299a82ae99'
+import {seePin} from './surroundings.js?v=1f299a82ae99'
+import {outlook} from './arrive.js?v=1f299a82ae99'
+import {deviceProfile,generous} from './device.js?v=1f299a82ae99'
+import {mapOf,mapSoon,yearOf,NOW} from './years.js?v=1f299a82ae99'
 
 const pending=new Map(),prepared=new WeakMap(),queue=new WeakMap()
 let worker,seq=0,local=typeof Worker==='undefined'
@@ -43,7 +43,7 @@ export const requestPlant=recipe=>run({kind:'plant',recipe})
 function run(job){
  if(!worker&&!local){
    try{
-     worker=new Worker('./district-worker.js?v=0e2865b371bb',{type:'module'})
+     worker=new Worker('./district-worker.js?v=1f299a82ae99',{type:'module'})
      worker.onmessage=({data:{id,value,error,missing}})=>{
        const entry=pending.get(id)
        if(missing!==undefined)sent.delete(missing)
@@ -109,7 +109,7 @@ export async function resolveTerrain(home,seed){
  const country=landAround(home.lat,home.lon),key=[home.lat,home.lon,home.biome,seed,!!country].join(',')
  return shared(terrain,key,{kind:'synthetic',home,seed,country})
 }
-export {geometryID} from './streets.js?v=0e2865b371bb'
+export {geometryID} from './streets.js?v=1f299a82ae99'
 // A mesh belongs to a map, season and optical view. A shutter, pick and
 // preview can join the same worker job. Retain no completed jobs here.
 const underway=new WeakMap()

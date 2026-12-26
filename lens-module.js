@@ -1,9 +1,9 @@
-import {imageRef,imageBytes} from './print-asset.js?v=0e2865b371bb'
-import {tagActor,tagInstance,tagBed} from './actor-id.js?v=0e2865b371bb'
-import {maxPacket,packetSize as packetWords} from './practical.js?v=0e2865b371bb'
-import {sectionOnly} from './transport.js?v=0e2865b371bb'
-import {wingCharts,wingWords} from './wing.js?v=0e2865b371bb'
-import {installPlanet} from './earth-film.js?v=0e2865b371bb'
+import {imageRef,imageBytes} from './print-asset.js?v=1f299a82ae99'
+import {tagActor,tagInstance,tagBed} from './actor-id.js?v=1f299a82ae99'
+import {maxPacket,packetSize as packetWords} from './practical.js?v=1f299a82ae99'
+import {sectionOnly} from './transport.js?v=1f299a82ae99'
+import {wingCharts,wingWords} from './wing.js?v=1f299a82ae99'
+import {installPlanet} from './earth-film.js?v=1f299a82ae99'
 // Feature detection uses an empty module returning i8x16.splat(0).
 // Old engines download just the scalar binary. Both have the same ABI.
 const probe=new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,
@@ -18,14 +18,14 @@ async function load(path){
 export async function loadLens(){
  if(WebAssembly.validate(probe)){
    try{
-     const module=await load('./lens.wasm?v=0e2865b371bb')
+     const module=await load('./lens.wasm?v=1f299a82ae99')
      accelerated.add(module)
      return module
    }catch(error){
      if(!(error instanceof WebAssembly.CompileError))throw error
    }
  }
- return load('./lens-scalar.wasm?v=0e2865b371bb')
+ return load('./lens-scalar.wasm?v=1f299a82ae99')
 }
 
 // Keep this binding dependency-free. Trace workers need the compiled lens

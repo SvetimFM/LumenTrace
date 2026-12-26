@@ -1,8 +1,8 @@
 // Now and then a helicopter crosses the town. Which way, how high and when follows from
 // the map and the clock: to jump to a moment shows the same as to have waited for it.
-import {vehicles,vehicleId,paintTone} from './vehicles.js?v=0e2865b371bb'
-import {lotSeed} from './architecture.js?v=0e2865b371bb'
-import {rng} from './world.js?v=0e2865b371bb'
+import {vehicles,vehicleId,paintTone} from './vehicles.js?v=1f299a82ae99'
+import {lotSeed} from './architecture.js?v=1f299a82ae99'
+import {rng} from './world.js?v=1f299a82ae99'
 const {PI,sin,cos,floor,round,max,abs,hypot}=Math
 // Rays end 1200 metres away. From there on it comes in, a few points large.
 const FAR=1500

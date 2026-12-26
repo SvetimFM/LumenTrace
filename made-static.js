@@ -4,8 +4,8 @@
 // in its tree, where thousands cost nothing more. A city says which records it holds
 // (city.made: id → the record as a word). Whatever differs from that is drawn moving,
 // and a record of the tree that somebody touches is taken out of the tree at once.
-import {solidsOf,shapeOf,makerOf,proxy,moves,at,day,live} from './made.js?v=0e2865b371bb'
-import {indexInstances} from './actor-id.js?v=0e2865b371bb'
+import {solidsOf,shapeOf,makerOf,proxy,moves,at,day,live} from './made.js?v=1f299a82ae99'
+import {indexInstances} from './actor-id.js?v=1f299a82ae99'
 const {hypot,max,imul}=Math
 // Off until it has been seen in the page with thousands of things: everything made goes
 // with what moves then, as before. The word `built` in the address switches it on for a try.

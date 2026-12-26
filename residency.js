@@ -1,5 +1,5 @@
-import {imageRef,imageBytes} from './print-asset.js?v=0e2865b371bb'
-import {edition,changedSince} from './hidden.js?v=0e2865b371bb'
+import {imageRef,imageBytes} from './print-asset.js?v=1f299a82ae99'
+import {edition,changedSince} from './hidden.js?v=1f299a82ae99'
 // A split BVH consists of an immutable district and a short primary-ray
 // traversal. All node and leaf offsets are in floats.
 // Shadow and secondary rays always visit the complete district.

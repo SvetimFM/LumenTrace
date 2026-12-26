@@ -1,13 +1,13 @@
 // The visitor leaves the ground. A craft (aircraft.js) flies over the town that is there
 // (airspace.js), and the eyes are where a pilot has them. The horizon stays level: whoever
 // looks at a screen feels no bank, and a tilted one makes people sick.
-import {craft,newFlight,advanceFlight,thermal,air} from './aircraft.js?v=0e2865b371bb'
-import {airspace} from './airspace.js?v=0e2865b371bb'
-import {helm,REACH} from './helm.js?v=0e2865b371bb'
-import {advance} from './stream.js?v=0e2865b371bb'
-import {near} from './seats.js?v=0e2865b371bb'
-import {places} from './places.js?v=0e2865b371bb'
-import {landAt} from './earth-ground.js?v=0e2865b371bb'
+import {craft,newFlight,advanceFlight,thermal,air} from './aircraft.js?v=1f299a82ae99'
+import {airspace} from './airspace.js?v=1f299a82ae99'
+import {helm,REACH} from './helm.js?v=1f299a82ae99'
+import {advance} from './stream.js?v=1f299a82ae99'
+import {near} from './seats.js?v=1f299a82ae99'
+import {places} from './places.js?v=1f299a82ae99'
+import {landAt} from './earth-ground.js?v=1f299a82ae99'
 const {abs,min,max,exp,sin,cos,round,sqrt,hypot,PI}=Math
 const clamp=(v,a,b)=>max(a,min(b,v))
 const svg=d=>`<svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`

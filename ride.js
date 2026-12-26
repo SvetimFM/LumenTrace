@@ -1,6 +1,6 @@
-import {detailZoom,leaveDetail,aimAt} from './inspection.js?v=0e2865b371bb'
-import {frameBasis,lensCentre} from './spatial.js?v=0e2865b371bb'
-import {sight} from './autofocus.js?v=0e2865b371bb'
+import {detailZoom,leaveDetail,aimAt} from './inspection.js?v=1f299a82ae99'
+import {frameBasis,lensCentre} from './spatial.js?v=1f299a82ae99'
+import {sight} from './autofocus.js?v=1f299a82ae99'
 // The way into a macro and back, as one move. A jump from a street to a
 // grain of pollen loses the photographer; a ride shows where it sits. Equal
 // times cover equal factors of magnification, with a soft start and stop.

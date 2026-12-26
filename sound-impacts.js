@@ -3,7 +3,7 @@
 // is and what it falls on decide how short the blow is, and a short blow is a bright one. Of
 // the energy of the fall about a ten thousandth becomes sound. No state of a scene in here:
 // events come in, shots go out (hearing.js), and the same event sounds the same each time.
-import {bands,p0,levelA} from './acoustics.js?v=0e2865b371bb'
+import {bands,p0,levelA} from './acoustics.js?v=1f299a82ae99'
 const {PI,sqrt,pow,exp,cos,sin,abs,max,min,floor,round,log10,log2,hypot,atan2}=Math
 const SPEED=343,RHO_C=413
 

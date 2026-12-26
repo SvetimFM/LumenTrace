@@ -1,6 +1,6 @@
-import {halfSizes} from './stage.js?v=0e2865b371bb'
-import {sculpture,TEXT_FORM} from './lettering.js?v=0e2865b371bb'
-import {frameBasis,lensCentre} from './spatial.js?v=0e2865b371bb'
+import {halfSizes} from './stage.js?v=1f299a82ae99'
+import {sculpture,TEXT_FORM} from './lettering.js?v=1f299a82ae99'
+import {frameBasis,lensCentre} from './spatial.js?v=1f299a82ae99'
 // The side of an object that is turned to the camera, without a ray: where
 // the line from the lens to its middle enters it.
 const {abs,acos,cos,sin,hypot,PI,max,min}=Math

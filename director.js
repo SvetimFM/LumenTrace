@@ -7,18 +7,18 @@
 // What is seen is asked of the solids of the district (blockers.js), who walks where of
 // the solver of the traffic over the seconds of the film. Nothing is judged by pixels.
 // The same place, hour and take give the same film.
-import {blockers} from './blockers.js?v=0e2865b371bb'
-import {trafficAt,districtView,detailView} from './streets.js?v=0e2865b371bb'
-import {mapOf} from './years.js?v=0e2865b371bb'
-import {survey,landmarksOf} from './fabric.js?v=0e2865b371bb'
-import {heightAt} from './ground.js?v=0e2865b371bb'
-import {floorAt} from './pavement.js?v=0e2865b371bb'
-import {personOf} from './people.js?v=0e2865b371bb'
-import {climateOf} from './wardrobe.js?v=0e2865b371bb'
-import {inside,sunlight} from './mapdata.js?v=0e2865b371bb'
-import {rng} from './world.js?v=0e2865b371bb'
-import {pulse} from './score.js?v=0e2865b371bb'
-import {smooth,cruise,mix,field,aimAt,axisOf,project,fit,along,hand} from './moves.js?v=0e2865b371bb'
+import {blockers} from './blockers.js?v=1f299a82ae99'
+import {trafficAt,districtView,detailView} from './streets.js?v=1f299a82ae99'
+import {mapOf} from './years.js?v=1f299a82ae99'
+import {survey,landmarksOf} from './fabric.js?v=1f299a82ae99'
+import {heightAt} from './ground.js?v=1f299a82ae99'
+import {floorAt} from './pavement.js?v=1f299a82ae99'
+import {personOf} from './people.js?v=1f299a82ae99'
+import {climateOf} from './wardrobe.js?v=1f299a82ae99'
+import {inside,sunlight} from './mapdata.js?v=1f299a82ae99'
+import {rng} from './world.js?v=1f299a82ae99'
+import {pulse} from './score.js?v=1f299a82ae99'
+import {smooth,cruise,mix,field,aimAt,axisOf,project,fit,along,hand} from './moves.js?v=1f299a82ae99'
 const {max,min,abs,sin,cos,atan2,hypot,sqrt,floor,ceil,round,log,PI}=Math
 const hz=8,add=(a,b,k=1)=>a.map((v,i)=>v+k*b[i]),far=1e4
 const turn=a=>a-2*PI*round(a/(2*PI))

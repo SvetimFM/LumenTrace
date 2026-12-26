@@ -10,8 +10,8 @@
 //
 // The result is checked, not trusted: its plan has to cover the footprint. What
 // fails keeps a flat deck and says so.
-import {earcut} from './geo.js?v=0e2865b371bb'
-import {loops,signed,faces} from './facts.js?v=0e2865b371bb'
+import {earcut} from './geo.js?v=1f299a82ae99'
+import {loops,signed,faces} from './facts.js?v=1f299a82ae99'
 const {abs,min,max,sin,cos,sqrt,hypot,PI,atan2}=Math
 
 // Without points that repeat or lie on a line. The area stays.

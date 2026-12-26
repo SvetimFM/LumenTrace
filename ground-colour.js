@@ -2,7 +2,7 @@
 // the ground under daylight, how much of a cell is water, and how much of the
 // light of a city falls on it. For the built-in places optics/surroundings.mjs
 // does this once, for any other pin the page does it with the same lines.
-import {side,tangent,lightCode} from './surroundings.js?v=0e2865b371bb'
+import {side,tangent,lightCode} from './surroundings.js?v=1f299a82ae99'
 const {min,max,round,sqrt}=Math,many=side*side
 const smooth=(a,b,x)=>{const t=min(1,max(0,(x-a)/(b-a)));return t*t*(3-2*t)}
 

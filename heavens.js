@@ -15,7 +15,7 @@
 //     magnitude = (m % 256)/255*13 - 5 in steps of .05, B-V = floor(m/256) % 256 / 255*3.5 - .5,
 //     kind = floor(m/65536): 0 a star, 1 to 6 Mercury, Venus, Mars, Jupiter, Saturn, Uranus.
 //  All words are whole numbers below 2^24, which a float holds exactly.
-import {sunlight} from './mapdata.js?v=0e2865b371bb'
+import {sunlight} from './mapdata.js?v=1f299a82ae99'
 const {PI,sin,cos,tan,asin,acos,atan2,sqrt,hypot,abs,min,max,floor,round,log10,log}=Math
 const rad=PI/180,turn=2*PI,au=149597870.7,earthRadius=6378.137,lightDay=173.1446327
 const wrap=x=>x-turn*floor(x/turn)
@@ -259,7 +259,7 @@ export const border=1/4
 export function ready(given){
  return loading??=(async()=>{
   const get=async name=>{const r=await fetch(name);if(!r.ok)throw Error('Could not load '+name);return new Uint8Array(await r.arrayBuffer())}
-  const [a,b,words]=await Promise.all([given?.stars??get('./stars.bin?v=0e2865b371bb'),given?.moon??get('./moon.bin?v=0e2865b371bb'),import('./star-names.js?v=0e2865b371bb')])
+  const [a,b,words]=await Promise.all([given?.stars??get('./stars.bin?v=1f299a82ae99'),given?.moon??get('./moon.bin?v=1f299a82ae99'),import('./star-names.js?v=1f299a82ae99')])
   stars=unpack(a);face=moonMap(b);naming=words
  })().catch(e=>{loading=null;throw e})
 }

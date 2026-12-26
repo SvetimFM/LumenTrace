@@ -2,7 +2,7 @@
 // that knows no more shows that. Behind it lies a small picture that says how much
 // brighter each spot may shine where the screen can: sun on chrome, neon, a low sun.
 // Written as ISO 21496-1 and as Ultra HDR, which most phones and browsers read.
-import {tone,room,decode,headroom} from './highlights.js?v=0e2865b371bb'
+import {tone,room,decode,headroom} from './highlights.js?v=1f299a82ae99'
 
 // One point of the map serves 4 x 4 of the photograph. A phone enlarges it smoothly.
 const block=4,offset=1/64,stops=Math.log2(headroom)

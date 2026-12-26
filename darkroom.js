@@ -1,30 +1,30 @@
-import {districtViews} from './district-views.js?v=0e2865b371bb'
-import {lensCentre} from './spatial.js?v=0e2865b371bb'
-import {PlantStream,preparePlants} from './plant-stream.js?v=0e2865b371bb'
-import {sectionPick} from './surface-frame.js?v=0e2865b371bb'
-import {fixedShutter} from './shutter.js?v=0e2865b371bb'
-import {tagActor,tagInstance,tagBed} from './actor-id.js?v=0e2865b371bb'
-import {Refinement} from './refinement.js?v=0e2865b371bb'
-import {spherical,coverage} from './coverage.js?v=0e2865b371bb'
-import {deviceProfile,cpuFilm,stripHeight} from './device.js?v=0e2865b371bb'
-import {watchScreen} from './highlights.js?v=0e2865b371bb'
-import {filmAspect} from './gate.js?v=0e2865b371bb'
-import {loadLens,lensKernel} from './lens-module.js?v=0e2865b371bb'
-import {sceneFrame,primaryTree} from './scene-frame.js?v=0e2865b371bb'
-import {dimensions,FilmBudget,RayBudget,passes,sectionOnly,opaqueDistrict} from './transport.js?v=0e2865b371bb'
-import {develop,engine,formats} from './world.js?v=0e2865b371bb';
-import {districtView,cameraTree,detailView,withTraversal} from './streets.js?v=0e2865b371bb';
-import {mapOf} from './years.js?v=0e2865b371bb';
-import {mesh,takeMesh,geometryID,resolveDistrict} from './stream.js?v=0e2865b371bb';
-import {loadPortrait} from './subjects.js?v=0e2865b371bb';
-import {edgeAA,resolveBounces,resolveChecker} from './antialias.js?v=0e2865b371bb';
-import {History} from './temporal.js?v=0e2865b371bb';
-import {gpuPreview,queryFor} from './gpu.js?v=0e2865b371bb';
-import {Warmth} from './warmth.js?v=0e2865b371bb'
-import {syncWorker,prepareLight,prepareTables} from './residency.js?v=0e2865b371bb';
-import {terrestrial} from './earth-flight.js?v=0e2865b371bb'
-import {onSurvey} from './earth-survey.js?v=0e2865b371bb'
-import {onGround} from './surroundings.js?v=0e2865b371bb'
+import {districtViews} from './district-views.js?v=1f299a82ae99'
+import {lensCentre} from './spatial.js?v=1f299a82ae99'
+import {PlantStream,preparePlants} from './plant-stream.js?v=1f299a82ae99'
+import {sectionPick} from './surface-frame.js?v=1f299a82ae99'
+import {fixedShutter} from './shutter.js?v=1f299a82ae99'
+import {tagActor,tagInstance,tagBed} from './actor-id.js?v=1f299a82ae99'
+import {Refinement} from './refinement.js?v=1f299a82ae99'
+import {spherical,coverage} from './coverage.js?v=1f299a82ae99'
+import {deviceProfile,cpuFilm,stripHeight} from './device.js?v=1f299a82ae99'
+import {watchScreen} from './highlights.js?v=1f299a82ae99'
+import {filmAspect} from './gate.js?v=1f299a82ae99'
+import {loadLens,lensKernel} from './lens-module.js?v=1f299a82ae99'
+import {sceneFrame,primaryTree} from './scene-frame.js?v=1f299a82ae99'
+import {dimensions,FilmBudget,RayBudget,passes,sectionOnly,opaqueDistrict} from './transport.js?v=1f299a82ae99'
+import {develop,engine,formats} from './world.js?v=1f299a82ae99';
+import {districtView,cameraTree,detailView,withTraversal} from './streets.js?v=1f299a82ae99';
+import {mapOf} from './years.js?v=1f299a82ae99';
+import {mesh,takeMesh,geometryID,resolveDistrict} from './stream.js?v=1f299a82ae99';
+import {loadPortrait} from './subjects.js?v=1f299a82ae99';
+import {edgeAA,resolveBounces,resolveChecker} from './antialias.js?v=1f299a82ae99';
+import {History} from './temporal.js?v=1f299a82ae99';
+import {gpuPreview,queryFor} from './gpu.js?v=1f299a82ae99';
+import {Warmth} from './warmth.js?v=1f299a82ae99'
+import {syncWorker,prepareLight,prepareTables} from './residency.js?v=1f299a82ae99';
+import {terrestrial} from './earth-flight.js?v=1f299a82ae99'
+import {onSurvey} from './earth-survey.js?v=1f299a82ae99'
+import {onGround} from './surroundings.js?v=1f299a82ae99'
 // The viewfinder stays on WASM while the browser replaces a lost
 // graphics process. Limit both the frequency and the total attempts.
 const adapterDelays=[1000,5000,20000,60000,120000]
@@ -232,7 +232,7 @@ export class Darkroom{
   async init(head=false){
     const [wasm,atlas]=await Promise.all([
       loadLens(),
-      fetch('./type.bin?v=0e2865b371bb').then(r=>r.arrayBuffer()).then(x=>new Uint8Array(x)),
+      fetch('./type.bin?v=1f299a82ae99').then(r=>r.arrayBuffer()).then(x=>new Uint8Array(x)),
       head?this.portrait():null
     ]);
     if(this.disposed)return
@@ -311,7 +311,7 @@ export class Darkroom{
     if(this.disposed||!count||this.team.length>=count)return;
     const {module,atlas,prints}=this.previewAssets;
     while(this.team.length<count){
-      const w=new Worker('./trace-worker.js?v=0e2865b371bb',{type:'module'});
+      const w=new Worker('./trace-worker.js?v=1f299a82ae99',{type:'module'});
       w.onmessage=({data})=>this.complete(w,data);
       w.onerror=error=>{error.preventDefault?.();this.loseWorker(w,error)}
       w.onmessageerror=w.onerror

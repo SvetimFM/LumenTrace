@@ -1,9 +1,9 @@
 // The things beside the shapes: the sheet that offers the rows of the
 // catalogue, and what the dial changes of one that stands in the scene.
-import {THING_FORM,isThing,catalogue,groups,search,takes,isLamp,realRadius,sizeText,thingLook,rowOfThing} from './catalogue.js?v=0e2865b371bb'
-import {halfSizes} from './stage.js?v=0e2865b371bb'
-import {sketch} from './thing-sketch.js?v=0e2865b371bb'
-import {substances} from './substance.js?v=0e2865b371bb'
+import {THING_FORM,isThing,catalogue,groups,search,takes,isLamp,realRadius,sizeText,thingLook,rowOfThing} from './catalogue.js?v=1f299a82ae99'
+import {halfSizes} from './stage.js?v=1f299a82ae99'
+import {sketch} from './thing-sketch.js?v=1f299a82ae99'
+import {substances} from './substance.js?v=1f299a82ae99'
 const names={Table:'On the table'},groupName=g=>names[g]??g
 const css=c=>'#'+c.toString(16).padStart(6,'0')
 export const basisText=row=>row.source?'Size as published: '+row.source:'Usual size, not published'
@@ -31,7 +31,7 @@ export const startWithThings=()=>last.open
 function addPanel(draft,refresh){
  if(!document.getElementById('thingStyle')){
    const link=document.createElement('link')
-   link.rel='stylesheet';link.id='thingStyle';link.href=new URL('./thing-sheet.css?v=0e2865b371bb',import.meta.url)
+   link.rel='stylesheet';link.id='thingStyle';link.href=new URL('./thing-sheet.css?v=1f299a82ae99',import.meta.url)
    document.head.append(link)
  }
  const sheet=document.getElementById('propSheet'),rows=catalogue(),panel=document.createElement('section')

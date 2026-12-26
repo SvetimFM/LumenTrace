@@ -1,7 +1,7 @@
 // Standing on another world: where the eye is when the feet are on measured ground, which
 // lights reach it, and how one walks and jumps where things weigh a sixth. No picture is
 // made here: this gives the ground pass and the body pass their numbers.
-import {bodies,rad,au,dot,cross,add,sub,scaled,size,unit,stand,under,sunLux,shine,eclipsed,lit} from './cosmos-bodies.js?v=0e2865b371bb'
+import {bodies,rad,au,dot,cross,add,sub,scaled,size,unit,stand,under,sunLux,shine,eclipsed,lit} from './cosmos-bodies.js?v=1f299a82ae99'
 
 const {PI,sin,cos,asin,exp,log,min,max,abs,hypot,sqrt}=Math
 const clamp=(x,a,b)=>min(b,max(a,x))

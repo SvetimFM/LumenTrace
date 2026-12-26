@@ -1,11 +1,11 @@
 // Resolve the optical and illustrative material together. Unknown
 // finishes use the mineral model and must retain the fallback marker.
-import {coatOffset} from './practical.js?v=0e2865b371bb'
-import {environment} from './environments.js?v=0e2865b371bb'
-import {digest,seedOf,here,wingHit,instanceSeeds} from './continuum.js?v=0e2865b371bb'
-import {substances} from './substance.js?v=0e2865b371bb'
-import {themeOf} from './solids.js?v=0e2865b371bb'
-import {isThing} from './catalogue.js?v=0e2865b371bb'
+import {coatOffset} from './practical.js?v=1f299a82ae99'
+import {environment} from './environments.js?v=1f299a82ae99'
+import {digest,seedOf,here,wingHit,instanceSeeds} from './continuum.js?v=1f299a82ae99'
+import {substances} from './substance.js?v=1f299a82ae99'
+import {themeOf} from './solids.js?v=1f299a82ae99'
+import {isThing} from './catalogue.js?v=1f299a82ae99'
 const model=[0,1,2,3,3,4,0,0,4]
 // What a surface of the district is made of, where the scene says so.
 export const substanceOf=(type,theme)=>theme>=200&&[1,2,3,7,9,21,22,24,25,26].includes(type)?substances[theme-200]:undefined

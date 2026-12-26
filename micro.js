@@ -2,10 +2,10 @@
 // records of optics/micro.wgsl. Everything here is computed in doubles from
 // the metric chart of the picked place, so that a pattern stays where it is
 // from a centimetre down to a nanometre.
-import {ladders} from './ladder-forms.js?v=0e2865b371bb'
-import {substanceOf} from './surface-material.js?v=0e2865b371bb'
-import {maxPacket} from './practical.js?v=0e2865b371bb'
-import {lengthLabel} from './probe.js?v=0e2865b371bb'
+import {ladders} from './ladder-forms.js?v=1f299a82ae99'
+import {substanceOf} from './surface-material.js?v=1f299a82ae99'
+import {maxPacket} from './practical.js?v=1f299a82ae99'
+import {lengthLabel} from './probe.js?v=1f299a82ae99'
 
 export const words=28,most=20
 const forms={cells:1,core:2,strand:3,grid:4,wave:5,layer:6,helix:7}

@@ -1,8 +1,8 @@
 // A little drawing of a thing for the list, from the same solids that the
 // camera sees. Flat light, a depth buffer, no rays.
-import {facesOf} from './solid-outline.js?v=0e2865b371bb'
-import {frameOf} from './solids.js?v=0e2865b371bb'
-import {substances} from './substance.js?v=0e2865b371bb'
+import {facesOf} from './solid-outline.js?v=1f299a82ae99'
+import {frameOf} from './solids.js?v=1f299a82ae99'
+import {substances} from './substance.js?v=1f299a82ae99'
 const {abs,cos,sin,max,min,floor,ceil,hypot}=Math
 const light=[.42,.78,.46],byte=v=>Math.round(255*min(1,max(0,v))**(1/2.2))
 

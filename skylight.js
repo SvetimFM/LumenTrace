@@ -1,4 +1,4 @@
-import {airOf,dustAt} from './air.js?v=0e2865b371bb'
+import {airOf,dustAt} from './air.js?v=1f299a82ae99'
 // The light of a clear sky, worked out once whenever the sun has moved. The
 // kernels only look it up.
 //

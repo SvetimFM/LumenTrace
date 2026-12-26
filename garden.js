@@ -1,9 +1,9 @@
 // Positions in metres. Five inextensible stem segments and one rooted node
 // per bloom. The history is part of the scene so undo and the gallery freeze it.
-import {poseStem,poseLeaves} from './flower-stem.js?v=0e2865b371bb'
-import {frameBasis} from './stage.js?v=0e2865b371bb'
-import {filmScale} from './world.js?v=0e2865b371bb'
-import {pollinatorFlight,wingAngle} from './bee.js?v=0e2865b371bb'
+import {poseStem,poseLeaves} from './flower-stem.js?v=1f299a82ae99'
+import {frameBasis} from './stage.js?v=1f299a82ae99'
+import {filmScale} from './world.js?v=1f299a82ae99'
+import {pollinatorFlight,wingAngle} from './bee.js?v=1f299a82ae99'
 const STEP=1/90,STRIDE=18
 const {sqrt,cos,sin,abs,min,max}=Math
 export function planting(flowers){

@@ -7,7 +7,7 @@
 //   before  the kind that stood there earlier, with a life of its own. Without it: nothing.
 //   source  who says so. "assumed" is a year that nobody was asked for.
 // No kind has a life if it is as old as the oldest year, like a bench or a statue.
-import {glowOf} from './practical.js?v=0e2865b371bb'
+import {glowOf} from './practical.js?v=1f299a82ae99'
 const {sqrt,min}=Math
 
 export const lives={

@@ -1,5 +1,5 @@
-import {conditions} from './weather.js?v=0e2865b371bb'
-import {rng} from './world.js?v=0e2865b371bb'
+import {conditions} from './weather.js?v=1f299a82ae99'
+import {rng} from './world.js?v=1f299a82ae99'
 // Every flash of a storm has its place and its moment, and both follow from the seed and
 // the clock alone: a picture, a film and a seek meet the same one. The light comes at
 // once, the thunder by its way (`thunder`, for whoever wants to hear it).

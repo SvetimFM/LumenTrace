@@ -1,5 +1,5 @@
-import {directions} from './sampling.js?v=0e2865b371bb'
-import {worldState,stateAt} from './observation.js?v=0e2865b371bb'
+import {directions} from './sampling.js?v=1f299a82ae99'
+import {worldState,stateAt} from './observation.js?v=1f299a82ae99'
 
 // At eight samples the adaptive sampler can finish its first pixels.
 // For longer exposures visit a pair of opposite times together. Rank a

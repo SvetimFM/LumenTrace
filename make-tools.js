@@ -1,8 +1,8 @@
 // Building by drawing on the ground: a rectangle becomes a house or a floor, a line
 // becomes a wall, a fence, a path, stairs or a row of copies. Every tool writes records
 // of scene.made (dist/made.js). The panel of dist/make.js offers them.
-import * as made from './made.js?v=0e2865b371bb'
-import {frameBasis} from './spatial.js?v=0e2865b371bb'
+import * as made from './made.js?v=1f299a82ae99'
+import {frameBasis} from './spatial.js?v=1f299a82ae99'
 const {max,min,hypot,round,atan2,abs,PI,floor}=Math
 
 // What a drag makes. long: which of width (0) and depth (2) follows the line.

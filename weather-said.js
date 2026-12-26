@@ -1,9 +1,9 @@
 // The weather by a sentence: what the panel can do, for whoever says it (docs/ask.md).
 // The service is asked only when the sentence itself asks for the weather outside or of a day.
-import {skies,airOf,turned,said,hasWeather,afterRain} from './weather.js?v=0e2865b371bb'
-import {fetchWeather,nowAt,dayOf,dayName,firstDay,unreachable} from './weather-now.js?v=0e2865b371bb'
-import {tellingHour} from './weather-panel.js?v=0e2865b371bb'
-import {sunAt} from './stage.js?v=0e2865b371bb'
+import {skies,airOf,turned,said,hasWeather,afterRain} from './weather.js?v=1f299a82ae99'
+import {fetchWeather,nowAt,dayOf,dayName,firstDay,unreachable} from './weather-now.js?v=1f299a82ae99'
+import {tellingHour} from './weather-panel.js?v=1f299a82ae99'
+import {sunAt} from './stage.js?v=1f299a82ae99'
 
 const months=['january','february','march','april','may','june','july','august','september','october','november','december']
 const two=n=>String(n).padStart(2,'0')

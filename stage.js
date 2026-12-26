@@ -1,23 +1,24 @@
-import {basinFloor} from './water.js?v=0e2865b371bb'
-import {propOffset,lampOffset,indexLights,maxPacket} from './practical.js?v=0e2865b371bb'
-import {appendEntity,removeEntity,maxDistrictProps,propCapacity} from './entity.js?v=0e2865b371bb'
-import {heightAt} from './ground.js?v=0e2865b371bb'
-import {conditions,packWeather} from './weather.js?v=0e2865b371bb'
-import {packFlash} from './lightning.js?v=0e2865b371bb'
-import {packAir} from './air.js?v=0e2865b371bb'
-import {packClouds} from './clouds.js?v=0e2865b371bb'
-import {packNight} from './night.js?v=0e2865b371bb'
-import {frameBasis} from './spatial.js?v=0e2865b371bb'
+import {basinFloor} from './water.js?v=1f299a82ae99'
+import {propOffset,lampOffset,indexLights,maxPacket} from './practical.js?v=1f299a82ae99'
+import {appendEntity,removeEntity,maxDistrictProps,propCapacity} from './entity.js?v=1f299a82ae99'
+import {heightAt} from './ground.js?v=1f299a82ae99'
+import {conditions,packWeather} from './weather.js?v=1f299a82ae99'
+import {packFlash} from './lightning.js?v=1f299a82ae99'
+import {packAir} from './air.js?v=1f299a82ae99'
+import {packClouds} from './clouds.js?v=1f299a82ae99'
+import {packNight} from './night.js?v=1f299a82ae99'
+import {frameBasis} from './spatial.js?v=1f299a82ae99'
 export {frameBasis}
 // City editing is expressed in world metres. Camera motion leaves props in place.
-import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=0e2865b371bb';
-import {sculpture,textLabel,TEXT_FORM} from './lettering.js?v=0e2865b371bb';
-import {structural,structureNames,structureRecipe} from './structure-geometry.js?v=0e2865b371bb';
-import {isThing,thingRecipe,thingLights} from './catalogue.js?v=0e2865b371bb';
-import {lampsOf} from './made.js?v=0e2865b371bb'
-import {shopLights} from './pier-site.js?v=0e2865b371bb'
-import {within} from './premises.js?v=0e2865b371bb'
-import {sunlight} from './mapdata.js?v=0e2865b371bb';
+import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=1f299a82ae99';
+import {sculpture,textLabel,TEXT_FORM} from './lettering.js?v=1f299a82ae99';
+import {structural,structureNames,structureRecipe} from './structure-geometry.js?v=1f299a82ae99';
+import {isThing,thingRecipe,thingLights} from './catalogue.js?v=1f299a82ae99';
+import {lampsOf} from './made.js?v=1f299a82ae99'
+import {shopLights} from './pier-site.js?v=1f299a82ae99'
+import {within} from './premises.js?v=1f299a82ae99'
+import {lampsFor} from './shelter.js?v=1f299a82ae99'
+import {sunlight} from './mapdata.js?v=1f299a82ae99';
 const {cos,sin,tan,atan2,hypot,PI}=Math,rad=PI/180;
 export const instants=['Clock','Sunrise','Noon','Golden hour','Blue hour','Night','Manual'];
 export const finishes=['Light','Chrome','Crystal','Gold','Amber','Lagoon','Porcelain','Obsidian'];
@@ -113,12 +114,13 @@ export function place(s,w,h,x=w/2,y=h/2,hit=null,material='Light'){
 // the last number of their record is what is left at noon.
 export function streetLights(s,a,city){
  a[1388]=+!!city?.stats?.neighbourhood
- const t=clamp((s.alt+.14)/.37,0,1),noon=t*t*(3-2*t),dim=(least=1)=>s.neon*(1+(least-1)*noon)
- const indoors=s.neon&&city?.indoors?.length?city.indoors.map(([x,y,z,id,radius,r,g,b,least])=>[x,y,z,id,radius,...[r,g,b].map(v=>v*dim(least))]):null
+ const neon=a[52]=lampsFor(s,city)
+ const t=clamp((s.alt+.14)/.37,0,1),noon=t*t*(3-2*t),dim=(least=1)=>neon*(1+(least-1)*noon)
+ const indoors=neon&&city?.indoors?.length?city.indoors.map(([x,y,z,id,radius,r,g,b,least])=>[x,y,z,id,radius,...[r,g,b].map(v=>v*dim(least))]):null
  const roomy=a=>packNight(openRooms(s,a,city?.rooms??[],dim,city?.holes??[]),s,city)
- if(!indoors&&!city?.lamps?.length||!s.neon||s.alt>=.18&&!indoors)return roomy(a)
+ if(!indoors&&!city?.lamps?.length||!neon||s.alt>=.18&&!indoors)return roomy(a)
  // Floodlights and lamps of another year bring a size and a colour of their own, and come on with the street.
- const on=s.neon*clamp((.18-s.alt)/.24,0,1),dusk=s.alt<.18?city.lamps.map(q=>q.length>5?[...q.slice(0,5),...q.slice(5).map(v=>v*on)]:q):[]
+ const on=neon*clamp((.18-s.alt)/.24,0,1),dusk=s.alt<.18?city.lamps.map(q=>q.length>5?[...q.slice(0,5),...q.slice(5).map(v=>v*on)]:q):[]
  return roomy(indexLights(a,indoors?[...indoors,...dusk]:dusk,on))
 }
 // The rooms next to the eye that one can walk into, at the end of the packet:

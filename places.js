@@ -1,4 +1,4 @@
-import {complete} from './facts.js?v=0e2865b371bb'
+import {complete} from './facts.js?v=1f299a82ae99'
 export const places=new Map();
 export function attach(key,data){
  // Gaps of a mapped record are filled here once, before anyone reads it.

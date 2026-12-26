@@ -4,10 +4,10 @@
 // "Yuyake koyake", 1923, by Kusakawa Shin (1893 to 1948), who was a teacher in Shibuya; the notes
 // have been free since 2018, the words are not and are not here. That Shibuya plays this one
 // and at five is assumed: Setagaya beside it has its chime at five, Hachioji and many others this song.
-import {pascals} from './acoustics.js?v=0e2865b371bb'
-import {cultureAt} from './cultures.js?v=0e2865b371bb'
-import {countryOf} from './things.js?v=0e2865b371bb'
-import {heightAt} from './ground.js?v=0e2865b371bb'
+import {pascals} from './acoustics.js?v=1f299a82ae99'
+import {cultureAt} from './cultures.js?v=1f299a82ae99'
+import {countryOf} from './things.js?v=1f299a82ae99'
+import {heightAt} from './ground.js?v=1f299a82ae99'
 const {min,max,abs,sqrt,pow,log10,floor,hypot}=Math
 export const words={evening:'The melody of five o\u2019clock'}
 const hash=(a,b)=>{let h=Math.imul(a^0x9e3779b9,0x85ebca6b)^Math.imul(b+77,0xc2b2ae35);h^=h>>>15;h=Math.imul(h,0x27d4eb2d);return ((h^h>>>13)>>>0)/4294967296}

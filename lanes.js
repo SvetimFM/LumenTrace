@@ -1,7 +1,7 @@
 // Build driving lines once per district. Metres along these lines include
 // the curve of a turn, so a vehicle's speed does not depend on map vertices.
-import {gap} from './junctions.js?v=0e2865b371bb'
-import {rng} from './world.js?v=0e2865b371bb'
+import {gap} from './junctions.js?v=1f299a82ae99'
+import {rng} from './world.js?v=1f299a82ae99'
 const {abs,min,max,cos,sin,tan,acos,atan2,hypot,floor,round,log,sqrt,PI}=Math
 export function laneOffset(path,m,left){
  const w=path.least??path.w

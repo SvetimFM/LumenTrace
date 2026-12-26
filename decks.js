@@ -4,7 +4,7 @@
 // water a bridge stays on the level of its banks. A railway keeps its height to
 // the end of its bridge and goes on along a bank. optics/atlas.py does the same
 // for the six cities, where it also counts the steps that lead up to a deck.
-import {put,crossed} from './cells.js?v=0e2865b371bb'
+import {put,crossed} from './cells.js?v=1f299a82ae99'
 const {abs,min,max,hypot}=Math
 const LEVEL=5.4,LANDING=16,cell=30
 // A road climbs slowly, a railway far more slowly, people climb a ramp.

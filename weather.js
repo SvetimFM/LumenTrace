@@ -1,4 +1,4 @@
-import {after,dryStreet,depthOf,poolShare,snowAlbedo,rainExtinction,snowExtinction,sightOf,FILM} from './weather-budget.js?v=0e2865b371bb'
+import {after,dryStreet,depthOf,poolShare,snowAlbedo,rainExtinction,snowExtinction,sightOf,FILM} from './weather-budget.js?v=1f299a82ae99'
 // The weather of a scene: one answer for the eye, the ear, the people and the ground.
 // It follows from the scene alone, at its absolute time, so that scrubbing, Play and
 // exposures agree. dist/weather-budget.js knows where the water goes.

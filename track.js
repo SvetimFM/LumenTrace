@@ -1,17 +1,17 @@
-import {scalePath} from './scale-path.js?v=0e2865b371bb'
-import {shutterStrata} from './shutter.js?v=0e2865b371bb'
-import {worldState,stateAt} from './observation.js?v=0e2865b371bb'
-import {refreshAnchor,selection,startDetail,pickFrame,detailZoom,setField} from './inspection.js?v=0e2865b371bb'
-import {resolveDistrict} from './stream.js?v=0e2865b371bb'
-import {orbitalRay,trackSurvey} from './survey.js?v=0e2865b371bb'
-import {ceiling} from './earth-flight.js?v=0e2865b371bb'
-import {metricArrival} from './earth-navigation.js?v=0e2865b371bb'
-import {mapOf} from './years.js?v=0e2865b371bb'
-import {pickSpecimen} from './specimen.js?v=0e2865b371bb'
+import {scalePath} from './scale-path.js?v=1f299a82ae99'
+import {shutterStrata} from './shutter.js?v=1f299a82ae99'
+import {worldState,stateAt} from './observation.js?v=1f299a82ae99'
+import {refreshAnchor,selection,startDetail,pickFrame,detailZoom,setField} from './inspection.js?v=1f299a82ae99'
+import {resolveDistrict} from './stream.js?v=1f299a82ae99'
+import {orbitalRay,trackSurvey} from './survey.js?v=1f299a82ae99'
+import {ceiling} from './earth-flight.js?v=1f299a82ae99'
+import {metricArrival} from './earth-navigation.js?v=1f299a82ae99'
+import {mapOf} from './years.js?v=1f299a82ae99'
+import {pickSpecimen} from './specimen.js?v=1f299a82ae99'
 // Every frame and shutter stratum resolves its own map coverage. A track
 // can use geographic keyframes, district metres, or a field around a pick.
-import {pathFor,cameraPatch} from './agent-camera.js?v=0e2865b371bb'
-import {coverage} from './coverage.js?v=0e2865b371bb'
+import {pathFor,cameraPatch} from './agent-camera.js?v=1f299a82ae99'
+import {coverage} from './coverage.js?v=1f299a82ae99'
 // Resolve a metric destination in the pinned district before building
 // property tracks. The first leg is expressed as a tangent translation
 // and a logarithmic height, with zero translation at the previous key.

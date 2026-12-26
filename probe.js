@@ -2,7 +2,7 @@
 // module serves the packet, the film and the readout, so no kernel and no
 // label holds a second copy of a number. Widths and lengths are metres.
 // Nothing here depends on the size of the film.
-import {compositions} from './composition.js?v=0e2865b371bb'
+import {compositions} from './composition.js?v=1f299a82ae99'
 
 const {log,exp,sqrt,PI,min,max,hypot}=Math
 const planck=6.62607015e-34,lightspeed=299792458,elementary=1.602176634e-19
