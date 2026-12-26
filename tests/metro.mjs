@@ -2,10 +2,12 @@
 // where it puts somebody they stand on the floor of the station and can walk on from there.
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {attach,buildCity,detailView} from '../dist/streets.js'
+import {attach,street,buildCity,detailView} from '../dist/streets.js'
 import {barriers,move} from '../dist/walk.js'
 import {downsOf,stationsOf,footAt,toStation} from '../dist/platforms.js'
-import {nearest,atMouth,inHall,onPlatform,depthAt,wishOf,say,adapted,lit} from '../dist/metro.js'
+import {nearest,atMouth,inHall,onPlatform,depthAt,wishOf,say,adapted} from '../dist/metro.js'
+import {lampsFor} from '../dist/shelter.js'
+import {sceneFrame} from '../dist/scene-frame.js'
 const {abs,hypot,sin,cos}=Math
 const read=key=>attach(key,JSON.parse(readFileSync(new URL('../dist/locations/'+key+'.json',import.meta.url))))
 const maps=Object.fromEntries(['paris','london','tokyo','nyc','seattle','venice'].map(k=>[k,read(k)]))
@@ -61,12 +63,22 @@ for(const [text,want] of [['take the metro','hall'],['subway','hall'],['ticket h
  assert.equal(adapted(s,false,kept),null);assert.deepEqual([s.ev,s.wb],[.3,5400]);adapted(t,false,kept);assert.deepEqual([t.ev,t.wb],[.3,4500])
  const own={auto:false,ev:0,wb:5400};assert.equal(adapted(own,true,null),null);assert.equal(own.ev,0,'who sets the exposure keeps it')
 }
-// The stars put the lamps of the town out. A station has no other light: they are on below, and
-// out again above. What somebody turned down stays.
+// The stars put the lamps of the town out. A station has no other light: they burn below, come on
+// step by step for whoever walks down, and the street stays dark. Nothing in the scene is changed.
 {
- const s={neon:0,date:'2024-05-10',hour:23},dark=lit(s,true,null);assert.equal(s.neon,1,'a black station');assert(dark);lit(s,false,dark);assert.equal(s.neon,0)
- const evening={neon:1,date:'2024-05-11',hour:20};lit(evening,false,dark);assert.equal(evening.neon,1,'a dark town at sunset, after the stars and the metro')
- const own={neon:.4};assert.equal(lit(own,true,null),null);assert.equal(own.neon,.4);lit(own,false,null);assert.equal(own.neon,.4)
+ const g=maps.paris,s=downsOf(g)[0],m=s.mouths[0],town={downs:[s],rooms:[]},at=target=>lampsFor({neon:0,target},town)
+ assert.equal(at(atMouth(m,m.y).target),0,'a lit town under the stars')
+ for(const p of [inHall(s),onPlatform(s,1),onPlatform(s,-1)])assert.equal(at(p.target),1,'a black station')
+ let last=0
+ for(let y=1.6;y>-1.5;y-=.2){const now=at([m.x,(m.y??0)+y,m.z]);assert(now>=last&&now-last<.12,'the lamps jump on the stairs: '+last+' to '+now);last=now}
+ assert.equal(last,1)
+ assert.equal(lampsFor({neon:.4,target:onPlatform(s,1).target},town),1);assert.equal(lampsFor({neon:2,target:onPlatform(s,1).target},town),2,'more light stays more')
+ assert.equal(lampsFor({neon:0,target:[0,1.6,0]},null),0)
+ // What the rays are given, on the platform and in the street above it.
+ const scene=neon=>({...street('paris','paris','2024-05-10',23),neon,...onPlatform(s,1)}),city=buildCity(scene(1)),packet=(neon,more)=>sceneFrame({...scene(neon),...more},{city,quick:true,aspect:1.5}).params
+ const below=packet(0),lit=packet(1)
+ assert.equal(below[52],1);assert(below[53]>8&&below[53]===lit[53],'lamps on the platform: '+below[53])
+ assert.equal(packet(0,atMouth(m,m.y))[52],0,'the street is lit under the stars')
 }
 const asked=[],world=downs=>({city:()=>({downs}),feature:async(id,on)=>{asked.push([id,on])}})
 assert.match(await say(world([]),{text:'metro'}),/No station/);assert.deepEqual(asked,[])

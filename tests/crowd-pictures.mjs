@@ -10,7 +10,9 @@ import {trafficState} from '../dist/traffic-time.js'
 import {geometrySide as side} from '../dist/spatial.js'
 import {tagActor} from '../dist/actor-id.js'
 import {vehicles} from '../dist/vehicles.js'
-import {extents} from '../dist/solids.js'
+import {crowdLimit} from '../dist/budget.js'
+import {extents,rolled,reachOf} from '../dist/solids.js'
+import {SKIN} from '../dist/skin-words.js'
 import {sunlight} from '../dist/mapdata.js'
 import {formats} from '../dist/world.js'
 const {abs,max,min,sin,cos,tan,hypot}=Math
@@ -41,8 +43,13 @@ function sound(packet){
      assert.equal(next,i+1);assert.equal((leaf-start)%16,0)
      const p=(leaf-start)/16,q=packet.subarray(leaf,leaf+16),[w,h,l]=extents(q)
      assert(!seen[p]++,'a part is there once')
+     // The skin of an animal names its three corners.
+     if(q[3]===SKIN){
+       for(const corner of [[0,1,2],[4,5,6],[8,12,13]])for(const [c,at] of corner.entries())assert(q[at]>=packet[j+c]-1e-4&&q[at]<=packet[j+4+c]+1e-4,'a box holds its piece of skin')
+       continue
+     }
      // Upright boxes of it, turned and tilted.
-     const C=abs(q[7]),S=abs(q[8]),e=abs(q[14]),t=e?abs(q[15]):1,dz=l*t+h*e,need=[C*w+S*dz,h*t+l*e,S*w+C*dz]
+     const C=abs(q[7]),S=abs(q[8]),e=abs(q[14]),t=e?abs(q[15]):1,dz=l*t+h*e,need=rolled(q)?reachOf(q):[C*w+S*dz,h*t+l*e,S*w+C*dz]
      for(let c=0;c<3;c++){
        const low=q[c]-need[c]-packet[j+c],high=packet[j+4+c]-q[c]-need[c]
        assert(low>-1e-4&&high>-1e-4,'a box holds its part');slack=max(slack,low,high)
@@ -180,8 +187,8 @@ for(const [key,hour,turn,rain,people] of [['tokyo',9,-.02,0,.7],['paris',15.5,.0
      return
    }
    // A still that has no part to spare would draw those far away coarser.
-   assert(photo.length-photo[1]<16*16000,key+': too many people to compare')
    const {drawn,all}=compare(key,s,film,{photo,rigid:new Set(still.bodies.filter(a=>a.car&&/^(car|truck)$/.test(vehicles[a.kind].plan)).map(a=>a.seed+',1'))})
+   assert(all.length<crowdLimit-500,key+': too many people to compare: '+all.length)
    if(how==='followed'){
      const its=all.filter(p=>p.id===followed+',0')
      assert(its.length>50&&its.every(p=>drawn.has(p.name)&&hypot(...[0,1,2].map(c=>p.q[c]-drawn.get(p.name).q[c]))<1e-4),key+': whoever is followed is not as in a still')

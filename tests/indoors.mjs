@@ -2,6 +2,7 @@
 // side somebody is, and where it puts them. tests/upstairs.mjs goes there in real houses.
 import assert from 'node:assert/strict'
 import {nextDoor,before,inHall,atFlat,inRoom,offers,onRoof,houseAt,wishOf,say,relit,outdoors} from '../dist/indoors.js'
+import {lampsFor} from '../dist/shelter.js'
 import {buttonOf,ride,paceOf} from '../dist/lift.js'
 import {roomId} from '../dist/storeys.js'
 import {within} from '../dist/premises.js'
@@ -44,6 +45,9 @@ assert.equal(outdoors(town,roof.target),null);assert.equal(outdoors(town,out.tar
 {
  const shop={...hall,up:undefined,top:3},p=inHall(shop);assert.deepEqual(outdoors({rooms:[shop]},p.target).target,out.target,'out of a shop')
 }
+// Under the stars the lamps of a house or a shop burn for whoever is in it, on its roof they do not.
+for(const [p,on] of [[inHall(hall),1],[atFlat(hall,2,1),1],[roof,0],[out,0]])assert.equal(lampsFor({neon:0,target:p.target},town),on)
+{const shop={...hall,up:undefined,top:3};assert.equal(lampsFor({neon:0,target:inHall(shop).target},{rooms:[shop]}),1,'a dark shop')}
 assert.deepEqual([relit({neon:0}),relit({neon:.4}),relit({})],[{neon:1},{},{}])
 // A ride starts and ends at rest, never goes back, and is as fast as the rules of the trade.
 for(const far of [2.8,12,60,240]){

@@ -10,6 +10,14 @@ const keys=shelf.map(f=>f.key).filter(Boolean)
 assert.equal(new Set(keys).size,keys.length,'two features share a key')
 for(const k of keys)assert(!taken.includes(k),`the camera has the key ${k} already`)
 const text=read('features.js'),files=new Set(readdirSync(new URL('../dist/',import.meta.url)))
+// Two bars that stand in the same place make room for each other: one can be in a house while
+// the metro is on as well.
+const bars=[...files].filter(f=>f.endsWith('.js')).flatMap(f=>{const s=read(f);return [...s.matchAll(/#([\w-]+)\{position:absolute;left:50%;top:([^;]+);/g)].map(([,id,top])=>({id,top,s}))})
+assert(bars.length>1,'the bars are written otherwise now')
+for(const a of bars)for(const b of bars)if(a.id<b.id&&a.top===b.top){
+ const yields=(x,y)=>x.s.includes(`body:has(#${y.id}:not([hidden])) #${x.id}{top:`)
+ assert(yields(a,b)||yields(b,a),`the bars ${a.id} and ${b.id} lie on top of each other`)
+}
 for(const f of shelf){
  assert(f.name&&f.icon||f.always||f.hidden,`${f.id} has no name or icon`)
  // The bars are light on dark: a drawing without the colour of the text is black on black.

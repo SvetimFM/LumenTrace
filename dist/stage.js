@@ -17,6 +17,7 @@ import {isThing,thingRecipe,thingLights} from './catalogue.js';
 import {lampsOf} from './made.js'
 import {shopLights} from './pier-site.js'
 import {within} from './premises.js'
+import {lampsFor} from './shelter.js'
 import {sunlight} from './mapdata.js';
 const {cos,sin,tan,atan2,hypot,PI}=Math,rad=PI/180;
 export const instants=['Clock','Sunrise','Noon','Golden hour','Blue hour','Night','Manual'];
@@ -113,12 +114,13 @@ export function place(s,w,h,x=w/2,y=h/2,hit=null,material='Light'){
 // the last number of their record is what is left at noon.
 export function streetLights(s,a,city){
  a[1388]=+!!city?.stats?.neighbourhood
- const t=clamp((s.alt+.14)/.37,0,1),noon=t*t*(3-2*t),dim=(least=1)=>s.neon*(1+(least-1)*noon)
- const indoors=s.neon&&city?.indoors?.length?city.indoors.map(([x,y,z,id,radius,r,g,b,least])=>[x,y,z,id,radius,...[r,g,b].map(v=>v*dim(least))]):null
+ const neon=a[52]=lampsFor(s,city)
+ const t=clamp((s.alt+.14)/.37,0,1),noon=t*t*(3-2*t),dim=(least=1)=>neon*(1+(least-1)*noon)
+ const indoors=neon&&city?.indoors?.length?city.indoors.map(([x,y,z,id,radius,r,g,b,least])=>[x,y,z,id,radius,...[r,g,b].map(v=>v*dim(least))]):null
  const roomy=a=>packNight(openRooms(s,a,city?.rooms??[],dim,city?.holes??[]),s,city)
- if(!indoors&&!city?.lamps?.length||!s.neon||s.alt>=.18&&!indoors)return roomy(a)
+ if(!indoors&&!city?.lamps?.length||!neon||s.alt>=.18&&!indoors)return roomy(a)
  // Floodlights and lamps of another year bring a size and a colour of their own, and come on with the street.
- const on=s.neon*clamp((.18-s.alt)/.24,0,1),dusk=s.alt<.18?city.lamps.map(q=>q.length>5?[...q.slice(0,5),...q.slice(5).map(v=>v*on)]:q):[]
+ const on=neon*clamp((.18-s.alt)/.24,0,1),dusk=s.alt<.18?city.lamps.map(q=>q.length>5?[...q.slice(0,5),...q.slice(5).map(v=>v*on)]:q):[]
  return roomy(indexLights(a,indoors?[...indoors,...dusk]:dusk,on))
 }
 // The rooms next to the eye that one can walk into, at the end of the packet:
