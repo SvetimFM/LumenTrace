@@ -1,16 +1,16 @@
-import {replayEdits} from './world-edits.js?v=1f299a82ae99'
-import {chartSun} from './earth-navigation.js?v=1f299a82ae99'
+import {replayEdits} from './world-edits.js?v=a24778a34563'
+import {chartSun} from './earth-navigation.js?v=a24778a34563'
 // The atlas is a sampled material, not a framebuffer. A view carries its
 // intrinsics independently of the budget and keeps the map out of saves.
-import {planetCamera} from './earth-film.js?v=1f299a82ae99'
-import {chartPixels} from './earth-chart.js?v=1f299a82ae99'
-import {universe} from './continuum.js?v=1f299a82ae99'
-import {siteScene} from './orbit-site.js?v=1f299a82ae99'
-import {generate,filmScale} from './world.js?v=1f299a82ae99'
-import {districtView,detailView} from './streets.js?v=1f299a82ae99'
-import {clouds} from './earth-render.js?v=1f299a82ae99'
-import {surveyed} from './earth-survey.js?v=1f299a82ae99'
-import {grounded} from './surroundings.js?v=1f299a82ae99'
+import {planetCamera} from './earth-film.js?v=a24778a34563'
+import {chartPixels} from './earth-chart.js?v=a24778a34563'
+import {universe} from './continuum.js?v=a24778a34563'
+import {siteScene} from './orbit-site.js?v=a24778a34563'
+import {generate,filmScale} from './world.js?v=a24778a34563'
+import {districtView,detailView} from './streets.js?v=a24778a34563'
+import {clouds} from './earth-render.js?v=a24778a34563'
+import {surveyed} from './earth-survey.js?v=a24778a34563'
+import {grounded} from './surroundings.js?v=a24778a34563'
 
 const charts=new WeakMap()
 function chartFor(source){

@@ -1,11 +1,12 @@
-import {environment} from './environments.js?v=1f299a82ae99'
-import {replayEdits} from './world-edits.js?v=1f299a82ae99'
+import {environment} from './environments.js?v=a24778a34563'
+import {falls,follow} from './made.js?v=a24778a34563'
+import {replayEdits} from './world-edits.js?v=a24778a34563'
 // Seconds on the world clock are independent of redraws and encoding.
 // The 90 Hz planting and 72 Hz silk solvers consume integer ticks. Retain
 // their velocities at checkpoints and never integrate a negative interval.
-import {advanceGarden} from './plant-motion.js?v=1f299a82ae99'
-import {cloth,saveFrame} from './drape.js?v=1f299a82ae99'
-import {refreshAnchor} from './inspection.js?v=1f299a82ae99'
+import {advanceGarden} from './plant-motion.js?v=a24778a34563'
+import {cloth,saveFrame} from './drape.js?v=a24778a34563'
+import {refreshAnchor} from './inspection.js?v=a24778a34563'
 
 export function advanceTo(s,time,{city,side=1440,hand,advance}={}){
  if(!Number.isFinite(time))throw RangeError('Invalid world time')
@@ -27,6 +28,9 @@ export function advanceTo(s,time,{city,side=1440,hand,advance}={}){
  }
  s.time=time
  replayEdits(s,time)
+ // Write contact events on the world before the camera takes a private
+ // observation of it. Otherwise a redraw can consume an entire bounce.
+ if(city&&s.type===6&&s.made?.some(falls))follow(s,city)
  if(s.specimen)s.specimen.time=time
  refreshAnchor(s)
  return s
@@ -62,18 +66,30 @@ export function setFrame(s,base,frame,city,side){
 // One animation driver. Solvers may substep, while the viewfinder can skip
 // presentations. Paused shutters and hidden tabs do not accumulate time.
 export function runClock({scene,active,paused,rate,step,paint}){
- let then=performance.now(),seconds=scene.time,token
+ let then=performance.now(),seconds=scene.time,token,stopped=false
+ // A hidden page may get no animation callbacks at all. Start a
+ // new interval on return, even if the browser skipped every tick.
+ const reset=()=>{then=null}
+ function stop(){
+   if(stopped)return
+   stopped=true
+   document.removeEventListener('visibilitychange',reset)
+   cancelAnimationFrame(token)
+ }
  function update(now){
-   if(!active())return
-   const elapsed=Math.min(.5,Math.max(0,(now-then)*.001))
+   if(stopped||!active())return stop()
+   const elapsed=Math.min(.5,Math.max(0,(now-(then??now))*.001))
    then=now
    if(!document.hidden&&!paused()){
      seconds+=elapsed*rate()
      step(seconds)
+     // A step can stop playback or hand the camera to a new scene.
+     if(stopped||!active())return stop()
      paint()
    }
-   token=requestAnimationFrame(update)
+   if(!stopped)token=requestAnimationFrame(update)
  }
+ document.addEventListener('visibilitychange',reset)
  token=requestAnimationFrame(update)
- return ()=>cancelAnimationFrame(token)
+ return stop
 }

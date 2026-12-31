@@ -1,10 +1,10 @@
 // The chart is an input texture for the same optical worker. Rasterize it
 // there on demand, and discard the scratch surfaces before tracing.
-import {flightLots} from './earth-buildings.js?v=1f299a82ae99'
-import {sunlight} from './mapdata.js?v=1f299a82ae99'
-import {chartAt} from './earth-navigation.js?v=1f299a82ae99'
-import {make,path} from './earth-coast.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
+import {flightLots} from './earth-buildings.js?v=a24778a34563'
+import {sunlight} from './mapdata.js?v=a24778a34563'
+import {chartAt} from './earth-navigation.js?v=a24778a34563'
+import {make,path} from './earth-coast.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
 
 const {sin,cos,atan2,min}=Math
 // The chart holds square roots, and the planet shows it at .85 of its brightness.

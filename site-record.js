@@ -1,12 +1,13 @@
-import {inspectionNear} from './zoom.js?v=1f299a82ae99'
-import {compositions} from './composition.js?v=1f299a82ae99'
-import {flightPose} from './flight.js?v=1f299a82ae99'
-import {validSample} from './lattice.js?v=1f299a82ae99'
+import {onShirt} from './tailoring.js?v=a24778a34563'
+import {inspectionNear} from './zoom.js?v=a24778a34563'
+import {compositions} from './composition.js?v=a24778a34563'
+import {flightPose} from './flight.js?v=a24778a34563'
+import {validSample} from './lattice.js?v=a24778a34563'
 // Public setup links carry a bounded numeric address. The serializer
 // intentionally ignores screenshots, user labels, imported profiles,
 // map records, solver caches and all unrecognised properties.
-import {nameSite} from './surface-site.js?v=1f299a82ae99'
-import {endField,relayFraction} from './inspection.js?v=1f299a82ae99'
+import {nameSite} from './surface-site.js?v=a24778a34563'
+import {endField,relayFraction} from './inspection.js?v=a24778a34563'
 
 const range=(x,a,b)=>Number.isFinite(x)&&x>=a&&x<=b
 const uint=(x,max=0xffffffff)=>Number.isInteger(x)&&range(x,0,max)
@@ -91,9 +92,12 @@ export function readSite(s,value){
  }
  if(value.length===9&&tuple(value[8],4)){
    const [key,car,joint,finish]=value[8]
+   const mesh=shape===26&&car===0&&(onShirt(joint)?
+     vector(rest,.3)&&rest[2]===0&&finish>=200&&finish<=400:
+     joint>0&&joint<256&&(finish===297||finish===298))
    if(!(type===6||site.district)||object!==null||wing||!restNormal||!range(key,0,1)||
      !uint(car,1)||!Number.isInteger(joint)||!range(joint,-6,32767)||!uint(finish,4095)||
-     !vector(rest,20)||![7,9,10,11,12,13,14,15,17,22,24,25].includes(shape))return null
+     !vector(rest,20)||!mesh&&![7,9,10,11,12,13,14,15,17,22,24,25].includes(shape))return null
    site.actor=value[8].slice()
  }else if(value.length===9&&tuple(value[8],12)){
    // Kind, lane seed, member, flags, two world points or ellipse

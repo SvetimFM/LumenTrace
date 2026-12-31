@@ -206,6 +206,31 @@ fn alphaOf(s:Ledger,chance:vec3f)->f32{
  let code=level*1024u+lost.x*32u+lost.y;
  return unpack2x16float(select(code+1024u,code+3072u,code>=30720u)).x;
 }
+fn signCoverage(slot:u32,at:vec2f,span:vec2f)->f32{
+ let halfSpan=.5*max(span,vec2f(.01));
+ let lo=max(vec2f(0.),at-halfSpan);
+ let hi=min(vec2f(127.,255.),at+halfSpan);
+ let first=vec2u(lo);let last=vec2u(ceil(hi))-vec2u(1u);
+ let i=first.x>>5u;let j=last.x>>5u;
+ let a=first.x&31u;let b=last.x&31u;
+ let head=0xffffffffu<<a;let tail=0xffffffffu>>(31u-b);
+ let cut=vec2f(lo.x-f32(first.x),f32(last.x+1u)-hi.x);
+ var ink=0.;
+ for(var y=first.y;y<=last.y;y++){
+   let row=slot*1024u+4u*y;
+   let left=glyph[row+i];let right=glyph[row+j];
+   var n=countOneBits(left&head&tail);
+   if(i!=j){
+     n=countOneBits(left&head)+countOneBits(right&tail);
+     if(i+1u<j){n+=countOneBits(glyph[row+i+1u]);}
+     if(i+2u<j){n+=countOneBits(glyph[row+i+2u]);}
+   }
+   let ends=vec2u(left>>a,right>>b)&vec2u(1u);
+   let weight=min(hi.y,f32(y+1u))-max(lo.y,f32(y));
+   ink+=weight*(f32(n)-dot(cut,vec2f(ends)));
+ }
+ return saturate(ink/((hi.x-lo.x)*(hi.y-lo.y)));
+}
 // The picture that the screen keeps.
 //
 // A frame paints fewer pixels than it shows, and each time at slightly other
@@ -237,21 +262,42 @@ fn six(f:vec2f)->array<vec2f,6>{
  return array<vec2f,6>(b*cd*eg/-120.,a*cd*eg/24.,ab*d*eg/-12.,ab*f*eg/12.,ab*cd*g/-24.,ab*cd*e/120.);
 }
 fn near(at:vec2f)->vec3f{return textureSampleLevel(past,smoothly,at,0.).rgb;}
-// The kept picture between its pixels, in thirteen bilinear reads. The
-// products of two outer weights are too small to count.
+// Evaluate the six-point interpolant in nine or thirteen bilinear reads.
 fn pictureAt(at:vec2f)->vec3f{
  let c=floor(at-.5)+.5;let f=at-c;
  if(all(abs(f-.5)>vec2f(.499))){return textureLoad(past,vec2i(at),0).rgb;}
- let size=shownSize();let w=six(f);
+ let size=vec2f(textureDimensions(past));let w=six(f);
  let m=w[2]+w[3];let o=(c+w[3]/m)/size;
  let a=(c-1.)/size;let b=(c+2.)/size;let l=(c-2.)/size;let r=(c+3.)/size;
  let middle=near(o);
  let e0=near(vec2f(a.x,o.y));let e1=near(vec2f(b.x,o.y));let e2=near(vec2f(o.x,a.y));let e3=near(vec2f(o.x,b.y));
- let out=w[0]+w[5];let side=w[1]+w[4];
- var sum=middle*m.x*m.y+(e0*w[1].x+e1*w[4].x)*m.y+(e2*w[1].y+e3*w[4].y)*m.x;
- sum+=(near(vec2f(l.x,o.y))*w[0].x+near(vec2f(r.x,o.y))*w[5].x)*m.y+(near(vec2f(o.x,l.y))*w[0].y+near(vec2f(o.x,r.y))*w[5].y)*m.x;
- sum+=near(a)*w[1].x*w[1].y+near(b)*w[4].x*w[4].y+near(vec2f(b.x,a.y))*w[4].x*w[1].y+near(vec2f(a.x,b.y))*w[1].x*w[4].y;
- return max(vec3f(0.),sum/(1.-out.x*(out.y+side.y)-side.x*out.y));
+ // On the sparsest street grids, take one correction along each
+ // axis about a common centre. Each vanishes on a constant field.
+ // Finer grids also keep the four products nearest the diagonal.
+ var value:vec3f;
+ if(u[1]==6.&&u[1106]<.5){
+   let x=(e0-middle)*w[1].x+(e1-middle)*w[4].x+
+     (near(vec2f(l.x,o.y))-middle)*w[0].x+(near(vec2f(r.x,o.y))-middle)*w[5].x;
+   let y=(e2-middle)*w[1].y+(e3-middle)*w[4].y+
+     (near(vec2f(o.x,l.y))-middle)*w[0].y+(near(vec2f(o.x,r.y))-middle)*w[5].y;
+   value=middle+x+y;
+ }else{
+   let out=w[0]+w[5];let side=w[1]+w[4];
+   var sum=middle*m.x*m.y+(e0*w[1].x+e1*w[4].x)*m.y+(e2*w[1].y+e3*w[4].y)*m.x;
+   sum+=(near(vec2f(l.x,o.y))*w[0].x+near(vec2f(r.x,o.y))*w[5].x)*m.y+(near(vec2f(o.x,l.y))*w[0].y+near(vec2f(o.x,r.y))*w[5].y)*m.x;
+   sum+=near(a)*w[1].x*w[1].y+near(b)*w[4].x*w[4].y+near(vec2f(b.x,a.y))*w[4].x*w[1].y+near(vec2f(a.x,b.y))*w[1].x*w[4].y;
+   value=sum/(1.-out.x*(out.y+side.y)-side.x*out.y);
+ }
+ // A negative lobe beside a sharp step draws a halo even on the flat side.
+ // Stay within the cross there. Where both neighbours fall away from the
+ // middle, leave room for a peak between samples (a window bar, for example).
+ let lo=min(min(e0,e1),min(e2,e3));let hi=max(max(e0,e1),max(e2,e3));
+ let trough=min(max(e0,e1),max(e2,e3));let crest=max(min(e0,e1),min(e2,e3));
+ let lower=min(lo,1.5*middle-.5*crest);let upper=max(hi,1.5*middle-.5*trough);
+ // Leave sub-visible variations alone: clipping them each frame would
+ // soften a fine texture. The stored colour has not yet had its exposure.
+ let excess=value-clamp(value,lower,upper);
+ return max(vec3f(0.),value-excess*smoothstep(.004,.02,u[1027]*peak(abs(excess))));
 }
 // How much of a pattern four pixels long comes through that.
 fn passes(at:vec2f)->vec2f{
@@ -532,7 +578,143 @@ fn cloudsAt(p:vec2i,z:f32)->f32{
 fn between(z:f32,way:f32,share:f32)->f32{return 1./mix(1./z,1./way,share);}
 // The planet's own ground and water (planetName, lakeName in dist/viewfinder.wgsl).
 fn worldly(name:f32)->bool{return name==1856.||name==1728.;}
+// The first pass stores the solid offset in vec4s (optics/sight.wgsl).
+// The transform spans below are in individual floats.
+// The moving hierarchy may be different at every frame. Only the
+// identity of the object survives between the two poses.
+@group(0) @binding(11) var<storage,read> turns:array<vec4f>;
+@group(0) @binding(13) var bodyAt:texture_2d<u32>;
+fn turnAt(p:vec2i)->u32{
+ var hi=u32(turns[0].x);
+ if(hi==0u){return 0u;}
+ let node=textureLoad(bodyAt,p,0).x;
+ if((node&0x81000000u)!=0x81000000u){return 0u;}
+ let word=f32(4u*(node&0xffffffu));
+ var lo=0u;
+ while(lo<hi){
+   let i=(lo+hi)>>1u;
+   let k=1u+4u*i;
+   let span=turns[k];
+   if(word<span.x){hi=i;}
+   else if(word>=span.y){lo=i+1u;}
+   else{return k;}
+ }
+ return 0u;
+}
+fn bodyBefore(pos:vec2f,z:f32,s:Surface,k:u32)->vec4f{
+ if(k==0u||z<=0.){return before(pos,z,s);}
+ let at=vec4f(z*sightline(pos,frame(1040)),1.);
+ let q=vec3f(dot(turns[k+1u],at),dot(turns[k+2u],at),dot(turns[k+3u],at));
+ return vec4f(project(q,frame(1049)),length(q));
+}
 struct Point{@location(0) seen:vec4f,@location(1) kept:vec4f}
+// Compare the movement of nearby surfaces after subtracting the
+// motion of the camera. Express separation in this frame's grid. A
+// positive witness means visible. The spare half-float precision can
+// hold two signed displacements without another render target.
+// Each fits five bits at six steps per painted pixel. With zero
+// reserved for a missing witness, the largest exact word is 1024.
+fn motionWord(p:vec2f,previous:vec2f,z:f32,s:Surface,k:u32)->f32{
+ if(u[1]!=6.||u[1038]==0.||z<=0.||u[1106]>=.94){return 1.;}
+ if(k==0u&&s.still){return 1.;}
+ let eye=vec3f(u[1058],u[1059],u[1060]);
+ let pivot=project(z*sightline(p,frame(1040))+eye,frame(1049));
+ if(pivot.z<=0.){return 1.;}
+ let offset=(previous-pivot.xy)*(u[1061]/max(.0001,u[1112]));
+ let value=clamp(round(6.*offset),vec2f(-15.),vec2f(15.));
+ let pair=select(value,value+32.,value<vec2f(0.));
+ return 1.+pair.x+32.*pair.y;
+}
+fn motionOf(word:f32)->vec2f{
+ let code=word-1.;
+ let y=floor(code/32.);
+ let v=vec2f(code-32.*y,y);
+ return select(v,v-32.,v>vec2f(16.));
+}
+@group(0) @binding(15) var<storage,read> panels:array<vec4f>;
+@group(0) @binding(16) var<storage,read> glyph:array<u32>;
+
+
+// A flat sign is a mixture of paper and ink. The geometry and
+// type atlas give the ink area of a pixel even where lighting
+// is sparse. Project onto the broad visible face in the same
+// coordinates as signInk(), discarding sides and video screens.
+fn printArea(id:u32,q:vec2f)->f32{
+ if((id&0xff000000u)!=0x80000000u){return -1.;}
+ let k=id&0xffffffu;
+ let o=panels[k];let h=panels[k+1u];let detail=panels[k+2u];
+ if(o.w!=6.||(detail.y>=4.&&detail.z>=0.&&detail.z<3.)){return -1.;}
+ let f=frame(1040);
+ let eye=select(vec3f(u[30],u[31],u[32])-u[29]*f.f,vec3f(u[552],u[553],u[554]),u[1084]>0.&&u[1324]!=1.);
+ let n=vec3f(detail.x,0.,h.w);
+ let side=vec3f(h.w,0.,-detail.x);
+ let d=f.f*f.scale.x+f.r*q.x-f.t*q.y;
+ let lean=dot(d,n);let face=sign(lean);
+ if(abs(lean)<.04*length(d)){return -1.;}
+ let a=eye-o.xyz;
+ let t=(-face*h.z-dot(a,n))/lean;
+ if(t<=0.){return -1.;}
+ let p=a+t*d;
+ let uv=vec2f(face*dot(p,side),-p.y)/h.xy;
+ if(any(abs(uv)>=vec2f(1.))){return -1.;}
+ let dx=f.r-d*(dot(f.r,n)/lean);
+ let dy=f.t-d*(dot(f.t,n)/lean);
+ let sx=vec2f(dot(side,dx),dx.y);let sy=vec2f(dot(side,dy),dy.y);
+ let span=vec2f(63.5,127.5)*sqrt(sx*sx+sy*sy)*(u[1106]*t)/h.xy;
+ if(any(span>vec2f(32.))){return -1.;}
+ return signCoverage(u32(detail.w),(uv+1.)*vec2f(63.5,127.5),span);
+}
+
+
+// Fit compressed radiance as a function of coverage. Shadows,
+// illumination, atmospheric colour and the sign pigments come
+// from the current surface samples. Only the area is evaluated
+// at the display pixel.
+fn printed(p:vec2i,q:vec2f,last:vec2i,base:vec3f)->vec3f{
+ let id=textureLoad(bodyAt,p,0).x;
+ let areaNow=printArea(id,q);
+ if(areaNow<0.){return base;}
+ var n=0.;
+ var sum=0.;var square=0.;
+ var first=vec3f(0.);var second=vec3f(0.);var total=0.;
+ var a=1.;var b=0.;var lo=vec3f(1.e8);var hi=vec3f(0.);
+ for(var i=0;i<9;i++){
+   let off=vec2i(i%3-1,i/3-1);
+   let cell=clamp(p+off,vec2i(0),last);
+   let word=abs(textureLoad(witness,cell,0).a);
+   if(word>1024.&&textureLoad(bodyAt,cell,0).x==id){
+     let x=(word-1025.)/1023.;
+     let c=textureLoad(points,cell,0).rgb;
+     a=min(a,x);b=max(b,x);n+=1.;sum+=x;square+=x*x;
+     first+=c;second+=x*c;total+=dot(c,c);
+     lo=min(lo,c);hi=max(hi,c);
+   }
+ }
+ if(n<3.){return base;}
+ let scatter=square-sum*sum/n;
+ let contrast=total-dot(first,first)/n;
+ if(scatter<.0005||contrast<.0000001){return base;}
+ // Linear regression with a small denominator floor. The fraction
+ // of contrast explained by ink alone falls in the presence of
+ // shadows, glare or another surface in front of the letters.
+ let crossTerm=second-first*(sum/n);
+ let slope=crossTerm/(scatter+.001);
+ let quality=saturate(dot(slope,crossTerm)/contrast);
+ // A thin stroke may cover only a small part of every new
+ // sample. Permit extrapolation to a whole stroke only when
+ // the fit explains the colour, and leave headroom for light.
+ let extra=max(0.,max(a-areaNow,areaNow-b));
+ let range=(hi-lo)*.08+abs(slope)*extra*(.95*smoothstep(.81,.99,quality));
+ let estimate=first/n+slope*(areaNow-sum/n);
+ let cap=vec3f(.986/max(.00001,u[1027]));
+ let value=clamp(estimate,max(vec3f(0.),lo-range),max(hi,min(hi+range,cap)));
+ let support=smoothstep(.12,.79,quality)*smoothstep(.0001,.001,scatter)*smoothstep(2.,6.,n);
+ return mix(base,value,.98*support*(1.-smoothstep(.72,1.,u[1106])));
+}
+fn foliage(id:f32)->bool{return id>=640.&&id<704.;}
+// Only a matching material tag can carry velocity. At the lake a
+// half-integer on the stationary water marks a bottom coordinate.
+// incident() has already put the integer back in tags.
 @fragment fn develop(@builtin(position) at:vec4f)->Point{
  let p=vec2i(at.xy);let tag=textureLoad(tags,p,0).xy;
  var c=textureLoad(light,p,0).rgb;
@@ -543,21 +725,339 @@ struct Point{@location(0) seen:vec4f,@location(1) kept:vec4f}
    let s=surface(vec4f(abs(tag.x),tag.y,select(vec2f(0.),ground.zw,ground.y==tag.y)));
    var z=abs(tag.x);let way=cloudsAt(p,z);
    if(way>0.){z=between(z,way,1.-clearing(p));}
-   let q=before(at.xy,z,s);
-   let spot=(q.xy+vec2f(u[1110],u[1111])-.5*size1())/u[1107]+.5*shownSize();
-   if(!s.deformed&&q.z>0.&&all(spot>vec2f(0.))&&all(spot<shownSize())){
+   let k=turnAt(p);let q=bodyBefore(at.xy,z,s,k);
+   let prior=vec2f(textureDimensions(past));
+   let spot=(q.xy+vec2f(u[1110],u[1111])-.5*size1())/u[1107]+.5*prior;
+   if(!s.deformed&&q.z>0.&&all(spot>vec2f(0.))&&all(spot<prior)){
      // It was hidden if all points around that place met something nearer. A
      // thin bar may simply have fallen between them. The planet hides no part of
      // itself: a cloud over it, which looks closer, belongs to the same picture.
-     let base=vec2i(floor(q.xy-.5));var far=0.;
+     let base=vec2i(floor(q.xy-.5));var far=0.;var leaves=0.;
      for(var i=0;i<4;i++){
        let o=textureLoad(lastTags,texelIn(base+vec2i(i&1,i>>1)),0).xy;let z=abs(o.x);
+       if(foliage(o.y)){leaves=max(leaves,z);}
        far=max(far,select(z,1.e9,z==0.||(worldly(tag.y)&&worldly(o.y))));
      }
-     if(far>=select(q.w*(1.-s.band)-s.bias,1.e8,q.w==0.)){old=vec4f(near(spot/shownSize()),1.);}
+     // A new sample through a gap in the foliage does not imply
+     // that the gap itself is new. Compare the largest differential
+     // shift between the leaf and the more distant point, in painted
+     // pixels. The sky is infinitely far away.
+     let step=length(vec3f(u[1058],u[1059],u[1060]));
+     let gap=select(1.,max(0.,1.-leaves/max(.001,q.w)),q.w>0.);
+     let open=leaves>0.&&s.still&&k==0u&&step*u[1061]*gap<.32*leaves;
+     let pan=u[1]==6.&&u[1106]<.94&&((u[1038]==0.&&step<.00001)||open);
+     if(pan||far>=select(q.w*(1.-s.band)-s.bias,1.e8,q.w==0.)){old=vec4f(near(spot/prior),motionWord(at.xy,q.xy,z,s,k));}
    }
  }
+ // Use the spare interval above 1024 in the witness word. Its
+ // sign retains the previous visibility even on a newly seen sign.
+ if(u[1]==6.&&u[1083]>0.&&u[1106]<.94&&tag.y>=448.&&tag.y<512.){
+   let atSign=printArea(textureLoad(bodyAt,p,0).x,at.xy+vec2f(u[1034],u[1035])-.5*size2());
+   if(atSign>=0.){old.a=select(-1.,1.,old.a>0.)*(1025.+round(1023.*atSign));}
+ }
  return Point(vec4f(c/(1.+u[1027]*peak(c)),select(abs(tag.x),60000.,tag.x==0.)),old);
+}
+// Reconstruct the part of a moving picture that has no good history.
+// A quadratic through three samples generally jumps when the middle
+// sample changes. Instead preserve its centre slope and meet the next
+// interval at the mean of their common pair. Clamp each interpolation
+// to that pair so a bright line cannot grow a dark fringe.
+fn rowColour(l:vec3f,c:vec3f,r:vec3f,x:f32)->vec3f{
+ let b=select(l,r,x>=0.);
+ let v=c+x*(.5*(r-l)+x*(l+r-2.*c));
+ return clamp(v,min(c,b),max(c,b));
+}
+fn freshColour(cell:array<vec4f,9>,at:vec2f,regular:vec3f)->vec3f{
+ // The quadratic B-spline has unit weight, mean at and variance
+ // 1/4 on each axis. Its derivatives estimate a continuous gradient
+ // even as the window slides from one triplet to the next.
+ let l=at-.5;let r=at+.5;
+ let w0=.5*l*l;let w1=.75-at*at;let w2=.5*r*r;
+ let wx=vec3f(w0.x,w1.x,w2.x);let wy=vec3f(w0.y,w1.y,w2.y);
+ let dx=vec3f(l.x,-2.*at.x,r.x);let dy=vec3f(l.y,-2.*at.y,r.y);
+ let a=cell[4].rgb;
+ var m=vec3f(0.);var square=0.;var gx=vec3f(0.);var gy=vec3f(0.);
+ for(var i=0;i<9;i++){
+   let j=i%3;let k=i/3;
+   let c=cell[i].rgb-a;
+   let weight=wx[j]*wy[k];
+   m+=weight*c;square+=weight*dot(c,c);
+   gx+=dx[j]*wy[k]*c;gy+=dy[k]*wx[j]*c;
+ }
+ let energy=dot(gx,gx)+dot(gy,gy);
+ let variation=max(0.,square-dot(m,m));
+ // In a linear field energy = 4 variance. Keep the ordinary
+ // estimate where a gradient explains little of the variation.
+ let trust=min(1.,energy/max(1.e-16,4.*variation));
+ let t=rowColour(cell[0].rgb,cell[1].rgb,cell[2].rgb,at.x);
+ let u=rowColour(cell[3].rgb,a,cell[5].rgb,at.x);
+ let v=rowColour(cell[6].rgb,cell[7].rgb,cell[8].rgb,at.x);
+ let base=rowColour(t,u,v,at.y);
+ // A difference of squared directional derivatives selects a
+ // diagonal through the four neighbours. Both triangulations have
+ // the same first moments. Only the mixed difference changes.
+ let right=at.x>=0.;let down=at.y>=0.;
+ let b=select(cell[3].rgb,cell[5].rgb,right);
+ let c=select(cell[1].rgb,cell[7].rgb,down);
+ let d=select(select(cell[0].rgb,cell[2].rgb,right),select(cell[6].rgb,cell[8].rgb,right),down);
+ let tilt=select(2.,-2.,right==down)*dot(gx,gy)/max(energy,1.e-16);
+ let q=abs(at);let area=q.x*q.y;
+ let change=tilt*select(area,min(q.x,q.y)-area,tilt>0.);
+ let corrected=clamp(base+change*(a+d-b-c),min(min(a,b),min(c,d)),max(max(a,b),max(c,d)));
+ return mix(regular,corrected,trust);
+}
+// The nine colours are a 3 by 3 table. On a vertical stroke the
+// column means explain its contrast, while the row means are nearly
+// constant. Narrow the footprint across the stroke as evidence arrives.
+// Keep it broad along the stroke. Unstructured noise has little reason
+// to narrow either axis.
+//
+// Column sums minus their shared mean add to zero. Two therefore
+// determine the third. Divide their squared length by three to get
+// the part of the sum of squares due to columns. Repeat for rows.
+// Luminance gives the direction, but all three channels supply noise.
+fn explained(cell:array<vec4f,9>,total:vec3f,squares:vec3f)->vec2f{
+ let centre=total/3.;
+ let x0=cell[0].rgb+cell[3].rgb+cell[6].rgb-centre;
+ let y0=cell[0].rgb+cell[1].rgb+cell[2].rgb-centre;
+ let x1=cell[1].rgb+cell[4].rgb+cell[7].rgb-centre;
+ let y1=cell[3].rgb+cell[4].rgb+cell[5].rgb-centre;
+ let a=vec2f(dot(x0,luma),dot(y0,luma));let b=vec2f(dot(x1,luma),dot(y1,luma));
+ let variance=max(0.,dot(squares-total*total/9.,luma));
+ return saturate((a*a+b*b+(a+b)*(a+b))/(3.*variance+.0001));
+}
+@group(0) @binding(3) var bottom:texture_2d<f32>;
+fn bedPoint(k:f32)->bool{return k>=320.&&k<384.&&fract(k)==.5;}
+// The water painter supplies four refracted coordinates. Follow
+// their interpolation to the screen pixel and remove the part the
+// coarse grid already carried. A constant bottom adds no colour.
+// Decline the correction across foam, banks and depth jumps.
+fn throughSurface(p:vec2i,delta:vec2f,r:f32,regular:vec3f)->vec3f{
+ if(u[2167]<=0.||r>=.92||textureDimensions(bottom).x<=1u){return regular;}
+ let a=textureLoad(sight,p,0);
+ if(!bedPoint(a.y)){return regular;}
+ let last=vec2i(size2())-1;
+ let dir=select(vec2i(-1),vec2i(1),delta>=vec2f(0.));
+ let q=clamp(p+dir,vec2i(0),last);
+ let b=textureLoad(sight,vec2i(q.x,p.y),0);
+ let c=textureLoad(sight,vec2i(p.x,q.y),0);
+ let d=textureLoad(sight,q,0);
+ if(!bedPoint(b.y)||!bedPoint(c.y)||!bedPoint(d.y)){return regular;}
+ let f=abs(delta);
+ let uv=.5+mix(mix(a.zw,b.zw,f.x),mix(c.zw,d.zw,f.x),f.y);
+ let detail=textureSampleLevel(bottom,smoothly,uv,0.);
+ let centre=textureSampleLevel(bottom,smoothly,.5+a.zw,0.);
+ let right=textureSampleLevel(bottom,smoothly,.5+b.zw,0.);
+ let down=textureSampleLevel(bottom,smoothly,.5+c.zw,0.);
+ let corner=textureSampleLevel(bottom,smoothly,.5+d.zw,0.);
+ let low=mix(mix(centre,right,f.x),mix(down,corner,f.x),f.y);
+ let scale=vec2f(textureDimensions(bottom));
+ let jump=max(length((b.zw-a.zw)*scale),length((c.zw-a.zw)*scale));
+ let keep=1.-smoothstep(.255,.75,abs(detail.a-low.a));
+ let direct=smoothstep(.11,.34,min(centre.a,detail.a));
+ let along=1.-smoothstep(6.,23.,jump*r);
+ let raw=regular/max(.001,1.-u[1027]*peak(regular));
+ let illumination=peak(raw)/max(.002,peak(low.rgb));
+ let strength=mix(0.6,0.44,smoothstep(.30,.56,r));
+ let gain=mix(strength,min(2.61,strength*illumination),0.34);
+ let change=clamp(gain*(detail.rgb-low.rgb),-(0.87*raw+vec3f(.0002)),1.175*raw+vec3f(.0002));
+ let seen=max(vec3f(0.),raw+change);
+ let printed=seen/(1.+u[1027]*peak(seen));
+ let weight=along*keep*direct*saturate(u[1083])*(1.-smoothstep(.68,.92,r));
+ return mix(regular,printed,weight);
+}
+
+@group(0) @binding(14) var coverage:texture_2d<f32>;
+fn meshSample(q:vec2i)->bool{return (textureLoad(bodyAt,q,0).x&0x82000000u)==0x82000000u;}
+// The silhouette has four area samples per display pixel, but no
+// light or depth. Recover the two colours from the lit neighbourhood.
+// Avoid a new edge if a nearer obstruction crosses the same patch.
+fn meshColour(at:vec2i,p:vec2i,across:vec2i,seen:array<vec4f,9>,delta:vec2f,r:f32,regular:vec3f)->vec3f{
+ if(textureDimensions(coverage).x<=1u){return regular;}
+ let area=textureLoad(coverage,at,0).r;
+ if(area==0.&&!meshSample(p)&&!meshSample(across)){return regular;}
+ let last=vec2i(size2())-1;
+ var part=vec4f(0.);var rest=vec4f(0.);
+ var closestBody=1.e10;var background=1.e10;
+ for(var i=0;i<9;i++){
+   let step=vec2i(i%3-1,i/3-1);
+   let q=clamp(p+step,vec2i(0),last);
+   let gap=vec2f(step)-delta;
+   let w=exp2(-3.6*dot(gap,gap));
+   let c=seen[i];
+   if(meshSample(q)){
+     part+=w*vec4f(c.rgb,1.);
+     closestBody=min(closestBody,c.a);
+   }else{
+     rest+=w*vec4f(c.rgb,1.);
+     background=min(background,c.a);
+   }
+ }
+ if(part.a==0.||rest.a==0.){return regular;}
+ let clear=smoothstep(.85*closestBody,.91*closestBody,background);
+ let covered=mix(rest.rgb/rest.a,part.rgb/part.a,area);
+ return mix(regular,covered,clear*saturate(u[1083])*(1.-smoothstep(.6,.8,r)));
+}
+
+@group(0) @binding(9) var blades:texture_2d<f32>;
+fn isBlade(q:vec2i)->bool{return (textureLoad(bodyAt,q,0).x&0x84000000u)==0x84000000u;}
+// A blade can slip entirely between the current samples. Estimate
+// its colour from the covered part of the ellipsoid, then prefer
+// the painter's light where it saw the same stem. The other pixels
+// tell us how much of the blade the bank or a nearer body hides.
+fn leafInk(at:vec2i,p:vec2i,across:vec2i,seen:array<vec4f,9>,delta:vec2f,r:f32,regular:vec3f)->vec3f{
+ if(textureDimensions(blades).x<=1u){return regular;}
+ let pigment=textureLoad(blades,at,0);
+ let area=pigment.a;
+ if(area==0.&&!isBlade(p)&&!isBlade(across)){return regular;}
+ let last=vec2i(size2())-1;
+ let chip=pigment.rgb/max(.001,area);
+ let range=max(.01,12.*chip.g/max(.025,1.-chip.g));
+ var fg=vec4f(0.);var bg=vec4f(0.);
+ var valid=0.;var far=0.;var total=0.;
+ for(var i=0;i<9;i++){
+   let step=vec2i(i%3-1,i/3-1);
+   let q=clamp(p+step,vec2i(0),last);
+   let gap=vec2f(step)-delta;
+   let w=exp2(-2.4*dot(gap,gap));
+   let c=seen[i];
+   total+=w;
+   if(isBlade(q)){
+     let matched=1.-smoothstep(.059,.20,abs(range-c.a)/max(c.a,.01));
+     fg+=(w+.035)*matched*vec4f(c.rgb,1.);
+     valid+=w*matched;
+   }else{
+     far+=w*smoothstep(.99*range,1.08*range,c.a);
+     bg+=w*vec4f(c.rgb,1.);
+   }
+ }
+ if(bg.a<.00001){return regular;}
+ let mean=1.-bg.a/total;
+ let hit=valid/total;
+ let open=far/bg.a;
+ let visible=open+(1.-open)*(.64*hit*smoothstep(0.,.21,hit)+.094*smoothstep(.03,.54,hit));
+ let weight=.85*area*visible;
+ let albedo=mix(vec3f(.024,.096,.045),vec3f(.28,.439,.068),saturate(chip.b));
+ let green=min(.82,.62*chip.r*chip.r);
+ let ideal=green/max(.001,u[1027])/albedo.g*albedo*vec3f(1.,1.,.84);
+ let trust=smoothstep(.002,.52,fg.a)*mix(.34,.78,smoothstep(.19,.83,area));
+ let colour=mix(ideal,fg.rgb/max(.00001,fg.a),trust);
+ let replace=smoothstep(.005,.18,mean)*mix(.2,1.,smoothstep(.05,.33,abs(weight-mean)));
+ let other=mix(regular,bg.rgb/bg.a,replace);
+ let guard=mix(1.,.12,smoothstep(.12,.78,mean));
+ let factor=.73*guard*saturate(u[1083])*(1.-smoothstep(.64,.89,r));
+ return mix(regular,mix(other,colour,weight),factor);
+}
+
+fn silhouette(m:vec3f,r:f32,at:vec2f)->f32{
+ // A half-plane can cut three rows at an axis, on a diagonal,
+ // or through one extra cell. Count the foreground cells and
+ // take their first moment about the centre. Other arrangements
+ // can be wire, a corner or two edges; keep the ordinary filter.
+ let k=min(m.z,9.-m.z);
+ let q=dot(m.xy,m.xy);
+ if(!((k==3.&&(q==9.||q==8.))||(k==4.&&q==10.))){return -1.;}
+ let g=abs(m.xy);
+ // When the short component is one, the edge lies between an
+ // axis and a diagonal. Use the tangent of their half angle.
+ let axis=sign(m.xy)*select(vec2f(1.),vec2f(.41421356),g==vec2f(1.));
+ // Three hits put the crossing halfway to the next row. With
+ // four, the extra cell moves the mean crossing by one third.
+ let b=select(.5,1./6.,k==4.);
+ let h=dot(at,axis)+select(-b,b,m.z>4.);
+ // In units of the painted grid the width includes both the
+ // projected screen pixel and the uncertainty between samples.
+ let width=sqrt(1.32*r*r+.44);
+ return smoothstep(-.5*width,.5*width,h);
+}
+// In a moving view the first pass has already measured the nearest
+// crossing of a triangle or box edge on a row or a column. Use it only
+// at an independently observed step in depth. A shirt seam or the
+// diagonal of a wall can have a crossing without such a step.
+@group(0) @binding(12) var borders:texture_2d<f32>;
+fn borderWord(p:vec2i)->f32{return round(255.*textureLoad(borders,p,0).x);}
+// The forward axis points into the near surface. The crossing must
+// lie between its first sample and the next one towards the background.
+fn borderCut(p:vec2i,axis:vec2i,k:i32)->f32{
+ let code=borderWord(p+k*axis);
+ let across=axis.y==0;
+ if(code==0.||across!=(code<128.)){return 4.;}
+ let d=(code-select(191.,64.,across))*f32(axis.x+axis.y)/63.;
+ return select(4.,f32(k)+d,d<=0.);
+}
+// Fraction of a square on the positive side of a straight edge. The
+// distribution of x + slope*y across a unit square is a trapezoid.
+fn squareCover(h:f32,slope:f32)->f32{
+ let s=min(1.,abs(slope));
+ let left=max(0.,.5+.5*s-abs(h));
+ let a=min(s,left);
+ let small=.5*a*a/max(.00001,s)+max(0.,left-s);
+ return select(small,1.-small,h>0.);
+}
+// The nearest sample on the near side carries the subpixel
+// crossing and a normal. Only follow it when the surrounding
+// depth samples agree about which way the outline runs.
+fn localEdge(p:vec2i,index:i32,m:vec3f,r:f32,delta:vec2f)->f32{
+ if(m.z<2.||m.z>7.||index<0){return -1.;}
+ let step=vec2i(index%3-1,index/3-1);
+ let pair=round(255.*textureLoad(borders,p+step,0).xy);
+ if(pair.y==0.||pair.x==0.){return -1.;}
+ let row=pair.x<128.;
+ let positive=pair.y>=128.;
+ let t=abs(pair.x-select(191.,64.,row))/63.;
+ let slope=(pair.y-select(64.,191.,positive))/63.;
+ let normal=select(1.,-1.,positive)*select(vec2f(slope,1.),vec2f(1.,slope),row);
+ let agree=dot(normal,m.xy);
+ if(agree<=0.||agree*agree<.62*dot(normal,normal)*dot(m.xy,m.xy)){return -1.;}
+ let at=t-dot(normal,vec2f(step));
+ // For each of the nine samples, a mismatch costs its distance
+ // to the estimated line, measured along the larger axis. The
+ // sum over all positive distances minus the signed sum over
+ // foreground samples counts every mismatch exactly once.
+ let q=abs(slope);
+ let y=vec3f(at-1.,at,at+1.);
+ let mass=max(y,vec3f(0.))+max(y-q,vec3f(0.))+max(y+q,vec3f(0.));
+ let cost=dot(mass,vec3f(1.))-agree-at*m.z;
+ let reach=delta-vec2f(step);
+ // A convex outline can curve away from distant samples.
+ // Give it more room close to the measured crossing.
+ if(cost>.08+.42*max(0.,1.-dot(reach,reach))){return -1.;}
+ return squareCover((at+dot(normal,delta))/r,slope);
+}
+fn measuredEdge(p:vec2i,m:vec3f,r:f32,delta:vec2f)->f32{
+ if(any(p<=vec2i(0))||any(p+vec2i(1)>=vec2i(textureDimensions(borders)))){return -1.;}
+ let diagonal=abs(m.x)==abs(m.y);
+ let home=i32(m.z<4.5);
+ let way=select(vec2i(1),vec2i(-1),m.xy<vec2f(0.));
+ var across=abs(m.x)>abs(m.y);
+ if(diagonal){across=borderWord(p+vec2i(home*way.x,0))<128.;}
+ let axis=select(vec2i(0,way.y),vec2i(way.x,0),across);
+ let side=way-axis;
+ var start=borderCut(p,axis,home);
+ if(start>2.){return -1.;}
+ var slope=0.;
+ let beside=dot(m.xy,m.xy)==5.;
+ if(diagonal||beside){
+   // Two boundary samples, one row apart. Check that extending
+   // this line through the third row predicts all three samples.
+   let step=2*home-1;
+   let end=borderCut(p+side*step,axis,select(1-home,home,beside));
+   slope=(start-end)*f32(step);
+   let inside=abs(start);
+   let low=select(max(inside,1.-inside),1.-inside,beside);
+   if(end>2.||slope<low-.03||slope>select(1.01,inside+.03,beside)){return -1.;}
+ }else{
+   // Three samples. On a shallow slant the outside row on one
+   // side has one extra foreground sample. Reject a broken line.
+   let tilted=m.x*m.y!=0.;
+   let low=borderCut(p-side,axis,select(home,1,tilted));
+   let high=borderCut(p+side,axis,select(home,0,tilted));
+   slope=.5*(low-high);
+   if(abs(low+high-2.*start)>.07||abs(slope)>select(.53,1.01,tilted)||(tilted&&slope<0.)){return -1.;}
+   start=(low+high+start)/3.;
+ }
+ let h=dot(delta,vec2f(axis)+slope*vec2f(side))-start;
+ return squareCover(h/r,slope);
 }
 @fragment fn fragment(@builtin(position) at:vec4f)->@location(0) vec4f{
  let ratio=u[1106];
@@ -566,25 +1066,56 @@ struct Point{@location(0) seen:vec4f,@location(1) kept:vec4f}
  let p=clamp(vec2i(floor(here)),vec2i(0),last);
  var seen=array<vec4f,9>();
  var mean=vec3f(0.);var square=vec3f(0.);var low=vec3f(1.e9);var high=vec3f(0.);
- var near=1.e9;var front=p;
+ var near=1.e9;var front=p;var across=p;
+ var furthest=0.;var closest=1.e9;
  var told=vec4f(0.);var same=vec3f(0.);var pair=0.;var spreadThere=0.;var spreadHere=0.;
+ var shifts=vec2f(0.);var travel=0.;
  for(var i=0;i<9;i++){
    let q=clamp(p+vec2i(i%3-1,i/3-1),vec2i(0),last);
    let c=textureLoad(points,q,0);
-   let gap=(vec2f(q)+.5-here)/ratio;
-   seen[i]=vec4f(c.rgb,dot(gap,gap));
+   let gap=vec2f(q)+.5-here;
+   if(c.a<closest){across=q;}
+   seen[i]=c;furthest=max(furthest,c.a);closest=min(closest,c.a);
    mean+=c.rgb;square+=c.rgb*c.rgb;low=min(low,c.rgb);high=max(high,c.rgb);
-   let o=textureLoad(witness,q,0);
+   var o=textureLoad(witness,q,0);
+   // Only a nonzero displacement carries more than the visibility bit.
+   if(abs(o.a)>1.){
+     if(o.a<=1024.&&o.a>0.){
+       let flow=motionOf(o.a);
+       shifts+=flow;travel+=dot(flow,flow);
+     }
+     o.a=select(0.,1.,o.a>0.);
+   }
    told+=o;same+=o.a*c.rgb;pair+=dot(o.rgb,c.rgb);spreadThere+=dot(o.rgb,o.rgb);spreadHere+=o.a*dot(c.rgb,c.rgb);
-   if(c.a<near&&max(abs(gap.x),abs(gap.y))<.5/ratio+.5){near=c.a;front=q;}
+   if(c.a<near&&max(abs(gap.x),abs(gap.y))<.5+.5*ratio){near=c.a;front=q;}
  }
  // An outline moves with what stands in front, as far as the pixel reaches into its
  // area. What lies beside it does not. Within one surface there is no outline, and
  // every pixel goes where its own place goes: near the edge of the Earth, or on a road
  // that runs away from the eye, its closest neighbour moves faster.
- if(textureLoad(tags,p,0).y==textureLoad(tags,front,0).y){front=p;}
- var n=0.;var old=vec3f(0.);var left=vec2f(1.);
- if(flag(64u)&&u[1039]>.5){
+ let name=textureLoad(tags,p,0).y;
+ if(name==textureLoad(tags,front,0).y){front=p;}
+ // A gap in a canopy moves with the branches around it. Project
+ // that outline at the nearest leaf, even for a sample of the sky.
+ // The greater the parallax across the gap, the less we know about
+ // the background colour now visible through it.
+ var parallax=0.;
+ if(u[1]==6.&&ratio<.94&&u[1083]>0.&&seen[4].a>closest*1.17&&all(front==p)){
+   let kind=textureLoad(tags,across,0).y;
+   let eye=length(vec3f(u[1058],u[1059],u[1060]));
+   let slide=eye*u[1061]*(1./max(.00001,closest)-1./seen[4].a);
+   if(foliage(kind)&&slide>0.&&slide<=12.){
+     front=across;
+     parallax=smoothstep(0.,.5,slide);
+   }
+ }
+ var n=0.;var old=vec3f(0.);var left=vec2f(1.);var renew=0.;
+ var detail=0.;var offset=vec3f(0.);var resampled=0.;var prediction=0.;
+ // A visible witness holds the old colour and its motion word.
+ // If it is absent, skip the projection and all history filtering.
+ var source=vec4f(0.);
+ if(flag(64u)&&u[1039]>.5){source=textureLoad(witness,front,0);}
+ if(source.a>0.){
    let tag=textureLoad(tags,front,0).xy;let ground=textureLoad(sight,front,0);
    let s=surface(vec4f(abs(tag.x),tag.y,select(vec2f(0.),ground.zw,ground.y==tag.y)));
    var z=abs(tag.x);let way=cloudsAt(front,z);
@@ -600,14 +1131,126 @@ struct Point{@location(0) seen:vec4f,@location(1) kept:vec4f}
      let known=both*both/((a.y-a.x*a.x+.00001)*(a.w-light*light+.00001));
      z=between(z,way,smoothstep(.5,.9,known));
    }
-   let q=before(here,z,s);
-   let spot=(q.xy+vec2f(u[1110],u[1111])-.5*size1())/u[1107]+.5*shownSize();
-   if(!s.deformed&&q.z>0.&&all(spot>vec2f(0.))&&all(spot<shownSize())){
+   let turn=turnAt(front);
+   let q=bodyBefore(here,z,s,turn);
+   let prior=vec2f(textureDimensions(past));
+   let spot=(q.xy+vec2f(u[1110],u[1111])-.5*size1())/u[1107]+.5*prior;
+   if(!s.deformed&&q.z>0.&&all(spot>vec2f(0.))&&all(spot<prior)){
      let book=ledgerOf(textureLoad(past,vec2i(spot),0).a);
-     old=pictureAt(spot);n=min(book.n,min(6.,2.*s.life))*textureLoad(witness,front,0).a;left=book.left*passes(spot);
-     mean/=9.;
-     let spread=1.25*sqrt(max(vec3f(0.),square/9.-mean*mean));
-     let least=max(low,mean-spread);let greatest=min(high,mean+spread);
+     old=pictureAt(spot);n=min(book.n,min(6.,2.*s.life));
+     // Count evidence per output pixel. Enlarging the picture
+     // spreads the same observations over more pixels.
+     n*=min(1.,sq(prior.x/shownSize().x));
+     n*=1.-.55*parallax;
+     let clarity=passes(spot);left=book.left*clarity;
+     resampled=smoothstep(.002,.034,1.-clarity.x*clarity.y);
+     // A rigid transform explains a bobbing head but does not explain
+     // a passing shadow. A wave can change its reflection in place.
+     // Compare reprojected samples with what this frame actually saw,
+     // relative to contrast within the patch. Reset fastest on water.
+     let waves=u[1038]!=0.&&((tag.y>=320.&&tag.y<384.)||tag.y==1728.);
+     // Even a stationary wall needs a fresh picture when a moving
+     // object uncovered part of it. The four old depth samples can
+     // straddle the edge. Require both missing neighbours and a
+     // disagreement at the samples that *were* visible.
+     // A porous silhouette (leaves against the sky) can also lose
+     // neighbours. Only infer a reveal on one depth layer.
+     let oneLayer=furthest<=1.125*closest;
+     let uncovered=told.a<8.5&&oneLayer;
+     let paused=u[1]==6.&&ratio<.94&&u[1038]==0.;
+     let changing=!paused&&(turn>0u||!s.still||s.life<=2.||waves);
+     // The previous picture predicts the colour at the display pixel
+     // (old) and at the nearest new sample (source). On a stable
+     // surface the difference estimates the change across that gap.
+     // Compare all nine readings after removing the mean. Twice the
+     // covariance over the sum of the energies approaches one for the
+     // same pattern, even under a uniform shift in light.
+     // Reflecting pavement, light emitters and moving objects can
+     // carry patterns independent of the geometric motion of the patch.
+     let kind=i32(abs(tag.y)/64.)-1;
+     let wet=(kind==0||kind==3||kind==16)&&u[48]>.05;
+     if(u[1]==6.&&ratio<1.&&u[1083]>0.&&oneLayer&&!uncovered&&all(front==p)){
+       let scatter=max(0.,spreadThere+spreadHere-(dot(told.rgb,told.rgb)+dot(same,same))/9.);
+       let cov=max(0.,pair-dot(same,told.rgb)/9.);
+       prediction=2.*cov/(scatter+.00025);
+     }
+     if(prediction>.08&&!changing&&s.life>6.&&s.grain<=.02&&!wet&&kind!=8){
+       let agreement=smoothstep(.10,.62,prediction);
+       // Resampling loses amplitude in each axis. Count the surviving
+       // contrast power as evidence for this feature on the next grid.
+       n*=mix(1.,sq(clarity.x*clarity.y),agreement);
+       offset=old-source.rgb;
+       let shoulder=u[1027]*max(peak(old),peak(high));
+       detail=agreement*(1.-smoothstep(.46,.88,shoulder));
+     }
+     // Uniform motion, even a fast turn, preserves the outline.
+     // Motion variance flags places where surfaces cross one another.
+     let count=max(1.,told.a);
+     let drift=max(0.,travel-dot(shifts,shifts)/count)/(36.*count);
+     let movingEdge=smoothstep(.003,.095,drift);
+     if(uncovered||changing||movingEdge>0.){
+       let err=max(0.,spreadHere-2.*pair+spreadThere);
+       let own=max(0.,spreadHere-dot(same,same)/count);
+       let rim=smoothstep(1.04*closest,1.15*closest,furthest);
+       let change=err/(own+.0005);
+       let conflict=select(smoothstep(.035,.29,change),smoothstep(.20,.99,change),turn!=0u);
+       if(uncovered){n*=1.-conflict;}
+       if(changing||movingEdge>0.){
+         let solid=u[1]==6.&&!waves&&s.life>2.;
+         let test=select(0.,smoothstep(.01,.13,change),waves);
+         let mismatch=max(movingEdge,1.-smoothstep(3.,8.,told.a));
+         var response=max(rim,max(conflict,test));
+         if(solid){
+           // The predicted colour can be uncertain because it was
+           // last measured on a coarser grid. Use the energy on both
+           // grids. The old one counts less when it disagrees.
+           let was=max(0.,spreadThere-dot(told.rgb,told.rgb)/count);
+           let diff=err/(own+.50*was+.0005);
+           let reveal=smoothstep(.18,.90,diff);
+           let motion=rim*mismatch;
+           let drop=1.-smoothstep(3.,7.,told.a);
+           response=max(drop*conflict,max(reveal*(.44+.56*mismatch),motion*(.38+.62*reveal)));
+         }
+         renew=response*(1.-smoothstep(.62,1.,ratio));
+         if(waves&&u[1]==6.&&ratio<.94&&u[1083]>0.){
+           // A ripple changes its reflection without necessarily
+           // revealing a new surface. Compare prediction error with
+           // the energy of the pattern in both frames.
+           let known=max(0.,spreadThere-dot(told.rgb,told.rgb)/count);
+           let both=known+own+.0009;
+           let difference=err/both;
+           let refresh=mix(.22,1.,smoothstep(.12,.84,difference));
+           let moving=max(rim*mismatch,smoothstep(1.125*closest,1.38*closest,furthest));
+           // Preserve a flash that affects only one of the nine points.
+           let hot=dot(source.rgb-seen[4].rgb,source.rgb-seen[4].rgb);
+           let lost=smoothstep(.20,1.11,hot*count/both)*smoothstep(.00015,.007,hot);
+           let rethink=max(moving,max(refresh,lost));
+           renew=mix(renew,(1.-smoothstep(.62,1.,ratio))*rethink,1.-smoothstep(.70,.94,ratio));
+           // Correct the light carried by all the points together.
+           // Limit the lifetime of a displaced reflection.
+           let driftLight=(same-told.rgb)/count;
+           let evidence=dot(driftLight,driftLight)/(err/count+.00016);
+           old=clamp(old+driftLight*smoothstep(.22,.72,evidence)*.72,min(old,low),max(old,high));
+           n=min(n,1.);
+         }
+       }
+     }else if(u[1038]!=0.&&ratio<1.&&oneLayer){
+       // A changing lamp adds light to a stationary surface. Retain
+       // its fine pattern when all nine witnesses agree on the shift.
+       // Squared mean over mean square is one for a shared change and
+       // about 1/9 for independent errors. Include a .01 noise floor
+       // per colour channel in the compressed image.
+       let drift=same-told.rgb;
+       let total=max(0.,spreadHere-2.*pair+spreadThere);
+       let coherence=dot(drift,drift)/(9.*total+.0243);
+       if(coherence>.68){
+         let lit=clamp(old+drift/9.,min(old,low),max(old,high));
+         old=mix(old,lit,smoothstep(.68,.89,coherence)*(1.-smoothstep(.68,1.,ratio)));
+       }
+     }
+     let avg=mean/9.;
+     let spread=1.25*sqrt(max(vec3f(0.),square/9.-avg*avg));
+     let least=max(low,avg-spread);let greatest=min(high,avg+spread);
      let middle=.5*(least+greatest);let extent=.5*(greatest-least)+.0005;
      let over=peak(abs(old-middle)/extent);
      if(over>1.&&n>0.){
@@ -633,13 +1276,144 @@ struct Point{@location(0) seen:vec4f,@location(1) kept:vec4f}
  // As long as little is known, a point speaks for all pixels around it. The
  // more a pixel has seen, the closer a point must come to count. So a new
  // outline starts soft and grows sharp, and never breaks into dots.
- let reach=5.8*mix(ratio*ratio,1.,n/(n+3.));
+ let reach=mix(5.8*mix(ratio*ratio,1.,n/(n+3.)),4.6*ratio*ratio,renew);
+ // The Gaussian separates. Six one-dimensional terms also give
+ // the mass of new evidence, including duplicated border texels.
+ let delta=here-vec2f(p)-.5;
+ let neg=delta+min(vec2f(1.),vec2f(p));
+ let pos=delta-min(vec2f(1.),vec2f(last-p));
+ var profile=vec2f(reach);
+ if(ratio<1.&&u[1083]>0.){
+   let gain=max(0.,reach-5.8*ratio*ratio);
+   let axis=explained(seen,mean,square);
+   profile-=gain*(1.-axis);
+   // A vertical rail varies across columns. Its samples can be
+   // averaged along the rail. A diagonal pattern varies in both
+   // directions. At coarse scales, preserve contrast in both.
+   if(prediction>.035&&ratio<.5&&n>.10){
+     let both=max(0.,1.-axis.x-axis.y);
+     let trust=.9*saturate(u[1083])*(1.-renew)*(1.-smoothstep(.32,.5,ratio))*smoothstep(.035,.54,prediction);
+     profile+=trust*gain*both*(1.-.89*smoothstep(.35,.86,u[1027]*peak(high)));
+   }
+ }
+ let scale=-profile/(ratio*ratio);
+ let a0=exp2(scale*neg*neg);let a1=exp2(scale*delta*delta);let a2=exp2(scale*pos*pos);
+ let wx=vec3f(a0.x,a1.x,a2.x);let wy=vec3f(a0.y,a1.y,a2.y);
  var sum=vec4f(1.e-6*mean/9.,1.e-6);
- for(var i=0;i<9;i++){let w=exp2(-reach*seen[i].w);sum+=w*vec4f(seen[i].rgb,1.);}
+ if(furthest>1.125*closest&&ratio<.94&&u[1083]>0.){
+   // Geometric mean treats equal depth ratios alike at every distance.
+   // Preserve texture on either side. Only change the relative areas.
+   var f=vec4f(0.);var b=vec4f(0.);var m=vec3f(0.);
+   var close=vec3f(0.);
+   var best=0.;var index=-1;
+   let mid=sqrt(furthest*closest);
+   for(var i=0;i<9;i++){
+     let w=wx[i%3]*wy[i/3]*vec4f(seen[i].rgb,1.);
+     if(seen[i].a<mid){
+       if(w.a>best){index=i;best=w.a;}
+       close+=seen[i].rgb;f+=w;m+=vec3f(vec2f(f32(i%3-1),f32(i/3-1)),1.);
+     }else{b+=w;}
+   }
+   sum+=f+b;
+   let coarse=silhouette(m,ratio,delta);
+   let two=min(m.z,9.-m.z)==2.&&dot(m.xy,m.xy)==5.;
+   var cut=-1.;
+   if(u[1]==6.){
+     cut=localEdge(p,index,m,ratio,delta);
+     if(cut<0.&&(coarse>=0.||two)){cut=measuredEdge(p,m,ratio,delta);}
+   }
+   let part=select(coarse,cut,cut>=0.);
+   if(part>=0.&&(cut>=0.||min(f.a,b.a)>1.e-6)){
+     var trust=0.;
+     if(cut>=0.){
+       // Only give the crossing control of the pixel when grouping
+       // the colours by depth explains their variance. The extra
+       // weight keeps both sides defined at a grazing crossing.
+       let contrast=close-m.z/9.*mean;
+       let total=dot(vec3f(1.),square)-dot(mean,mean)/9.;
+       let within=9.*dot(contrast,contrast)/(m.z*(9.-m.z));
+       let fraction=within/(max(0.,total)+.00003);
+       trust=smoothstep(.36,.89,fraction)*(1.-smoothstep(.64,.94,ratio));
+       f+=vec4f(close,m.z)*1.e-6;
+       b+=vec4f(mean-close,9.-m.z)*1.e-6;
+       n=mix(n,min(.01*sum.a,n),trust);
+     }
+     let c=mix(b.rgb/b.a,f.rgb/f.a,part);
+     let strength=saturate(u[1083])*(1.-smoothstep(.64,.94,ratio))*mix(1./(1.+n*(1.-renew)),1.,trust);
+     sum=vec4f(mix(sum.rgb,c*sum.a,strength),sum.a);
+   }
+ }else{
+   let mass=a0+a1+a2;
+   let top=wx.x*seen[0].rgb+wx.y*seen[1].rgb+wx.z*seen[2].rgb;
+   let centre=wx.x*seen[3].rgb+wx.y*seen[4].rgb+wx.z*seen[5].rgb;
+   let bottom=wx.x*seen[6].rgb+wx.y*seen[7].rgb+wx.z*seen[8].rgb;
+   sum+=vec4f(wy.x*top+wy.y*centre+wy.z*bottom,mass.x*mass.y);
+   // Only the centre sample gets that correction, with its original
+   // weight. Stay inside the measured range before mixing in a cold
+   // estimate. Leave bright lamps close to the exposure limit alone.
+   if(detail>0.){
+     let part=detail*smoothstep(.25,1.25,n)*saturate(u[1083]);
+     let c=seen[4].rgb;
+     let adjusted=clamp(c+offset,low,high);
+     sum=vec4f(sum.rgb+(part*a1.x*a1.y)*(adjusted-c),sum.a);
+   }
+   let fresh=saturate(u[1083])*max(renew,1.-smoothstep(0.,1.5,n));
+   if(fresh>0.){
+     let local=freshColour(seen,clamp(delta,vec2f(-.5),vec2f(.5)),sum.rgb/sum.a);
+     sum=vec4f(mix(sum.rgb,local*sum.a,fresh),sum.a);
+   }
+ }
+ // Bound the fraction of stale evidence even when a pixel fell
+ // midway between the four new points. Let the display recover less
+ // high frequency contrast where that would amplify sparse samples.
+ n=mix(n,min(n,.32*sum.a),renew);
  let all=n+sum.a;
- let book=Ledger(min(6.,all),(left*n+exp(-.89/reach)*sum.a)/all);
+ var colour=(old*n+sum.rgb)/all;
+ var fidelity=0.;
+ // The old picture predicts both this display pixel and the
+ // nearest point on the new grid. Move their *difference* along
+ // with the surface. The new point corrects the old prediction
+ // at its own site, with the same spatial support as the sample.
+ // On a static image reduce the correction as evidence accumulates.
+ // At a new boundary, wait for nine points with consistent contrast.
+ if(prediction>.15&&ratio<.86&&n>.15&&renew<.82){
+   let agreement=smoothstep(.15,.80,prediction);
+   let centre=a1.x*a1.y;
+   let gain=u[1027];
+   let error=seen[4].rgb-source.rgb;
+   let change=error*min(centre,.36/max(.0001,gain*peak(abs(error))));
+   let estimate=clamp(old+change,low,high);
+   let support=smoothstep(.06,.76,centre)*smoothstep(.15,.72,n);
+   // A sample on an otherwise stationary picture confirms more
+   // than it changes. A fractional pan repeatedly resamples the
+   // feature, so keep correcting it even after many observations.
+   let rate=mix(.48/(1.+.68*n),.68,resampled)*(1.-.82*smoothstep(.38,.86,gain*peak(high)));
+   let strength=rate*agreement*support*(1.-renew)*
+     (1.-smoothstep(.74,.86,ratio))*saturate(u[1083]);
+   // Reversing the compression magnifies a change close to white.
+   let increase=gain*max(0.,peak(estimate)-peak(colour));
+   let room=max(0.,1.-gain*peak(colour));
+   fidelity=min(strength*smoothstep(.08,.36,room),.08*room/max(.0001,increase));
+   colour=mix(colour,estimate,fidelity);
+ }
+ if(u[1]==6.&&u[1083]>0.&&ratio<.94&&name>=448.&&name<512.&&!any(front!=p)){
+   // A nearer object can hide the edge of an illuminated stroke.
+   // Preserve its shadow when the fit would create a bright patch.
+   let ink=printed(p,(at.xy-.5*shownSize())*ratio,last,colour);
+   let hidden=seen[4].a>1.09*closest;
+   let shade=smoothstep(.013,.19,u[1027]*(peak(ink)-peak(colour)));
+   colour=mix(ink,colour,select(0.,shade,hidden));
+ }
+ if(u[1]==6.&&u[2167]>0.&&flag(1024u)&&u[1083]>0.&&ratio<.92){
+   colour=throughSurface(p,delta,ratio,colour);
+   colour=leafInk(vec2i(at.xy),p,across,seen,delta,ratio,colour);
+   colour=meshColour(vec2i(at.xy),p,across,seen,delta,ratio,colour);
+ }
+ // Record how much contrast each direction has retained.
+ let transfer=mix(exp(vec2f(-.89)/profile),vec2f(.815),renew);
+ let book=Ledger(min(6.,all),mix((left*n+transfer*sum.a)/all,vec2f(1.),.58*fidelity));
  let chance=chances(at.xy);
- return vec4f(asHalf((old*n+sum.rgb)/all,chance.z),alphaOf(book,chance));
+ return vec4f(asHalf(colour,chance.z),alphaOf(book,chance));
 }
 
 // A beam puts an even grid of readings on the film, alone or with some light.

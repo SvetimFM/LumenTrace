@@ -1,9 +1,10 @@
-import {C,TAU,clamp,rad,dir,dist,polar,lineFoot,corners,contains,world,emit,palettes,buildingAt} from './engine.js?v=1f299a82ae99';
-import {diagram} from './render.js?v=1f299a82ae99'
-import {panel} from './lab-panel.js?v=1f299a82ae99'
-import {loadPlan,instrumentAt} from './light-table.js?v=1f299a82ae99'
-import {runClock} from './clock.js?v=1f299a82ae99'
-import {cities,levels,level} from './puzzles.js?v=1f299a82ae99';
+import {C,TAU,clamp,rad,dir,dist,polar,lineFoot,corners,contains,world,emit,palettes,buildingAt} from './engine.js?v=a24778a34563';
+import {diagram} from './render.js?v=a24778a34563'
+import {panel} from './lab-panel.js?v=a24778a34563'
+import {loadPlan,instrumentAt} from './light-table.js?v=a24778a34563'
+import {waveLink} from './wave-city.js?v=a24778a34563'
+import {runClock} from './clock.js?v=a24778a34563'
+import {cities,levels,level} from './puzzles.js?v=a24778a34563';
 export function editInstrument(scene,commit){
   const host=document.createElement('div')
   host.id='experiment'
@@ -18,6 +19,13 @@ export function editInstrument(scene,commit){
   document.body.append(host)
   const {view,resize,screen,worldPos,aimPoint,drawMap,drawLight,drawInk,fade,mini}=diagram(root)
   let opening=scene.experiment
+  // Back from the wave simulator can create a fresh document if the
+  // browser has evicted this editor. Restore just that history entry.
+  if(history.state?.waveReturn){
+    const {waveReturn,...other}=history.state
+    history.replaceState(other,'')
+    if(performance.getEntriesByType('navigation')[0]?.type==='back_forward')opening=waveReturn
+  }
 
   const list=$('cityList'),modal=$('modal'),canvas=$('ink'),mobile=()=>innerWidth<=640,small=()=>innerWidth<850||innerHeight<620;
   const clone=o=>JSON.parse(JSON.stringify(o)),deg=a=>(a*180/Math.PI%360+360)%360;
@@ -200,6 +208,7 @@ export function editInstrument(scene,commit){
       if(state.game)$('challenges').querySelector('span').textContent='Levels';
       else $('challenges').querySelector('span').textContent='Challenges';
       setCompact(small());chooseTool('move');controls();playUI();historyUI();request();
+      $('waves').disabled=false
       $('loader').hidden=true
     }catch(err){
       console.error(err);
@@ -368,6 +377,11 @@ export function editInstrument(scene,commit){
   $('closePulse').onclick=endPulse;
   $('photo').onclick=()=>close(true);
   $('camera').onclick=()=>close()
+  $('waves').onclick=()=>{
+    const current=model()
+    try{history.replaceState({...history.state,waveReturn:current},'')}catch{}
+    location.assign(waveLink(current))
+  }
   let ctx=null,audible=false;
   function sound(type,value=0){
     if(!audible||!ctx)return;
@@ -599,6 +613,7 @@ export function editInstrument(scene,commit){
     <details><summary>Read the optics</summary><p>Inspect a bright path and step through its segments. Angles are measured from the dotted surface normal. A mirror sends light out at the same angle it arrived. In a prism, Snell’s law gives n₁ sin θ₁ = n₂ sin θ₂. At a steep enough exit angle all the light reflects back inside.</p>
     <p>Each wall multiplies the remaining power by Reflectivity. At 80%, five bounces leave about 33%. Drawn mirrors retain 98.5% and glass transmits 96% per crossing. A ray stops at the bounce limit, 1,400 m, 64 segments or negligible power.</p></details>
     <details><summary>Sweep the streets</summary><p>Sweep temporarily turns each source into a rotating scanner. Its trail shows the last few directions and how their paths diverge. Try 0.25× speed, then pause on a reflection. Tap Sweep again to return to your original lights.</p></details>
+    <details><summary>Try Waves</summary><p>Open the plan at radio wavelengths to watch waves bend around corners and interfere. Each light becomes a point source. Buildings and mirrors become conducting walls. Prisms become glass. Edits transfer in this tab when session storage is available.</p></details>
     <details><summary>Freeze a pulse</summary><p>Pulse launches the rays together. Pause and scrub to compare their progress. Flight time is the sum of n × distance / c, with c ≈ 0.300 m/ns. At 1× playback, one real second represents 550 nanoseconds. The flowing dots in continuous mode are decorative.</p></details>
     <details><summary>What the map models</summary><p>A horizontal slice through simplified building exteriors. Every façade acts like a perfect flat mirror with a power loss. Real materials, roof heights, interior courtyards, diffraction and scattering are omitted. Local map distances are approximate.</p><p>The spectrum wheel assigns colors by direction. A white or spectrum laser uses 21 samples in scenes with prisms. Glass dispersion is exaggerated to make separation visible. Glow and brightness are illustrative. Keep prisms separate for clean refraction.</p>
     <p>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> under ODbL 1.0. <a href="./cities/${link}.json" download>Download this map</a>.</p></details>

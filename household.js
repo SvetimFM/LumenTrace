@@ -333,7 +333,7 @@ export const household={
    box .01 .47 .3 .47 .035 .69 cotton $6a8aa8
    box 0 .465 -.44 .455 .03 .1 cotton #f6f4ee
    hull 0 .52 -.75 .31 .07 .2 cotton #f6f4ee =pillow t-8`},
- 'bed.single.unmade':{title:'Bed that nobody has made',group:'Beds',high:.85,seats:[[.45,.5,.5,90]],parts:`
+ 'bed.single.unmade':{title:'Bed that nobody has made',group:'Beds',high:.85,seats:[[.45,.57,.5,90]],parts:`
    box 0 .42 -1.015 .47 .42 .015 ?pine #c9a06a
    box 0 .24 1.015 .47 .14 .015 ?pine #c9a06a
    box 0 .24 0 .012 .08 1 ?pine #c9a06a *2:.916
@@ -356,7 +356,7 @@ export const household={
    hull -.34 .56 -.76 .31 .075 .2 cotton #f6f4ee =pillow t-10
    hull .34 .56 -.76 .31 .075 .2 cotton #f6f4ee =pillow t-10
    hull .05 .63 -.6 .21 .06 .15 ?wool-carpet $c98a4a =pillow t-25 @1`},
- 'bed.double.unmade':{title:'Double bed, slept in',group:'Beds',high:.95,seats:[[.8,.5,.4,90]],parts:`
+ 'bed.double.unmade':{title:'Double bed, slept in',group:'Beds',high:.95,seats:[[.8,.61,.4,90]],parts:`
    box 0 .48 -1.02 .82 .48 .02 ?oak
    box 0 .2 0 .8 .09 1.01 ?oak
    box 0 .055 0 .03 .055 .03 ?oak *2:1.5 *2:0:0:1.8
@@ -369,7 +369,7 @@ export const household={
    hull -.4 .54 -.72 .33 .08 .2 cotton #f6f4ee =pillow r-10 t-14
    hull .36 .53 -.76 .33 .075 .2 cotton #f6f4ee =pillow r16
    box .5 .505 -.35 .09 .012 .13 paper #f0ece0|3a6a8a|c84a3a r25 @1`},
- bunk:{id:1022,title:'Bunk bed',group:'Beds',size:[0,[1.5,1.75],2.06],source:'EN 747: a rail 16 cm above the mattress at least. EN 1334: 90 x 200 cm',high:1.65,seats:[[.4,.42,.2,90]],parts:`
+ bunk:{id:1022,title:'Bunk bed',group:'Beds',size:[0,[1.5,1.75],2.06],source:'EN 747: a rail 16 cm above the mattress at least. EN 1334: 90 x 200 cm',high:1.65,seats:[[.4,.45,.2,90]],parts:`
    box 0 .82 0 .03 .82 .03 ?pine $d8b078 *2:.93 *2:0:0:2
    box 0 .26 0 .012 .06 1 ?pine $d8b078 *2:.93
    box 0 1.16 0 .012 .06 1 ?pine $d8b078 *2:.93
@@ -477,7 +477,7 @@ export const household={
    log 0 1.48 -.16 .1 .006 .1 porcelain #f0ece2|3a5a8a|dfe6ea *5:.22 t-8
    log 0 1.8 -.16 .1 .006 .1 porcelain #f0ece2|3a5a8a|dfe6ea *5:.22 t-8
    rod 0 .965 -.12 .04 .045 .04 porcelain #f0ece2|c8a04a *5:.2 @1`},
- 'sofa.soft':{id:1032,title:'Sofa with cushions',group:'Seats',size:[0,0,0],source:'',high:.82,seats:[[-.55,.44,.08,0],[.0,.44,.08,0],[.55,.44,.08,0]],parts:`
+ 'sofa.soft':{id:1032,title:'Sofa with cushions',group:'Seats',size:[0,0,0],source:'',high:.82,seats:[[-.55,.465,.08,0],[.0,.465,.08,0],[.55,.465,.08,0]],parts:`
    box 0 .2 0 1 .12 .42 ?linen $8a9298
    box 0 .04 0 .025 .04 .025 oak #8a6238 *2:1.8 *2:0:0:.7
    hull -.41 .38 .07 .41 .085 .37 ?linen $8a9298 =pillow
@@ -499,7 +499,7 @@ export const household={
    hull -.66 .4 0 .08 .18 .38 ?velvet $3f5a4a =pillow
    hull .66 .4 0 .08 .18 .38 ?velvet $3f5a4a =pillow
    hull .36 .54 -.1 .18 .17 .06 cotton #e8dcc0|c98a3a|a8402c|2a3a5a =pillow t-24 r-14`},
- 'armchair.old':{id:1033,title:'Wing chair',group:'Seats',size:[0,0,0],source:'',high:1.08,seats:[[0,.44,.08,0]],parts:`
+ 'armchair.old':{id:1033,title:'Wing chair',group:'Seats',size:[0,0,0],source:'',high:1.08,seats:[[0,.48,.08,0]],parts:`
    box 0 .24 0 .33 .11 .34 ?velvet $7a3a2a
    strut -.27 .14 .28 -.28 0 .3 .02 walnut #3a2418 |
    strut -.27 .14 -.28 -.28 0 -.32 .02 walnut #3a2418 |
@@ -809,7 +809,7 @@ export const household={
    box 0 .36 0 .03 .35 .3 ?steel-painted $26282a *2:1.5
    box 0 .012 0 .04 .012 .42 ?steel-painted $26282a *2:1.5
    rod 0 .742 0 .06 .003 .06 plastic-matte #1c1d1f @1`},
- 'bed.hospital':{id:1090,title:'Hospital bed',group:'Beds',size:[[.95,1.02],0,[2.1,2.3]],source:'EN 60601-2-52: a bed for adults, about 100 x 220 cm outside',high:1.1,seats:[[.46,.62,.3,90]],parts:`
+ 'bed.hospital':{id:1090,title:'Hospital bed',group:'Beds',size:[[.95,1.02],0,[2.1,2.3]],source:'EN 60601-2-52: a bed for adults, about 100 x 220 cm outside',high:1.1,seats:[[.44,.655,.62,90]],parts:`
    box 0 .8 -1.08 .48 .28 .02 beech #d8b888
    box 0 .7 1.035 .48 .2 .02 beech #d8b888
    box 0 .42 0 .42 .03 .98 steel-painted #dfe2e2

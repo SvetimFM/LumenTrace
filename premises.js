@@ -5,18 +5,19 @@
 //
 // A room has a frame of its own: the origin on the line of the wall in the
 // middle of the front, u to the right of whoever comes in, v inward, in metres.
-import {interiors,kindOf} from './interiors.js?v=1f299a82ae99'
-import {weekFrom,openAt} from './hours.js?v=1f299a82ae99'
-import {partsOf,stepsOf} from './gates.js?v=1f299a82ae99'
-import {mapped,footprints} from './things.js?v=1f299a82ae99'
-import {raisedWays,pierPlaces,overhead} from './pavement.js?v=1f299a82ae99'
-import {BODY} from './furnish.js?v=1f299a82ae99'
-import {lotSeed,perWorld} from './architecture.js?v=1f299a82ae99'
-import {canopyPosts,parapet,isColumn} from './fabric.js?v=1f299a82ae99'
-import {inside} from './mapdata.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
-import {around,boundsOf,cellAt,put,spread} from './cells.js?v=1f299a82ae99'
-import {polyBounds,covered} from './habitat.js?v=1f299a82ae99'
+import {interiors,kindOf} from './interiors.js?v=a24778a34563'
+import {weekFrom,openAt} from './hours.js?v=a24778a34563'
+import {partsOf,stepsOf} from './gates.js?v=a24778a34563'
+import {mapped,footprints} from './things.js?v=a24778a34563'
+import {raisedWays,pierPlaces,overhead} from './pavement.js?v=a24778a34563'
+import {BODY} from './furnish.js?v=a24778a34563'
+import {lotSeed,perWorld} from './architecture.js?v=a24778a34563'
+import {canopyPosts,parapet,isColumn} from './fabric.js?v=a24778a34563'
+import {inside} from './mapdata.js?v=a24778a34563'
+import {fitHall} from './storeys.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
+import {around,boundsOf,cellAt,put,spread} from './cells.js?v=a24778a34563'
+import {polyBounds,covered} from './habitat.js?v=a24778a34563'
 const {abs,min,max,sin,cos,hypot,atan2,ceil,floor,round,imul,fround}=Math
 
 // Where the kernels put the panes and the door of a painted front: style 20 in
@@ -260,6 +261,10 @@ function allot(map,world,house,every,opened,country,{posts,trees,above},of){
    room.d=room.b-room.a>wide?deep:max(own,deep)
  }
  return rooms.filter(room=>{
+   if(room.d&&room.q.facts?.house){
+     const {q}=room
+     fitHall(room,q.lot.edges.map(e=>inFrame(q,[e.x,e.z,e.x+e.dx*e.l,e.z+e.dz*e.l])))
+   }
    room.through=all.length>1&&room.d?between(room,all):[]
    if(!finish(room,world,country,over))return false
    // Nobody comes in where a shaft of the map stands right behind the door.

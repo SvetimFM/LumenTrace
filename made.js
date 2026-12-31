@@ -9,39 +9,44 @@
 // the camera: 0 looks north (+z), positive turns to the east. A record is never
 // changed in place: a change puts a new one into a new list, so that undo, the
 // journal and a picture that is still under way keep theirs.
-import {heightAt} from './ground.js?v=1f299a82ae99'
-import {frameFrom,moveSolid} from './solids.js?v=1f299a82ae99'
+import {heightAt} from './ground.js?v=a24778a34563'
+import {frameFrom,moveSolid,spinNormal,placedSkin} from './solids.js?v=a24778a34563'
 const {cos,sin,abs,max,min,round,floor,hypot,sqrt,PI}=Math
 
 // Where the maker of each kind lives. A team adds its line under its own remark.
 const homes={
  // make
- thing:()=>import('./made-core.js?v=1f299a82ae99'),shape:()=>import('./made-core.js?v=1f299a82ae99'),
- person:()=>import('./made-core.js?v=1f299a82ae99'),light:()=>import('./made-core.js?v=1f299a82ae99'),text:()=>import('./made-core.js?v=1f299a82ae99'),
- house:()=>import('./made-house.js?v=1f299a82ae99'),mesh:()=>import('./made-mesh.js?v=1f299a82ae99'),
+ thing:()=>import('./made-core.js?v=a24778a34563'),shape:()=>import('./made-core.js?v=a24778a34563'),
+ person:()=>import('./made-core.js?v=a24778a34563'),light:()=>import('./made-core.js?v=a24778a34563'),text:()=>import('./made-core.js?v=a24778a34563'),
+ house:()=>import('./made-house.js?v=a24778a34563'),mesh:()=>import('./made-mesh.js?v=a24778a34563'),
  // animals
- animal:()=>import('./made-animal.js?v=1f299a82ae99'),
+ animal:()=>import('./made-animal.js?v=a24778a34563'),
  // plants
- tree:()=>import('./growth.js?v=1f299a82ae99'),
+ tree:()=>import('./growth.js?v=a24778a34563'),
  // landmarks
- landmark:()=>import('./landmark-made.js?v=1f299a82ae99'),
+ landmark:()=>import('./landmark-made.js?v=a24778a34563'),
  // weather
- fire:()=>import('./made-air.js?v=1f299a82ae99'),fountain:()=>import('./made-air.js?v=1f299a82ae99'),smoke:()=>import('./made-air.js?v=1f299a82ae99'),steam:()=>import('./made-air.js?v=1f299a82ae99'),
+ fire:()=>import('./made-air.js?v=a24778a34563'),fountain:()=>import('./made-air.js?v=a24778a34563'),smoke:()=>import('./made-air.js?v=a24778a34563'),steam:()=>import('./made-air.js?v=a24778a34563'),
  // hands
  // cars
- vehicle:()=>import('./made-vehicles.js?v=1f299a82ae99'),
- toy:()=>import('./toys.js?v=1f299a82ae99'),shard:()=>import('./shards.js?v=1f299a82ae99'),loose:()=>import('./loosen.js?v=1f299a82ae99').then(m=>({default:[m.maker]})),
+ vehicle:()=>import('./made-vehicles.js?v=a24778a34563'),
+ toy:()=>import('./toys.js?v=a24778a34563'),shard:()=>import('./shards.js?v=a24778a34563'),loose:()=>import('./loosen.js?v=a24778a34563').then(m=>({default:[m.maker]})),
 }
 const makers=new Map(),loading=new Map()
 let revision=0
+export const makerRevision=()=>revision
 // A module of a kind says what it can make. Several at once as a list.
 //  kind     its word before the colon
 //  names()  what it offers: [{id,name,words,size}]
 //  build(record,{level,time,seed,…}) or solids(record,level,ctx): the solids about the foot point
 //  lights(record), moves(record): optional
+//  source(record,scene): power and the offset of the emitting centre
+//  shade(record,scene,part): tint the outgoing words from a live field
+//  control: optional switch in Make, with icon, label, on(record) and patch(record,scene)
 //  walls(record): [x,z,half width,half depth,cos,sin,top] about the foot point, for a kind that one can walk into
 //  check(record): {error} with a sentence for the person, when a wish can not be built as it is
 //  box(record): {lo,hi} in metres at the size 1, for a kind whose solids are not ours to see
+//  growth(s,r,level,room,part): draw flexible detail in any remaining space
 //  own: true when its team draws its records itself: draw() and the district leave them out
 //  dated: true when it looks different on another day: build gets {date,lat} of the scene
 //  wall(record,{date,lat}): {w,l,h}, half width, half depth and height in metres of what people
@@ -64,7 +69,7 @@ const makersOf=what=>{
 export function ready(wanted){
  const kinds=wanted==null?Object.keys(homes):[...new Set(wanted.flatMap(w=>makersOf(w?.what??w)))]
  // What is in the air knows its way only with the module that lets things fall.
- if(!mover&&wanted?.some(falls))return Promise.all([import('./falling.js?v=1f299a82ae99'),ready(kinds)]).then(()=>true)
+ if(!mover&&wanted?.some(falls))return Promise.all([import('./falling.js?v=a24778a34563'),ready(kinds)]).then(()=>true)
  const waits=kinds.filter(k=>!makers.has(k)&&homes[k]).map(k=>{
    if(!loading.has(k))loading.set(k,homes[k]().then(m=>{register(m.default??[]);return m},error=>{loading.delete(k);console.warn('Nobody can make a '+k,error)}))
    return loading.get(k)
@@ -247,17 +252,17 @@ export const follow=(s,city)=>mover?.(s,city)
 const leans=r=>!!(r.turn[1]||r.turn[2])
 const frames=new WeakMap()
 // The frame of a record that lies on a side or tumbles, or null when it stands upright.
-export function frameAt(r){
- const now=live.get(r.id);if(now)return now.m
+export function frameAt(r,play=true){
+ const now=play&&live.get(r.id);if(now)return now.m
  if(!leans(r))return null
  let m=frames.get(r);if(!m)frames.set(r,m=frameFrom(...r.turn))
  return m
 }
 // Where it is and how it is turned at a moment: does.spin and does.path move it.
 const pose={x:0,y:0,z:0,yaw:0,vx:0,vz:0}
-export function poseOf(r,time=0){
+export function poseOf(r,time=0,play=true){
  pose.x=r.at[0];pose.y=r.at[1];pose.z=r.at[2];pose.yaw=r.turn[0];pose.vx=pose.vz=0
- const now=live.get(r.id)
+ const now=play&&live.get(r.id)
  if(now){pose.x=now.x;pose.y=now.y;pose.z=now.z;pose.vx=now.vx;pose.vz=now.vz;pose.yaw=Math.atan2(now.m[6],now.m[8]);return pose}
  const d=r.does
  if(d?.spin)pose.yaw+=d.spin*PI/30*time
@@ -278,13 +283,15 @@ export const moves=r=>!!(r.does&&(r.does.spin||r.does.path||r.does.float||falls(
 // Its solids in the world, each handed to emit as an array of 16 words that is used
 // again for the next one.
 const word=new Array(16),sizes=[0,1,2,4,5,6],threeOf=[0,1,2,4,5,6,8,12,13]
-export function solidsOf(r,emit,{time=0,level=2,ctx}={}){
+export function solidsOf(r,emit,{time=0,level=2,ctx,section=null}={}){
  const shape=shapeOf(r,level,ctx&&{...ctx,time})
  if(!shape)return 0
  const {x,y,z,yaw,vx,vz}=poseOf(r,time),c=cos(yaw),s=sin(yaw),k=typeof r.size==='number'?r.size:1
- const m=frameAt(r)
+ const m=frameAt(r),spin=!m&&yaw?frameFrom(yaw,0,0):null
  if(m){
-   for(const q of shape.solids){
+   const from=placedSkin(shape.solids,word,emit,m,x,y,z,k,section)
+   for(let j=from;j<shape.solids.length;j++){
+     const q=shape.solids[j]
      // The corners of a triangle stand among the other words (dist/solids.js).
      const three=facet(q[3])
      for(let i=0;i<16;i++)word[i]=q[i]
@@ -292,7 +299,7 @@ export function solidsOf(r,emit,{time=0,level=2,ctx}={}){
      if(q[3]===8&&q[9]<.5&&q[11]>-9)word[11]=lampCode(r.id)
      moveSolid(word,0,m,x,y,z)
      if(!three){word[12]=vx;word[13]=vz}
-     emit(word)
+     emit(word,q.chart)
    }
    return shape.solids.length
  }
@@ -300,11 +307,11 @@ export function solidsOf(r,emit,{time=0,level=2,ctx}={}){
    word[0]=x+k*(c*q[0]+s*q[2]);word[1]=y+k*q[1];word[2]=z+k*(c*q[2]-s*q[0]);word[3]=q[3]
    if(facet(q[3])){
      // Every corner goes to its place. The other words are colours and normals.
-     // The normals of a smooth one (26) are turned by whoever writes them: see dist/skin.js.
      word[4]=x+k*(c*q[4]+s*q[6]);word[5]=y+k*q[5];word[6]=z+k*(c*q[6]-s*q[4])
      word[8]=x+k*(c*q[8]+s*q[13]);word[12]=y+k*q[12];word[13]=z+k*(c*q[13]-s*q[8])
      word[7]=q[7];word[9]=q[9];word[10]=q[10];word[11]=q[11];word[14]=q[14];word[15]=q[15]
-     emit(word)
+     if(spin&&q[3]===26)for(const j of [7,14,15])word[j]=spinNormal(q[j],spin)
+     emit(word,q.chart)
      continue
    }
    word[4]=k*q[4];word[5]=k*q[5];word[6]=k*q[6];word[7]=c*q[7]-s*q[8];word[8]=s*q[7]+c*q[8]
@@ -314,6 +321,25 @@ export function solidsOf(r,emit,{time=0,level=2,ctx}={}){
  }
  return shape.solids.length
 }
+// Keep one frame of placed meshes per district. A private shutter
+// copy of a record still resolves to the same immutable local shape.
+// Scale, placement and the shape (including level and maker revision)
+// must all agree. ID matters for lights and is the key in the map.
+const blocks=new WeakMap()
+const same3=(a,b)=>Object.is(a[0],b[0])&&Object.is(a[1],b[1])&&Object.is(a[2],b[2])
+function fixedBlock(r,level,time,last){
+ const shape=shapeOf(r,level),size=typeof r.size==='number'?r.size:1
+ if(shape.lively)return null
+ if(last?.shape===shape&&last.size===size&&same3(last.at,r.at)&&same3(last.turn,r.turn))return last
+ const n=shape.solids.length,words=new Float32Array(n*16)
+ let charts=null,i=0
+ solidsOf(r,(q,chart)=>{
+   if(chart)(charts??=new Float32Array(n*4)).set(chart,4*i)
+   words.set(q,16*i++)
+ },{time,level})
+ return {shape,size,at:r.at.slice(),turn:r.turn.slice(),words,charts}
+}
+
 // The number that ties the glass of a lamp to its light. The props of the old list have
 // the numbers from -5 to -5.04, a street those from -9.
 export const lampCode=id=>-5-(64+id%896)/1024
@@ -328,7 +354,17 @@ export function lampsOf(s,emit,most=12){
  if(!lamps.length)return 0
  const [x,y,z]=s.target,near=lamps.length>most?[...lamps].sort((a,b)=>hypot(a.at[0]-x,a.at[1]-y,a.at[2]-z)-hypot(b.at[0]-x,b.at[1]-y,b.at[2]-z)).slice(0,most):lamps
  let n=0
- for(const r of near)lightsOf(r,l=>{if(n<most){emit([...l,lampCode(r.id)]);n++}},s.time)
+ for(const r of near){
+   const light=makerOf(r.what)?.source?.(r,s)
+   const share=light?.power??1
+   if(share<=.0001)continue
+   lightsOf(r,l=>{
+     if(n>=most)return
+     if(light){l[0]+=light.dx;l[2]+=light.dz}
+     if(share!==1)for(let i=4;i<7;i++)l[i]*=share
+     emit([...l,lampCode(r.id)]);n++
+   },s.time)
+ }
  return n
 }
 // The lights that one record adds: [x,y,z,radius,r,g,b] in the world, as dist/practical.js has them.
@@ -340,9 +376,9 @@ export function lightsOf(r,emit,time=0){
 }
 // The box that holds it, for hands and feet: its middle, half sizes along its own
 // axes, and the cosine and sine of its yaw.
-export function boxOf(r,time=0){
+export function boxOf(r,time=0,play=true){
  const shape=shapeOf(r,0)??{lo:[-.25,0,-.25],hi:[.25,.5,.25]},{lo,hi}=shape
- const {x,y,z,yaw}=poseOf(r,time),c=cos(yaw),s=sin(yaw),k=typeof r.size==='number'?r.size:1,m=frameAt(r)
+ const {x,y,z,yaw}=poseOf(r,time,play),c=cos(yaw),s=sin(yaw),k=typeof r.size==='number'?r.size:1,m=frameAt(r,play)
  const u=k*(lo[0]+hi[0])/2,v=k*(lo[2]+hi[2])/2
  if(m){
    // Lying on a side: the box around it, along the axes of the world.
@@ -362,18 +398,29 @@ export function sizeOf(what){
 // --- in the picture ------------------------------------------------------
 // The records of a scene that the district has not compiled into its own tree go with
 // what moves. far: the district already holds these ids as they are.
-// begin(record) opens a group, part(16 words) adds a solid, end() closes it.
-export function draw(s,{begin,part,end,held=null,only=null,city=null,room=6000,eye=s.target,scale=1440}){
+// begin(record) opens a group, part(16 words, optional chart) adds a solid, end() closes it.
+// The optional block(words,charts) reads a whole fixed group at
+// once. Its buffers belong to the mesh and must remain unchanged.
+// The section callback consumes a posed indexed mesh immediately.
+// Its corner arrays can be reused as soon as the callback returns.
+// Keep space for one submerged bed in addition to the ordinary
+// objects. The actor buffer and its reserve for the crowd stay fixed.
+export const madeRoom=list=>list?.some(r=>r.what==='shape:gravel')?10240:6000
+export function draw(s,{begin,part,end,block=null,section=null,held=null,only=null,city=null,room=madeRoom(only??s.made),eye=s.target,scale=1440}){
  const list=only??s.made
  if(!list?.length)return 0
  day(s)
- let used=0,left=0
+ const previous=block&&blocks.get(city)
+ let used=0,left=0,next=null
  follow(s,city)
  // The nearest first: when the packet is full, the far ones wait for the district.
- const mine=[]
+ const mine=[],plants=[]
  for(const r of list){
    if(held?.get(r.id)===r&&!live.has(r.id))continue
-   const d=hypot(r.at[0]-eye[0],r.at[1]-eye[1],r.at[2]-eye[2])
+   // Select detail at the current pose. A follow camera may be a
+   // few centimetres from a toy released on the opposite shore.
+   const p=poseOf(r,s.time)
+   const d=hypot(p.x-eye[0],p.y-eye[1],p.z-eye[2])
    mine.push([d,r])
  }
  if(mine.length>64)mine.sort((a,b)=>a[0]-b[0])
@@ -391,9 +438,36 @@ export function draw(s,{begin,part,end,held=null,only=null,city=null,room=6000,e
    if(!n)continue
    begin(r)
    if(boxed){part(proxy(r,shape,s.time));used++}
-   else used+=solidsOf(r,part,{time:s.time,level})
+   else{
+     const write=level>1?makerOf(r.what).shade?.(r,s,part)??part:part
+     // Only the ordinary, unchanging part goes into the block. A
+     // shade callback, growth, or a live pose still runs every frame.
+     const mesh=block&&city&&n>=128&&write===part&&!live.has(r.id)&&
+       !r.does?.spin&&!r.does?.path&&!r.does?.float&&!falls(r)&&
+       fixedBlock(r,level,s.time,previous?.get(r.id))
+     if(mesh){
+       next??=new Map()
+       next.set(r.id,mesh)
+       block(mesh.words,mesh.charts)
+       used+=n
+     }else used+=solidsOf(r,write,{time:s.time,level,section:write===part?section:null})
+   }
    end(r)
+   if(r.does?.planted&&makerOf(r.what).growth)plants.push([r,level])
  }
+ // Add shoots after the other objects have their share. In a
+ // crowded scene a blade may lose facets before a toy loses its hull.
+ for(const [r,level] of plants){
+   let open=false
+   const start=()=>{if(!open){begin(r);open=true}}
+   const mesh=section&&((points,normals,colours,tri,material)=>{
+     start();section(points,normals,colours,tri,material)
+   })
+   used+=makerOf(r.what).growth(s,r,level,room-used,q=>{start();part(q)},mesh)
+   if(open)end(r)
+ }
+ if(next)blocks.set(city,next)
+ else if(previous)blocks.delete(city)
  draw.left=left
  return used
 }
@@ -459,18 +533,18 @@ export function spare(s,x,z,radius){
 
 // --- what stands in the way ---------------------------------------------
 // Every record that people and cars go around: emit(x,z,w,l,cos,sin,top).
-export function wallsOf(s,emit){
+export function wallsOf(s,emit,play=true){
  day(s)
  for(const r of s.made??[]){
    if(r.does?.path||r.does?.ghost)continue
    const own=makerOf(r.what)?.walls
    if(own){
      // A house lets people in at its door: its maker says where its walls stand.
-     const {x,y,z,yaw}=poseOf(r,s.time),C=cos(yaw),S=sin(yaw)
+     const {x,y,z,yaw}=poseOf(r,s.time,play),C=cos(yaw),S=sin(yaw)
      for(const [u,v,w,l,c,d,top] of own(r))emit(x+C*u+S*v,z+C*v-S*u,w,l,c*C-d*S,d*C+c*S,y+top)
      continue
    }
-   const b=boxOf(r,s.time),ground=groundOf(s,b.x,b.z),trunk=makerOf(r.what)?.wall?.(r,now)
+   const b=boxOf(r,s.time,play),ground=groundOf(s,b.x,b.z),trunk=makerOf(r.what)?.wall?.(r,now)
    // Under the crown of a tree one walks. Its trunk is what stands in the way.
    if(trunk){if(trunk.w+trunk.l>.04)emit(b.x,b.z,trunk.w,trunk.l,b.c,b.s,b.y-b.h+trunk.h);continue}
    if(b.y-b.h-ground<2.2&&b.y+b.h-ground>.08&&b.w+b.l>.04)emit(b.x,b.z,b.w,b.l,b.c,b.s,b.y+b.h)

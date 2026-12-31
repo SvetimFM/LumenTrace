@@ -1,25 +1,25 @@
-import {grassSite,grassShear,grassPoint,grassNormal,grassGradient} from './meadow.js?v=1f299a82ae99'
-import {hasFreeSurface,waterAt} from './water.js?v=1f299a82ae99'
-import {flightPose,flightTag} from './flight.js?v=1f299a82ae99'
-import {sampleName,materialPoint,displacement} from './lattice.js?v=1f299a82ae99'
-import {windowGround,windowSample,paneBasis} from './window-frame.js?v=1f299a82ae99'
-import {participant} from './streets.js?v=1f299a82ae99'
-import {actorPose} from './actors.js?v=1f299a82ae99'
-import {plantContact,chartAxes} from './plant-site.js?v=1f299a82ae99'
-import {identify as plankter,cellFrame,cellTag} from './drop.js?v=1f299a82ae99'
-import {localMaterial,staticTag} from './surface-material.js?v=1f299a82ae99'
-import {capSite,capFrame} from './meniscus.js?v=1f299a82ae99'
-import {clothAddress,clothFrame} from './drape.js?v=1f299a82ae99'
+import {grassSite,grassShear,grassPoint,grassNormal,grassGradient} from './meadow.js?v=a24778a34563'
+import {hasFreeSurface,waterAt} from './water.js?v=a24778a34563'
+import {flightPose,flightTag} from './flight.js?v=a24778a34563'
+import {sampleName,materialPoint,displacement} from './lattice.js?v=a24778a34563'
+import {windowGround,windowSample,paneBasis} from './window-frame.js?v=a24778a34563'
+import {participant} from './streets.js?v=a24778a34563'
+import {actorPose} from './actors.js?v=a24778a34563'
+import {plantContact,chartAxes} from './plant-site.js?v=a24778a34563'
+import {identify as plankter,cellFrame,cellTag} from './drop.js?v=a24778a34563'
+import {localMaterial,staticTag} from './surface-material.js?v=a24778a34563'
+import {capSite,capFrame} from './meniscus.js?v=a24778a34563'
+import {clothAddress,clothFrame} from './drape.js?v=a24778a34563'
 // A site has a persistent entity, a chart on the entity and a metric offset.
 // No camera direction, sample count, tessellation index or cache key enters
 // the address. See docs/convergence-plan.md for the nominal material models.
-import {cell,digest,here,wingHit,beeWing,seedOf} from './continuum.js?v=1f299a82ae99'
-import {districtParent,plantedScene,districtSample} from './light-field.js?v=1f299a82ae99'
-import {wingAxes,wingPitch} from './wing.js?v=1f299a82ae99'
-import {worldPoint,localPoint,districtVector,gardenVector,toDistrict,toGarden} from './spatial.js?v=1f299a82ae99'
-import {subjectBase} from './subjects.js?v=1f299a82ae99'
-import {pollinatorPose,pollinatorBasis} from './garden.js?v=1f299a82ae99'
-import {identify} from './entity.js?v=1f299a82ae99'
+import {cell,digest,here,wingHit,beeWing,seedOf} from './continuum.js?v=a24778a34563'
+import {districtParent,plantedScene,districtSample} from './light-field.js?v=a24778a34563'
+import {wingAxes,wingPitch} from './wing.js?v=a24778a34563'
+import {worldPoint,localPoint,districtVector,gardenVector,toDistrict,toGarden} from './spatial.js?v=a24778a34563'
+import {subjectBase} from './subjects.js?v=a24778a34563'
+import {pollinatorPose,pollinatorBasis} from './garden.js?v=a24778a34563'
+import {identify} from './entity.js?v=a24778a34563'
 export {identify}
 
 const axes=['x','y','z']
@@ -76,7 +76,7 @@ function frameForPlant(s,site){
 const transformed=(basis,v)=>basis[0].map((_,i)=>v.reduce((a,x,j)=>a+x*basis[j][i],0))
 function trafficPose(s,actor){
  const body=participant(s,actor)
- if(body)return actorPose(s,body,actor[2])
+ if(body)return actorPose(s,body,actor[2],true)
 }
 export function siteOwner(s,site){
  if(!site.district)return s
@@ -147,7 +147,7 @@ export function addressHit(s,hit){
    if(pose){
      const {basis,origin}=pose
      const v=minus(point,origin)
-     rest=hit.actorRest?.slice()??basis.map(b=>dot(b,v))
+     rest=pose.address?.(v)??hit.actorRest?.slice()??basis.map(b=>dot(b,v))
      site.restNormal=basis.map(b=>dot(b,normal))
      if(hit.flight){
        site.flight=hit.flight.slice()
@@ -242,7 +242,7 @@ export function resolveSupport(s,site){
  if(site.actor||site.flight){
    const frame=site.flight?flightPose(s,site.flight):trafficPose(s,site.actor)
    if(!frame)return null
-   return transformed(frame.basis,site.rest).map((v,i)=>v+frame.origin[i])
+   return frame.position?.(site.rest)??transformed(frame.basis,site.rest).map((v,i)=>v+frame.origin[i])
  }
  if(site.water){
    const [x,,z]=localPoint(s,site.rest)

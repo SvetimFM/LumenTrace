@@ -3,15 +3,15 @@
 // Tiles are made for drawing. A height can be a number of floors in them, a
 // colour the name of a material, and a point in a house is what the house is
 // for. The tables below say how each word is read. A new word is a new row.
-import {vector,project,unproject,meters,roadWidth,inside} from './mapdata.js?v=1f299a82ae99'
-import {coastalLand} from './earth-coast.js?v=1f299a82ae99'
-import {outlines,courses,points,heart,extent,unit} from './mosaic.js?v=1f299a82ae99'
-import {cellAt,put,around,covering,boundsOf} from './cells.js?v=1f299a82ae99'
-import {lotSeed,roofPlan} from './architecture.js?v=1f299a82ae99'
-import {colourNames} from './facts.js?v=1f299a82ae99'
-import {fromOsm,substanceId} from './substance.js?v=1f299a82ae99'
-import {raise} from './decks.js?v=1f299a82ae99'
-import {circle} from './roofs.js?v=1f299a82ae99'
+import {vector,project,unproject,meters,roadWidth,inside} from './mapdata.js?v=a24778a34563'
+import {coastalLand} from './earth-coast.js?v=a24778a34563'
+import {outlines,courses,points,heart,extent,unit} from './mosaic.js?v=a24778a34563'
+import {cellAt,put,around,covering,boundsOf} from './cells.js?v=a24778a34563'
+import {lotSeed,roofPlan} from './architecture.js?v=a24778a34563'
+import {colourNames} from './facts.js?v=a24778a34563'
+import {fromOsm,substanceId} from './substance.js?v=a24778a34563'
+import {raise} from './decks.js?v=a24778a34563'
+import {circle} from './roofs.js?v=a24778a34563'
 const {abs,min,max,floor,ceil,round,hypot,sqrt,imul,PI}=Math
 
 // 'word meaning, word meaning' as a map. `class/subclass` goes before `class`.

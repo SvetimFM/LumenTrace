@@ -1,7 +1,7 @@
 // Street, aerial, pane, garden, film and picks all use the same resident
 // district geometry. A map object denotes one exact vector/terrain extract.
 // Keep its identity out of recipes and transferable worker packets.
-import {indexInstances} from './actor-id.js?v=1f299a82ae99'
+import {indexInstances} from './actor-id.js?v=a24778a34563'
 
 const owners=new WeakMap(),chambers=new WeakMap(),stations=new WeakMap()
 export function identifyDistrict(map,city){
@@ -27,6 +27,26 @@ export const districtMap=city=>owners.get(city)
 // their references independently and the cache never invalidates them.
 const recent=new Map()
 let bytes=0,limit=16*1024**2
+// Entering a shop replaces the walls behind the door. The rooflines,
+// pavement and perches that determined the outdoor flock are unchanged.
+// Match the entire recipe except the final room cell. Made geometry,
+// station, survey, season and level of detail remain part of the match.
+function airView({key,rooms}){
+ const last=rooms&&':'+rooms.key
+ return last&&key.endsWith(last)?key.slice(0,-last.length):key
+}
+function shareRoosts(map,city){
+ if(!city.roosts||!city.boundaries||!city.geometryID||typeof city.view.key!=='string')return
+ const outer=airView(city.view)
+ for(const here of recent.keys()){
+   if(owners.get(here)===map&&here.geometryID===city.geometryID&&here.roosts&&
+      here.roosts.homes.length===city.roosts.homes.length&&here.boundaries?.length===city.boundaries.length&&
+      airView(here.view)===outer){
+     city.roosts=here.roosts
+     return
+   }
+ }
+}
 function trim(){
  while(recent.size>4||bytes>limit){
    const oldest=recent.keys().next().value
@@ -58,6 +78,7 @@ export const districtViews={
    identifyDistrict(map,city)
    const prior=this.get(map,city.geometryID,city.view)
    if(prior===city)return city
+   shareRoosts(map,city)
    if(prior){bytes-=recent.get(prior);recent.delete(prior)}
    const size=city.static.byteLength+(city.instances?.byteLength||0)+(city.boundaries?.byteLength||0)
    if(size<=limit){recent.set(city,size);bytes+=size;trim()}

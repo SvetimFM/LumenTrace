@@ -263,29 +263,44 @@ fn paneInterface(p:vec3f,d:vec3f,medium:i32,skin:Skin,dt:f32,live:bool)->PaneInt
    next=2;
  }else if(medium<0){
    next=select(2,1,h.cap||u[54]>0.);
- }else if(medium==1){
-   if(d.z>0.){
-     let base=-p.z/d.z;
-     h=capRay(p,d,base,true,dt);
-     if(h.cap&&u[54]>0.){
-       let q=p+d*h.t;
-       if(q.z+rainFilm(q.x,q.y).z>=0.){h.cap=false;}
-     }
-     if(!h.cap){h=Skin(base,FRONT,false,0);next=2;}
-   }else{
-     h=sheetRay(p,d);
-     let offset=select(h.t,0.,h.t>=RAIN_FAR);
-     let cap=capRay(p+d*offset,d,RAIN_FAR,true,dt);
-     if(cap.cap){h=cap;h.t+=offset;}
-     if(h.t>=RAIN_FAR){miss.escaped=true;return miss;}
-   }
  }else{
-   if(abs(d.z)<1e-10){return miss;}
-   if(d.z>0.){h.t=(u[53]-p.z)/d.z;next=3;}
-   else{
-     h.t=-p.z/d.z;
-     let q=vec3f(p.xy+d.xy*h.t,0.);
-     if(u[54]>0.||capRay(q,d,0.,true,dt).cap){next=1;}
+   // Water exits at a drop, the film or the glass. A ray returning
+   // through glass needs only a point test at its front. Gather the
+   // appropriate interval first so the cap traversal is shared.
+   let water=medium==1;
+   var origin=p;var offset=0.;var limit=0.;var query=true;
+   if(water){
+     if(d.z>0.){limit=-p.z/d.z;}
+     else{
+       h=sheetRay(p,d);
+       offset=select(h.t,0.,h.t>=RAIN_FAR);
+       origin=p+d*offset;
+       limit=RAIN_FAR;
+     }
+   }else{
+     if(abs(d.z)<1e-10){return miss;}
+     if(d.z>0.){h.t=(u[53]-p.z)/d.z;next=3;query=false;}
+     else{
+       h.t=-p.z/d.z;
+       origin=vec3f(p.xy+d.xy*h.t,0.);
+       if(u[54]>0.){next=1;query=false;}
+     }
+   }
+   if(query){
+     let cap=capRay(origin,d,limit,true,dt);
+     if(!water){
+       if(cap.cap){next=1;}
+     }else if(d.z>0.){
+       h=cap;
+       if(h.cap&&u[54]>0.){
+         let q=p+d*h.t;
+         if(q.z+rainFilm(q.x,q.y).z>=0.){h.cap=false;}
+       }
+       if(!h.cap){h=Skin(limit,FRONT,false,0);next=2;}
+     }else{
+       if(cap.cap){h=cap;h.t+=offset;}
+       if(h.t>=RAIN_FAR){miss.escaped=true;return miss;}
+     }
    }
  }
  var a=p+d*h.t;

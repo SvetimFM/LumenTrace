@@ -3,14 +3,14 @@
 // rings for seconds this says "church" before the eyes do. In December the hymns of Advent, then those
 // of Christmas, before Easter that of the Passion, and between the two Glorias nothing at all.
 // Assumed: when somebody plays, how fast, the stops and how loud.
-import {pascals} from './acoustics.js?v=1f299a82ae99'
-import {dayOf,mute} from './sound-calendar.js?v=1f299a82ae99'
-import {interiors} from './interiors.js?v=1f299a82ae99'
-import {outOf} from './premises.js?v=1f299a82ae99'
-import {hallOf} from './halls.js?v=1f299a82ae99'
-import {furnish} from './furnish.js?v=1f299a82ae99'
-import {facade} from './sound-music.js?v=1f299a82ae99'
-import {ajar,panes} from './sound-rooms.js?v=1f299a82ae99'
+import {pascals} from './acoustics.js?v=a24778a34563'
+import {dayOf,mute} from './sound-calendar.js?v=a24778a34563'
+import {interiors} from './interiors.js?v=a24778a34563'
+import {outOf} from './premises.js?v=a24778a34563'
+import {hallOf} from './halls.js?v=a24778a34563'
+import {furnish} from './furnish.js?v=a24778a34563'
+import {facade} from './sound-music.js?v=a24778a34563'
+import {ajar,panes} from './sound-rooms.js?v=a24778a34563'
 const {PI,min,max,abs,sqrt,pow,log2,log10,floor,round,hypot}=Math
 // Four voices, two signs for a note: which one (A is the B flat of 58 Hz, then by halftones, a dot is a rest) and how many
 // sixteenths (B is one). step: seconds for one of them.

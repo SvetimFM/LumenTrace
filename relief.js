@@ -1,7 +1,7 @@
 // Elevation in metres, east and north in a local tangent frame. Data stays
 // in the map worker. Only a stitched, bounded vertex lattice crosses threads.
-import {half,n,step} from './ground.js?v=1f299a82ae99'
-import {project,meters,unproject,wrap} from './mapdata.js?v=1f299a82ae99'
+import {half,n,step} from './ground.js?v=a24778a34563'
+import {project,meters,unproject,wrap} from './mapdata.js?v=a24778a34563'
 const {sin,cos,abs,max,min,floor,hypot,PI}=Math
 const clip=(x,a,b)=>min(b,max(a,x)), mix=(a,b,k)=>a+(b-a)*k
 function fade(a,b,x){const t=clip((x-a)/(b-a),0,1);return t*t*(3-2*t)}
@@ -189,9 +189,16 @@ export function landscapeHeight(kind,seed,x,z){
    const summit=1860+450*field(0,0,seed+220)
    const groove=abs(field((dx-.24*dz)/317,dz/728,seed+501)-.5)
    const run=abs(field((dx+.16*dz)/124,dz/443,seed+65)-.5)
-   const ribs=146*fade(0,.26,groove)+76*fade(0,.33,run)
-   ridge=summit-max(.68*abs(dx),.87*abs(cross),.48*abs(dx)+.73*abs(cross))
-      +ribs-119+133*(fold-.5)+72*(scree-.46)-71*fissure
+   // Steepen the headwall below the divide. Where adjacent basins have
+   // cut into the wall they leave a projecting spur between them. The
+   // fine ribs run down those same spurs toward the gentler apron.
+   const divide=max(.68*abs(dx),.87*abs(cross),.48*abs(dx)+.73*abs(cross))
+   const basin=abs(field((dx-.42*dz)/428,dz/1260,seed+230)-.48)
+   const shoulder=divide+242*(.5-fade(.029,.28,basin))+76*(fold-.5)
+   const wall=fade(72,488,shoulder)*(1-fade(515,1470,divide))
+   const ribs=155*fade(.035,.24,groove)+88*fade(.036,.29,run)
+   ridge=summit-.91*divide-312*wall
+      +ribs-115+108*(fold-.5)+76*(scree-.46)-79*fissure
  }
  return max(0,base,ridge)*fade(314,1080,r)
 }
@@ -439,7 +446,20 @@ export function mountains(land,level=1,view=null,limit=21600){
    const next=(j+1)%W,prev=(j+W-1)%W
    const span=(dirs[next][0]-dirs[prev][0])*c-(dirs[next][1]-dirs[prev][1])*s
    const arc=(y[i*W+next]-y[i*W+prev])/(r*span)
-   return verts[id]=[r*s,y[id],r*c,packSlope(-s*radial-c*arc,1,-c*radial+s*arc)]
+   let nx=-s*radial-c*arc,nz=-c*radial+s*arc
+   if(land.terrain==='alpine'&&r<10000&&y[id]>265){
+     // The visible flanks of a gully can meet between two rings. Estimate
+     // the local tangent over a triangle a fraction of a ring wide. Keep
+     // the coarse normal for flat meadows and for the distant haze.
+     const x=r*s+land.ox,z=r*c+land.oz,d=8+.001*r
+     const right=landscapeHeight('alpine',land.seed,x+d,z)
+     const back=landscapeHeight('alpine',land.seed,x-.5*d,z+.8660254*d)
+     const front=landscapeHeight('alpine',land.seed,x-.5*d,z-.8660254*d)
+     const local=.98*fade(265,905,y[id])*(1-fade(5600,10000,r))
+     nx=mix(nx,(.5*(front+back)-right)/(1.5*d),local)
+     nz=mix(nz,(front-back)/(1.7320508*d),local)
+   }
+   return verts[id]=[r*s,y[id],r*c,packSlope(nx,1,nz)]
  }
  function tri(i,j,k){
    // The planet's own sea shows where there is no land.

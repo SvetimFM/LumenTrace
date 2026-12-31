@@ -2,18 +2,18 @@
 // worker, rejecting dry-land candidates under buildings or on carriageways.
 // The first planter of each bundled location is surveyed against its offline
 // footprint. It is fictional, like the other generated street furniture.
-import {coverAt,settlement} from './land-cover.js?v=1f299a82ae99'
-import {heightAt} from './ground.js?v=1f299a82ae99'
-import {inside} from './mapdata.js?v=1f299a82ae99'
-import {lawnsOf,covered} from './habitat.js?v=1f299a82ae99'
-import {lotSeed} from './architecture.js?v=1f299a82ae99'
-import {grounds} from './facts.js?v=1f299a82ae99'
-import {pier} from './continuum.js?v=1f299a82ae99'
-import {extents,inTheWay} from './solids.js?v=1f299a82ae99'
+import {coverAt,settlement} from './land-cover.js?v=a24778a34563'
+import {heightAt} from './ground.js?v=a24778a34563'
+import {inside} from './mapdata.js?v=a24778a34563'
+import {lawnsOf,covered} from './habitat.js?v=a24778a34563'
+import {lotSeed} from './architecture.js?v=a24778a34563'
+import {grounds} from './facts.js?v=a24778a34563'
+import {pier} from './continuum.js?v=a24778a34563'
+import {extents,inTheWay} from './solids.js?v=a24778a34563'
 
 const starts={
- tokyo:[1.0625,-6.125],seattle:[-5.25,-.75],nyc:[-4.5,4.3125],
- paris:[-54.5625,20.5625],london:[3.125,3.25],venice:[-1.5,3.4375],
+ tokyo:[-.6875,-11.375],seattle:[-5.25,-.75],nyc:[-1.375,.6875],
+ paris:[-48.1875,16.125],london:[17,7.25],venice:[-1.5,3.4375],
  alpine:[-1.875,-4.8125],canyon:[.5,1.375],estuary:[-33.25,-32.75],quay:[6.875,6.5]
 }
 const {abs,min,max,round,hypot,floor}=Math
@@ -31,7 +31,7 @@ function bounds(polygons,x,z){
  }
  return result
 }
-export function beds(A,g,s,view,avoid){
+export function beds(A,g,s,view,avoid,level){
  const {ox=0,oz=0,field}=g,cx=view.x+ox,cz=view.z+oz
  const wild=!g.ground&&(g.wild||g.synthetic||field==='alpine'||field==='canyon')
  // A mapped city has soil where the map has a park or a flower bed. Only the
@@ -50,7 +50,8 @@ export function beds(A,g,s,view,avoid){
    const cover=g.ground?coverAt(g,x-ox,z-oz,.47):null
    if(cover==='sand'||cover==='farmland'||cover==='water'||cover==='building'||cover==='road'||cover==='path')return
    const planter=g.ground?!cover&&settlement(g,x-ox,z-oz)>.2:!wild&&!(mapped&&soil(x-ox,z-oz))
-   const y=heightAt(g.ground,x-ox,z-oz)
+   // The box, the coarse stems and the close lens share this elevation.
+   const y=planter&&level?level(x-ox,z-oz):heightAt(g.ground,x-ox,z-oz)
    out.push({id,anchor:[x,y+1,z],heading:pier.heading,waterfront:false,priority,d,planter})
  }
  const start=g.synthetic?[-.6875,3.1875]:starts[field||s.key]

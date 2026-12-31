@@ -1,22 +1,23 @@
-import {districtViews,districtMap} from './district-views.js?v=1f299a82ae99'
-import {settled} from './made-static.js?v=1f299a82ae99'
-import {trafficJob,trafficState,acceptTraffic,helpWith,handOver} from './traffic-time.js?v=1f299a82ae99'
-import {dressing} from './actors.js?v=1f299a82ae99'
-import {geometrySide} from './spatial.js?v=1f299a82ae99'
-import {shiftEdits} from './world-edits.js?v=1f299a82ae99'
-import {heightAt,groundsAt} from './ground.js?v=1f299a82ae99'
-import {terrainWeight,ceiling} from './earth-flight.js?v=1f299a82ae99'
-import {district} from './district.js?v=1f299a82ae99'
-import {places,attach,street,detailView,geometryID,sample,trafficAt} from './streets.js?v=1f299a82ae99'
-import {shifted} from './relief.js?v=1f299a82ae99'
-import {sunlight,spots} from './mapdata.js?v=1f299a82ae99'
-import {overlooks} from './overlooks.js?v=1f299a82ae99'
-import {fields,frameField} from './field.js?v=1f299a82ae99'
-import {landAround,surveyWithin} from './earth-survey.js?v=1f299a82ae99'
-import {seePin} from './surroundings.js?v=1f299a82ae99'
-import {outlook} from './arrive.js?v=1f299a82ae99'
-import {deviceProfile,generous} from './device.js?v=1f299a82ae99'
-import {mapOf,mapSoon,yearOf,NOW} from './years.js?v=1f299a82ae99'
+import {districtViews,districtMap} from './district-views.js?v=a24778a34563'
+import {settled} from './made-static.js?v=a24778a34563'
+import {trafficJob,trafficState,acceptTraffic,helpWith,handOver} from './traffic-time.js?v=a24778a34563'
+import {dressing} from './actors.js?v=a24778a34563'
+import {geometrySide} from './spatial.js?v=a24778a34563'
+import {shiftEdits} from './world-edits.js?v=a24778a34563'
+import {heightAt,groundsAt} from './ground.js?v=a24778a34563'
+import {terrainWeight,ceiling} from './earth-flight.js?v=a24778a34563'
+import {district} from './district.js?v=a24778a34563'
+import {places,attach,street,detailView,geometryID,sample,trafficAt} from './streets.js?v=a24778a34563'
+import {shifted} from './relief.js?v=a24778a34563'
+import {sunlight,spots} from './mapdata.js?v=a24778a34563'
+import {overlooks} from './overlooks.js?v=a24778a34563'
+import {fields,frameField} from './field.js?v=a24778a34563'
+import {grove,groveSpot} from './journey.js?v=a24778a34563'
+import {landAround,surveyWithin} from './earth-survey.js?v=a24778a34563'
+import {seePin} from './surroundings.js?v=a24778a34563'
+import {outlook} from './arrive.js?v=a24778a34563'
+import {deviceProfile,generous} from './device.js?v=a24778a34563'
+import {mapOf,mapSoon,yearOf,NOW} from './years.js?v=a24778a34563'
 
 const pending=new Map(),prepared=new WeakMap(),queue=new WeakMap()
 let worker,seq=0,local=typeof Worker==='undefined'
@@ -43,7 +44,7 @@ export const requestPlant=recipe=>run({kind:'plant',recipe})
 function run(job){
  if(!worker&&!local){
    try{
-     worker=new Worker('./district-worker.js?v=1f299a82ae99',{type:'module'})
+     worker=new Worker('./district-worker.js?v=a24778a34563',{type:'module'})
      worker.onmessage=({data:{id,value,error,missing}})=>{
        const entry=pending.get(id)
        if(missing!==undefined)sent.delete(missing)
@@ -109,7 +110,7 @@ export async function resolveTerrain(home,seed){
  const country=landAround(home.lat,home.lon),key=[home.lat,home.lon,home.biome,seed,!!country].join(',')
  return shared(terrain,key,{kind:'synthetic',home,seed,country})
 }
-export {geometryID} from './streets.js?v=1f299a82ae99'
+export {geometryID} from './streets.js?v=a24778a34563'
 // A mesh belongs to a map, season and optical view. A shutter, pick and
 // preview can join the same worker job. Retain no completed jobs here.
 const underway=new WeakMap()
@@ -202,7 +203,7 @@ export async function warm(s,today=places.get(s.key),crowd=true){
  return s
 }
 const keyFor=g=>g.synthetic?'pin-generated-'+[g.seed,g.lat,g.lon,g.biome,...g.relief?.country?['land']:[]].join('-'):g.field?[g.field,g.seed,g.ox,g.oz].join('/'):'pin-'+g.lat.toFixed(6)+'-'+g.lon.toFixed(6)+(g.relief?'-dem':'')+(g.noMap?'-remote':'')
-export async function fieldDestination(field,seed,date,hour,ox=0,oz=0){
+export async function fieldDestination(field,seed,date,hour,ox=0,oz=0,spot){
  const spec=fields.find(f=>f.id===field)
  if(!spec)throw Error('Unknown landscape')
  const g=await run({kind:'field',field,seed,ox,oz})
@@ -210,6 +211,9 @@ export async function fieldDestination(field,seed,date,hour,ox=0,oz=0){
  attach(key,g)
  const s=frameField(street(key,spec.name,date,hour??spec.hour,null,false),field)
  s.seed=g.seed;s.ox=ox;s.oz=oz
+ // The valley and grove share a map but look in different directions.
+ // Prepare the first district for the view in which it will be used.
+ if(field==='alpine'&&groveSpot(spot))grove(s,spot)
  return warm(s,g)
 }
 export const overlookDestination=(id,date,hour)=>{

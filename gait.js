@@ -6,9 +6,9 @@
 // A step is as long as people of that size make it at that speed. The angles of the
 // foot, the knee and the pelvis are those that were measured (strides.js); knees
 // and hips then follow from where the feet and the pelvis are.
-import {strides,strideSpeed} from './strides.js?v=1f299a82ae99'
-import {bodyOf,skeletonOf} from './people.js?v=1f299a82ae99'
-import {agesOf} from './wardrobe.js?v=1f299a82ae99'
+import {strides,strideSpeed} from './strides.js?v=a24778a34563'
+import {bodyOf,skeletonOf} from './people.js?v=a24778a34563'
+import {agesOf} from './wardrobe.js?v=a24778a34563'
 const {abs,min,max,sqrt,sin,cos,floor,ceil,atan2,PI,hypot}=Math
 const RAD=PI/180
 const smooth=x=>{x=max(0,min(1,x));return x*x*(3-2*x)}
@@ -47,15 +47,18 @@ const downFor=x=>.62-.1*(x-strideSpeed)
 // the left and the right foot were put down last and how they point, where the
 // body heads, and where the foot in the air is going to come down.
 const legs=new Map()
-function leg(seed,role){
+function profile(seed,role){
  const key=role?seed+role:seed
  let l=legs.get(key)
  if(!l){
    if(legs.size>8192)legs.clear()
-   legs.set(key,l=legOf(skeletonOf(bodyOf(seed,agesOf(role,seed)))))
+   const s=skeletonOf(bodyOf(seed,agesOf(role,seed)))
+   legs.set(key,l={leg:legOf(s),height:s.stature})
  }
  return l
 }
+const leg=(seed,role)=>profile(seed,role).leg
+export const heightOf=(seed,role)=>profile(seed,role).height
 const OUT=.1
 // Feet are a hand apart in a walk and as wide as the hips in whoever stands.
 const apart=v=>.05+.045*smooth(1-v/.5)
@@ -88,7 +91,10 @@ export function walkOn(data,j,old,seed,toward,dt,led,role){
  const l=leg(seed,role),x0=old[j+1],z0=old[j+2],x=data[j+1],z=data[j+2],way=hypot(x-x0,z-z0),v=way/dt
  // Bodies head where they go, and turn at the pace of somebody who turns.
  const goal=v>.35?atan2(x-x0,z-z0):toward,a0=old[j+15],most=dt*(v>.35?3.4:2.6)
- const a=led===undefined?a0+max(-most,min(most,round(goal-a0)*min(1,7*dt))):a0+round(led-a0)
+ // Exact first-order response over the tick. An Euler step at 8 Hz
+ // passes almost all of the heading noise from two rounded endpoints
+ // into the body when a moving district changes its floating origin.
+ const a=led===undefined?a0+max(-most,min(most,round(goal-a0)*(-Math.expm1(-7*dt)))):a0+round(led-a0)
  // Speed eases, so that steps do not change their length in the air.
  const s0=old[j+4],s=s0+max(-2.6*dt,min(2.6*dt,v-s0)),from=old[j+8]
  for(let i=8;i<18;i++)data[j+i]=old[j+i]

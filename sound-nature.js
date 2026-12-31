@@ -8,11 +8,12 @@
 // (treecreeper and flycatcher at the lower end, collared dove 86 to 93, wood pigeon 89 to 96, blackcap 92 to 99:
 // arXiv 2409.10957, table 2). Those of all others are set between them (assumed). Songs are
 // contours after sonagrams and field guides; where a number was looked up its source stands beside it.
-import {p0,pascals,levelA} from './acoustics.js?v=1f299a82ae99'
-import {lapping} from './sound-causes.js?v=1f299a82ae99'
-import {dice,chance} from './sound-impacts.js?v=1f299a82ae99'
-import {sunlight,inside} from './mapdata.js?v=1f299a82ae99'
-import {heightAt} from './ground.js?v=1f299a82ae99'
+import {p0,pascals,levelA} from './acoustics.js?v=a24778a34563'
+import {lapping} from './sound-causes.js?v=a24778a34563'
+import {dice,chance} from './sound-impacts.js?v=a24778a34563'
+import {sunlight,inside} from './mapdata.js?v=a24778a34563'
+import {heightAt} from './ground.js?v=a24778a34563'
+import {seasonalLandscape} from './runoff.js?v=a24778a34563'
 const {PI,sqrt,pow,sin,cos,exp,abs,max,min,floor,round,log10,hypot}=Math
 const DEG=180/PI,CELL=40,AROUND=150,MOST=20
 const smooth=(a,b,x)=>{const u=max(0,min(1,(x-a)/(b-a)));return u*u*(3-2*u)}
@@ -334,7 +335,12 @@ function placeOf(h,s,map,flocks,m){
    if(s.ground&&/river|stream|canal/.test(w.kind))for(let a=-8;a<=8;a++){const k=((i+2*a)%w.p.length+w.p.length)%w.p.length,px=w.p[k],pz=w.p[k+1],l=hypot(px-X,pz-Z);if(l<250&&max(abs(px),abs(pz))<320){const y=height(s,px,pz);if(y<low)low=y;if(y>top)top=y;way=max(way,l)}}
    const slope=top>low?min(.3,(top-low)/max(30,way)):0
    const sea=/ocean|sea|bay/.test(w.kind),surf=sea&&(sand.some(p=>nearestOn(p,X,Z)[0]<25||inside(X,Z,p))||map.biome==='coast')
-   banks.push({kind:surf?'surf':slope>.004||/stream/.test(w.kind)?'river':'quay',slope:max(slope,/stream/.test(w.kind)?.01:0),x:X,z:Z,d,y:height(s,X,Z)-(surf?0:.8),seed:round(X*3+Z*7),w})
+   const stream=/stream/.test(w.kind),flow=stream?map.current?.flux:undefined
+   const shore=/lake|pond|reservoir/.test(w.kind)
+   const kind=surf?'surf':slope>.004||stream?'river':shore?'shore':'quay'
+   const y=map.hydro ? .004 : height(s,X,Z)-(surf?0:.8)
+   const seed=round((X+(map.ox||0))*3+(Z+(map.oz||0))*7)
+   banks.push({kind,flow,slope:max(slope,stream ? .01 : 0),x:X,z:Z,d,y,seed,w})
    // Frogs sit at small and still waters.
    if(/pond|lake|basin/.test(w.kind)&&w.area>40&&w.area<6e4&&d<190&&!high)for(let k=0;k<3;k++){const c=chance(round(w.b[0]),round(w.b[1]),k),n=2*floor(c*w.p.length/2);add(region==='america'&&m.lon>-100?'peeper':'tree frog',[w.p[n],w.p[n+1],.1],round(c*2e9)+5)}
  }
@@ -376,8 +382,11 @@ const ceilCells=r=>Math.ceil(r/CELL)
 const brook=[38,42,50,58,63,63,59,51],breaker=[60,64,66,67,68,67,64,57],jets=[45,50,57,64,70,73,73,68]
 export function waterPower(b,wind=1){
  const by=(l,to)=>{const k=to-levelA(l);return l.map(v=>v+k)}
- if(b.kind==='quay')return lapping.map(v=>v+5+4*log10(max(.25,wind)))
- if(b.kind==='river')return by(brook,60+10*log10(max(.002,b.slope)/.01))
+ if(b.kind==='quay'||b.kind==='shore')return lapping.map(v=>v+5+4*log10(max(.25,wind)))
+ // A metre of sloping channel releases gravitational power in
+ // proportion to discharge times slope. Assume a fixed acoustic share.
+ // The reference brook carries 1 m³/s at a one percent gradient.
+ if(b.kind==='river')return by(brook,60+10*log10(max(.002,b.slope)/.01*max(1e-8,b.flow??1)))
  if(b.kind==='surf')return by(breaker,80+5*log10(max(.25,wind)))
  return by(jets,82+10*log10(b.size/3))
 }
@@ -405,7 +414,8 @@ function water(h,s,place,wind,say){
    if(b.kind==='fountain')p=h.press(power,near)
    else{
      // A long bank is a line: 3 dB less for twice the distance.
-     const pull=b.kind==='surf'?surge(t+(i?3.7:0),b.seed):b.kind==='quay'?.35+.65*lap(t,b.seed%7)**2:.92+.08*sin(1.7*t+b.seed)
+     const pull=b.kind==='surf'?surge(t+(i?3.7:0),b.seed):
+       (b.kind==='quay'||b.kind==='shore') ? .35+.65*lap(t,b.seed%7)**2 : .92+.08*sin(1.7*t+b.seed)
      gain=pull;p=new Float64Array(8)
      // Before it breaks a wave is a rumble, on the sand it is a hiss.
      for(let k=0;k<8;k++)p[k]=pascals(power[k]-10*log10(near)-5-h.lost[k]*near)*pow(gain,b.kind==='surf'?.75+.09*k:.6+.08*k)
@@ -413,7 +423,7 @@ function water(h,s,place,wind,say){
    const way=d>25?h.way(8e6+i,b.x,max(.5,b.y-h.ground),b.z):0
    if(way>0){const k=pow(10,-min(14,5+3*way)/20);for(let q=2;q<8;q++)p[q]*=k}
    h.place('water'+b.seed,p,[b.x,b.y,b.z],{seed:b.seed,send:min(.9,h.back(d))})
-   say(b.kind==='surf'?'surf':b.kind==='fountain'?'fountain':b.kind==='river'?'river':'lapping',h.aloud(p),[b.x,b.y,b.z],0)
+   say(b.kind==='quay'?'lapping':b.kind,h.aloud(p),[b.x,b.y,b.z],0)
    if(d<28)bubbles(h,b,d,gain)
  }
 }
@@ -426,7 +436,7 @@ function bubbles(h,b,d,gain){
    if(when===null||!room(h))continue
    // Small ones are common, large ones are heard: 1 to 5 mm.
    const r=.001*pow(5,chance(b.seed,n,7)**1.3),f=bubbleHz(r),tau=bubbleDecay(r),along=8*(chance(b.seed,n,8)-.5),a=2*PI*chance(b.seed,n,9)
-   shot(h,[b.x+along*cos(a),b.y,b.z+along*sin(a)],when,5*tau,{tones:[[f,f*1.07,.011*pow(r/.003,1.5)*(.4+.9*chance(b.seed,n,10)),tau,4*tau]],attack:.0025,seed:n%1e6+b.seed})
+   shot(h,[b.x+along*cos(a),b.y,b.z+along*sin(a)],when,5*tau,{tones:[[f,f*1.07,.011*sqrt(min(3,b.flow??1))*pow(r/.003,1.5)*(.4+.9*chance(b.seed,n,10)),tau,4*tau]],attack:.0025,seed:n%1e6+b.seed})
  }
 }
 
@@ -531,13 +541,15 @@ function mountains(h,place,wind,say){
 
 export const words={blackbird:'A blackbird sings',robin:'A robin sings',tit:'A great tit calls',sparrows:'Sparrows',redstart:'A redstart sings',dove:'A dove coos',chickadee:'A chickadee whistles',bulbul:'A bulbul calls',crow:'A crow',owl:'An owl',
  gulls:'Gulls',swifts:'Swifts overhead',pigeons:'Pigeons coo',crickets:'Crickets',cicadas:'Cicadas','evening cicada':'An evening cicada',frogs:'Frogs',marmot:'A marmot whistles',cowbells:'Cowbells',
- lapping:'Water laps at the quay',river:'Running water',surf:'The surf',fountain:'A fountain',chirps:'Birds chirp',cry:'A shrill cry',chatter:'Chatter close by',duck:'A duck quacks',honk:'A honk by the water',swan:'A swan hisses',grunt:'A grunt by the water',heron:'A heron croaks',whistle:'A bird of prey whistles',
+ lapping:'Water laps at the quay',shore:'Water laps the shore',river:'Running water',surf:'The surf',fountain:'A fountain',chirps:'Birds chirp',cry:'A shrill cry',chatter:'Chatter close by',duck:'A duck quacks',honk:'A honk by the water',swan:'A swan hisses',grunt:'A grunt by the water',heron:'A heron croaks',whistle:'A bird of prey whistles',
  penguins:'Penguins trumpet',ostrich:'An ostrich booms',stork:'A stork claps its bill',cat:'A cat',fox:'A fox barks',rat:'A squeak',rabbit:'A rabbit thumps its foot',hedgehog:'A hedgehog snuffles',wings:'Wings clap',ridge:'Wind over the ridge',valley:'Water far down in the valley'}
 
 const spoken=new WeakMap()
 // flocks: who is drawn and has a voice, the nearest first. Without that list the flocks of the habitat call.
 export function nature(h,s,{city,map,wind=1,flocks}={}){
  if(!map||!h.here||!s.date)return
+ // Sound follows the same dated banks and discharge as the floats.
+ map=seasonalLandscape(map,s)
  // A long jump in one picture is a film of days, not a song.
  const quick=h.until-h.from>1.5
  const m=momentOf(h,s,map),place=placeOf(h,s,map,flocks?undefined:city?.habitat?.flocks,m)

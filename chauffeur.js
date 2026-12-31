@@ -1,8 +1,9 @@
 // Somebody else drives: along a way (routeTo in wayfinding.js) with the pedals and the
 // wheel that a visitor has too. They stop at red, and motoring.js brakes for whoever is in
 // the way, as it does for everybody.
-import {follow} from './wayfinding.js?v=1f299a82ae99'
-import {signalAt,gap} from './junctions.js?v=1f299a82ae99'
+import {follow} from './wayfinding.js?v=a24778a34563'
+import {signalAt,gap} from './junctions.js?v=a24778a34563'
+import {steeringLock} from './vehicle-dynamics.js?v=a24778a34563'
 const {abs,min,max,sin,cos,atan,hypot,sqrt,tan}=Math
 const clamp=(v,a,b)=>max(a,min(b,v))
 // The stop lines on a way: how far from its start, and which phase lets one go.
@@ -29,15 +30,16 @@ export function toward(b,spec,x,z){
 export function chauffeur(route,spec,row,road,paths){
  const lights=lightsOn(route,paths),order={pedal:0,brake:0,steer:0}
  let come=0
- const it={route,lights,left:route.metres,done:false,lost:false,waits:false,drive(b,time){
+ const it={route,lights,left:route.metres,done:false,lost:false,waits:false,drive(b,time,surface=road){
    const v=max(0,b.ahead),aim=follow(route,come,b.x,b.z,v)
    come=aim.progress;it.left=aim.left;it.lost=aim.lost;it.waits=false
-   let wish=min(aim.speed,sqrt(max(0,aim.left-.3)*2*1.6))
+   const grip=surface.peak
+   let wish=min(aim.speed*(surface.pace??sqrt(grip)),surface.limit??Infinity,sqrt(max(0,aim.left-.3)*2*1.6*grip))
    for(const {at,group} of lights){
      const far=at-come-row.long/2-.5
      if(far<-.6||far>60)continue
-     const light=signalAt(group,time),needs=v*v/(2*3)
-     if(light==='red'||light==='amber'&&far>needs){if(far>needs*.55||v<3){wish=min(wish,sqrt(max(0,far)*2*2));it.waits=far<8}}
+     const light=signalAt(group,time),needs=v*v/(2*3*grip)
+     if(light==='red'||light==='amber'&&far>needs){if(far>needs*.55||v<3){wish=min(wish,sqrt(max(0,far)*2*2*grip));it.waits=far<8}}
      break
    }
    it.done=aim.left<.8&&v<.3||aim.done
@@ -46,7 +48,7 @@ export function chauffeur(route,spec,row,road,paths){
    order.pedal=e>.15?clamp(e*.45,.12,.75):0
    order.brake=wish<.2&&v<.6?.5:e<-.25?clamp(-e*.32,.05,.7):0
    // What a full turn of the wheel means at this speed is worked out as the car does it.
-   const hold=min(.52*road.peak*spec.grip*9.80665,spec.tip),full=min(spec.lock,atan(spec.base*hold/max(v*v,.01))+(spec.lean?0:.1*road.at/spec.stiff))
+   const full=steeringLock(spec,surface,v,b.press)
    order.steer=clamp(toward(b,spec,aim.x,aim.z)/full,-1,1)
    return order
  }}

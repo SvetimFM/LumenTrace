@@ -16,12 +16,12 @@
 // A piece is a hull out of a row 'shard-..' of optics/hull.py, thin across its own x. The
 // outline of such a row was found among thousands of cracked pieces (tests/shatter.mjs
 // measures how close they come).
-import {substances,substanceId} from './substance.js?v=1f299a82ae99'
-import {hulls,hullId} from './hull.js?v=1f299a82ae99'
-import {hullBody,facesOf} from './solid-outline.js?v=1f299a82ae99'
-import {frameOf,setFrame,moveSolid,extents,turned,themeOf} from './solids.js?v=1f299a82ae99'
-import {breaks,wallOf,densityOf} from './weights.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
+import {substances,substanceId} from './substance.js?v=a24778a34563'
+import {hulls,hullId} from './hull.js?v=a24778a34563'
+import {hullBody,facesOf} from './solid-outline.js?v=a24778a34563'
+import {frameOf,setFrame,moveSolid,extents,turned,themeOf} from './solids.js?v=a24778a34563'
+import {breaks,wallOf,densityOf} from './weights.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
 const {abs,sin,cos,sqrt,cbrt,hypot,atan2,min,max,round,ceil,floor,exp,PI}=Math
 
 // --- what a crack costs -----------------------------------------------------

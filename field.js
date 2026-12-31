@@ -1,7 +1,7 @@
-import {terminator} from './architecture.js?v=1f299a82ae99'
-import {tidalCity,glassQuay} from './harbour.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
-import {invented,shifted} from './relief.js?v=1f299a82ae99'
+import {terminator} from './architecture.js?v=a24778a34563'
+import {tidalCity,glassQuay} from './harbour.js?v=a24778a34563'
+import {woodlot} from './timberline.js?v=a24778a34563'
+import {invented,shifted} from './relief.js?v=a24778a34563'
 // Fictional locations. Coordinates are lighting references only.
 export const fields=[
  {id:'estuary',name:'Tidal City',lat:47.61,lon:-122.34,hour:20.65,seed:9413},
@@ -38,17 +38,9 @@ export function generateField(id,seed,ox=0,oz=0){
    g.green.push([lake?'grass':'sand',polygon(ox,oz,306,306)])
    if(lake)g.water.push(['lake',lakeEdge(ox,oz)])
    for(let i=Math.floor(ox/40)-8;i<=Math.floor(ox/40)+8;i++)for(let j=Math.floor(oz/40)-8;j<=Math.floor(oz/40)+8;j++){
-     let r=rng((Math.imul(i,193307)^Math.imul(j,1640531513)^seed)>>>0)
-     r()
-     const count=lake?Math.floor(4+10*r()):Math.floor(3*r())
-     for(let b=0;b<count;b++){
-       let x=(i+r())*40,z=(j+r())*40,h=4+r()**2*16
-       if(Math.hypot(x,z)<14||lake&&((x/215)**2+((z-137)/142)**2)<1.012)continue
-       // Draw every property of a tree before the resident chart clips
-       // it. Otherwise the next tree changes its position and species.
-       const variation=r()
-       if(Math.hypot(x-ox,z-oz)<=290)g.trees.push([x-ox,z-oz,lake?h:.25+h*.09,variation])
-     }
+     woodlot(seed,i,j,lake,(x,z,h,v)=>{
+       if(Math.hypot(x-ox,z-oz)<=290)g.trees.push([x-ox,z-oz,h,v])
+     })
    }
  }
  return g

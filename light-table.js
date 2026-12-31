@@ -1,11 +1,12 @@
+import {planFill} from './plan-fill.js?v=a24778a34563'
 // The optics lab is an authored instrument in Light Studio. Its measured
 // pulse paths drive a 0.8 × 0.5 metre matrix of emitters. Pixel pitch is
 // a property of the instrument, independent of camera or film resolution.
 // The prescriptive 2D experiment and the annotated editor share engine.js.
 // No UI canvas, presentation colours or photographic samples enter here.
-import {generate} from './world.js?v=1f299a82ae99'
-import {cities} from './puzzles.js?v=1f299a82ae99'
-import {prepare,world,emit,clamp,C,rad} from './engine.js?v=1f299a82ae99'
+import {generate} from './world.js?v=a24778a34563'
+import {cities} from './puzzles.js?v=a24778a34563'
+import {prepare,world,emit,clamp,C,rad} from './engine.js?v=a24778a34563'
 
 const W=1600,H=1000,pitch=.0005
 const maps=new Map(),loading=new Map()
@@ -20,7 +21,7 @@ export async function loadPlan(city){
  if(maps.has(city))return maps.get(city)
  let task=loading.get(city)
  if(!task){
-   task=fetch('./cities/'+city+'.json?v=1f299a82ae99').then(r=>{
+   task=fetch('./cities/'+city+'.json?v=a24778a34563').then(r=>{
      if(!r.ok)throw Error('Plan unavailable')
      return r.json()
    }).then(registerPlan).finally(()=>loading.delete(city))
@@ -63,27 +64,7 @@ function layout(map,e,scene){
  let touched
  const scale=H/e.span
  const X=x=>W/2+(x-e.x)*scale,Y=y=>H/2+(y-e.y)*scale
- function fill(points,ink){
-   const edges=[]
-   let lo=H,hi=0
-   for(let i=0,j=points.length-2;i<points.length;j=i,i+=2){
-     const x=X(points[i]),y=Y(points[i+1]),u=X(points[j]),v=Y(points[j+1])
-     if(v===y)continue
-     edges.push([x,y,(u-x)/(v-y),Math.min(y,v),Math.max(y,v)])
-     lo=Math.min(lo,y,v);hi=Math.max(hi,y,v)
-   }
-   const intersections=[]
-   for(let y=Math.max(0,Math.ceil(lo-.5));y<Math.min(H,hi-.5);y++){
-     const v=y+.5
-     intersections.length=0
-     for(const [x,a,dx,l,r] of edges)if(v>=l&&v<r)intersections.push(x+(v-a)*dx)
-     intersections.sort((a,b)=>a-b)
-     for(let i=1;i<intersections.length;i+=2){
-       const a=Math.max(0,Math.round(intersections[i-1])),b=Math.min(W,Math.round(intersections[i]))
-       if(b>a)words.fill(ink,y*W+a,y*W+b)
-     }
-   }
- }
+ const fill=planFill(words,W,H,X,Y)
  // Cover only a narrow band of cells along each segment, including
  // shallow diagonals. A path does not gain energy at the tile edges.
  function stroke(x,y,u,v,r,ink,energy=0){

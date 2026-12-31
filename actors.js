@@ -1,53 +1,66 @@
-import {compactBounds} from './threaded.js?v=1f299a82ae99'
-import {formats} from './world.js?v=1f299a82ae99'
-import {flightTag} from './flight.js?v=1f299a82ae99'
-import {actorLimit as MAX,indexActors} from './actor-id.js?v=1f299a82ae99'
-import {crowdLimit} from './budget.js?v=1f299a82ae99'
-import {here,digest,seedOf} from './continuum.js?v=1f299a82ae99'
-import {localMaterial} from './surface-material.js?v=1f299a82ae99'
-import {districtVector} from './spatial.js?v=1f299a82ae99'
-import {conditions} from './weather.js?v=1f299a82ae99'
-import {pollinatorStudy} from './seasons.js?v=1f299a82ae99'
-import {wildlife} from './ecology.js?v=1f299a82ae99'
-import {blowLeaves} from './windfall.js?v=1f299a82ae99'
-import {drawAnimals} from './animals.js?v=1f299a82ae99'
-import {tailor} from './skin.js?v=1f299a82ae99'
-import {structural} from './structure-geometry.js?v=1f299a82ae99'
-import {sculpture} from './lettering.js?v=1f299a82ae99'
-import {vehicles,vehicleId,templateOf,setVehicle,movesOf,lettersOf,levelOf,nearSide,paintTone} from './vehicles.js?v=1f299a82ae99'
-import {landOf} from './fleets.js?v=1f299a82ae99'
-import {seatAt} from './seats.js?v=1f299a82ae99'
-import {finishTone} from './facts.js?v=1f299a82ae99'
-import {frameOf,reachOf,rolled} from './solids.js?v=1f299a82ae99'
-import {bodyFrames} from './sway.js?v=1f299a82ae99'
-import {substanceId} from './substance.js?v=1f299a82ae99'
-import {personOf,setPerson,pose,newPose,detailOf,upperHalf,standingHalf,headless,frames,bones,fistOf} from './people.js?v=1f299a82ae99'
-import {walking,walkAt,newWalk,startWalk} from './gait.js?v=1f299a82ae99'
-import {aboard,resting,pastime,gestures,holds,saddleFor,fitsUnder,pushing,pulling,wheeling,leading} from './postures.js?v=1f299a82ae99'
-import {farOf} from './company.js?v=1f299a82ae99'
-import {dogOf,dogPose,newDog,coatOf,lead} from './dogs.js?v=1f299a82ae99'
-import {climateOf} from './wardrobe.js?v=1f299a82ae99'
-import {start as startle} from './startle.js?v=1f299a82ae99'
-import {blink,glance,towards,notice} from './faces.js?v=1f299a82ae99'
-import {met} from './followed.js?v=1f299a82ae99'
-import {isThing,thingSolids} from './catalogue.js?v=1f299a82ae99'
-import {SKIN,skinBox} from './skin-words.js?v=1f299a82ae99'
-import {bodyOf} from './craft-body.js?v=1f299a82ae99'
-import {draw as drawMade} from './made.js?v=1f299a82ae99'
-import './made-core.js?v=1f299a82ae99'
-import './made-vehicles.js?v=1f299a82ae99'
-import {loose} from './made-static.js?v=1f299a82ae99'
+import {compactBounds} from './threaded.js?v=a24778a34563'
+import {formats} from './world.js?v=a24778a34563'
+import {flightTag} from './flight.js?v=a24778a34563'
+import {actorLimit as MAX,indexActors} from './actor-id.js?v=a24778a34563'
+import {crowdLimit} from './budget.js?v=a24778a34563'
+import {here,digest,seedOf} from './continuum.js?v=a24778a34563'
+import {localMaterial} from './surface-material.js?v=a24778a34563'
+import {districtVector} from './spatial.js?v=a24778a34563'
+import {conditions} from './weather.js?v=a24778a34563'
+import {pollinatorStudy} from './seasons.js?v=a24778a34563'
+import {wildlife} from './ecology.js?v=a24778a34563'
+import {rainGrip,umbrella} from './umbrella.js?v=a24778a34563'
+import {drawShades,drawDrips} from './awning.js?v=a24778a34563'
+import {blowLeaves} from './windfall.js?v=a24778a34563'
+import {animalBudget} from './made-animal.js?v=a24778a34563'
+import {drawAnimals} from './animals.js?v=a24778a34563'
+import {tailor,attachSkinCharts} from './skin.js?v=a24778a34563'
+import {structural} from './structure-geometry.js?v=a24778a34563'
+import {sculpture} from './lettering.js?v=a24778a34563'
+import {vehicles,vehicleId,templateOf,setVehicle,movesOf,lettersOf,levelOf,nearSide,paintTone} from './vehicles.js?v=a24778a34563'
+import {landOf} from './fleets.js?v=a24778a34563'
+import {passenger} from './bench.js?v=a24778a34563'
+import {seatAt} from './seats.js?v=a24778a34563'
+import {finishTone} from './facts.js?v=a24778a34563'
+import {frameOf,reachOf,rolled} from './solids.js?v=a24778a34563'
+import {bodyFrames} from './sway.js?v=a24778a34563'
+import {drawSpray} from './spray.js?v=a24778a34563'
+import {drawJets} from './jet-spray.js?v=a24778a34563'
+import {drawEmbers} from './embers.js?v=a24778a34563'
+import {substanceId} from './substance.js?v=a24778a34563'
+import {overheard} from './voice-field.js?v=a24778a34563'
+import {companyOf,expression} from './conversation.js?v=a24778a34563'
+import {personOf,setPerson,pose,newPose,detailOf,upperHalf,standingHalf,headless,frames,bones,fistOf} from './people.js?v=a24778a34563'
+import {walking,walkAt,newWalk,startWalk} from './gait.js?v=a24778a34563'
+import {aboard,resting,pastime,gestures,saddleFor,fitsUnder,pushing,pulling,wheeling,leading} from './postures.js?v=a24778a34563'
+import {farOf} from './company.js?v=a24778a34563'
+import {dogOf,dogPose,newDog,coatOf,lead} from './dogs.js?v=a24778a34563'
+import {climateOf} from './wardrobe.js?v=a24778a34563'
+import {start as startle} from './startle.js?v=a24778a34563'
+import {onsets} from './onsets.js?v=a24778a34563'
+import {blink,glance,towards,notice} from './faces.js?v=a24778a34563'
+import {met} from './followed.js?v=a24778a34563'
+import {isThing,thingSolids} from './catalogue.js?v=a24778a34563'
+import {adaptation} from './portrait-light.js?v=a24778a34563'
+import {suit,shirt,shirtLimit,shirtFrame,onShirt} from './tailoring.js?v=a24778a34563'
+import {showHands,handsLimit,hands as drawHands} from './fingertips.js?v=a24778a34563'
+import {portrait,portraitLimit,mediumLimit,portraitStep} from './portrait.js?v=a24778a34563'
+import {SKIN,skinBox,skinMesh} from './skin-words.js?v=a24778a34563'
+import {bodyOf} from './craft-body.js?v=a24778a34563'
+import {draw as drawMade,madeRoom,live as bodies} from './made.js?v=a24778a34563'
+import './made-core.js?v=a24778a34563'
+import './made-vehicles.js?v=a24778a34563'
+import {loose} from './made-static.js?v=a24778a34563'
 // Spatially partition whole actors. Keep all parts of a person or vehicle in
 // the same subtree, with straight-line writes into a reusable staging buffer.
 // The final packed tree is immutable so a previous frame can still be in flight.
 const {cos,sin,tan,atan,atan2,sqrt,hypot,abs,min,max,floor}=Math;
 export const parts=new Float32Array(MAX*16);
-// So many solids of what somebody has made go with what moves. The rest waits for the district.
-const madeRoom=6000
 // A joint is posed around its own centre. The other pieces have offsets
 // in the parent frame, independent of the live position, bend and yaw.
 // Memoize only the map from immutable commuter addresses to material IDs.
 const anchors=new Float32Array(4*MAX)
+attachSkinCharts(parts,anchors)
 let palette,originKey
 function actorMaterials(s){
  const {root,path}=here(s)
@@ -76,6 +89,8 @@ function actorMaterials(s){
    for(let i=g.first,k=0;i<g.end;i++,k++){
      const joint=g.joints?.[i]??0
      const type=parts[16*i+3],finish=parts[16*i+10]
+     // A smooth triangle carries its own surface coordinates, like a feather.
+     if(type===SKIN)continue
      const index=joint+16+2048*(finish+512*type)
      // Most often it has the same parts in the same order as in the last picture.
      let value=last[k]===index?values[k]:of.get(index)
@@ -113,35 +128,114 @@ function covered(beds){
 // that whoever keeps a posture takes theirs along. Above them stands one of whole
 // actors. Of all this only the finished tree, rest frames and solids escape.
 const trees=new Float32Array(20*MAX),bounds=new Float32Array(4+16*MAX),slack=.48
+// Scratch for the upper hierarchy. None of these arrays escape the call.
+// As with trees and bounds the result sent to a worker is a separate copy.
+const order=[]
+let middle=new Float32Array(0),box=new Float32Array(0)
 const area=(a,j)=>{const x=a[j+4]-a[j],y=a[j+5]-a[j+1],z=a[j+6]-a[j+2];return x*y+y*z+z*x}
-export function hierarchy(groups,n,exposure,s,beds){
+// Each group has its own moving hierarchy. Make a parent split cheap
+// to reject from any direction, including the rear-view mirror, by
+// minimising the expected child surface area over eight bins per axis.
+const N=8,ranges=new Float64Array(8*N),rightCost=new Float64Array(N)
+function unite(a,j,b,k){
+ for(let c=0;c<3;c++){
+   a[j+c]=min(a[j+c],b[k+c]);a[j+c+4]=max(a[j+c+4],b[k+c+4])
+ }
+}
+function divide(lo,hi,lx,ly,lz,hx,hy,hz){
+ let best=Infinity,axis=-1,cut=0
+ for(let c=0;c<3;c++){
+   const x=c===0?lx:c===1?ly:lz,span=(c===0?hx:c===1?hy:hz)-x
+   if(span<.001)continue
+   const scale=N/span
+   for(let j=0;j<8*N;j+=8){
+     ranges[j]=ranges[j+1]=ranges[j+2]=Infinity
+     ranges[j+4]=ranges[j+5]=ranges[j+6]=-Infinity
+     ranges[j+3]=0
+   }
+   for(let i=lo;i<hi;i++){
+     const k=order[i],j=8*min(N-1,(middle[3*k+c]-x)*scale|0)
+     unite(ranges,j,box,8*k)
+     ranges[j+3]++
+   }
+   const end=8*(N-1)
+   let n=0
+   for(let i=N-1;i>0;i--){
+     const j=i*8
+     if(j!==end)unite(ranges,end,ranges,j)
+     n+=ranges[j+3];rightCost[i]=area(ranges,end)*n
+   }
+   n=0
+   for(let i=1;i<N;i++){
+     const j=8*i-8
+     if(!ranges[j+3])continue
+     if(j)unite(ranges,0,ranges,j)
+     n+=ranges[j+3]
+     const cost=n*area(ranges,0)+rightCost[i]
+     if(cost<best){best=cost;axis=c;cut=x+i/scale}
+   }
+ }
+ return axis<0?null:{axis,cut}
+}
+export function hierarchy(groups,n,exposure,s,beds,flat=false){
  if(!n)return new Float32Array(4);
- const charts=groups.some(g=>g.actor||g.flight||g.sculpture),omit=covered(beds)
- if(charts){
+ const posed=groups.some(g=>g.actor||g.flight||g.sculpture),omit=covered(beds)
+ const charts=posed||groups.some(g=>g.animal||g.chart)
+ if(posed){
    const coat=actorMaterials(s)
    for(const g of groups)if((g.actor||g.flight)&&!g.held)coat(g)
  }
  let base=0,next=0
- function leaf(j,i){
+ function refit(j,i,out=trees){
    const p=16*i,x=parts[p],y=parts[p+1],z=parts[p+2],type=parts[p+3];
-   trees[j+3]=(next-base)/8
+   out[j+3]=(next-base)/8
    // A skin names its three corners, not a middle and how fast it moves.
-   if(type===SKIN)return skinBox(parts,p,trees,j)
+   if(type===SKIN)return skinBox(parts,p,out,j)
    // A turned solid and a limb name half their length second, whichever way
    // they lie (extents() in solids.js).
    const axis=type===22||type===24?parts[p+11]&3:0,A=parts[p+4],B=parts[p+5],E=parts[p+6];
    if(parts[p+14]&&rolled(parts,p)){
      const [X,Y,Z]=reachOf(parts,p),u=abs(parts[p+12])*exposure+.0002,v=abs(parts[p+13])*exposure+.0002
-     trees[j]=x-X-u;trees[j+1]=y-Y-.0002;trees[j+2]=z-Z-v;trees[j+3]=(next-base)/8
-     trees[j+4]=x+X+u;trees[j+5]=y+Y+.0002;trees[j+6]=z+Z+v
+     out[j]=x-X-u;out[j+1]=y-Y-.0002;out[j+2]=z-Z-v;out[j+3]=(next-base)/8
+     out[j+4]=x+X+u;out[j+5]=y+Y+.0002;out[j+6]=z+Z+v
      return
    }
    const c=abs(parts[p+7]),s=abs(parts[p+8]),w=axis===1?B:A,h=axis===1?A:axis===2?E:B,l=axis===2?B:E;
    const tilt=abs(parts[p+14]),a=tilt?abs(parts[p+15]):1;
    const dz=l*a+h*tilt,dx=c*w+s*dz+abs(parts[p+12])*exposure+.0002;
    const dy=h*a+l*tilt+.0002,d=s*w+c*dz+abs(parts[p+13])*exposure+.0002;
-   trees[j]=x-dx;trees[j+1]=y-dy;trees[j+2]=z-d;
-   trees[j+4]=x+dx;trees[j+5]=y+dy;trees[j+6]=z+d
+   out[j]=x-dx;out[j+1]=y-dy;out[j+2]=z-d;
+   out[j+4]=x+dx;out[j+5]=y+dy;out[j+6]=z+d
+ }
+ // In a raster pass every leaf becomes an instance. Interior nodes
+ // produce degenerate triangles and never reject work. Leave a valid
+ // stackless list for water bounds and picks, with one skip per solid.
+ // Rest charts, actor identity and poses are shared with the ray packet.
+ if(flat&&!omit){
+   const at=4+8*n,start=at+(charts?4*n:0),packet=new Float32Array(start+16*n)
+   packet[0]=n;packet[1]=start
+   // Most leaves in the water are triangles. Their static type
+   // leaves no angular or shutter term to recover from the packet.
+   for(let i=0,k=0,j=4;i<n;i++,k+=16,j+=8){
+     if(parts[k+3]===SKIN){
+       skinBox(parts,k,packet,j)
+       packet[j+3]=i+1
+     }else{
+       next=8*(i+1)
+       refit(j,i,packet)
+     }
+     packet[j+7]=start+k
+   }
+   if(charts)packet.set(anchors.subarray(0,4*n),at)
+   packet.set(parts.subarray(0,16*n),start)
+   for(const g of groups)if(g.kept){
+     // A new pose supersedes the last tree even when the part count
+     // agrees. If the view changes mode rebuild from the current pose.
+     g.kept.nodes=null
+     g.kept.rest.set(anchors.subarray(4*g.first,4*g.end))
+     g.kept=null
+   }
+   return indexActors(packet,groups)
  }
  function join(j,k){
    for(let i=0;i<3;i++){
@@ -152,7 +246,7 @@ export function hierarchy(groups,n,exposure,s,beds){
  }
  function branch(lo,hi,first){
    const j=next;next+=8;
-   if(hi===lo+1){leaf(j,lo);trees[j+7]=first+16*lo;return}
+   if(hi===lo+1){refit(j,lo);trees[j+7]=first+16*lo;return}
    const mid=(hi+lo)>>1;branch(lo,mid,first);const k=next;branch(mid,hi,first);join(j,k)
  }
  // The tree of somebody whose posture is new. Its two header words tell the
@@ -168,21 +262,26 @@ export function hierarchy(groups,n,exposure,s,beds){
    g.nodes=trees;g.tree=base;g.size=packet[0];g.rest=packet[1]
    next=base+8*g.size
  }
- const all=groups.length,order=[],middle=new Float32Array(3*all),box=new Float32Array(8*all)
+ const all=groups.length
+ order.length=0
+ if(box.length<8*all){
+   const capacity=Math.ceil(all/512)*512
+   middle=new Float32Array(3*capacity);box=new Float32Array(8*capacity)
+ }
  groups.forEach((g,i)=>{
-   const {held}=g,p=16*g.first
+   const {held}=g
    if(held){g.nodes=held.nodes;g.tree=0;g.size=held.size;g.rest=1}
    else if(g.end>g.first)grow(g)
    else g.size=0
    if(!g.size)return
-   for(let c=0;c<3;c++)middle[3*i+c]=parts[p+c]
    for(let c=0;c<8;c++)box[8*i+c]=g.nodes[g.tree+c]
    if(held)carry(box,8*i,g)
+   for(let c=0;c<3;c++)middle[3*i+c]=(box[8*i+c]+box[8*i+c+4])*.5
    order.push(i)
  })
  // A box goes along with whoever it belongs to. When they turn it gets wider.
  function carry(out,j,{held:{x,z},move:[X,Z,c,d]}){
-   if(!d){out[j]+=X-x;out[j+4]+=X-x;out[j+2]+=Z-z;out[j+6]+=Z-z;return}
+   if(!d&&c===1){out[j]+=X-x;out[j+4]+=X-x;out[j+2]+=Z-z;out[j+6]+=Z-z;return}
    const u=(out[j]+out[j+4])/2-x,v=(out[j+2]+out[j+6])/2-z,w=(out[j+4]-out[j])/2,l=(out[j+6]-out[j+2])/2
    const m=X+u*c+v*d,n=Z-u*d+v*c,a=abs(c)*w+abs(d)*l+.0002,b=abs(d)*w+abs(c)*l+.0002
    out[j]=m-a;out[j+4]=m+a;out[j+2]=n-b;out[j+6]=n+b
@@ -197,7 +296,13 @@ export function hierarchy(groups,n,exposure,s,beds){
      const j=4+8*count++,leaf=nodes[k+7]
      buf[j]=nodes[k];buf[j+1]=nodes[k+1];buf[j+2]=nodes[k+2];buf[j+3]=nodes[k+3]+shift
      buf[j+4]=nodes[k+4];buf[j+5]=nodes[k+5];buf[j+6]=nodes[k+6];buf[j+7]=leaf&&leaf+own
-     if(held)carry(buf,j,g)
+     // Carrying a rotated box encloses its corners as well as the
+     // original solid. Refit a turned leaf to the actual body so the
+     // submerged bounds and picks agree with the raster packet.
+     if(held&&leaf&&g.move[3]){
+       refit(j,(leaf+own-1)/16,buf)
+       buf[j+3]=nodes[k+3]+shift
+     }else if(held)carry(buf,j,g)
    }
  }
  // Split the widest occupied span in the local frame. A fixed world-grid
@@ -221,8 +326,9 @@ export function hierarchy(groups,n,exposure,s,beds){
    buf[j]=x0;buf[j+1]=y0;buf[j+2]=z0;buf[j+4]=x1;buf[j+5]=y1;buf[j+6]=z1;buf[j+7]=0
    const own=area(buf,j),keep=own<slack*room
    if(keep){count++;room=own}
-   const X=hx-lx,Y=hy-ly,Z=hz-lz,axis=X>=Z&&X>=Y?0:Y>=Z?1:2
-   const cut=(axis===0?lx+hx:axis===1?ly+hy:lz+hz)*.5,left=s.target[axis]<=cut
+   const split=hi-lo>=4&&divide(lo,hi,lx,ly,lz,hx,hy,hz)
+   const X=hx-lx,Y=hy-ly,Z=hz-lz,axis=split?split.axis:X>=Z&&X>=Y?0:Y>=Z?1:2
+   const cut=split?split.cut:(axis===0?lx+hx:axis===1?ly+hy:lz+hz)*.5,left=s.target[axis]<=cut
    let mid=lo
    for(let i=lo;i<hi;i++){
      const g=order[i]
@@ -235,9 +341,12 @@ export function hierarchy(groups,n,exposure,s,beds){
  if(order.length)top(0,order.length,Infinity)
  // Whoever keeps their posture for the next pictures takes this with them.
  for(const g of groups)if(g.kept){
-   const {kept,tree,size,rest}=g,nodes=kept.nodes=trees.slice(tree,tree+8*size)
-   for(let k=7;k<nodes.length;k+=8)if(nodes[k])nodes[k]+=1-rest
-   kept.size=size;kept.rest=anchors.slice(4*g.first,4*g.end);g.kept=null
+   const {kept,tree,size,rest}=g
+   if(!kept.nodes||kept.nodes.length<8*size)kept.nodes=new Float32Array(8*size)
+   const nodes=kept.nodes
+   nodes.set(trees.subarray(tree,tree+8*size))
+   for(let k=7;k<8*size;k+=8)if(nodes[k])nodes[k]+=1-rest
+   kept.size=size;kept.rest.set(anchors.subarray(4*g.first,4*g.end));g.kept=null
  }
  const at=4+8*count,start=at+(charts?4*n:0),packet=new Float32Array(start+16*n)
  buf[0]=count;buf[1]=start;buf[2]=buf[3]=0
@@ -250,9 +359,6 @@ export function hierarchy(groups,n,exposure,s,beds){
 // Somebody as they are at this moment: their body in its clothes, and how they
 // hold it. The drawing and the pose of a single part ask for the same.
 const posture=newPose(),stood=new Float64Array(18),place={x:0,y:0,z:0,c:1,d:0,vx:0,vz:0,lean:0,climb:0},level0=()=>.003
-// Whoever has something in the right hand holds no umbrella with it.
-const laden=({route,hand})=>route?.with&&(route.with.pet?hand>0:!!route.with.cart)
-const umbrella=(a,sky)=>(a.seed*13%1)<sky.shelter&&!laden(a)&&!(a.spot&&(a.spot.room||a.spot.act==='sit'||a.spot.act==='serve'))
 function kitOf(s,a,sky,make=true){
  const climate=a.climate??=sky.climate??=climateOf(s),wet=umbrella(a,sky),{dress}=a
  if(dress?.climate===climate&&dress.wet===wet)return dress.kit
@@ -260,20 +366,15 @@ function kitOf(s,a,sky,make=true){
  if(kit)a.dress={climate,wet,kit}
  return kit
 }
-// The hand that holds an umbrella, and what it holds.
-function shelter(t){
- const h=t.hip+t.waist
- posture.hand[1]={u:.75*t.shoulders,y:h+.16*t.stature/1.75,v:.27*t.stature/1.75}
- posture.hold[1]=holds.round;posture.upright=-.16
-}
 // What somebody pushes, pulls or sits in on the way: where it is and what it does.
 const cart={x:0,y:0,z:0,c:1,d:0,vx:0,vz:0},swing=new Float64Array(5),rolls={paint:1,paint2:1,way:0,steer:0,bones:swing}
 // The row of what somebody has who was posed last.
 let load=null
+const hasCart=a=>a.route?.with?.cart&&a.aim!==undefined
+const pushcart=(a,make=true)=>templateOf(a.cartKind??=vehicleId(a.route.with.cart),'us',-1,make)
 function cartOf(a){
- const w=a.route?.with
- if(!w?.cart||a.aim===undefined)return null
- const row=vehicles[a.cartKind??=vehicleId(w.cart)],off=row.seat?0:farOf(w),d=sin(a.aim),c=cos(a.aim),ground=a.ground??level0
+ if(!hasCart(a))return null
+ const w=a.route.with,row=vehicles[a.cartKind??=vehicleId(w.cart)],off=row.seat?0:farOf(w),d=sin(a.aim),c=cos(a.aim),ground=a.ground??level0
  cart.x=a.x+off*d;cart.z=a.z+off*c;cart.c=c;cart.d=d;cart.vx=a.vx??0;cart.vz=a.vz??0
  // As high as the ground under both of its axles is on average.
  const axles=row.axles.map(([v])=>ground(cart.x+v*d,cart.z+v*c))
@@ -304,18 +405,91 @@ function hang({pull:[u,y,v],axles:[[z,,,,r]]},ground){
 // Whoever is near enough to show a face has one that lives: it blinks, looks about
 // and now and then at whoever came near, and then away again, as people do.
 // c, d: the cosine and sine of where the body is heading.
-const watcher=[0,0,0,false],eyes=[0,0],there=[0,0]
-function alive(p,kit,a,time,c,d,floor=0){
+// An inspection moves the entrance pupil, but leaves the visitor
+// standing where they were when they selected this surface.
+let watcher
+const visitor=s=>s.inspect?.home?.target??s.inspect?.base?.eye??s.target
+const eyes=[0,0],there=[0,0]
+// The left hand starts flat on the table. Leave a loaded arm alone.
+// Lift from the wrist while the elbow continues to solve against the
+// moving shoulder. A small head dip completes the acknowledgement.
+function respond(p,kit,turn){
+ const t=turn.since,up=min(1,t/.38,max(0,(1.29-t)/.48)),f=up*up*(3-2*up)
+ p.headLean+=.083*f*sin(t*5.1-.7)
+ if(!f||p.hold[0]!==2||kit.s.carries?.[0])return
+ const h=p.hand[0],k=kit.s.stature/1.75,sweep=sin(12.6*t+.7)
+ h.u+=f*k*(-.12+.052*sweep)
+ h.y+=f*k*(.31+.026*turn.effort)
+ h.v+=f*k*.037
+ p.elbows[0]-=.26*f
+ p.grip[0]-=f*(1.42+.045*sweep)
+}
+function alive(p,kit,a,s,sky,c,d,floor=0){
+ const {time,greeting}=s
  const dx=watcher[0]-a.x,dz=watcher[2]-a.z,u=dx*c-dz*d,v=dx*d+dz*c,near=hypot(dx,dz)
- const w=abs(atan2(u,v))<1.9?notice(a.seed,time,near):0
+ const turn=expression(companyOf(a),time,sky,greeting)
+ const w=abs(atan2(u,v))<1.9?notice(a.seed,time,near)*(turn?.since!=null?1-turn.attention:1):0
+ p.convergence=w/max(.42,near)
  glance(a.seed,time,eyes)
  p.shut=blink(a.seed,time)
+ if(a.arrival){
+   const {x,y,z,follow}=a.arrival,du=x*c-z*d,dv=x*d+z*c
+   const focus=follow*(1-w)
+   p.convergence+=focus/max(.42,hypot(du,dv))
+   p.headYaw+=focus*(max(-.9,min(.9,.7*atan2(du,dv)))-p.headYaw)
+   towards(du,y,dv,p.headYaw,there)
+   eyes[0]+=focus*(there[0]-eyes[0]);eyes[1]+=focus*(there[1]-eyes[1])
+ }
+ // A voice in front can draw one's eyes up from a silent
+ // table. The conversation here gets first claim on attention.
+ if(a.spot&&(!turn||turn.attention<1)){
+   const heard=overheard(companyOf(a),time,sky,greeting)
+   if(heard){
+     const U=heard.x*c-heard.z*d,V=heard.x*d+heard.z*c
+     const idle=(1-w)*(1-(turn?.attention??0))
+     const focus=.77*idle*heard.weight*max(0,min(1,V+.25))
+     const angle=atan2(U,V)
+     p.headYaw+=focus*(.66*angle-p.headYaw)
+     p.headLean+=focus*(.015-p.headLean)
+     towards(U,heard.y,V,p.headYaw,there)
+     eyes[0]+=focus*(there[0]-eyes[0]);eyes[1]+=focus*(there[1]-eyes[1])
+   }
+ }
+ // The turn is a function of this group and world time, whether or not
+ // the microphone is on. A companion can be behind the camera.
+ if(turn){
+   const speaking=turn.who===a,peer=speaking?turn.other:turn.who
+   const X=peer.x-a.x,Z=peer.z-a.z,U=X*c-Z*d,V=X*d+Z*c,angle=atan2(U,V)
+   const follow=turn.attention*(1-w)*max(0,min(.92,2.1-abs(angle)))
+   if(speaking){
+     p.open=turn.open
+     if(turn.since!=null)respond(p,kit,turn)
+     if(a.act==='talking'&&p.hand[1]&&!kit.s.carries?.[1]){
+       const stress=turn.effort*turn.attention
+       p.hand[1].u+=.021*stress
+       p.hand[1].y+=.048*stress
+     }
+   }
+   if(follow>0){
+     p.convergence=p.convergence*(1-follow)+follow/max(.42,hypot(U,V))
+     const nod=speaking?.016*turn.open:.034*sin(turn.age*5+a.seed*64)
+     p.headYaw+=follow*(.69*max(-1,min(1,angle))-p.headYaw)
+     p.headLean+=follow*nod*(1+.55*turn.effort)
+     eyes[0]+=follow*(max(-.4,min(.4,angle-p.headYaw))-eyes[0])
+     if(turn.since!=null){
+       const eye=kit.s.stature*.936-kit.s.hip+p.hips[1]
+       towards(U,peer.y-eye,V,p.headYaw,there)
+       eyes[1]+=follow*(there[1]-eyes[1])
+     }else eyes[1]*=1-follow
+     p.brow=follow*(speaking?.52*turn.open:.12)
+   }
+ }
  if(w>0){
    p.headYaw+=w*(max(-.8,min(.8,.65*atan2(u,v)))-p.headYaw)
    towards(u,watcher[1]-floor-kit.s.stature*.936,v,p.headYaw,there)
    eyes[0]+=w*(there[0]-eyes[0]);eyes[1]+=w*(there[1]-eyes[1])
  }
- p.gaze[0]=eyes[0];p.gaze[1]=eyes[1];p.brow=.6*w
+ p.gaze[0]=eyes[0];p.gaze[1]=eyes[1];p.brow=max(p.brow,.6*w)
 }
 // Whoever the visitor has met and speaks with looks at them, moves her lips while she
 // answers, waves when greeted and points when asked the way (dist/somebody.js).
@@ -324,6 +498,7 @@ function attend(p,kit,a,time,c,d,floor=0){
  if(met.talks>time){
    const yaw=atan2(u,v)
    if(abs(yaw)<2.2){
+     p.convergence=1/max(.42,hypot(u,v))
      p.headYaw=max(-1,min(1,.7*yaw))
      towards(u,watcher[1]-floor-t.stature*.936,v,p.headYaw,there)
      p.gaze[0]=there[0];p.gaze[1]=there[1]
@@ -337,17 +512,17 @@ function attend(p,kit,a,time,c,d,floor=0){
  }else if(met.waves>time)p.hand[1]={u:(.3+.07*sin(time*9))*k,y:shoulder+.22*k,v:.12*k}
 }
 // far: whoever is so far away that nobody sees their arms.
-function somebody(s,a,sky,far=false,face=false){
+function somebody(s,a,sky,far=false,face=false,sources=onsets(s)){
  const wet=umbrella(a,sky),kit=kitOf(s,a,sky)
  load=null
- posture.gaze[0]=posture.gaze[1]=posture.shut=posture.brow=posture.open=0
+ posture.gaze[0]=posture.gaze[1]=posture.shut=posture.brow=posture.open=posture.convergence=0
  if(a.spot){
    posture.thing=posture.fist=null
    resting(posture,kit.s,a.spot,wet?'rests':a.act,s.time,a.seed)
-   if(wet)shelter(kit.s)
-   if(face)alive(posture,kit,a,s.time,a.c,a.d,a.spot.floor)
+   if(face)alive(posture,kit,a,s,sky,a.c,a.d,a.spot.floor)
    if(a.seed===met.seed)attend(posture,kit,a,s.time,a.c,a.d,a.spot.floor)
-   startle(posture,kit.s.stature/1.75,a.seed,a.x,a.z,a.c,a.d,a.spot.floor,s.time)
+   startle(posture,kit.s.stature/1.75,a.seed,a.x,a.z,a.c,a.d,a.spot.floor,s.time,sources)
+   if(wet)posture.hand[1]=rainGrip(s,sky,a,a.c,a.d,a.spot.floor)
    pose(kit.s,posture,far&&kit.plain)
    place.x=a.x;place.y=a.spot.floor;place.z=a.z;place.c=a.c;place.d=a.d;place.vx=place.vz=place.lean=place.climb=0
    return kit
@@ -360,16 +535,16 @@ function somebody(s,a,sky,far=false,face=false){
    walk=a.walk=walkAt(newWalk(),stood,stood,0,0)
  }
  walking(posture,kit.s,walk,a.x,a.z,a.ground??level0,s.time,a.seed)
- if(wet)shelter(kit.s)
  posture.thing=posture.fist=null
  const row=load=cartOf(a)
  if(row?.seat)wheeling(posture,kit.s,row,cart.y,rolls.way,s.time,a.seed)
  else if(row?.pull)pulling(posture,kit.s)
  else if(row)pushing(posture,kit.s,row.hold,cart,a.x,a.z,walk.heading)
  else if(a.route?.with?.pet)leading(posture,kit.s,dogSide(a))
- if(face)alive(posture,kit,a,s.time,cos(walk.heading),sin(walk.heading))
+ if(face)alive(posture,kit,a,s,sky,cos(walk.heading),sin(walk.heading))
  if(a.seed===met.seed)attend(posture,kit,a,s.time,cos(walk.heading),sin(walk.heading))
- startle(posture,kit.s.stature/1.75,a.seed,a.x,a.z,cos(walk.heading),sin(walk.heading),a.ground??level0,s.time)
+ startle(posture,kit.s.stature/1.75,a.seed,a.x,a.z,cos(walk.heading),sin(walk.heading),a.ground??level0,s.time,sources)
+ if(wet)posture.hand[1]=rainGrip(s,sky,a,cos(walk.heading),sin(walk.heading))
  pose(kit.s,posture,far&&kit.plain&&!row)
  place.x=a.x;place.y=place.lean=place.climb=0;place.z=a.z;place.c=cos(walk.heading);place.d=sin(walk.heading)
  place.vx=a.vx??a.speed*place.d;place.vz=a.vz??a.speed*place.c
@@ -427,6 +602,9 @@ function driving(s,a,sky){
  doing.paint=a.paint??route?.paint??1;doing.paint2=a.paint2??route?.paint2??1
  doing.way=a.way??a.travel??0;doing.drawn=a.drawn??doing.way;doing.steer=a.steer??0;doing.folds=a.folds??null;doing.saddle=0
  doing.climb=a.climb??0;doing.nods=a.nods??null;doing.dive=a.dive??0;doing.heel=a.heel??0
+ if(a.trim){spot.y+=a.trim.heave;doing.dive+=a.trim.pitch;doing.heel+=a.trim.heel}
+ const wake=a.swell
+ if(wake){spot.y+=wake.heave;doing.dive+=wake.pitch;doing.heel+=wake.heel}
  // What moves on it by itself, unless somebody has a hand on it.
  doing.moves=a.moves??movesOf(row,s.time,seed);doing.shutter=s.shutter??.02
  // Whoever rides on two wheels leans into the bend until nothing pulls sideways.
@@ -448,7 +626,7 @@ export function shining(s,a,sky,city){
 }
 // Whoever is aboard: somebody drives, the other places are taken by lot. What
 // people do there and wear for it never changes on the way.
-const taken={car:.3,truck:.4,bus:.55,tram:.5,boat:.6,hitch:.4},inTheOpen=t=>t.row.plan==='cycle'||t.row.plan==='boat'||!!t.row.open
+const inTheOpen=t=>t.row.plan==='cycle'||t.row.plan==='boat'||!!t.row.open
 const crews=new Map()
 function crewOf(s,a,t,make=true){
  if(a.crew?.t===t)return a.crew
@@ -459,8 +637,8 @@ function crewOf(s,a,t,make=true){
  const crew=a.crew=Object.assign([],{t,climate})
  crews.set(who,crew)
  t.crew.forEach((c,k)=>{
-   let seed=(who*613.71+k*.61803+.137)%1
-   if(c.maybe&&seed*97.31%1>(taken[row.plan]??.5))return
+   let seed=passenger(who,k,row.plan,c.maybe)
+   if(seed===null)return
    const act=pastime(c.act,seed,climate),holds=c.act==='row'?'oar':gestures[act]?.holds
    const role=[row.wears?.[min(1,k)]??'',row.plan==='cycle'?'legs':k||row.plan!=='boat'?'bare':'',c.act==='sit'||c.act==='drive'?'sits':'',holds??''].join(' ')
    let kit=personOf(seed,climate,role)
@@ -490,7 +668,46 @@ export const seatsTaken=(s,a,t)=>crewOf(s,a,t).map(m=>m.k)
 // Where the eyes of the visitor are, and which way that seat faces, as the vehicle
 // stands now.
 // Asked for late: people.js and this module load each other.
-let HEAD=-1
+let HEAD=-1,torso
+// The same point on the moving face that touches the rim of a cup.
+// Use the complete head frame including the lean and any turned gaze.
+export function mouthOnFoot(s,a,sky=conditions(s)){
+ watcher=visitor(s)
+ const {s:{lip:[h,out]}}=somebody(s,a,sky,false,true),{x,y,z,c,d}=place
+ if(HEAD<0)HEAD=8*bones.indexOf('head')
+ const C=frames[HEAD+3],S=frames[HEAD+4],sp=frames[HEAD+5],cp=frames[HEAD+6]
+ const front=h*sp+out*cp,u=frames[HEAD]+front*S,v=frames[HEAD+2]+front*C
+ return {x:x+c*u+d*v,y:y+frames[HEAD+1]+h*cp-out*sp,z:z+c*v-d*u,
+   dx:(c*S+d*C)*cp,dy:-sp,dz:(c*C-d*S)*cp}
+}
+// The cap is a level-zero part, including when the drawing budget
+// hides the hands. A listener and a film sample the same posed solid.
+export function canopyOnFoot(s,a,sky=conditions(s)){
+ if(a.car||a.route?.pet||!umbrella(a,sky))return
+ watcher=visitor(s)
+ const kit=somebody(s,a,sky,false,true)
+ for(const i of kit.levels[0])if(kit.q[16*i+3]===15){
+   const q=new Float64Array(16)
+   setPerson(q,0,kit,0,place,null,i)
+   return q
+ }
+}
+// Keep the lens level through a stride. The feet still lift the
+// camera up the kerb. Dampen just the sway and vertical head bob.
+export function eyesOnFoot(s,a,yaw){
+ const {s:{stature}}=somebody(s,a,conditions(s)),{x,z,c,d}=place
+ if(HEAD<0)HEAD=8*bones.indexOf('head')
+ const u=frames[HEAD],v=frames[HEAD+2],reach=.155*stature/1.75
+ // Average the supporting surface over one stride. A bilinear
+ // footprint stays continuous as either heel goes over a kerb.
+ const g=a.ground??level0,h=.49*stature,u0=h*floor(x/h),v0=h*floor(z/h)
+ const fx=(x-u0)/h,fz=(z-v0)/h
+ const row=z=>g(u0,z)*(1-fx)+g(u0+h,z)*fx
+ const level=row(v0)*(1-fz)+row(v0+h)*fz+stature*.925
+ return [x+.37*(u*c+v*d)+reach*sin(yaw),
+   level+.215*(frames[HEAD+1]+.014-level),
+   z+.37*(v*c-u*d)+reach*cos(yaw)]
+}
 export function eyesAboard(s,a,{country,hand}){
  const t=templateOf(a.kind,country,hand),me=guestIn(s,a,t)
  if(!me)return null
@@ -507,10 +724,17 @@ export function eyesAboard(s,a,{country,hand}){
 // How many parts the crew of an open vehicle has at least.
 const riders=crew=>crew.reduce((n,m)=>n+m.kit.counts[0],0)
 // One of them as they are at this moment.
-function seated(s,a,t,state,{c,kit,act,seed,guest}){
+function seated(s,a,t,state,{c,k,kit,act,seed,guest},sources){
+ if(a.trim?.u&&k===1)c={...c,u:c.u+a.trim.u}
  aboard(posture,kit.s,c,t,state,a.speed,act,guest?0:s.time,seed)
  // The visitor looks around without turning the seat.
  if(guest)posture.headYaw=posture.headLean=0
+ else if(t.row.plan==='boat'){
+   // A nearby splash can draw a glance. Keep hands on the oar,
+   // feet on the deck and a visitor in control of their own view.
+   const x=spot.x+spot.c*c.u+spot.d*c.v,z=spot.z-spot.d*c.u+spot.c*c.v
+   startle(posture,kit.s.stature/1.75,seed,x,z,cos(a.angle+c.turn),sin(a.angle+c.turn),spot.y,s.time,sources??onsets(s),true)
+ }
  pose(kit.s,posture)
  const mine=c.act==='sit'||c.act==='ride'
  let u=c.u,v=mine?c.v:0,turn=c.turn,y=0,climb=state.climb
@@ -561,11 +785,15 @@ function dogPart(s,a,joint){
  else setVehicle(one,0,t,4,place,coat,null,joint-1)
  return poseOf(one)
 }
-export function actorPose(s,a,joint){
+// Tracking a visible feature asks for the expression seen by that camera.
+// Measuring the skeleton uses the neutral pose, independent of the observer.
+export function actorPose(s,a,joint,face=false){
  if(a.car)return vehiclePose(s,a,joint)
  if(a.route?.pet)return dogPart(s,a,joint)
- const kit=somebody(s,a,conditions(s)),{x,z,c,d}=place
+ if(face)watcher=visitor(s)
+ const kit=somebody(s,a,conditions(s),false,face&&!!joint),{x,z,c,d}=place
  if(!joint)return {origin:[x,(a.ground??level0)(x,z),z],basis:[[c,0,-d],[0,1,0],[d,0,c]]}
+ if(onShirt(joint))return shirtFrame(kit,place,joint)
  if(joint>1000&&load)setVehicle(one,0,templateOf(a.cartKind),4,cart,rolls,null,joint-1001)
  else setPerson(one,0,kit,4,place,null,joint-1)
  return poseOf(one)
@@ -599,12 +827,25 @@ export const facing=({yaw,pitch})=>[yaw,pitch].map(v=>Math.round(20*v)/20)
 const moments=new WeakMap(),unseen=8,distant=3,faint=8,tailors=32
 // Between which of the sizes at which something is drawn finer does this one lie?
 const sizes=[8,10,35,90,200,230],gradeOf=px=>{let n=0;while(px>=sizes[n])n++;return n}
-function pastOf(city,s){
- const look=JSON.stringify([s.setupId,s.hour,s.date,s.rain,s.weather,s.forecast,s.weatherStrength,s.wind,s.alt,s.past,s.record?.from,s.warmer])
+// Estimate the parts visible at each angular size. Average over a
+// narrow interval around each change of detail so that one step
+// across the boundary never changes a whole crowd at once.
+function demand(car,m){
+ const rise=t=>max(0,min(1,2.5*(m/t-.8)))
+ return car?13+29*rise(8)+65*rise(35)+25*rise(90)+80*rise(200)
+           :6+14*rise(10)+26*rise(35)+27*rise(90)+40*rise(230)
+}
+function pastOf(city,s,sources){
+ // A pose can be reused at the same time across camera moves. A different
+ // history of jets or ignition at that time can turn the person's head.
+ // The shutter copies every edit. Compare their values so copies share
+ // poses, while edits made in place still invalidate them.
+ const heard=sources.length?sources.map(({began,loud,source:p})=>[began,loud,p.x,p.y,p.z,p.top]):null
+ const look=JSON.stringify([s.setupId,s.hour,s.date,s.rain,s.weather,s.forecast,s.weatherStrength,s.wind,s.alt,s.past,s.record?.from,s.warmer,s.traffic,s.people,s.greeting,s.shutter,s.seatShifts,heard,s.journal])
  let past=moments.get(city)
  if(past?.look!==look)moments.set(city,past={look,turn:0,time:NaN})
  // The same moment again gives the same picture again.
- const view=[...s.target,s.yaw,s.pitch].join()
+ const view=[...s.target,s.yaw,s.pitch,s.distance,visitor(s)].join()
  past.stands=past.time===s.time;past.same=past.stands&&past.view===view;past.view=view
  if(!past.stands){past.turn++;past.time=s.time}
  return past
@@ -623,6 +864,7 @@ export function* dressing(s,city,list,side=1440,ms=12){
    }else if(a.route?.pet)dogOf(a.route.pet.id,true)
    else{
      // Whoever stands near has a face and fingers, and those are most of the work.
+     if(hasCart(a))pushcart(a)
      const kit=kitOf(s,a,sky)
      if(!kit.whole&&detailOf(scale/hypot(a.x-s.target[0],a.z-s.target[2],1))>1)kit.counts[2]
    }
@@ -630,15 +872,15 @@ export function* dressing(s,city,list,side=1440,ms=12){
    if(performance.now()-from>ms){yield n;from=performance.now()}
  }
 }
-export function actors(s,side=1440,live=false,city=null,eye=null){
- const groups=[],queue=[],sky=conditions(s)
+export function actors(s,side=1440,live=false,city=null,eye=null,refine=false){
+ const groups=[],queue=[],sky=conditions(s),sources=onsets(s)
  // Part offsets are absolute within this packet. Use one dense signed
  // table instead of a sparse array per person indexed from the first
  // part in the entire city. Delayed picks keep their own table.
  const joints=new Int16Array(MAX)
  const {country,hand}=landOf(city)
  const [cx,cy,cz]=s.target
- watcher[0]=cx;watcher[1]=cy;watcher[2]=cz
+ watcher=visitor(s)
  const scale=scaleOf(s,side);
  let count=0,x,z,dx,dz,k,vx,vz,code;
  function start(X,Z,angle,seed,velocity,id=0){
@@ -700,7 +942,10 @@ export function actors(s,side=1440,live=false,city=null,eye=null){
    if(count-first+pieces<=free)count=setLead(parts,count,pieces,(i,k)=>note2(i,k+1))
    groups.push({first,end:count,joints})
  }
- function person(a,px,free){
+ let spend=0,sculpted=false,meter=null
+ const chosen=new Map()
+ let nearBody=null,cloth=false
+ function person(a,px,free,seen){
    const first=count,dress=kitOf(s,a,sky),{counts}=dress
    rank=0
    let level=detailOf(px)
@@ -708,21 +953,54 @@ export function actors(s,side=1440,live=false,city=null,eye=null){
      if(hands>0&&!rough.has(a))hands-=3
      else{level=1;rough.set(a,1)}
    }
-   while(level&&counts[level]>free)level--
-   const kit=somebody(s,a,sky,!level,level>2)
-   count=setPerson(parts,count,kit,level,place,note2)
+   // A pedestrian and what they push are a single silhouette. Do not
+   // spend the room for the wheels on a higher grade of clothing.
+   const held=hasCart(a)?pushcart(a):null
+   while(level&&counts[level]>free-(held?.counts[0]??0))level--
+   const kit=somebody(s,a,sky,!level,level>2,sources)
+   const detail=chosen.get(a)
+   sculpted=level===4&&!!kit.portrait&&!!detail&&spend>=detail
+   if(sculpted){
+     meter??=adaptation(s,city,sky)
+     if(HEAD<0)HEAD=8*bones.indexOf('head')
+     const head=frames.subarray(HEAD,HEAD+8)
+     place.aperture=meter(kit,place,head,!!a.spot?.room||umbrella(a,sky))
+     const detailHands=nearBody===a&&!place.lean&&!place.climb&&spend>=detail+handsLimit?showHands(kit):0
+     const pattern=cloth&&nearBody===a&&!place.lean&&!place.climb?suit(kit):null
+     count=setPerson(parts,count,kit,5,place,note2,-1,-1,detailHands,pattern?.skip)
+     const from=count
+     if(kit.portrait.hem&&!torso){
+       const i=8*bones.indexOf('chest')
+       torso=frames.subarray(i,i+8)
+     }
+     count=portrait(parts,count,kit,place,head,posture,corner,detail===mediumLimit,torso,a.spot?.room?0:sky.breeze)
+     if(pattern)count=shirt(parts,count,kit,place,corner,pattern)
+     if(detailHands)count=drawHands(parts,count,kit,place,corner,detailHands)
+     spend-=count-from
+     free+=count-from
+   }else count=setPerson(parts,count,kit,level,place,note2)
+   // setPerson and the fitted face have just used these same bone
+   // frames. Freeze them before the next walker poses. At smaller
+   // sizes the surface velocity already describes most of a stride.
+   const stride=live&&seen&&level>=3&&!place.lean&&!place.climb?
+     {pose:frames.slice(),bone:kit.bone,x:place.x,y:place.y,z:place.z,c:place.c,d:place.d,parts:count-first}:null
    if(load){
-     const t=templateOf(a.cartKind)
+     const t=held
      let l=levelOf(px)
      while(l&&t.counts[l]>free-(count-first))l--
      rank=1000
      if(t.counts[l]<=free-(count-first))count=setVehicle(parts,count,t,l,cart,rolls,note)
    }
-   groups.push({first,end:count,joints})
+   groups.push({first,end:count,joints,stride})
  }
  // Every part of a body turns about its own centre. rank: a thousand for each
  // place on a vehicle, none for somebody on foot, 500 for the letters on plates.
  let rank=0
+ function corner(i,joint,a,b,c){
+   const j=4*i
+   joints[i]=joint
+   anchors[j]=a;anchors[j+1]=b;anchors[j+2]=c;anchors[j+3]=portraitStep
+ }
  function note2(i,joint){
    const j=4*i
    joints[i]=rank+joint
@@ -751,7 +1029,7 @@ export function actors(s,side=1440,live=false,city=null,eye=null){
      let l=open?detailOf(px):px<230?2:3
      while(l&&counts[l]>left)l--
      if(counts[l]>left)break
-     seated(s,a,t,state,m)
+     seated(s,a,t,state,m,sources)
      rank=1000*(m.k+1)
      count=setPerson(parts,count,m.kit,l,place,note2,-1,m.guest?headless:open||mine?-1:m.c.act==='ride'?standingHalf:upperHalf)
    }
@@ -769,9 +1047,31 @@ export function actors(s,side=1440,live=false,city=null,eye=null){
  // that a pick finds the record. They leave room for a crowd.
  function madeItems(s,city,side){
    const scale=side*s.lens/[36,23.5,17.3,13.2,43.8,36][s.sensor||0]
-   drawMade(s,{only:loose(s,city),city,room:max(0,min(madeRoom,MAX-count-6000)),scale,
-     begin:r=>{groups.push({first:count,end:0,made:r.id})},
-     part:q=>{anchors.fill(0,4*count,4*count+4);parts.set(q,16*count++)},
+   const only=loose(s,city)
+   drawMade(s,{only,city,room:max(0,min(madeRoom(only),MAX-count-6000)),scale,
+     begin:r=>{
+       const g={first:count,end:0,made:r.id},p=bodies.get(r.id)
+       if(p)g.rigid={x:p.x,y:p.y,z:p.z,m:p.m.slice(),kind:r.what,size:r.size,release:r.does?.fall?.k}
+       groups.push(g)
+     },
+     part:(q,chart)=>{
+       if(chart){anchors.set(chart,4*count);groups[groups.length-1].chart=true}
+       else anchors.fill(0,4*count,4*count+4)
+       parts.set(q,16*count++)
+     },
+     section:(points,normals,colours,tri,material)=>{
+       const end=count+tri.length/3
+       skinMesh(parts,count,points,normals,colours,tri,material)
+       anchors.fill(0,4*count,4*end)
+       count=end
+     },
+     block:(words,charts)=>{
+       const end=count+words.length/16
+       parts.set(words,16*count)
+       if(charts){anchors.set(charts,4*count);groups[groups.length-1].chart=true}
+       else anchors.fill(0,4*count,4*end)
+       count=end
+     },
      end:finish})
  }
  let serial=0;
@@ -797,53 +1097,85 @@ export function actors(s,side=1440,live=false,city=null,eye=null){
    }
    if(count>first)groups.push({first,end:count})
  }
- function build(population,beds){
+ function build(population,beds,flat=false){
    if(s.riding?.craft)own()
+   if(s.ripples?.length||s.made?.length||s.journal||city?.shades?.length){
+     const first=count
+     const grain=q=>{anchors.fill(0,4*count,4*count+4);parts.set(q,16*count++)}
+     if(s.ripples?.length){
+       const room=MAX-count-6000,beads=min(live?192:340,room)
+       drawSpray(s,sources,scale,beads,grain,min(live?576:768,room-beads))
+     }
+     if(s.made?.length||s.journal)drawJets(s,scale,min(live?1120:1800,MAX-count-6000),grain)
+     if(s.made?.length)drawEmbers(s,scale,min(live?168:300,MAX-count-6000),grain)
+     drawDrips(s,sky,city?.shades,scale,min(220,MAX-count-6000),grain)
+     if(count>first)groups.push({first,end:count})
+   }
+   drawShades(s,sky,city?.shades,scale,min(128,MAX-count-6000),start,part,finish)
    pollinatorStudy(s,scale,min(410,MAX-count-80),airborne,part,finish,city?.habitat)
    // Where the map says who lives where, its flocks take the place of the drawn rounds.
-   const habitat=city?.habitat&&city.roosts?{...city.habitat,flocks:[]}:city?.habitat
+   const habitat=city?.habitat&&city.roosts&&!city.roosts.waterOnly?{...city.habitat,flocks:[]}:city?.habitat
    wildlife(s,habitat,scale,min(330,MAX-count-80),airborne,part,finish)
    blowLeaves(s,city,scale,min(48,MAX-count-80),airborne,part,finish)
    // Projected error orders the geometry only. The finite mesh buffer never removes a
    // simulated traffic participant, and a camera does so in moving pictures alone.
-   const past=live&&city?pastOf(city,s):null,sees=eye?sightOf(eye):null
+   const past=live&&city?pastOf(city,s,sources):null,sees=eye?sightOf(eye):null
+   // Asking for this packet twice (bounds, picks, mirrors) must not
+   // spend another frame of the dressing budget. A paused finder can
+   // explicitly request another round when a pose is still provisional.
+   const repeat=past?.same&&!refine
    if(city?.roosts||s.made?.length){
      const body={x:0,z:0,car:false}
-     tailor.left=live?1:Infinity;tailor.late=false
-     count=drawAnimals(s,city,scale,parts,count,min(live?3000:7000,MAX-count-6000),(first,end,animal)=>{
-       anchors.fill(0,4*first,4*end);groups.push(animal.made==null?{first,end,animal}:{first,end,animal,made:animal.made})
+     tailor.left=repeat?0:live?1:Infinity;tailor.late=false
+     const room=max(0,min(animalBudget(s,scale,live),MAX-count-6000))
+     anchors.fill(0,4*count,4*(count+room))
+     count=drawAnimals(s,city,scale,parts,count,room,(first,end,animal)=>{
+       groups.push(animal.made==null?{first,end,animal}:{first,end,animal,made:animal.made})
      },sees&&((x,y,z)=>{body.x=x;body.z=z;return sees(body,y)}),population??queue)
    }
    function keep(a,first,base,grade,floor){
      // Its tree and its addresses follow when they are written.
-     a.kept=groups.at(-1).kept={past,parts:parts.slice(16*first,16*count),joints:joints.slice(first,count),nodes:null,size:0,rest:null,
-       base,grade,floor,x:a.x,z:a.z,angle:a.angle??0,time:s.time,pieces:a.pieces}
+     const n=count-first
+     let m=a.kept
+     if(!m||m.past!==past||m.joints.length!==n){
+       m=a.kept={past,parts:new Float32Array(16*n),joints:new Int16Array(n),nodes:null,size:0,rest:new Float32Array(4*n)}
+     }
+     m.parts.set(parts.subarray(16*first,16*count));m.joints.set(joints.subarray(first,count))
+     m.stride=groups.at(-1).stride
+     m.base=base;m.grade=grade;m.floor=floor;m.x=a.x;m.z=a.z;m.angle=a.angle??0;m.time=s.time;m.pieces=a.pieces
+     groups.at(-1).kept=m
    }
    function again(a,m){
      const first=count,turn=(a.angle??0)-m.angle,c=cos(turn),d=sin(turn),vX=a.vx??0,vZ=a.vz??0
      parts.set(m.parts,16*first);anchors.set(m.rest,4*first);joints.set(m.joints,first)
      count+=m.joints.length
-     for(let k=16*first;k<16*count;k+=16){
+     if(!a.spot||turn||a.x!==m.x||a.z!==m.z)for(let k=16*first;k<16*count;k+=16){
        const u=parts[k]-m.x,v=parts[k+2]-m.z,C=parts[k+7],S=parts[k+8]
        parts[k]=a.x+u*c+v*d;parts[k+2]=a.z-u*d+v*c
        parts[k+7]=C*c-S*d;parts[k+8]=S*c+C*d
        parts[k+12]=vX;parts[k+13]=vZ
      }
      a.pieces=m.pieces
-     groups.push({first,end:count,joints,held:m,move:[a.x,a.z,c,d]})
+     const stride=!turn&&a.x===m.x&&a.z===m.z?m.stride:null
+     groups.push({first,end:count,joints,stride,held:m,move:[a.x,a.z,c,d]})
    }
    // Of how many parts somebody consists at least, or 0 as long as they have not been
    // made. make: then they are now.
    const least=(a,make)=>{
      if(a.route?.pet)return dogOf(a.route.pet.id,make)?.counts[0]??0
-     if(!a.car)return kitOf(s,a,sky,make)?.counts[0]??0
+     if(!a.car){
+       const body=kitOf(s,a,sky,make)?.counts[0]??0
+       if(!body||!hasCart(a))return body
+       const cart=pushcart(a,make)
+       return cart?body+cart.counts[0]:0
+     }
      const t=templateOf(a.kind,country,hand,make),crew=t&&inTheOpen(t)?crewOf(s,a,t,make):[]
      return t&&crew?t.counts[0]+riders(crew):0
    }
    // Keep the tracked participant detailed even when it is offscreen.
    const selected=s.observedSite?.actor??s.inspect?.site?.actor
    const tracked=a=>ridden(s,a)||!!selected&&a.seed===selected[0]&&+a.car===selected[1]
-   let reserve=0
+   let reserve=0,desired=0
    const ready=[]
    for(const actor of population??queue){
      // Whoever adds a vehicle without saying which gets a saloon.
@@ -853,16 +1185,101 @@ export function actors(s,side=1440,live=false,city=null,eye=null){
      const x=actor.x-cx,z=actor.z-cz,r2=(actor.car?nearSide(vehicles[actor.kind],x,z,cos(actor.angle),sin(actor.angle))**2:x*x+z*z)+(cy-1)**2
      const mine=past&&actor.kept?.past===past?actor.kept:null,near=tracked(actor),floor=!past?0:mine?.floor??(actor.car?actor.lift??0:(actor.ground??level0)(actor.x,actor.z))
      const seen=!sees||near||sees(actor,floor),large=scale/sqrt(max(.02,r2))
+     // Measure the whole district before facing the camera. Mirrors, a
+     // still and the moving finder must agree on a visible person's
+     // level of detail, even when only the still draws the next street.
+     desired+=demand(actor.car,large)
      if(!seen&&large<faint)continue
      // Far away somebody keeps trunk, legs, head, hair, a coat and an
      // umbrella. A car keeps its body and lamps.
      ready.push({actor,r2,base:mine?.base??(past?0:least(actor,true)),mine,near,floor,seen,large})
    }
    ready.sort((a,b)=>b.near-a.near||a.r2-b.r2);
+   // Reserve every remaining silhouette first. The motion hierarchy also
+   // serves the backwards-facing rays from mirrors, glass and emitters.
+   // A pathological map may need a single body per distant participant.
+   if(count+ready.length>MAX)throw RangeError('Crowd exceeds the district address space')
+   // Always leave enough for the tracked occupant and the vehicle around
+   // them. Let a dense street spend the rest on complete silhouettes before
+   // simplifying anyone at the far end to a single box.
+   let single=ready.length
+   // What was here before the crowd does not take its room, up to what a packet holds.
+   const most=min(MAX,count+crowdLimit),room=max(ready.length,most-count-(ready[0]?.near?1024:0))
+   // Fit close faces into unused space after the ordinary crowd.
+   // Priority follows projected size, proximity to the optical axis
+   // and a held point. Keep a near face even inside the head radius.
+   const allowance=min(MAX-most,8192)
+   spend=allowance
+   const [yaw,tilt]=facing(s),a=sin(yaw)*cos(tilt),b=-sin(tilt),d=cos(yaw)*cos(tilt)
+   rough=repeat?past.rough:new Map();hands=repeat?0:past?tailors:Infinity
+   const half=.5*formats[s.sensor||0][1]/s.lens
+   const candidates=[]
+   for(const {actor:m,near,r2} of ready){
+     if(m.car||m.route?.pet)continue
+     const lock=near&&selected&&selected[1]===0&&(onShirt(selected[2])||[289,297,298].includes(selected[3]))
+     if(lock){candidates.push({m,cost:-1,pixels:Infinity});continue}
+     if(!s.distance&&r2>(2+scale/625*(1+24/s.lens))**2)continue
+     const x=m.x-cx,z=m.z-cz
+     // Within a couple of metres, assuming a uniform adult height
+     // can put the optical axis well above or below the actual face.
+     const close=!s.distance&&x*x+z*z<4
+     let top=1.58
+     if(m.spot?.act==='sit')top=1.24
+     else if(close){
+       const dress=kitOf(s,m,sky,false)
+       if(!dress)hands--
+       top=(dress??kitOf(s,m,sky)).s.stature-.123
+     }
+     const y=(m.spot?.floor??m.ground?.(m.x,m.z)??0)+top-cy
+     // An eye can be a few centimetres from a wrist with the head
+     // entirely outside the lens. Also test the nearest height on the
+     // torso inside arm's reach. Keep the same choice when zooming.
+     const sideY=max(y-top*.64,min(0,y))
+     const r=x*x+sideY*sideY+z*z
+     if(!s.distance&&r<.76*.76){
+       const along=x*a+sideY*b+z*d,off=sqrt(max(0,r-along*along))
+       // The edge of a shoulder can graze the frame while the face
+       // beyond fills it. Measure the gap to the centre in half-frame
+       // widths at this depth. Keep some room for a hand at the lens.
+       const gap=max(0,off-.124)/max(.04,half*along)
+       const cost=abs(along)+1.55*off+gap*gap
+       candidates.push({m,cost,pixels:scale/max(.14,sqrt(r))})
+       continue
+     }
+     const depth=x*a+y*b+z*d,h=depth+(s.distance||0)
+     if(h<-.25||h>scale/625)continue
+     const off=sqrt(max(0,x*x+y*y+z*z-depth*depth))
+     if(off>.55+4/3*half*max(0,h))continue
+     candidates.push({m,cost:max(0,h)+2.3*off,pixels:scale/max(.14,h)})
+   }
+   candidates.sort((a,b)=>a.cost-b.cost)
+   let freeFaces=allowance
+   for(const {m,pixels} of candidates){
+     if(freeFaces<mediumLimit)break
+     const detail=pixels>=2240&&freeFaces>=portraitLimit?portraitLimit:mediumLimit
+     // Keep the closest hand inside the portrait budget. The angular
+     // resolution is a property of the lens, not the moving pixel grid.
+     if(!nearBody&&m===candidates[0].m&&pixels>=940&&freeFaces>=detail+handsLimit){
+       nearBody=m
+       freeFaces-=handsLimit
+       if(freeFaces>=detail+shirtLimit){cloth=true;freeFaces-=shirtLimit}
+     }
+     chosen.set(m,detail)
+     freeFaces-=detail
+   }
    // No moving picture waits until a whole town is dressed. So many get their clothes in
    // each, those in the frame first and the nearest of them, and then faces and fingers.
    // The others are a plain figure for so long.
-   rough=past?.same?past.rough:new Map();hands=past?.same?0:past?tailors:Infinity
+   // Allocate one close subject before the queue of silhouettes.
+   // A person in the lens must not spend the first frames waiting
+   // for all the coats in the background to be cut.
+   if(nearBody){
+     const dress=kitOf(s,nearBody,sky,false)
+     if(!dress)hands--
+     const kit=dress??kitOf(s,nearBody,sky)
+     if(!kit.whole){kit.counts[4];hands-=3}
+     rough.delete(nearBody)
+   }
    for(const now of [true,false])for(const r of ready){
      const {actor}=r
      if(r.seen!==now)continue
@@ -874,26 +1291,23 @@ export function actors(s,side=1440,live=false,city=null,eye=null){
      reserve+=r.base
    }
    if(past)past.rough=rough
-   // Reserve every remaining silhouette first. The motion hierarchy also
-   // serves the backwards-facing rays from mirrors, glass and emitters.
-   // A pathological map may need a single body per distant participant.
-   if(count+ready.length>MAX)throw RangeError('Crowd exceeds the district address space')
-   // Keep the former near-field allocation even on a very dense new
-   // road graph. Only compress reservations at the far end of the list.
-   let single=ready.length
-   // What was here before the crowd does not take its room, up to what a packet holds.
-   const most=min(MAX,count+crowdLimit),room=most-max(5600,count+76)
+   // Spend the first savings on distant, subpixel features. Preserve
+   // faces and gestures from 90 points per metre up. Leave headroom
+   // for differences between the estimated and actual outfits.
+   const pressure=min(.67,max(0,desired/(.81*crowdLimit)-1))
    while(reserve>room&&single)reserve-=ready[--single].base-1
    for(let i=0;i<ready.length;i++){
      const {actor:a,base,mine:m,near,floor,seen,large}=ready[i],first=count
      reserve-=i<single?base:1
-     const free=most-count-reserve
+     sculpted=false
+     const free=most-count-reserve+allowance-spend
      // Nobody looks for buttons on whoever is not in the frame.
-     const px=free<76?0:near?Infinity:seen?large:large/4,grade=gradeOf(px)
+     const size=large*(1-pressure*min(1,max(0,(90-large)/42)))
+     const px=free<76?0:near?Infinity:seen?size:size/4,grade=gradeOf(px)
      // How many pictures somebody may keep a posture, everybody from a picture of their own on.
-     const long=!past||near?0:!seen?unseen:grade?0:distant
+     const long=!past||near?0:!seen?unseen:large>=faint?0:distant
      if(a.car)a.land=country
-     if(m?.rest&&m.grade===grade&&m.joints.length<=free&&!near&&(m.time===s.time||long&&(past.turn+(a.seed*97.3%1*long|0))%long&&s.time>m.time&&s.time<m.time+.4))again(a,m)
+     if(!chosen.has(a)&&m?.rest&&(m.nodes||flat)&&m.grade===grade&&m.joints.length<=free&&!near&&(m.time===s.time||long&&(past.turn+(a.seed*97.3%1*long|0))%long&&s.time>m.time&&s.time<m.time+.4))again(a,m)
      else if(free<base||base===1){
        start(a.x,a.z,a.angle,a.seed,a.speed)
        vx=a.vx??vx;vz=a.vz??vz
@@ -908,14 +1322,14 @@ export function actors(s,side=1440,live=false,city=null,eye=null){
      }else{
        if(a.car)vehicle(a,px,free)
        else if(a.route?.pet)pet(a,px,free)
-       else person(a,px,free)
-       if((long||past?.stands)&&!rough.has(a))keep(a,first,base,grade,floor)
+       else person(a,px,free,seen)
+       if((long||past?.stands)&&!rough.has(a)&&!sculpted)keep(a,first,base,grade,floor)
        else a.kept=null
      }
      groups[groups.length-1].actor={seed:a.seed,car:a.car}
    }
    if(city){city.bodies=population??queue;city.waiting=live&&(rough.size>0||tailor.late)}
-   return hierarchy(groups,count,live?0:s.shutter*.5,s,beds)
+   return hierarchy(groups,count,live?0:s.shutter*.5,s,beds,flat)
  }
  return {build,item,made:madeItems,walker:(...v)=>add(false,...v),car:(...v)=>add(true,...v)}
 }

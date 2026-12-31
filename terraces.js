@@ -1,15 +1,15 @@
 // Roofs that one walks on. A flat roof where mapped steps or foot bridges end is
-// a terrace: as high as they climb, laid with slabs, closed by a rail that is
+// a terrace at its measured deck or the height the steps reach, with a rail
 // open where one arrives, with places to sit. The map knows the outline and the
 // steps. The slabs, the rail and the seats are assumed.
-import {inside} from './mapdata.js?v=1f299a82ae99'
-import {around,boundsOf,cellAt,spread,put as keep} from './cells.js?v=1f299a82ae99'
-import {raisedWays} from './pavement.js?v=1f299a82ae99'
-import {roofOver} from './roofs.js?v=1f299a82ae99'
-import {inPassage} from './passages.js?v=1f299a82ae99'
-import {covers} from './famous.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
-import {placeSeed} from './architecture.js?v=1f299a82ae99'
+import {inside} from './mapdata.js?v=a24778a34563'
+import {around,boundsOf,cellAt,spread,put as keep} from './cells.js?v=a24778a34563'
+import {raisedWays} from './pavement.js?v=a24778a34563'
+import {roofOver} from './roofs.js?v=a24778a34563'
+import {inPassage} from './passages.js?v=a24778a34563'
+import {covers} from './famous.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
+import {placeSeed} from './architecture.js?v=a24778a34563'
 const {abs,min,max,hypot,ceil,sin,cos,atan2,sqrt,PI}=Math
 
 // How far a roof of known height may lie from the end of its steps, the headroom
@@ -41,7 +41,13 @@ export function terraces(g,map){
    upon=upon.filter(e=>most-e.y<.6)
    if(!upon.length||!known&&upon.length<2&&abs(upon[0].y-h)>FITS)continue
    // Several flights that were counted one by one end on one floor.
-   const top=max(...upon.map(e=>e.y)),y=top-min(...upon.map(e=>e.y))<.6?top:upon.reduce((n,e)=>n+e.y,0)/upon.length
+   // The stair count is approximate. Where we have one surveyed flat
+   // roof, the last landing meets the deck behind its parapet. Keep the
+   // map for multi-level roofs and for canopies above an open terrace.
+   const top=max(...upon.map(e=>e.y)),deck=(g.buildings[lot.i]?.[0]??h)-(f.parapet??0)
+   const measured=!!(f.air?.includes('height')&&!f.why&&!f.block&&!f.wing&&
+     abs(deck-top)<FITS&&upon.every(e=>!ways[e.n].f.span&&!ways[e.n].famous))
+   const y=measured?deck:top
    for(const {n,i,y:was} of upon)if(top-was<STEP||!known){
      const way=ways[n],up=[...way.f.up??[way.f.top,way.f.top]]
      up[i]=y;way.f={...way.f,up,top:max(...up)}
@@ -52,7 +58,9 @@ export function terraces(g,map){
    lot.h=lot.eave=y
    // What the laser took for plant on a roof are parasols, planters and people here.
    lot.things=[]
-   all.push(lot.deck=lay(g,map,lot,y,spans))
+   lot.deck=lay(g,map,lot,y,spans)
+   lot.deck.measured=measured
+   all.push(lot.deck)
  }
  return all
 }

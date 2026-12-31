@@ -3,7 +3,7 @@
 // heard is computed: hearing.js listens to the scene, sound-worklet.js plays it.
 // The clock of the world is that of the sound: slow motion sounds slow, a world that stands
 // still is silent, and a jump to another moment fades out and in.
-import {mapOf} from './years.js?v=1f299a82ae99'
+import {mapOf} from './years.js?v=a24778a34563'
 // So often the hearing listens, in ms. The engine leads every sound from one picture to the next.
 const TICK=120
 const KEY='lumenSound',saved=()=>{try{return localStorage[KEY]}catch{}},save=v=>{try{localStorage[KEY]=v}catch{}}
@@ -16,7 +16,7 @@ export function attach(world){
    if(!fetched&&saved()!=='off'){
      fetched=true
      const idle=globalThis.requestIdleCallback??setTimeout,go=it=>idle(()=>{if(!sounds&&!it.next().done)go(it)})
-     idle(()=>import('./sound-all.js?v=1f299a82ae99').then(({warm})=>{const s=world.scene();if(s)go(warm(s,{city:world.city(),map:mapOf(s)}))}).catch(()=>{}))
+     idle(()=>import('./sound-all.js?v=a24778a34563').then(({warm})=>{const s=world.scene();if(s)go(warm(s,{city:world.city(),map:mapOf(s)}))}).catch(()=>{}))
    }
    if(asked||!navigator.userActivation?.hasBeenActive)return
    asked=true
@@ -40,14 +40,14 @@ export async function start(world){
  let node,hearing,phrases,timer,over=false
  const off=()=>{
    save('off');over=true;sounds=false
-   clearInterval(timer);undo.forEach(f=>f());line.remove()
+   clearTimeout(timer);undo.forEach(f=>f());line.remove()
    if(!node){ctx.close();return}
    node.port.postMessage({on:false})
    setTimeout(()=>{node.port.postMessage('end');node.disconnect();ctx.close()},200)
  }
  const layer=world.layer('heard'),line=Object.assign(document.createElement('div'),{className:'heard'}),undo=[]
  try{
-   const [hear]=await Promise.all([import('./sound-all.js?v=1f299a82ae99'),ctx.audioWorklet.addModule(new URL('./sound-worklet.js?v=1f299a82ae99',import.meta.url))])
+   const [hear]=await Promise.all([import('./sound-all.js?v=a24778a34563'),ctx.audioWorklet.addModule(new URL('./sound-worklet.js?v=a24778a34563',import.meta.url))])
    ;({phrases}=hear);hearing=new hear.Listener()
    node=new AudioWorkletNode(ctx,'world-sound',{numberOfInputs:0,outputChannelCount:[2]})
    node.connect(ctx.destination)
@@ -56,30 +56,41 @@ export async function start(world){
  }catch(error){ctx.close();throw error}
  waits.catch(()=>{})
  layer.append(line)
- let stepped=-1e9,cut=true,open=false,last=0,soon=0
- // A blow is heard at once and does not wait for its turn. A pile that falls is heard 25 times a second.
- const atOnce=()=>{soon||=setTimeout(()=>{soon=0;if(!over)tick()},Math.max(4,40-(performance.now()-last)))}
+ let stepped=-1e9,cut=true,open=false,last=0,due=Infinity
+ // Keep one deadline. An impact can bring the next frame forward,
+ // but a regular tick racing it must not play the same instant twice.
+ const listenAt=when=>{
+   if(over||when>=due)return
+   clearTimeout(timer);due=when
+   timer=setTimeout(tick,Math.max(1,Math.ceil(when-performance.now())))
+ }
+ const atOnce=()=>listenAt(Math.max(performance.now()+4,last+40))
  undo.push(world.on('step',(s,seconds,passed)=>{
    stepped=performance.now()
    // A jump, not a tick: what was heard belongs to another moment.
    if(passed<-1e-6||passed>.5*(s.rate??1)+.6)cut=true
  }),world.on('scene',()=>{cut=true}),...['hit','thunder','foot'].map(what=>world.on(what,e=>{hearing.tell(what,e);atOnce()})))
  function tick(){
-   const now=performance.now(),goes=world.playing()&&now-stepped<700&&!document.hidden,s=world.scene()
+   if(over)return
+   due=Infinity
+   const now=performance.now()
+   listenAt(now+TICK)
+   const goes=world.playing()&&now-stepped<700&&!document.hidden,s=world.scene()
    // A browser may keep the sound until the next touch.
    if(goes&&ctx.state==='suspended')ctx.resume()
    if(!goes||!s){if(open){open=false;node.port.postMessage({on:false});line.hidden=true}last=now;return}
    if(cut){hearing.forget();phrases.forget()}
    // since: how long ago it listened. over: how long this picture has to last.
-   const since=Math.max(.004,Math.min(.25,(now-last)/1000)),over=Math.max(TICK/1000,since);last=now
-   const {frame,heard,level}=hearing.hear(s,{city:world.city(),map:mapOf(s),now:ctx.currentTime+.012,over,since,flocks:world.flocks?.()})
+   const since=Math.max(.004,Math.min(.25,(now-last)/1000)),span=Math.max(TICK/1000,since);last=now
+   const {frame,heard,level}=hearing.hear(s,{city:world.city(),map:mapOf(s),now:ctx.currentTime+.012,over:span,since,flocks:world.flocks?.()})
    node.port.postMessage({...frame,on:true,cut:cut||!open});open=true;cut=false
    const said=phrases.say(heard,level,now/1000)
-   if(said!==line.textContent){line.textContent=said;line.hidden=!said}
+   if(said!==line.textContent)line.textContent=said
+   const hidden=!said
+   if(line.hidden!==hidden)line.hidden=hidden
    world.heard={...world.heard,dBA:level,said}
  }
  last=performance.now()-TICK;sounds=true
- timer=setInterval(tick,TICK)
  // Turned on in a world that stands still: it begins to move, or there would be nothing to hear.
  if(!world.playing())world.play(true)
  tick()

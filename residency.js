@@ -1,5 +1,5 @@
-import {imageRef,imageBytes} from './print-asset.js?v=1f299a82ae99'
-import {edition,changedSince} from './hidden.js?v=1f299a82ae99'
+import {imageRef,imageBytes} from './print-asset.js?v=a24778a34563'
+import {edition,changedSince} from './hidden.js?v=a24778a34563'
 // A split BVH consists of an immutable district and a short primary-ray
 // traversal. All node and leaf offsets are in floats.
 // Shadow and secondary rays always visit the complete district.
@@ -131,13 +131,31 @@ export async function prepareLight(room,pack,rev,active){
   }
 }
 
+// Mirrors environment() in optics/render.c. The sun is evaluated
+// separately. A camera movement or a new shutter instant leaves this
+// table intact. Keep the seed, scene, style and three colours distinct.
+export function studioSkyKey(p){
+ let key=p[0]+'/'+p[1]+'/'+p[2]
+ for(let i=12;i<21;i++)key+='/'+p[i]
+ return key
+}
+
 // Preparation belongs to the shutter or the current preview, whichever
 // holds the camera. Keep worker zero available after a fast pan and never
 // overwrite a pending answer when a higher priority exposure takes over.
-export async function prepareTables(room,params,geometry,dynamic,width,height,gpuLight=false){
+export async function prepareTables(room,params,geometry,dynamic,width,height,gpuLight=false,sky){
   const worker=room.team[0]
   if(params[1]===13&&params[1342])room.syncWorld(worker,geometry,dynamic)
   const rev=worker.rev=shutterRevision()
-  const {prepared}=await room.request(worker,{prepare:true,pack:params,rev,w:width,h:height,gpuLight})
+  // Keep one immutable worker copy for this exposure. Reuse it even
+  // across row groups. The GPU can upload it again after an interruption.
+  const key=sky&&params[1]<6?studioSkyKey(params):null
+  const previous=key&&sky.key===key?sky.table:null
+  const {prepared}=await room.request(worker,{prepare:true,pack:params,rev,w:width,h:height,gpuLight,reuseSky:!!previous})
+  if(previous)prepared.sky??=previous
+  if(key&&prepared.sky&&prepared.sky!==previous){
+    sky.key=key
+    sky.table=prepared.sky
+  }
   return prepared
 }

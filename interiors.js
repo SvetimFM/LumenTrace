@@ -85,10 +85,10 @@ export const interiors={
    run bar shelf.bottles behind
    run seat banquette.two$6a1f2f from1.4
    wall back screen.wall y1.35 n1
+   wall seat lamp.wall.shade y1.6 n1
    wall seat frame.print y1.35
    on counter.bar beer %.35
    hang lamp.cone$7a1f2a over=snack.place y1.65
-   hang lamp.wall.shade p9 y1.6
    hang lamp.globe p2.4 y1.95`},
  'dining.jp':{title:'Japanese dining room',of:'restaurant food_court caterer',in:'jp',size:[5,9,7,13],ceiling:2.6,hours:[11,23],
   use:'dining',floor:'oak ~.3/.5',walls:'lime-render #ece2cc|e2d4b4',dado:'.9 pine #b08050',ceil:'plaster-smooth #f0eadc',kelvin:2800,plan:`
@@ -936,7 +936,7 @@ export const interiors={
    wall seat rack.tools|frame.print y1.35
    hang lamp.strip p2.1`},
  // Halls.
- 'lobby.jp':{title:'Lobby with a panel of rooms',door:'slide',of:'love_hotel',size:[4,7,5,8],ceiling:2.6,hours:[0,24],
+ 'lobby.jp':{title:'Lobby with a panel of rooms',door:'slide',privacy:[.85,1.85],of:'love_hotel',size:[4,7,5,8],ceiling:2.6,hours:[0,24],
   use:'entrance',floor:'marble-dark',walls:'velvet #a8788a|7f86b0',dado:'1 marble-dark',ceil:'plaster-smooth #d8ccd4',kelvin:2600,plan:`
    run back counter.shop=marble-dark off1 n2 wide8
    spot centre fountain.small gap.9
@@ -952,7 +952,7 @@ export const interiors={
    wall seat frame.wide y1.2 p2.2
    spot corner vase
    hang lamp.chandelier p3.2
-   hang lamp.wall.shade p5 y1.6`},
+   wall long lamp.wall.shade y1.6 p5`},
  lobby:{title:'Hotel lobby',door:{us:'revolve',uk:'revolve',else:'slide'},of:'hotel hostel guest_house motel',size:[6,13,7,14],ceiling:3.8,hours:[0,24],
   use:'lounge',floor:'marble-white',walls:'plaster-smooth #efe6d4|d8c9ac|3a4446',dado:'1.05 walnut #5a3a26',ceil:'plaster-smooth #f4eee0',kelvin:2700,plan:`
    run bar reception off1 from40% to85% keep1.1
@@ -971,7 +971,7 @@ export const interiors={
    wall seat painting.large|frame.wide y1.2 p3
    wall back painting.tall|mirror.wide y1.1
    hang lamp.chandelier p4.4
-   hang lamp.wall.shade p20 y1.7
+   wall long lamp.wall.shade y1.7 n1
    hang lamp.silk p2.8 y2.6`},
  foyer:{title:'Foyer',door:{us:'revolve',else:'hinge'},of:'theatre cinema music_venue studio events_venue',size:[8,14,7,13],ceiling:4,hours:[11,24],
   use:'foyer',floor:'wool-carpet #7a1f28|2f2a4a',walls:'plaster-smooth #e8d8b4|7a2a30',dado:'1.2 marble-dark',ceil:'plaster-smooth #f0e4c8',kelvin:2700,plan:`

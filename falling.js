@@ -5,24 +5,30 @@
 // the world's clock (120 a second), place, turn (a quaternion), speed and spin. Where it is
 // now follows from that alone, so that seeking, a film and a link show the same throw. When
 // everything has come to rest, the records get their new places, at that time in the journal.
-import {createRigid} from './rigid.js?v=1f299a82ae99'
-import {TICK,tickOf,turnOf,thrown} from './throw.js?v=1f299a82ae99'
+import {createRigid,turned} from './rigid.js?v=a24778a34563'
+import {TICK,tickOf,turnOf,thrown} from './throw.js?v=a24778a34563'
 export {tickOf,thrown}
-import {strike,piecesOf,wheels,put,boxOf as reach,bulk,ball as sphere} from './pieces.js?v=1f299a82ae99'
-import {massOf,substanceAt} from './mass.js?v=1f299a82ae99'
-import {balls,frictionOf,slidingOf,bounceOf,rollOf,ballBounce,ballRoll,breakSpeed,breaks} from './weights.js?v=1f299a82ae99'
-import {substanceId} from './substance.js?v=1f299a82ae99'
-import {complete,shapeOf,boxOf,add,remove,change,at as recordAt,kindOf,nameOf,live,onFall,poseOf,frameAt} from './made.js?v=1f299a82ae99'
-import {anglesOf,frameFrom,themeOf} from './solids.js?v=1f299a82ae99'
-import {heightAt} from './ground.js?v=1f299a82ae99'
-import {floorAt} from './pavement.js?v=1f299a82ae99'
-import {waterAt,basinFloor,waterImpacts} from './water.js?v=1f299a82ae99'
-import {breakUp,piecesOf as shardsOf} from './shards.js?v=1f299a82ae99'
-import {bang,unheard} from './startle.js?v=1f299a82ae99'
-import {looseAt,loosenNear,agree} from './loosen.js?v=1f299a82ae99'
-import {edition,gone as away} from './hidden.js?v=1f299a82ae99'
-import {edited} from './world-edits.js?v=1f299a82ae99'
-import {passersAt,STEPS} from './passers.js?v=1f299a82ae99'
+import {strike,piecesOf,wheels,put,boxOf as reach,bulk,ball as sphere} from './pieces.js?v=a24778a34563'
+import {massOf,substanceAt} from './mass.js?v=a24778a34563'
+import {balls,frictionOf,slidingOf,bounceOf,rollOf,ballBounce,ballRoll,breakSpeed,breaks} from './weights.js?v=a24778a34563'
+import {substanceId} from './substance.js?v=a24778a34563'
+import {complete,shapeOf,boxOf,add,remove,change,at as recordAt,kindOf,nameOf,live,onFall,poseOf,frameAt} from './made.js?v=a24778a34563'
+import {anglesOf,frameFrom,themeOf} from './solids.js?v=a24778a34563'
+import {heightAt} from './ground.js?v=a24778a34563'
+import {floorAt} from './pavement.js?v=a24778a34563'
+import {swimmingAt} from './animals.js?v=a24778a34563'
+import {riverPost} from './runoff.js?v=a24778a34563'
+import {columnAt} from './water-column.js?v=a24778a34563'
+import {driftField} from './drift-waves.js?v=a24778a34563'
+import {basinFloor,waterImpacts,impactHistory,appendImpact} from './water.js?v=a24778a34563'
+import {breakUp,piecesOf as shardsOf} from './shards.js?v=a24778a34563'
+import {bang,unheard} from './startle.js?v=a24778a34563'
+import {looseAt,loosenNear,agree} from './loosen.js?v=a24778a34563'
+import {edition,gone as away} from './hidden.js?v=a24778a34563'
+import {waterline,carriesLeaves,leafSpan} from './immersion.js?v=a24778a34563'
+import {shoalMemory,hasShoal} from './shoal.js?v=a24778a34563'
+import {edited} from './world-edits.js?v=a24778a34563'
+import {passersAt,STEPS} from './passers.js?v=a24778a34563'
 const {abs,sqrt,max,min,floor,hypot}=Math
 const sinus=n=>Math.sin(12.9898*n+4.1)
 const flat=[1,0,0,0,1,0,0,0,1]
@@ -37,8 +43,11 @@ const bodies=new WeakMap(),MOST=70
 // Kilograms of things that are heavy because of what is inside and not drawn, an engine or a
 // frame of iron, or that are thinner than they look. The makers' figures: see tests/weights.mjs.
 const said={container:2250,piano:228,motorcycle:189,scooter:129,'e-scooter':12.3,gondola:450,guitar:2}
+// Use the same eight convex volumes for a duck in the hand, on
+// the bank or afloat. The hollow moulding carries no extra mass.
+const contactShape=(r,level)=>shapeOf(r,r.what==='toy:duck'||riverPost(r)?0:level)
 export function bodyOf(r){
- const shape=shapeOf(r,2);if(!shape?.solids.length)return null
+ const shape=contactShape(r,2);if(!shape?.solids.length)return null
  const k=typeof r.size==='number'?r.size:1
  let all=bodies.get(shape);if(!all)bodies.set(shape,all=new Map())
  let b=all.get(k)
@@ -62,6 +71,18 @@ export function bodyOf(r){
    const m=ball.mass*k**3,I=(ball.wall?2/3:2/5)*m*(ball.radius*k)**2
    const id=substanceId(ball.of)??ball.of,R=ball.radius*k
    Object.assign(b,{mass:m,inertia:[I,0,0,I,0,I],centre:[0,R,0],drag:ball.fast??ball.drag,displaced:4/3*Math.PI*R**3,make:()=>[Object.assign(sphere(R,[0,R,0]),{does:id,ball})]})
+ }
+ // A floating toy has a weighted base. Distribute the existing mass
+ // between the moulded shell and a disc in the belly. Apply the parallel
+ // axis theorem so it can turn over, bob and right itself by buoyancy.
+ if(r.what==='toy:duck'){
+   const skin=.36,base=1-skin,radius=.057*k,thick=.015*k
+   const [x,y,z]=b.centre,dy=y-.02*k
+   const reduced=b.mass*skin*base,disc=b.mass*base,side=disc*(radius**2/4+thick**2/12)
+   const offset=[side+reduced*(dy**2+z*z),-reduced*x*dy,-reduced*x*z,
+     .5*disc*radius**2+reduced*(x*x+z*z),-reduced*dy*z,side+reduced*(x*x+dy**2)]
+   b.inertia=b.inertia.map((v,i)=>skin*v+offset[i])
+   b.centre=[skin*x,y-base*dy,skin*z]
  }
  // Nothing is so light that a breath of the solver moves it, nor longer than it is heavy.
  const least=.002*b.mass*(max(...shape.hi.map((v,i)=>v-shape.lo[i]))*k)**2
@@ -124,20 +145,132 @@ function* recordsIn(grid,c){
  }
 }
 const fixed=new WeakMap()
-function fixedPieces(r){
- let list=fixed.get(r);if(list)return list
- const shape=shapeOf(r,1),k=typeof r.size==='number'?r.size:1,m=frameFrom(...r.turn)
- list=(shape?.solids??[]).flatMap(q=>piecesOf(q.map((v,i)=>i<3||i>3&&i<7?k*v:v)).map(p=>Object.assign(put(p,...r.at,m),{does:substanceAt(q)})))
- for(const p of list)p.box=reach(p,new Float64Array(6))
- fixed.set(r,list)
- return list
+// Contact normals and edges of a fixed triangle need only be made
+// when a body approaches it. Use the same transform and precision
+// as put() in pieces.js, including the third, split vertex.
+function triangleBoxes(solids,at,m){
+ const bounds=new Float64Array(6*solids.length)
+ for(let i=0;i<solids.length;i++){
+   const q=solids[i]
+   for(let j=0;j<3;j++){
+     const X=m[j],Y=m[j+3],Z=m[j+6]
+     const a=at[j]+X*q[0]+Y*q[1]+Z*q[2],b=at[j]+X*q[4]+Y*q[5]+Z*q[6],c=at[j]+X*q[8]+Y*q[12]+Z*q[13]
+     bounds[i*6+j]=min(a,b,c);bounds[i*6+j+3]=max(a,b,c)
+   }
+ }
+ return bounds
+}
+const outside=(p,i,c)=>p[i+1]>c[4]||p[i+4]<c[1]||p[i]>c[3]||p[i+3]<c[0]||p[i+2]>c[5]||p[i+5]<c[2]
+function fixedShape(r){
+ const solids=contactShape(r,1)?.solids??none,k=typeof r.size==='number'?r.size:1,m=frameFrom(...r.turn)
+ const make=q=>piecesOf(k===1?q:q.map((v,i)=>i<3||i>3&&i<7?k*v:v)).map(p=>{
+   put(p,...r.at,m);p.does=substanceAt(q);p.box=reach(p,new Float64Array(6))
+   return p
+ })
+ if(k===1&&solids.length>32&&solids.every(q=>q[3]===20||q[3]===21||q[3]===26)){
+   return {solids,make,bounds:triangleBoxes(solids,r.at,m),faces:new Array(solids.length)}
+ }
+ return {list:solids.flatMap(make)}
+}
+// The rigid solver renews this list before the swept box reaches
+// past c. Discard only disjoint boxes. Stable order and piece
+// identity preserve the contact cache, even after a pick.
+export function fixedPieces(r,c=null){
+ let shape=fixed.get(r)
+ if(!shape)fixed.set(r,shape=fixedShape(r))
+ if(shape.list)return c?shape.list.filter(p=>!outside(p.box,0,c)):shape.list
+ const {solids,make,bounds,faces}=shape,out=[]
+ for(let i=0;i<solids.length;i++)if(!c||!outside(bounds,6*i,c)){
+   const face=faces[i]??=make(solids[i])
+   if(face.length)out.push(face[0])
+ }
+ if(!c)shape.list=out
+ return out
 }
 
+// A shutter may arrive several casts after a release. The surface packet
+// contains a bounded set of impacts at that shutter. Read the packet
+// in effect at the physical tick, including a previous throw or a tap.
+// Never write this temporary state into the scene being inspected.
+const waterKeys=['seatShifts','wildlife','alt','ripples','ripple','wind','rain','weather','waves','forecast','weatherStrength']
+function waterFrame(s,time){
+ if(time===s.time)return s
+ const frame={...s,time},j=s.journal
+ if(!j||time>s.time)return frame
+ const {initial,events}=j
+ let lo=0,hi=events.length
+ while(lo<hi){
+   const i=(lo+hi)>>1
+   if(events[i].time<=time)lo=i+1
+   else hi=i
+ }
+ if(lo===events.length)return frame
+ for(const key of waterKeys)if(Object.hasOwn(initial,key)){
+   let i=lo-1
+   while(i>=0&&!Object.hasOwn(events[i].changes,key))i--
+   frame[key]=(i<0?initial:events[i].changes)[key]
+ }
+ return frame
+}
+function surfaceKey(s,k){
+ const w=waterFrame(s,k*TICK)
+ const swimmers=w.made?.filter(r=>r.does?.shoal||r.what==='shape:gravel'||riverPost(r))
+ return JSON.stringify([w.key,w.seed,w.date,w.hour,w.ox,w.oz,swimmers,
+   ...waterKeys.map(key=>key==='ripples'?impactHistory(w,swimmers?.length?shoalMemory:40):w[key])])
+}
+
+// A later throw can replace an earlier toy. The earlier hull may
+// already have deflected a swimmer. Reconstruct it up to the moment
+// it left the water, using only the releases on this branch.
+const lakeToy=r=>r.what==='toy:duck'&&r.does?.shallows||r.what==='toy:pebble'&&r.does?.cast
+function launches(s){
+ const journal=s.journal
+ if(!journal)return
+ const active=new Map(),gone=new Map(),past=[]
+ const begin=r=>{
+   if(r?.does?.fall?.p&&lakeToy(r))active.set('made '+r.id,r)
+ }
+ for(const r of Object.values(journal.initial))begin(r)
+ for(const {time,changes} of journal.events){
+   if(time>s.time)break
+   for(const key in changes)if(key.startsWith('made ')){
+     const before=active.get(key),after=changes[key]
+     if(before&&!after){
+       const k=tickOf(time)
+       if(k>before.does.fall.k){gone.set(before.id,k);past.push(before)}
+       active.delete(key)
+     }
+     begin(after)
+   }
+ }
+ if(past.length)return {past,gone}
+}
+// A new release at the playhead has done no work yet. Compare
+// the inputs that drove completed ticks before deciding to replay.
+function releaseKey(falls,gone,until=Infinity){
+ const parts=[]
+ for(const r of falls)if(r.does.fall.k<until){
+   const end=gone?.get(r.id)
+   parts.push([r.id,r.what,r.size,r.does.fall,r.does.finish,end<until?end:null])
+ }
+ return JSON.stringify(parts)
+}
+function continues(sim,plan){
+ if(!sim.plan?.lake||!plan.lake||sim.grip)return false
+ const a=sim.plan
+ return releaseKey(a.falls,a.gone,sim.k)===releaseKey(plan.falls,plan.gone,sim.k)
+}
 const plans=new WeakMap()
-function planOf(list){
- let plan=plans.get(list);if(plan)return plan
- const falls=list.filter(r=>r.does?.fall?.p)
- plan={falls,from:falls.reduce((k,r)=>min(k,r.does.fall.k),Infinity),key:falls.map(r=>r.id+':'+JSON.stringify(r.does.fall)).join()}
+function planOf(list,s){
+ const prev=plans.get(list)
+ if(prev&&(!prev.lake||prev.journal===s.journal))return prev
+ let falls=list.filter(r=>r.does?.fall?.p)
+ const lake=hasShoal(s)&&falls.some(lakeToy)
+ const before=lake&&launches(s),gone=before?.gone
+ if(before)falls=before.past.concat(falls).sort((a,b)=>a.id-b.id)
+ const from=falls.reduce((k,r)=>min(k,r.does.fall.k),Infinity)
+ const key=releaseKey(falls,gone)
+ const plan={falls,from,key,lake,gone,journal:lake?s.journal:null}
  plans.set(list,plan)
  return plan
 }
@@ -146,11 +279,14 @@ const empty=[]
 export function createFalling({hit=()=>{},settled=()=>{},pool=waterIn,passers=passersAt}={}){
  let sim=null,wet=0,s=null,city=null
  function open(k){
+   const wash=driftField()
+   const hulls=hasShoal(s)?waterline(shoalMemory,s):s.made?.some(carriesLeaves)?waterline(leafSpan+1,s):null
    const rigid=createRigid({
+     immersion:hulls&&((b,x,y,z,volume,u,v,w,surface)=>hulls.sample(sim.k,b,x,y,z,volume,u,v,w,surface)),
      near(c,b){
        const out=[]
        for(const k of inBox(city?.static,c))for(const p of standing(city.static,k))out.push(p)
-       for(const r of recordsIn(placesOf(s.made??empty),c))if(!isLoose(r)&&!r.does?.ghost)out.push(...fixedPieces(r))
+       for(const r of recordsIn(placesOf(s.made??empty),c))if(!isLoose(r)&&!r.does?.ghost)for(const p of fixedPieces(r,c))out.push(p)
        return out
      },
      land(x,z,b){
@@ -161,13 +297,13 @@ export function createFalling({hit=()=>{},settled=()=>{},pool=waterIn,passers=pa
        const low=b.box[1]-base+.02
        return {height:(u,v)=>heightAt(s.ground,u,v)+(city?.floor?max(0,floorAt(city.floor,u,v,low)):0),normal:[-dx*l,l,-dz*l],piece:sim.ground}
      },
-     water:(x,z)=>pool(s,city,x,z),
+     water:(x,z,b)=>wash.water(pool(s,city,x,z,sim.k*TICK,b,sim.waves),x,z,b,sim.k),
      pair(p,q,a,b,speed=2){
        const m=p.does??0,n=q.does??0,ball=p.ball??q.ball,other=p.ball?n:m,r=min(p.r||9,q.r||9),rough=max(jagged(a),jagged(b))
        return {rub:.5*(frictionOf(m,n,wet)+slidingOf(m,n,wet)),bounce:ball?ballBounce(ball,other,speed):bounceOf(m,n,speed),roll:max(rough,r<9?r*(ball?ballRoll(ball,other):rollOf(m,n)):0)}
      }
    })
-   sim={rigid,k,key:null,of:new Map(),ground:{uid:0,kind:0,cx:0,cy:0,cz:0,does:substanceId('asphalt'),moving:null},grip:null,entered:new Set(),crowd:new Map(),step:-1,tree:city?.static,edits:city?edition(city.static):0,moved:new Set()}
+   sim={rigid,wash,hulls,k,key:null,of:new Map(),ground:{uid:0,kind:0,cx:0,cy:0,cz:0,does:substanceId('asphalt'),moving:null},grip:null,entered:new Set(),crowd:new Map(),step:-1,tree:city?.static,edits:city?edition(city.static):0,moved:new Set()}
  }
  // A record becomes a body. It sleeps unless something begins with it.
  function enter(r,start){
@@ -175,6 +311,13 @@ export function createFalling({hit=()=>{},settled=()=>{},pool=waterIn,passers=pa
    const f=start?.q?quaternion(start.q):frameFrom(...r.turn),[x,y,z]=start?.p??r.at
    const b=sim.rigid.add({pieces:kind.make(),mass:kind.mass,centre:[...kind.centre],inertia:[...kind.inertia],drag:kind.drag,displaced:kind.displaced,x,y,z,m:f,v:start?.v,w:start?.w,tag:r.id})
    b.record=r;sim.of.set(r.id,b)
+   if(Array.isArray(r.does?.finish)&&r.does.finish.length===4){
+     // Signed distance of the centre of mass to an oriented line in
+     // absolute coordinates. Keep crossings on the simulation clock.
+     const [x,z,u,v]=r.does.finish
+     b.gate=()=>u*(b.x+(s.ox||0)-x)+v*(b.z+(s.oz||0)-z)
+     b.previous=b.gate()
+   }
    if(!start){b.asleep=true;b.heap=-r.id}
    return b
  }
@@ -190,7 +333,16 @@ export function createFalling({hit=()=>{},settled=()=>{},pool=waterIn,passers=pa
      for(const r of [...recordsIn(grid,area)].sort((a,b)=>a.id-b.id))if(!sim.of.has(r.id)&&isLoose(r)&&!r.does?.fall?.p)enter(r)
    }
  }
- // Whatever begins to fall by now.
+ // A replaced hull leaves its previous wake in the water.
+ function retire(){
+   if(!sim.plan.gone)return
+   for(const [id,k] of sim.plan.gone)if(sim.k===k){
+     const b=sim.of.get(id)
+     if(!b)continue
+     sim.rigid.remove(b);sim.of.delete(id);sim.moved.delete(b)
+     live.delete(id)
+   }
+ }
  function begun(){
    for(const r of sim.plan.falls)if(r.does.fall.k<=sim.k&&!sim.entered.has(r.id)){
      sim.entered.add(r.id);const old=sim.of.get(r.id);if(old){sim.rigid.remove(old);sim.of.delete(r.id)}
@@ -205,23 +357,52 @@ export function createFalling({hit=()=>{},settled=()=>{},pool=waterIn,passers=pa
    let any=false;area.fill(Infinity,0,3);area.fill(-Infinity,3)
    for(const b of sim.rigid.bodies)if(!b.asleep&&!b.kinematic){any=true;const g=.6+hypot(...b.v)/STEPS;for(let i=0;i<3;i++){area[i]=min(area[i],b.box[i]-g);area[i+3]=max(area[i+3],b.box[i+3]+g)}}
    const here=new Set(),late=sim.k*TICK-step/STEPS
-   if(any)for(const a of passers(s,city,step,area)){
+   sim.waves=null
+   // An earlier traffic tick needs the seat commands in effect then.
+   // A later snapshot may have discarded a spent rocking motion.
+   const trim=s.seatShifts||Object.hasOwn(s.journal?.initial??empty,'seatShifts')
+   const at=any&&trim?waterFrame(s,step/STEPS):s
+   if(any)for(const a of passers(at,city,step,area,pool===waterIn?sim:null)){
      here.add(a.id);let b=sim.crowd.get(a.id)
-     const x=a.x+late*a.vx,z=a.z+late*a.vz,m=frameFrom(a.yaw,0,0)
-     if(!b)sim.crowd.set(a.id,b=sim.rigid.add({pieces:a.make(),mass:a.mass,centre:[0,0,0],inertia:[a.mass,0,0,a.mass,0,a.mass],x,y:a.y,z,m,v:[a.vx,0,a.vz],kinematic:true}))
-     else{b.x=x;b.y=a.y;b.z=z;b.q.splice?b.q.splice(0,4,...turnOf(m)):b.q.set(turnOf(m));b.v[0]=a.vx;b.v[1]=0;b.v[2]=a.vz;b.w.fill(0)}
+     const vy=a.vy??0,w=a.w??[0,0,0],x=a.x+late*a.vx,z=a.z+late*a.vz,y=a.y+late*vy
+     let m=a.m??frameFrom(a.yaw,0,0)
+     if(late&&a.w)m=quaternion(turned(turnOf(m),w,late))
+     if(!b)sim.crowd.set(a.id,b=sim.rigid.add({pieces:a.make(),mass:a.mass,centre:[0,0,0],inertia:[a.mass,0,0,a.mass,0,a.mass],x,y,z,m,v:[a.vx,vy,a.vz],w,kinematic:true}))
+     else{
+       sim.rigid.shift(b,x,y,z,m)
+       b.v[0]=a.vx;b.v[1]=vy;b.v[2]=a.vz
+       b.w[0]=w[0];b.w[1]=w[1];b.w[2]=w[2]
+     }
+   }
+   // The 4 Hz paddle impulses fall exactly on traffic samples.
+   // Read cues at this tick even on a single long seek.
+   if(any&&pool===waterIn&&(city?.roosts||s.made?.some(r=>r.does?.shoal))){
+     const wash=swimmingAt(waterFrame(s,step/STEPS),city,area),fleet=sim.waves
+     if(wash)sim.waves=fleet?(out,x,z,t,r,d)=>wash(fleet(out,x,z,t,r,d),x,z,t,r,d):wash
    }
    for(const [id,b] of sim.crowd)if(!here.has(id)){sim.rigid.remove(b);sim.crowd.delete(id)}
  }
  function tick(quiet){
    begun();reveal();crowd()
    const dry=sim.rigid.bodies.filter(b=>!b.asleep&&!b.wet&&!b.kinematic),hits=sim.rigid.step();sim.k++
-   for(const b of sim.rigid.bodies)if(!b.asleep&&!b.kinematic)sim.moved.add(b)
-   for(const b of dry)if(b.wet&&b.v[1]<-.4)splash(b)
+   for(const b of sim.rigid.bodies)if(!b.asleep&&!b.kinematic){
+     if(b.gate&&b.crossed==null){
+       const next=b.gate()
+       if(b.previous<0&&next>=0)b.crossed=(sim.k-next/(next-b.previous))*TICK
+       b.previous=next
+     }
+     sim.hulls?.finish(sim.k,b)
+     sim.moved.add(b)
+   }
+   sim.wash.shed(sim.rigid.bodies,sim.k-1)
+   for(const b of dry)if(!b.disc&&b.wet&&b.v[1]<-.4)splash(b)
+   // A thin body can leave the surface before the end of a tick.
+   for(const b of sim.rigid.bodies)if(b.disc?.entry&&!b.asleep)splash(b,b.disc.entry)
    const broken=crash(hits)
    if(!broken)knock(hits)
    for(const h of hits)if(h.impulse>.3)bang(h.x,h.y,h.z,sim.k*TICK,h.impulse,!!(broken?.has(h.a)||broken?.has(h.b)))
    if(!quiet)for(const h of hits)hit(h,s,broken)
+   retire()
  }
  // What belongs to a tick is written into the scene at the time of that tick, however far
  // the picture has come, so that it does not depend on how many pictures there were.
@@ -230,10 +411,14 @@ export function createFalling({hit=()=>{},settled=()=>{},pool=waterIn,passers=pa
    edit();edited(before,s);s.time=time
  }
  // Rings on the water where something falls in.
- function splash(b){
-   const x=b.x+(s.ox||0),z=b.z+(s.oz||0),time=sim.k*TICK,all=waterImpacts(s)
+ function splash(b,contact=b){
+   const x=contact.x+(s.ox||0),z=contact.z+(s.oz||0),time=sim.k*TICK,all=waterImpacts(waterFrame(s,sim.k*TICK))
    if(s.type!==6||all.some(r=>r[2]===time&&hypot(r[0]-x,r[1]-z)<.01))return
-   atTick(()=>{s.ripples=[...all.filter(r=>r[2]<=time).slice(-7),[x,z,time,min(1.6,max(.08,.35*sqrt(b.mass)*-b.v[1]))]];delete s.ripple})
+   const strength=min(1.6,max(.08,.35*sqrt(b.mass)*(contact.speed??-b.v[1])))
+   // A rigid impact carries its horizontal entry velocity and source
+   // as well as the four words shared with a tap on the surface.
+   const impact=[x,z,time,strength,contact.vx??b.v[0],contact.vz??b.v[2],b.tag]
+   atTick(()=>appendImpact(s,impact,all))
  }
  // A chair of the street that is pushed hard enough is a chair of ours from now on. So one
  // bicycle takes the next one along.
@@ -257,7 +442,7 @@ export function createFalling({hit=()=>{},settled=()=>{},pool=waterIn,passers=pa
        thrown(s,id,P.map(v=>v/mass),[(y*P[2]-z*P[1])/I,(z*P[0]-x*P[2])/I,(x*P[1]-y*P[0])/I].map(w=>max(-6,min(6,w))),sim.k)
      }
    })
-   build(planOf(s.made??empty),sim.k);begun();regrip(grip)
+   build(planOf(s.made??empty,s),sim.k);begun();regrip(grip)
  }
  // What is held stays in the hand.
  function regrip(grip){
@@ -302,7 +487,7 @@ export function createFalling({hit=()=>{},settled=()=>{},pool=waterIn,passers=pa
        }))
      }
    })
-   build(planOf(s.made??empty),sim.k);begun()
+   build(planOf(s.made??empty,s),sim.k);begun()
    if(grip&&!gone.has(grip.b))regrip(grip)
    return new Set(all.map(a=>a.b))
  }
@@ -312,10 +497,18 @@ export function createFalling({hit=()=>{},settled=()=>{},pool=waterIn,passers=pa
  // Brings everything that falls to the time of the scene. Answers whether something moves.
  function follow(scene,place,settle=true){
    s=scene;if(place)city=place
-   const plan=planOf(s.made??empty),target=tickOf(s.time)
+   const plan=planOf(s.made??empty,s),target=tickOf(s.time)
    if(!plan.falls.length&&!sim?.grip){if(sim){sim=null;live.clear()}return false}
-   if(!sim||sim.key!==plan.key||sim.k>target+1)build(plan,target)
+   // Two independent shutter samples can arrive at the same tick from
+   // different histories. Don't reuse a body past an unrecorded contact.
+   if(!sim||(sim.key!==plan.key&&!continues(sim,plan))||!sim.grip&&(sim.k>target||
+      sim.surface!==undefined&&sim.surface!==surfaceKey(s,sim.k)))build(plan,target)
    sim.plan=plan
+   if(sim.key!==plan.key){
+     sim.key=plan.key
+     retire()
+   }
+   sim.hulls?.attach(s)
    if(sim.tree!==city?.static||city&&sim.edits!==edition(city.static)){sim.tree=city?.static;sim.edits=city?edition(sim.tree):0;for(const b of sim.rigid.bodies)b.close=null}
    wet=min(1,(s.rain??0)*1.5)
    // Something at rest that somebody has changed meanwhile.
@@ -326,12 +519,19 @@ export function createFalling({hit=()=>{},settled=()=>{},pool=waterIn,passers=pa
      if(!sim.grip&&!sim.rigid.awake&&sim.entered.size===sim.plan.falls.length)break
    }
    if(settle&&!sim.grip&&!sim.rigid.awake&&sim.entered.size===sim.plan.falls.length){rest();return false}
+   sim.surface=surfaceKey(s,sim.k)
    show(s.time/TICK-sim.k)
    return true
  }
  function show(part){
    const ahead=max(0,min(1,part))*TICK
-   for(const b of sim.moved){const p=sim.rigid.poseOf(b,ahead,live.get(b.tag)??{x:0,y:0,z:0,m:new Float64Array(9),vx:0,vz:0});p.vx=b.v[0];p.vz=b.v[2];live.set(b.tag,p)}
+   for(const b of sim.moved){
+     const p=sim.rigid.poseOf(b,ahead,live.get(b.tag)??{x:0,y:0,z:0,m:new Float64Array(9),vx:0,vz:0})
+     p.vx=b.v[0];p.vz=b.v[2]
+     if(b.gate)p.crossed=b.crossed
+     if(b.gate||b.record.does?.cast||b.record.does?.releaseYaw!=null)p.release=b.record.does.fall?.k
+     sim.wash.bind(p,s.time);live.set(b.tag,p)
+   }
  }
  const placed=(b,fall)=>{
    const p=sim.rigid.poseOf(b),r=b.record,does={...r.does,fall}
@@ -370,7 +570,7 @@ export function createFalling({hit=()=>{},settled=()=>{},pool=waterIn,passers=pa
    grab(scene,place,id,point,how={}){
      s=scene;city=place
      const r=recordAt(s,id);if(!r||!isLoose(r)||!bodyOf(r))return null
-     if(!sim)build(planOf(s.made??empty),tickOf(s.time))
+     if(!sim)build(planOf(s.made??empty,s),tickOf(s.time))
      const b=sim.of.get(id)??enter(r);if(!b)return null
      sim.rigid.wake(b);sim.moved.add(b)
      const x=point[0]-b.x,y=point[1]-b.y,z=point[2]-b.z,m=b.m
@@ -384,10 +584,14 @@ export function createFalling({hit=()=>{},settled=()=>{},pool=waterIn,passers=pa
 }
 function quaternion([w,x,y,z]){return [1-2*(y*y+z*z),2*(x*y+w*z),2*(x*z-w*y),2*(x*y-w*z),1-2*(x*x+z*z),2*(y*z+w*x),2*(x*z+w*y),2*(y*z-w*x),1-2*(x*x+y*y)]}
 // The water at a place: that of the sea, or of a canal or a basin of the map.
-export function waterIn(s,city,x,z){
+export function waterIn(s,city,x,z,time=s.time,body=null,waves=null){
  if(basinFloor(s,x,z)===null)return null
- const w=waterAt(s,x,z)
- return {height:w.height,vx:0,vz:0,vy:w.speed}
+ // Read impulses at this physics tick. Evaluating every substep at the
+ // destination time of a seek makes a throw depend on the refresh rate.
+ const at=waterFrame(s,time)
+ const radius=body?Math.sqrt(body.wide/Math.PI):0
+ const out=columnAt(at,x,z,radius,body?.y)
+ return waves?waves(out,x,z,time,radius,body?out.level-body.y:0):out
 }
 // --- looking for something along a ray ----------------------------------------
 // The first thing that a hand can take, or what stands before it: {t,id} or {t,solid,p}.

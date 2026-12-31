@@ -3,7 +3,7 @@
 // is and what it falls on decide how short the blow is, and a short blow is a bright one. Of
 // the energy of the fall about a ten thousandth becomes sound. No state of a scene in here:
 // events come in, shots go out (hearing.js), and the same event sounds the same each time.
-import {bands,p0,levelA} from './acoustics.js?v=1f299a82ae99'
+import {bands,p0,levelA} from './acoustics.js?v=a24778a34563'
 const {PI,sqrt,pow,exp,cos,sin,abs,max,min,floor,round,log10,log2,hypot,atan2}=Math
 const SPEED=343,RHO_C=413
 
@@ -27,7 +27,7 @@ const kinds={
  soil:[.05,1700,.35,.3,.6,3e-6],asphalt:[4,2300,.35,.2,.5,1.5e-5],paper:[2,750,.3,.12,.04,1.5e-5],ice:[9,917,.33,.02,.2,4e-5],water:[.0022,1000,.5,.4,.6,6e-6],bread:[.001,300,.3,.5,.5,1.5e-6]
 }
 // Names of dist/substance.js. The first that fits.
-const sorts=[[/rubber|tartan|foam|membrane/,'rubber'],[/cotton|linen|felt|denim|silk|carpet|velvet|snow|hair/,'cloth'],[/bread|skin/,'bread'],[/leather/,'leather'],[/ceramic|porcelain|terracotta|tile$|kawara/,'ceramic'],
+const sorts=[[/rubber|tartan|foam|membrane/,'rubber'],[/cotton|linen|felt|denim|silk|carpet|velvet|snow|hair|straw-braid/,'cloth'],[/bread|skin/,'bread'],[/leather/,'leather'],[/ceramic|porcelain|terracotta|tile$|kawara/,'ceramic'],
  [/glass|enamel|mirror/,'glass'],[/asphalt|bitumen/,'asphalt'],[/roof-gravel|gravel|compacted|sand$|soil|lawn|sedum|thatch|leaf/,'soil'],[/copper|bronze|brass/,'copper'],[/alumin|composite|carbon/,'aluminium'],[/steel|iron|corten|zinc|chrome|seam|car-paint/,'steel'],[/^lead|gold/,'lead'],
  [/brick|pantile/,'brick'],[/concrete|render|plaster|paint$/,'concrete'],[/wood|oak|walnut|pine|beech|teak|deck|timber|clapboard|shingle|rattan|bark|cork/,'wood'],[/plastic|vinyl|linoleum|wax/,'plastic'],[/paper|cardboard/,'paper'],
  [/^ice/,'ice'],[/water/,'water'],[/stone|granite|marble|travertine|slate|sett|cobble|trachyte|paving|terrazzo|chalk/,'stone']]

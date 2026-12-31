@@ -1,33 +1,33 @@
-import {knownClouds} from './clouds.js?v=1f299a82ae99'
-import {knownPast} from './weather.js?v=1f299a82ae99'
-import {packRecord,unpackRecord} from './weather-now.js?v=1f299a82ae99'
-import {pack as packMade,unpack as unpackMade} from './made.js?v=1f299a82ae99'
-import {experiment,writePlan,readPlan} from './light-table.js?v=1f299a82ae99'
-import {siteOwner} from './surface-site.js?v=1f299a82ae99'
-import {entityTags,maxDistrictProps,propCapacity} from './entity.js?v=1f299a82ae99'
-import {advanceGarden} from './plant-motion.js?v=1f299a82ae99'
-import {readForces} from './forces.js?v=1f299a82ae99'
-import {waterImpacts,hasFreeSurface} from './water.js?v=1f299a82ae99'
-import {snapshot as cameraHome} from './inspection.js?v=1f299a82ae99'
-import {siteRecord,readSite} from './site-record.js?v=1f299a82ae99'
-import {hereWindow} from './window-frame.js?v=1f299a82ae99'
-import {encodeWorld,here} from './continuum.js?v=1f299a82ae99'
-import {gateways,isGate,validSeed,groveSpot} from './journey.js?v=1f299a82ae99';
+import {knownClouds} from './clouds.js?v=a24778a34563'
+import {knownPast} from './weather.js?v=a24778a34563'
+import {packRecord,unpackRecord} from './weather-now.js?v=a24778a34563'
+import {pack as packMade,unpack as unpackMade} from './made.js?v=a24778a34563'
+import {experiment,writePlan,readPlan} from './light-table.js?v=a24778a34563'
+import {siteOwner} from './surface-site.js?v=a24778a34563'
+import {entityTags,maxDistrictProps,propCapacity} from './entity.js?v=a24778a34563'
+import {advanceGarden} from './plant-motion.js?v=a24778a34563'
+import {readForces} from './forces.js?v=a24778a34563'
+import {impactHistory,ringCount,hasFreeSurface} from './water.js?v=a24778a34563'
+import {snapshot as cameraHome} from './inspection.js?v=a24778a34563'
+import {siteRecord,readSite} from './site-record.js?v=a24778a34563'
+import {hereWindow} from './window-frame.js?v=a24778a34563'
+import {encodeWorld,here} from './continuum.js?v=a24778a34563'
+import {gateways,isGate,validSeed,groveSpot} from './journey.js?v=a24778a34563';
 // Links contain a bounded numeric recipe. Never serialize Gallery data, user
 // images, file names, imported optical prescriptions or custom map coordinates.
-import {WIDE,LONG,limitZoom,minimumFocus,inspectionNear,imageScale,farthest} from './zoom.js?v=1f299a82ae99';
-import {overlooks} from './overlooks.js?v=1f299a82ae99';
-import {paths} from './years-ahead.js?v=1f299a82ae99';
-import {NOW} from './stood.js?v=1f299a82ae99';
-import {famous} from './landmark-index.js?v=1f299a82ae99'
-import {fields} from './field.js?v=1f299a82ae99';
-import {spots,sunlight} from './mapdata.js?v=1f299a82ae99';
-import {TEXT_FORM,TEXT_LIMIT,textLabel} from './lettering.js?v=1f299a82ae99';
-import {structural,restoreStructure,structureRecipe} from './structure-geometry.js?v=1f299a82ae99';
-import {instants,finishes,shapes,stageDefaults,setFinish} from './stage.js?v=1f299a82ae99';
-import {isThing,thingRecipe,restoreThing,THING_FORM} from './catalogue.js?v=1f299a82ae99'
-import {readEyes,writeEyes} from './eyes-film.js?v=1f299a82ae99'
-import {glass,clamp,object,materials} from './world.js?v=1f299a82ae99';
+import {WIDE,LONG,limitZoom,minimumFocus,inspectionNear,imageScale,farthest} from './zoom.js?v=a24778a34563';
+import {overlooks} from './overlooks.js?v=a24778a34563';
+import {paths} from './years-ahead.js?v=a24778a34563';
+import {NOW} from './stood.js?v=a24778a34563';
+import {famous} from './landmark-index.js?v=a24778a34563'
+import {fields} from './field.js?v=a24778a34563';
+import {spots,sunlight} from './mapdata.js?v=a24778a34563';
+import {TEXT_FORM,TEXT_LIMIT,textLabel} from './lettering.js?v=a24778a34563';
+import {structural,restoreStructure,structureRecipe} from './structure-geometry.js?v=a24778a34563';
+import {instants,finishes,shapes,stageDefaults,setFinish} from './stage.js?v=a24778a34563';
+import {isThing,thingRecipe,restoreThing,THING_FORM} from './catalogue.js?v=a24778a34563'
+import {readEyes,writeEyes} from './eyes-film.js?v=a24778a34563'
+import {glass,clamp,object,materials} from './world.js?v=a24778a34563';
 const letterParts=['bell','sun','ring','frame','rim','chime','fin','cap','stone']
 const names={0:'glass',7:'flowers',8:'portrait',9:'macro',10:'nocturne',13:'rain-glass'};
 const finite=(n,a,b)=>Number.isFinite(n)&&n>=a&&n<=b;
@@ -195,8 +195,8 @@ export function linkTo(s,base,{includeText=false}={}){
    snapshot[12]=[initial,events]
  }
  if(s.type!==10&&hasFreeSurface(s)){
-   const impacts=waterImpacts(s)
-   if(impacts.length)snapshot[13]=impacts.slice(-8).map(([x,z,t,power])=>[x,z,t,power])
+   const impacts=impactHistory(s,4+(s.shutter||0)/2)
+   if(impacts.length)snapshot[13]=impacts.slice(-ringCount).map(q=>q.slice(0,q.length===7||q.length===6?q.length:4))
  }
  // Only a camera the photographer turned. Others follow the window.
  if(typeof s.upright==='boolean')snapshot[14]=+s.upright
@@ -209,6 +209,19 @@ export function linkTo(s,base,{includeText=false}={}){
  // The last frights: the flock in the picture is in the air because of them.
  const frights=s.type===6&&s.startles?.filter(q=>q.time<=s.time&&s.time-q.time<500).slice(-6)
  if(frights?.length)snapshot[20]=frights.map(q=>[q.time,...q.at,q.loud])
+ // Retain the passenger's inputs while the roll and its radiated
+ // waves can still be present. No camera or mesh samples are saved.
+ if(s.type===6&&s.seatShifts?.length){
+   const shifts=s.seatShifts.filter(r=>r[0]<=s.time&&s.time-r[0]<=24)
+   if(shifts.length>384)return null
+   if(shifts.length)snapshot[21]=shifts
+ }
+ if(s.type===6&&s.footStops?.length){
+   const stops=s.footStops.filter(r=>r[0]<=s.time)
+   if(stops.length>128)return null
+   if(stops.length)snapshot[22]=stops
+ }
+ if(s.type===6&&s.greeting&&s.greeting[0]<=s.time&&s.time-s.greeting[0]<8)snapshot[23]=s.greeting
  // What somebody has made there, as dist/made.js packs it. Old links end before it.
  const things=s.type===6?packMade(s):null
  if(things)snapshot[15]=things
@@ -224,7 +237,7 @@ export function linkTo(s,base,{includeText=false}={}){
 export function restoreLink(s,hash){
  if(!hash.startsWith('#v=')||hash.length>16500)return s;
  try{
-   const [version,p,xyz,items,lamps,auto,garden,district,liquid,detail,record,entities,inputs,impacts,held,things,loosened,eyes,lies,clouds,frights]=JSON.parse(atob(hash.slice(3).replaceAll('-','+').replaceAll('_','/')));
+   const [version,p,xyz,items,lamps,auto,garden,district,liquid,detail,record,entities,inputs,impacts,held,things,loosened,eyes,lies,clouds,frights,shifts,stops,greeting]=JSON.parse(atob(hash.slice(3).replaceAll('-','+').replaceAll('_','/')));
    const tracked=version===2?readSite(s,record):null
    if(version!==1&&(!tracked||!detail)||!Array.isArray(p)||!(s.type===6&&!tracked&&detail==null?inTown(xyz):localXYZ(xyz,tracked?4e9:detail==null?500:550)))return s;
    const copy={...s,target:xyz,auto:!!auto,upright:held===1?true:held===0?false:undefined};
@@ -248,8 +261,11 @@ export function restoreLink(s,hash){
    else if(!copy.inspect&&copy.distance<=.05)return s;
    if(!tracked&&detail?.length===8)copy.inspect.ratio/=imageScale(copy)
    if(impacts!=null){
-     if(!hasFreeSurface(s)||s.type===10||!Array.isArray(impacts)||impacts.length>8||
-        !impacts.every(row=>Array.isArray(row)&&row.length===4&&finite(row[0],-4e9,4e9)&&
+     if(!hasFreeSurface(s)||s.type===10||!Array.isArray(impacts)||impacts.length>ringCount||
+        !impacts.every(row=>Array.isArray(row)&&(row.length===4||
+          row.length===6&&finite(row[4],-8,8)&&finite(row[5],-8,8)&&Math.hypot(row[4],row[5])<=8&&Math.hypot(row[4],row[5])>0||
+          row.length===7&&finite(row[4],-500,500)&&finite(row[5],-500,500)&&Number.isSafeInteger(row[6])&&row[6]>0)&&
+          finite(row[0],-4e9,4e9)&&
           finite(row[1],-4e9,4e9)&&finite(row[2],0,1e8)&&finite(row[3],.01,2)))return s
      copy.ripples=impacts
      delete copy.ripple
@@ -335,6 +351,25 @@ export function restoreLink(s,hash){
      if(new Set(tags).size!==tags.length||tags.some(n=>n>=next))return s
      copy.objects=copy.objects.map((o,i)=>({...o,entity:tags[i]}))
      copy.nextEntity=next
+   }
+   delete copy.greeting
+   if(greeting!=null){
+     if(!city||!Array.isArray(greeting)||greeting.length!==5||!finite(greeting[0],0,2800)||
+       !Number.isSafeInteger(greeting[1])||!finite(greeting[1],0,0xffffffff)||
+       !greeting.slice(2).every(n=>finite(n,-3,3)))return s
+     copy.greeting=greeting
+   }
+   delete copy.footStops
+   if(stops!=null){
+     if(!city||!Array.isArray(stops)||stops.length>128||!stops.every((r,i)=>Array.isArray(r)&&r.length===3&&
+       finite(r[0],0,2800)&&(!i||r[0]>=stops[i-1][1])&&finite(r[1],r[0],r[0]+5)&&finite(r[2],0,1)))return s
+     copy.footStops=stops
+   }
+   delete copy.seatShifts
+   if(shifts!=null){
+     if(!city||!Array.isArray(shifts)||shifts.length>384||!shifts.every((r,i)=>Array.isArray(r)&&r.length===3&&
+       finite(r[0],0,2800)&&(!i||r[0]>shifts[i-1][0])&&finite(r[1],0,1)&&(r[2]===1||r[2]===-1)))return s
+     copy.seatShifts=shifts
    }
    if(frights!=null){
      if(!Array.isArray(frights)||frights.length>6||!frights.every(q=>Array.isArray(q)&&q.length===5&&finite(q[0],0,2800)&&localXYZ(q.slice(1,4),2e6)&&finite(q[4],0,2)))return s

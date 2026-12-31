@@ -1,8 +1,8 @@
-@import url('./continuum.css?v=1f299a82ae99');
-@import url('./city-pairs.css?v=1f299a82ae99');
-@import url('./letters.css?v=1f299a82ae99');
-@import url('./bracket.css?v=1f299a82ae99');
-@font-face{font-family:Inter;src:url(inter.woff2?v=1f299a82ae99) format('woff2');font-weight:100 900;font-display:swap}
+@import url('./continuum.css?v=a24778a34563');
+@import url('./city-pairs.css?v=a24778a34563');
+@import url('./letters.css?v=a24778a34563');
+@import url('./bracket.css?v=a24778a34563');
+@font-face{font-family:Inter;src:url(inter.woff2?v=a24778a34563) format('woff2');font-weight:100 900;font-display:swap}
 :root{--line:#ffffff19;--muted:#a7a8ad;--ink:#f6f6f7;--accent:#ff814b;--panel:#131416;--rail:5vw;color-scheme:dark;color:var(--ink);font:14px Inter,system-ui,sans-serif;letter-spacing:-.018em;background:#101113}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
@@ -408,6 +408,7 @@ summary{font-size:15px;cursor:pointer;font-weight:530;color:white}
 #walk[aria-pressed=true]{color:#1d100b;background:var(--accent)}
 #fps{border-radius:8px;font-size:11px;padding:5px 8px;font-variant-numeric:tabular-nums;pointer-events:none}
 #fps:empty,#stick,.saving #stick{display:none}
+body.mouseLook #view :is(#stick,#buoyancy){visibility:hidden}
 .walking #stick{position:absolute;display:grid;place-items:center;bottom:110px;left:32px;width:104px;height:104px;border-radius:50%;background:#11151b62;border:1px solid #fff5;touch-action:none;cursor:move;box-shadow:inset 0 0 20px #0004}
 #stick i{width:43px;height:43px;border-radius:50%;background:#fffc;border:1px solid white;box-shadow:0 3px 12px #0004;pointer-events:none}
 .saving #quality,.saving #stick{pointer-events:none}

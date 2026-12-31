@@ -3,25 +3,28 @@
 // and stop lines where the map has them, steps, walls and fences, rails, and
 // everything that runs above the street. Only what can be told apart from the
 // camera is laid. floorAt() says how high the ground is under feet and things.
-import {faces as cut} from './facts.js?v=1f299a82ae99'
-import {inside} from './mapdata.js?v=1f299a82ae99'
-import {cellAt,put,covering,spread,boundsOf} from './cells.js?v=1f299a82ae99'
-import {onStreet,wallAhead,partAt,indoorsAt} from './fabric.js?v=1f299a82ae99'
-import {onBridge,treadsIn} from './famous.js?v=1f299a82ae99'
-import {finish} from './parts.js?v=1f299a82ae99'
-import {cultureAt} from './cultures.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
-import {placeSeed} from './architecture.js?v=1f299a82ae99'
-import {substanceId} from './substance.js?v=1f299a82ae99'
-import {settlement} from './land-cover.js?v=1f299a82ae99'
-import {heightAt} from './ground.js?v=1f299a82ae99'
-import {heldUp,landAt} from './earth-ground.js?v=1f299a82ae99'
-import {strip} from './slopes.js?v=1f299a82ae99'
-import {sheets,edge,levelAt,banksOf} from './water-levels.js?v=1f299a82ae99'
-import {terraces,terraceAt} from './terraces.js?v=1f299a82ae99'
-import {walkIn} from './bygone-streets.js?v=1f299a82ae99'
-import {polyBounds,covered} from './habitat.js?v=1f299a82ae99'
-import {growHedge,growOver} from './verdure.js?v=1f299a82ae99'
+import {widthOf,crossingAprons} from './scramble.js?v=a24778a34563'
+import {MARINE} from './solids.js?v=a24778a34563'
+import {faces as cut} from './facts.js?v=a24778a34563'
+import {inside} from './mapdata.js?v=a24778a34563'
+import {cellAt,put,covering,spread,boundsOf} from './cells.js?v=a24778a34563'
+import {onStreet,wallAhead,partAt,indoorsAt} from './fabric.js?v=a24778a34563'
+import {onBridge,treadsIn} from './famous.js?v=a24778a34563'
+import {finish} from './parts.js?v=a24778a34563'
+import {landingStages,onLanding,equipLanding,trimGangway} from './landings.js?v=a24778a34563'
+import {cultureAt} from './cultures.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
+import {placeSeed} from './architecture.js?v=a24778a34563'
+import {substanceId} from './substance.js?v=a24778a34563'
+import {settlement} from './land-cover.js?v=a24778a34563'
+import {heightAt} from './ground.js?v=a24778a34563'
+import {heldUp,landAt} from './earth-ground.js?v=a24778a34563'
+import {strip} from './slopes.js?v=a24778a34563'
+import {sheets,edge,levelAt,banksOf} from './water-levels.js?v=a24778a34563'
+import {terraces,terraceAt} from './terraces.js?v=a24778a34563'
+import {walkIn} from './bygone-streets.js?v=a24778a34563'
+import {polyBounds,covered} from './habitat.js?v=a24778a34563'
+import {growHedge,growOver} from './verdure.js?v=a24778a34563'
 const {abs,min,max,sin,cos,hypot,atan2,sqrt,floor,round,ceil}=Math
 export const KERB=.13
 const id=substanceId
@@ -289,10 +292,46 @@ export function jetties(g,map){
    if(e.l<.6||!on(wet,x,z)||!amid(x,z,e,(w||2.2)/2+1.5)||on(firm,x,z)||partAt(map,x,z)||drawn.some(q=>upon(x,z,q,1))||spans.some(q=>upon(x,z,q,q.half)))continue
    all.push({half:w?w/2:1.1,p:[e.x,e.z,e.x+e.dx*e.l,e.z+e.dz*e.l],f,rail:!!f.bridge})
  }
+ if(!g.ground&&map?.lots)all.push(...landingStages(map.lots,all,(x,z)=>on(wet,x,z),(x,z)=>on(firm,x,z)))
  landings.set(g,all)
  return all
 }
-const DECK=.34
+export const treadSeam=.02
+// The feet, traffic planner and camera must agree on the deck even if
+// a block has run out of drawing room. Subdivide the same vertical
+// profile as the visible slabs, for the whole walkable map cell.
+const stairCount=(e,high,run,f,l)=>min(120,max(2,round((f.count??l/.33)*e.l/l),ceil(abs(high(run+e.l)-high(run))/.19)))
+const sections=(e,high,run)=>max(1,min(8,ceil(e.l*abs(high(run+e.l*.5)-(high(run)+high(run+e.l))/2)/3)))
+function walkingFloor(ground,g,raised){
+ for(const t of treadsIn(g))raiseFloor(ground,t.x,t.z,t.half,t.l/2+treadSeam,t.dz,t.dx,t.y)
+ for(const way of raised.ways){
+   if(!way.walked||way.famous||way.f.span)continue
+   const {p,f,wide}=way,l=lengthOf(p),high=heightOf(way)
+   let run=0
+   for(const e of pieces(p)){
+     const half=wide(e.x+e.dx*e.l/2,e.z+e.dz*e.l/2,e.dz,-e.dx)
+     const lay=(d,length,y)=>raiseFloor(ground,e.x+e.dx*d,e.z+e.dz*d,half,length/2+treadSeam,e.dz,e.dx,y)
+     if(way.kind==='steps'){
+       const n=stairCount(e,high,run,f,l)
+       for(let i=0;i<n;i++){
+         const a=i/n,b=(i+1)/n
+         lay(e.l*(a+b)/2,e.l/n,max(high(run+e.l*a),high(run+e.l*b)))
+       }
+     }else{
+       const n=sections(e,high,run)
+       for(let i=0;i<n;i++){
+         const a=e.l*i/n,b=e.l*(i+1)/n,y0=high(run+a),y1=high(run+b)
+         if(max(y0,y1)<.12)continue
+         const parts=max(1,ceil(abs(y1-y0)/.12))
+         for(let k=0;k<parts;k++)lay(a+(b-a)*(k+.5)/parts,(b-a)/parts,y0+(y1-y0)*(k+.5)/parts)
+       }
+     }
+     run+=e.l
+   }
+ }
+}
+// A pontoon stands one step up from a flat pool, almost flush with a quay.
+export const jettyTop=g=>g.canalLevel!=null?.05:.34
 // Plain words, as a finished district crosses from a worker to the page.
 const emptyFloor=()=>({slabs:[],cells:new Map(),fields:[]})
 export function raiseFloor(f,x,z,w,l,c,s,top){
@@ -412,7 +451,7 @@ export function crossings(g,roads){
      if(abs(D)<.45)continue
      const ox=q.x-e.x,oz=q.z-e.z,u=(ox*q.dz-oz*q.dx)/D,v=(ox*e.dz-oz*e.dx)/D
      if(u<-.2||u>e.l+.2||v<0||v>q.l)continue
-     const deep=(width||(q.h>7.5?4.4:3.2))/2,f=said.crosses?{zebra:!unpainted.has(q.path.facts?.kind)}:said
+     const deep=(width||(said.scramble&&!(g.year&&g.year<1973)?widthOf(e.x,e.z,e.dx*e.l,e.dz*e.l,g.things?.signal):q.h>7.5?4.4:3.2))/2,f=said.crosses?{zebra:!unpainted.has(q.path.facts?.kind)}:said
      q.t.marks=[...q.t.marks??[],{at:v,deep,signals:!!f.signals}]
      list.push({x:e.x+e.dx*u,z:e.z+e.dz*u,e,q,D,deep,f})
    }
@@ -483,7 +522,7 @@ export function layGround(A,box,s,g,view,paths,map,room,stats){
  const custom=customsOf(g),street=!view.altitude
  const reach=street?min(230,135*sqrt(view.pixels/1024)):0,far=(x,z)=>hypot(x-view.x,z-view.z)
  const tone=(x,z)=>rng(placeSeed(s.seed,g,x,z,931))()
- const said=stats.ground={areas:0,walks:0,kerbs:0,crossings:0,studs:0,stops:0,steps:0,edges:0,rails:0,decks:0,quays:0,lanes:0,jetties:0}
+ const said=stats.ground={aprons:0,areas:0,walks:0,kerbs:0,crossings:0,studs:0,stops:0,steps:0,edges:0,rails:0,decks:0,quays:0,lanes:0,jetties:0}
  // Every kind of ground has its share, so that a long viaduct cannot take
  // the kerb away from under the camera.
  let end=start+room,limit=end
@@ -529,8 +568,8 @@ export function layGround(A,box,s,g,view,paths,map,room,stats){
      const [u,v,w]=[2*faces[j],2*faces[j+1],2*faces[j+2]]
      A.push([q[u],top,q[u+1],2,q[v],q[v+1],q[w],0,q[w+1],...cover,0,0,0,0,0])
    }
+   if(top===KERB||g.canalLevel!=null&&/^(?:pier|platform|bridge)$/.test(kind))ground.fields.push({p,b,top})
    if(top===KERB){
-     ground.fields.push({p,b,top})
      for(const e of pieces([...p,p[0],p[1]])){
        if(far(e.x+e.dx*e.l/2,e.z+e.dz*e.l/2)>reach+e.l/2||!free(1))continue
        slab(e.x,KERB+.004,e.z,e.x+e.dx*e.l,KERB+.004,e.z+e.dz*e.l,.075,KERB,finish(custom.kerb,null,tone(e.x,e.z)),.07)
@@ -555,6 +594,29 @@ export function layGround(A,box,s,g,view,paths,map,room,stats){
      A.push([p[u],top,p[u+1],2,p[v],p[v+1],p[w],0,p[w+1],...cover,0,0,0,0,0])
    }
    ground.fields.push({p,b,top})
+ }
+
+ // Every patch ends at a surveyed kerb. Keep it above the lane
+ // dividers and below the paint. Only the spatial grid needs this
+ // junction area. Its axes are never routing or lane candidates.
+ const aprons=crossingAprons(g)
+ for(const q of aprons){
+   if(!free(1))break
+   const {x,z,dx,dz,l,h,a}=q,X=x+l*dx,Z=z+l*dz
+   const worn=id('asphalt-worn')
+   box(A,(x+X)/2,.026+.00045*(said.aprons%5),(z+Z)/2,3,h,.012,l*.5,a,.42,2*h,-2)
+   A.at(-1)[14]=200+worn
+   said.aprons++
+   const road={...q,lead:0,tail:0,path:{facts:{surface:worn}},t:{a}}
+   for(const k of covering(min(x,X)-h,min(z,Z)-h,max(x,X)+h,max(z,Z)+h,size))put(roads.cells,k,road)
+ }
+
+ const insideApron=(x,z,r=0)=>{
+   for(const q of aprons){
+     const dx=x-q.x,dz=z-q.z,v=dx*q.dx+dz*q.dz
+     if(v>=-r&&v<=q.l+r&&abs(dx*q.dz-dz*q.dx)<=q.h+r)return true
+   }
+   return false
  }
 
  // 2. Sidewalks. Each side of a street is walked along its kerb and cut where
@@ -644,10 +706,27 @@ export function layGround(A,box,s,g,view,paths,map,room,stats){
    const m=(from+to)/2,half=(to-from)/2
    if(half>.04)box(A,x+ux*m,.045,z+uz*m,16,w>l?half:w,.004,w>l?l:half,a,.3)
  }
+ // A half-metre stripe remains legible long after the kerb and
+ // tactile studs cease to be. Use slant range above the street.
+ const paintReach=street?min(150,reach):min(150,sqrt(max(0,(.28*view.pixels)**2-view.altitude**2)))
+ const painted=new Set()
  share(.3)
- if(street)for(const {x,z,e,q,D,deep,f} of marked.sort((a,b)=>far(a.x,a.z)-far(b.x,b.z)||a.x-b.x||a.z-b.z)){
-   if(far(x,z)>min(150,reach))continue
+ if(paintReach>0)for(const {x,z,e,q,D,deep,f} of marked.sort((a,b)=>far(a.x,a.z)-far(b.x,b.z)||a.x-b.x||a.z-b.z)){
+   if(far(x,z)>paintReach)continue
    const marks=f.marks==='none'?null:f.marks??(f.signals||f.zebra?custom.marks:null)
+   if(f.scramble&&marks==='zebra'&&!(g.year&&g.year<1973)){
+     // The same diagonal can meet several separate carriageways.
+     // Lay one continuous set of bars across all of them.
+     if(painted.has(e))continue
+     painted.add(e)
+     const yaw=atan2(-e.dz,e.dx),count=floor(e.l-.85)
+     for(let j=0;j<count&&free(3);j++){
+       const t=(e.l-count+1)/2+j
+       box(A,e.x+e.dx*t,.045,e.z+e.dz*t,16,.25,.004,deep,yaw,.3)
+     }
+     said.crossings++
+     continue
+   }
    // The strip between the kerbs, along the line that people walk. Bars lie
    // along the street, but across the way of those who cross it slantwise.
    const half=(q.h-.12)/abs(D),slant=abs(D)<.82,a=slant?atan2(-e.dz,e.dx):q.t.a,bx=sin(a),bz=cos(a)
@@ -676,6 +755,7 @@ export function layGround(A,box,s,g,view,paths,map,room,stats){
    }
    if(!best)continue
    const {q,v,side}=best,u=side*(q.h+.62),X=q.x+q.dx*v+q.dz*u,Z=q.z+q.dz*v-q.dx*u
+   if(aprons.length&&insideApron(X,Z,.4))continue
    box(A,X,KERB+.006,Z,7,.4,.008,1.1,q.t.a,...finish(id('tactile-paving'),custom.studs,.5))
    said.studs++
  }
@@ -691,7 +771,7 @@ export function layGround(A,box,s,g,view,paths,map,room,stats){
      const u=-q.h+k*lane
      for(let d=(9-q.t.d%9)%9;d+3<q.l&&free(1);d+=9){
        const x=q.x+q.dx*(d+1.5)+q.dz*u,z=q.z+q.dz*(d+1.5)-q.dx*u
-       if(far(x,z)>70)continue
+       if(far(x,z)>70||aprons.length&&insideApron(x,z,1.55))continue
        paint(x,z,.06,1.5,q.t.a);said.lanes++
      }
    }
@@ -699,7 +779,6 @@ export function layGround(A,box,s,g,view,paths,map,room,stats){
 
  // 5. What runs above the street: its deck, what carries it, its parapets. Two
  // pieces that meet at an angle leave no crack between them.
- const SEAM=.02
  const aloft=A.length
  const steel=finish(id('steel-painted'),0x4c5352),concrete=finish(id('concrete-cast'),null,.5),stone=finish(id('limestone'),null,.6)
  const old=usual.Venice===custom
@@ -740,7 +819,7 @@ export function layGround(A,box,s,g,view,paths,map,room,stats){
  // then with their rails. What lies further off is a second round, so that one
  // long viaduct cannot take the solids of the bridge beside it.
  const rails=[]
- for(const t of treadsIn(g))if(hypot(t.x-view.x,t.z-view.z)<200)raiseFloor(ground,t.x,t.z,t.half,t.l/2+SEAM,t.dz,t.dx,t.y)
+ walkingFloor(ground,g,raised)
  for(const beyond of street?[false,true]:[null])for(const own of [...decks,null]){
    if(own?.famous)continue
    if(!own){for(const q of rails.splice(0))parapet(...q);continue}
@@ -754,13 +833,11 @@ export function layGround(A,box,s,g,view,paths,map,room,stats){
      const half=narrow?wide(X,Z,nx,nz):w/2
      if(kind==='steps'){
        // Every step has its tread. Its riser is the front of the next one.
-       const n=min(120,max(2,round((f.count??l/.33)*e.l/l),ceil(abs(high(run+e.l)-high(run))/.19))),y=t=>high(run+e.l*t)
-       // Feet find them also where there is no room to draw each of them.
+       const n=stairCount(e,high,run,f,l),y=t=>high(run+e.l*t)
        const drawn=near<70&&free(n+8)
-       if(near<70)for(let i=0;i<n;i++){
+       if(drawn)for(let i=0;i<n;i++){
          const t0=i/n,t1=(i+1)/n,Y=max(y(t0),y(t1))
-         if(drawn)box(A,e.x+e.dx*e.l*(t0+t1)/2,Y-.11,e.z+e.dz*e.l*(t0+t1)/2,7,half,.11,e.l/n/2+.01,atan2(e.dx,e.dz),...finish(stoneOf(g,f.surface)??(old?id('trachyte'):id('concrete-cast')),null,.3+.4*(i%3)/2))
-         raiseFloor(ground,e.x+e.dx*e.l*(t0+t1)/2,e.z+e.dz*e.l*(t0+t1)/2,half,e.l/n/2+SEAM,e.dz,e.dx,Y)
+         box(A,e.x+e.dx*e.l*(t0+t1)/2,Y-.11,e.z+e.dz*e.l*(t0+t1)/2,7,half,.11,e.l/n/2+.01,atan2(e.dx,e.dz),...finish(stoneOf(g,f.surface)??(old?id('trachyte'):id('concrete-cast')),null,.3+.4*(i%3)/2))
        }
        if(drawn){
          slab(e.x,y(0)-.13,e.z,e.x+e.dx*e.l,y(1)-.13,e.z+e.dz*e.l,half,.22,solid?stone:concrete)
@@ -768,7 +845,7 @@ export function layGround(A,box,s,g,view,paths,map,room,stats){
        if(near<140)rails.push([e.x,y(0),e.z,e.x+e.dx*e.l,y(1),e.z+e.dz*e.l,half,nx,nz,near,solid,{n:own.n,x:e.x,z:e.z}])
        said.steps++
      }else{
-       const parts=max(1,min(8,ceil(e.l*abs(high(run+e.l*.5)-(high(run)+high(run+e.l))/2)/3)))
+       const parts=sections(e,high,run)
        for(let i=0;i<parts&&free(9);i++){
          const a=e.l*i/parts,b=e.l*(i+1)/parts,y0=high(run+a),y1=high(run+b)
          const x0=e.x+e.dx*a,z0=e.z+e.dz*a,x1=e.x+e.dx*b,z1=e.z+e.dz*b
@@ -779,10 +856,6 @@ export function layGround(A,box,s,g,view,paths,map,room,stats){
          // A bank is a body of earth between two walls.
          const body=f.bank?max(y0,y1)/2:narrow?old?.25:.45:1.3
          slab(x0,y0-.09-(f.bank?body:0),z0,x1,y1-.09-(f.bank?body:0),z1,half+(narrow?.02:f.bank?.4:.25),body,f.bank?finish(custom.wall):solid?stone:concrete,joint)
-         // Where it slopes, its floor rises in low steps. The land of a live map
-         // knows its bridges itself (heightAt).
-         const rises=narrow&&!live&&near<200?max(1,ceil(abs(y1-y0)/.12)):0,at=t=>[x0+(x1-x0)*t,z0+(z1-z0)*t]
-         for(let k=0;k<rises;k++)raiseFloor(ground,...at((k+.5)/rises),half,(b-a)/2/rises+SEAM,e.dz,e.dx,y0+(y1-y0)*(k+.5)/rises)
          if(narrow){if(near<170)rails.push([x0,y0,z0,x1,y1,z1,half,nx,nz,near,solid,{n:own.n,x:e.x,z:e.z}])}
          else if(!f.bank)for(const m of [-1,1])slab(x0+nx*m*half,y0+.95,z0+nz*m*half,x1+nx*m*half,y1+.95,z1+nz*m*half,.12,1.05,concrete,joint)
          if(track)for(const m of [-1,1])slab(x0+nx*m*.72,y0+.16,z0+nz*m*.72,x1+nx*m*.72,y1+.16,z1+nz*m*.72,.035,.16,finish(id('steel-painted'),0x6a5a50),.02)
@@ -845,11 +918,22 @@ export function layGround(A,box,s,g,view,paths,map,room,stats){
  }
 
  // 7. Walls, fences, hedges, chains and posts along their mapped lines.
- const pools=street?sheets(g):[],held=pools.some(q=>q[3])?heldUp(g):null
+ const pools=street?sheets(g):[],held=pools.some(q=>q[3])||g.canalLevel!=null?heldUp(g):null
  const lined=street?[...barsOf(g).map(q=>({...q,p:[q.x,q.z,q.x+q.dx*q.l,q.z+q.dz*q.l]})),...jetties(g,map).map(q=>({kind:'pier',...q}))].map(q=>({...q,d:away(boundsOf(q.p),view.x,view.z)})).filter(q=>q.d<reach).sort((a,b)=>a.d-b.d||a.p[0]-b.p[0]||a.p[1]-b.p[1]):[]
  share(.3)
- const decked=terraces(g,map)
- for(const {kind,h,p,f,half,rail,root} of lined)for(const e of pieces(p)){
+ const decked=terraces(g,map),docks=lined.filter(q=>q.dock)
+ const shelters=[],deck=jettyTop(g)
+ // A pile underneath a gangway junction supports the planks, but
+ // cannot protrude into the crossing. Keep posts at the outside edge.
+ const gangways=g.canalLevel==null?[]:lined.flatMap(q=>q.kind==='pier'&&!q.dock?
+   [...pieces(q.p)].map(e=>({...e,p:q.p,half:q.half})):[])
+ const atJunction=(x,z,p,i)=>gangways.some(q=>{
+   if(q.p===p&&i===q.i)return false
+   const u=x-q.x,v=z-q.z,t=u*q.dx+v*q.dz
+   return t>-.3&&t<q.l+.3&&abs(u*q.dz-v*q.dx)<q.half+.12
+ })
+ for(const {kind,h,p,f,half,rail,root,dock} of lined)for(const e of pieces(p)){
+   if(kind==='pier'&&!dock&&docks.length)trimGangway(e,half,docks)
    const X=e.x+e.dx*e.l/2,Z=e.z+e.dz*e.l/2,near=max(0,far(X,Z)-e.l/2),a=atan2(e.dx,e.dz)
    // What runs along the edge of a terrace is its rail, and that stands.
    if(near>reach||!free(5)||decked.some(t=>t.edge(X,Z)))continue
@@ -862,12 +946,27 @@ export function layGround(A,box,s,g,view,paths,map,room,stats){
    if(kind==='pier'){
      // A jetty: planks on piles, as high as a step, or as the bank where the water
      // lies lower. A gangway has a rail. Where two pieces meet one lies a little higher.
-     const from=A.length,lake=slopes?levelAt(g,X,Z):null,low=lake??(held&&!slopes?min(0,levelAt(g,X,Z)??0):land(X,Z)),deep=slopes?lake!=null:low<-.3,top=(lake!=null?lake+1.15:deep?.03:DECK+land(X,Z))+.004*(e.i%3),foot=deep?low-.7:land(X,Z)-.1,head=deep?top+.76:land(X,Z)+1.1,side=(m,y,w,h,l,cover)=>box(A,X+e.dz*m*half,top+y,Z-e.dx*m*half,7,w,h,l,a,...cover)
+     const from=A.length,lake=slopes?levelAt(g,X,Z):null,bank=land(X,Z)
+     const low=lake??g.canalLevel??(held&&!slopes?min(0,levelAt(g,X,Z)??0):bank)
+     const deep=slopes?lake!=null:low<-.3
+     let top=deck
+     if(lake!=null)top=lake+1.15
+     else if(deep&&g.canalLevel==null)top=.03
+     else if(!dock)top+=bank-(onLanding(docks,X,Z)?.012:0)
+     if(!dock)top+=.004*(e.i%3)
+     const foot=deep?low-.7:bank-.1,head=deep?top+.76:bank+1.1
+     const side=(m,y,w,h,l,cover)=>box(A,X+e.dz*m*half,top+y,Z-e.dx*m*half,7,w,h,l,a,...cover)
      box(A,X,top-.05,Z,7,half,.05,e.l/2+.04,a,...finish(f.surface>=68?f.surface:id('decking'),null,tone(X,Z)))
      A.at(-1)[11]=967
      raiseFloor(ground,X,Z,half,e.l/2+.04,cos(a),sin(a),top-heightAt(g.ground,X,Z))
      if(rail)for(const m of [-1,1])for(const y of [.5,1.02])side(m,y,.02,.02,e.l/2-.3,steel)
-     for(let d=.3;d<e.l&&free(4);d+=3.2)for(const m of [-1,1])box(A,e.x+e.dx*d+e.dz*m*(half-.08),(foot+head)/2,e.z+e.dz*d-e.dx*m*(half-.08),22,.1,(head-foot)/2,.1,0,...finish(id('pine'),0x4a4038))
+     if(dock)shelters.push({dock,top,near,low})
+     else for(let d=.3;d<e.l&&free(4);d+=3.2)for(const m of [-1,1]){
+       const x=e.x+e.dx*d+e.dz*m*(half-.08),z=e.z+e.dz*d-e.dx*m*(half-.08)
+       if(onLanding(docks,x,z))continue
+       const cap=atJunction(x,z,p,e.i)?top-.09:head
+       box(A,x,(foot+cap)/2,z,22,.1,(cap-foot)/2,.1,0,...finish(id('pine'),0x4a4038),g.canalLevel!=null&&deep?MARINE:0)
+     }
      stays(from)
    }else if(kind==='wall'||kind==='retaining_wall'||kind==='jersey_barrier'){
      const top=h||wallHigh(kind,old),made=f.material??(kind==='jersey_barrier'?id('concrete-cast'):custom.wall)
@@ -980,6 +1079,19 @@ export function layGround(A,box,s,g,view,paths,map,room,stats){
      let nx=e.dz,nz=-e.dx
      if(inside(X+nx*.4,Z+nz*.4,p)){nx=-nx;nz=-nz}
      if(!inside(X+nx*.4,Z+nz*.4,p))edging(e,nx,nz)
+   }
+ }
+ // Equip the landings from the space left after the walking surfaces.
+ if(shelters.length){
+   let room=min(270,end-A.length)
+   said.landings=0
+   for(const [i,{dock,top,near,low}] of shelters.entries()){
+     if(room<5)break
+     // Reserve a waterline and roof edge for every farther pontoon.
+     const reserve=min(room-5,5*(shelters.length-i-1))
+     const n=equipLanding(A,box,dock,top,near,room-reserve,low,view)
+     if(n)said.landings++
+     room-=n
    }
  }
  // 10. What is built out over a water that lies lower, or over a valley. Jetties and landing

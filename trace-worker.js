@@ -1,5 +1,5 @@
-import {spotMeter} from './spot-meter.js?v=1f299a82ae99'
-import {engine} from './lens-module.js?v=1f299a82ae99';
+import {spotMeter} from './spot-meter.js?v=a24778a34563'
+import {engine} from './lens-module.js?v=a24778a34563';
 let e,art=null,revision=-1;
 onmessage=({data:m})=>{
   if(m.module){e=engine(m.module);e.upload(null,null,m.atlas,m.texture);return}
@@ -24,7 +24,7 @@ onmessage=({data:m})=>{
         const bins=e.photons(...m.photons)
         postMessage({special:true,bins},[bins.buffer])
       }else if(m.prepare){
-        const prepared=e.prepare(false,m.w,m.h,m.gpuLight);
+        const prepared=e.prepare(false,m.w,m.h,m.gpuLight,m.reuseSky);
         postMessage({special:true,prepared},Object.values(prepared).filter(ArrayBuffer.isView).map(a=>a.buffer))
       }else{
         const pixels=e.batch(m.w,m.h,m.y,m.rows,m.sample,m.batch);

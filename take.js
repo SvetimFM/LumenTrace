@@ -6,9 +6,10 @@
 // Our frame is x east, y up, z north, and that is left-handed. glTF is right-handed,
 // a thing there looks along +z and has its right side at -x. So x changes its sign and
 // every triangle runs the other way round: what looks north here looks ahead there.
-import {substances,substanceTable,substanceRow} from './substance.js?v=1f299a82ae99'
-import {hulls} from './hull.js?v=1f299a82ae99'
-import {ready,solidsOf,poseOf,pack,unpack,LIMIT} from './made.js?v=1f299a82ae99'
+import {substances,substanceTable,substanceRow} from './substance.js?v=a24778a34563'
+import {hulls} from './hull.js?v=a24778a34563'
+import {unpackNormal,unpackColours} from './skin-words.js?v=a24778a34563'
+import {ready,solidsOf,poseOf,pack,unpack,LIMIT} from './made.js?v=a24778a34563'
 const {abs,acos,cos,floor,max,min,round,sin,sqrt,PI}=Math
 
 // --- triangles that pile up ----------------------------------------------
@@ -211,24 +212,18 @@ function hull(h,q){
 }
 // The normals of a piece of ground, as topoNormal() reads them.
 const slope=code=>{const x=(code%4096-2048)/2046,z=(floor(code/4096)-2048)/2046;return [x,sqrt(max(1e-5,1-x*x-z*z)),z]}
-// The normals and colours of a skin, section 9 of the contract: a direction folded
-// onto a square with up in its middle, a colour in 5, 6 and 5 bits as square roots.
-const unfold=code=>{
- const u=(code%4096-2047)/2047,v=(floor(code/4096)-2047)/2047,y=1-abs(u)-abs(v)
- return y<0?[(1-abs(v))*(u<0?-1:1),y,(1-abs(u))*(v<0?-1:1)]:[u,y,v]
-}
-const inkOf=code=>[(code>>11)/31,(code>>5&63)/63,(code&31)/31].map(v=>v*v)
-const inksOf=q=>[q[9]%65536,q[11]%65536,floor(q[9]/65536)*256+floor(q[11]/65536)].map(inkOf)
+const inksOf=q=>unpackColours(q[9],q[11])
 function facet(h,q,yaw){
  const type=q[3],A=[q[0],q[1],q[2]],B=[q[4],q[5],q[6]],C=[q[8],q[12],q[13]]
  let n=cross(B.map((v,i)=>v-A[i]),C.map((v,i)=>v-A[i])),ups
  if(n[0]*n[0]+n[1]*n[1]+n[2]*n[2]<1e-20)return
  if(type===21){if(n[1]<0)n=n.map(v=>-v);ups=[n,n,n]}
+ // solidsOf rotates skin normals with the corners, including pitch
+ // and roll. Only the slope codes on a ground sheet still need yaw.
+ else if(type===26)ups=[7,14,15].map(i=>unpackNormal(q[i]))
  else{
-   // The list of what is made takes the corners of a skin to their places and leaves its
-   // normals as they were written, so they still have to turn with the record.
    const c=cos(yaw),s=sin(yaw)
-   ups=[q[7],q[14],q[15]].map(type===20?slope:unfold).map(([x,y,z])=>[c*x+s*z,y,c*z-s*x])
+   ups=[q[7],q[14],q[15]].map(slope).map(([x,y,z])=>[c*x+s*z,y,c*z-s*x])
  }
  // Both of its sides are drawn. The outer one is where its normals look.
  const c=cross(B.map((v,i)=>v-A[i]),C.map((v,i)=>v-A[i])),out=c.reduce((s,v,i)=>s+v*(ups[0][i]+ups[1][i]+ups[2][i]),0)

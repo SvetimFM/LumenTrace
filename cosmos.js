@@ -2,11 +2,11 @@
 // the Moon, past the Sun, out to the first light, and the same way home. This module is
 // the hand on that wheel: it keeps where the eye is, asks the passes for the picture and
 // says in words how far one has come. It loads when somebody goes there, not before.
-import {bodies,order,rad,au,lightYear,lightSpeed,dot,sub,add,scaled,size,unit,daysOf,clockOf,tracker,turnOf,eclipsed,ellipse,sunLux} from './cosmos-bodies.js?v=1f299a82ae99'
-import {globeEdge,edge,pose,enter,hold,settle,turned,farWords,agoWords,markWords,ruler,fromRuler,meter,ellipseOf,sunPull,earthPull,night} from './cosmos-scale.js?v=1f299a82ae99'
-import {open,developer,paths,arrange,pathPoints} from './cosmos-space.js?v=1f299a82ae99'
-import {wheelRange} from './earth-flight.js?v=1f299a82ae99'
-import * as G from './cosmos-stand.js?v=1f299a82ae99'
+import {bodies,order,rad,au,lightYear,lightSpeed,dot,sub,add,scaled,size,unit,daysOf,clockOf,tracker,turnOf,eclipsed,ellipse,sunLux} from './cosmos-bodies.js?v=a24778a34563'
+import {globeEdge,edge,pose,enter,hold,settle,turned,farWords,agoWords,markWords,ruler,fromRuler,meter,ellipseOf,sunPull,earthPull,night} from './cosmos-scale.js?v=a24778a34563'
+import {open,developer,paths,arrange,pathPoints} from './cosmos-space.js?v=a24778a34563'
+import {wheelRange} from './earth-flight.js?v=a24778a34563'
+import * as G from './cosmos-stand.js?v=a24778a34563'
 
 const {PI,min,max,log,exp,abs,round,sqrt,hypot}=Math
 const clamp=(x,a,b)=>min(b,max(a,x))
@@ -54,7 +54,7 @@ export async function start(world,given={},end=()=>{}){
  const gate=box.querySelector('.gate')
  if(!document.querySelector('link[data-cosmos]')){
    const style=el('link')
-   style.rel='stylesheet';style.href=new URL('./cosmos.css?v=1f299a82ae99',import.meta.url).href;style.dataset.cosmos=''
+   style.rel='stylesheet';style.href=new URL('./cosmos.css?v=a24778a34563',import.meta.url).href;style.dataset.cosmos=''
    document.head.append(style)
  }
  const adapter=await navigator.gpu.requestAdapter()
@@ -68,7 +68,7 @@ export async function start(world,given={},end=()=>{}){
  const context=canvas.getContext('webgpu'),screen=navigator.gpu.getPreferredCanvasFormat()
  context.configure({device,format:screen,alphaMode:'opaque'})
  const base=new URL('./cosmos/',import.meta.url)
- const [space,...more]=await Promise.all([open({device,base}),...parts.map(name=>import('./cosmos-'+name+'.js?v=1f299a82ae99').then(async m=>({...await m.open({device,format:'rgba16float',base}),module:m})).catch(error=>{console.warn('Cosmos',name,error.message);return null}))])
+ const [space,...more]=await Promise.all([open({device,base}),...parts.map(name=>import('./cosmos-'+name+'.js?v=a24778a34563').then(async m=>({...await m.open({device,format:'rgba16float',base}),module:m})).catch(error=>{console.warn('Cosmos',name,error.message);return null}))])
  const extra=Object.fromEntries(parts.map((name,i)=>[name,more[i]]))
  const lines=paths(device),develop=developer(device,screen)
 

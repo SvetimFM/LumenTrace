@@ -1,11 +1,12 @@
-// What the ground mirrors is one more view of the world. Wet streets, canals
-// and lakes are all level and lie within a few centimetres of y=0, so a single
-// eye below that plane sees what every one of them shows (optics/sight.py). The
-// harbour of a dry quay lies lower, and the eye goes there with it.
+// The ground and the nearest broad water share one reflected view.
+// A canal or harbour can lie well below the pavement. Bring the
+// reflected eye down to that level with it (optics/sight.py).
 // The panes of a shop front share a plane too, and get such an eye when they
 // fill a good part of the picture.
-import {frameOf} from './solids.js?v=1f299a82ae99'
-const known=new WeakMap(),level=offset=>({normal:[0,1,0],offset,level:true}),ground=level(0)
+import {overPool} from './water.js?v=a24778a34563'
+import {within} from './water-levels.js?v=a24778a34563'
+import {frameOf} from './solids.js?v=a24778a34563'
+const known=new WeakMap(),level=(offset,step=0)=>({normal:[0,1,0],offset,level:true,step}),ground=level(0)
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2]
 const about=(tree,find)=>{
   let found=known.get(tree)
@@ -14,18 +15,27 @@ const about=(tree,find)=>{
 }
 // The height of the widest water of a world. NaN: there is none.
 function waterLevel(tree){
-  const sizes=new Map()
+  const sizes=new Map(),local=new Map()
   for(let j=0;j<tree[0];j++){
     const k=tree[11+8*j]
     if(!k||tree[k+3]!==4)continue
     const u=tree[k+4]-tree[k],v=tree[k+5]-tree[k+2],w=tree[k+6]-tree[k],q=tree[k+8]-tree[k+2]
-    sizes.set(tree[k+1],(sizes.get(tree[k+1])??0)+Math.abs(u*q-v*w))
+    const y=tree[k+1]
+    sizes.set(y,(sizes.get(y)??0)+Math.abs(u*q-v*w))
+    // Count the area inside the walkable district first. The huge
+    // sheets on the horizon cannot drown a nearby canal's reflection.
+    const ring=within([tree[k],tree[k+2],tree[k+4],tree[k+5],tree[k+6],tree[k+8]])
+    let area=0
+    for(let i=0,j=ring.length-2;i<ring.length;j=i,i+=2)area+=ring[i]*ring[j+1]-ring[j]*ring[i+1]
+    if(area)local.set(y,(local.get(y)??0)+Math.abs(area))
   }
   let most=NaN
-  for(const [y,size] of sizes)if(!(size<=sizes.get(most)))most=y
+  const visible=local.size?local:sizes
+  for(const [y,size] of visible)if(!(size<=visible.get(most)))most=y
   return most
 }
 const waterOf=world=>about(world.source||world,waterLevel)
+export const hasBasin=world=>!!world&&!Number.isNaN(waterOf(world))
 // Where that water lies: the outlines of its large triangles, and one
 // rectangle for the small ones in each square of 64 m.
 function waterPieces(tree){
@@ -43,14 +53,32 @@ function waterPieces(tree){
   for(const [a,b,c,e] of squares.values())pieces.push([[a,level,b],[c,level,b],[c,level,e],[a,level,e]])
   return pieces
 }
+// A low jet or melting snow can leave a reflective patch on an otherwise
+// dry street. Slot 2214 is set only when that patch reached the packet.
+export const wetStreets=p=>p[48]>.015||p[2214]>0
 // The plane that mirrors the most.
 export function mirrorPlane(world,p){
-  const y=p[48]>.015||p[63]===4?0:waterOf(world)
-  return y<-.1?level(y):ground
+  if(p[63]===4)return ground
+  const wet=wetStreets(p)
+  // With the ground plane cut open for a canal, even a rainy
+  // voyage needs the water mirror. Back on shore the street wins.
+  if(wet&&!(p[1387]>1))return ground
+  const y=waterOf(world)
+  if(!(y<-.1))return ground
+  if(wet){
+    const [x,,z]=viewer(p)
+    // The second surface can still see what is in the depth image.
+    // Its signed height relative to the primary distinguishes the pair
+    // from unrelated water higher up a hillside.
+    const water=overPool(world.source||world,x,z)
+    if(y<-.3)return water?level(y,-y):level(0,y)
+    if(!water)return ground
+  }
+  return level(y)
 }
 export function mirrors(world,p){
   if(!world||p[54]<0)return false
-  return p[48]>.015||p[63]===4||!Number.isNaN(waterOf(world))
+  return wetStreets(p)||p[63]===4||!Number.isNaN(waterOf(world))
 }
 const vector=(p,i)=>[p[i],p[i+1],p[i+2]]
 // The eye of the lens. Linked to a flower bed it has a place of its own.
@@ -83,7 +111,7 @@ function sides([front,right,up],w,h,f,[left,top,far,bottom]){
 // the other eye need not draw more than it can show there. Waves turn that by
 // a few degrees. Nothing is returned when there is no water in sight.
 export function mirrorPart(p,world,view){
-  if(!view||p[48]>.015||p[63]===4)return view
+  if(!view||wetStreets(p)||p[63]===4)return view
   const [w,h,f]=[p[1036],p[1037],p[1061]],eye=viewer(p),front=vector(p,1040),right=vector(p,1043),up=vector(p,1046)
   const shake=.09*f;let [left,top,far,bottom]=[w,h,0,0]
   for(const piece of about(world.source||world,waterPieces)){
@@ -105,19 +133,32 @@ export function mirrorPart(p,world,view){
 // The ground itself is a mirror, and roofs face away from it.
 export function mirroredSolids(tree,{eye:[x,y,z],planes,plane},out){
   const {level}=plane,[a0,b0,c0]=plane.normal,near=plane.offset+(level?.1:.02)
-  let n=0
-  const flat=planes.flat()
-  for(let j=0;j<tree[0];){
-    const k=4+8*j
-    let hidden=a0*tree[k+(a0>0?4:0)]+b0*tree[k+(b0>0?5:1)]+c0*tree[k+(c0>0?6:2)]<near
-    for(let i=0;i<12&&!hidden;i+=3){
-      const a=flat[i],b=flat[i+1],c=flat[i+2]
-      hidden=a*(tree[k+(a>0?4:0)]-x)+b*(tree[k+(b>0?5:1)]-y)+c*(tree[k+(c>0?6:2)]-z)<0
+  // Each subtree is a contiguous interval. The far corner rejects
+  // the interval. If its near corner also clears a plane, no child
+  // needs that plane. Keep the first index that has to ask again.
+  const sides=planes.flat(),until=[0,0,0,0],far=[]
+  for(let i=0;i<12;i++)far.push(i%3+(sides[i]>0?4:0))
+  const X=a0>0?4:0,Y=b0>0?5:1,Z=c0>0?6:2
+  let floor=0,n=0
+  nodes:for(let j=0;j<tree[0];){
+    const k=4+8*j,end=tree[k+3]
+    if(j>=floor){
+      if(a0*tree[k+X]+b0*tree[k+Y]+c0*tree[k+Z]<near){j=end;continue}
+      if(end>j+1&&a0*tree[k+(X^4)]+b0*tree[k+(Y^4)]+c0*tree[k+(Z^4)]>=near)floor=end
     }
-    if(hidden){j=tree[k+3];continue}
-    const leaf=tree[k+7]
-    if(leaf&&!(level&&tree[leaf+3]===2))out[n++]=j
-    j++
+    let inside=floor>=end
+    for(let i=0;i<4;i++){
+      if(j<until[i])continue
+      const m=i*3,a=sides[m],b=sides[m+1],c=sides[m+2],u=far[m],v=far[m+1],w=far[m+2]
+      if(a*(tree[k+u]-x)+b*(tree[k+v]-y)+c*(tree[k+w]-z)<0){j=end;continue nodes}
+      if(end>j+1&&a*(tree[k+(u^4)]-x)+b*(tree[k+(v^4)]-y)+c*(tree[k+(w^4)]-z)>=0)until[i]=end
+      else inside=false
+    }
+    const to=inside?end:j+1
+    for(;j<to;j++){
+      const leaf=tree[11+8*j]
+      if(leaf&&!(level&&tree[leaf+3]===2))out[n++]=j
+    }
   }
   return n
 }
@@ -135,6 +176,19 @@ function panes(tree){
   return found
 }
 export const holdsPanes=world=>!!world&&about(world.source||world,panes).length>0
+
+// Cabins and spectacles share the street's transmission pass when the whole frame
+// is painted. The high bit selects the current actor tree in the GPU.
+export function movingPanes(tree,nodes=[],films){
+  const n=tree?.[0]||0
+  for(let j=0;j<n;j++){
+    const q=tree[11+8*j]
+    if(!q||tree[q+10]!==96)continue
+    if(tree[q+3]===25||tree[q+3]===7||tree[q+3]===9)nodes.push(0x1000000+j)
+    else if(tree[q+3]===26)films?.push(0x1000000+j)
+  }
+  return nodes
+}
 // The part of a polygon in front of the camera and inside of the picture.
 function inside(points,w,h){
   for(const side of [v=>v[2]-.03,v=>v[0]+.5*w*v[2],v=>.5*w*v[2]-v[0],v=>v[1]+.5*h*v[2],v=>.5*h*v[2]-v[1]]){

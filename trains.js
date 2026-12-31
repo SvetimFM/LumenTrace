@@ -2,11 +2,11 @@
 // the clock alone: nobody has to be asked what happened before, and to jump to a moment is
 // the same as to have watched. The rules of the street are not for them, since nobody
 // crosses their way. Metres, seconds, radians.
-import {chains,dotted} from './chains.js?v=1f299a82ae99'
-import {compile,drawn,rides} from './ways.js?v=1f299a82ae99'
-import {heightOf} from './pavement.js?v=1f299a82ae99'
-import {inside} from './mapdata.js?v=1f299a82ae99'
-import {vehicles,vehicleId,paintTone} from './vehicles.js?v=1f299a82ae99'
+import {chains,dotted} from './chains.js?v=a24778a34563'
+import {compile,drawn,rides} from './ways.js?v=a24778a34563'
+import {heightOf} from './pavement.js?v=a24778a34563'
+import {inside} from './mapdata.js?v=a24778a34563'
+import {vehicles,vehicleId,paintTone} from './vehicles.js?v=a24778a34563'
 const {min,max,abs,floor,round,sqrt,hypot,atan2,ceil,sin,cos,PI}=Math
 // So far from the middle of a map its lines may just begin: there nobody looks closely.
 const EDGE=380
@@ -125,6 +125,61 @@ export function railways(g){
    out.push({line,row,units,pitch,length,enter,shuttle,busy,every,phase:(i*.618+.21)%1*every,seed:(.137+i*.0713)%1,stops,cars:new Map()})
  }
  return out
+}
+
+// A station footprint can include the concourse below a viaduct, the
+// platforms and several roofs. Cut only the strip swept by the vehicles
+// out of the walls. Leave the ground floor and any rooms above intact.
+// The track samples already used by the carriages are half a metre apart.
+const sheds=new WeakMap()
+export function stationShell(lot,g){
+ if(lot.f.use!=='train_station'||lot.f.open||lot.deck)return lot
+ const saved=sheds.get(lot)
+ if(saved?.g===g)return saved.shell
+ const cuts=new Map()
+ let floor=Infinity,ceiling=-Infinity
+ for(const {line:{at,up,n},row} of railways(g)){
+   const r=.5*row.wide+.46,reach2=(lot.reach+r)**2
+   for(let i=0;i<n;i++){
+     const x=at[3*i],z=at[3*i+1]
+     if((x-lot.X)**2+(z-lot.Z)**2>reach2)continue
+     const y0=up[i]-.38-lot.up,y1=up[i]+row.high+.36-lot.up
+     if(lot.h<y0-.1||lot.base>y1)continue
+     let met=false
+     for(const e of lot.edges){
+       const u=(x-e.x)*e.dx+(z-e.z)*e.dz
+       if(u< -r||u>e.l+r)continue
+       const v=(x-e.x)*e.dz-(z-e.z)*e.dx
+       if(abs(v)>=r)continue
+       const half=sqrt(r*r-v*v),u0=max(0,u-half),u1=min(e.l,u+half)
+       if(u1<=u0)continue
+       let bands=cuts.get(e)
+       if(!bands)cuts.set(e,bands=[])
+       const b=bands.at(-1)
+       if(b&&b.u1>=u0-.1&&b.u0<=u1+.1&&b.y0<y1&&b.y1>y0){
+         b.u0=min(b.u0,u0);b.u1=max(b.u1,u1);b.y0=min(b.y0,y0);b.y1=max(b.y1,y1)
+       }else bands.push({u0,u1,y0,y1})
+       met=true
+     }
+     if(met||((y0<floor||y1>ceiling)&&inside(x,z,lot.p))){
+       floor=min(floor,y0);ceiling=max(ceiling,y1)
+     }
+   }
+ }
+ let shell=lot
+ if(ceiling>lot.base){
+   // A low podium sits just under the rails. For a hall, take headroom
+   // from the pitch of the roof before changing its ridge. The measured
+   // lot stays untouched for the map and for rooms on the lower floors.
+   const below=lot.h<floor+1.2&&floor>lot.base+.5
+   const h=below?min(floor-.04,lot.h):max(lot.h,ceiling+.14)
+   const eave=below?min(lot.eave,h):max(lot.eave,ceiling)
+   const top={...lot.top,roofHeight:h-eave}
+   const edges=lot.edges.map(e=>cuts.has(e)?{...e,bands:[...e.bands??[],...cuts.get(e)]}:e)
+   shell={...lot,of:lot.of??lot,top,h,eave,edges,shed:true,banded:true,exact:true,costs:undefined,walls:undefined}
+ }
+ sheds.set(lot,{g,shell})
+ return shell
 }
 // People drive on the left there, and trains do so in more countries than cars.
 const leftHand=({lat,lon})=>lat>49&&lat<61&&lon>-11&&lon<2||lat>30&&lat<46&&lon>129&&lon<146

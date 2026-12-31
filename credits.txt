@@ -121,6 +121,10 @@ Past days rest on ERA5. Contains modified Copernicus Climate Change Service info
 Changes: rounded to a byte for each number, total water split into rain and snow, hours moved to the clock of the place in that year. A few of these hours are kept in tests/weather-now.mjs, beside daily values of the station Tokyo from the Japan Meteorological Agency.
 Driving and flying
 The motion is computed from published numbers, tuned until it meets them. No text, table or picture of these sources is distributed, and none of their owners endorses Lumen. What is assumed stands in vehicle-dynamics.js and aircraft.js beside each vehicle.
+Shibuya Crossing · daytime signal observations at https://www.shingou-saikuru.com/2019/01/shibuya-sta.html and the year of conversion at https://trafficnews.jp/post/122022/2 · the reconstruction uses one cycle at all hours
+Shibuya displays · nominal dimensions from https://www.yunikavision.jp/news/9_AVAZ2- and https://www.oogata-vision.com/vision/tokyo/shibuya_109_f/ and https://www.media-pedia.com/package/3 · placement is approximate and the moving artwork is generated here
+Rectangular lights · spherical polygon integral after E. Heitz, J. Dupuy, S. Hill and D. Neubelt, Real-Time Polygonal-Light Shading with Linearly Transformed Cosines, ACM SIGGRAPH 2016 · https://eheitzresearch.wordpress.com/415-2/ · independent analytical transform in optics/sight.wgsl
+Pupil response · A. B. Watson and J. I. Yellott, A unified formula for light-adapted pupil size, Journal of Vision 12(10), 2012, https://hsi.arc.nasa.gov/publications/watson_formula_pupilsize.pdf · field and transmission estimates in portrait-light.js
 Tyres · the magic formula of H. B. Pacejka, with the coefficients of friction of https://hpwizard.com/tire-friction-coefficient.html
 Acceleration, braking and turning circles · figures of the makers and road tests of adac.de, auto-motor-und-sport.de, auto-data.net and cars-data.com
 Bicycle · D. G. Wilson, Bicycling Science
@@ -256,6 +260,7 @@ Nothing is a recording. Every sound is computed from what is there, with publish
 Vehicles · Common noise assessment methods in Europe (CNOSSOS-EU), Directive (EU) 2015/996, table F-1 as amended in 2021 · checked against H. Steven, Investigations on Noise Emission of Motor Vehicles in Road Traffic, 2005, research report 200 54 135 of the German Environment Agency
 Footsteps · F. Aletta, J. Kang, A. Astolfi, S. Fuda, 2016, Sustainable Cities and Society 27, 367
 Rain · measurements of Kobe University at night, 2023, https://da.lib.kobe-u.ac.jp/da/kernel/90009294 · drops by J. S. Marshall and W. M. Palmer, 1948, and D. Atlas and others, 1973
+Conversations · ISO 9921, Annex A · J. H. Rindel, Applied Acoustics 71 (2010), 1156–1161 · https://odeon.dk/pdf/A21-ApplAc%202010%20Rindel.pdf · Speakers exhibit a multimodal Lombard effect in noise · https://doi.org/10.1038/s41598-021-95791-0
 The head · R. O. Duda and W. L. Martens, 1998, Journal of the Acoustical Society of America 104, 3048
 The air, houses in the way, snow on the ground and rooms · ISO 9613-1, ISO 9613-2, ISO 12354-6 and W. C. Sabine
 Bells · R. Perrin, T. Charnley, J. de Pont, 1983, Journal of Sound and Vibration 90, 29 · Glockenbuch Bonn, archdiocese of Cologne · N. H. Fletcher, 1964

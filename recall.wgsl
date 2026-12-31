@@ -703,3 +703,286 @@ fn asHalf(c:vec3f,chance:f32)->vec3f{
  let words=bitcast<vec3u>(clamp(c,vec3f(0.),vec3f(64000.)))+vec3u(u32(clamp(chance,0.,.9999)*8192.));
  return bitcast<vec3f>(words&vec3u(0xffffe000u));
 }
+// Local diffuse exchange for a street drawn without camera paths.
+// The first surface supplies the actual geometric normal, the albedo
+// after weather and wear, and its diffuse radiance under local lights.
+// Neither display exposure nor specular highlights supply a light source.
+@group(0) @binding(10) var faces:texture_2d<f32>;
+@group(0) @binding(11) var diffuseLight:texture_2d<f32>;
+fn patchNormal(o:vec2f)->vec3f{
+ let z=1.-abs(o.x)-abs(o.y);
+ let fold=max(-z,0.)*select(vec2f(1.),vec2f(-1.),o>=vec2f(0.));
+ return normalize(vec3f(o+fold,-z));
+}
+fn albedoOf(record:vec4f)->vec3f{
+ let c=u32(record.z)|(u32(record.w-1.)<<11u);
+ // A pair of perfectly white patches cannot amplify a closed return.
+ return min(vec3f(.96),vec3f(vec3u(c,c>>7u,c>>14u)&vec3u(127u))/127.);
+}
+fn skyPart(record:vec4f)->vec3f{
+ let c=u32(record.w+2048.);
+ return record.rgb*(vec3f(vec3u(c,c>>4u,c>>8u)&vec3u(15u))/15.);
+}
+// Relative displacement in the camera frame. The stored distance
+// follows the direction through the pupil, not the forward axis.
+fn neighbour(p:vec2i,offset:vec2i,axis:vec3f,here:vec3f)->vec3f{
+ let z=textureLoad(sight,p+offset,0).x;
+ let v=axis+vec3f(vec2f(offset),0.);
+ return v*(z*inverseSqrt(dot(v,v)))-here;
+}
+// A directional convolution of the sunlight mask in the water plane.
+// For vertical depth H, the two refracted legs are H / cos(theta).
+// Their horizontal offsets add. Integrate exp(-k H) analytically in
+// each band, with k from the local optical loss (waters.js). The
+// flat interface sets the mean direction below the capillary waves.
+// Reference: Ocean Optics Web Book, The Single-Scattering Approximation.
+fn sunMask(s:vec4f)->vec3f{
+ let c=u32(s.z)|(u32(-s.w-1.)<<11u);
+ return vec3f(vec3u(c,c>>7u,c>>14u)&vec3u(127u))/127.;
+}
+fn waterReturn(p:vec2i,z:f32,colour:vec3f,source:vec4f)->vec3f{
+ let unit=vec3f(1.);
+ let beam=textureLoad(diffuseLight,p,0);
+ if(all(beam.rgb<=.002*colour)){return unit;}
+ let c=frame(1040);
+ let view=sightline(vec2f(p)+.5,c);
+ let az=u[3];let el=u[4];
+ let sun=vec3f(sin(az)*cos(el),sin(el),cos(az)*cos(el));
+ let R=1./1.333;
+ let a=view.xz*R;
+ let b=sun.xz*R;
+ let up=inverseSqrt(1.-dot(a,a));let down=inverseSqrt(1.-dot(b,b));
+ let direction=vec3f(a.x*up+b.x*down,0.,a.y*up+b.y*down);
+ let loss=(up+down)*max(vec3f(.02),vec3f(source.xy,beam.w));
+ let step=1./min(min(loss.r,loss.g),loss.b);
+ // Project the footprint once. The remaining dependence on H is
+ // rational, including at the grazing angles of a floating camera.
+ let q=vec2f(p)+.5;
+ let V=q+c.shift-.5*c.size;
+ let A=z*dot(view,c.f);
+ let B=step*dot(direction,c.f);
+ let slope=step*c.scale.x*vec2f(dot(direction,c.r),-dot(direction,c.t))-B*V;
+ let extent=max(abs(slope.x),abs(slope.y));
+ if(extent<=.08*A){return unit;}
+ let along=slope/extent;
+ let spacing=abs(along);
+ let scale=A/extent;
+ let turn=B/extent;
+ var weight=vec3f(0.);
+ var light=vec3f(0.);
+ var trans=unit;
+ let local=sunMask(source);
+ // H is now measured in attenuation lengths of the clearest
+ // channel. With m bands left, removing 1/m of the light takes
+ // -log(1-1/m) ≈ 1/(m-1/2) lengths. Give the last band the rest
+ // out to six lengths (remaining energy below .25%).
+ let bands=28;
+ let phase=fract(52.982*fract(dot(q,vec2f(.06711056,.00583715))+.02*u[1035]));
+ var prev=0.;var cursor=0.;
+ for(var j=0;j<bands;j++){
+   // Exact box integral if the whole band falls inside a pixel.
+   // Extend to its first edge. At high magnification sample within
+   // each band, spreading phases over neighbouring pixels and the
+   // pupil's offsets instead of repeating a staircase in the shadow.
+   let boundary=(floor(spacing*cursor+.50002)+.5)/max(spacing,vec2f(.000001));
+   let next=min(boundary.x,boundary.y);
+   let hi=next*scale/max(.000001,1.-turn*next);
+   let m=f32(bands-j);
+   let h=select(min(6.,max(hi,prev+1./(m-.5))),6.,m==1.);
+   let edge=h/max(.000001,scale+turn*h);
+   // Bias the sample towards the bright end of a wide band.
+   let mid=mix(prev,h,phase*(1.-.5*(1.-phase)*min(1.,h-prev)));
+   let range=select(.5*(cursor+edge),mid/max(.000001,scale+turn*mid),h>hi);
+   let at=q+along*range;
+   let t=exp(-loss*step*h);
+   let w=trans-t;trans=t;prev=h;cursor=edge;
+   if(any(at<vec2f(0.))||any(at>=c.size)){break;}
+   let here=textureLoad(faces,vec2i(at),0);
+   // Reject foreground objects and incompatible water types.
+   if(here.w>= -1024.&&here.w< -.5&&all(abs(here.xy-source.xy)<=.15*source.xy)){
+     weight+=w;
+     light+=w*(sunMask(here)-local);
+   }
+   if(h>=6.){break;}
+ }
+ // Estimate the missing part from the visible fraction. Fade to
+ // the original shading if the footprint is mostly off the image.
+ let delta=beam.rgb*light/max(vec3f(.3),weight);
+ return clamp(unit+delta/max(vec3f(.0001),colour),vec3f(.04),vec3f(8.));
+}
+// Directional return from outside the local patch. Coordinates are
+// anchored to the district, so turning in place cannot turn the light.
+// A blank volume is the unobstructed sky used for an open landscape.
+@group(0) @binding(12) var sectors:texture_3d<f32>;
+// Project a tilted normal onto the current change in the upper
+// hemisphere. At any inclination E(n)-E(-n) is exactly linear in n.
+// Keep the axial integrals for the even part and the three mixed
+// second moments. A horizontal face sees twice as much open sky
+// as a vertical one. A downward face sees no sky.
+fn tiltChange(n:vec3f,top:vec3f,e:vec3f,w:vec3f,north:vec3f,s:vec3f,
+              xy:vec3f,yz:vec3f,xz:vec3f)->vec3f{
+ let axial=.5*n.y*(1.+n.y)*top
+          +.25*n.x*((e-w)+n.x*(e+w))
+          +.25*n.z*((s-north)+n.z*(s+north));
+ let mixed=n.x*n.y*xy+n.y*n.z*yz+n.x*n.z*xz;
+ // The street's ambient field (.46+.27 ny) includes .19 from
+ // below, .73 from above. Only the latter can lose light to a roof.
+ let above=.5+.5*n.y;
+ return max(vec3f(-above),axial+mixed)*(.73/(.46+.27*n.y));
+}
+fn districtReturn(here:vec3f,n:vec3f,paved:bool)->vec3f{
+ if(textureDimensions(sectors).x<=1u){return vec3f(0.);}
+ let f=vec3f(u[1040],u[1041],u[1042]);
+ let r=vec3f(u[1043],u[1044],u[1045]);
+ let t=vec3f(u[1046],u[1047],u[1048]);
+ let eye=select(vec3f(u[30],u[31],u[32])-f*u[29],vec3f(u[552],u[553],u[554]),u[1084]>0.&&u[1324]!=1.);
+ let axis=r*here.x-t*here.y+f*here.z;
+ let facing=r*n.x-t*n.y+f*n.z;
+ let point=eye+axis;
+ let gain=(1.-smoothstep(35.,53.,length(axis)))*(1.-smoothstep(24.,35.,point.y))*smoothstep(-.14,.04,u[4]);
+ let reach=max(abs(axis.x),abs(axis.z));
+ let base=select(0.,(1.-smoothstep(46.,55.,reach))*(1.-smoothstep(26.,35.,point.y)),paved);
+ if(max(gain,base)<=0.){return vec3f(0.);}
+ // The column centres straddle the wall. Sample on the open side
+ // and normalise trilinear weights by the share outside the solids.
+ let centre=16.*floor(eye.xz/16.+.5);
+ let xy=.5+(point.xz-centre+1.1*facing.xz)/128.;
+ let layer=(sqrt(2.25+.64*max(0.,point.y))-1.5)/.32;
+ const group=12.;
+ let band=group/f32(textureDimensions(sectors).z);
+ let q=vec3f(xy,(clamp(layer,0.,11.)+.5)*(band/group));
+ let top=textureSampleLevel(sectors,cubic,q,0.);
+ let east=textureSampleLevel(sectors,cubic,q+vec3f(0.,0.,band),0.);
+ let west=textureSampleLevel(sectors,cubic,q+vec3f(0.,0.,2.*band),0.);
+ let north=textureSampleLevel(sectors,cubic,q+vec3f(0.,0.,3.*band),0.);
+ let south=vec3f(east.a,west.a,north.a);
+ let a=textureSampleLevel(sectors,cubic,q+vec3f(0.,0.,4.*band),0.);
+ let b=textureSampleLevel(sectors,cubic,q+vec3f(0.,0.,5.*band),0.);
+ let c=textureSampleLevel(sectors,cubic,q+vec3f(0.,0.,6.*band),0.);
+ let change=tiltChange(facing,top.rgb,east.rgb,west.rgb,north.rgb,south,a.rgb,b.rgb,c.rgb);
+ // The projected fraction of the lower hemisphere is (1-ny)/2.
+ // The still replaces .36 of its analytic fill by a cosine sample.
+ let lower=.18*(1.-facing.y)*.73/(.46+.27*facing.y);
+ let floorLight=vec3f(a.w,b.w,c.w)*lower;
+ return (change*gain+floorLight*base)/max(.20,top.a);
+}
+fn nearbyLight(p:vec2i,z:f32,colour:vec3f,face:vec4f)->vec3f{
+ let unit=vec3f(1.);
+ if(z<.04||z>85.||u[1]!=6.||u[2168]!=0.){return unit;}
+ let edge=min(p,vec2i(textureDimensions(sight))-1-p);
+ if(min(edge.x,edge.y)<1){return unit;}
+ if(face.w< -.5){return waterReturn(p,z,colour,face);}
+ if(face.w<1.){return unit;}
+ let n=patchNormal(face.xy);
+ let axis=vec3f(vec2f(p)+.5+vec2f(u[1034],u[1035])-.5*size2(),u[1061]);
+ let px=z*inverseSqrt(dot(axis,axis));
+ let here=axis*px;
+ let eye=-normalize(axis);
+ let up=max(0.,dot(eye,n));
+ let near=clamp(.041/px,1.5,6.);
+ let far=clamp(.18/px,3.,24.);
+ // In the eye's tangent plane choose the first direction towards the
+ // projected normal. Offset the quadrature so the sum of the positive
+ // cosines at grazing is exactly N/π. cos(π/N-phase)=sin(π/N)/(π/N).
+ let tangent=n-eye*up;
+ let slope=length(tangent);
+ let first=select(normalize(cross(eye,vec3f(0.,1.,0.))),tangent/max(.0001,slope),slope>.01);
+ let second=cross(eye,first)*select(-1.,1.,u[1034]<0.);
+ let bearings=array<vec2f,6>(vec2f(0.9754094,0.2204006),
+   vec2f(0.2968322,0.9549297),
+   vec2f(-0.6785772,0.7345290),
+   vec2f(-0.9754094,-0.2204006),
+   vec2f(-0.2968322,-0.9549297),
+   vec2f(0.6785772,-0.7345290));
+ let body=textureLoad(diffuseLight,p,0);
+ let peak=max(.006,max(body.r,max(body.g,body.b)));
+ var fraction=0.;var incoming=vec3f(0.);var open=vec3f(0.);var returnPath=vec3f(0.);
+ // Each radial slice runs in the plane of the eye and a screen
+ // direction. Its cosine weight at elevation a from the screen is
+ // (across*cos(a)+up*sin(a))*cos(a). Integrate from the tangent
+ // plane to the neighbour. At normal incidence this is just half
+ // sin²(a). The outer band adds only what the first leaves open.
+ for(var i=0;i<6;i++){
+   let radial=bearings[i];
+   let along=first*radial.x+second*radial.y;
+   let across=dot(n,along);
+   // Project arcs in the eye frame onto the pinhole image.
+   let step=along.xy-eye.xy*(along.z/eye.z);
+   let azimuth=1./6.;
+   var taken=0.;
+   for(var band=0;band<2;band++){
+     let off=vec2i(round(step*select(near,far,band==1)));
+     if(any(abs(off)>edge)){continue;}
+     let v=neighbour(p,off,axis,here);
+     let r2=max(1.e-10,dot(v,v));
+     // A pair of half distances can differ by one last place.
+     // Use that uncertainty to reject the receiver plane without
+     // moving a real emitter or changing the size of its image.
+     let tolerance=.001*(z*up+sqrt(r2));
+     if(dot(n,v)<=tolerance||r2>=.36){continue;}
+     let d=v*inverseSqrt(r2);
+     let sine=dot(d,eye);
+     let cosine=sqrt(max(0.,1.-sine*sine));
+     let rise=across*cosine+up*sine;
+     if(rise<=0.){continue;}
+     let angle=atan2(rise,up*cosine-across*sine);
+     let sector=(across*angle+sine*rise)*(1.-smoothstep(.014,.36,r2));
+     let w=azimuth*max(0.,sector-taken);
+     if(w==0.){continue;}
+     let sender=textureLoad(faces,p+off,0);
+     if(sender.w<1.){continue;}
+     taken=sector;
+     fraction+=w;
+     // The unlit back of an edge still covers sky. Its front cannot
+     // return diffuse light through the object.
+     let facing=-dot(patchNormal(sender.xy),d);
+     let area=w*smoothstep(.0,.06,facing);
+     if(area>0.){
+       let other=textureLoad(diffuseLight,p+off,0);
+       let light=max(other.x,max(other.y,other.z));
+       let bounded=area*min(1.,16.*peak/max(light,.0001));
+       incoming+=bounded*other.rgb;
+       open+=bounded*skyPart(other);
+       returnPath+=bounded*albedoOf(sender);
+     }
+   }
+ }
+ const zero=vec3f(0.);
+ let city=districtReturn(here,n,face.w>1024.);
+ if(fraction<=0.&&all(city==zero)){return unit;}
+ // Solve B = C - f A + R Σ w_j B_j and B_j = C_j - f A_j + f R_j B.
+ // Only A, the diffuse sky term, is displaced. Lamps, emission and
+ // direct sunlight keep their separate visibility. f is an estimate
+ // of the reciprocal fraction for the aggregate, bounded below unity.
+ let f=min(.88,fraction);
+ let rho=albedoOf(face)*(f/max(.000001,fraction));
+ let result=(body.rgb+((1.-f)*city-vec3f(f))*skyPart(body)+rho*(incoming-f*open))/(unit-f*rho*returnPath);
+ let delta=(result-body.rgb)*(1.-smoothstep(35.,85.,z));
+ return clamp(unit+delta/max(vec3f(.0001),colour),vec3f(.04),vec3f(8.));
+}
+@fragment fn incident(@builtin(position) position:vec4f)->Result{
+ let p=vec2i(position.xy);
+ var g=textureLoad(sight,p,0);
+ // paint() leaves the bottom coordinates on stationary basin
+ // faces. Expose the original material and zero velocity to
+ // lighting and history. Only the reconstruction reads the UV.
+ if(u[1]==6.&&g.y>=320.&&g.y<384.&&fract(g.y)==.5){
+   g=vec4f(g.x,floor(g.y),0.,0.);
+ }
+ var face=vec4f(0.);
+ if(u[1]==6.&&u[2168]==0.){face=textureLoad(faces,p,0);}
+ let film=face.w== -1536.;
+ let sky=(g.y==0.||g.y==1856.)&&!film;
+ let moving=film||!surface(g).still;
+ let colour=lookFrom(textureLoad(look,p,0).rgb*1023.);
+ var light=vec3f(1.);
+ let plain=bare(g.y);
+ if(plain){light=colour;}
+ if(film){light*=face.rgb;}
+ else if(!plain&&!sky){light=nearbyLight(p,g.x,colour,face);}
+ // A real measurement always outweighs this local estimate. The
+ // full-size history in persist.wgsl still accumulates subpixel detail.
+ let n=select(.3,400.,sky);
+ return Result(vec4f(light,encode(n,vec2f(0.),0.)),
+   vec2f(select(g.x,-g.x,moving),g.y),level(select(1.,0.,sky),moving));
+}

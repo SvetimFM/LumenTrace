@@ -1,14 +1,15 @@
-import {cpuFilm} from './device.js?v=1f299a82ae99'
-import {setBedBudget} from './instances.js?v=1f299a82ae99'
-import {profile3070,walkTest} from './walk-test.js?v=1f299a82ae99'
-import {response} from './negative.js?v=1f299a82ae99'
-import {capture,resolution} from './exposure.js?v=1f299a82ae99'
-import {native,nativeGrid,ratioLabel} from './gate.js?v=1f299a82ae99'
-import {readings} from './viewfinder.js?v=1f299a82ae99'
-import {abilities,ready} from './highlights.js?v=1f299a82ae99'
-import {irisLabel,sceneReadout} from './readout.js?v=1f299a82ae99'
+import {cpuFilm} from './device.js?v=a24778a34563'
+import {setBedBudget} from './instances.js?v=a24778a34563'
+import {profile3070,walkTest} from './walk-test.js?v=a24778a34563'
+import {response} from './negative.js?v=a24778a34563'
+import {capture,resolution} from './exposure.js?v=a24778a34563'
+import {native,nativeGrid,ratioLabel} from './gate.js?v=a24778a34563'
+import {readings} from './viewfinder.js?v=a24778a34563'
+import {abilities,ready} from './highlights.js?v=a24778a34563'
+import {irisLabel,sceneReadout} from './readout.js?v=a24778a34563'
 const $=id=>document.getElementById(id);
 const stillLevels=[0,4,16,32,64,128,512,4096];
+const motionRates=[24,30,40,60,90]
 const sizes=[0,1280,1920,2560,3840,native],samples=[0,4,8,16,32,64,128,256,512,1024,2048,4096],bounces=[0,1,2,3,4,6,8,10,12,16,24,32];
 const duration=v=>v<60?Math.max(.01,v).toFixed(v<2?2:1)+' s':v<3600?(v/60).toFixed(1)+' min':(v/3600).toFixed(1)+' h';
 const amount=v=>v>=1e9?(v/1e9).toFixed(2)+' billion':(v/1e6).toFixed(1)+' million';
@@ -57,14 +58,29 @@ function choosePoint(room,submit){
  room.viewfinder.parentElement.append(picker)
  cursor.focus({preventScroll:true})
 }
+// A lower sampling density and an extra display pass can both
+// be active. Describe each distinct size, in processing order.
+export function motionSize({reconstruct,surfaceSize,temporalSize,frameSize}){
+ if(!reconstruct||!temporalSize||!frameSize)return ''
+ const size=a=>a.join('×'),screen=size(frameSize),grid=size(temporalSize)
+ const parts=[]
+ if(surfaceSize&&size(surfaceSize)!==grid)parts.push(size(surfaceSize)+' samples')
+ if(grid!==screen)parts.push(grid+' temporal')
+ parts.push(screen+' output')
+ return parts.join(' → ')
+}
 export function quality(room,dialog,notify,freeze=()=>{}){
- const settings={backend:'auto',detail:'detail',temporal:1,edge:1,still:0,fps:60,side:0,n:0,bounces:10,fill:0};
+ const settings={backend:'auto',detail:'detail',temporal:1,edge:1,still:0,fps:room.profile?.touch?30:40,side:0,n:0,bounces:10,fill:0};
  try{
   const obj=JSON.parse(localStorage.lumenEngine);
-  if(sizes.includes(obj.side)&&samples.includes(obj.n)&&[30,60,90].includes(obj.fps)&&['auto','cpu','gpu','gl'].includes(obj.backend))Object.assign(settings,obj,{n:!obj.side&&obj.bounces==null?0:obj.n})
+  if(sizes.includes(obj.side)&&samples.includes(obj.n)&&motionRates.includes(obj.fps)&&['auto','cpu','gpu','gl'].includes(obj.backend))Object.assign(settings,obj,{n:!obj.side&&obj.bounces==null?0:obj.n})
  }catch{}
  if(settings.backend==='gl'||settings.backend==='gpu')settings.backend='auto';
- if(!['fast','detail','native'].includes(settings.detail))settings.detail='detail';
+ if(!['fast','detail','native','raster'].includes(settings.detail))settings.detail='detail';
+ // An experiment link is local to this page. Merely following one must
+ // not change the next visit or a saved preference for CPU photography.
+ let fromLink=new URLSearchParams(globalThis.location?.search).get('preview')==='raster'
+ if(fromLink)Object.assign(settings,{detail:'raster',temporal:1,backend:'auto'})
  if(![0,1,2].includes(settings.coating))settings.coating=0;
  if(settings.raw!==0)settings.raw=1;
  if(!stillLevels.includes(settings.still))settings.still=0;
@@ -84,14 +100,15 @@ export function quality(room,dialog,notify,freeze=()=>{}){
    room.spectral=settings.spectral;
    if(settings.cacheMB===16)room.viewBudget=16*1024**2;
    room.edge=settings.edge;room.temporal=!!settings.temporal;room.bounces=settings.bounces;room.target=settings.fps;room.backend=settings.backend;room.detail=settings.detail;room.still=settings.still;
-   try{localStorage.lumenEngine=JSON.stringify(settings)}catch{}
+   if(!fromLink)try{localStorage.lumenEngine=JSON.stringify(settings)}catch{}
    label()
  }
  function label(){
    const label=room.renderer()?.label||(room.probing&&settings.backend!=='cpu'?'GPU…':'WASM');
    if(!$('quality').firstElementChild)$('quality').innerHTML='<span></span>'
    readings($('quality').firstChild,room.frame||label)
-   $('quality').title=room.reconstruct&&room.frameSize?'Temporal · '+room.frameSize.join(' × ')+' output':'Performance and quality';
+   const size=motionSize(room)
+   $('quality').title=size?'Temporal · '+size:'Performance and quality';
    if($('qualityBody')&&$('dialog').open)refresh()
  }
  function refinement(){
@@ -116,6 +133,7 @@ export function quality(room,dialog,notify,freeze=()=>{}){
    $('deviceName').textContent=dev?.name||'WebAssembly · '+room.team.length+(room.team.length===1?' worker':' workers');
    const actual=(dev?.canPresent?dev.label:'WASM')+' preview · '+(spec.device?.label||'WASM')+' photos';
    $('deviceDesc').textContent=wanted==='cpu'?'WASM selected':probing?'Checking for accelerated rendering…':actual+
+     (room.rayError?' · GPU street lighting unavailable for stills · '+room.rayError:'')+
      (desc&&(!dev||room.photoFailed)?' · '+desc:'')+
      (dev?.motionError?' · Temporal filter off · '+dev.motionError:'')+
      (dev?.canPresent&&room.lean?' · Smaller viewfinder, the graphics card was short of memory':'');
@@ -158,16 +176,25 @@ export function quality(room,dialog,notify,freeze=()=>{}){
      }
    }
    if($('motionInfo')){
+     const street=room.scene.type===6&&!room.scene.inspect&&settings.detail!=='native'
      $('motionInfo').textContent=!dev?.canPresent?'Temporal filtering needs WebGPU. Single frames are active.':
        dev.motionError?'Single frame active. Temporal filter unavailable. '+dev.motionError:
-       settings.temporal?'Reproject and denoise moving frames using depth, material and local color variance. ↑ marks the traced size before reconstruction.':'One fresh ray per pixel without history.';
+       settings.temporal?'The GPU tracks surfaces across frames to recover detail.'+
+         (!street?'':settings.edge?' On large screens, the GPU upscales further when time allows.':' Choose Fine or Smooth for extra upscaling on large screens.'):
+       'One fresh ray per pixel without history.';
    }
    $('detailInfo').textContent=({fast:'Favor frame rate while moving. Stopping starts a finer exposure.',detail:canReuse&&settings.temporal?'Reconstruct at display resolution, up to 4K. If the measured frame time stays over budget, reduce the tracing grid until the view gets cheaper.':'Adaptive preview with a higher resolution floor. Stopping starts a finer exposure.',native:'Lock motion to the screen’s physical pixels, up to 3840 px and 8.3 MP. Frame rate can drop, especially on WASM.'})[settings.detail];
    const pixels=dev?.canPresent?dev.previewCapacity:plan.area;
    if(settings.detail!=='native'&&pixels){
      const limit=(pixels/1e6).toFixed(2)+' MP';
-     $('detailInfo').textContent=(settings.detail==='fast'?'Favor motion speed. ':'Adjust detail to frame time. ')+
+     $('detailInfo').textContent=(settings.detail==='fast'&&canReuse&&settings.temporal?'Speed uses raster lighting on supported streets while moving. ':'Adjust detail to frame time. ')+
        'Viewfinder up to '+limit+' on this device. Native uses screen resolution. Photos have separate controls.'
+   }
+   if(settings.detail==='raster'){
+     $('detailInfo').textContent=canReuse&&settings.temporal?
+       'Raster keeps GPU lighting, shadows and reflections active on paused streets. Photos and unsupported views use path tracing.':
+       'Choose GPU first and Temporal on a WebGPU device to use Raster on streets. The current view uses the regular renderer.'
+     if(room.rasterOnly)$('stillInfo').textContent='Raster resolves the paused view at full preview size. The sample count applies to traced views.'
    }
    const sensor=response(room.scene,w,h)
    $('sensorReadout').textContent=sensor.stops.toFixed(1)+' stops at ISO '+room.scene.iso+' · '+
@@ -198,15 +225,19 @@ export function quality(room,dialog,notify,freeze=()=>{}){
  function open(){
    if(testing||active||!room.scene)return;
    testResult=null;walkResult='';walkReport=null;
+   // Opening the dialog pauses playback and may immediately resolve a
+   // full-size still. Capture the live sizes before that can happen.
+   const moving=motionSize(room)
    dialog('Performance & quality','<div id="qualityBody"><div class="adapter"><i id="adapterState"></i><div><strong id="deviceName"></strong><small id="deviceDesc"></small></div><button id="retryGPU" class="secondary">Retry GPU</button></div>'+
    '<small id="pathInfo" role="status"></small>'+
    group('Path tracing device','backend',['auto','cpu'],v=>({auto:'GPU first',cpu:'WASM'})[v])+
    '<small id="memoryInfo"></small><div class="testRow"><span>RTX 3070 Ti preset · 8 GB<small>60 fps target · Detail · 2560 px photos at 32 spp</small></span><button class="secondary" id="tune3070">Apply preset</button></div>'+
-   group('Live detail','detail',['fast','detail','native'],v=>({fast:'Speed',detail:'Detail',native:'Native'})[v])+'<small id="detailInfo"></small><small id="detailStats"></small>'+
+   group('Live detail','detail',['raster','fast','detail','native'],v=>({raster:'Raster',fast:'Speed',detail:'Detail',native:'Native'})[v])+'<small id="detailInfo"></small><small id="detailStats"></small>'+
    group('Plant geometry budget','gardenMB',[5,12,24],v=>v+' MiB')+
    '<small>Sets memory for plant geometry. Smaller budgets share triangle data across plants. The same flowers and insects appear in the frame, shadows and reflections.</small>'+
-   group('Motion target','fps',[30,60,90],v=>v+' fps')+
-   group('Live filtering','temporal',[1,0],v=>v?'Temporal':'Single frame')+'<small id="motionInfo"></small>'+
+   group('Motion target','fps',motionRates,v=>v+' fps')+
+   group('Live filtering','temporal',[1,0],v=>v?'Temporal':'Single frame')+
+   (moving?'<small id="motionGrid"></small>':'')+'<small id="motionInfo"></small>'+
    (room.scene.type===6?'<div class="testRow" id="walkRow"><span id="walkResult" role="status"></span><button class="secondary" id="walkBench">Test walk</button></div><button id="saveWalk" class="secondary" hidden>Save report · JSON</button><a target="_blank" class="learnLink" href="research.html#motion">Compare the same frame ↗</a>':'')+
    group('Viewfinder · frame','fill',[0,1],v=>v?'Fill window':'Whole sensor')+
    '<small>Fill window shows the middle of the sensor from edge to edge. Photos always record the whole sensor.</small>'+
@@ -228,6 +259,7 @@ export function quality(room,dialog,notify,freeze=()=>{}){
    '<small>With 12 bands, trace three wavelengths per sample across 410–685 nm every four samples. Estimated material spectra increase render time.</small>'+
    '<small id="automaticInfo"></small><div class="qStats"><strong id="frameInfo"></strong><small id="rayInfo"></small></div><a class="learnLink" target="_blank" href="research.html">How Lumen traces long rays ↗</a><div class="testRow"><span id="speedResult"></span><button class="secondary" id="bench">Test speed</button></div><button class="primary" id="finishQuality">Back to camera</button></div>');
    const box=$('dialog');
+   if(moving)$('motionGrid').textContent='Last moving frame · '+moving
    const preview=()=>['backend','fps','detail','edge','temporal','bounces','still','gardenMB'].map(k=>settings[k]).join('/')
    const initial=preview()
    let submitted=false
@@ -259,6 +291,7 @@ export function quality(room,dialog,notify,freeze=()=>{}){
    }
    $('tune3070').onclick=()=>{
      if(testing)return;
+     fromLink=false
      Object.assign(settings,profile3070);
      room.photoFailed=false;room.gpuSpeed=null;room.motionStamp=0;
      walkReport=testResult=null;walkResult='';
@@ -274,7 +307,12 @@ export function quality(room,dialog,notify,freeze=()=>{}){
    for(const button of $('qualityBody').querySelectorAll('[data-option]')){
      button.onclick=()=>{
        const k=button.dataset.option;
+       fromLink=false
        settings[k]=k==='backend'||k==='detail'?button.dataset.v:+button.dataset.v;
+       if(k==='detail'&&settings.detail==='raster'){
+         settings.temporal=1;settings.backend='auto'
+         if(!room.gpu||room.gpu.lost){room.backend='auto';room.connectGPU?.()}
+       }
        if(k==='backend'){room.photoFailed=false;testResult=null}
        if(k==='backend'&&settings.backend==='auto'&&(!room.gpu||room.gpu.lost)){
          room.backend='auto';room.connectGPU?.()
@@ -304,7 +342,8 @@ export function quality(room,dialog,notify,freeze=()=>{}){
        });
        const {fps,p95,median,backend,temporal,gpu,adapter}=walkReport;
        walkReport.gardenMiB=settings.gardenMB;
-       const size=median.w+'×'+median.h+(temporal?' → '+median.size.join('×'):'');
+       const size=temporal?motionSize({reconstruct:true,surfaceSize:median.painted,
+         temporalSize:median.size,frameSize:median.presented??median.size}):[median.w,median.h].join('×')
        walkResult=fps.toFixed(1)+' fps · p95 '+p95.toFixed(1)+' ms · '+backend+' · '+size+' (median)'+
          (adapter.classification==='software'?' · software adapter':'')+
          (gpu?' · GPU median '+gpu.traceThroughDisplay.medianMs.toFixed(2)+' ms':' · wall clock')
@@ -345,6 +384,13 @@ export function quality(room,dialog,notify,freeze=()=>{}){
         $('progressBar').removeAttribute('value');
         $('printRate').textContent='Viewfinder remains active';
         $('status').querySelector('span').textContent='Preparing';
+        return
+      }
+      if(status==='Developing'||status==='Encoding'){
+        $('progressName').textContent=status
+        $('progressBar').removeAttribute('value')
+        $('printRate').textContent=w+' × '+h+' · '+n+' spp'
+        $('status').querySelector('span').textContent=status
         return
       }
       const pct=Math.min(100,100*done/total),rate=done/seconds;

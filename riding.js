@@ -2,22 +2,23 @@
 // is part of: nothing is played back, and the vehicle would go the same way without
 // them. scene.riding says in which one and on which seat, so that a photograph, an
 // undo and the drawing of the crew (actors.js) all know it.
-import {trafficAt} from './streets.js?v=1f299a82ae99'
-import {vehicles,templateOf} from './vehicles.js?v=1f299a82ae99'
-import {landOf} from './fleets.js?v=1f299a82ae99'
-import {eyesAboard,seatsTaken} from './actors.js?v=1f299a82ae99'
-import {heightAt} from './ground.js?v=1f299a82ae99'
-import {mapOf,streetAt,latin,ahead,lastStop,namedPlaces,findPlace,routeTo} from './wayfinding.js?v=1f299a82ae99'
-import {specOf} from './vehicle-dynamics.js?v=1f299a82ae99'
-import {onRoad} from './traffic.js?v=1f299a82ae99'
-import {HZ,LEAD,park} from './driven.js?v=1f299a82ae99'
-import {takeWheel} from './wheel.js?v=1f299a82ae99'
-import {townOf} from './onward.js?v=1f299a82ae99'
-import {flights,takeOff} from './flying.js?v=1f299a82ae99'
-import {showTheWay,wayOnFoot,wallsOf} from './stroll.js?v=1f299a82ae99'
-import {wished} from './ride-words.js?v=1f299a82ae99'
-import {sightFrom} from './sights.js?v=1f299a82ae99'
-import {nameOf,tileOf,seatsOf,rides,doorstep,wayLeft,near,viewOf} from './seats.js?v=1f299a82ae99'
+import {shiftSeat} from './bench.js?v=a24778a34563'
+import {trafficAt} from './streets.js?v=a24778a34563'
+import {vehicles,templateOf} from './vehicles.js?v=a24778a34563'
+import {landOf} from './fleets.js?v=a24778a34563'
+import {eyesAboard,seatsTaken} from './actors.js?v=a24778a34563'
+import {heightAt} from './ground.js?v=a24778a34563'
+import {mapOf,streetAt,latin,ahead,lastStop,namedPlaces,findPlace,routeTo} from './wayfinding.js?v=a24778a34563'
+import {specOf} from './vehicle-dynamics.js?v=a24778a34563'
+import {onRoad} from './traffic.js?v=a24778a34563'
+import {HZ,LEAD,park} from './driven.js?v=a24778a34563'
+import {takeWheel} from './wheel.js?v=a24778a34563'
+import {townOf} from './onward.js?v=a24778a34563'
+import {flights,takeOff} from './flying.js?v=a24778a34563'
+import {showTheWay,wayOnFoot,wallsOf} from './stroll.js?v=a24778a34563'
+import {wished} from './ride-words.js?v=a24778a34563'
+import {sightFrom} from './sights.js?v=a24778a34563'
+import {nameOf,tileOf,seatsOf,rides,doorstep,wayLeft,near,viewOf} from './seats.js?v=a24778a34563'
 const {min,max,exp,hypot,floor,PI}=Math
 const svg=d=>`<svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`
 const wheels=(...x)=>x.map(x=>`<circle cx="${x}" cy="22.5" r="2.6"/>`).join('')
@@ -38,7 +39,7 @@ export const drawings={
 // The body on its springs is not the head on its neck: whoever sits inside looks ahead
 // a moment later than the vehicle turns.
 const late=.22,EYE=1.64
-const css=new URL('./riding.css?v=1f299a82ae99',import.meta.url).href
+const css=new URL('./riding.css?v=a24778a34563',import.meta.url).href
 const once=()=>new Promise(done=>{
  if(document.querySelector('#rideStyle'))return done()
  const link=Object.assign(document.createElement('link'),{id:'rideStyle',rel:'stylesheet',href:css,onload:done,onerror:done})
@@ -183,6 +184,37 @@ function room(title,drawing,view){
  document.body.classList.add('riding')
  return ride
 }
+// The transverse bench has room to shift. Each press moves a
+// passenger, with the roll and the returning wave read from the hull.
+function lean(side){
+ if(!ride?.bench||ride.drive||!ride.last)return
+ world.act(s=>{shiftSeat(s,ride.last,side)})
+ if(!world.playing())world.play(true)
+}
+function bench(){
+ const button=(text,k,side)=>{
+   const b=el('button',{type:'button',title:text+' ('+k+')',textContent:text})
+   b.setAttribute('aria-keyshortcuts',k)
+   b.onclick=()=>lean(side)
+   return b
+ }
+ const left=button('Lean left','A',-1),right=button('Lean right','D',1)
+ const dial=el('span',{className:'rideLevel'})
+ dial.innerHTML=svg('<path stroke="currentColor" d="M1 19h4m22 0h4"/><path fill="currentColor" stroke="none" d="M4 15h24l-4 6H8z"/><path d="M11 15v-4h10v4"/>')
+ const label=el('span',{className:'rideHeel',title:'Hull tilt'}),centre=el('span',{className:'rideHeelRead'},dial,label)
+ const strip=el('span',{className:'rideTrim'},left,centre,right)
+ ride.bar.append(strip)
+ ride.bench={left,right,dial:dial.lastElementChild,label}
+}
+function trimDisplay(a){
+ const {left,right,dial,label}=ride.bench
+ const roll=(a.trim?.heel??0)+(a.swell?.heel??0),angle=roll*180/PI
+ const text=Math.abs(angle).toFixed(1)+'°'
+ if(label.textContent!==text)label.textContent=text
+ dial.style.transform='rotate('+angle.toFixed(2)+'deg)'
+ left.classList.toggle('loaded',a.trim?.u<-.06)
+ right.classList.toggle('loaded',a.trim?.u>.06)
+}
 function board(a,drive=false,seat){
  const row=vehicles[a.kind]
  Object.assign(room(nameOf(row),drawings[tileOf(row)],viewOf(row)),{seed:a.seed,row})
@@ -196,10 +228,11 @@ function board(a,drive=false,seat){
    ride.seat.hidden=ride.seats.length<2
    if(drive){steer(drive===true?null:drive);if(!world.playing())world.play(true);world.redraw(true);return}
    sit(ride.seats.includes(seat)?seat:ride.seats[0])
+   if(row.name==='sandolo')bench()
    s.lens=ride.view.lens;s.stop=11;s.focus=14
    if(!world.playing())world.play(true)
    follow(s,0);world.redraw(true)
-   ride.pane.focus({preventScroll:true})
+   ride?.pane.focus({preventScroll:true})
  })
 }
 // Off the ground.
@@ -296,6 +329,7 @@ function follow(s,passed){
    return leave(true)
  }
  ride.last=a;ride.travel=a.travel
+ if(ride.bench)trimDisplay(a)
  const e=eyesAboard(s,a,landOf(world.city()))
  if(!e)return leave(false)
  if(ride.angle===null)ride.angle=e.angle
@@ -368,6 +402,7 @@ function steer(trip=null){
  const s=world.scene(),a=mine(s)
  if(!a)return leave(false)
  ride.seat.hidden=ride.wheel.hidden=ride.to.hidden=true
+ if(ride.bench){ride.bar.querySelector('.rideTrim').remove();ride.bench=null}
  ride.menu?.remove()
  ride.drive=takeWheel({world,ride,a,row:ride.row,people:()=>everybody(world.scene()),tell,leave,veil,shown,calm,trip})
  ride.drive.step(s,0)
@@ -426,6 +461,7 @@ function keys(e){
  const k=e.key.toLowerCase(),way={arrowleft:[60,0],arrowright:[-60,0],arrowup:[0,40],arrowdown:[0,-40]}[k]
  if(e.ctrlKey||e.metaKey||e.altKey)return false
  if(k==='escape'||k==='enter'&&!e.target?.closest?.('button')){e.preventDefault();veil(()=>leave());return true}
+ if(ride.bench&&(k==='a'||k==='d')){e.preventDefault();if(!e.repeat)lean(k==='a'?-1:1);return true}
  if(way){e.preventDefault();ride.turn(...way);return true}
  // Whoever walks off gets out first.
  if('wasdqe'.includes(k)&&k.length===1){world.tell?.('You are sitting. Esc gets you out.');return true}

@@ -12,20 +12,20 @@
 // assumed is spread here over the time in which such houses were built, so that a
 // town grows and does not appear at once. Every house that stood before is assumed,
 // and says so: `f.bygone` is the name of its time in the table below.
-import {places} from './places.js?v=1f299a82ae99'
-import {cultureAt,storeys} from './cultures.js?v=1f299a82ae99'
-import {facadeSpan,kindOf,known,riseOf} from './facts.js?v=1f299a82ae99'
-import {lotSeed,roofPlan} from './architecture.js?v=1f299a82ae99'
-import {substanceId,substances} from './substance.js?v=1f299a82ae99'
-import {citySeed} from './cities.js?v=1f299a82ae99'
-import {inside} from './mapdata.js?v=1f299a82ae99'
-import {cellAt,put,covering,boundsOf} from './cells.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
-import {streetsIn} from './bygone-streets.js?v=1f299a82ae99'
-import {tradesIn} from './bygone-trades.js?v=1f299a82ae99'
-import {aheadIn,pathOf} from './years-ahead.js?v=1f299a82ae99'
-import {NOW,stood,standing} from './stood.js?v=1f299a82ae99'
-import {famous} from './landmark-index.js?v=1f299a82ae99'
+import {places} from './places.js?v=a24778a34563'
+import {cultureAt,storeys} from './cultures.js?v=a24778a34563'
+import {facadeSpan,kindOf,known,riseOf} from './facts.js?v=a24778a34563'
+import {lotSeed,roofPlan} from './architecture.js?v=a24778a34563'
+import {substanceId,substances} from './substance.js?v=a24778a34563'
+import {citySeed} from './cities.js?v=a24778a34563'
+import {inside} from './mapdata.js?v=a24778a34563'
+import {cellAt,put,covering,boundsOf} from './cells.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
+import {streetsIn} from './bygone-streets.js?v=a24778a34563'
+import {tradesIn} from './bygone-trades.js?v=a24778a34563'
+import {aheadIn,pathOf} from './years-ahead.js?v=a24778a34563'
+import {NOW,stood,standing} from './stood.js?v=a24778a34563'
+import {famous} from './landmark-index.js?v=a24778a34563'
 export {NOW,stood,standing}
 const {abs,min,max,round,floor,ceil,hypot,sin,cos,sqrt}=Math
 
@@ -98,7 +98,11 @@ export const tallSince=(town,h)=>(town.tall.find(([,top])=>h<=top*1.12)??town.ta
 export function builtOf(b,culture,seed,town=townOf(culture)){
  const f=b[5],how=known(f,'year'),u=lotSeed(seed,round(b[1][0]*2),round(b[1][1]*2),1850)/2**32
  // A map can have the year of a restoration: 2022 for the Procuratie Vecchie of 1538.
- if(stood[f.name])return {year:stood[f.name].from,how:'from published descriptions'}
+ if(stood[f.name]){
+   const year=stood[f.name].from
+   // When the sources agree, do not say that the map lacks this date.
+   return {year,how:how==='mapped'&&f.year===year?how:'from published descriptions'}
+ }
  if(f.years)return {year:round(f.years[0]+(f.years[1]-f.years[0])*u),how}
  if(how!=='assumed'&&how!=='from the map around it')return {year:f.year,how}
  const since=tallSince(town,b[0])

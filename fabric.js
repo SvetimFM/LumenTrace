@@ -2,28 +2,29 @@
 // facts of every building. survey() reads the map once. raise() spends the
 // solids of one view: a box and its cap for what is hidden or tiny, then a few
 // boxes, the true walls, the roof, and everything for what is near.
-import {roofPlan,lotSeed,perWorld} from './architecture.js?v=1f299a82ae99'
-import {cultureAt} from './cultures.js?v=1f299a82ae99'
-import {complete,facadeOf,loops,signed} from './facts.js?v=1f299a82ae99'
-import {finish,dress,solidsOf,setPart} from './parts.js?v=1f299a82ae99'
-import {landmarksIn} from './landmarks.js?v=1f299a82ae99'
-import {covers,coversPoint} from './famous.js?v=1f299a82ae99'
-import {roofOver,circle} from './roofs.js?v=1f299a82ae99'
-import {carriageways,onCarriageway} from './pavement.js?v=1f299a82ae99'
-import {polyBounds,covered} from './habitat.js?v=1f299a82ae99'
-import {programOf} from './rooms.js?v=1f299a82ae99'
-import {substanceId} from './substance.js?v=1f299a82ae99'
-import {openPassages,around,sides,inPassage} from './passages.js?v=1f299a82ae99'
-import {inside} from './mapdata.js?v=1f299a82ae99'
-import {cellAt,put as keep,crossed,covering,away,corners} from './cells.js?v=1f299a82ae99'
-import {blocksOf} from './blocks.js?v=1f299a82ae99'
-import {terraces,openFloor} from './terraces.js?v=1f299a82ae99'
-import {wallWord,turned} from './solids.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
-import {formNamed} from './named-forms.js?v=1f299a82ae99'
-import {landAt} from './earth-ground.js?v=1f299a82ae99'
-import {levelAt} from './water-levels.js?v=1f299a82ae99'
-import {lift,plinthOf} from './slopes.js?v=1f299a82ae99'
+import {roofPlan,lotSeed,perWorld} from './architecture.js?v=a24778a34563'
+import {cultureAt} from './cultures.js?v=a24778a34563'
+import {complete,facadeOf,loops,signed} from './facts.js?v=a24778a34563'
+import {finish,dress,solidsOf,setPart} from './parts.js?v=a24778a34563'
+import {landmarksIn} from './landmarks.js?v=a24778a34563'
+import {covers,coversPoint} from './famous.js?v=a24778a34563'
+import {roofOver,circle} from './roofs.js?v=a24778a34563'
+import {carriageways,onCarriageway} from './pavement.js?v=a24778a34563'
+import {polyBounds,covered} from './habitat.js?v=a24778a34563'
+import {programOf} from './rooms.js?v=a24778a34563'
+import {substanceId} from './substance.js?v=a24778a34563'
+import {atriaOf,galleries} from './atria.js?v=a24778a34563'
+import {openPassages,around,sides,inPassage} from './passages.js?v=a24778a34563'
+import {inside} from './mapdata.js?v=a24778a34563'
+import {cellAt,put as keep,crossed,covering,away,corners} from './cells.js?v=a24778a34563'
+import {blocksOf} from './blocks.js?v=a24778a34563'
+import {terraces,openFloor} from './terraces.js?v=a24778a34563'
+import {wallWord,turned} from './solids.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
+import {formNamed} from './named-forms.js?v=a24778a34563'
+import {landAt} from './earth-ground.js?v=a24778a34563'
+import {levelAt} from './water-levels.js?v=a24778a34563'
+import {lift,plinthOf} from './slopes.js?v=a24778a34563'
 const {abs,min,max,sin,cos,hypot,atan2,sqrt,floor,ceil,round,PI}=Math
 
 // All solids of a building part carry this number, whatever the detail.
@@ -143,7 +144,7 @@ export function survey(g){
      lot.snug|=abs(x*cos(a)-z*sin(a))<abs(x*sin(a)+z*cos(a))?1:2
    }
  }
- const map={lots,culture,edges,cells,cell}
+ const map={lots,culture,edges,cells,cell,courts:atriaOf(g,lots)}
  openPassages(g,map)
  if(g.laser)within(map)
  if(g.laser?.roofs)load(g.laser.roofs,map)
@@ -252,6 +253,23 @@ export const partsAt=(map,x,z)=>lotsOver(map,x,z).filter(q=>isIn(q,x,z))
 export const indoorsAt=(map,x,z)=>lotsOver(map,x,z).some(q=>!q.f.open&&isIn(q,x,z))
 const isIn=(q,x,z)=>hypot(q.X-x,q.Z-z)<=q.reach&&inside(x,z,q.p)&&!inPassage(q,x,z)
 const lotsOver=(map,x,z)=>(map.places??=lotCells(map.lots)).get(cellAt(x,z,12))??[]
+// Keep only the footprints close enough to obstruct one of these views.
+// A worker can send this subset to the camera without sending the whole
+// survey (including roof plans, neighbours and wall construction). Both
+// sides use the same indoorsAt test, including the mouths of passages.
+export function nearbyFootprints(map,sites){
+ const found=new Set(),lots=[]
+ for(const {x,z,range} of sites){
+   const places=map.places??=lotCells(map.lots)
+   for(const k of covering(x-range,z-range,x+range,z+range,12))for(const q of places.get(k)??[]){
+     if(found.has(q)||hypot(x-q.X,z-q.Z)>q.reach+range)continue
+     found.add(q)
+     const {X,Z,reach,p,base,f,ways}=q
+     lots.push({X,Z,reach,p,base,f:{open:f.open},ways:ways?.map(({x,z,dx,dz,l,left,right,first,last})=>({x,z,dx,dz,l,left,right,first,last}))})
+   }
+ }
+ return {lots}
+}
 // How high the houses over a place are, 0 out of doors.
 export const roofAt=(map,x,z)=>lotsOver(map,x,z).reduce((h,q)=>q.h>h&&isIn(q,x,z)?q.h:h,0)
 // The houses that a walk along these streets runs into, as plain outlines with
@@ -269,15 +287,24 @@ function beside(map,routes,sample){
 // Walls at the height of people, open where a passage begins. A list of its
 // own for everybody who adds to it.
 export const lowWalls=map=>(map.low??=low(map)).slice()
+const underside=({base,eave,plan})=>max(base,eave-min(.6,.2+.012*sqrt(plan.area)))
+const postRadius=low=>max(.09,.022*low)
 function low(map){
  const out=[]
- for(const {lot,x,z,dx,dz,l,gaps} of map.edges)if(lot.base<=2.2&&lot.h>=.12&&l>=.2){
+ for(const {lot,x,z,dx,dz,l,gaps} of map.edges)if(!lot.f.open&&lot.base<=2.2&&lot.h>=.12&&l>=.2){
    if(!gaps){out.push(x+dx*l/2,z+dz*l/2,l/2+.035,.105,dx,-dz);continue}
    for(const [u,v,foot] of around([0,l,0],gaps,lot.h))
      if(foot<1)out.push(x+dx*(u+v)/2,z+dz*(u+v)/2,(v-u)/2+.035,.105,dx,-dz)
  }
- for(const lot of map.lots)if(lot.ways&&lot.base<=2.2)for(const [x,z,l,dx,dz] of sides(lot))out.push(x,z,l,.1,dx,-dz)
- for(const lot of map.lots)if(!lot.f.open)for(const [x,z] of lot.columns??[])out.push(x,z,COLUMN,COLUMN,1,0)
+ for(const lot of map.lots)if(!lot.f.open&&lot.ways&&lot.base<=2.2)for(const [x,z,l,dx,dz] of sides(lot))out.push(x,z,l,.1,dx,-dz)
+ // Only the supports of an open roof reach the street. A
+ // bridge whose steps climb through that footprint must remain usable.
+ for(const lot of map.lots){
+   if(lot.f.open){
+     const r=postRadius(underside(lot)),a=lot.plan.a
+     for(const [x,z] of canopyPosts(lot))out.push(x,z,r,r,cos(a),sin(a))
+   }else for(const [x,z] of lot.columns??[])out.push(x,z,COLUMN,COLUMN,1,0)
+ }
  return out
 }
 function lotCells(lots){
@@ -356,7 +383,8 @@ function parts(lot,level,open){
  else if(level<2)n=(level?blocks(lot).length:1)*(lot.shaft?2:1)*(1+capSize(f))
  else{
    const r=level<3?roofOver(lot.p,bare):roofOver(lot.p,lot.top,level<4),top=level<3&&!capped(lot)?lot.h:lot.eave
-   n=(lot.shaft?2:1)*(square(lot)&&!open?1:lot.edges.reduce((a,e)=>a+e.runs.reduce((n,q)=>n+(q[2]<top-.3?around(q,open||lot.deck?e.gaps:null,top).length:0),0),0))+(open?lot.ways.length+sides(lot).length:0)+r.facets.length+r.gables.length+r.turned.length
+   n=(lot.shaft?2:1)*(square(lot)&&!open&&!lot.shed?1:lot.edges.reduce((a,e)=>a+e.runs.reduce((n,q)=>n+(q[2]<top-.3?around(q,open||lot.deck?e.gaps:null,top).length:0),0),0))+(open?lot.ways.length+sides(lot).length:0)+r.facets.length+r.gables.length+r.turned.length
+   if(lot.shed)for(const e of lot.edges)if(e.bands)n+=(lot.shaft?2:1)*3*e.bands.length
    if(level<3&&capped(lot))n+=capSize(f)
    if(level>2)n+=lot.things?.length??0
  }
@@ -380,16 +408,21 @@ const strays=new WeakMap()
 function strayed(g,map){
  if(strays.has(map))return strays.get(map)
  const water=polyBounds(g.water),known=new Int8Array(map.lots.length).fill(-1)
- const roads=carriageways(g.roads.filter(r=>!r[3]).map(([w,p])=>({w,tx:Array.from({length:p.length/2-1},(_,i)=>{
+ // Include elevated rails where an approximate footprint would fill a
+ // notch beside a viaduct. The rail check also applies to hidden groups,
+ // since the camera can be riding on the viaduct.
+ const rails=(g.rails??[]).filter(([,p,f])=>f?.top>0&&!f.service).map(([,p])=>[3.3,p,true])
+ const roads=carriageways([...g.roads.filter(r=>!r[3]).map(([w,p])=>[w,p,false]),...rails].map(([w,p,rail])=>({w,rail,tx:Array.from({length:p.length/2-1},(_,i)=>{
    const x=p[2*i],z=p[2*i+1],dx=p[2*i+2]-x,dz=p[2*i+3]-z
    return {x,z,a:atan2(dx,dz),l:hypot(dx,dz)}
  })})))
  // Whether a place within a box lies in water or on a street, or null where
  // there is neither.
- const under=({x,z,w,l,a})=>{
-   const c=cos(a),d=sin(a),r=hypot(w,l),wet=water.filter(q=>q.x<x+r&&q.X>x-r&&q.z<z+r&&q.Z>z-r),near=new Set()
+ const under=({x,z,w,l,a},track=false)=>{
+   const c=cos(a),d=sin(a),r=hypot(w,l),wet=track?[]:water.filter(q=>q.x<x+r&&q.X>x-r&&q.z<z+r&&q.Z>z-r),near=new Set()
    // Only the streets that reach into the box can lie under it.
    for(const k of covering(x-r,z-r,x+r,z+r,roads.size))for(const q of roads.cells.get(k)??[]){
+     if(track&&!q.path.rail)continue
      const X=x-q.x,Z=z-q.z,u=abs(X*q.dz-Z*q.dx)-w*abs(c*q.dz+d*q.dx)-l*abs(d*q.dz-c*q.dx),v=X*q.dx+Z*q.dz,m=w*abs(c*q.dx-d*q.dz)+l*abs(d*q.dx+c*q.dz)
      if(u<q.h&&v>-q.lead-m&&v<q.l+q.tail+m)near.add(q)
    }
@@ -421,6 +454,7 @@ function strayed(g,map){
    return known[lot.i]
  }
  of.box=(p,plan)=>astray(p,plan,1)
+ of.rails=plan=>rails.length>0&&!!under(plan,true)
  // The walls of a plainer outline that cross a notch of the true one.
  of.walls=({base,p,plan},walls)=>{
    const lies=base>2.2||!walls.length?null:under(plan)
@@ -477,10 +511,10 @@ export const parapet=lot=>lot.f.parapet??min(.9,.22*lot.rise)
 // piece of a roof. So a measured city has plainer outlines of its houses, and
 // where there is no room for them, rougher ones before a mere box. None of their
 // walls stands in water or on a street.
-const SLACK=[8,5.6,4,2.8,2,1.4,1,.7,.5,.35]
-const slackOf=ppm=>SLACK.findIndex((m,k)=>k>4&&m*ppm<7)
+const SLACK=[8,5.6,4,2.8,2,1.4,1,.7,.5,.35,.25,.175,.125,.09]
+const slackOf=(ppm,bank=false)=>SLACK.findIndex((m,k)=>k>4&&(bank||k<=9)&&m*ppm<(bank?3.5:7))
 function plain(map,lot,k){
- if(!(k>=0)||lot.p.length<10||lot.round||lot.ways)return lot
+ if(!(k>=0)||lot.p.length<10||lot.round||lot.ways||lot.shed)return lot
  // Next to a yard no wall moves by more than two metres.
  if(k<4&&loops(lot.p).length>1)k=4
  const known=lot.plain??=[]
@@ -533,7 +567,7 @@ function straightened(lot,slack){
 function about(lot,level,open){
  const {f,things,edges,shaft,eave}=lot,n=edges.length
  if(f.open)return level>1?5+2*n:5
- if(level<2||lot.round&&lot.round.r<3.2)return parts(lot,level,open)
+ if(level<2||lot.shed||lot.round&&lot.round.r<3.2)return parts(lot,level,open)
  lot.walls??=square(lot)?1:edges.reduce((a,e)=>a+(e.low<eave-.3?e.runs.length:0),0)
  return (shaft?2:1)*lot.walls+n-2+(f.roof==='flat'?0:level<3?capSize(f):n)+(level>2?things?.length??0:0)
 }
@@ -549,25 +583,25 @@ function ladder(forms){
 }
 // The share of its place in the picture that a lot has wrong under a plain deck:
 // its slopes, what stands on it, and a tenth for the last parapets.
-function bald(map,q){
+function bald(q){
  if(q.bald===undefined){
-   const {f,plan}=q.lot,things=q.want>2?thingsOn(map,q.lot):[]
+   const {f,plan}=q.lot,things=max(q.want,q.level)>2?q.lot.things:[]
    q.bald=.1+(f.roof==='flat'?.02:.4)+min(.4,things.reduce((a,[,,w,l])=>a+4*w*l,0)/plan.area)
  }
  return q.bald
 }
 function climb(map,q,rich){
- const {lot,want,level:least,open,size,slack}=q,{f,plan:{area,error}}=lot,deck=bald(map,q),forms=[]
+ const {lot,want,level:least,open,size,slack}=q,{f,plan:{area,error}}=lot,deck=bald(q),forms=[]
  const add=(lot,level,wrong)=>forms.push({cost:about(lot,level,open),wrong:wrong*size*size,q,level,lot})
  for(let level=rich?max(want,least):least;level<=max(want,least);level++){
    if(level===1&&least<1&&(square(lot)||f.open||lot.round))continue
    add(lot,level,level<2?.05+deck+(level?blocks(lot).error:error)/area:[deck,.1,0][level-2])
  }
  // What a rougher outline has wrong counts three times, because walls stand there.
- if(want>1&&!rich&&lot.edges.length>6)for(const k of [slack-3,slack-6]){
+ if(want>1&&!rich&&!q.track&&lot.edges.length>6)for(const k of [slack-3,slack-6]){
    const own=lot.of??lot,rough=plain(map,own,k)
    if(rough===own||rough.off>.25*area)continue
-   if(want>2)thingsOn(map,rough)
+   if(max(want,least)>2)thingsOn(map,rough)
    for(let level=max(2,least);level<=want;level++)add(rough,level,[deck,.1,0][level-2]+.05+3*rough.off/area)
  }
  return ladder(forms)
@@ -623,7 +657,7 @@ function together(one,two){
 function rungs(map,all,box,free,rich){
  if(!box.one)return climb(map,all[box.all[0]],rich)
  const own=box.all.map(n=>all[n]),forms=together(rungs(map,all,box.one,free,rich),rungs(map,all,box.two,free,rich))
- const wrong=own.reduce((a,q)=>a+q.size*q.size*(box.lost/box.area+.15+bald(map,q)),0)
+ const wrong=own.reduce((a,q)=>a+q.size*q.size*(box.lost/box.area+.15+bald(q)),0)
  return ladder(own.some(q=>q.level)||rich&&wrong>forms.at(-1).wrong||!free(box)?forms:[{cost:BOX,wrong,own,box,lead:all[box.lead]},...forms])
 }
 const BOX=2,takes=f=>f.takes??=f.one?takes(f.one)+takes(f.two):f.box?BOX:parts(f.lot,f.level,f.q.open)
@@ -648,8 +682,8 @@ function share(map,list,all,aerial,stray,apart,rich=!aerial&&list.reduce((n,q)=>
    for(const p of own)p.told=true
    // From the street a box has to fill its place, and nowhere may it stand in
    // water or on a street where the house does not.
-   const free=box=>!apart?.has(q.lot.house)&&(!(q.ppm>1.4)||(aerial||hidden||box.gap<.04*box.area)&&!(box.astray??=stray.box(block.p,box.plan)))
-   if(hidden){
+   const free=box=>!apart?.has(q.lot.house)&&!(q.d<170&&q.ppm>4&&(box.rail??=stray.rails(box.plan)))&&(!(q.ppm>1.4)||(aerial||hidden||box.gap<.04*box.area)&&!(box.astray??=stray.box(block.p,box.plan)))
+   if(hidden&&!own.some(q=>q.lot.shed)){
      const box=block.box??={plan:{...plan,w:plan.w*k,l:plan.l*k},top:block.top,base:q.lot.base,gap:plan.error}
      if(free(box)){houses.push({q,forms:[{cost:BOX,wrong:0,own,box,lead:q}]});continue}
    }
@@ -672,44 +706,95 @@ function share(map,list,all,aerial,stray,apart,rich=!aerial&&list.reduce((n,q)=>
 }
 // Raise the lots of a map into A, with at most `room` solids.
 // opened: houses that a view has with more openings than the map knows.
-export function raise(A,box,s,g,view,sight,room,stats,opened){
+export function raise(A,box,s,g,view,sight,room,stats,opened,stationShell,{lamps=[],seats=[],keep}={}){
  const map=survey(g),{lots,culture}=map,aerial=view.altitude||0,stray=strayed(g,map),first=A.length
  adorn(A,box,s,g,map,view,sight,min(1200,floor(room*.12)))
  const redrawn=new Set(landmarksOf(g,s.seed,map).flatMap(m=>m.redrawn))
  stats.landmarks=A.length-first
  room-=stats.landmarks
+ const glazed=new Map(),arcade=new Set()
+ // Budget the entire courtyard as one unit. A view cannot receive
+ // half a gallery, or the opaque shell over the transmitting roof.
+ if(!aerial)for(const court of map.courts){
+   const {roof,wings}=court
+   if(hypot(roof.X-view.x,roof.Z-view.z)-roof.reach>38||room<9600)continue
+   const gallery=galleries(court,lotKey(s.seed,roof))
+   if(gallery.solids.length>room*.23)continue
+   room-=gallery.solids.length
+   glazed.set(roof,gallery)
+   for(const lot of wings)arcade.add(lot)
+ }
  const hills=g.ground?.graded?(x,z)=>landAt(g,x,z):null
  if(hills)room=floor(.86*room)
  // The size of the picture that a lot makes, in pixels across.
  const list=lots.filter(lot=>!redrawn.has(lot)&&!covers(g,lot)).map(own=>{
-   const lot=opened?.get(own)??own
+   let lot=opened?.get(own)??own
    const d=max(1,hypot(lot.X-view.x,lot.Z-view.z)-lot.reach),up=max(0,aerial-lot.h*.7)
    const ppm=view.pixels/hypot(d,up)
+   const track=ppm>4&&d<170&&!square(lot)&&(lot.besideTrack??=stray.rails(lot.plan))
+   if(stationShell&&ppm>4&&d<170&&lot.f.use==='train_station')lot=stationShell(lot,g)
    // From above little is left of the height of an opening. There a house
    // shows its passages with its true walls, and walls are bought by worth.
    const tall=ppm*d/hypot(d,up),open=lot.ways!==undefined&&tall>6,wrong=ppm>1.4?stray(lot):0
    // Whoever stands within reach of the camera is never taken for hidden.
-   return {lot,d,ppm,open,size:sight?max(sight.size[lot.i],d<36?60:0):ppm*sqrt(lot.plan.area+.3*(lot.h-lot.base)*lot.reach),level:lot.exact?3:wrong||open&&tall>(aerial?16:0)?2:0}
+   return {lot,d,ppm,open,track,size:sight?max(sight.size[lot.i],d<36?60:0):ppm*sqrt(lot.plan.area+.3*(lot.h-lot.base)*lot.reach),level:lot.exact?3:keep?.has(own)||arcade.has(own)||track||wrong||open&&tall>(aerial?16:0)?2:0}
  }).sort((a,b)=>b.size-a.size||a.d-b.d||a.lot.i-b.lot.i)
  for(const q of list){
    const {size,ppm,d,lot}=q
    q.want=size<(aerial?9:5)?0:ppm>9&&d<170?4:size>16&&ppm>.8?3:2
    // A slope of five metres is four pixels wide from .8 on. A corner that is missing shows from about seven pixels in the square.
    if(q.want<4&&lot.plan.error*ppm*ppm<(q.want>2?20:50))q.want=q.want>2&&lot.f.roof!=='flat'&&size>30?3:0
-   if(g.laser&&q.want&&q.want<4&&!q.open)q.lot=plain(map,lot,q.slack=slackOf(ppm))
+   // Reuse the measured-city corner test across a canal. Hold the
+   // near bank fixed and bound the shift to half the usual image error.
+   const bank=!g.laser&&aerial&&g.canalLevel!=null&&!lot.exact&&d>80
+   if((g.laser||bank)&&q.want&&q.want<4&&!q.open&&!q.track)q.lot=plain(map,lot,q.slack=slackOf(ppm,bank))
+   // A room or a neighbour can require an exact roof on a house out
+   // of sight. Count its equipment before even estimating the cost of
+   // this view. A survey visited earlier may already know those units.
+   if(g.laser&&max(q.want,q.level)>2)thingsOn(map,q.lot)
  }
  // Everything stands first. Then the true walls, the roofs and the rest, each
  // where a solid corrects most of the picture.
  const missing=({lot,level,box})=>level>1?lot.off??0:level>0?blocks(lot).error:level<0?box?.gap??0:lot.plan.error
- const worth=(q,level)=>{
-   const {plan,f}=q.lot,wrong=level<2?(plan.error-blocks(q.lot).error)/plan.area:level<3?missing(q)/plan.area+.05:level<4?f.roof==='flat'?.02:.4:1
-   return wrong*q.size*q.size/max(1,parts(q.lot,level,q.open)-parts(q.lot,q.level,q.open))
+ // A whole wall and a wing made of boxes compete for the same space.
+ // Weigh the error in metres by the length of the outline in the image.
+ // With a long lens this still leaves enough for the houses behind the
+ // nearest row. Only stop at a wing when the second improvement costs
+ // more per metre than the first one.
+ function fitOutlines(){
+   const bids=[]
+   for(const q of list){
+     const {lot,level,want,open,size}=q
+     const cost=parts(lot,level,open)
+     room-=cost
+     if(level>=2||!want)continue
+     const {area,error}=lot.plan,weight=size/sqrt(area),whole=parts(lot,2,open)
+     let from=cost,wrong=error+.01*area
+     if(!square(lot)&&!lot.f.open&&!lot.round){
+       const wing=parts(lot,1,open),gap=blocks(lot).error+.01*area
+       const benefit=(wrong-gap)/max(1,wing-from)
+       if(wing<whole&&benefit>gap/max(1,whole-wing)){
+         bids.push([benefit*weight,q,1,wing])
+         from=wing;wrong=gap
+       }
+     }
+     bids.push([wrong*weight/max(1,whole-from),q,2,whole])
+   }
+   bids.sort((a,b)=>b[0]-a[0]||a[1].d-b[1].d||a[1].lot.i-b[1].lot.i||a[2]-b[2])
+   for(const [,q,level,cost] of bids){
+     const more=cost-parts(q.lot,q.level,q.open)
+     if(more<=room){room-=more;q.level=level}
+   }
  }
  if(g.laser)share(map,list,room,aerial,stray,opened?.apart)
- else for(const q of list)room-=parts(q.lot,q.level,q.open)
- if(!g.laser)for(let level=1;level<5;level++){
+ else fitOutlines()
+ if(!g.laser)for(let level=3;level<5;level++){
    const next=[]
-   for(const q of list)if(q.want>=level&&q.level<level&&(level>1||!square(q.lot)&&!q.lot.f.open&&!q.lot.round))next.push([worth(q,level),q])
+   for(const q of list)if(q.want>=level&&q.level<level){
+     const change=level===4?1:q.lot.f.roof==='flat'?.02:.4
+     const more=parts(q.lot,level,q.open)-parts(q.lot,q.level,q.open)
+     next.push([change*q.size*q.size/max(1,more),q])
+   }
    next.sort((a,b)=>b[0]-a[0]||a[1].d-b[1].d||a[1].lot.i-b[1].lot.i)
    for(const [,q] of next){
      const more=parts(q.lot,level,q.open)-parts(q.lot,q.level,q.open)
@@ -719,7 +804,19 @@ export function raise(A,box,s,g,view,sight,room,stats,opened){
  let wrong=0,area=0
  for(const q of list){
    const before=A.length,{plan,f}=q.lot,seen=q.size>0?plan.area:0
-   shell(A,box,s,q,culture)
+   if(glazed.has(q.lot)){
+     const key=lotKey(s.seed,q.lot)
+     const gallery=glazed.get(q.lot)
+     seats.push(...gallery.seats)
+     for(const piece of gallery.solids){
+       piece.instance=key
+       if(piece.lamp){
+         piece[11]=-9-lamps.length
+         lamps.push([piece[0],piece[1],piece[2],piece[11]])
+       }
+       A.push(piece)
+     }
+   }else shell(A,box,s,q,culture)
    if(hills){lift(A,before,q.lot.up);plinth(A,box,s,q,hills,g)}
    for(let i=before;i<A.length;i++)stats.roofs+=A[i][10]===200+f.roofMaterial
    stats[q.level>3?'detailed':q.level>0?'footprints':'distant']++
@@ -728,6 +825,10 @@ export function raise(A,box,s,g,view,sight,room,stats,opened){
  }
  // The share of the built area in sight that stands on its true outline.
  stats.outline=area?1-wrong/area:1
+ // Decorative solids are allocated after the district and its routes.
+ // Return only built slopes so a simplified, flat roof never grows windows.
+ if(!aerial&&!hills)return list.filter(q=>q.level>=3&&q.lot.f.roof==='mansard'&&q.d<180)
+   .map(({lot,level})=>({lot,level,key:lotKey(s.seed,lot.of??lot),program:paintOf(lot).program}))
 }
 // Where the posts of a roof without walls stand: at its corners, if it stands on
 // the ground.
@@ -802,7 +903,7 @@ function shell(A,box,s,{lot,level,open:pass,box:whole},culture){
  if(!f.open)for(const [x,z] of lot.columns??[])put(A,box,key,x,base/2,z,22,COLUMN,base/2,COLUMN,0,tone,theme)
  if(f.open){
    // A canopy: its deck, and posts where people do not walk into them.
-   const thick=min(.6,.2+.012*sqrt(plan.area)),low=max(base,eave-thick)
+   const low=underside(lot)
    if(level<2||f.roof==='flat'&&plan.error<.07*plan.area&&!lot.deck)put(A,box,key,plan.x,(low+h)/2,plan.z,7,plan.w,(h-low)/2,plan.l,plan.a,...cover)
    else if(f.roof==='flat'){
      // Its own outline: a deck, its underside and the edge between them.
@@ -817,7 +918,7 @@ function shell(A,box,s,{lot,level,open:pass,box:whole},culture){
      for(const q of made.gables)facet(A,key,q,eave,[tone,theme])
    }
    // The higher it lies the more they carry.
-   const post=max(.09,.022*low)
+   const post=postRadius(low)
    if(level>1)for(const [x,z] of canopyPosts(lot))put(A,box,key,x,low/2,z,7,post,low/2,post,plan.a,.4,226)
    return
  }

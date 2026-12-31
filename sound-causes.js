@@ -1,8 +1,8 @@
 // How loud a thing is and why: sound power by octave (63 Hz to 8 kHz) out of what the thing
 // does. Measured or published where a source stands beside it, `assumed` where none does.
 // Decibels over 1 picowatt for a power, over 20 micropascals for a pressure.
-import {bands,levelA,p0,sum} from './acoustics.js?v=1f299a82ae99'
-import {others as oldOthers,wheels as oldWheels,whisper} from './bygone-sound.js?v=1f299a82ae99'
+import {bands,levelA,p0,sum} from './acoustics.js?v=a24778a34563'
+import {others as oldOthers,wheels as oldWheels,whisper} from './bygone-sound.js?v=a24778a34563'
 const {log10,max,min,pow,sin,sqrt,abs,floor}=Math
 
 // --- on wheels -----------------------------------------------------------
@@ -111,15 +111,7 @@ export const strike=(energy,ring,attack=.002)=>energy.map((e,b)=>sqrt(e/(ring[b]
 export const speech=[48,60.9,65.3,69,63,55.8,49.8,44.5]
 
 // --- weather ----------------------------------------------------------------
-// Rain that falls on the ground around, as a pressure at the ear. At night on two hills
-// near Kobe: 53.4 dB(A) over gravel and 59 under trees at 40 mm/h, 9 to 10 dB more for ten
-// times the rain, even from 1 to 4 kHz and weaker above (Kobe University 2023, tables 5, figures 9 and
-// 11). A street lies between the two.
-const patter=[34,36,39,44,49,50,49,43]
-export const rainLevel=(rate,over=55)=>rate>0?patter.map(v=>v-levelA(patter)+over+10*log10(rate/40)):patter.map(()=>-60)
-// How much falls, in millimetres an hour, for the strength that the page shows: from a drizzle
-// to a downpour (assumed: the page has no unit there).
-export const rateOf=fall=>fall>0?.6*pow(75,min(1,fall)):0
+export {rainLevel,rateOf} from './rain-sound.js?v=a24778a34563'
 // Drops of a rain by their size: Marshall and Palmer 1948, and how fast they fall: Atlas 1973.
 // Returns how many fall on a square metre in a second that are larger than `from` millimetres.
 export function dropsOn(rate,from=1){

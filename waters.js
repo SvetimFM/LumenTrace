@@ -3,8 +3,8 @@
 // light that comes back out of it. So every kind of water on the map takes the
 // middle of all measured waters of that kind (optics/waters.py), and around
 // measured ones the colour of those very waters.
-import {measured,typical} from './water-table.js?v=1f299a82ae99'
-import {tint} from './solids.js?v=1f299a82ae99'
+import {measured,typical} from './water-table.js?v=a24778a34563'
+import {tint} from './solids.js?v=a24778a34563'
 const {cos,hypot,max,min,PI}=Math
 
 // The classes of the map. Every other one is still fresh water.
@@ -58,4 +58,29 @@ export function watersOf(g){
    size[kind]=max(size[kind]??0,X-x,Z-z)
  }
  return Object.fromEntries(Object.entries(size).map(([kind,size])=>[kind,waterWords(kind,g,size)]))
+}
+
+// Cross sections keep long, thin triangles from carrying the appearance
+// of upstream water right to the mouth. In a short mixing reach we blend
+// the return colour and attenuation into those of the receiving lake.
+// This is an optical approximation, not a sediment transport solver.
+export function streamBands(g,draw){
+ const {left:a,right:b,edge,outlet,stations}=g.current
+ const common=min(a.length,b.length)-2
+ const river=waterAt('stream',g),lake=waterAt('lake',g,0)
+ const radius=stations[common/2][1],reach=max(8,9*radius)
+ for(let k=0;k<common;k+=2){
+   const z=a[k+1],h=a[k+3]-z,n=z+h>outlet-reach?8:1
+   for(let i=0;i<n;i++){
+     const lo=i/n,hi=(i+1)/n
+     const t=max(0,min(1,(outlet-z-h*(lo+hi)*.5-2)/reach)),share=t*t*(3-2*t)
+     const rgb=lake.rgb.map((c,j)=>c+(river.rgb[j]-c)*share)
+     const loss=2.4*((1-share)/lake.clear+share/river.clear)
+     const x=a[k+2]-a[k],u=b[k+2]-b[k]
+     draw([a[k]+x*lo,z+h*lo,a[k]+x*hi,z+h*hi,b[k]+u*hi,z+h*hi,b[k]+u*lo,z+h*lo],tint(rgb),loss)
+   }
+ }
+ const ring=a.slice(common).concat(edge)
+ for(let i=b.length-2;i>=common;i-=2)ring.push(b[i],b[i+1])
+ draw(ring,tint(lake.rgb),2.4/lake.clear)
 }

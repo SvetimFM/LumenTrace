@@ -4,8 +4,8 @@
 // in its tree, where thousands cost nothing more. A city says which records it holds
 // (city.made: id → the record as a word). Whatever differs from that is drawn moving,
 // and a record of the tree that somebody touches is taken out of the tree at once.
-import {solidsOf,shapeOf,makerOf,proxy,moves,at,day,live} from './made.js?v=1f299a82ae99'
-import {indexInstances} from './actor-id.js?v=1f299a82ae99'
+import {solidsOf,shapeOf,makerOf,proxy,moves,at,day,live} from './made.js?v=a24778a34563'
+import {indexInstances} from './actor-id.js?v=a24778a34563'
 const {hypot,max,imul}=Math
 // Off until it has been seen in the page with thousands of things: everything made goes
 // with what moves then, as before. The word `built` in the address switches it on for a try.
@@ -147,6 +147,12 @@ export function hide(city,ids){
  return city
 }
 const deep=1e5
+// Capture the static tree only after applying edits. Otherwise the
+// first frame sees the old solid as well as the new moving copy.
+export function syncBuilt(s,city){
+ const gone=stale(s,city)
+ if(gone)hide(city,gone)
+}
 // The record that a tap on the district found, if it found one.
 export const tapped=(hit,city)=>hit?.made??(hit?.[0]===-4&&hit.instance!=null?city?.madeTags?.get(hit.instance):undefined)
 const looseOf=new WeakMap()

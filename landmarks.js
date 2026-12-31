@@ -25,8 +25,8 @@
 //            metres of a round bar of the row, and without windows, give way.
 //            In the wider city: its boxes higher than so many metres do
 
-import {standing} from './stood.js?v=1f299a82ae99'
-import {substanceId} from './substance.js?v=1f299a82ae99'
+import {standing} from './stood.js?v=a24778a34563'
+import {substanceId} from './substance.js?v=a24778a34563'
 
 // A round bar between two points, in the words of dist/parts.js.
 const bar=([u,y,v],[U,Y,V],r,options='#dddddd')=>{

@@ -2,12 +2,16 @@
 // out of what it is really made and furnished of: its floor, walls and ceiling from the rows of
 // dist/interiors.js, its columns and vaults from dist/halls.js, every chair from dist/furnish.js.
 // Pure functions, and three causes for dist/hearing.js: umbrella, drip and suit.
-import {swallows,sabine,areaOf,airLosses,levelA,pascals,sortOf} from './acoustics.js?v=1f299a82ae99'
-import {dropsOn,rateOf} from './sound-causes.js?v=1f299a82ae99'
-import {interiors} from './interiors.js?v=1f299a82ae99'
-import {hallOf} from './halls.js?v=1f299a82ae99'
-import {furnish} from './furnish.js?v=1f299a82ae99'
-import {within} from './premises.js?v=1f299a82ae99'
+import {swallows,sabine,areaOf,airLosses,levelA,pascals,sortOf} from './acoustics.js?v=a24778a34563'
+import {rainOn} from './rain-sound.js?v=a24778a34563'
+export {rainOn} from './rain-sound.js?v=a24778a34563'
+import {dropsOn,rateOf} from './sound-causes.js?v=a24778a34563'
+import {interiors} from './interiors.js?v=a24778a34563'
+import {hallOf} from './halls.js?v=a24778a34563'
+import {furnish} from './furnish.js?v=a24778a34563'
+import {rainHistory,flight,parcels,runoff} from './awning.js?v=a24778a34563'
+import {gusts,deflection} from './jet-wind.js?v=a24778a34563'
+import {within} from './premises.js?v=a24778a34563'
 const {PI,abs,min,max,sqrt,pow,log10,hypot,floor,ceil,round,sin,cos,exp}=Math
 const none=()=>new Float64Array(8),FRONT=.17
 const hash=(a,b=0)=>{let h=Math.imul(a^0x9e3779b9,0x85ebca6b)^Math.imul(b+77,0xc2b2ae35);h^=h>>>15;h=Math.imul(h,0x27d4eb2d);return ((h^h>>>13)>>>0)/4294967296}
@@ -132,35 +136,16 @@ function measured(room,city){
  return {volume,surfaces,wide:sqrt(floorArea),glass,door:leaf,pane:plain.has(city?.shops?.country)?'single':'double'}
 }
 
-// --- rain on what is over one's head ---------------------------------------------
-// Sound that a square metre radiates under the heavy artificial rain of ISO 10140-1, annex K (40 mm/h in drops
-// of 5 mm), dB over 1 pW/m², 63 Hz to 8 kHz; the ends assumed.
-//   glass   6-12-6.4 mm: C. Hopkins, BRE Information Paper 2/06, figure 2, less 2.7 dB since the pane had 1.88 m² (52.0 dB(A) from one)
-//   fabric  a cushion of foil: the same figure (68.7 dB(A))
-//   metal   a standing seam roof: BRE test report 219329, 2004 (70.5 dB(A))
-//   tiles   on laths, an attic and a ceiling below them (assumed, 40 dB(A))
-const roofs={glass:[38.3,45.3,54.3,50.9,45.8,42.7,32.5,21.3],metal:[53,59,59.7,63.9,65.1,65.2,62.8,56],fabric:[55,64,68.8,69.7,62.3,55.6,48.4,40],tiles:[44,46,43,38,34,29,22,14]}
-roofs.awning=roofs.fabric
-// One layer of thin cloth weighs a quarter of that cushion and is .4 m from the ears (assumed: 6 dB louder and duller).
-roofs.umbrella=roofs.fabric.map((v,b)=>v+[-14,-8,1,6,6.5,3,0,-3][b])
-// Drops of real rain are smaller: at 40 mm/h half of the water falls in drops below 1.9 mm
-// (Marshall and Palmer 1948), not 5. Their noise grows with the third power of the size for the same
-// water, 13 dB less, which lies between both rains of the BRE report (5 mm: 70.5, under 1 mm: 54.1 dB(A) at the
-// same 40 mm/h). With the rain the drops grow as well, so it is 16.3 dB for ten times the rain.
-// The pressure at an ear below a wide roof is 3 dB above what a square metre radiates. In a room whose
-// area swallows A below S of roof it is 10 log(4S/A) instead: {roof: S, area8: A}.
-export function rainOn(kind,rate,{roof,area8}={}){
- const row=roofs[kind]
- if(!row||!(rate>0))return Array(8).fill(-60)
- return row.map((v,b)=>v-13+16.3*log10(rate/40)+(roof?10*log10(4*roof/area8[b]):3))
-}
-
 // The drops on one's own umbrella: dull taps, many small ones and few big ones.
 const CLOTH=.8
-export function umbrella(h,s){
+export function umbrella(h,s,{cloth}={}){
  const fall=h.sky?.fall??0
- if(!s.umbrella||fall<.01||h.at[1]-h.ground>8)return
- const rate=rateOf(fall),level=rainOn('umbrella',rate),p=pascals(levelA(level)),share=dropsOn(rate,1.1)*CLOTH*.65,big=dropsOn(rate,2.3)*CLOTH
+ if(!(s.umbrella||cloth)||fall<.01||h.at[1]-h.ground>8)return
+ const area=cloth?.area??CLOTH,energy=cloth?.energy??CLOTH
+ if(!(energy>.00001&&area>.00001))return
+ const rate=h.sky.rain>0?h.sky.rain:rateOf(fall)
+ const level=rainOn('umbrella',rate).map(v=>v+10*log10(energy/CLOTH))
+ const p=pascals(levelA(level)),share=dropsOn(rate,1.1)*area*.65,big=dropsOn(rate,2.3)*area
  // The bed of all the small drops together, and those that one can count.
  const bed=none();for(let b=0;b<8;b++){bed[b]=pascals(level[b]-3);h.total[b]+=2*bed[b]*bed[b]}
  h.voices.push({id:'umbrella',seed:23,l:bed,r:bed,wide:true,send:0})
@@ -170,8 +155,48 @@ export function umbrella(h,s){
  h.say('umbrella',levelA(level))
 }
 
+// Only a few impacts stand out from the background of rain. Select
+// them by outlet and release time. The same impacts remain audible
+// when the sound buffer is divided differently or the scene rewinds.
+// Assume 1e-7 of mgh radiates into the air above the pavement. Sample
+// one in five with five times the energy to preserve the mean power.
+const splash=[.1,.2,.4,.7,1,.9,.5,.2],coefficient=413/(2*PI)*1e-7*9.81
+const ring=splash.reduce((sum,v)=>sum+v*v,0)*(.007/2+.375*.002)
+function canvasRain(h,s,shades){
+ if(!shades?.length||!(h.until>h.from))return false
+ let edge,distance=6,point
+ for(const a of shades){
+   const x=h.at[0]-a.x,z=h.at[2]-a.z
+   const u=max(-a.w,min(a.w,z*a.nx-x*a.nz))
+   const d=hypot(x+u*a.nz,z-u*a.nx,h.at[1]-a.level)
+   if(d>=distance)continue
+   edge=a;distance=d;point=[a.x-u*a.nz,a.level,a.z+u*a.nx]
+ }
+ if(!edge)return false
+ const span=flight(edge),from=h.from-span,until=h.until-span
+ const history=rainHistory({...s,time:h.until},h.sky)
+ const rate=runoff(edge,history(until)).rate
+ if(rate<1e-6&&runoff(edge,history(from)).rate<1e-6)return true
+ const wind=gusts(s,h.sky,from,h.until),height=edge.low-edge.level
+ parcels(edge,history,from,until,(at,m,x,z,key)=>{
+   const seed=key^Math.imul(round(at*1e4),719)
+   if(hash(seed)>.2||m<1e-8)return
+   const t=at+span,when=h.due(t)
+   if(when===null)return
+   const dx=deflection(wind,t,span),k=hash(seed,7)
+   const p=sqrt(5*coefficient*m*height/ring)
+   const hz=1100+1350*k
+   h.shoot([x+dx,edge.level+.02,z-.36*dx],{when,bands:splash.map(v=>v*p),decay:.007,travels:true,
+     tones:k<.45?[[hz,hz*1.2,p*.65,.014,.05]]:[],seed})
+ })
+ const power=coefficient*height*2*edge.w*rate/max(1,distance*distance)
+ if(power>4e-8)h.say('canvas',10*log10(power/4e-10),point)
+ return true
+}
+
 // Drops from the eave of the nearest house, in the rain and as long as all is wet after it.
-export function drip(h,s){
+export function drip(h,s,{city}={}){
+ if(canvasRain(h,s,city?.shades))return
  const wet=h.sky?.wet??0,fall=h.sky?.fall??0,rays=h.here?.rays
  if(wet<.25||fall<0||!rays||h.at[1]-h.ground>4)return
  let near=null
@@ -222,4 +247,4 @@ export function suit(h,s){
  put('breath',breath,46,deep*max(into*.8,out),37,into>out?1.2:-1.2)
  h.say('breath',44)
 }
-export const words={umbrella:'Rain on your umbrella',drip:'Drops from the eaves',breath:'Your own breath'}
+export const words={umbrella:'Rain on your umbrella',drip:'Drops from the eaves',canvas:'Rain dripping from the awning',breath:'Your own breath'}

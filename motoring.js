@@ -1,12 +1,19 @@
 // At the wheel. How the vehicle moves is worked out in vehicle-dynamics.js, who else is on
 // the road in the solver. Here one meets the walls, and the car itself brakes before it
 // touches anybody: nobody is ever run over.
-import {newBody,advance,bump,stoppingDistance} from './vehicle-dynamics.js?v=1f299a82ae99'
-import {overlap} from './contact.js?v=1f299a82ae99'
-import {solidsNear,dryAt} from './traffic.js?v=1f299a82ae99'
-import {HZ,LEAD,WIDTH,write} from './driven.js?v=1f299a82ae99'
+import {newBody,advance,bump,stoppingDistance,tyreSurface,surfaces} from './vehicle-dynamics.js?v=a24778a34563'
+import {roadWeather} from './traffic-weather.js?v=a24778a34563'
+import {overlap} from './contact.js?v=a24778a34563'
+import {solidsNear,dryAt} from './traffic.js?v=a24778a34563'
+import {HZ,LEAD,WIDTH,write} from './driven.js?v=a24778a34563'
 const {abs,min,max,sin,cos,floor,hypot,sign}=Math
 export const EDGE=303
+// The traffic and tyres share a peak grip. Water and snow cover also
+// determine tyre stiffness, sliding friction and rolling resistance.
+export function drivingSurface(scene,where,traffic){
+ const q=roadWeather(scene,where,traffic)
+ return q?{...tyreSurface(q),pace:q.pace,limit:q.limit,delay:q.delay}:surfaces.dry
+}
 const box=(b,row,more=0)=>({x:b.x,z:b.z,c:cos(b.angle),d:sin(b.angle),w:row.wide/2+more,l:row.long/2+more})
 // The shortest way out of a box for another one: which way, how far, and where they touch.
 // null if they do not.
@@ -73,12 +80,12 @@ export function motor(spec,row,road,{x,z,angle,speed,way=0}){
  const m={body,held:false,struck:0,road}
  // One moment further. input: what the hands want. all: others() of this moment.
  m.step=(city,input,all,seconds)=>{
-   Object.assign(wish,{pedal:input.pedal,brake:input.brake,steer:input.steer})
+   Object.assign(wish,{pedal:input.brake>0?0:input.pedal,brake:input.brake,steer:input.steer})
    const v=abs(body.ahead),stop=stoppingDistance(spec,v,m.road),goes=v>.2||abs(wish.pedal)>.02
    m.held=false
    if(goes){
-     const back=body.ahead<-.1||body.ahead<.1&&wish.pedal<0,far=stop+.9+.12*v,free=room(back&&body.ahead>=-.1?{...body,ahead:-.11}:body,row,all,far+1.5)
-     if(free<far){m.held=true;wish.pedal=0;wish.brake=free<stop+.6+.05*v?1:.55}
+     const back=body.ahead<-.1||body.ahead<.1&&wish.pedal<0,far=stop+.9+(.12+(m.road.delay??0))*v,free=room(back&&body.ahead>=-.1?{...body,ahead:-.11}:body,row,all,far+1.5)
+     if(free<far){m.held=true;wish.pedal=0;wish.brake=max(wish.brake||0,free<stop+.6+.05*v?1:.55)}
      // Close behind somebody one only creeps.
      else if(free<far+1.5)wish.pedal*=.35
    }

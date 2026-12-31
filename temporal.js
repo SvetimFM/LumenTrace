@@ -1,10 +1,10 @@
-import {worldInputs} from './world-edits.js?v=1f299a82ae99'
-import {frameBasis,aloft} from './spatial.js?v=1f299a82ae99'
-import {propOffset,plantingRig} from './practical.js?v=1f299a82ae99'
-import {filmScale} from './world.js?v=1f299a82ae99'
-import {sharp} from './autofocus.js?v=1f299a82ae99'
-import {surfaceWindow,windowStep} from './surface-frame.js?v=1f299a82ae99'
-import {slideWindow,slideStep} from './specimen.js?v=1f299a82ae99'
+import {worldInputs} from './world-edits.js?v=a24778a34563'
+import {frameBasis,aloft} from './spatial.js?v=a24778a34563'
+import {propOffset,plantingRig} from './practical.js?v=a24778a34563'
+import {filmScale} from './world.js?v=a24778a34563'
+import {sharp} from './autofocus.js?v=a24778a34563'
+import {surfaceWindow,windowStep} from './surface-frame.js?v=a24778a34563'
+import {slideWindow,slideStep} from './specimen.js?v=a24778a34563'
 
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2]
 // Between the axes of a picture over the globe and those that stand still.
@@ -15,7 +15,7 @@ const sequence=[[-3,1],[5,-5],[1,7],[-7,-3],[7,3],[-1,-7],[-5,5],[3,-1]];
 export class History {
  clear(){this.last=null}
  // painted: the picture is planned and restored in layers (plans in dist/gpu.js).
- write(u,s,w,h,device,now=performance.now(),painted=false){
+ write(u,s,w,h,device,now=performance.now(),painted=false,aspect=0){
    const air=s.type===12?aloft(s):null
    const axes=s.orbitProjection?.surveyFrame?.axes??frameBasis(s),eye=air?.eye??s.target.map((v,i)=>v-s.distance*axes[0][i]);
    // A streamed generated district gets a new cache key and a new origin.
@@ -47,7 +47,11 @@ export class History {
    const glass=free?[]:[s.lens,s.stop],bed=street?[]:u.subarray(1084,1092)
    // Seen from under the eye the sun moves as well. It is compared where it stands still.
    const sun=air&&outward(air,[0,2,1].map(i=>s.orbitProjection.pose[i]))
-   const key=[w,h,s.type,s.optic,s.profile?JSON.stringify(s.profile):null,field||s.key,s.continuum?.root,s.sensor,...glass,s.shutter,u[2168],worldInputs(s),
+   // A planned street frame knows both sample grids and the full
+   // camera transform. Resizing its history at the same aspect
+   // preserves the view. An optical change still starts afresh.
+   const scaled=street&&s.type===6&&painted&&aspect>0
+   const key=[scaled?'street':w,scaled?aspect:h,s.type,s.optic,s.profile?JSON.stringify(s.profile):null,field||s.key,s.continuum?.root,s.sensor,...glass,s.shutter,u[2168],worldInputs(s),
      s.photo,view?.slide,d?.view,d?.site?.object,d?.site?.entity,d?.site?.address,d?.site?.material,
      ...bed,...(s.type===13?[...u.subarray(320,342)]:[]),...(u[1084]&&!street?[...u.subarray(plantingRig,plantingRig+24)]:[]),...(air?[air.fixed,s.orbitProjection.city,u[2],...u.subarray(5,12)]:u.subarray(2,12)),u[43],s.inspect?.deep,u[1032],...sceneParams].join('|');
    // A world that stands still is remembered through any pause.

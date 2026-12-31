@@ -5,17 +5,17 @@
 // that goes on while somebody walks (stream.js) is built around a new middle: s.ox and
 // s.oz say how far that has moved. So whoever keeps a route over such a move calls
 // rebase(). Metres, seconds and radians.
-import {districtMap} from './district-views.js?v=1f299a82ae99'
-import {places} from './places.js?v=1f299a82ae99'
-import {along} from './ways.js?v=1f299a82ae99'
-import {lanesOf,sweep,oneWay} from './lanes.js?v=1f299a82ae99'
-import {dotted,swerve} from './chains.js?v=1f299a82ae99'
-import {boxFree,clearOf,dryAt} from './traffic.js?v=1f299a82ae99'
-import {floorAt} from './pavement.js?v=1f299a82ae99'
-import {chart} from './waterways.js?v=1f299a82ae99'
-import {landmarksIn} from './landmarks.js?v=1f299a82ae99'
-import {inside} from './mapdata.js?v=1f299a82ae99'
-import {cellAt,spread,around,boundsOf} from './cells.js?v=1f299a82ae99'
+import {districtMap} from './district-views.js?v=a24778a34563'
+import {places} from './places.js?v=a24778a34563'
+import {along} from './ways.js?v=a24778a34563'
+import {lanesOf,sweep,oneWay} from './lanes.js?v=a24778a34563'
+import {dotted,swerve} from './chains.js?v=a24778a34563'
+import {boxFree,clearOf,dryAt} from './traffic.js?v=a24778a34563'
+import {floorAt} from './pavement.js?v=a24778a34563'
+import {chart} from './waterways.js?v=a24778a34563'
+import {landmarksIn} from './landmarks.js?v=a24778a34563'
+import {inside} from './mapdata.js?v=a24778a34563'
+import {cellAt,spread,around,boundsOf} from './cells.js?v=a24778a34563'
 const {abs,min,max,sin,cos,tan,atan2,hypot,floor,ceil,round,sqrt,log2,sign,PI}=Math
 const wrap=a=>a-2*PI*round(a/(2*PI))
 export const mapOf=city=>city.map||districtMap(city)||places.get(city.key)
@@ -639,7 +639,9 @@ function drivenTo(city,from,to,mode,open){
        continue
      }
      const route=finish(dots,bend,i=>car?chain[dots[i][3]].row.pace:1.4,mode,{back:way<0})
-     route.over=dots.map(q=>+chain[q[3]].row.over)
+     // The join can continue across a raised landing after the named
+     // bridge edge ends. Report the level used to check clearance.
+     route.over=dots.map(([x,z,,o])=>+(chain[o].row.over||!car&&spans[o]&&floorAt(city.floor,x,z,99)>.3))
      route.legs=legsOf(dots.map(q=>chain[q[3]].row.f.name??''),dots,route.at)
      route.walk=hypot(route.points.at(-1)[0]-to.x,route.points.at(-1)[1]-to.z)
      return route

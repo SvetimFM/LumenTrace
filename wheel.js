@@ -2,22 +2,20 @@
 // (helm.js) moves a body (motoring.js), its tape tells the town (driven.js), and the eyes
 // go along inside or behind it. trip: {place, route}. Then somebody else drives there, and
 // the visitor sits in the back.
-import {helm,REACH} from './helm.js?v=1f299a82ae99'
-import {motor,others,EDGE} from './motoring.js?v=1f299a82ae99'
-import {specOf,surfaceOf} from './vehicle-dynamics.js?v=1f299a82ae99'
-import {newTape,tapeOf,honk,park,HZ} from './driven.js?v=1f299a82ae99'
-import {eyesAboard} from './actors.js?v=1f299a82ae99'
-import {boxFree,dryAt} from './traffic.js?v=1f299a82ae99'
-import {heightAt} from './ground.js?v=1f299a82ae99'
-import {landOf} from './fleets.js?v=1f299a82ae99'
-import {streetAt} from './wayfinding.js?v=1f299a82ae99'
-import {near,viewOf,opens} from './seats.js?v=1f299a82ae99'
-import {onward,townOf,coming} from './onward.js?v=1f299a82ae99'
-import {chauffeur} from './chauffeur.js?v=1f299a82ae99'
-import {boat,pilot} from './boating.js?v=1f299a82ae99'
+import {helm,REACH} from './helm.js?v=a24778a34563'
+import {motor,others,EDGE,drivingSurface} from './motoring.js?v=a24778a34563'
+import {specOf} from './vehicle-dynamics.js?v=a24778a34563'
+import {newTape,tapeOf,honk,park,HZ} from './driven.js?v=a24778a34563'
+import {eyesAboard} from './actors.js?v=a24778a34563'
+import {boxFree,dryAt} from './traffic.js?v=a24778a34563'
+import {heightAt} from './ground.js?v=a24778a34563'
+import {landOf} from './fleets.js?v=a24778a34563'
+import {streetAt} from './wayfinding.js?v=a24778a34563'
+import {near,viewOf,opens} from './seats.js?v=a24778a34563'
+import {onward,townOf,coming} from './onward.js?v=a24778a34563'
+import {chauffeur} from './chauffeur.js?v=a24778a34563'
+import {boat,pilot} from './boating.js?v=a24778a34563'
 const {abs,min,max,exp,sin,cos,round,sign}=Math
-// What the road is like now.
-const roadOf=s=>surfaceOf({rain:max(s.rain??0,s.weather==='rain'?.6:0),snow:s.weather==='snow'?.8:0})
 let from='behind',ear=null
 // Two tones a third apart, as cars have, a deeper pair for what is heavy, and a bell.
 function toot(row){
@@ -43,7 +41,7 @@ export function takeWheel({world,ride,a,row,people,tell,leave,veil,shown,calm,tr
  // What it looks like goes along to the next map.
  tape.look??=a.look??a.seed;tape.paint??=a.paint??a.route?.paint;tape.paint2??=a.paint2??a.route?.paint2
  s0.drives=[...before,tape]
- const road=roadOf(s0),m=(afloat?boat.bind(null,row):motor.bind(null,spec,row,road))({x:a.x+(a.vx??0)*wait,z:a.z+(a.vz??0)*wait,angle:a.angle,speed:again?0:a.speed,way:a.way??0})
+ const road=afloat?null:drivingSurface(s0,a,world.city()?.population),m=(afloat?boat.bind(null,row):motor.bind(null,spec,row,road))({x:a.x+(a.vx??0)*wait,z:a.z+(a.vz??0)*wait,angle:a.angle,speed:again?0:a.speed,way:a.way??0})
  m.tell(tape,at)
  const guide=trip&&(afloat?pilot(trip.route,row):chauffeur(trip.route,spec,row,road,world.city().routes)),back=trip?s0.riding?.seat||ride.seats?.find(k=>k>0)||0:0
  let all=[],dist=0,yaw=a.angle,done=false,name='',asked=0,quiet=0,wide=1,lens=0
@@ -91,6 +89,10 @@ export function takeWheel({world,ride,a,row,people,tell,leave,veil,shown,calm,tr
    let city=townOf(world,s),tape=tapeOf(s,a.seed)
    if(!tape||!city)return leave(false)
    const seconds=min(passed,s.time-at)
+   // A shower can pass during a trip. Use the same grip to choose the
+   // speed, move the body and predict the unwritten part of its tape.
+   if(seconds>0&&!afloat)m.road=drivingSurface(s,{x:m.body.x,z:m.body.z,angle:m.body.angle,
+     lift:ride.last?.lift??a.lift,kind:a.kind,seed:a.seed},city.population)
    // The next map comes while one drives. A trip ends on the one where it began.
    if(seconds>0&&!guide&&!done){
      s.target[0]=m.body.x;s.target[2]=m.body.z
@@ -103,8 +105,7 @@ export function takeWheel({world,ride,a,row,people,tell,leave,veil,shown,calm,tr
    }
    if(seconds>0){
      const input={...hands.read(m.body.ahead)}
-     // Whoever takes the wheel in the middle of a trip has it.
-     if(guide)Object.assign(input,guide.drive(m.body,s.time))
+     if(guide)Object.assign(input,guide.drive(m.body,s.time,m.road))
      if(input.pressed?.(3))look(from==='behind'?'inside':'behind')
      if(input.pressed?.(1))out()
      if(input.pressed?.(2))sound()

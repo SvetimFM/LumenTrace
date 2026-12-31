@@ -1,4 +1,5 @@
-import {airOf,dustAt} from './air.js?v=1f299a82ae99'
+import {legendre} from './quadrature.js?v=a24778a34563'
+import {airOf,dustAt} from './air.js?v=a24778a34563'
 // The light of a clear sky, worked out once whenever the sun has moved. The
 // kernels only look it up.
 //
@@ -115,7 +116,11 @@ const place=(nodes,h)=>{let i=0;while(i<nodes.length-2&&nodes[i+1]<=h)i++;return
 
 // A straight way through the shells of the air, in pieces that are small where the
 // air is thick: distance, height, and the columns of matter up to each piece and in it.
-function way(h0,mu,count){
+function columns(n){
+ return {t:new Float64Array(n),h:new Float64Array(n),part:new Float64Array(n*kinds)}
+}
+const gauss=[.1127017,.5,.8872983],weights=[5/18,8/18,5/18]
+function way(h0,mu,count,scratch){
  const r=R+h0,b=r*mu,low2=r*r-b*b,ground=mu<0&&low2<R*R
  const far=ground?-b-sqrt(max(0,R*R-low2)):-b+sqrt((R+TOP)**2-low2),edge=[0]
  if(mu>=0)for(let i=1;i<=count;i++)edge.push(far*(i/count)**3)
@@ -124,11 +129,14 @@ function way(h0,mu,count){
   for(let i=1;i<=down;i++)edge.push(turn*(1-(1-i/down)**2.5))
   if(!ground)for(let i=1;i<=down;i++)edge.push(turn+(far-turn)*(i/down)**2.5)
  }
- const n=edge.length-1,t=new Float64Array(n),h=new Float64Array(n),part=new Float64Array(n*kinds),o=[0,0,0,0,0],height=t=>max(0,sqrt(r*r+t*t+2*b*t)-R)
+ const n=edge.length-1,{t,h,part}=scratch??columns(n),o=[0,0,0,0,0],height=t=>max(0,sqrt(r*r+t*t+2*b*t)-R)
  for(let i=0;i<n;i++){
   const a=edge[i],d=edge[i+1]-a
   // Three points of Gauss, so that a fog of 100 m is not stepped over.
-  for(const [x,w] of [[.1127017,5/18],[.5,8/18],[.8872983,5/18]]){matter(height(a+d*x),o);for(let j=0;j<kinds;j++)part[i*kinds+j]+=o[j]*d*w}
+  for(let k=0;k<3;k++){
+   matter(height(a+d*gauss[k]),o)
+   for(let j=0;j<kinds;j++)part[i*kinds+j]=(k?part[i*kinds+j]:0)+o[j]*d*weights[k]
+  }
   t[i]=a+d/2;h[i]=height(t[i])
  }
  return {n,t,h,part,ground,far,r,mu}
@@ -154,11 +162,46 @@ const bent=(h,a)=>{
  const up=e=>{e=max(0,e);return max(0,1/Math.tan((e+7.31/(e+4.4))*rad)/60)}
  return a>=0?airAt(h)*up(a):1.15*airAt((R+h)*cos(a*rad)-R)-airAt(h)*up(-a)
 }
+
+// Collect the two interpolation weights at each azimuth into a
+// single angular quadrature. The same row then serves every colour,
+// scattering order and weather. Store only its nonzero entries.
+function rings(w,angles,find,up,cosine){
+ const stop=w.n+(w.ground?1:0),turns=cosine.length/up.length
+ const rows=stop*up.length,capacity=rows*2*turns
+ const atRing=new (capacity<65536?Uint16Array:Uint32Array)(rows+1)
+ const column=new (angles.length<=256?Uint8Array:Uint16Array)(capacity)
+ const weight=new Float64Array(capacity),sum=new Float64Array(angles.length)
+ let row=0,k=0
+ for(let p=0;p<stop;p++){
+  const t=p<w.n?w.t[p]:w.far,h=p<w.n?w.h[p]:0,horizon=dip(h)
+  for(let s=0;s<up.length;s++){
+   const vertical=w.r*up[s]
+   let lo=angles.length,hi=0
+   for(let f=0;f<turns;f++){
+    const y=(vertical+t*cosine[s*turns+f])/(R+h)
+    // Each angular position has the same f32 precision as the sky grid.
+    const x=Math.fround(find(asin(max(-1,min(1,y)))+horizon)),j=min(x|0,angles.length-2),b=x-j
+    sum[j]+=1-b;sum[j+1]+=b
+    lo=min(lo,j);hi=max(hi,j+1)
+   }
+   for(let j=hi;j>=lo;j--)if(sum[j]){
+    column[k]=j;weight[k++]=sum[j];sum[j]=0
+   }
+   atRing[++row]=k
+  }
+ }
+ return {stop,atRing,columns:column.slice(0,k),values:weight.slice(0,k)}
+}
+
 function shape(q){
  if(shapes.has(q))return shapes.get(q)
  const angles=finer(steps,q),find=finder(angles),lights=finer(lightHeights,q),evens=finer(evenHeights,q),suns=angles.map((_,i)=>i).filter(i=>i%2===0)
  // The columns towards five strips of the disc of the sun, from every height.
- const strips=5,beam=new Float64Array(lights.length*angles.length*strips*(kinds+1)),o=[0,0,0,0,0]
+ const strips=5,beam=new Float64Array(lights.length*angles.length*strips*(kinds+1))
+ // A chord through the tangent uses two half grids. Round an odd
+ // request up by one. Only the columns survive this integration.
+ const samples=round(14*sqrt(q)),scratch=columns(samples+samples%2)
  lights.forEach((h,i)=>{
   const edge=-dip(h)/rad,seen=[]
   for(let a=edge;a<=90.6;a+=max(.02,min(1.5,.03+.12*(a-edge))))seen.push([a-bent(h,a),a])
@@ -170,32 +213,27 @@ function shape(q){
     let k=1;while(k<seen.length-1&&seen[k][0]<e)k++
     const slope=(seen[k][1]-seen[k-1][1])/(seen[k][0]-seen[k-1][0]),a=seen[k-1][1]+(e-seen[k-1][0])*slope
     beam[at]=min(1.3,slope)*[.13,.23,.28,.23,.13][s]
-    const w=way(h,sin(min(90,a)*rad),round(14*sqrt(q)))
+    const w=way(h,sin(min(90,a)*rad),samples,scratch)
     for(let p=0;p<w.n;p++)for(let c=0;c<kinds;c++)beam[at+1+c]+=w.part[p*kinds+c]
    }
   })
  })
  // Where the light comes from that evens out at a height.
- const legendre=n=>{const x=[],w=[];for(let i=0;i<n;i++){let z=cos(PI*(i+.75)/(n+.5)),d=1;for(let k=0;k<9;k++){let a=1,b=0;for(let j=0;j<n;j++){const c=b;b=a;a=((2*j+1)*z*b-j*c)/(j+1)}d=n*(z*a-b)/(z*z-1);z-=a/d}x.push((1+z)/2);w.push(1/((1-z*z)*d*d))}return x.map((v,i)=>[v,w[i]])}
- const turns=6*q,rays=[]
+ const turns=6*q,rays=[],azimuth=Array.from({length:turns},(_,f)=>cos((f+.5)*PI/turns))
  evens.forEach((h,i)=>{
   const edge=-sin(dip(h)),list=[]
   for(const [x,w] of legendre(6*q))list.push([x*x,2*x*w])
   for(const [x,w] of legendre(4*q))list.push([edge-(1+edge)*x*x,(1+edge)*2*x*w])
   if(h)for(const [x,w] of legendre(2*q))list.push([edge*x,-edge*w])
+  const horizon=dip(h),up=suns.map(j=>sin(angles[j]-horizon)),side=suns.map(j=>abs(cos(angles[j]-horizon)))
+  const cosine=new Float64Array(suns.length*turns)
   for(const [mu,weight] of list){
-   const w=way(h,mu,16*q),stop=w.n+(w.ground?1:0),where=new Float32Array(suns.length*turns*stop)
-   suns.forEach((node,s)=>{
-    const e=angles[node]-dip(h),up=sin(e),side=abs(cos(e)),across=sqrt(max(0,1-mu*mu))
-    for(let f=0;f<turns;f++){
-     const c=cos((f+.5)*PI/turns)*side*across+mu*up
-     for(let p=0;p<stop;p++){
-      const t=p<w.n?w.t[p]:w.far,height=p<w.n?w.h[p]:0
-      where[(s*turns+f)*stop+p]=find(asin(max(-1,min(1,(w.r*up+t*c)/(R+height))))+dip(height))
-     }
-    }
-   })
-   rays.push({i,mu,weight,way:w,stop,where,at:Array.from(w.h,h=>place(evens,h))})
+   const w=way(h,mu,16*q),across=sqrt(max(0,1-mu*mu))
+   for(let s=0;s<suns.length;s++)for(let f=0;f<turns;f++){
+    cosine[s*turns+f]=azimuth[f]*side[s]*across+mu*up[s]
+   }
+   const quadrature=rings(w,angles,find,up,cosine)
+   rays.push({i,mu,weight,way:w,...quadrature,at:Array.from(w.h,h=>place(evens,h))})
   }
  })
  const made={q,angles,find,lights,evens,suns,beam,strips,turns,rays};shapes.set(q,made);return made
@@ -231,7 +269,7 @@ export function airLight({haze=0,ground=.2,height=2,q=1,bands=camera}={}){
  for(let order=1;order<=orders;order++){
   const next=new Float64Array(E*A*n),down=new Float64Array(A*n),out=new Float64Array(A*n)
   g.rays.forEach((ray,r)=>{
-   const send=ways[r],{stop,where,i}=ray
+   const send=ways[r],{stop,atRing,columns,values,i}=ray
    for(let p=0;p<stop;p++){
     // All heights of the sun at once for this piece of the way.
     if(p<ray.way.n){
@@ -239,17 +277,26 @@ export function airLight({haze=0,ground=.2,height=2,q=1,bands=camera}={}){
      for(let j=0,c=0;j<A;j++)for(let k=0;k<n;k++,c++)slice[c]=(source[lo+c]*(1-f)+source[hi+c]*f)*send[p*n+k]
     }else for(let j=0,c=0;j<A;j++)for(let k=0;k<n;k++,c++)slice[c]=soilLight[c]*send[p*n+k]
     for(let s=0;s<g.suns.length;s++){
-     sum.fill(0)
-     for(let f=0;f<g.turns;f++){
-      const x=where[(s*g.turns+f)*stop+p],a=min(A-2,x|0),b=x-a,lo=a*n
-      for(let k=0;k<n;k++)sum[k]+=slice[lo+k]+(slice[lo+n+k]-slice[lo+k])*b
-     }
+     const row=p*g.suns.length+s,from=atRing[row],end=atRing[row+1]
      const at=g.suns[s]*n,w=ray.weight/g.turns
-     for(let k=0;k<n;k++){
-      next[i*A*n+at+k]+=sum[k]*w/2
-      if(!i&&ray.mu>0)down[at+k]+=sum[k]*w*2*PI*ray.mu
-      if(i===E-1&&ray.mu<0)out[at+k]-=sum[k]*w*2*PI*ray.mu
+     const l0=columns[from]*n,d0=values[from]
+     if(end===from+2){
+      const l1=columns[from+1]*n,d1=values[from+1]
+      for(let k=0;k<n;k++)sum[k]=slice[l0+k]*d0+slice[l1+k]*d1
+     }else if(end===from+3){
+      const l1=columns[from+1]*n,d1=values[from+1],l2=columns[from+2]*n,d2=values[from+2]
+      for(let k=0;k<n;k++)sum[k]=slice[l0+k]*d0+slice[l1+k]*d1+slice[l2+k]*d2
+     }else{
+      for(let k=0;k<n;k++)sum[k]=slice[l0+k]*d0
+      for(let j=from+1;j<end;j++){
+       const lo=columns[j]*n,weight=values[j]
+       for(let k=0;k<n;k++)sum[k]+=slice[lo+k]*weight
+      }
      }
+     const start=i*A*n+at
+     for(let k=0;k<n;k++)next[start+k]+=sum[k]*w/2
+     if(!i&&ray.mu>0)for(let k=0;k<n;k++)down[at+k]+=sum[k]*w*2*PI*ray.mu
+     if(i===E-1&&ray.mu<0)for(let k=0;k<n;k++)out[at+k]-=sum[k]*w*2*PI*ray.mu
     }
    }
   })
@@ -271,39 +318,71 @@ export function airLight({haze=0,ground=.2,height=2,q=1,bands=camera}={}){
  return {g,o,bands,haze,height,light,even:total,floorLight,outward,soil}
 }
 
-// What a row of the sky sees, already in the colours of the camera, for every
-// height of the sun: air, narrow peak, wide lobe, light sent back, even light.
-const terms=5
+// For a given hour the 32 directions of a row share almost all
+// their sun angles. Keep eight neighbours per height and project
+// the spectrum into the camera only when a direction needs it.
+const terms=5,channels=3*terms,slots=8
 export function gaze(air,slopes,count=28){
- const {g,o,bands,light,even,height}=air,{n}=o,A=g.angles.length,W=bands.weight,size=A*terms*3
+ const {g,o,height}=air,{n}=o
  return slopes.map(mu=>{
-  const w=way(height,mu,count),data=new Float32Array(w.n*size),each=new Float64Array(terms*n)
+  const w=way(height,mu,count),each=new Float64Array(w.n*terms*n)
+  const levels=new Float64Array(4*w.n)
   arriving(w,o,(p,left)=>{
    for(let m=0;m<terms;m++)for(let k=0;k<n;k++){
     let x=0;for(let j=0;j<4;j++)x+=(m<4?o.first[m]:o.even)[j*n+k]*w.part[p*kinds+j]
-    each[m*n+k]=x*left[k]
+    each[(p*terms+m)*n+k]=x*left[k]
    }
-   const at=place(g.lights,w.h[p]),a=floor(min(at,g.lights.length-1.001)),f=at-a,bt=place(g.evens,w.h[p]),b=floor(min(bt,g.evens.length-1.001)),e=bt-b
-   for(let j=0;j<A;j++)for(let k=0;k<n;k++){
-    const c=j*n+k,sun=light[a*A*n+c]*(1-f)+light[(a+1)*A*n+c]*f,all=even[b*A*n+c]*(1-e)+even[(b+1)*A*n+c]*e
-    for(let m=0;m<terms;m++){
-     const v=each[m*n+k]*(m<4?sun:all),to=p*size+(j*terms+m)*3
-     data[to]+=v*W[0][k];data[to+1]+=v*W[1][k];data[to+2]+=v*W[2][k]
-    }
-   }
+   const at=place(g.lights,w.h[p]),a=floor(min(at,g.lights.length-1.001))
+   const bt=place(g.evens,w.h[p]),b=floor(min(bt,g.evens.length-1.001))
+   levels.set([a,at-a,b,bt-b],4*p)
   })
-  return {mu,w,data,dips:Array.from(w.h,dip)}
+  return {mu,w,each,levels,dips:Float64Array.from(w.h,dip),
+    data:new Float32Array(w.n*slots*channels),tags:new Uint16Array(w.n*slots)}
  })
+}
+function project(air,row,p,j){
+ const slot=p*slots+j%slots,to=slot*channels
+ if(row.tags[slot]===j+1)return to
+ const {data,levels,each}=row,{light,even}=air,W=air.bands.weight,n=air.o.n,A=air.g.angles.length*n
+ const red=W[0],green=W[1],blue=W[2]
+ const a=levels[4*p]*A+j*n,f=levels[4*p+1],base=levels[4*p+2]*A+j*n,e=levels[4*p+3]
+ data.fill(0,to,to+channels)
+ for(let k=0;k<n;k++){
+  const sun=light[a+k]*(1-f)+light[a+A+k]*f,all=even[base+k]*(1-e)+even[base+A+k]*e
+  const r=red[k],g=green[k],b=blue[k]
+  for(let m=0,z=p*terms*n+k,i=to;m<terms;m++,z+=n,i+=3){
+   const v=each[z]*(m<4?sun:all)
+   data[i]+=v*r;data[i+1]+=v*g;data[i+2]+=v*b
+  }
+ }
+ row.tags[slot]=j+1
+ return to
+}
+// Integrate all azimuths of one elevation together. Neighbouring
+// azimuths often need exactly the same two samples at this height.
+function integrateRow(air,row,up,directions,out){
+ const {find}=air.g,{w,data}=row,width=directions.length,vertical=w.r*up
+ out.fill(0)
+ for(let p=0;p<w.n;p++){
+  const h=R+w.h[p],t=w.t[p],dip=row.dips[p]
+  let prior=-1,lo=0,hi=0
+  for(let i=0;i<width;i++){
+   const x=find(asin(max(-1,min(1,(vertical+t*directions[i])/h)))+dip),a=x|0,b=x-a
+   if(a!==prior){lo=project(air,row,p,a);hi=project(air,row,p,a+1);prior=a}
+   const at=i*channels
+   for(let j=0;j<channels;j+=3){
+    const r=data[lo+j],g=data[lo+j+1],v=data[lo+j+2]
+    out[at+j]+=r+(data[hi+j]-r)*b
+    out[at+j+1]+=g+(data[hi+j+1]-g)*b
+    out[at+j+2]+=v+(data[hi+j+2]-v)*b
+   }
+  }
+ }
 }
 // The light from one row at an azimuth, as the five sums above.
 export function look(air,row,alt,turn,to){
- const {find}=air.g,size=terms*3,A=air.g.angles.length*size,{w,data,mu}=row
- const up=sin(alt),c=mu*up+sqrt(1-mu*mu)*cos(alt)*turn
- to.fill(0)
- for(let p=0;p<w.n;p++){
-  const x=find(asin(max(-1,min(1,(w.r*up+w.t[p]*c)/(R+w.h[p]))))+row.dips[p]),a=x|0,b=x-a,i=p*A+a*size
-  for(let j=0;j<size;j++)to[j]+=data[i+j]+(data[i+size+j]-data[i+j])*b
- }
+ const up=sin(alt),c=row.mu*up+sqrt(1-row.mu*row.mu)*cos(alt)*turn
+ integrateRow(air,row,up,[c],to)
  return c
 }
 // Put them together: the whole light, or without the narrow peak.
@@ -319,6 +398,7 @@ const glow=mu=>nightSky/sqrt(1-(1-mu*mu)*(R/(R+90000))**2)*exp(-.12*(1/(mu+.05)-
 
 const kept=new Map(),rowsAt=Array.from({length:high},(_,i)=>{const t=i/(high-1);return t*t*(2-t*t)})
 const cosines=Array.from({length:wide},(_,i)=>1-2*(i/(wide-1))**2)
+const arc=cosines.map((_,i)=>acos(cosines[min(i+1,wide-1)])-acos(cosines[max(i-1,0)]))
 function weather(haze,ground,height){
  // Fifty steps of haze: a slow change of the weather meets the same air again.
  haze=round(min(1,max(0,haze))*50)/50
@@ -331,17 +411,22 @@ function weather(haze,ground,height){
 }
 const luma=c=>.2126*c[0]+.7152*c[1]+.0722*c[2]
 export function skyTable({alt,haze=0,ground=.2,height=2,night=1}){
- const air=weather(haze,ground,height),to=new Float64Array(terms*3),seen=new Float64Array(wide*high*3),sky=[0,0,0],peaks=[]
+ const air=weather(haze,ground,height),seen=new Float64Array(wide*high*3),sky=[0,0,0],peaks=[]
+ const up=sin(alt),directions=new Float64Array(wide),sums=new Float64Array(wide*channels)
+ const points=Array.from({length:wide},(_,i)=>sums.subarray(i*channels,(i+1)*channels))
  const low=[1e9,1e9,1e9],top=[-1e9,-1e9,-1e9]
  for(let y=0;y<high;y++){
   const mu=rowsAt[y],t=y/(high-1),dark=night*glow(mu),band=(y&&y<high-1?1:.5)/(high-1)*4*t*(1-t*t)*mu
+  const side=sqrt(1-mu*mu)*cos(alt)
+  for(let x=0;x<wide;x++)directions[x]=mu*up+side*cosines[x]
+  integrateRow(air,air.rows[y],up,directions,sums)
   for(let x=0;x<wide;x++){
-   const c=look(air,air.rows[y],alt,cosines[x],to),v=together(to,c,false),i=(y*wide+x)*3
+   const to=points[x],c=directions[x],v=together(to,c,false),i=(y*wide+x)*3
    // A very red light lies outside sRGB. It keeps a trace of every colour.
    v[0]+=1.05*dark;v[1]+=dark;v[2]+=.85*dark
-   const least=.002*max(...v),edge=x?acos(cosines[x-1]):0,after=x<wide-1?acos(cosines[x+1]):PI
+   const least=.002*max(...v)
    if(!x)peaks[y]=[0,1,2].map(j=>to[3+j]*henyey(peakG,1)/max(least,v[j]))
-   for(let j=0;j<3;j++){v[j]=max(least,v[j]);sky[j]+=v[j]*band*(after-edge)}
+   for(let j=0;j<3;j++){v[j]=max(least,v[j]);sky[j]+=v[j]*band*arc[x]}
    seen[i]=log(v[1]);seen[i+1]=log(v[0]/v[1]);seen[i+2]=log(v[2]/v[1])
    for(let j=0;j<3;j++){low[j]=min(low[j],seen[i+j]);top[j]=max(top[j],seen[i+j])}
   }
@@ -358,6 +443,58 @@ export function skyTable({alt,haze=0,ground=.2,height=2,night=1}){
  result.ground=result.sky.map((v,j)=>v+result.sun[j]*max(0,sin(alt)))
  return result
 }
+// Diffuse irradiance from a mirror-symmetric atmosphere. For a unit
+// surface normal (x,y,z) with x towards the sun in plan, the transport
+// kernel is max(0,t), t = xX + yY + zZ. Its Legendre expansion through
+// degree six, written in ordinary powers, has only five nonzero terms.
+// Pair the two directions with opposite Z, then replace z² by 1-x²-y².
+// This leaves 18 coefficients, shared by all the normals on screen.
+let cosineBasis
+function basis(){
+ const out=new Float64Array(wide*high*18)
+ const power=[175,2048,4725,0,-5775,0,3003],offset=[0,1,3,0,6,0,11]
+ const factorial=[1,1,2,6,24,120,720]
+ function ways(n,a,b){return factorial[n]/(factorial[a]*factorial[b]*factorial[n-a-b])}
+ for(let j=1;j<high-1;j++)for(let i=0;i<wide;i++){
+   const t=j/(high-1),Y=rowsAt[j],X=sqrt(1-Y*Y)*cosines[i],zz=max(0,1-Y*Y-X*X)
+   // Trapezoidal weights in azimuth and sine of elevation. Both
+   // ends of the elevation warp have zero Jacobian.
+   const area=arc[i]*4*t*(1-t*t)/(high-1)
+   const start=18*(j*wide+i)
+   for(const d of [0,1,2,4,6])for(let h=0;2*h<=d;h++)for(let a=0;a<=d-2*h;a++){
+     const b=d-a-2*h
+     const v=area*power[d]/4096*ways(d,a,b)*X**a*Y**b*zz**h
+     for(let k=0;k<=h;k++)for(let l=0;l<=h-k;l++){
+       const order=a+b+2*(k+l)
+       out[start+offset[order]+b+2*l]+=v*ways(h,k,l)*((k+l)&1?-1:1)
+     }
+   }
+ }
+ return out
+}
+// Integrate the actual quantised sky, including forward scatter.
+// Ratios to the horizontal irradiance are independent of exposure.
+export function skyMoments(t,alt){
+ const weights=cosineBasis??=basis()
+ const c=cos(alt),s=sin(alt),p=new Float64Array(54)
+ for(let j=1;j<high-1;j++){
+   const y=rowsAt[j],r=c*sqrt(1-y*y)
+   for(let i=0;i<wide;i++){
+     const k=j*wide+i,w=t.table[k]
+     const h=peakSize/(peakSize+max(0,1-y*s-r*cosines[i])),lobe=h*sqrt(h)
+     const v=exp(t.low[0]+t.step[0]*(w>>12))
+     const R=v*exp(t.low[1]+t.step[1]*(w>>6&63))*(1+t.peak[0]*lobe)/t.sky[0]
+     const G=v*(1+t.peak[1]*lobe)/t.sky[1]
+     const B=v*exp(t.low[2]+t.step[2]*(w&63))*(1+t.peak[2]*lobe)/t.sky[2]
+     for(let m=0;m<18;m++){
+       const u=weights[18*k+m]
+       p[3*m]+=u*R;p[3*m+1]+=u*G;p[3*m+2]+=u*B
+     }
+   }
+ }
+ return p
+}
+
 // The disc through the air, on a surface that faces it.
 function beam(air,alt){
  const {g,o,bands}=air,x=g.find(alt),a=x|0,sun=[0,0,0]

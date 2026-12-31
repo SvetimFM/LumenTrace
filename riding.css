@@ -43,6 +43,46 @@
  .rideSheet{bottom:70px}
 }
 @media(prefers-reduced-motion:reduce){.rideCard,.rideSheet{animation:none}}
+/* Keep both sides of the bench in reach without covering the bow. */
+.rideBar:has(.rideTrim){flex-wrap:wrap;max-width:426px}
+.rideBar:has(.rideTrim) div{flex:1;min-width:0;overflow:hidden}
+.rideBar:has(.rideTrim) strong,.rideBar:has(.rideTrim) .rideWhere{overflow:hidden;text-overflow:ellipsis}
+.rideTrim{display:flex;align-items:center;width:100%;border-top:1px solid #ffffff29;padding-top:5px;margin-top:1px;gap:8px}
+#ride .rideTrim button{flex:1;background:#ffffff15;height:44px;touch-action:manipulation}
+#ride .rideTrim button:hover{background:#ffffff24}
+#ride .rideTrim button.loaded{color:#1a0d05;background:#ff904b}
+.rideHeelRead{display:flex;justify-content:center;align-items:center;gap:5px;min-width:82px;color:#ffe9d9}
+.rideLevel,.rideLevel svg{width:31px;height:31px}
+.rideHeel{font-variant-numeric:tabular-nums;font-size:14px;min-width:4ch}
+.riding:has(.rideTrim) .heard{bottom:141px}
+.riding:has(.rideTrim) .rideMenu{bottom:144px}
+.calm #view:has(.rideTrim) .heard{bottom:calc(var(--front-dock,120px) + 128px)}
+.calm #view:has(.rideTrim) .rideMenu{bottom:calc(var(--front-dock,120px) + 128px)}
+@media(min-width:520px){
+ .rideBar:has(.rideTrim){flex-wrap:nowrap;width:min(710px,calc(100% - 28px));max-width:none;box-sizing:border-box}
+ .rideTrim{width:auto;order:1;padding:0;margin:0 4px 0 0;border:0}
+ #ride .rideBar:has(.rideTrim) .rideOut{order:2}
+ .calm #view:has(.rideTrim) .heard,.calm #view:has(.rideTrim) .rideMenu{bottom:calc(var(--front-dock,120px) + 80px)}
+}
+@media(min-width:520px) and (max-width:670px){
+ .rideBar:has(.rideTrim) i{display:none}
+ .rideTrim{gap:4px}
+ #ride .rideBar:has(.rideTrim) button{padding:0 9px}
+ .rideHeelRead{min-width:66px;gap:2px}
+}
+@media(max-width:360px){
+ .rideBar:has(.rideTrim) i{display:none}
+ .rideBar:has(.rideTrim) div{padding-left:4px}
+}
+@media(max-height:540px){
+ body:has(.rideTrim) #frontLine{display:none}
+ #ride:has(.rideTrim) .rideMenu div{max-height:22vh}
+}
+@media(max-width:560px){
+ .rideBar:has(.rideTrim){margin:auto;padding-left:6px}
+ .rideBar:has(.rideTrim) i{margin-right:1px}
+ #ride .rideBar:has(.rideTrim) button{padding:0 9px}
+}
 /* At the wheel. */
 .rideCard p{display:flex;align-items:center;gap:9px;margin:3px 12px 3px 8px;font-weight:560}
 .rideCard p svg{width:30px;height:30px}

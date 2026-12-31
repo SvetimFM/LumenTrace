@@ -3,16 +3,17 @@
 // the ways lead where boats keep: on the right, clear of the banks. Boats lie along
 // the banks too. Where there is water and what crosses it is mapped, which way
 // somebody takes and that a boat lies there is assumed. Metres.
-import {survey} from './fabric.js?v=1f299a82ae99'
-import {raisedWays,jetties} from './pavement.js?v=1f299a82ae99'
-import {compile,drawn,lanesAlong,prepare,rides} from './ways.js?v=1f299a82ae99'
-import {dotted} from './chains.js?v=1f299a82ae99'
-import {vehicles} from './vehicles.js?v=1f299a82ae99'
-import {fleetAt,vehicleFor} from './fleets.js?v=1f299a82ae99'
-import {lotSeed} from './architecture.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
-import {overlap} from './contact.js?v=1f299a82ae99'
-import {boxFree} from './traffic.js?v=1f299a82ae99'
+import {channelsIn,covers} from './famous.js?v=a24778a34563'
+import {survey} from './fabric.js?v=a24778a34563'
+import {raisedWays,jetties} from './pavement.js?v=a24778a34563'
+import {compile,drawn,lanesAlong,prepare,rides} from './ways.js?v=a24778a34563'
+import {dotted} from './chains.js?v=a24778a34563'
+import {vehicles} from './vehicles.js?v=a24778a34563'
+import {fleetAt,vehicleFor} from './fleets.js?v=a24778a34563'
+import {lotSeed} from './architecture.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
+import {overlap} from './contact.js?v=a24778a34563'
+import {boxFree} from './traffic.js?v=a24778a34563'
 const {abs,min,max,floor,ceil,round,hypot,sin,cos,atan2,sqrt,PI}=Math
 // The grid, how far it reaches, the least half width of a canal that somebody
 // sails through, and what a bridge takes away from the air under it.
@@ -59,7 +60,7 @@ function distances(dry){
 }
 // Bridges, steps and landing stages, each with the air below it.
 function crossings(g,map){
- const out=raisedWays(g,map).spans.map(q=>({...q,air:max(0,min(q.y0,q.y1)-DECK)}))
+ const {spans,ways}=raisedWays(g,map),out=spans.filter(s=>!ways[s.n].famous).map(q=>({...q,air:max(0,min(q.y0,q.y1)-DECK-(g.canalLevel??0))}))
  for(const {half,p} of jetties(g,map))for(let i=2;i<p.length;i+=2){
    const x=p[i-2],z=p[i-1],l=hypot(p[i]-x,p[i+1]-z)
    if(l>.05)out.push({x,z,dx:(p[i]-x)/l,dz:(p[i+1]-z)/l,l,half,air:0})
@@ -71,25 +72,34 @@ const skies=new WeakMap()
 function sky(g){
  let air=skies.get(g)
  if(air)return air
- const map=survey(g),near=(x,z,r)=>abs(x)<REACH+r&&abs(z)<REACH+r
+ const map=survey(g),channels=channelsIn(g),near=(x,z,r)=>abs(x)<REACH+r&&abs(z)<REACH+r
  air=new Float32Array(N*N)
  for(const [,p] of g.water)fill(p,k=>{air[k]=99})
  const under=(p,h)=>fill(p,k=>{air[k]=min(air[k],h)})
  // Houses stand in the water, a roof without walls leaves room below its eaves.
  for(const lot of map.lots)if(near(lot.X,lot.Z,lot.reach)){
+   if(channels.some(({q})=>hypot(lot.X-q.x,lot.Z-q.z)<lot.reach+q.foot.w&&covers(g,lot)===q))continue
    const low=lot.f.open?lot.eave-.6:lot.base
-   under(lot.p,low<1.4?0:low)
+   under(lot.p,low<1.4?0:low-(g.canalLevel??0))
  }
  for(const [kind,p] of g.areas??[])if(kind==='pier'||kind==='platform')under(p,0)
  for(const {x,z,dx,dz,l,half,air} of crossings(g,map))if(near(x,z,l))under(board(x,z,dx,dz,l,half+.5),air)
- skies.set(g,air)
- return air
+ // Across the projected square the soffit descends toward the nearest pier.
+ for(const {p,air:below} of channels)fill(p,k=>{
+   air[k]=min(air[k],below(middle(k/N|0),middle(k%N),CELL*Math.SQRT1_2))
+ })
+ const result={air,channels}
+ skies.set(g,result)
+ return result
 }
 export function chart({map,boundaries}){
- const air=sky(map).slice(),a=boundaries??[]
+ const {air:base,channels}=sky(map),air=base.slice(),a=boundaries??[]
  // Posts and whatever else stands in the water.
  for(let i=0;i<a.length;i+=6)if(abs(a[i])<REACH&&abs(a[i+1])<REACH&&air[cellOf(a[i])*N+cellOf(a[i+1])]){
    const [x,z,w,l,c,d]=a.slice(i,i+6),L=max(CELL/2,l)
+   // The street barriers over a vault, including the walls of shops on
+   // the steps, end at the deck. Its actual piers are in the chart above.
+   if(channels.some(q=>q.air(x,z,.5)<Infinity))continue
    air[cellOf(x)*N+cellOf(z)]=0
    fill(board(x-d*L,z-c*L,d,c,2*L,max(CELL/2,w)),k=>{air[k]=0})
  }

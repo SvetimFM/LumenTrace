@@ -6,30 +6,30 @@
 //
 // Three steps, because a city is built in this order: chambers() chooses the
 // rooms, openLots() cuts the walls that raise() draws, buildRooms() draws the rooms.
-import {FRONT,DRUM,settleRooms,isOpen,outOf,within,hasDoor,sameLine,crossing} from './premises.js?v=1f299a82ae99'
-import {isPublic,leafOf,stepsOf} from './gates.js?v=1f299a82ae99'
-import {hallOf,windowsOf,glaze,paneArea} from './halls.js?v=1f299a82ae99'
-import {furnish} from './furnish.js?v=1f299a82ae99'
-import {nameOf} from './things.js?v=1f299a82ae99'
-import {interiors,uses} from './interiors.js?v=1f299a82ae99'
-import {THING_FORM} from './catalogue.js?v=1f299a82ae99'
-import {drawnAt,finish,setPart,surface} from './parts.js?v=1f299a82ae99'
-import {substances,substanceId} from './substance.js?v=1f299a82ae99'
-import {floorAt,raiseFloor} from './pavement.js?v=1f299a82ae99'
-import {heightAt} from './ground.js?v=1f299a82ae99'
-import {sunlight} from './mapdata.js?v=1f299a82ae99'
-import {survey,coarse} from './fabric.js?v=1f299a82ae99'
-import {around,covering,cellAt,put,spread,boundsOf} from './cells.js?v=1f299a82ae99'
-import {extents} from './solids.js?v=1f299a82ae99'
-import {knownRooms} from './district-views.js?v=1f299a82ae99'
-import {sides} from './passages.js?v=1f299a82ae99'
-import {lotSeed,roofPlan} from './architecture.js?v=1f299a82ae99'
-import {glowOf,luxPerUnit} from './practical.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
-import {houseBehind,flatsOn,bandsOf,drawBand,drawShell,drawWell,drawStairs,drawGuard,drawShut,drawShed,drawShaft,cabinOf as cabin,hatchOf,shedOf,floorIn,leafOf as flatLeaf,THICK} from './upstairs.js?v=1f299a82ae99'
-import {storeyAt,storeyOf} from './storeys.js?v=1f299a82ae99'
-import {furnishRoof} from './rooftops.js?v=1f299a82ae99'
-import {inside} from './mapdata.js?v=1f299a82ae99'
+import {FRONT,DRUM,settleRooms,isOpen,outOf,within,hasDoor,sameLine,crossing} from './premises.js?v=a24778a34563'
+import {isPublic,leafOf,stepsOf} from './gates.js?v=a24778a34563'
+import {hallOf,windowsOf,glaze,paneArea} from './halls.js?v=a24778a34563'
+import {furnish} from './furnish.js?v=a24778a34563'
+import {nameOf} from './things.js?v=a24778a34563'
+import {interiors,uses} from './interiors.js?v=a24778a34563'
+import {THING_FORM} from './catalogue.js?v=a24778a34563'
+import {drawnAt,finish,setPart,surface} from './parts.js?v=a24778a34563'
+import {substances,substanceId} from './substance.js?v=a24778a34563'
+import {floorAt,raiseFloor} from './pavement.js?v=a24778a34563'
+import {heightAt} from './ground.js?v=a24778a34563'
+import {sunlight} from './mapdata.js?v=a24778a34563'
+import {survey,coarse} from './fabric.js?v=a24778a34563'
+import {around,covering,cellAt,put,spread,boundsOf} from './cells.js?v=a24778a34563'
+import {extents} from './solids.js?v=a24778a34563'
+import {knownRooms} from './district-views.js?v=a24778a34563'
+import {sides} from './passages.js?v=a24778a34563'
+import {lotSeed,roofPlan} from './architecture.js?v=a24778a34563'
+import {glowOf,luxPerUnit} from './practical.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
+import {houseBehind,flatsOn,bandsOf,drawBand,drawShell,drawWell,drawStairs,drawGuard,drawShut,drawShed,drawShaft,cabinOf as cabin,hatchOf,shedOf,floorIn,leafOf as flatLeaf,THICK} from './upstairs.js?v=a24778a34563'
+import {storeyAt,storeyOf} from './storeys.js?v=a24778a34563'
+import {furnishRoof} from './rooftops.js?v=a24778a34563'
+import {inside} from './mapdata.js?v=a24778a34563'
 const {abs,min,max,floor,round,sin,cos,atan2,hypot,PI}=Math
 const RAD=PI/180
 
@@ -44,22 +44,43 @@ const LARGE=130,PART=8
 // one take. For less than BARE most rooms are not to be had.
 const ROOM=6000,ROOMS=24,SHELL=70,BARE=600
 
+// A site belongs to one cell. Test the neighbouring square only when
+// the camera changes cells, keeping the same reach at diagonal corners.
+// Only this eligibility test is spatial. Opening hours and known rooms
+// can still change while the camera stands still.
 const cellsOf=new WeakMap()
+const radius=Math.ceil(REACH/CELL)+1
+function nearRooms(g,i,j){
+ let cells=cellsOf.get(g)
+ if(!cells){
+   const rows=new Map()
+   function site(x,z){
+     const k=round(z/CELL)
+     let row=rows.get(k)
+     if(!row)rows.set(k,row=new Set())
+     row.add(round(x/CELL))
+   }
+   for(const [,x,z] of g.shops??[])site(x,z)
+   for(const [x,z] of g.things?.subway??[])site(x,z)
+   for(const [h,p,,,,f] of g.buildings)if(isPublic(f?.use)||h>5.2)for(let a=0;a<p.length;a+=2)site(p[a],p[a+1])
+   cellsOf.set(g,cells={rows})
+ }
+ if(i===cells.i&&j===cells.j)return cells.near
+ cells.i=i;cells.j=j
+ for(let z=-radius;z<=radius;z++){
+   const row=cells.rows.get(j+z)
+   if(row)for(let x=-radius;x<=radius;x++)if(row.has(i+x))return cells.near=true
+ }
+ return cells.near=false
+}
 // Which rooms a view has, as a part of its key: the cell of the camera and half
 // an hour of the week, or the room in which the camera is. null where no rooms
 // are near. The page asks this for every frame.
 export function roomCell(g,s,height){
  if(!(g?.version>=2))return null
  const [x,eye,z]=s.target
- let cells=cellsOf.get(g)
- if(!cells){
-   cellsOf.set(g,cells=new Set())
-   const n=Math.ceil(REACH/CELL)+1,beside=(X,Z)=>{for(let i=-n;i<=n;i++)for(let j=-n;j<=n;j++)cells.add((round(X/CELL)+i)+':'+(round(Z/CELL)+j))}
-   for(const [,X,Z] of [...g.shops??[],...(g.things?.subway??[]).map(p=>[0,...p])])beside(X,Z)
-   for(const [h,p,,,,f] of g.buildings)if(isPublic(f?.use)||h>5.2)for(let i=0;i<p.length;i+=2)beside(p[i],p[i+1])
- }
  const i=round(x/CELL),j=round(z/CELL)
- if(height>9?!indoorsHigh(g,x,z,height):!cells.has(i+':'+j))return null
+ if(height>9?!indoorsHigh(g,x,z,height):!nearRooms(g,i,j))return null
  const time=(s.hour??12)+(s.time||0)/3600,day=floor(Date.parse(s.date)/864e5)+floor(time/24),hour=floor(2*(time-24*floor(time/24)))/2,weekday=((day+4)%7+7)%7,light=daylight(g,s.date,hour)
  // Whoever is in a room keeps it, also when it closes. The part of a large
  // one that is near has everything in it.
@@ -168,7 +189,7 @@ export function chambers(s,g,view,shops,ground){
        const [x,z]=outOf(room.q,o.u,o.v),r=hypot(x-cell.x,z-cell.z)
        return own&&share===1||r<CLOSE*sharp*share?2:own&&share||r<MIDDLE*sharp*share?1:0
      }
-     const cost=items.reduce((n,o)=>n+o.o.row.cost[level(o)]+(o.cord>0?1:0),SHELL+hallCost(room,shops.country,map,share>.6))
+     const cost=items.reduce((n,o)=>n+o.o.row.cost[level(o)]+(o.cord>0?1:0),SHELL+screenCost(room)+hallCost(room,shops.country,map,share>.6))
      if(cost>left)continue
      left-=cost;n.level=level;n.fine=far<MIDDLE*sharp;n.clear=share>.6;real.set(room.q,Object.assign(room,{y}))
      break
@@ -363,7 +384,19 @@ const TABLE=.8,SHARE=.55,OUTDOORS=[56,325],SIGNS=49,LEAST=.35,DIM=.1,MOST=4
 const WHITE=5400,seen=kelvin=>2/(1/kelvin+1/WHITE)
 // How much of the open sky there is behind the front of a room: about as much as
 // it has glass for every square metre of its walls, floor and ceiling.
-const skyIn=({q,a,b,d,top,glass,bright})=>bright??(q.over==='portal'?.12:min(.6,.08+1.28*2*q.w*max(0,glass-FRONT.sill)/(2*(b-a)*d+2*top*(b-a+d))))
+// A privacy screen leaves glass above and below eye level. Doors stay
+// clear. Deduct the covered area when sizing the lamps, including at night.
+const screenCost=room=>room.kind?.privacy?3*room.bays.length:0
+function skyIn({q,a,b,d,top,glass,bright,kind,bays}){
+ if(bright!=null)return bright
+ if(q.over==='portal')return .12
+ let area=2*q.w*max(0,glass-FRONT.sill)
+ if(kind.privacy){
+   const [low,high]=kind.privacy,span=max(0,min(glass,high)-max(FRONT.sill,low))
+   for(const p of bays)if(!p.door)area-=span*max(0,p.wide-.16)
+ }
+ return min(.6,.08+1.28*max(0,area)/(2*(b-a)*d+2*top*(b-a+d)))
+}
 // A few lamps of the list stand for all that hang there. Where they are bare,
 // they would burn a spot into the ceiling above each of the few, and one of a
 // row of spotlights would throw the shadow of its own housing on the wall. So
@@ -576,6 +609,11 @@ function drawRoom(A,box,room,all,levelAt,fine,country,lit){
      }
      from(u0+.08,u1-.08,0,sill,line,face,paint)
      from(u0+.08,u1-.08,sill,glass,.063,.067,PANE)
+     if(kind.privacy){
+       const [low,high]=kind.privacy,l=max(sill,low),h=min(high,glass)
+       from(u0+.08,u1-.08,l,h,.017,.021,finish(substanceId('linen'),0xe2d4bd))
+       if(fine)for(const v of [l,h])from(u0+.08,u1-.08,v-.013,v+.013,.005,.032,cover)
+     }
      if(fine){
        const f=.05
        from(u0+.08,u1-.08,sill,sill+f,.045,.085,iron)

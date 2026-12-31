@@ -5,24 +5,26 @@
 //
 // settleShops() finds the wall of every shop, once for a map and a world.
 // fitShops() draws what one view can see.
-import {wallAhead,openBefore,openRun,partsAt,roofAt,survey} from './fabric.js?v=1f299a82ae99'
-import {openFront,bayWidth} from './premises.js?v=1f299a82ae99'
-import {gatesOf,leafOf,isPublic,entrancesOn,stepsOf,builtWith,sameHouse} from './gates.js?v=1f299a82ae99'
-import {drawnAt,finish,letters,setPart} from './parts.js?v=1f299a82ae99'
-import {wallWord} from './solids.js?v=1f299a82ae99'
-import {cultureAt} from './cultures.js?v=1f299a82ae99'
-import {countryOf,kinds,parse} from './things.js?v=1f299a82ae99'
-import {tradeProgram} from './rooms.js?v=1f299a82ae99'
-import {inscription} from './lettering.js?v=1f299a82ae99'
-import {substanceId} from './substance.js?v=1f299a82ae99'
-import {lotSeed,placeSeed,perWorld} from './architecture.js?v=1f299a82ae99'
-import {inside} from './mapdata.js?v=1f299a82ae99'
-import {covers} from './famous.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
-import {around} from './cells.js?v=1f299a82ae99'
-import {signStyle} from './bygone-trades.js?v=1f299a82ae99'
-import {landAt} from './earth-ground.js?v=1f299a82ae99'
-import {lift} from './slopes.js?v=1f299a82ae99'
+import {canvas} from './awning.js?v=a24778a34563'
+import {canalBanks,setback} from './canal-banks.js?v=a24778a34563'
+import {wallAhead,openBefore,openRun,partsAt,roofAt,survey} from './fabric.js?v=a24778a34563'
+import {openFront,bayWidth} from './premises.js?v=a24778a34563'
+import {gatesOf,leafOf,isPublic,entrancesOn,stepsOf,builtWith,sameHouse} from './gates.js?v=a24778a34563'
+import {drawnAt,finish,letters,setPart} from './parts.js?v=a24778a34563'
+import {wallWord} from './solids.js?v=a24778a34563'
+import {cultureAt} from './cultures.js?v=a24778a34563'
+import {countryOf,kinds,parse} from './things.js?v=a24778a34563'
+import {tradeProgram} from './rooms.js?v=a24778a34563'
+import {inscription} from './lettering.js?v=a24778a34563'
+import {substanceId} from './substance.js?v=a24778a34563'
+import {lotSeed,placeSeed,perWorld} from './architecture.js?v=a24778a34563'
+import {inside} from './mapdata.js?v=a24778a34563'
+import {covers} from './famous.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
+import {around} from './cells.js?v=a24778a34563'
+import {signStyle} from './bygone-trades.js?v=a24778a34563'
+import {landAt} from './earth-ground.js?v=a24778a34563'
+import {lift} from './slopes.js?v=a24778a34563'
 const {abs,min,max,hypot,atan2,floor,round,PI}=Math
 
 // Half the width of a front and what is over it, by the room behind.
@@ -140,11 +142,18 @@ export const settleShops=perWorld((g,world,map,roads)=>{
    const [some,cloth]=awnings[country],shades=(then?.cloth??cloth).split(' '),share=some*(then?.blinds??1)
    const eats=/^(?:cafe|restaurant|bakery|bar|pub|ice_cream|florist|greengrocer|deli|pastry|cheese|butcher)/.test(q.kind)
    const back=arcade?arcade[4]:0
+   // Deep cloth shades on a sunny open quay. Only infer these on the
+   // water side of a food business, outside the covered arcades.
+   const terrace=eats&&g.canalLevel!=null&&!arcade&&q.open>=5&&setback(canalBanks(g).sides,e)<=13
    Object.assign(q,{seed,yaw:atan2(-e.dz,e.dx),w,m,X:e.x+e.dx*m-e.nx*back,Z:e.z+e.dz*m-e.nz*back,nx:e.nx,nz:e.nz,
      high:gate?q.high:min(max(2.75,min(4.4,lot.rise*(lot.rise>4.6?.85:.97))),(arcade?arcade[2]-.3:lot.eave)-.15),roofed:!!arcade,paint:colours[1],ink:colours[2],
      awning:random()<share*(eats?1.5:.5)?parseInt(shades[floor(random()*shades.length)],16):null,
      text:signText(q.name,q.en),glow:random(),pick:random(),along:random(),tall:random(),brand:!!colours[0],
      word:words.find(([word,,only])=>(!only||only===country)&&(word.test(q.kind)||word.test(q.facts.cuisine??'')||word.source[0]!=='^'&&word.test(q.name.toLowerCase())))?.[1]??null})
+   if(terrace){
+     q.terrace=true
+     q.awning=[0x95282b,0x812027,0xac3634,0x872221,0x8d2427,0xd7cba7][seed%6]
+   }
  }
  // The fronts first, then the doors of public buildings, and a plate hangs on
  // the wall that both leave.
@@ -220,7 +229,7 @@ const houseFrame={fr:'limestone',it:'limestone',us:'limestone',uk:'painted-wood'
 const frame={uk:'painted-wood',fr:'painted-wood',it:'painted-wood',us:'aluminium',jp:'aluminium','':'aluminium'}
 // real: the fronts that dist/chambers.js builds with a room behind them, cut: those
 // with an opening in their wall.
-export function fitShops(A,box,s,g,view,{list,every,doors,country,screens},room,stats,sight,{real,cut}={}){
+export function fitShops(A,box,s,g,view,{list,every,doors,country,screens},room,stats,sight,{real,cut}={},shades){
  // On a hill one goes in where the street is, not where the house stands.
  const before=q=>g.ground?.graded?landAt(g,q.X+.6*q.nx,q.Z+.6*q.nz):0
  const end=A.length+room,seen=[],said=stats.fronts={mapped:list.length,inside:0,shown:0,named:0,doors:0,awnings:0,neon:0,screens:0,portals:0}
@@ -320,12 +329,26 @@ export function fitShops(A,box,s,g,view,{list,every,doors,country,screens},room,
        const lit=q.text&&q.glow<boxes*.5
        put(0,high-.29,.2,w,.29,.09,...(lit?[8,...light]:[7,...board]))
        write(q.text,0,high-.29,.3,w*.88,min(.36,.31+.02*w),lit)
-       if(q.awning!=null&&!q.roofed&&high>=3.05&&ppm>6&&q.open>2.2&&A.length+4<end){
+       const awning=canvas(q)
+       if(awning&&ppm>6&&A.length+4<end){
          // Its edge hangs 2.1 m over the pavement, so that everybody gets under it.
-         const out=min(1.35,q.open*.3),top=high-.6,low=max(2.3,top-.42),cloth=finish(substanceId('cotton'),q.awning),L=.12
+         const {out,top,low}=awning,cloth=finish(substanceId('cotton'),q.awning),L=.12
          const at=(u,v,y)=>[X-nz*u+nx*v,y,Z+nx*u+nz*v],a=at(-w,L,top),b=at(w,L,top),c=at(w,L+out,low),d=at(-w,L+out,low)
          for(const [p,r,t] of [[a,c,b],[a,d,c]])A.push([p[0],p[1],p[2],21,r[0],r[1],r[2],0,t[0],...cloth,0,t[1],t[2],0,0])
-         put(0,low-.09,L+out,w,.1,.012,7,...cloth)
+         if(shades){
+           const level=(real?.has(q)||cut?.has(q)?lot.up:before(q))??0
+           const {x,z}=awning
+           const trim=finish(substanceId('cotton'),q.terrace?0xedc49b:q.awning)
+           shades.push({...awning,low:low+level,top:top+level,level,cloth,trim,east:x+(g.ox||0),north:z+(g.oz||0)})
+           const rod=finish(substanceId('cast-iron'),null,.54)
+           put(0,low,L+out,w+.022,.026,.026,7,...rod)
+           if(q.terrace&&A.length+2<=end)for(const side of [-1,1]){
+             const arm=hypot(out,.26)
+             put(side*(w-.08),low-.13,L+.5*out,.025,.025,.5*arm,7,...rod)
+             A.at(-1)[14]=.26/arm
+             A.at(-1)[15]=out/arm
+           }
+         }else put(0,low-.09,L+out,w,.1,.012,7,...cloth)
          said.awnings++
        }
        // Where the nights are bright, a large board or a lit word above it.

@@ -1,8 +1,8 @@
 // "Down to the metro": from any street to the nearest entrance of a station that one can
 // walk into, down to its hall and on to a platform. All of it can be walked as well.
 // This is for whoever does not know yet that the stairs lead somewhere.
-import {toMap,HALL,DEEP} from './platforms.js?v=1f299a82ae99'
-import {depthAt} from './shelter.js?v=1f299a82ae99'
+import {toMap,HALL,DEEP} from './platforms.js?v=a24778a34563'
+import {depthAt} from './shelter.js?v=a24778a34563'
 export {depthAt}
 const {abs,atan2,hypot,max,min}=Math
 const EYE=1.62,PATIENCE=12000

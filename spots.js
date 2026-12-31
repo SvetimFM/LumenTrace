@@ -2,17 +2,93 @@
 // `seats` and `stands` of its row in things.js or wares.js. Which of them somebody
 // takes follows from the map, from the hour and from the weather, never from how
 // long the film has been running: that moves their hands and heads, not them.
-import {boxFree,clearOf,dryAt,onRoad} from './traffic.js?v=1f299a82ae99'
-import {inside} from './mapdata.js?v=1f299a82ae99'
-import {indoorsAt} from './fabric.js?v=1f299a82ae99'
-import {overhead} from './pavement.js?v=1f299a82ae99'
-import {footfall,pulse} from './rhythm.js?v=1f299a82ae99'
-import {conditions} from './weather.js?v=1f299a82ae99'
-import {airOf,climateOf} from './wardrobe.js?v=1f299a82ae99'
-import {pastime,gestures} from './postures.js?v=1f299a82ae99'
-import {lotSeed} from './architecture.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
+import {boxFree,clearOf,dryAt,onRoad} from './traffic.js?v=a24778a34563'
+import {inside} from './mapdata.js?v=a24778a34563'
+import {indoorsAt,nearbyFootprints} from './fabric.js?v=a24778a34563'
+import {overhead,jetties,jettyTop} from './pavement.js?v=a24778a34563'
+import {footfall,pulse} from './rhythm.js?v=a24778a34563'
+import {coverAt} from './awning.js?v=a24778a34563'
+import {conditions} from './weather.js?v=a24778a34563'
+import {airOf,climateOf} from './wardrobe.js?v=a24778a34563'
+import {pastime,gestures} from './postures.js?v=a24778a34563'
+import {lotSeed,placeSeed} from './architecture.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
+import {seatTogether,tableOf} from './conversation.js?v=a24778a34563'
 const {min,max,sin,cos,floor,ceil,round,abs,hypot,PI}=Math,RAD=PI/180,REACH=285
+
+// A line of places set back from the water and clear of the gate, the
+// guide piles and the gangways. Keys belong to the map, even after a pan.
+export function waitingPlaces(g,map,seed){
+ const out=[]
+ for(const {dock:q} of jetties(g,map)){
+   if(!q)continue
+   const {x,z,a,c,s,w,l,gate}=q,base=placeSeed(seed,g,x,z,843),floor=jettyTop(g)
+   for(const side of [-1,1]){
+     const width=w-side*gate-3.22
+     if(width<0)continue
+     const n=min(4,1+Math.floor(width/1.05))
+     for(let i=0;i<n;i++){
+       const key=lotSeed(base,side+1,i,844),r=rng(key)
+       const u=gate+side*(2.12+width*(n===1?.5:i/(n-1))),v=l-.84-.5*r()
+       out.push({x:x+c*u+s*v,z:z-s*u+c*v,y:floor,floor,yaw:a+.48*(r()-.5),
+         act:'wait',kind:'busstop',is:'shelter',deck:q.label,key})
+     }
+   }
+ }
+ return out
+}
+
+const smooth=t=>{t=min(1,max(0,t));return t*t*(3-2*t)}
+const serviceRange=spot=>spot.deck?50:36
+export const serviceViews=(spots,map)=>nearbyFootprints(map,
+ spots.filter(q=>q.kind==='busstop').map(q=>({x:q.x,z:q.z,range:serviceRange(q)})))
+
+// A larger or approaching vehicle attracts more attention. Sum angular
+// directions, so that passing buses exchange the gaze without a jump.
+// Look just behind the current position of the cab for reaction time.
+export function approaching(a,services,map){
+ const boat=!!a.spot.deck,range=serviceRange(a.spot)
+ let x=0,z=0,y=0,total=0
+ for(const q of services){
+   if((q.row.plan==='boat')!==boat)continue
+   const lead=q.row.long*.29-(.15+.13*a.seed)*(q.speed??0)
+   const X=q.x+q.d*lead-a.x,Z=q.z+q.c*lead-a.z,r=hypot(X,Z)
+   if(r>=range||r<.1)continue
+   const front=(X*a.d+Z*a.c)/r,closing=-(X*(q.vx??0)+Z*(q.vz??0))/r
+   const high=(q.lift??0)+q.row.high*.65
+   if(front<-.3||abs(high-a.spot.floor-1.5)>3)continue
+   const size=q.row.long/(r+q.row.long*.35)
+   let weight=size*size*smooth(1.75*(front+.3))*smooth((range-r)/(.5*range))*(.22+.78*smooth(.56+closing*.22))
+   if(weight<.0001)continue
+   if(map){
+     for(let i=2;i<r-1;i+=2)if(indoorsAt(map,a.x+X*i/r,a.z+Z*i/r)){weight=0;break}
+   }
+   x+=weight*X/r;z+=weight*Z/r
+   y+=weight*(high-a.spot.floor-1.5)/r;total+=weight
+ }
+ const amount=hypot(x,z)
+ if(amount<.0001)return null
+ const free=/^(phone|typing|call|reading)$/.test(a.act)?.23:1
+ return {x,z,y,follow:free*amount/(total+.24)}
+}
+
+// Keep moments of a conversation intact across a seek. Only copy a
+// table when one of its members looks towards a bus in this picture.
+export function waitingForService(people,traffic,map){
+ const buses=traffic.filter(q=>q.car&&q.row?.halts)
+ if(!buses.length)return people
+ const copies=new Map()
+ for(const a of people){
+   if(a.spot.kind!=='busstop')continue
+   const gaze=approaching(a,buses,map)
+   if(!gaze)continue
+   if(!copies.has(a))for(const p of tableOf(a)?.people??[a])copies.set(p,{...p})
+   copies.get(a).arrival=gaze
+ }
+ if(!copies.size)return people
+ seatTogether([...copies.values()])
+ return people.map(a=>copies.get(a)??a)
+}
 
 // Some stand on the thing itself, on the floor of a cart or a step.
 const underfoot=(row,u,v)=>row.solids.reduce((y,p)=>p.shape==='box'&&!p.tilt&&abs(u-p.u)<p.w&&abs(v-p.v)<p.l&&p.y+p.h<.45?max(y,p.y+p.h):y,0)
@@ -29,7 +105,8 @@ export function spotsOf(list,height=()=>0){
      const shift=(n-(copies-1)/2)*(row.repeat?.[0]??0)
      const add=(u,h,v,turn,act,i)=>{
        u=u*su+shift;v*=sv
-       out.push({x:q.x+c*u+d*v,y:base+h*tall,z:q.z-d*u+c*v,yaw:yaw+turn*RAD,act,kind:q.kind,key:lotSeed(q.seed,n,i,815),floor:act==='sit'?base:base+h*tall,group:lotSeed(q.seed,n,0,816),...(q.f?.is&&{is:q.f.is})})
+       const is=q.kind==='busstop'&&q.f?.shelter?'shelter':q.f?.is
+       out.push({x:q.x+c*u+d*v,y:base+h*tall,z:q.z-d*u+c*v,yaw:yaw+turn*RAD,act,kind:q.kind,key:lotSeed(q.seed,n,i,815),floor:act==='sit'?base:base+h*tall,group:lotSeed(q.seed,n,0,816),...(is&&{is}),...(q.f?.canopy&&{canopy:q.f.canopy})})
      }
      row.seats?.forEach(([u,h,v,turn=0],i)=>add(u,h,v,turn,'sit',i))
      row.stands?.forEach(([u,v,turn=0,act='look'],i)=>add(u,underfoot(row,u,v),v,turn,act,50+i))
@@ -166,14 +243,33 @@ const habits=[
 ]
 const fits=(rule,word)=>!rule||(rule.test?.(word)??rule===word)
 // Whoever is there now, as those who walk are listed, with the place in `spot`.
+// Seated company belongs to the weather at arrival. Resolve weather
+// edits at that instant only. A gust later in the take cannot empty
+// every table. This snapshot only controls the choice of place.
+const arrivalKeys=['rain','weather','wind','forecast','weatherStrength','past','snow','warmer','record']
+export function arrivalWeather(s){
+ const tape=s.journal
+ if(!tape||!arrivalKeys.some(key=>Object.hasOwn(tape.initial,key)))return s
+ const start={...s}
+ const use=values=>{
+   for(const key of arrivalKeys)if(Object.hasOwn(values,key))start[key]=values[key]
+ }
+ use(tape.initial)
+ for(const e of tape.events){
+   if(e.time>0)break
+   use(e.changes)
+ }
+ return start
+}
 export function residents(s,spots,map,rooms){
  if(!spots?.length||!s.people)return []
  // The weather of the hour, not of the moment: nobody vanishes from a table when it
  // begins to rain on the film.
- const sky=conditions({...s,time:0}),air=airOf(s),many=min(1.4,s.people/.7),busy=footfall(s,map),climate=climateOf(s),out=[]
+ const start={...arrivalWeather(s),time:0}
+ const sky=conditions(start),air=airOf(start),many=min(1.4,s.people/.7),busy=footfall(start,map),climate=climateOf(start),out=[]
  // Few sit outside where it rains or is cold.
- const pleasant=max(.03,1-3*sky.wet)*min(1,max(.12,(air-2)/14))
- const inside=new Map((rooms??[]).map(r=>[r.i,r])),open=[]
+ const mild=min(1,max(.12,(air-2)/14)),pleasant=max(.03,1-3*sky.wet)*mild
+ const inside=new Map((rooms??[]).map(r=>[r.i,r])),street=[],indoors=[]
  for(const q of spots){
    const room=q.room!=null&&inside.get(q.room),h=habits.find(h=>fits(h.act,q.act)&&fits(h.kind,q.kind))
    if(q.room!=null&&(!room||room.dark))continue
@@ -181,22 +277,36 @@ export function residents(s,spots,map,rooms){
    if(q.act==='sit'&&(/^bed/.test(q.kind)||q.y-(q.floor??room?.y??0)<.3))continue
    const hour=s.hour??12
    if(!room&&h.hours&&(hour<h.hours[0]||hour>=h.hours[1]))continue
-   const share=h.share*(q.act==='serve'?1:many*min(1.2,h.like==='shops'?busy:.5*busy+.7*pulse(h.like,s)))*(h.fair&&!room&&!q.is?.match(/shelter/)?pleasant:1)
-   open.push({q,h,room,share:min(1,share)})
+   const protectedSeat=q.canopy?coverAt(q.canopy,sky,q.x,q.y+.84,q.z):0
+   const comfort=pleasant+.92*protectedSeat*(mild-pleasant)
+   const share=h.share*(q.act==='serve'?1:min(1.2,h.like==='shops'?busy:.5*busy+.7*pulse(h.like,start)))*(h.fair&&!room&&!q.is?.match(/shelter/)?comfort:1)
+   const list=room?indoors:street
+   list.push({q,h,room,share:min(1,share)})
  }
- const thin=min(1,MOST/max(1,open.reduce((n,o)=>n+o.share,0)))
- for(const o of open){
-   const {q,h,room}=o,share=thin*o.share,r=rng(q.key)
-   // Who sits at a table has company: tables fill up before the next one does.
-   const lot=q.group==null?r():rng(q.group)(),own=r(),joint=min(1,q.group==null?1:h.whole?share:1.4*share)
-   if(q.group!=null&&lot>=joint||own>=share/joint)continue
-   const seed=r(),c=cos(q.yaw),d=sin(q.yaw),base=q.floor??room.y,act=pastime(actOf(q),seed,climate)
-   // Two things may have their places side by side. Then the first one has it.
-   if(out.some(a=>abs(a.x-q.x)<.52&&abs(a.z-q.z)<.52&&abs(a.spot.floor-base)<1.5&&(a.x-q.x)**2+(a.z-q.z)**2<.27))continue
-   out.push({seed,car:false,x:q.x,z:q.z,angle:q.yaw,speed:0,vx:0,vz:0,w:.27,l:.27,radius:.27,c,d,person:true,ground:()=>base,
-     spot:{...q,floor:base,room:!!room},climate:room?climate.replace(/^\w+/,w=>w==='hot'||w==='warm'?'warm':'mild'):climate,act,
-     role:[q.act==='serve'?/bar|glasses|bottles|pastry|deli|gelato|sushi|ramen|food/.test(q.kind)?'waiter':'seller':'',room?'bare':q.act==='sit'||q.act==='play'?'free':'',q.act==='sit'?'sits':'',gestures[act]?.holds??''].join(' ')})
+ // The street belongs to the map. Reserve a tenth of the drawing
+ // budget for interiors, then give them the unused part as well.
+ // Opening a door must never empty a table across the street.
+ const demand=list=>max(1,list.reduce((n,o)=>n+o.share,0))
+ const outside=min(1,.9*MOST/demand(street))
+ for(const list of [street,indoors]){
+   const density=list===street?outside:min(1,(MOST-out.length)/demand(list))
+   for(const o of list){
+     if(out.length>=MOST)break
+     // Normalise at the usual crowd size. Turning up the crowd must
+     // never lower the chance of finding somebody at an existing seat.
+     const {q,h,room}=o,share=min(1,density*o.share*(q.act==='serve'?1:many)),r=rng(q.key)
+     // Who sits at a table has company: tables fill up before the next one does.
+     const lot=q.group==null?r():rng(q.group)(),own=r(),joint=min(1,q.group==null?1:h.whole?share:1.4*share)
+     if(q.group!=null&&lot>=joint||own>=share/joint)continue
+     const seed=r(),c=cos(q.yaw),d=sin(q.yaw),base=q.floor??room.y,act=pastime(actOf(q),seed,climate)
+     // Two things may have their places side by side. Then the first one has it.
+     if(out.some(a=>abs(a.x-q.x)<.52&&abs(a.z-q.z)<.52&&abs(a.spot.floor-base)<1.5&&(a.x-q.x)**2+(a.z-q.z)**2<.27))continue
+     out.push({seed,car:false,x:q.x,z:q.z,angle:q.yaw,speed:0,vx:0,vz:0,w:.27,l:.27,radius:.27,c,d,person:true,ground:()=>base,
+       spot:{...q,floor:base,room:!!room,...room&&{enclosure:room.i}},climate:room?climate.replace(/^\w+/,w=>w==='hot'||w==='warm'?'warm':'mild'):climate,act,
+       role:[q.act==='serve'?/bar|glasses|bottles|pastry|deli|gelato|sushi|ramen|food/.test(q.kind)?'waiter':'seller':'',room?'bare':q.act==='sit'||q.act==='play'?'free':'',q.act==='sit'?'sits':'',gestures[act]?.holds??''].join(' ')})
+   }
  }
+ seatTogether(out,rooms)
  return out
 }
-const actOf=({act,kind})=>act==='sit'&&/^(seating|table)/.test(kind)?'table':act
+const actOf=({act,kind,deck})=>deck?'boarding':act==='sit'&&/^(seating|table)/.test(kind)?'table':act

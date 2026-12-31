@@ -1,16 +1,17 @@
-import {sheetCode} from './flower-chart.js?v=1f299a82ae99'
-import {blooms,linkedRadius,seedStem,stemProxy,stemPose} from './flower-stem.js?v=1f299a82ae99'
-import {bloomCentre} from './spatial.js?v=1f299a82ae99'
-import {solverInstant} from './forces.js?v=1f299a82ae99'
+import {flightExposure} from './weather.js?v=a24778a34563'
+import {sheetCode} from './flower-chart.js?v=a24778a34563'
+import {blooms,linkedRadius,seedStem,stemProxy,stemPose} from './flower-stem.js?v=a24778a34563'
+import {bloomCentre} from './spatial.js?v=a24778a34563'
+import {solverInstant} from './forces.js?v=a24778a34563'
 // A generated field study in the bundled Seattle east/up/north coordinate frame.
 // The tracked blooms share the close-up garden's first three rosette offsets,
 // face directions and 3.6 s feeding cycle. All distances here are metres.
-import {onCafeLot} from './pier-site.js?v=1f299a82ae99'
-import {pier,digest,plantingTag} from './continuum.js?v=1f299a82ae99'
-import {beds,waterfrontBed,landingBed} from './beds.js?v=1f299a82ae99'
-import {lotSeed} from './architecture.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
-import {pollinatorFlight,wingAngle} from './bee.js?v=1f299a82ae99'
+import {onCafeLot} from './pier-site.js?v=a24778a34563'
+import {pier,digest,plantingTag} from './continuum.js?v=a24778a34563'
+import {beds,waterfrontBed,landingBed} from './beds.js?v=a24778a34563'
+import {lotSeed} from './architecture.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
+import {pollinatorFlight,wingAngle} from './bee.js?v=a24778a34563'
 
 const {cos,sin,hypot,atan2,min,max,floor,PI}=Math
 const clamp=x=>min(1,max(0,x))
@@ -86,7 +87,7 @@ function flight(s,t){
 export const beePoint=(s,patch)=>flight(localBed(s,patch),s.time||0).p
 export function hasWorker(s,patch){
  const amount=s.wildlife??(!s.field&&!s.home&&s.people===0&&s.traffic===0&&!patch?.waterfront?0:1)
- return !!patch&&amount>0&&(patch.waterfront||s.alt>-.05&&(s.weather??0)<.92&&(s.rain??0)<.92)
+ return !!patch&&amount>0&&(patch.waterfront||s.alt>-.05&&(s.weather??0)<.92&&flightExposure(s)<.45)
 }
 function distance(p,s,target=s.target){
  const [x,y,z]=p.anchor
@@ -340,13 +341,13 @@ function renderStudy(s,scale,budget,begin,part,finish,layer,id){
 
 // Worker-built stage furniture and flowers remain visible when wildlife
 // is disabled, after dark, or in rain. Only the worker enters the live BVH.
-export function plantBeds(A,box,g,s,view,limit,active){
+export function plantBeds(A,box,g,s,view,limit,active,level){
  const trail=s.key==='seattle'
  const out=trail?[waterfrontBed]:[]
  if(!active)return out
  const avoid=(x,z)=>trail&&onWalk(x,z,3.6)
  const frame={ox:g.ox,oz:g.oz,target:[view.x,1,view.z],time:0,worldSeed:s.continuum?.root||s.worldSeed||s.seed}
- for(const bed of beds(A,g,s,view,avoid)){
+ for(const bed of beds(A,g,s,view,avoid,level)){
    const {anchor:[x,y,z],d,id,planter}=bed
    // Always register the address. Proxy triangles are a coarse
    // representation, with a separate resident primitive cap.
@@ -373,74 +374,4 @@ export function plantBeds(A,box,g,s,view,limit,active){
  return out
 }
 
-// A deterministic daily headwater bucket. This models a synthetic history
-// independently of the viewfinder's instantaneous surface wetness control.
-// Water stores and fluxes are mm over unit catchment area. A fixed spin-up
-// makes cold starts, date scrubbing and revisits all reconstruct the same day.
-export function catchment(seed,date,kind='alpine'){
- const end=Date.parse(date+'T00:00:00Z')/86400000
- if(!Number.isFinite(end))throw RangeError('Catchment date')
- const arid=kind==='canyon',capacity=arid?48:170
- let snow=0,soil=capacity*.5,ground=0,outlet=0,storage=0,precipitation=0,evaporation=0
- let inflow=0,melt=0,drain=0,temp=0
- for(let day=end-729;day<=end;day++){
-   const phase=2*PI*(day-201)/365.2425,season=cos(phase)
-   const storm=lotSeed(seed,day,29,499)/4294967296
-   const amount=lotSeed(seed,day,29,500)/4294967296
-   const front=lotSeed(seed,floor(day/4),21,501)/4294967296
-   temp=(arid?16:3)+(arid?14:11)*season+7*(front-.5)
-   const chance=arid?.095+.077*max(0,season):.39-.185*season
-   const rain=storm<chance*(.59+.82*front)?(arid?37:25)*amount**2:0
-   precipitation+=rain
-   const frozen=rain*clamp((2-temp)/3)
-   snow+=frozen
-   melt=min(snow,max(0,2.8*temp));snow-=melt
-   const water=rain-frozen+melt
-   const uptake=min(capacity-soil,water,arid?9:24)
-   soil+=uptake
-   const et=min(soil,max(0,.18*temp+.55)*min(1,2*soil/capacity))
-   soil-=et;evaporation+=et
-   const seep=max(0,soil-capacity*.45)*.081
-   soil-=seep;ground+=seep
-   const base=ground*(arid?.11:.025)
-   ground-=base;inflow=water-uptake+base
-   storage+=inflow;drain=storage*(arid?.35:.055)
-   storage-=drain;outlet+=drain
- }
- return {snow,soil,ground,storage,capacity,precipitation,evaporation,outlet,
-    moisture:soil/capacity,melt,inflow,drain,temp}
-}
-export function seasonalLandscape(g,s){
- const dry=g.field==='canyon'
- if(!dry&&g.field!=='alpine')return g
- const {ox=0,oz=0}=g
- const hydro=catchment(s.seed,s.date||'2026-06-14',g.field)
- const water=[]
- if(!dry){
-   // Move the shoreline in the original lake frame before subtracting
-   // the local floating origin. Do not mutate a shared map or saved shot.
-   const stage=1.4*Math.tanh((hydro.drain-2.3)*.38)
-   for(const [kind,p] of g.water){
-     const q=p.map((v,j)=>j%2?v+(v+oz-137)*stage/133:v+(v+ox)*stage/199)
-     water.push([kind,q])
-   }
- }
- // The central valley is level at street scale. Trace the channel in
- // northing order, with shoulders built from a second ordered bank.
- // Each sample is anchored at a fixed metre interval across tiles.
- const phase=lotSeed(s.seed,3,1,8)*2*PI/4294967296
- const left=[],right=[],delta=dry?0:.24
- const discharge=Math.sqrt(hydro.drain)
- const width=delta+min(dry?6:3,discharge*(dry?2.2:.84))
- if(width>.054){
-   for(let z=oz-448;z<=oz+448;z+=4){
-     if(!dry&&z>38)break
-     const valley=dry?16+21*sin(z*.017):18-8*sin(z*.012)
-     const x=valley+4.2*sin(z*.061+phase)+1.6*sin(z*.118+1.5*phase)+.31*sin(z*.29+phase)
-     const h=width*(1+.19*sin(z*.142)+.13*sin(z*.036+phase))
-     left.push(x-h-ox,z-oz);right.push(z-oz,x+h-ox)
-   }
-   if(left.length>=4)water.push(['stream',left.concat(right.reverse())])
- }
- return {...g,water,hydro}
-}
+export {catchment,seasonalLandscape} from './runoff.js?v=a24778a34563'

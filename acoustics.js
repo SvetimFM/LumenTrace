@@ -110,7 +110,7 @@ const swallow={
  curtain:[.07,.31,.49,.75,.70,.60],tile:[.01,.01,.01,.02,.02,.02],metal:[.05,.05,.05,.04,.04,.04],grass:[.11,.26,.60,.69,.92,.99],snow:[.45,.75,.90,.95,.95,.95],
  gravel:[.25,.60,.65,.70,.75,.80],asphalt:[.02,.03,.03,.03,.03,.02],water:[.01,.01,.01,.01,.02,.02],seats:[.24,.40,.78,.98,.96,.87],sky:[1,1,1,1,1,1]
 }
-const sorts=[[/carpet|felt|velvet/,'carpet'],[/cotton|linen|denim|silk|leather|foam|cork/,'curtain'],[/brick|terracotta|corten/,'brick'],[/concrete|terrazzo|granite|marble|limestone|sandstone|travertine|slate|trachyte|cobble|paving/,'concrete'],
+const sorts=[[/carpet|felt|velvet/,'carpet'],[/cotton|linen|denim|silk|leather|foam|cork|straw-braid/,'curtain'],[/brick|terracotta|corten/,'brick'],[/concrete|terrazzo|granite|marble|limestone|sandstone|travertine|slate|trachyte|cobble|paving/,'concrete'],
  [/tile|porcelain|enamel|mirror|ceramic/,'tile'],[/glass/,'glass'],[/oak|walnut|pine|beech|teak|decking/,'parquet'],[/plywood|wood|timber|clapboard|rattan|bark/,'wood'],[/plaster|render|paint/,'plaster'],
  [/steel|alumin|copper|bronze|brass|zinc|lead|iron|chrome|gold/,'metal'],[/linoleum|rubber|plastic|wax|tartan/,'lino'],[/lawn|leaf|sedum|thatch|soil/,'grass'],[/snow/,'snow'],[/gravel|sand|compacted/,'gravel'],[/asphalt|bitumen|tactile/,'asphalt'],[/ice|water/,'water']]
 export const sortOf=name=>swallow[name]?name:sorts.find(([test])=>test.test(name??''))?.[1]??'concrete'

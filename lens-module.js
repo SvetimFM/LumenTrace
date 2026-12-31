@@ -1,9 +1,9 @@
-import {imageRef,imageBytes} from './print-asset.js?v=1f299a82ae99'
-import {tagActor,tagInstance,tagBed} from './actor-id.js?v=1f299a82ae99'
-import {maxPacket,packetSize as packetWords} from './practical.js?v=1f299a82ae99'
-import {sectionOnly} from './transport.js?v=1f299a82ae99'
-import {wingCharts,wingWords} from './wing.js?v=1f299a82ae99'
-import {installPlanet} from './earth-film.js?v=1f299a82ae99'
+import {imageRef,imageBytes} from './print-asset.js?v=a24778a34563'
+import {tagActor,tagInstance,tagBed} from './actor-id.js?v=a24778a34563'
+import {maxPacket,packetSize as packetWords} from './practical.js?v=a24778a34563'
+import {sectionOnly} from './transport.js?v=a24778a34563'
+import {wingCharts,wingWords} from './wing.js?v=a24778a34563'
+import {installPlanet} from './earth-film.js?v=a24778a34563'
 // Feature detection uses an empty module returning i8x16.splat(0).
 // Old engines download just the scalar binary. Both have the same ABI.
 const probe=new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,
@@ -18,14 +18,14 @@ async function load(path){
 export async function loadLens(){
  if(WebAssembly.validate(probe)){
    try{
-     const module=await load('./lens.wasm?v=1f299a82ae99')
+     const module=await load('./lens.wasm?v=a24778a34563')
      accelerated.add(module)
      return module
    }catch(error){
      if(!(error instanceof WebAssembly.CompileError))throw error
    }
  }
- return load('./lens-scalar.wasm?v=1f299a82ae99')
+ return load('./lens-scalar.wasm?v=a24778a34563')
 }
 
 // Keep this binding dependency-free. Trace workers need the compiled lens
@@ -75,7 +75,7 @@ export function engine(wasm){
      target.set(bins)
      api.installFlux()
    },
-   prepare(shared=false,w=0,h=0,deviceLight=false){
+   prepare(shared=false,w=0,h=0,deviceLight=false,reuseSky=false){
      // Preparation can omit the reference photon pass without changing
      // the camera's quick/quality flag or keeping a mutable pose override.
      const gpuLight=deviceLight&&data[1]===4,quick=data[1026]
@@ -98,7 +98,7 @@ export function engine(wasm){
      }
      if(data[1]<6){
        obj.planes=copy(planes,32*76);
-       obj.sky=copy(api.getSky(),2048*281*3);
+       if(!reuseSky)obj.sky=copy(api.getSky(),2048*281*3);
        if(gpuLight)obj.gpuLight=true
        else obj.flux=copy(api.getFlux(),data[1]===4?384*384*3:4)
      }
@@ -150,7 +150,7 @@ export function engine(wasm){
    },
    // Single solids of the resident tree, each with its place and its words.
    rewrite(list){
-    const memory=new Float32Array(api.memory.buffer,api.blocks(),1440012)
+    const memory=room('blocks',instances?.length??0)
     for(const [k,words] of list){memory.set(words,k);if(instances)(instances.source??instances).set(words,k)}
    },
    upload(blocks,actors,letters,texture){

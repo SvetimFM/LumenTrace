@@ -1,7 +1,8 @@
 // The numbers behind two ways to see (key I, dist/eyes.js): the call of a bat, and radio.
 // optics/waves.h and dist/viewfinder.wgsl hold the part that depends on the place.
-import {filmWay} from './eyes-film.js?v=1f299a82ae99'
-import {frameBasis} from './spatial.js?v=1f299a82ae99'
+import {filmWay} from './eyes-film.js?v=a24778a34563'
+import {heightAt} from './ground.js?v=a24778a34563'
+import {frameBasis} from './spatial.js?v=a24778a34563'
 const {exp,sqrt,floor,round,hypot,max,min}=Math
 
 // What air swallows of a tone, in decibels a metre (ISO 9613-1). tone in hertz, t in degrees
@@ -54,10 +55,26 @@ function routersOf(houses){
 }
 // The senders near the eye: routers in the houses, and a phone with two of three people.
 export function sendersOf(s,city){
- const eye=eyeOf(s),near=(list,n,at)=>list.map(q=>[hypot(at(q)[0]-eye[0],at(q)[2]-eye[2]),at(q)]).filter(q=>q[0]<70).sort((a,b)=>a[0]-b[0]).slice(0,n).map(q=>q[1])
- const walkers=(city?.population??[]).filter(a=>!a.car&&Number.isFinite(a.x)&&chance(a.seed??0,7)<.67)
- const ground=near(walkers,1,a=>[a.x,a.ground??0,a.z])[0]?.[1]??0
- return {ground,phones:near(walkers,12,a=>[a.x,(a.ground??0)+1,a.z]),routers:near(routersOf(city?.houses??[]),12,q=>[q[0],q[1]+ground,q[2]])}
+ const [ex,,ez]=eyeOf(s)
+ // Rank in the horizontal plane before sampling the terrain. Walkers
+ // carry a function for the height of their route, including bridges.
+ const near=points=>points.map(p=>[hypot(p[0]-ex,p[2]-ez),p]).filter(q=>q[0]<70)
+   .sort((a,b)=>a[0]-b[0]).slice(0,12).map(q=>q[1])
+ const walkers=[]
+ for(const a of city?.population??[]){
+   if(a.car||!Number.isFinite(a.x)||!Number.isFinite(a.z))continue
+   // Crowd seeds are fractions. Hash their significant bits, so that
+   // neighbours with seeds in the same half do not all carry phones.
+   if(chance(Math.fround(a.seed??0)*16777216,7)<.67)walkers.push([a.x,a,a.z])
+ }
+ const land=city?.ground??s.ground
+ const phones=near(walkers).map(([x,a,z])=>{
+   const h=typeof a.ground==='function'?a.ground(x,z):a.ground
+   return [x,(Number.isFinite(h)?h:heightAt(land,x,z))+1,z]
+ })
+ const ground=heightAt(land,ex,ez)
+ const routers=near(routersOf(city?.houses??[])).map(([x,y,z])=>[x,y+heightAt(land,x,z),z])
+ return {ground,phones,routers}
 }
 // The words behind the first of eyesOffset. The third of them is the palette.
 export function waveWords(s,city,air){

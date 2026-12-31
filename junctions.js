@@ -1,5 +1,6 @@
 // Route reconstruction from tagged centre lines. Connect features before
 // assigning agents, preserving signed one-way directions and bridge spans.
+import {scrambleSignal} from './scramble.js?v=a24778a34563'
 const {abs,sin,cos,min,max,hypot,floor,ceil}=Math
 function reverse(edges){
  return edges.slice().reverse().map(b=>({...b,x:b.x+sin(b.a)*b.l,z:b.z+cos(b.a)*b.l,a:b.a+Math.PI,along:b.l-b.along,
@@ -150,6 +151,7 @@ export function junctions(routes,view={x:0,z:0},limit=10,lights=null){
 // Pedestrians 0–14s, clearance 14–15s, two protected traffic phases,
 // each with a two-second amber interval and a clearance interval.
 export function signalAt(group,t){
+ if(group>=4)return scrambleSignal(group,t)
  const p=t-floor(t/40)*40
  if(group===3)return p<14?'walk':'stop'
  const elapsed=p-(group===1?15:28)
@@ -157,13 +159,13 @@ export function signalAt(group,t){
 }
 // How far it is to the next light that keeps somebody. past: so many metres ahead
 // they have the right to go already.
-export function stopping(path,travel,m,t,speed,length,past=0){
+export function stopping(path,travel,m,t,speed,length,past=0,grip=1){
  let margin=Infinity
  for(const j of path.junctions||[]){
    const distance=(m>0?j.at:path.d-j.at)-travel-gap(j,m)-length
    if(distance<-.001||distance<past)continue
    const light=signalAt(j.group,t)
-   if(light==='red'||(light==='amber'&&distance>speed*.38+speed*speed/12))margin=min(margin,distance)
+   if(light==='red'||(light==='amber'&&distance>speed*.38+speed*speed/(12*grip)))margin=min(margin,distance)
  }
  return margin
 }
@@ -264,6 +266,7 @@ export function paintJunctions(A,box,sample,routes,limit,left,view={x:0,z:0},far
  }
  for(const path of routes){
    for(const j of path.junctions)for(const m of path.approach?[1]:[-1,1]){
+     if(j.group>=4)continue
      const start=A.length,w=widthAt(path,j.at-m*gap(j,m))
      if(A.length+32>=limit)break
      if((m>0?j.at:path.d-j.at)<gap(j,m))continue

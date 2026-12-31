@@ -1,7 +1,7 @@
 // How a throw is written down. It is small and stands alone, so that a sentence or a link
 // can throw something before the module that lets things fall is here.
-import {at,change} from './made.js?v=1f299a82ae99'
-import {frameFrom} from './solids.js?v=1f299a82ae99'
+import {at,change} from './made.js?v=a24778a34563'
+import {frameFrom} from './solids.js?v=a24778a34563'
 const {floor,sqrt}=Math
 // The clock of what falls: 120 ticks a second, from the same zero as the world's.
 export const TICK=1/120

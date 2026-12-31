@@ -1,11 +1,11 @@
 // Houses and trees as a laser measured them from the air: points become heights,
 // heights become the facts of dist/facts.js. No files and no network here.
 // optics/lidar.mjs feeds the points of a city, a page may feed those of any pin.
-import {loops,signed} from './facts.js?v=1f299a82ae99'
-import {inside} from './mapdata.js?v=1f299a82ae99'
-import {roofPlan} from './architecture.js?v=1f299a82ae99'
-import {roofOver} from './roofs.js?v=1f299a82ae99'
-import {survey} from './fabric.js?v=1f299a82ae99'
+import {loops,signed} from './facts.js?v=a24778a34563'
+import {inside} from './mapdata.js?v=a24778a34563'
+import {roofPlan} from './architecture.js?v=a24778a34563'
+import {roofOver} from './roofs.js?v=a24778a34563'
+import {survey} from './fabric.js?v=a24778a34563'
 const {abs,min,max,sqrt,floor,ceil,round,hypot,sin,cos,atan2,PI}=Math
 
 // What a survey calls a return: 2 ground, 3 to 5 plants, 6 a building, 7 and 18

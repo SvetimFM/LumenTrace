@@ -24,7 +24,12 @@ html:not(.front) #calmBtn,.daily #calmBtn{display:none}
 #frontTop>span{flex:1}
 #frontTop>button{height:40px;min-width:40px;padding:0 13px;border-radius:20px;font-weight:540;gap:8px}
 #frontTop>button svg{width:18px;height:18px}
-#frontEarth,#frontBack,#frontShare{padding:0!important;width:40px}
+#frontEarth,#frontBack,#frontShare,#frontClean{padding:0!important;width:40px}
+#frontClean span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
+/* Do not change the film gate, the time ruler or the state of a tool.
+   Visibility also takes the concealed controls out of the tab order. */
+.calm .clean :is(#frontDock,#frontTop>:not(#frontClean),#liveScenes){visibility:hidden}
+.calm .clean #frontClean:not(:hover,:focus-visible){opacity:.55}
 #frontEarth img{width:22px;height:22px;display:block}
 #frontWhere{display:flex;align-items:center;height:40px;border-radius:20px;min-width:0;overflow:hidden}
 #frontWhere button{height:100%;padding:0 13px;border-radius:0;font-weight:540;min-width:0;gap:5px}
@@ -51,6 +56,7 @@ html:not(.front) #calmBtn,.daily #calmBtn{display:none}
 #frontLine{--tile:36px;display:flex;align-items:flex-end;gap:7px;max-width:100%}
 #frontRow{display:flex;flex-wrap:wrap;justify-content:center;gap:7px;min-width:0;max-height:calc(var(--tile) + 2px);overflow:hidden;pointer-events:auto;padding:1px;box-sizing:border-box}
 #frontRow.open{max-height:none}
+#frontRow button.frontExtra{display:none}
 #frontMore{margin-bottom:1px}
 #frontRow>span{display:contents}
 #frontRow button,#frontMore{flex:none;height:var(--tile);padding:0 13px 0 11px;border-radius:18px;font-size:13px;font-weight:520;gap:7px;color:#f1f1f3}
@@ -99,24 +105,41 @@ body:has(.rideBar) :is(#frontHint,#frontWarm){display:none}
 /* A panel of a feature stands over the dock, never behind it (tests/front.mjs reads which ones there are). */
 .calm :is(#eyes .eyesDial,#handsLayer .panel,#makeLayer .panel,#years .yearDesk,#somebody .who,.rideBar){bottom:calc(var(--front-dock,120px) + 12px)}
 .calm :is(.rideSheet,.rideMenu){bottom:calc(var(--front-dock,120px) + 72px)}
+.calm .heard{bottom:calc(var(--front-dock,120px) + 12px)}
+.calm body:has(.heard:not([hidden]):not(:empty),#liveScenes .liveRuns:not([hidden])) #frontHint{display:none}
+.calm #view:has(#notice:not([hidden])) .heard{bottom:calc(var(--front-dock,120px) + 74px)}
 .calm .riding .heard,.calm.riding .heard{bottom:calc(var(--front-dock,120px) + 72px)}
-.calm :has(#handsLayer .panel) .heard{bottom:calc(var(--front-dock,120px) + 78px)}
+.calm #view:has(#handsLayer .panel,#makeLayer .panel) .heard{bottom:calc(var(--front-dock,120px) + 78px)}
 @media(pointer:coarse){
  #frontLine{--tile:40px}
  #frontRow button,#frontMore{border-radius:20px}
  #frontTop>button,#frontWhere{height:44px;border-radius:22px}
- #frontEarth,#frontBack,#frontShare,#frontLast{width:44px}
+ #frontEarth,#frontBack,#frontShare,#frontLast,#frontClean{width:44px}
+}
+@media(max-width:649px){
+ #frontHour span{display:none}
+ #frontHour{flex:none}
 }
 @media(max-width:520px){
  #frontCamera span{display:none}
  #frontCamera{padding:0!important;width:40px}
- #frontHour span{display:none}
- #frontWhere button{padding:0 11px}
+ #frontWhere button{padding:0 10px}
+ #frontTop{gap:5px}
  #frontShoot{width:56px;height:56px}
  .frontBar{height:56px;border-radius:28px}
 }
 /* The narrowest phones: the place and the hour come before the link. Share is in the instrument and with every photograph. */
-@media(max-width:359px){#frontShare{display:none}}
+@media(max-width:412px){
+ #frontTop:has(#frontBack:not([hidden])) #frontEarth,
+ #frontTop:has(#frontLast:not([hidden])) #frontShare{display:none}
+ #frontWhere button{padding:0 7px}
+}
+@media(max-width:359px){
+ #frontShare{display:none}
+ #frontTop{gap:4px}
+ #frontPlace svg{display:none}
+ #frontWhere button{padding:0 5px}
+}
 @media(max-height:430px){
  .calm #front{--top:max(8px,env(safe-area-inset-top));--foot:max(8px,env(safe-area-inset-bottom))}
  #frontDock{gap:6px}

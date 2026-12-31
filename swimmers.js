@@ -12,10 +12,12 @@
 //   eyeAt  [v, how high as a share of the radius]
 //   slits  dark lines on the skin of the left side: [v, height] as in eyeAt, from end to end
 //   wears  back, side, belly, fin, eye
-import {skinOf,newPose,turnBone,turnOf,bonesOf,drawSkin} from './skin.js?v=1f299a82ae99'
-import {substanceId} from './substance.js?v=1f299a82ae99'
-import {hash,noise,blend,cells,hex} from './beasts.js?v=1f299a82ae99'
-const {abs,atan,cos,floor,hypot,max,min,PI,round,sin}=Math,TAU=2*PI
+import {skinOf,newPose,turnBone,turnOf,bonesOf,drawSkin} from './skin.js?v=a24778a34563'
+import {stroke,flex,jawPitch} from './swim-pose.js?v=a24778a34563'
+import {riverFish} from './river-fish.js?v=a24778a34563'
+import {substanceId} from './substance.js?v=a24778a34563'
+import {hash,noise,blend,cells,hex} from './beasts.js?v=a24778a34563'
+const {abs,cos,floor,hypot,max,min,PI,round,sin}=Math,TAU=2*PI
 const smooth=x=>{x=max(0,min(1,x));return x*x*(3-2*x)},mix=(a,b,t)=>a+(b-a)*t
 const spindle=(deep,wide,tail=.022)=>[[-.4,0,tail,.6],[-.3,0,tail*1.35+.2*deep*.3,.6],[-.14,0,.34*deep,wide],[.05,0,.48*deep,wide],[.2,0,.5*deep,wide],[.34,-.004,.4*deep,wide*1.05],[.44,-.008,.22*deep,wide*1.1],[.485,-.012,.08*deep,wide]]
 const looks=[
@@ -25,6 +27,7 @@ const looks=[
  {name:'koi',like:'carp',body:spindle(.262,.66,.034),wears:'ece6da ece6da f2eee6 e8e0d2 1a1512',coat:'koi'},
  {name:'mullet',like:'carp',body:spindle(.21,.75,.03),wears:'4c5a62 a9b2b4 e2e4e0 8a9294 d8c88a',coat:'scales'},
  {name:'bream',like:'carp',body:spindle(.37,.42,.034),wears:'5f6c70 b9c0c0 e6e6e0 7a8486 d8b84a',coat:'scales'},
+ {name:'minnow',like:'carp',body:spindle(.18,.65,.026),wears:'45563a c3b782 efeada ce8840 e2b859',coat:'scales'},
  {name:'trout',like:'carp',body:spindle(.22,.6,.04),wears:'4a4a2e 9a8f58 e6dcc0 8a7448 c8a040',coat:'spots'},
  {name:'salmon',like:'trout',wears:'44555c a8b0ae ecebe4 6a7476 c8b060',coat:'spots'},
  // Five gills before the fin, and a mouth under the snout.
@@ -104,6 +107,12 @@ export function swimmerKit(row){
  const q=swimmerOf(row.name)??swimmerOf('carp'),L=row.long,K=q.inks,A=[],tubes=[],k=p=>p.map(v=>v*L)
  const skin=substanceId(q.fluke||q.hide?'hide':'scale')??substanceId('leather')??substanceId('plastic-gloss'),gloss=substanceId('plastic-gloss')
  const place=i=>-.5+i/(SPINE-1),boneAt=v=>'s'+max(0,min(SPINE-1,round((v+.5)*(SPINE-1)))),bones=[['root',null,[0,0,0]],...Array.from({length:SPINE},(_,i)=>['s'+i,'root',[0,0,place(i)*L]])],wing=q.fins.find(f=>f.beats)
+ if(q.name==='minnow'||q.name==='trout'){
+   const spec=riverFish(q,bones,L,skin,gloss)
+   kit={row,q,L,spec,B:bonesOf(spec),place,bodies:[],M:newPose(bones.length)}
+   kits.set(key,kit)
+   return kit
+ }
  // Wings have a shoulder and a wrist.
  if(wing)for(const s of [1,-1])for(const [i,b] of ['w','x'].entries()){const p=wing.line[i];bones.push([b+(s>0?'L':'R'),i?s>0?'wL':'wR':'root',k([s*p[0],p[1],p[2]])])}
  // Each disc hangs on the bones around it, so cut the body finer than the discs.
@@ -142,15 +151,36 @@ export const tailBeat=(row,v)=>max(.25*(row.long>3?.5:1),v/(.7*row.long))
 const R=new Float64Array(9)
 // s: 14 numbers like those of a bird (flock.js). phase: beats of the tail, effort: how much
 // of the full stroke.
-export function drawSwimmer(out,n,kit,s,j,level,time=0,seed=0){
- const {L,M,B,q,place}=kit,A=(q.fluke?.085:.1)*(q.stiff??1)*(.35+.65*s[j+12]),phase=TAU*s[j+10]
- turnOf(R,s[j+6],s[j+7],s[j+8]);turnBone(M,B.root,-1,R,[0,0,0],[s[j],s[j+1],s[j+2]])
- const at=v=>{const x=.5-v;return A*(.32-.5*x+1.18*x*x)*sin(phase-TAU*.95*x)}
- for(let i=0;i<SPINE;i++){
-   const v=place(i),w=at(v),slope=atan((at(v+.02)-at(v-.02))/.04)
-   if(q.fluke){turnOf(R,0,slope,0);turnBone(M,B['s'+i],B.root,R,[0,0,v*L],[0,w*L,v*L])}
-   else{turnOf(R,slope,0,0);turnBone(M,B['s'+i],B.root,R,[0,0,v*L],[w*L,0,v*L])}
+// Deploy both fins when slowing down, break symmetry on a turn
+// and scull below the body when holding station. Drive the stroke
+// with the animal clock, so seeking never depends on a prior draw.
+function pectorals({M,B,spec,row},s,j,time,seed,phase){
+ const swim=row.speeds.swim
+ const relative=s[j+15]??hypot(s[j+3],s[j+5])
+ const hover=1-smooth((relative/swim-.09)/.69)
+ const brake=s[j+16]??0,bank=s[j+8]
+ const pulse=TAU*(time*(row.name==='trout'?1.59:2.91)+seed*.61803398875)
+ const [x,y,z]=spec.arm
+ for(const side of [-1,1]){
+   const turn=smooth((side*bank-.008)/.233)
+   const spread=.034+.072*cos(phase)+.29*hover+.68*brake+.58*turn
+   const roll=hover*(.82+.18*sin(pulse))-.55*brake-.49*turn
+   const pitch=hover*.29*cos(pulse)+.21*brake+.17*turn
+   turnOf(R,-side*min(.99,spread),pitch,side*roll)
+   turnBone(M,side<0?B.finL:B.finR,B.s6,R,[-side*x,y,z])
  }
+}
+export function drawSwimmer(out,n,kit,s,j,level,time=0,seed=0){
+ const {L,M,B,q,place}=kit,A=stroke(s[j+12],q.fluke,q.stiff),phase=TAU*s[j+10]
+ turnOf(R,s[j+6],s[j+7],s[j+8]);turnBone(M,B.root,-1,R,[0,0,0],[s[j],s[j+1],s[j+2]])
+ for(let i=0;i<SPINE;i++)flex(M,B['s'+i],B.root,R,L,place(i),A,phase,q.fluke)
+ if(B.jaw!=null){
+   // A full stroke sweeps the same height as the intake calculation.
+   const gape=s[j+17]??0
+   turnOf(R,0,jawPitch(gape),0)
+   turnBone(M,B.jaw,B.s7,R,kit.spec.bones[B.jaw][2])
+ }
+ if(kit.spec.arm)pectorals(kit,s,j,time,seed,phase)
  // Wings go up and down, the tips behind, and each stroke turns their edge into the water.
  if(kit.wing)for(const [i,side] of ['L','R'].entries()){
    const m=i?1:-1,f=kit.wing.beats*(.35+.65*s[j+12]),[a,b]=kit.shoulder[i]

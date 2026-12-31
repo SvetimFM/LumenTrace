@@ -10,21 +10,21 @@
 // ticket hall and a passage from every entrance. The lower one has the platforms and the
 // tracks. So a passage can cross a tunnel. A station has its own axes: v along its
 // tracks, u to the right of whoever looks along them. The gates are at v=0.
-import {rowOf,countryOf} from './things.js?v=1f299a82ae99'
-import {cultureAt} from './cultures.js?v=1f299a82ae99'
-import {thingIn} from './bygone-things.js?v=1f299a82ae99'
-import {drawnAt,finish,letters,setPart,surface} from './parts.js?v=1f299a82ae99'
-import {floorAt,raiseFloor} from './pavement.js?v=1f299a82ae99'
-import {survey,indoorsAt} from './fabric.js?v=1f299a82ae99'
-import {inside} from './mapdata.js?v=1f299a82ae99'
-import {glowOf,lampLight,luxPerUnit} from './practical.js?v=1f299a82ae99'
-import {signLabel} from './lettering.js?v=1f299a82ae99'
-import {substanceId} from './substance.js?v=1f299a82ae99'
-import {lotSeed} from './architecture.js?v=1f299a82ae99'
-import {cellAt,covering,put} from './cells.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
-import {stockOf,GAP} from './metro-trains.js?v=1f299a82ae99'
-import {knownStations} from './district-views.js?v=1f299a82ae99'
+import {rowOf,countryOf} from './things.js?v=a24778a34563'
+import {cultureAt} from './cultures.js?v=a24778a34563'
+import {thingIn} from './bygone-things.js?v=a24778a34563'
+import {drawnAt,finish,letters,setPart,surface} from './parts.js?v=a24778a34563'
+import {floorAt,raiseFloor} from './pavement.js?v=a24778a34563'
+import {survey,indoorsAt} from './fabric.js?v=a24778a34563'
+import {inside} from './mapdata.js?v=a24778a34563'
+import {glowOf,lampLight,luxPerUnit} from './practical.js?v=a24778a34563'
+import {signLabel} from './lettering.js?v=a24778a34563'
+import {substanceId} from './substance.js?v=a24778a34563'
+import {lotSeed} from './architecture.js?v=a24778a34563'
+import {cellAt,covering,put} from './cells.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
+import {stockOf,GAP} from './metro-trains.js?v=a24778a34563'
+import {knownStations} from './district-views.js?v=a24778a34563'
 const {abs,min,max,floor,ceil,round,sin,cos,atan2,hypot,sqrt,PI}=Math
 const RAD=PI/180
 
@@ -360,7 +360,7 @@ export function footAt(floor,x,z,reach=1){
 // Where the ground opens, what is paved there goes: a slab is cut into those around the
 // hole, and flat ground into the corners of it that are left. hole: x, z, cos, sin,
 // half its width, half its length.
-export function openGround(A,hole){
+export function openGround(A,hole,eligible){
  const [X,Z,c,s,w,l]=hole,out=[],turn=(x,z)=>[(x-X)*c-(z-Z)*s,(x-X)*s+(z-Z)*c],back=(u,v)=>[X+c*u+s*v,Z-s*u+c*v]
  const around=p=>{
   // What is outside of one side after the other.
@@ -380,7 +380,9 @@ export function openGround(A,hole){
   return parts
  }
  let cut=0
- for(const a of A){
+ for(let i=0;i<A.length;i++){
+  const a=A[i]
+  if(eligible&&!eligible(a,i)){out.push(a);continue}
   const type=a[3],flat=type===2||type===5||type===20||type===21,slab=type===7&&a[14]===0
   if(!flat&&!slab){out.push(a);continue}
   const y=flat?a[1]:a[1]+a[5]

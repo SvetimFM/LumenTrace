@@ -1,11 +1,11 @@
 // "Go inside": from any street through the nearest front door, and from the hall up into
 // a flat and on to the roof. All of it can be walked as well. This is for whoever does not
 // know yet that the doors open, and for whoever cannot or will not climb six floors.
-import {outOf,within} from './premises.js?v=1f299a82ae99'
-import {doorOfRoom} from './storeys.js?v=1f299a82ae99'
-import {houseAt,roomAt} from './shelter.js?v=1f299a82ae99'
+import {outOf,within} from './premises.js?v=a24778a34563'
+import {doorOfRoom} from './storeys.js?v=a24778a34563'
+import {houseAt,roomAt} from './shelter.js?v=a24778a34563'
 export {houseAt}
-import {buttonOf} from './lift.js?v=1f299a82ae99'
+import {buttonOf} from './lift.js?v=a24778a34563'
 const {abs,atan2,hypot,max,min,PI}=Math
 const EYE=1.6,PATIENCE=12000
 // A place in the frame of a hall or a room, and where one looks from there.

@@ -1,7 +1,7 @@
 // The Rialto Bridge. One flat arch of Istrian stone over the Grand Canal, three
 // stairs side by side over it, and between them two rows of shops under arches
 // that climb to an open portico in the middle. y=0 is the water.
-import {archLine} from '../landmark-kit.js?v=1f299a82ae99'
+import {archLine} from '../landmark-kit.js?v=a24778a34563'
 const stone='limestone #ddd5c5|d5ccba|e2dbcd',white='limestone #e2dbcd',old='limestone #b9b1a2|a9a294',weed='limestone #6f7263',deep='limestone #1f1c19',lead='lead #8b908f',shut='painted-wood #4a3b2c|3d4a3f|5b4632',relief='marble-white #d9d2c4'
 // The floor: level for four metres to both sides, down to a landing on each bank, and
 // from there to the quay in front and beside it.
@@ -9,16 +9,22 @@ const top=8.1,land=2.5,quay=1.25,ends=[4,23.6,26.2,29]
 const floor=(u,a=Math.abs(u))=>a<4?top:a<ends[1]?top-(a-4)*(top-land)/(ends[1]-4):a<ends[2]?land:Math.max(quay,land-(a-ends[2])*(land-quay)/(ends[3]-ends[2]))
 // The steps on one side: where, how deep and how high.
 const flight=(a,b,y,Y,n,rises=n,first=0)=>Array.from({length:n},(_,i)=>[a+(i+.5)*(b-a)/n,(b-a)/n,y+(Y-y)*(i+first)/rises])
-const treads=near=>[...flight(4,ends[1],top,land,near?38:2),[(ends[1]+ends[2])/2,ends[2]-ends[1],land],...near?flight(ends[2],29,land,quay,7,8,1):[]].flatMap(([u,l,y])=>[[u,l,y],[-u,l,y]])
+// The Ruga dei Oresi passes between the last steps and the Palazzo dei
+// Camerlenghi. Set that corner back along the mapped lane after the arch.
+const inset=u=>Math.max(0,(u-ends[1])*.24)
+const side=(s,u)=>s*11.2+(s<0?inset(u):0)
+const treads=near=>[...flight(4,ends[1],top,land,near?38:2),...flight(ends[1],ends[2],land,land,near?5:1),...near?flight(ends[2],29,land,quay,7,8,1):[]].flatMap(([u,l,y])=>[[u,l,y],[-u,l,y]])
 const half=28.8/2,spring=.92,rise=6.4,R=(half*half+rise*rise)/(2*rise)
+// The underside at a given distance from the crown, down to the water at the piers.
+const vault=u=>Math.abs(u)<half?spring+rise-R+Math.sqrt(R*R-u*u):0
 const arc=(n,r=R)=>Array.from({length:n+1},(_,i)=>{const e=Math.asin(half/R)*(2*i/n-1);return [r*Math.sin(e),spring+rise-R+r*Math.cos(e)]})
 export default {
  id:'rialto-bridge',name:'Rialto Bridge',words:'ponte di rialto venice grand canal bridge',city:'Venice',country:'Italy',afloat:true,
  at:[45.438053,12.33593],heading:220.2,year:1591,sea:0,foot:{w:58.4,l:23.6},
- source:'Structurae, Rialto Bridge (span 28.80 m, rise 6.4 m, crown 7.32 m above the water, 22.90 m wide); Wikipedia (48 m long). The height of the portico is assumed, from its proportion to the span in elevations',
+ source:'Structurae, Rialto Bridge (span 28.80 m, rise 6.4 m, crown 7.32 m above the water, 22.90 m wide); Wikipedia (48 m long). The height of the portico is assumed, from its proportion to the span in elevations. The taper at the palace is estimated from the lane on the map',
  dims:[{what:'height (assumed)',m:17.4,along:'y'},{what:'width',m:22.9,along:'v',from:0,to:.8},{what:'length',m:48,along:'u',from:0,to:.8}],
  // A quay lies so far above the water. On a map without heights both are at nought.
- quay,walk:{half:11,treads:[[0,8.1,top],...treads(true)]},
+ quay,channel:{half:24,depth:11.65,vault},walk:{half:11,treads:[[0,8.1,top],...treads(true).map(([u,l,y])=>[u,l,y,inset(u)/2,11-inset(u)/2])]},
  view:{eye:[24,1.9,62],look:[0,7,0],lens:35,hour:16,near:[-4,9.8,13.2]},
  build(k){
    const near=k.level>0,line=arc(near?20:5)
@@ -30,7 +36,11 @@ export default {
      k.flat(shape,([u,y])=>[u,y,s*11.3],stone)
    }
    // The three stairs are one flight, the shops stand on it.
-   for(const [i,[u,l,y]] of treads(near).entries())k.box(u,0,Math.max(.82,y-(near?1.4:1.9)),y,l+.02,22.5,i>>1&1?old:stone)
+   for(const [i,[u,l,y]] of treads(near).entries()){
+     // The inner edge is the highest point of the arch under each tread.
+     const below=vault(Math.max(0,Math.abs(u)-l/2-.01))
+     k.box(u,inset(u)/2,Math.max(.82,below,y-(near?1.4:1.9)),y,l+(y===land?0:.02),22.5-inset(u),i>>1&1?old:stone)
+   }
    k.box(0,0,top-.7,top,8.1,22.5,old)
    // ---- the parapets, on a moulding that follows the slope
    const edge=(near?[...ends.map(u=>-u).reverse(),...ends]:[-29,-4,4,29]).map(u=>[u,floor(u)])
@@ -38,16 +48,16 @@ export default {
      const [a,b]=edge[i-1],[A,B]=edge[i]
      // Stairs lead down along the canal from the landings, but for one of the four corners.
      if(Math.abs(a+A)/2>ends[1]&&Math.abs(a+A)/2<ends[2]&&!(a>0&&s<0))continue
-     k.beam([a,b-.12,s*11.2],[A,B-.12,s*11.2],.5,white,.42);k.beam([a,b+1.08,s*11.2],[A,B+1.08,s*11.2],.4,white,.2)
-     if(!near){k.beam([a,b+.5,s*11.2],[A,B+.5,s*11.2],.14,white,.8);continue}
-     k.beam([a,b+.14,s*11.2],[A,B+.14,s*11.2],.32,white,.14)
-     const m=Math.round((A-a)/.56);for(let j=0;j<m;j++){const u=a+(A-a)*(j+.5)/m,y=floor(u);j%9===4?k.box(u,s*11.2,y,y+1.05,.42,.36,white):k.cyl(u,s*11.2,y+.12,y+1.02,.1,white,{top:.085})}
+     k.beam([a,b-.12,side(s,a)],[A,B-.12,side(s,A)],.5,white,.42);k.beam([a,b+1.08,side(s,a)],[A,B+1.08,side(s,A)],.4,white,.2)
+     if(!near){k.beam([a,b+.5,side(s,a)],[A,B+.5,side(s,A)],.14,white,.8);continue}
+     k.beam([a,b+.14,side(s,a)],[A,B+.14,side(s,A)],.32,white,.14)
+     const m=Math.round((A-a)/.56);for(let j=0;j<m;j++){const u=a+(A-a)*(j+.5)/m,y=floor(u);j%9===4?k.box(u,side(s,u),y,y+1.05,.42,.36,white):k.cyl(u,side(s,u),y+.12,y+1.02,.1,white,{top:.085})}
    }
    // ---- the two rows of shops, six arches on each side of the portico
    const rows=[[1,7.9],[-1,-7.9],[-1,3.25],[1,-3.25]]
    for(const s of [-1,1])for(const m of [-1,1]){
      const mid=m*5.57
-     if(near)for(let i=0;i<6;i++){const u=s*(5.05+i*2.95),y=floor(5.05+i*2.95);k.box(u,mid,y-.9,y+3.9,2.95,3.6,shut)}
+     if(near)for(let i=0;i<6;i++){const u=s*(5.05+i*2.95),y=floor(5.05+i*2.95);k.box(u,mid,Math.max(y-.9,vault(5.05+i*2.95-1.475)),y+3.9,2.95,3.6,shut)}
      else k.beam([s*3.6,floor(3.6)+2,mid],[s*22,floor(22)+2,mid],4.65,stone,5.2)
      k.box(s*21.6,mid,1.5,floor(21.4)+4.6,.5,4.65,stone)
      // One roof of lead along each row.
@@ -96,6 +106,6 @@ export default {
    }
    // A lamp at each landing and the joints of the paving.
    for(const s of [-1,1])for(const m of [-1,1]){k.cyl(s*3.9,m*10.7,top,top+2.6,.05,'cast-iron');k.lamp(s*3.9,top+2.8,m*10.7,.16)}
-   k.close(-4,9.8,13,()=>{for(const [u,l,y] of treads(true))for(const v of [-9.6,0,9.6])k.box(u-Math.sign(u)*(l/2-.07),v,y-.05,y+.012,.14,v?2.8:6,white)},45)
+   k.close(-4,9.8,13,()=>{for(const [u,l,y] of treads(true))for(const v of [-9.6,0,9.6])k.box(u-Math.sign(u)*(l/2-.07),v+(v<0?inset(u)/2:0),y-.05,y+.012,.14,v<0?2.8-inset(u):v?2.8:6,white)},45)
  }
 }

@@ -1,23 +1,23 @@
-import {filmWay} from './eyes-film.js?v=1f299a82ae99'
-import {airAt,heatSpan} from './heat.js?v=1f299a82ae99'
-import {callWay} from './waves.js?v=1f299a82ae99'
-import {preparePlants} from './plant-stream.js?v=1f299a82ae99'
-import {fixedShutter} from './shutter.js?v=1f299a82ae99'
-import {detectorDetail,pinhole} from './zoom.js?v=1f299a82ae99'
-import {printBlob,printURL,canvasHolds} from './photograph.js?v=1f299a82ae99'
-import {lightsOf} from './gain-map.js?v=1f299a82ae99'
-import {ready} from './highlights.js?v=1f299a82ae99'
-import {frameAspect,frameSize,nativeFrame,native} from './gate.js?v=1f299a82ae99'
-import {photoMemory} from './device.js?v=1f299a82ae99'
-import {prepareLight,prepareTables,shutterRevision} from './residency.js?v=1f299a82ae99'
-import {observe} from './observation.js?v=1f299a82ae99'
-import {specimenInfo} from './specimen.js?v=1f299a82ae99'
-import {sceneFrame,primaryTree} from './scene-frame.js?v=1f299a82ae99'
-import {trackedInfo} from './surface-frame.js?v=1f299a82ae99'
-import {sceneReadout,irisLabel} from './readout.js?v=1f299a82ae99'
-import {dimensions,passes,opaqueDistrict,sectionOnly} from './transport.js?v=1f299a82ae99'
-import {reconstruct,counted} from './world.js?v=1f299a82ae99'
-import {resolveDistrict} from './stream.js?v=1f299a82ae99'
+import {filmWay} from './eyes-film.js?v=a24778a34563'
+import {airAt,heatSpan} from './heat.js?v=a24778a34563'
+import {callWay} from './waves.js?v=a24778a34563'
+import {preparePlants} from './plant-stream.js?v=a24778a34563'
+import {fixedShutter} from './shutter.js?v=a24778a34563'
+import {detectorDetail,pinhole} from './zoom.js?v=a24778a34563'
+import {printBlob,printURL,canvasHolds} from './photograph.js?v=a24778a34563'
+import {lightsOf} from './gain-map.js?v=a24778a34563'
+import {ready} from './highlights.js?v=a24778a34563'
+import {frameAspect,frameSize,nativeFrame,native} from './gate.js?v=a24778a34563'
+import {photoMemory} from './device.js?v=a24778a34563'
+import {prepareLight,prepareTables,shutterRevision} from './residency.js?v=a24778a34563'
+import {observe} from './observation.js?v=a24778a34563'
+import {specimenInfo} from './specimen.js?v=a24778a34563'
+import {sceneFrame,primaryTree} from './scene-frame.js?v=a24778a34563'
+import {trackedInfo} from './surface-frame.js?v=a24778a34563'
+import {sceneReadout,irisLabel} from './readout.js?v=a24778a34563'
+import {dimensions,passes,stripPixels,opaqueDistrict,sectionOnly} from './transport.js?v=a24778a34563'
+import {reconstruct,counted} from './world.js?v=a24778a34563'
+import {resolveDistrict} from './stream.js?v=a24778a34563'
 
 export {dimensions}
 // One output pixel per photosite, in a file this device can develop. A phone
@@ -35,16 +35,16 @@ const processorSide=({scene,geometry,detail})=>scene?.type===6||!geometry?1280:d
 // The shutter records the whole sensor, also when the finder fills the window.
 export function resolution(room,spec,s=room.scene){
  const device=room.renderer?room.renderer():room.gpu;
- const gpu=!!(room.backend!=='cpu'&&!room.photoFailed&&device&&!device.lost);
+ const gpu=!!(room.backend!=='cpu'&&!room.photoFailed&&!room.rayError&&device&&!device.lost);
  const autoN=gpu?32:room.scene?.type>=7?16:room.geometry?room.scene.shutter>.05?8:4:room.scene?.type===1?12:8;
  const whole=spec.side===native&&sensorFrame(room,s)
  const side=whole?Math.max(...whole):spec.side||(gpu?1920:processorSide(room))
  return {side,size:whole||frameSize(s,room.aspect,side),n:spec.n||autoN,gpu,device:gpu?device:null}
 }
-async function prepareGPU(room,params,geo,dynamic,device,w,h,sequence,first){
+async function prepareGPU(room,params,geo,dynamic,device,w,h,sequence,first,sky){
  // The device makes the relief of a slide itself.
- const prepared=params[1324]===11&&!sectionOnly(params)?{params:params.slice()}:await prepareTables(room,params,geo,dynamic,w,h,device.liveCaustics)
- return device.photo(prepared,geo,dynamic,sequence?{sequence,first,w,h}:null)
+ const prepared=params[1324]===11&&!sectionOnly(params)?{params:params.slice()}:await prepareTables(room,params,geo,dynamic,w,h,device.liveCaustics,sky)
+ return device.photo(prepared,geo,dynamic,sequence?{sequence,first,w,h:sequence.rows||h}:null)
 }
 function cpu(room,params,geo,dynamic){
  room.ensureWorkers?.();
@@ -122,7 +122,7 @@ export function recordSensor(rgb,w,h,scene,choice,signal,composite='',reusable=n
  const options={spectral:!!choice.spectral,coating:choice.coating||0,raw:choice.raw??1,lights:!!choice.lights}
  return new Promise((resolve,reject)=>{
    signal.throwIfAborted()
-   const worker=reusable?.worker||new Worker('./sensor-worker.js?v=1f299a82ae99',{type:'module'})
+   const worker=reusable?.worker||new Worker('./sensor-worker.js?v=a24778a34563',{type:'module'})
    if(reusable)reusable.worker=worker
    const abort=()=>finish(signal.reason)
    function finish(error,data){
@@ -141,6 +141,7 @@ export function recordSensor(rgb,w,h,scene,choice,signal,composite='',reusable=n
 }
 
 export async function capture(room,choice,signal,report,benchmark=false){
+ const started=performance.now()
  if(room.chart?.task)await room.chart.task
  signal.throwIfAborted()
  const s=room.scene,spec=resolution(room,choice);
@@ -173,13 +174,25 @@ export async function capture(room,choice,signal,report,benchmark=false){
     }
     check()
   }
-   const result=await exposeFrame(room,choice,signal,report,{benchmark,spec})
+   // Keep the tracer's rate comparable. Time the entire still separately,
+   // including preparation, worker startup, DNG and browser encoding.
+   const prepared=performance.now(),timing=benchmark?null:{}
+   const result=await exposeFrame(room,choice,signal,report,{benchmark,spec,timing})
    if(benchmark)return result
    const {canvas:c,stats,raw}=result
-   const url=await printURL(c,stats.observation,.974)
-   const png=choice.png?await printBlob(c,stats.observation,'image/png'):null
-   c.width=c.height=1;signal.throwIfAborted()
-   return {stats,url,raw,...(png?{png}:{})}
+   const {w,h,n,backend}=stats,developed=performance.now()
+   try{
+     report({status:'Encoding',backend,w,h,n,done:w*h*n,total:w*h*n,seconds:(developed-started)/1000})
+     signal.throwIfAborted()
+     const url=await printURL(c,stats.observation,.974)
+     signal.throwIfAborted()
+     const png=choice.png?await printBlob(c,stats.observation,'image/png'):null
+     signal.throwIfAborted()
+     const finish=performance.now()
+     stats.timing={prepare:(prepared-started)/1000,expose:(timing.exposed-prepared)/1000,
+       develop:(developed-timing.exposed)/1000,encode:(finish-developed)/1000,total:(finish-started)/1000}
+     return {stats,url,raw,...(png?{png}:{})}
+   }finally{c.width=c.height=1}
  }finally{room.unlock()}
 }
 
@@ -228,7 +241,7 @@ export async function traceLinear(room,choice,signal,report,film){
     send(attempt?'GPU interrupted · switching to WASM':'Preparing '+backend,true);
     check();
     try{
-      const stride=Math.max(1,Math.floor((gpu?196608:131072)/w)-2);
+      const stride=Math.max(1,Math.floor((gpu?stripPixels:131072)/w)-2);
       // Test on one frozen frame. The baseline uses the complete centre-ordered tree.
       if(benchmark&&s.type===6){
         const full=gpu?await prepareGPU(room,params,geometry,dynamic,spec.device,w,h):cpu(room,params,geometry,dynamic);
@@ -242,23 +255,37 @@ export async function traceLinear(room,choice,signal,report,film){
           baseline=(performance.now()-start)/1000;done=0;check()
         }finally{full.dispose()}
       }
-      engine=gpu?await prepareGPU(room,params,geo,dynamic,spec.device,w,h,film.sequence,film.first):cpu(room,params,geo,dynamic);
+      engine=gpu?await prepareGPU(room,params,geo,dynamic,spec.device,w,h,film.sequence,film.first,film.skyPacket):cpu(room,params,geo,dynamic);
       check();
       if(benchmark)await engine.band(w,h,0,Math.min(10,h),1,()=>{},check);
       start=performance.now();send('Tracing',true);
-      let linear=benchmark||engine.resident?null:film.sum?film.sum.open(w*h*3,attempt):new Float32Array(w*h*3);
+      const slice=gpu&&film.sequence?.rows
+      let linear=benchmark||engine.resident&&!slice?null:film.sum?film.sum.open(w*h*3,attempt):new Float32Array(w*h*3);
+      if(slice){
+        if(!engine.resident)throw Error('Shutter rows lost their film')
+        const base=film.sequence.top*w*3
+        const target=linear.subarray(base,base+slice*w*3)
+        await engine.band(w,slice,0,slice,n,count=>{done+=count;send('Tracing')},check,film.first,target)
+      }
       // Only a per-band filter needs a neighbour. A shutter filters the
       // complete linear sum once, after every time sample has arrived.
-      const span=engine.resident?h:stride
-      for(let y=0;y<h;y+=span){
-        check();const stop=Math.min(h,y+span),edge=!film.unfiltered&&n<32?1:0,top=Math.max(0,y-edge),rows=Math.min(h,stop+edge)-top;
-        const sum=await engine.band(w,h,top,rows,n,count=>{done+=count*(stop-y)/rows;send('Tracing')},check,film.first||0);
+      // With only the first rows on the device, map every other
+      // strip directly into the host sum. Never add those rows twice.
+      const target=engine.held?linear:null
+      const edge=!film.unfiltered&&!s.specimen&&n>1&&n<32?1:0
+      for(let y=0;!slice&&y<h;){
+        check()
+        const stop=engine.resident?h:!y&&engine.held?engine.held:Math.min(h,y+stride)
+        const top=Math.max(0,y-edge),rows=Math.min(h,stop+edge)-top
+        const update=count=>{done+=count*(stop-y)/rows;send('Tracing')}
+        const sum=await engine.band(w,h,top,rows,n,update,check,film.first||0,target)
         if(engine.resident)linear=sum
-        else if(!benchmark){
+        else if(!benchmark&&!target){
           const band=film.unfiltered?sum:reconstruct(sum,w,rows,n,s)
           if(film.sum)film.sum.add(band,(y-top)*w*3,y*w*3,stop*w*3,n)
           else for(let i=(y-top)*w*3,j=y*w*3;j<stop*w*3;i++,j++)linear[j]=band[i]/n
         }
+        y=stop
       }
       check();const seconds=(performance.now()-start)/1000;
       const stats={w,h,n,bounces:params[1032],backend,seconds,rate:total/1e6/Math.max(seconds,.001),fallback:!!attempt,
@@ -320,29 +347,42 @@ export async function traceShutter(room,choice,signal,report,film){
    // Only consecutive, equally weighted RGB samples can append directly
    // to the same sum. Trichrome flashes and independent partial strips
    // retain their channel weights and bounded staging buffers.
-   const sequence=spec.gpu&&shutter.length===n&&shutter.every((p,i)=>p.first===i&&p.count===1&&p.channel==null)?
+   let sequence=spec.gpu&&shutter.length===n&&shutter.every((p,i)=>p.first===i&&p.count===1&&p.channel==null)?
      {count:n}:null
-   const sum=shutterSum()
+   // Only a closed studio recipe can be replayed once for each
+   // range of rows. A moving camera callback, custom solver or
+   // external asset can have side effects, so always call it once.
+   const [w,h]=canvas?[canvas.width,canvas.height]:spec.size
+   let span=sequence&&!exposureAt&&s.type<6&&s.setupId==null&&!s.orbitProjection&&!s.specimen&&
+     !s.inspect&&!s.journal&&!s.experiment&&spec.device.shutterSpan?.(w,h,n)||0
+   let runs=span?Math.ceil(h/span):1
+   const sum=shutterSum(),skyPacket={}
    let restart
-   for(let index=0;index<shutter.length;index++){
+   for(let step=0;step<runs*shutter.length;step++){
+     const index=step%shutter.length,top=Math.floor(step/shutter.length)*span
+     if(span&&!index)sequence={count:n,sensor:h,top,rows:Math.min(span,h-top)}
      const part=shutter[index]
      signal.throwIfAborted()
      sum.use(part)
      const {count,first:offset,resolve}=part
-     const sample={...film,...part,...(resolve?await resolve():{}),spec,sequence,sum,unfiltered:true}
+     const sample={...film,...part,...(resolve?await resolve():{}),spec,sequence,sum,skyPacket,unfiltered:true}
      const frame=await traceLinear(room,choice,signal,p=>{
        const area=p.w*p.h
-       report({...p,n,total:area*n,done:channels?(area*n*index+p.done)/3:area*offset+p.done})
+       // Durations and sample counts must use the same time origin.
+       const done=channels?(area*n*index+p.done)/3:
+         span&&spec.gpu?w*(top*n+sequence.rows*offset)+p.done:area*offset+p.done
+       report({...p,n,total:area*n,seconds:(performance.now()-first)/1000,done})
      },sample)
      if(!resolve)film.city=sample.city
-     if(frame.stats.fallback&&index){
+     if(frame.stats.fallback){sequence=null;span=0;runs=1}
+     if(frame.stats.fallback&&step){
        // A complete device exposure is the unit of recovery. This also
        // discards a partial trichrome negative. Re-evaluate the original
        // trajectory in order, keeping sample indices and times identical.
        restart=frame.stats.reason
        stats=linear=null
        sum.clear()
-       index=-1
+       step=-1
        continue
      }
      if(!stats){
@@ -364,6 +404,7 @@ export async function traceShutter(room,choice,signal,report,film){
 }
 export async function exposeFrame(room,choice,signal,report,film){
  const result=await traceShutter(room,choice,signal,report,film)
+ if(film.timing)film.timing.exposed=performance.now()
  if(film.benchmark)return result
  const {scene:s=room.scene,canvas}=film
  const {stats,linear,request}=result

@@ -1,12 +1,12 @@
 // Music in cafés, restaurants and bars, and behind a lit window at the weekend. Nothing of it is
 // recorded: a place has a seed, and out of the seed and the time of the world comes a piece with
 // a form, harmonies that lead somewhere, a bass that walks and a melody that breathes.
-import {pascals} from './acoustics.js?v=1f299a82ae99'
-import {within,outOf} from './premises.js?v=1f299a82ae99'
-import {interiors,kindOf} from './interiors.js?v=1f299a82ae99'
-import {weekFrom,openAt} from './hours.js?v=1f299a82ae99'
-import {cultureAt} from './cultures.js?v=1f299a82ae99'
-import {countryOf} from './things.js?v=1f299a82ae99'
+import {pascals} from './acoustics.js?v=a24778a34563'
+import {within,outOf} from './premises.js?v=a24778a34563'
+import {interiors,kindOf} from './interiors.js?v=a24778a34563'
+import {weekFrom,openAt} from './hours.js?v=a24778a34563'
+import {cultureAt} from './cultures.js?v=a24778a34563'
+import {countryOf} from './things.js?v=a24778a34563'
 const {PI,min,max,abs,sqrt,pow,log10,log2,exp,floor,round,hypot,sin}=Math
 export const words={jazz:'Jazz from a café',solo:'A piano in a restaurant',dance:'Music through a wall',party:'A party upstairs','jazz here':'A trio plays softly','solo here':'Somebody plays the piano','dance here':'Music with a beat',radio:'Music from a radio'}
 

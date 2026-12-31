@@ -6,9 +6,9 @@
 // Everything is in the frame of the hall behind the door (dist/premises.js): the
 // origin on the line of the wall in the middle of the door, u to the right of
 // whoever comes in, v inward.
-import {rng} from './world.js?v=1f299a82ae99'
-import {lotSeed} from './architecture.js?v=1f299a82ae99'
-import {parapet} from './fabric.js?v=1f299a82ae99'
+import {rng} from './world.js?v=a24778a34563'
+import {lotSeed} from './architecture.js?v=a24778a34563'
+import {parapet} from './fabric.js?v=a24778a34563'
 const {abs,min,max,ceil,floor,round}=Math
 
 // Two risers and a going are a pace of 63 cm (Blondel 1675, DIN 18065). No riser is
@@ -39,8 +39,7 @@ export function flightsOf(rise){
 // the outline in the frame of the hall, [u,v,U,V]. front: from where to where its wall
 // goes. Asked in columns of a quarter of a metre.
 const COLUMN=.25,DEEP=17
-function behindFront(lines,[left,right],a,b){
- const deep=(u,U)=>{
+function depthOf(lines,u,U){
    let d=DEEP
    for(const [p,q,P,Q] of lines){
      if(max(p,P)<=u||min(p,P)>=U)continue
@@ -49,14 +48,40 @@ function behindFront(lines,[left,right],a,b){
      if(P===p?max(q,Q)>.45:max(at(u),at(U))>.45)d=min(d,max(0,far))
    }
    return d
+}
+// Sometimes the shop beside the stair and the stair itself form one
+// continuous room at street level. Upstairs there may be a setback.
+// Narrow only the sides that meet it, keeping the front and the two
+// flights inside the floor above. Take no space from the other rooms.
+export function fitHall(room,lines){
+ const {a,b,d,q}=room
+ if(depthOf(lines,a-.02,b+.02)-PLASTER>=d-.02)return
+ const {tall}=levelsOf(q.lot)
+ const need=1+LANDING+HALF+flightsOf(tall).run
+ let best=0
+ const trim=half=>{
+   const limit=min(half,max(1,q.w-.02)),list=[half]
+   for(let w=half-COLUMN;w>limit+.01;w-=COLUMN)list.push(w)
+   if(half>limit)list.push(limit)
+   return list
  }
+ const left=trim(-a),right=trim(b)
+ for(const l of left)for(const r of right){
+   if(l+r<2)continue
+   const depth=min(d,depthOf(lines,-l-.02,r+.02)-PLASTER)
+   if(depth<need)continue
+   const score=depth*depth*(l+r)
+   if(score>best){best=score;room.a=-l;room.b=r;room.d=depth}
+ }
+}
+function behindFront(lines,[left,right],a,b,hallDepth){
  const edges=side=>{
    const out=[],[from,to]=side<0?[a,left+PLASTER]:[b,right-PLASTER],n=max(0,ceil(abs(to-from)/COLUMN-.001))
-   let d=deep(a-.02,b+.02),u=from
+   let d=depthOf(lines,a-.02,b+.02),u=from
    out.push([from,d])
    for(let i=1;i<=n;i++){
      const next=i===n?to:from+side*i*COLUMN
-     d=min(d,deep(min(u,next)-.02,max(u,next)+.02))
+     d=min(d,depthOf(lines,min(u,next)-.02,max(u,next)+.02))
      out.push([next,d]);u=next
    }
    return out
@@ -65,6 +90,9 @@ function behindFront(lines,[left,right],a,b){
  const lefts=edges(-1),rights=edges(1)
  for(const [A,d] of lefts)for(const [B,e] of rights){
    const D=min(d,e)-PLASTER,worth=(B-A)*D
+   // A wide, shallow wing can win on area and cut the staircase off.
+   // Keep the full hall before comparing the room left for flats.
+   if(D<hallDepth-.02)continue
    if(!best||worth>best.worth+1e-6)best={A,B,D,worth}
  }
  return best
@@ -97,8 +125,8 @@ export function houseOf({q,a,b,d,y},lines,front){
    if(c0>=1){if(up)floors.push(up);break}
  }
  if(c0<1)return null
- const whole=behindFront(lines,front,a,b)
- if(!whole||whole.D<d-.02)return null
+ const whole=behindFront(lines,front,a,b,d)
+ if(!whole)return null
  return {i:q.i,seed:q.seed,lift:n>=TALL&&b-a>=2.3&&c0>=3.2?{u0:a,u1:a+CAGE[0],v0:c0-.12-CAGE[1],v1:c0-.12}:null,q,lot,a,b,d,n,tall,floors,flights,c0,c1,c2,...whole,front,deck,top:floors.length-1,roof:floors.length>n}
 }
 // How high the ceiling of a storey lies above its floor.

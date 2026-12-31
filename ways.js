@@ -2,18 +2,19 @@
 // map. A way is a table of places along a line, so that a pose is a function of
 // how far somebody has come: nothing can slide sideways, and any moment can be
 // reached without driving up to it. Metres, seconds and radians.
-import {track,journey,opens,oneWay,lanesOf,laneLine,rise} from './lanes.js?v=1f299a82ae99'
-import {chains,dotted,swerve,runs} from './chains.js?v=1f299a82ae99'
-import {easeOf,planLaps,wideOf} from './footways.js?v=1f299a82ae99'
-import {planParking} from './parking.js?v=1f299a82ae99'
-import {boatWays,moorings} from './waterways.js?v=1f299a82ae99'
-import {planWalks} from './walks.js?v=1f299a82ae99'
-import {overlap} from './contact.js?v=1f299a82ae99'
-import {dryAt,boxFree} from './traffic.js?v=1f299a82ae99'
-import {vehicles,vehicleId} from './vehicles.js?v=1f299a82ae99'
-import {lotSeed} from './architecture.js?v=1f299a82ae99'
-import {landAt} from './earth-ground.js?v=1f299a82ae99'
-import {heightAt} from './ground.js?v=1f299a82ae99'
+import {track,journey,opens,oneWay,lanesOf,laneLine,rise} from './lanes.js?v=a24778a34563'
+import {gap} from './junctions.js?v=a24778a34563'
+import {chains,dotted,swerve,runs} from './chains.js?v=a24778a34563'
+import {easeOf,planLaps,wideOf} from './footways.js?v=a24778a34563'
+import {planParking} from './parking.js?v=a24778a34563'
+import {boatWays,moorings} from './waterways.js?v=a24778a34563'
+import {planWalks} from './walks.js?v=a24778a34563'
+import {overlap} from './contact.js?v=a24778a34563'
+import {dryAt,boxFree} from './traffic.js?v=a24778a34563'
+import {vehicles,vehicleId} from './vehicles.js?v=a24778a34563'
+import {lotSeed} from './architecture.js?v=a24778a34563'
+import {landAt} from './earth-ground.js?v=a24778a34563'
+import {heightAt} from './ground.js?v=a24778a34563'
 const {abs,min,max,cos,sin,tan,atan,atan2,exp,hypot,floor,ceil,round,sqrt,PI}=Math
 const wrap=a=>a-2*PI*round(a/(2*PI))
 const STEP=.5
@@ -101,6 +102,24 @@ function bogies(row){
    return {fore,back,a:mean(own.filter(u=>u>mid),fore),b:mean(own.filter(u=>u<=mid),back)}
  })
 }
+// Use the mean of every point between the two ends of the chord.
+// The derivative of this mean is (bow - stern) / (2 * reach), exactly
+// parallel to the heading even where the curvature is changing. Taking
+// just the midpoint of the ends lets the hull slide across its course.
+// Integrate the linear segments once in units of one sample interval.
+function waterline(line){
+ const {at,n,d,step,loop}=line
+ const area=new Float64Array(2*n)
+ for(let i=1;i<n;i++)for(let j=0;j<2;j++){
+   area[2*i+j]=area[2*i-2+j]+.5*(at[3*i-3+j]+at[3*i+j])
+ }
+ return (s,j)=>{
+   const lap=loop?floor(s/d):0,t=(s-lap*d)/step
+   // An open route continues straight out of the map, just as in along.
+   const k=min(n-2,max(0,floor(t))),f=t-k,i=3*k+j
+   return lap*area[2*n-2+j]+area[2*k+j]+f*(at[i]+.5*f*(at[i+3]-at[i]))
+ }
+}
 export function rideOf(line,row){
  const known=line.rides[row.id]
  if(known)return known
@@ -136,10 +155,11 @@ export function rideOf(line,row){
      }
    }
  }else if(row.plan==='boat'){
-   const reach=.35*row.long,ahead=pivotOf(row)
+   const reach=.35*row.long,ahead=pivotOf(row),integral=waterline(line),scale=step/(2*reach)
    for(let i=0;i<n;i++){
      const s=i*step+ahead,[x,z]=along(line,s+reach),[u,v]=along(line,s-reach),a=atan2(x-u,z-v)
-     out.set([(x+u)/2-ahead*sin(a),(z+v)/2-ahead*cos(a),a,0,s,s],i*M)
+     const X=scale*(integral(s+reach,0)-integral(s-reach,0)),Z=scale*(integral(s+reach,1)-integral(s-reach,1))
+     out.set([X-ahead*sin(a),Z-ahead*cos(a),a,0,s,s],i*M)
    }
    for(let i=0;i<n;i++)out[i*M+3]=atan(reach*wrap(out[min(n-1,i+1)*M+2]-out[max(0,i-1)*M+2])/step)
  }else{
@@ -180,8 +200,14 @@ export function rides(line,row,s,out,whole=!out){
  const round=line.loop?floor(s/line.d):0
  s-=round*line.d
  const t=s/line.step,i=t<=0?0:min(line.n-2,t|0),f=t-i,g=f<0?0:f>1?1:f,j=i*M,k=j+M
- const x0=q[j]+(q[k]-q[j])*f,z0=q[j+1]+(q[k+1]-q[j+1])*f
+ let x0=q[j]+(q[k]-q[j])*f,z0=q[j+1]+(q[k+1]-q[j+1])*f
  let a=q[j+2]+wrap(q[k+2]-q[j+2])*g,folds=straight
+ // Beyond an open route the heading is held. Extend the pivot along it.
+ // Extrapolating the centre would carry on the stern's last sideways swing.
+ if(f!==g&&row.plan==='boat'){
+   const end=f<0?j:k,over=(f-g)*line.step
+   x0=q[end]+over*sin(a);z0=q[end+1]+over*cos(a)
+ }
  if(n){folds=[];for(let h=0;h<n;h++)folds.push(q[j+6+h]+(q[k+6+h]-q[j+6+h])*g)}
  if(whole){
    const all=(line.n-1)*M
@@ -305,11 +331,13 @@ export function fits({long,wide,base=.7*long,front=.35*long},{size}){
 // The ground that such a vehicle passes over, to the left and to the right of its
 // line, for every metre. In a bend the front swings out, and the rear end cuts the
 // corner.
-function ground(line){
- const {limit,step,d,n,size}=line,m=ceil(d)+1,out=new Float32Array(2*m).fill(size.wide/2+.12),box=[]
+function ground(line,size=line.size,from=0,to=line.d){
+ const {limit,step,d,n}=line,m=ceil(d)+1,out=new Float32Array(2*m).fill(size.wide/2+.12),box=[]
  for(const row of size.bus?[size,joined]:[size]){
    const far=ceil((row.long+2)/step)
-   for(let i=0,until=-1;i<n;i++){
+   const own=size===line.size&&from===0&&to===d
+   const start=max(0,floor(from/step)-3*far),stop=min(n,ceil(to/step)+far)
+   for(let i=start,until=-1;i<stop;i++){
      if(limit[min(n-1,i+far>>0)]<29)until=i+2*far
      if(i>until)continue
      rides(line,row,i*step,box)
@@ -326,11 +354,64 @@ function ground(line){
        if(q>=0&&q<m)out[e]=max(out[e],min(5,abs(w)))
      }
    }
-   delete line.rides[row.id]
+   if(own)delete line.rides[row.id]
  }
  // Between two samples in a bend.
  return out.map((w,i)=>max(w,out[i-2]??0,out[i+2]??0))
 }
+// A reservation for a truck can span two signals. A smaller car may
+// wait beyond the first crossing if its own swept envelope fits in
+// the lane between them. Retain every pedestrian crossing and every
+// transverse conflict. Only opposing, nearly parallel lanes on the
+// same road are candidates for this extra space.
+function holdingRoom(line){
+ if(line.loop)return
+ for(const j of line.junctions)if(j.exit){
+   const from=ceil(j.exit)
+   const zone=line.zones.findIndex(z=>z.a<from&&z.b>from+9)
+   if(zone<0)continue
+   const at=min(...line.junctions.map(k=>k.at-gap(k,1)).filter(x=>x>from&&x<line.zones[zone].b))
+   if(!Number.isFinite(at)||at-from<9)continue
+   const room=[]
+   for(let i=from;i<floor(at);i++){
+     const p=line.marks[i]
+     if(!p||p.flags&8)break
+     // The two sampled centre lines need not be at the same station.
+     const [x,z]=along(line,i+.5)
+     const shift=abs((x-p.x)*p.c-(z-p.z)*p.d)
+     const slack=p.flags&1?p.room-shift-.05:5.1
+     if(!(slack>0))break
+     room.push(slack)
+   }
+   if(room.length>=9)line.refuge={from,room,zone}
+ }
+}
+const resolved=new WeakMap()
+export function reservations(line,row){
+ if(!line.refuge)return line.zones
+ let cache=resolved.get(line)
+ if(!cache)resolved.set(line,cache=new Map())
+ if(cache.has(row))return cache.get(row)
+ const {from,room,zone}=line.refuge
+ const widths=ground(line,row,from,from+room.length)
+ let end=from
+ while(end<from+room.length){
+   const i=2*end
+   if(max(widths[i],widths[i+1],widths[i+2],widths[i+3])>room[end-from])break
+   end++
+ }
+ let result=line.zones
+ if(end-from>row.long+3.5){
+   const a=end-.3
+   result=line.zones.flatMap((z,i)=>i===zone?[
+     {...z,b:from+.3},
+     {...z,a,hold:a-.5,gate:a+.1}
+   ]:[z])
+ }
+ cache.set(row,result)
+ return result
+}
+
 // --- zones -----------------------------------------------------------------
 // Where a way crosses another one, joins it or leads over a crossing, nobody may
 // stand: zones. Whoever comes from a side street, turns or joins gives way there
@@ -347,12 +428,13 @@ function conflicts(lines,crosses,laps){
      while(part+1<line.parts.length&&line.parts[part].end<s)part++
      const {lane,after,into,rank=-1}=line.parts[part],name=lane??after+' to '+into+' at '+round(line.parts[part].end/8)
      let id=names.get(name)
-     if(id===undefined){names.set(name,id=streams.length);streams.push({after,lane,rank})}
+     if(id===undefined){names.set(name,id=streams.length);streams.push({after,lane,rank,road:parseInt(lane,10)})}
      const [x,z,a]=along(line,s),i=floor(x/size),j=floor(z/size),key=at(i,j)
      let cell=cells.get(key)
      if(!cell)cells.set(key,cell=[])
      let p=cell.find(p=>p.id===id&&abs(p.x-x)<.6&&abs(p.z-z)<.6)
-     if(!p){p={x,z,c:cos(a),d:sin(a),id,l:0,r:0,i,j,flags:0};cell.push(p);P.push(p)}
+     if(!p){p={x,z,c:cos(a),d:sin(a),id,l:0,r:0,w:0,i,j,flags:0};cell.push(p);P.push(p)}
+     p.w=max(p.w,line.size.wide/2+.12)
      p.l=max(p.l,need[2*m],need[2*m+2]);p.r=max(p.r,need[2*m+1],need[2*m+3])
      marks.push(p)
    }
@@ -369,7 +451,18 @@ function conflicts(lines,crosses,laps){
      const other=streams[q.id],C=p.c*q.c+p.d*q.d
      if(C>.94&&mine.lane&&other.lane||other.after!==undefined&&other.after===(mine.lane??mine.after)||mine.after!==undefined&&mine.after===other.lane)continue
      const S=abs(p.c*q.d-p.d*q.c),x=q.X-p.X,z=q.Z-p.Z,u=abs(x*p.c-z*p.d),v=abs(x*p.d+z*p.c)
-     if(u>=p.half+q.half*abs(C)+.5*S||v>=.5+q.half*S+.5*abs(C))continue
+     const pinch=p.half+q.half*abs(C)+.5*S-u
+     if(pinch<=0||v>=.5+q.half*S+.5*abs(C))continue
+     // A small overlap in the .12 m margins of the swept envelopes
+     // keeps parking clear. A tighter opposing bend needs the same
+     // turn-taking as a junction, before either vehicle enters it.
+     if(pinch<.12&&C<-.98&&mine.road===other.road&&abs((q.x-p.x)*p.c-(q.z-p.z)*p.d)>p.w+q.w+.5*S){
+       p.swing=true
+       continue
+     }
+     const opposed=mine.lane&&other.lane&&mine.road===other.road&&C<-.98
+     const offset=abs((q.X-p.x)*p.c-(q.Z-p.z)*p.d)
+     p.room=opposed?min(p.room??Infinity,offset-q.half*abs(C)-.5*S):0
      p.flags|=mine.rank<other.rank-.01?3:mine.rank<=other.rank+.01?1:mine.lane&&!other.lane?4:5
    }
  }
@@ -402,8 +495,17 @@ function conflicts(lines,crosses,laps){
    const c=cos(k.a),d=sin(k.a),r=ceil((k.w*.56+2)/size),I=floor(k.x/size),J=floor(k.z/size)
    for(let i=I-r;i<=I+r;i++)for(let j=J-r;j<=J+r;j++)for(const p of cells.get(at(i,j))??[]){
      const x=p.x-k.x,z=p.z-k.z
-     if(abs(x*c-z*d)<k.w*.56+.6&&abs(x*d+z*c)<2.1)p.flags|=8
+     if(abs(x*c-z*d)<k.w*.56+.6&&abs(x*d+z*c)<(k.deep??2.1))p.flags|=k.group===6?24:8
    }
+ }
+ // The four incoming normals enclose the shared space. An island
+ // between two zebras is not somewhere to leave or seed a vehicle.
+ const sides=crosses.filter(c=>c.group===6&&c.approach).map(({x,z,a,approach:p})=>{
+   const d=sin(a),c=cos(a),m=Math.sign(d*p.dx+c*p.dz)
+   return {x,z,d:d*m,c:c*m}
+ })
+ if(sides.length===4)for(const p of P){
+   if(sides.every(k=>(p.x-k.x)*k.d+(p.z-k.z)*k.c>0))p.flags|=24
  }
  // People also walk across the mouth of a street that has no signal.
  for(const {xz,along} of laps)for(let k=0,n=along.length;k<n;k++){
@@ -433,6 +535,16 @@ function conflicts(lines,crosses,laps){
      zone.gate=max(zone.a+.1,...j.map(at=>at+.2))
      zone.yields=!!(zone.flags&2)
    }
+   // Once the nose has entered the square, the tail must clear the
+   // final zebra. Some of the traffic zones continue into another
+   // junction, well past that point.
+   for(const j of line.junctions)if(j.group>=4){
+     const at=j.at-gap(j,1)
+     let last=at
+     for(let i=max(0,floor(at));i<line.marks.length&&i<last+8;i++)if(line.marks[i].flags&16)last=i+1
+     j.exit=min(line.d,last)
+   }
+   holdingRoom(line)
    delete line.marks
    // Nobody lets people on and off in a zone or with the rear end in it.
    for(const k of line.stops)for(const zone of zones)if(k.at>zone.hold&&k.at<zone.b+6)k.at=k.at<zone.b||k.over?zone.hold-.3:zone.b+6
@@ -444,7 +556,7 @@ function conflicts(lines,crosses,laps){
    for(let i=floor((box.x-r)/size);i<=floor((box.x+r)/size);i++)for(let j=floor((box.z-r)/size);j<=floor((box.z+r)/size);j++)for(const p of cells.get(at(i,j))??[]){
      const mark={x:p.X,z:p.Z,c:p.c,d:p.d,w:p.half+.2,l:.6}
      if(overlap(box,mark))return true
-     if(p.flags&&overlap({...box,w:box.w+4,l:box.l+more},mark))return true
+     if((p.flags||p.swing)&&overlap({...box,w:box.w+4,l:box.l+more},mark))return true
    }
    return false
  }
@@ -621,6 +733,37 @@ function cyclePaths(city,laps,lines,tracks,height){
 }
 // Trams on the rails of the map. Where these lie in a lane, the tram drives in that
 // lane like everybody else there, and elsewhere it has its own.
+// A tram on rails set into a traffic lane meets the same stop line as
+// the car ahead. Intersect its own centreline with that cross section.
+// A rail merely passing across the road, or on a bridge, stays separate.
+function sharedSignals(rail,lanes){
+ let start=0
+ for(const {lane,end} of rail.parts){
+   const begin=start
+   start=end
+   if(!lane||lane.startsWith('rail '))continue
+   const [i,m,k]=lane.split(' ').map(Number)
+   const {path,all}=lanes.find(q=>q.path.index===i)
+   for(const j of path.junctions){
+     const clear=gap(j,m),stop=j.at-m*clear
+     const e=path.tx.find(q=>q.d<=stop&&q.d+q.l>=stop)
+     if(!e||e.bridge)continue
+     const c=cos(e.a),d=sin(e.a)
+     const x=e.x+d*(stop-e.d)+m*all[k]*c,z=e.z+c*(stop-e.d)-m*all[k]*d
+     for(const r of rail.tx){
+       if(r.bridge||r.d+r.l<begin||r.d>end)continue
+       const along=cos(r.a-e.a)
+       if(m*along<.94)continue
+       const t=((x-r.x)*d+(z-r.z)*c)/along
+       if(t<-.0001||t>r.l+.0001||r.d+t<begin||r.d+t>end)continue
+       if(hypot(r.x+t*sin(r.a)-x,r.z+t*cos(r.a)-z)>1.3)continue
+       rail.junctions.push({...j,at:r.d+t+clear,...j.gaps&&{gaps:[clear,gap(j,-m)]}})
+       break
+     }
+   }
+ }
+ rail.junctions.sort((a,b)=>a.at-b.at)
+}
 function tramways(city,lines,tracks,height){
  const list=(city.map?.rails??[]).filter(([kind,,f])=>kind==='tram'&&!(f?.top>0)&&!f?.service).map(([,p,f])=>({p,over:+!!f?.bridge}))
  if(!list.length)return
@@ -639,7 +782,9 @@ function tramways(city,lines,tracks,height){
    for(const [a,b] of runs(dots.length,k=>dryAt(city,dots[k][0],dots[k][1],list[dots[k][3]].over),120)){
      const named=lanesAlong(b-a+1,k=>laneAt(dots[a+k])??own)
      if(!named.length)continue
-     const line=prepare(compile(drawn(dots.slice(a,b+1).map(([x,z,,o])=>[x,z,list[o].over]),named),false,height),row)
+     const rail=drawn(dots.slice(a,b+1).map(([x,z,,o])=>[x,z,list[o].over]),named)
+     sharedSignals(rail,lanes)
+     const line=prepare(compile(rail,false,height),row)
      tracks.push({kind:'tram',line:lines.push(line)-1,x:dots[a][0],z:dots[a][1]})
    }
  }

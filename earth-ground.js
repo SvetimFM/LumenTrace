@@ -1,16 +1,16 @@
 // One sampled surface serves flight, the ground camera, walking, plants,
 // rain-glass and the shutter. Keep the high-resolution centre on a fixed
 // lattice so neighbouring extracts overlap on the same 16 m vertices.
-import {packSlope,seasonalRelief,waterline} from './relief.js?v=1f299a82ae99'
-import {half,n,step} from './ground.js?v=1f299a82ae99'
-import {lotSeed} from './architecture.js?v=1f299a82ae99'
-import {enrichCover,settlement,density,coverAt} from './land-cover.js?v=1f299a82ae99'
-import {inside} from './mapdata.js?v=1f299a82ae99'
-import {heightAt} from './ground.js?v=1f299a82ae99'
-import {cellAt,put,covering,crossed,boundsOf,spread,corners} from './cells.js?v=1f299a82ae99'
-import {settle,sheets,levelAt} from './water-levels.js?v=1f299a82ae99'
-import {spans} from './decks.js?v=1f299a82ae99'
-import {grade,facetsOf,SIDE,PITCH} from './slopes.js?v=1f299a82ae99'
+import {packSlope,seasonalRelief,waterline} from './relief.js?v=a24778a34563'
+import {half,n,step} from './ground.js?v=a24778a34563'
+import {lotSeed} from './architecture.js?v=a24778a34563'
+import {enrichCover,settlement,density,coverAt} from './land-cover.js?v=a24778a34563'
+import {inside} from './mapdata.js?v=a24778a34563'
+import {heightAt} from './ground.js?v=a24778a34563'
+import {cellAt,put,covering,crossed,boundsOf,spread,corners} from './cells.js?v=a24778a34563'
+import {settle,sheets,levelAt} from './water-levels.js?v=a24778a34563'
+import {spans} from './decks.js?v=a24778a34563'
+import {grade,facetsOf,SIDE,PITCH} from './slopes.js?v=a24778a34563'
 const {max,min,abs,floor,ceil,hypot,sin,cos,atan2,PI}=Math
 const clamp=t=>max(0,min(1,t)),smooth=t=>clamp(t)**2*(3-2*clamp(t))
 const span=n-1,around=4*span
@@ -144,7 +144,7 @@ export const PAVED=8,BEACH=9
 // open, or its dry triangles, each with the kind that the map gives it.
 // own: the kind that it has already.
 const wide=32,sees=1200
-function parcelsOf(g,parks){
+export function parcelsOf(g,parks){
  const kindOf=what=>what==='sand'?BEACH:g.ground.code+3
  const shapes=[...sheets(g).map(([,p])=>({p,kind:0})),...parks.map(([what,p])=>({p,kind:kindOf(what)}))].map(q=>({...q,b:boundsOf(q.p)})),cells=new Map()
  shapes.forEach(({p},n)=>{
@@ -356,11 +356,18 @@ export function surfaceOf(faces,reach=2400,cell=160){
    const x=min(q[0],q[4],q[8]),z=min(q[2],q[6],q[13]),X=max(q[0],q[4],q[8]),Z=max(q[2],q[6],q[13])
    if(x<reach&&X>-reach&&z<reach&&Z>-reach)for(const k of covering(max(x,-reach),max(z,-reach),min(X,reach),min(Z,reach),cell))put(cells,k,q)
  }
- return (x,z)=>{
+ return (x,z,grade)=>{
    for(const q of cells.get(cellAt(x,z,cell))??[]){
      const ax=q[4]-q[0],az=q[6]-q[2],bx=q[8]-q[0],bz=q[13]-q[2],D=ax*bz-bx*az,u=((x-q[0])*bz-bx*(z-q[2]))/D,v=(ax*(z-q[2])-(x-q[0])*az)/D
-     if(u>=-1e-6&&v>=-1e-6&&u+v<=1.000001)return q[1]+u*(q[5]-q[1])+v*(q[12]-q[1])
+     if(u>=-1e-6&&v>=-1e-6&&u+v<=1.000001){
+       const ay=q[5]-q[1],by=q[12]-q[1]
+       // Reuse this inverse for the slope of the same face. Four more
+       // searches would give the slope across its neighbours instead.
+       if(grade){grade[0]=(ay*bz-by*az)/D;grade[1]=(by*ax-ay*bx)/D}
+       return q[1]+u*ay+v*by
+     }
    }
+   if(grade){grade[0]=0;grade[1]=0}
    return 0
  }
 }

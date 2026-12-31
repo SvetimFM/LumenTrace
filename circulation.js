@@ -1,14 +1,15 @@
-import {lotSeed} from './architecture.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
-import {pedestrian,wait} from './junctions.js?v=1f299a82ae99'
-import {onLap} from './footways.js?v=1f299a82ae99'
-import {fits} from './ways.js?v=1f299a82ae99'
-import {vehicles as rows} from './vehicles.js?v=1f299a82ae99'
-import {fleetAt,vehicleFor} from './fleets.js?v=1f299a82ae99'
-import {childish,groupOf,outingOf,paceIn,running,usual} from './company.js?v=1f299a82ae99'
-import {breedOf,lagOfFeet} from './dogs.js?v=1f299a82ae99'
-import {clearOf} from './traffic.js?v=1f299a82ae99'
-import {shelterOf} from './weather.js?v=1f299a82ae99'
+import {lotSeed} from './architecture.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
+import {cycle,walk,clear,waitingHere} from './scramble.js?v=a24778a34563'
+import {pedestrian,wait} from './junctions.js?v=a24778a34563'
+import {onLap} from './footways.js?v=a24778a34563'
+import {fits} from './ways.js?v=a24778a34563'
+import {vehicles as rows} from './vehicles.js?v=a24778a34563'
+import {fleetAt,vehicleFor} from './fleets.js?v=a24778a34563'
+import {childish,groupOf,outingOf,paceIn,running,usual} from './company.js?v=a24778a34563'
+import {breedOf,lagOfFeet} from './dogs.js?v=a24778a34563'
+import {clearOf} from './traffic.js?v=a24778a34563'
+import {shelterOf} from './weather.js?v=a24778a34563'
 
 const {sin,cos,sqrt,log,atan2,floor,round,min,max,PI}=Math
 const sat=x=>min(1,max(0,x))
@@ -35,9 +36,84 @@ export function rowsOf(city,{x,z,a,w}){
    return rows
  })
 }
+// Fit non-overlapping files through both kerbs and along the painted
+// road. Start on each side of the centre line. Beyond the first waiting
+// row the queue can fan out around buildings and furniture.
+function files(city,{x,z,w,a,deep}){
+ const h=w*.56,c=cos(a),d=sin(a)
+ const room=b=>{
+   for(let t=-h-1.58;t<h+1.58;t+=.23){
+     if(!clearOf(city,x+t*c+b*d,z-t*d+b*c,.455))return false
+   }
+   return true
+ }
+ const out=[]
+ for(const m of [-1,1]){
+   const files=[]
+   for(let b=.54;b<=deep-.31;b+=.09)if(room(m*b)){
+     files.push(m*b)
+     b+=.83
+   }
+   out.push(files)
+ }
+ return out
+}
+// The queue fans out over the available width of the zebra. A row
+// that set off first goes furthest up the opposite pavement so the
+// people behind can get off the road too. Contact, delays and stride
+// length are resolved by traffic.js as on any other walking route.
+function together(s,city,cross,side,walker){
+ const {x,z,a,w,approach}=cross,h=w*.56,c=cos(a),d=sin(a)
+ const seed=lotSeed(s.seed,round((x+(s.ox||0))*10),round((z+(s.oz||0))*10),912)
+ const r=rng(seed),paths=cross.files??=files(city,cross)
+ const lanes=min(paths[0].length,paths[1].length)
+ if(!lanes)return
+ const count=min(10*lanes,out(s.people*(approach?23:52),s.busy[0],seed+1))
+ const ranks=Math.ceil(count/(2*lanes)),stride=.97
+ for(let i=0;i<count;i++){
+   const k=r(),file=floor(i/2)%lanes,rank=floor(i/(2*lanes))
+   const away=.18*(r()-.5),extra=.87+.42*r()
+   const line=2*(h+extra)+(ranks-1)*stride
+   const pace=paceOf(r),start=.16+1.6*r()
+   const own=s.time-walker.late(k),wave=floor(own/cycle)
+   const step=1.44+2.12*(k*41.2%1)**3
+   const leave=back=>start+step*back
+   const speed=back=>max(pace,line/(walk-1-leave(back)))
+   const begin=wave%2?ranks-1-rank:rank
+   const first=wave*cycle+leave(begin),duration=line/speed(begin)
+   // Keep the actual arrival time while turning on the pavement.
+   // The next green, not the moment of arrival, clears a delay.
+   const late=own>=first+duration&&s.time>=(wave+1)*cycle?0:s.time-own
+   const t=s.time-late,n=floor(t/cycle),back=n%2?ranks-1-rank:rank
+   const dir=(i%2?-1:1)*(n%2?-1:1),elapsed=t-n*cycle-leave(back)
+   const v=speed(back),past=elapsed-line/v,f=sat(elapsed*v/line)
+   // Watch the same signal as the drivers. If there is little margin
+   // to finish, pick up the pace. The ground, crowd and actual stride
+   // still determine how much of a delay can be made up.
+   const tLeft=clear-(s.time-n*cycle)
+   const urge=sat((walk+2-tLeft)/12)*sat((8-past-tLeft)/6)
+   const hurry=min(.44,max(0,1.86-v))*urge
+   const u=dir*(line*f-h-extra-back*stride)
+   // Return to the other half after the rest of the file comes through.
+   const shift=sat((past-6-1.77*(ranks-1-back))/4)
+   const way=+(side*dir<0),on=shift*shift*(3-2*shift)
+   // On the open road people choose a line through the remaining
+   // width. Near the kerb the posts and waiting queue constrain it.
+   const loose=sat((h-Math.abs(u))*.34)
+   const free=cross.deep*(.076+.82*(k*83.1%1))
+   const b=paths[way][file]*(1-on-loose)+paths[1-way][file]*on+away+(way?free:-free)*loose
+   // Choose a stable place in the third row from the station.
+   const companion=!approach&&!(i%2)&&rank===2&&file===1
+   const at=u=>[x+u*c+b*d,z-u*d+b*c],edge=dir*h
+   walker(...at(u),a+(f<1?dir:-dir)*PI/2,k,f>0&&f<1?v+hurry:0,
+     {crossing:true,scramble:true,diagonal:!approach,hurry:hurry/v,late,way:[at(-edge),at(edge)],
+       turn:s.time-past,companion,pausing:!approach&&waitingHere(s,k)})
+ }
+}
 // People who cross at one crossing, now this way and now back. Everybody keeps to
 // their half of it: the right one where people drive on the right.
 function crossing(s,city,cross,side,walker){
+ if(cross.group===6)return together(s,city,cross,side,walker)
  const {x,z,a,w,group}=cross,cycle=group?40:28,rows=cross.rows??=rowsOf(city,cross)
  const seed=lotSeed(s.seed,round((x+(s.ox||0))*10),round((z+(s.oz||0))*10),912)
  const r=rng(seed)
@@ -88,8 +164,8 @@ function vehicles(s,city,entry,car){
  const ways=lines.map(i=>city.plan.lines[i]),d=max(...ways.map(l=>l.d)),rides=entry.cycles?.map(i=>city.plan.lines[i])
  const n=min(28,out(s.traffic*d/22*density,s.busy[1],lotSeed(path.seed,m,k,804)))
  // The available map layer does not encode individual speed-limit signs.
- // Width, rain, bend radius and junction controls bound the local cruise.
- const r=rng(lotSeed(path.seed,m,k,802)),offset=r(),flow=min(11,path.w*.94+1.1)*(1-.17*shelterOf(s))*(.88+.16*r())
+ // Width sets the route speed. The live road surface and sight limit it in traffic.js.
+ const r=rng(lotSeed(path.seed,m,k,802)),offset=r(),flow=min(11,path.w*.94+1.1)*(.88+.16*r())
  const cast=entry.cast??=[]
  for(let i=k;i<n;i+=of){
    const seed=r(),v=flow*(.92+.16*r()),turn=r(),own=ways[floor(turn*ways.length)]
@@ -105,6 +181,9 @@ function vehicles(s,city,entry,car){
 const apart={cycle:45,tram:900,water:90}
 const pedal=row=>row.plan==='cycle'&&!!row.top
 function onTracks(s,city,track,car){
+ // The half-service bias keeps short tram and ferry lines useful at
+ // light traffic. It must not create a service when traffic is off.
+ if(!s.traffic)return
  const line=city.plan.lines[track.line],{kind}=track,r=rng(track.seed),n=min(28,out(s.traffic*line.d/apart[kind]+(kind==='cycle'?0:.5),s.busy[1],track.seed+1)),offset=r()
  for(let i=0;i<n;i++){
    const seed=r(),pace=.85+.3*r()

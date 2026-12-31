@@ -4,9 +4,9 @@
 // is the height that all others are counted from. A town still stands on level ground:
 // one beside a harbour or a river becomes a quay, as high above the water as quays are.
 // One on a cliff stays as high above the sea as it is.
-import {boundsOf} from './cells.js?v=1f299a82ae99'
-import {inside} from './mapdata.js?v=1f299a82ae99'
-import {half,n,step} from './ground.js?v=1f299a82ae99'
+import {boundsOf} from './cells.js?v=a24778a34563'
+import {inside} from './mapdata.js?v=a24778a34563'
+import {half,n,step} from './ground.js?v=a24778a34563'
 const {max,min,abs,floor,ceil,hypot,sqrt}=Math
 
 // The level town reaches as far as its lattice. Beyond that the land has its own heights,
@@ -98,7 +98,8 @@ export function sheets(g){
  let list=known.get(g.water)
  if(!list){
    const {sea,quay}=g.relief??{}
-   list=sea==null?g.water.map(([kind,p])=>[kind,p,0]):
+   list=g.canalLevel!=null?g.water.map(([kind,p,y])=>[kind,p,y??0]):
+     sea==null?g.water.map(([kind,p])=>[kind,p,0]):
      g.ground?.graded?g.water.flatMap(([kind,p,level,pond,brook])=>{const q=brook?[]:within(p);return q.length>5?[[kind,q,level??pond??0,level!=null]]:[]}):
      g.water.flatMap(([kind,p,level=0])=>{const q=!level||quay?within(p):[];return q.length>5?[[kind,q,level,level<0]]:[]})
    known.set(g.water,list)

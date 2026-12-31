@@ -3,21 +3,26 @@
 // between two ticks lies on the line from the one to the next. So a foot
 // that is down stays where it is, and the pictures between two ticks cost no
 // step. Reuse across chart detail changes is keyed by map.
-import {resolveTraffic,obstaclesKey,STRIDE} from './traffic.js?v=1f299a82ae99'
-import {walkAt,newWalk,round} from './gait.js?v=1f299a82ae99'
-import {dogAt,newTrot} from './dogs.js?v=1f299a82ae99'
-import {circulate} from './circulation.js?v=1f299a82ae99'
-import {seat,outlineOf} from './driving.js?v=1f299a82ae99'
-import {sway} from './sway.js?v=1f299a82ae99'
-import {lagOf} from './footways.js?v=1f299a82ae99'
-import {replayEdits} from './world-edits.js?v=1f299a82ae99'
-import {geometryKey} from './stage.js?v=1f299a82ae99'
-import {bustle} from './rhythm.js?v=1f299a82ae99'
-import {partOf} from './company.js?v=1f299a82ae99'
-import {mapOf} from './years.js?v=1f299a82ae99'
-import {shelterOf} from './weather.js?v=1f299a82ae99'
-import {takeOver} from './handover.js?v=1f299a82ae99'
-import {outline,lay,known as written,tail,wordsOf,tapeOf} from './driven.js?v=1f299a82ae99'
+import {resolveTraffic,obstaclesKey,STRIDE} from './traffic.js?v=a24778a34563'
+import {walkAt,newWalk,round} from './gait.js?v=a24778a34563'
+import {dogAt,newTrot} from './dogs.js?v=a24778a34563'
+import {circulate} from './circulation.js?v=a24778a34563'
+import {seat,outlineOf} from './driving.js?v=a24778a34563'
+import {sway} from './sway.js?v=a24778a34563'
+import {lagOf} from './footways.js?v=a24778a34563'
+import {replayEdits} from './world-edits.js?v=a24778a34563'
+import {geometryKey} from './stage.js?v=a24778a34563'
+import {bustle} from './rhythm.js?v=a24778a34563'
+import {partOf} from './company.js?v=a24778a34563'
+import {walkTogether} from './conversation.js?v=a24778a34563'
+import {mapOf} from './years.js?v=a24778a34563'
+import {shelterOf} from './weather.js?v=a24778a34563'
+import {roadKey} from './traffic-weather.js?v=a24778a34563'
+import {samples,trailBytes,resizeTrail,longOffset,longBytes,longSamples} from './tyre-tracks.js?v=a24778a34563'
+export {trailOf} from './tyre-tracks.js?v=a24778a34563'
+import {roadside,roadsideEdit,roadsideKey} from './roadside.js?v=a24778a34563'
+import {takeOver} from './handover.js?v=a24778a34563'
+import {outline,lay,known as written,tail,wordsOf,tapeOf} from './driven.js?v=a24778a34563'
 
 const {min}=Math
 const histories=new WeakMap()
@@ -26,36 +31,43 @@ const checkpointBytes=1024*1024
 // Prop appearance and camera gestures are independent of collision history.
 // Both frame reuse and the fixed-step solver must agree about the history,
 // including obstacles removed before the current exposure.
-const inputs=['objects','people','traffic','forecast','weatherStrength','walker']
-function motionChanges(changes){
+const weatherInputs=['forecast','weatherStrength','snow','past','wind','warmer','record']
+const inputs=['objects','people','traffic','walker','footStops',...weatherInputs]
+function motionChanges(changes,s){
  const result={}
- let used=false
+ let used=roadsideEdit(s,changes,result)
  for(const key of inputs)if(Object.hasOwn(changes,key)){
    result[key]=changes[key];used=true
  }
  return used?result:null
 }
 export function trafficState(s){
- const {key,seed,ox,oz,date,people,traffic,walker,objects,type,field,overlook,forecast,weatherStrength}=s
+ const {key,seed,ox,oz,date,people,traffic,walker,footStops,objects,type,field,overlook,forecast,weatherStrength}=s
  // In a film where a day passes in seconds the crowd is that of one hour (director.js).
  if(s.crowdHour!=null)s={...s,hour:s.crowdHour}
  // How busy the hour is, in a few steps: within one of them the history stays.
- const busy=bustle(s,mapOf(s)),part=partOf(s.hour??12),initial={key,seed,ox,oz,date,people,traffic,type,field,overlook,forecast,weatherStrength,walker,objects,busy,part,drives:s.drives}
+ const busy=bustle(s,mapOf(s)),part=partOf(s.hour??12),initial={key,seed,ox,oz,date,people,traffic,type,field,overlook,forecast,weatherStrength,walker,footStops,objects,busy,part,drives:s.drives,
+   snow:s.snow,past:s.past,wind:s.wind,warmer:s.warmer,record:s.record,lat:s.lat,hour:s.hour}
+ const placed=roadside(s)
+ if(placed)initial.roadside=placed
  let journal
  if(s.journal){
-   const start=motionChanges(s.journal.initial)
+   const start=motionChanges(s.journal.initial,s)
    if(start){
      Object.assign(initial,start)
      const events=[]
      for(const event of s.journal.events){
-       const changes=motionChanges(event.changes)
+       const changes=motionChanges(event.changes,s)
        if(changes)events.push({time:event.time,changes})
      }
      journal={initial:start,events}
    }
  }
+ // An initially dry street can have snow in its future. Its melt will
+ // depend on inputs that have no effect on today's dry surface.
+ const weatherEdits=journal&&weatherInputs.some(k=>Object.hasOwn(journal.initial,k))
  const id=JSON.stringify([key,seed,ox,oz,date,initial.people,initial.traffic,
-   shelterOf(initial),initial.walker,geometryKey(initial),journal,busy,part,...s.drives?.map(wordsOf)??[]])
+   shelterOf(initial),roadKey(initial,weatherEdits),initial.walker,initial.footStops,geometryKey(initial),roadsideKey(initial),journal,busy,part,...s.drives?.map(wordsOf)??[]])
  const cast=castOf(s,busy,part)
  if(cast)initial.cast=cast
  return {id:cast?id+cast.id:id,initial,journal}
@@ -96,7 +108,7 @@ let crowds=0
 // existing samples. It never changes an integration step or its order.
 function remember(history,tick,transit,last){
  const {ticks}=history
- const bytes=transit?.data.byteLength||0
+ const bytes=transit?.data.buffer.byteLength||0
  history.maxBytes=Math.max(bytes,history.maxBytes)
  const limit=Math.min(32,Math.floor(checkpointBytes/Math.max(1,history.maxBytes)))
  if(!limit){ticks.clear();return}
@@ -114,7 +126,7 @@ export function trafficWork(map){
  let bytes=0,steps=0,records=0
  for(const h of histories.get(map)?.values()??[]){
    steps+=h.steps
-   for(const transit of h.ticks.values()){records++;bytes+=transit?.data.byteLength||0}
+   for(const transit of h.ticks.values()){records++;bytes+=transit?.data.buffer.byteLength||0}
  }
  return {bytes,steps,records}
 }
@@ -124,7 +136,7 @@ function chapters({initial,journal}){
  for(const t of initial.drives??[])for(const [tick,word] of [[t.from,wordsOf({...t,to:0})],[t.to,'gone '+t.seed]])
    if(tick)taken.push({time:tick/hz,changes:{},word})
  const events=[...journal?.events??[],...taken].sort((a,b)=>a.time-b.time),drives=[]
- const text=()=>JSON.stringify([told.key,told.seed,told.ox,told.oz,told.date,told.people,told.traffic,shelterOf(told),told.walker,geometryKey(told),told.busy,told.part,...drives])
+ const text=()=>JSON.stringify([told.key,told.seed,told.ox,told.oz,told.date,told.people,told.traffic,shelterOf(told),roadKey(told),told.walker,told.footStops,geometryKey(told),roadsideKey(told),told.busy,told.part,...drives])
  const out=[[0,text()]]
  for(const {time,changes,word} of events){Object.assign(told,changes);if(word)drives.push(word);out.push([time,text()])}
  if(initial.cast)for(const q of out)q[1]+=initial.cast.id
@@ -221,8 +233,8 @@ export const rolled=(way,from,to,f)=>f*(from+f*(3*way-2*from-to+f*(from+to-2*way
 // Everybody at `f` of the way from one tick to the next. Whoever is not there
 // any more at the next one goes on for the rest of this one.
 // known: the people of the last picture, for the next one of a film.
-function between(from,to,p,q,f,known=[]){
- const next=[],out=[],here=[],goes={p,q,f},stays={p,q:p,f:0}
+function between(from,to,p,q,f,known=[],trail,time){
+ const next=[],out=[],here=[],goes={p,q,f,trail,time},stays={p,q:p,f:0,trail,time}
  for(const b of to)next[b.id]=b
  for(const a of from){
    const b=next[a.id],on=!!(b&&b.seed===a.seed&&b.hasPast),{car,route}=a
@@ -247,7 +259,87 @@ function between(from,to,p,q,f,known=[]){
  }
  // Whoever holds the lead.
  for(const a of out)if(a.route?.pet)a.owner=here[a.id-a.route.member]
+ walkTogether(out)
  return out
+}
+// On foot the same bytes hold six actual heel strikes, newest first.
+// gait.js writes the planted foot at each integer of phase, alternating
+// sides. No contact is generated by the passage of time alone.
+const printAngle=2*Math.PI/256
+function footprint(trail,k,data,i,side,age){
+ const at=i+9+side*3
+ trail.copyWithin(k+5,k+1,k+21)
+ trail[k]=min(6,trail[k]+1)
+ trail[k+1]=Math.round(data[at]*64);trail[k+2]=Math.round(data[at+1]*64)
+ trail[k+3]=Math.round(data[at+2]/printAngle);trail[k+4]=age
+}
+function prints(trail,k,data,i,before){
+ const phase=data[i+8],n=Math.floor(phase),side=n&1
+ if(!before||n>Math.floor(before[i+8])+1){
+   trail[k]=0
+   footprint(trail,k,data,i,1-side,0);footprint(trail,k,data,i,side,0)
+   return
+ }
+ // Age in 1/32 seconds, four units per solver tick. Discard an old
+ // footprint before the counter would wrap back to a fresh one.
+ for(let j=1;j<=trail[k];j++){
+   if(trail[k+4*j]>251){trail[k]=j-1;break}
+   trail[k+4*j]+=4
+ }
+ if(n>Math.floor(before[i+8])){
+   const a=i+9+side*3,b=i+9+(1-side)*3
+   // A large correction by the contact solver can break the chain.
+   if(Math.abs(data[a]-data[b])>1.95||Math.abs(data[a+1]-data[b+1])>1.95)trail[k]=0
+   footprint(trail,k,data,i,side,Math.round(4*(phase-n)/(phase-before[i+8])))
+ }
+}
+function leaveTracks(poses,tick,prev,next){
+ const {data}=next,trail=next.trail=new Uint8Array(data.buffer,data.byteLength)
+ const old=prev?.trail,before=prev?.data,write=!(tick%2)
+ let end=data.length/STRIDE*trailBytes
+ if(old)trail.set(old.subarray(0,min(end,before.length/STRIDE*trailBytes)))
+ for(const {id,i,hasPast,car,route,row} of poses){
+   let k=id*trailBytes,capacity=samples
+   const x=data[i+1],z=data[i+2]
+   const continuous=old&&hasPast&&before[i]===data[i]&&before[i+7]===data[i+7]&&
+      Math.abs(x-before[i+1])<=3.9&&Math.abs(z-before[i+2])<=3.9
+   if(car&&(row?.plan==='boat'||next.snowy)&&end+longBytes<=trail.length){
+     resizeTrail(trail,k,end,continuous&&old,tick)
+     k=end;end+=longBytes;capacity=longSamples
+   }else if(!continuous)trail[k]=0
+   else if(longOffset(trail,k))resizeTrail(trail,k,0,old,tick)
+   if(!car){
+     if(!route?.pet)prints(trail,k,data,i,continuous&&before)
+     continue
+   }
+   if(write){
+     const slot=1+tick/2%capacity*2
+     trail[k]=min(capacity,trail[k]+1)
+     trail[k+slot]=Math.round(x*16);trail[k+slot+1]=Math.round(z*16)
+   }
+ }
+}
+export function footfallsOf(a,time,visit){
+ if(a.car||a.route?.pet||!a.step?.trail)return
+ const {p,q,f,trail}=a.step,i=a.i,k=a.id*trailBytes,phase=p[i+8],last=Math.floor(phase),n=Math.floor(q[i+8])
+ const elapsed=time-Math.floor(time*hz)/hz
+ let limit=6
+ // A shutter between two ticks can already see the next foot come down.
+ if(n>last&&phase+f*(q[i+8]-phase)>=n-1e-9){
+   const j=i+9+3*(n&1)
+   visit(q[j],q[j+1],q[j+2],Math.max(0,(f-(n-phase)/(q[i+8]-phase))/hz),n&1)
+   limit--
+ }
+ let x,z
+ for(let m=0;m<min(limit,trail[k]);m++){
+   const j=k+1+m*4,side=(last-m)&1,at=i+9+side*3
+   // Both current soles are still available in full precision. Older
+   // prints are rounded within 8 mm on each axis, modulo four metres.
+   x=m<2?Math.round(p[at]*64):x+(((trail[j]-x+128)&255)-128)
+   z=m<2?Math.round(p[at+1]*64):z+(((trail[j+1]-z+128)&255)-128)
+   const yaw=m<2?p[at+2]:((trail[j+2]+128)%256-128)*printAngle
+   visit(m<2?p[at]:x/64,m<2?p[at+1]:z/64,yaw,trail[j+3]/32+elapsed,side)
+ }
 }
 // One tick: whoever is on the map at that time, a step on from where they were at the
 // one before. From the same tick again it only finds everybody at their places.
@@ -263,7 +355,8 @@ function solve({initial,journal},chart,sample,time,transit){
  walker.late=(seed,first=0)=>before?.[id*STRIDE]===Math.fround(seed)&&before[id*STRIDE+7]===1?before[id*STRIDE+3]:first
  walker.nobody=()=>{id++}
  circulate(scene,chart,sample,walker,add(true))
- const poses=resolveTraffic(scene,chart,queue)
+ const poses=resolveTraffic(scene,chart,queue,trailBytes)
+ if(scene.transit&&scene.transit!==transit)leaveTracks(poses,time*hz,transit,scene.transit)
  return {poses,transit:scene.transit}
 }
 // The steps that come next are worked out beforehand by somebody else (stream.js asks
@@ -332,8 +425,8 @@ export function population(s,city,sample,map=city,state=trafficState(s),live=fal
      const next=coming.get(last+1)
      history.ahead={tick:last+1,from:base.transit,...next?{transit:next,poses:step(last+1,next).poses}:step(last+1,base.transit)}
    }
-   poses=between(base.poses,history.ahead.poses,base.transit?.data,history.ahead.transit?.data,f,known)
- }else poses=between(base.poses,[],base.transit?.data,null,0,known)
+   poses=between(base.poses,history.ahead.poses,base.transit?.data,history.ahead.transit?.data,f,known,base.transit?.trail,end)
+ }else poses=between(base.poses,[],base.transit?.data,null,0,known,base.transit?.trail,end)
  if(plays){
    // From the last of those that are there without a gap.
    let to=last,from=base.transit

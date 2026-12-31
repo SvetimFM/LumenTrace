@@ -5,12 +5,12 @@
 // clothes, their company and both feet where they are. Of the people of the new map only
 // those come who are too far away to be missed or noticed. From then on the solver knows
 // one crowd, and nothing here is asked again.
-import {STRIDE} from './traffic.js?v=1f299a82ae99'
-import {circulate} from './circulation.js?v=1f299a82ae99'
-import {onLap,lagOf} from './footways.js?v=1f299a82ae99'
-import {lateAt} from './junctions.js?v=1f299a82ae99'
-import {along,rides,wayOf} from './ways.js?v=1f299a82ae99'
-import {vehicles} from './vehicles.js?v=1f299a82ae99'
+import {STRIDE} from './traffic.js?v=a24778a34563'
+import {circulate} from './circulation.js?v=a24778a34563'
+import {onLap,lagOf} from './footways.js?v=a24778a34563'
+import {lateAt} from './junctions.js?v=a24778a34563'
+import {along,rides,wayOf} from './ways.js?v=a24778a34563'
+import {vehicles} from './vehicles.js?v=a24778a34563'
 const {abs,min,max,hypot,cos,atan2,fround}=Math,hz=8
 // How far from the camera everybody is taken over, on foot and on wheels.
 export const NEAR=170,FAR=300

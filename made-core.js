@@ -1,16 +1,19 @@
 // The kinds of made things that need nothing new: a row of the catalogue, a plain
 // shape, a person, a light and a word. Each returns its solids about its
 // own foot point, and the same for the same record.
-import {catalogue,thingSolids,thingLights,realRadius,isLamp} from './catalogue.js?v=1f299a82ae99'
-import {kinds as rows} from './things.js?v=1f299a82ae99'
-import {solidsOf as written,setPart} from './parts.js?v=1f299a82ae99'
-import {substanceId} from './substance.js?v=1f299a82ae99'
-import {personOf,setPerson,pose,newPose} from './people.js?v=1f299a82ae99'
-import {stand} from './postures.js?v=1f299a82ae99'
-import {signLabel} from './lettering.js?v=1f299a82ae99'
-import {lampLight} from './practical.js?v=1f299a82ae99'
-import {tint} from './solids.js?v=1f299a82ae99'
-import {register,reach} from './made.js?v=1f299a82ae99'
+import {catalogue,thingSolids,thingLights,realRadius,isLamp} from './catalogue.js?v=a24778a34563'
+import {kinds as rows} from './things.js?v=a24778a34563'
+import {solidsOf as written,setPart} from './parts.js?v=a24778a34563'
+import {skinWords} from './skin-words.js?v=a24778a34563'
+import {substanceId} from './substance.js?v=a24778a34563'
+import {personOf,setPerson,pose,newPose} from './people.js?v=a24778a34563'
+import {stand} from './postures.js?v=a24778a34563'
+import {signLabel} from './lettering.js?v=a24778a34563'
+import {lampLight} from './practical.js?v=a24778a34563'
+import {tint} from './solids.js?v=a24778a34563'
+import {drawRiverGrass} from './river-grass.js?v=a24778a34563'
+import {gravelBar,barSize} from './gravel.js?v=a24778a34563'
+import {register,reach} from './made.js?v=a24778a34563'
 const {cos,sin,max,min,round,PI}=Math
 
 const nameOf=r=>r.what.slice(r.what.indexOf(':')+1)
@@ -62,20 +65,73 @@ const thing={kind:'thing',
 // The size 1 of each, in metres: width, height, depth.
 const plain={box:[1,1,1],ball:[1,1,1],cylinder:[1,1,1],cone:[1,1.2,1],wedge:[1.2,.6,2],arch:[2.4,2.6,.5],slab:[2,.15,2],
  wall:[4,2.6,.2],post:[.14,2.4,.14],fence:[4,1.1,.06],stair:[1.2,1.5,2.7],path:[1.6,.05,6],ring:[1.2,.2,1.2],pipe:[.5,2,.5],
- mound:[6,1.2,6],pool:[4,.3,4],bridge:[8,1.2,2.4]}
+ gravel:barSize,mound:[6,1.2,6],pool:[4,.3,4],bridge:[8,1.2,2.4]}
 const labels={box:['Box',['cube','block','brick']],ball:['Ball',['sphere','globe','orb']],cylinder:['Cylinder',['column','drum','pillar']],cone:['Cone',['spike']],
  wedge:['Ramp',['wedge','slope']],arch:['Arch',['gate','archway']],slab:['Slab',['floor','platform','plate','deck']],wall:['Wall',[]],post:['Post',['pole','stake']],
  fence:['Fence',['railing']],stair:['Stairs',['stair','steps','staircase']],path:['Path',['pavement','walkway']],ring:['Ring',['hoop','torus']],pipe:['Pipe',['tube']],
- mound:['Hill',['mound','hillock','knoll']],pool:['Pool',['pond','water','basin']],bridge:['Bridge',['footbridge']]}
+ gravel:['Gravel bar',['riverbed','shingle bank']],mound:['Hill',['mound','hillock','knoll']],pool:['Pool',['pond','water','basin']],bridge:['Bridge',['footbridge']]}
 const n=v=>+v.toFixed(4)
+// Round sections across the waterline. The refracted pass clips this
+// very same skin at the surface, down to the bed. Match each vertex
+// around the seam so the end of one stave is the start of the next.
+function piling(lines,seed,level,w,H,d){
+ const out=drawn(lines.join('\n'),seed),wood=substanceId('oak')
+ const count=level>1?28:14,ring=[]
+ for(let j=0;j<count;j++){
+   const t=2*PI*j/count,x=w*cos(t),z=d*sin(t),N=[cos(t),0,sin(t)]
+   const grain=.77+.18*cos(13*t)+.11*cos(5*t-.7)+.095*cos(7*t-.2)
+   const p=(down,r,g,b)=>({x:[x,H-down,z],n:N,c:[grain*r,grain*g,grain*b]})
+   ring.push([p(1.44,.046,.039,.021),p(.24,.123,.067,.023),p(.124,.242,.11,.046)])
+ }
+ const face=(a,b,c)=>{
+   const row=[]
+   skinWords(row,0,a.x,b.x,c.x,a.n,b.n,c.n,a.c,b.c,c.c,wood)
+   out.push(row)
+ }
+ for(let j=0;j<count;j++){
+   const A=ring[j],B=ring[(j+1)%count]
+   for(let i=0;i<2;i++){
+     face(A[i],A[i+1],B[i])
+     face(A[i+1],B[i+1],B[i])
+   }
+ }
+ return out
+}
 const shape={kind:'shape',
+ // Keep the bed in the same surface pass as the swimmers even if
+ // the district is rebuilt. Grabbing is controlled by does.fixed.
+ moves:r=>r.what==='shape:gravel',
+ growth:drawRiverGrass,
  names:()=>Object.keys(plain).map(name=>({name,label:labels[name][0],words:labels[name][1],size:plain[name],group:'Shapes'})),
- build(r){
+ build(r,{level=2}={}){
+   if(r.what==='shape:gravel')return gravelBar(r,level)
    const name=plain[nameOf(r)]?nameOf(r):'box',[W,H,D]=Array.isArray(r.size)?r.size:plain[name],w=W/2,h=H/2,d=D/2
    const usual={path:'paving-slab',fence:'oak',stair:'oak',mound:'lawn',bridge:'oak'}[name]
    const look=(r.matter&&substanceId(r.matter)!==undefined?r.matter:usual??'paint')+(r.colour?' #'+hex(r.colour):r.matter||usual?'':' #d9d4c8')
    const lines=[]
    if(name==='ball')lines.push(`ball 0 ${n(h)} 0 ${n(w)} ${n(h)} ${n(d)} ${look}`)
+   else if(name==='post'&&r.does?.course&&level&&H>1.5){
+     // Painted depth bands, a narrow metal hoop and a chamfered end.
+     // Level zero is one continuous cylinder for the contact solver.
+     let bottom=0
+     const band=(below,finish,scale=1)=>{
+       const top=H-below
+       lines.push(`rod 0 ${n(.5*(bottom+top))} 0 ${n(scale*w)} ${n(.5*(top-bottom))} ${n(scale*d)} ${finish}`)
+       bottom=top
+     }
+     band(1.44,look);bottom=H-.124;band(.107,'oak #955638')
+     band(.083,'paint #f5efd5');band(.048,'paint #c43522')
+     band(.024,'paint #f5efd5');band(.011,'bronze-old #57382a',1.012)
+     band(.002,'oak #a67047 >.046');band(0,'oak #be9363',.95)
+     if(level>1){
+       for(const k of [.33,.59,.82])lines.push(`rod 0 ${n(H+.00035)} 0 ${n(w*k)} .0004 ${n(d*k)} oak #996b43 o.976`)
+       for(let i=0;i<3;i++){
+         const angle=2*PI*i/3+.3
+         lines.push(`rod ${n(.72*w*sin(angle))} ${n(H+.001)} ${n(.72*d*cos(angle))} .008 .0015 .008 bronze-old`)
+       }
+     }
+     return piling(lines,r.id,level,w,H,d)
+   }
    else if(name==='cylinder'||name==='post')lines.push(`rod 0 ${n(h)} 0 ${n(w)} ${n(h)} ${n(d)} ${look}`)
    else if(name==='pipe')lines.push(`rod 0 ${n(h)} 0 ${n(w)} ${n(h)} ${n(d)} ${look} o.85`)
    else if(name==='ring')lines.push(`rod 0 ${n(h)} 0 ${n(w)} ${n(h)} ${n(d)} ${look} o.7`)
@@ -121,8 +177,7 @@ const shape={kind:'shape',
      for(let i=0;i<steps;i++)lines.push(`box 0 ${n(rise*(i+1)/2)} ${n(-d+go*(i+.5))} ${n(w)} ${n(rise*(i+1)/2)} ${n(go/2)} ${look}`)
    }else lines.push(`box 0 ${n(h)} 0 ${n(w)} ${n(h)} ${n(d)} ${look}`)
    return drawn(lines.join('\n'),r.id)
- },
- moves:()=>false,
+ }
 }
 
 const scratch=new Float32Array(16*4096)

@@ -7,10 +7,11 @@
 // since everybody leaves the map at the end of their way, nobody waits for good.
 // A permit holds until the zone is left. Who has it is blocked only by bodies and
 // by older permits.
-import {gap,overlap} from './contact.js?v=1f299a82ae99'
-import {overRoad} from './footways.js?v=1f299a82ae99'
-import {gap as before,signalAt,stopping} from './junctions.js?v=1f299a82ae99'
-import {rides,limitAt} from './ways.js?v=1f299a82ae99'
+import {cycle} from './scramble.js?v=a24778a34563'
+import {gap,overlap} from './contact.js?v=a24778a34563'
+import {overRoad} from './footways.js?v=a24778a34563'
+import {gap as before,signalAt,stopping} from './junctions.js?v=a24778a34563'
+import {rides,limitAt,reservations} from './ways.js?v=a24778a34563'
 const {abs,min,max,cos,sin,sqrt,hypot,floor,ceil}=Math
 // What the solver keeps of each vehicle behind the first eight numbers that all
 // participants share: where a permit ends and begins and since when it holds, how
@@ -142,7 +143,7 @@ function sure(a,all){
  const {line,half}=a,front=a.travel+half,since=a.claim&&front>a.gate?max(front,a.claim):front
  a.sure=front
  let end=front+60
- const zone=zonesOf(line,since,end+4).find(z=>z.a>since-.1),stop=a.row.halts&&line.stops[a.stop]
+ const zone=zonesOf(a,since,end+4).find(z=>z.a>since-.1),stop=a.row.halts&&line.stops[a.stop]
  if(zone)end=min(end,max(since,zone.hold))
  if(stop&&stop.at>front)end=min(end,stop.at)
  const at=[]
@@ -171,15 +172,16 @@ function rest(a,all){
 function intent(a,time){
  a.intent=null
  if(a.speed<.05)return
- const front=a.travel+a.half,reach=front+min(a.speed<1.5?a.speed*a.speed/(2*soft)+.8:3.2*a.speed,halt(a,time))
- for(const list of [a.line.prior,a.line.zones])for(const zone of zonesOf(a.line,front-2*a.half,reach,list)){
+ const front=a.travel+a.half,reach=front+min(a.speed<1.5?a.speed*a.speed/(2*softOf(a))+.8:3.2*a.speed,halt(a,time))
+ for(const list of [a.line.prior,reservations(a.line,a.row)])for(const zone of zonesOf(a,front-2*a.half,reach,list)){
    const from=max(a.travel,zone.a-a.half),to=min(zone.b+a.half,reach-a.half)
    if(to>from)(a.intent??=[]).push(...swept(a,from,to))
  }
 }
 // The zones between two places. A loop has them again and again.
 const none=[]
-function zonesOf(line,from,to,zones=line.zones){
+function zonesOf(a,from,to,zones=reservations(a.line,a.row)){
+ const {line}=a
  if(!line.loop){
    let i=0,j
    while(i<zones.length&&zones[i].b<=from)i++
@@ -213,7 +215,7 @@ function region(a,zone){
  const last=asked.get(line).get(a.id)
  if(last?.travel===travel&&last.row===a.row&&last.from===zone.a&&last.stop===a.stop)return last
  let end=zone.b+2*half+.6
- for(const next of zonesOf(line,zone.b,end+60))if(next.a>zone.a&&next.a<end)end=next.b+2*half+.6
+ for(const next of zonesOf(a,zone.b,end+60))if(next.a>zone.a&&next.a<end)end=next.b+2*half+.6
  if(!line.loop)end=min(end,line.d+half)
  const stop=a.row.halts&&line.stops[a.stop]
  if(stop&&stop.at>travel+half)end=min(end,stop.at+.05)
@@ -231,11 +233,18 @@ function needs(a,way){
 }
 function permit(a,zone,crowd,all,time){
  const {end,boxes,streams}=region(a,zone),front=a.travel+a.half
- // A zone can reach over a light. It has to be green when one gets there.
+  // Several crossings can form a single zone. It may take longer to
+  // reach the far light than a whole green phase. Let somebody approach
+  // that light if it will be green when they arrive, with room to brake
+  // if delayed. The stop line itself is always enforced by halt().
  for(const j of a.line.junctions){
    const way=j.at-before(j,1)-front
    a.met=null
-   if(way>-.1&&front+way<end&&(signalAt(j.group,time)!=='green'||signalAt(j.group,time+needs(a,max(0,way)))==='red'))return 'red'
+    if(way<=-.1||front+way>=end)continue
+    const arrival=signalAt(j.group,time+needs(a,max(0,way)))
+    if(signalAt(j.group,time)==='green'){
+      if(arrival==='red')return 'red'
+    }else if(arrival!=='green'||way<max(6,a.speed*.5+a.speed*a.speed/(2*softOf(a))))return 'red'
  }
  const first=boxes[0],last=boxes.at(-1),x=(first.x+last.x)/2,z=(first.z+last.z)/2,field=frame(boxes)
  let r=0
@@ -278,11 +287,11 @@ function turns(a){
  return a.turns=[-2*a.half,-a.half,0,.33*far,.66*far,far].some(v=>limitAt(a.line,front+v)<29)
 }
 // The ground that they need to come to a stand with a firm foot.
-const firm=a=>a.firm??=swept(a,a.travel,a.travel+a.speed*a.speed/6.4+.3*a.speed)
+const firm=a=>a.firm??=swept(a,a.travel,a.travel+a.speed*a.speed/(6.4*gripOf(a))+.3*a.speed)
 // Do they drive beside one another, the same way but not in the same lane?
 const beside=(a,b)=>alike(a.bodies[0],b.bodies[0])&&stream(a.line,a.travel)!==stream(b.line,b.travel)
 // Can somebody still stop before that ground: gently enough, only just, or not at all?
-const stops=(a,ground)=>touches(a.bodies,ground)?0:!touches(firm(a),ground)?2:touches(swept(a,a.travel,a.travel+a.speed*a.speed/13+.1*a.speed),ground)?0:1
+const stops=(a,ground)=>touches(a.bodies,ground)?0:!touches(firm(a),ground)?2:touches(swept(a,a.travel,a.travel+a.speed*a.speed/(13*gripOf(a))+.1*a.speed),ground)?0:1
 // Which of them waits for the other: who is better able to, or has no permit while the
 // other one has, or is not as far.
 function yields(a,b){
@@ -371,24 +380,52 @@ function clear(a,near,things,reach,all){
  }
 }
 // The speed from which one can still stop in time, gently.
-const soft=2.2
-const braked=(d,v,dt)=>d<=0?0:max(0,soft*(-dt/2+sqrt(max(0,dt*dt/4+2/soft*(d-v*dt/2)))))
+const softOf=a=>a.conditions?.brake??2.2
+const gripOf=a=>a.conditions?.grip??1
+const lookAhead=(a,v)=>v*v/(2*softOf(a))+v*(1.1+(a.conditions?.delay??0))
+// End this step at speed u, with room to react for another "delay"
+// seconds and then brake. Solve d = (v+u)dt/2 + u*delay + u²/(2b).
+function braked(d,v,dt,a,delay=0){
+ const b=softOf(a),t=dt/2+delay
+ return d<=0?0:max(0,b*(-t+sqrt(max(0,t*t+2/b*(d-v*dt/2)))))
+}
 // The next place where the front has to stay, for a light or a stop.
+// A driver approaching a large scramble estimates when the tail
+// of their vehicle will clear it. Allow for turns, the wet surface
+// and the time taken to pull away. Do not brake after committing.
+function boxesIn(a,j,t,gap){
+ const phase=t-cycle*floor(t/cycle),end=j.group===4?101:cycle
+ const grip=gripOf(a),v=a.speed
+ if(gap<v*.38+v*v/(12*grip)||end-phase>32)return false
+ let time=0,speed=v
+ const exit=j.exit+a.half,limit=min(8,a.cruise)
+ for(let x=a.travel;x<exit;x+=2){
+   const step=min(2,exit-x)
+   const next=min(limit,limitAt(a.line,x)*sqrt(grip),sqrt(speed*speed+2*step*a.pull))
+   time+=2*step/max(.5,next+speed)
+   speed=next
+ }
+ return time+1.35>end-phase
+}
 function halt(a,time){
  const {line,half,row}=a,front=a.travel+half,v=a.speed,t=line.loop?a.travel-floor(a.travel/line.d)*line.d:a.travel
- let d=stopping(line,t,1,time,v,half,a.claim-front)
+ let d=stopping(line,t,1,time,v,half,0,gripOf(a))
+ for(const j of line.junctions)if(j.exit&&j.exit>front){
+   const gap=j.at-before(j,1)-front
+   if(gap>=0&&gap<40&&gap<d&&boxesIn(a,j,time,gap))d=gap
+ }
  const next=line.stops[a.stop]
  if(row.halts&&next&&next.at-front<60)d=min(d,max(0,next.at-front))
  return d
 }
 export function advance(a,time,dt,near,things,crowd,all){
- const {line,half}=a,v=a.speed,front=a.travel+half,look=v*v/(2*soft)+v*1.1+3
+ const {line,half}=a,v=a.speed,front=a.travel+half,look=lookAhead(a,v)+3
  const red=halt(a,time)
  // A light can change before one has got there, and somebody can be held up. Who
  // is not in the zone yet gives the permit back.
  if(a.claim&&front<=a.gate&&(front+red<=a.gate+.3||v<.05&&time-a.since>5)){a.claim=0;reserve(a)}
  let stop=red,crossed=null
- if(red>0)for(const zone of zonesOf(line,front,front+look+2)){
+ if(red>0)for(const zone of zonesOf(a,front,front+look+2)){
    if(a.claim&&zone.b<a.claim||zone.gate<front-.05)continue
    const room=zone.hold-front
    if(room>look||room>=red-.6&&red<look)break
@@ -402,14 +439,14 @@ export function advance(a,time,dt,near,things,crowd,all){
    }
    a.held=0;a.since=time;reserve(a)
  }
- const free=clear(a,near,things,min(look,stop+1),all),want=min(a.cruise,limitAt(line,a.travel+(a.row.front??0))*(a.row.long>9?.75:1))
+ const free=clear(a,near,things,min(look,stop+1),all),want=min(a.cruise,limitAt(line,a.travel+(a.row.front??0))*(a.row.long>9?.75:1)*sqrt(gripOf(a)))
  const room=min(stop-.12,free-1-share(a,37.7))
- let speed=min(want,braked(room,v,dt))
+ let speed=min(want,braked(room,v,dt,a,a.met&&room<stop-.12?a.conditions?.delay:0))
  // Nobody creeps up on a gap of a few centimetres.
  if(v<.05&&room<.5)speed=0
  a.next=v<.05&&room<.5?(a.met&&free-1-share(a,37.7)<stop-.12?a.met:crossed??a.met)??null:null
  a.by=a.next?.id+1||0
- speed=min(v+dt*a.pull,max(v-dt*6.5,speed))
+ speed=min(v+dt*a.pull,max(v-dt*6.5*gripOf(a),speed))
  const step=min(dt*(v+speed)/2,max(0,free-.1))
  a.travel+=step
  a.speed=step<dt*(v+speed)/2-1e-9?step/dt:speed
@@ -433,8 +470,17 @@ export function drive(cars,time,dt,crowd){
  // them there anyway, the others only have to keep the ground clear, and so at first
  // where there is no room behind the zone: it would help nobody if all of them stood.
  for(const a of here)if(a.held>LONG&&!a.claim){
-   const front=a.travel+a.half,[zone]=zonesOf(a.line,front,front+4)
-   if(zone)a[(!a.full||a.held>5*LONG)&&(halt(a,time)>2||halt(a,time+6)>2)?'request':'keep']=region(a,zone).boxes
+   const front=a.travel+a.half,[zone]=zonesOf(a,front,front+4)
+   if(zone){
+     const {boxes,end}=region(a,zone)
+     // A merged zone can extend through a second junction. A driver
+     // stopped on its approach cannot reserve a pedestrian scramble
+     // while that whole arm is shut, however long the queue.
+     const closed=a.line.junctions.some(j=>j.exit&&j.at-before(j,1)>=front&&j.at-before(j,1)<end&&
+       signalAt(j.group,time)!=='green'&&signalAt(j.group,time+6)!=='green')
+     const ask=!closed&&(!a.full||a.held>5*LONG)&&(halt(a,time)>2||halt(a,time+6)>2)
+     a[ask?'request':'keep']=boxes
+   }
    spread(a)
  }
  // Whoever is in their way, or in front of somebody who is, goes before them, so
@@ -458,7 +504,7 @@ export function drive(cars,time,dt,crowd){
    return out
  }
  for(const [i,a] of order.entries()){
-   const v=a.speed,r=a.half+v*v/(2*soft)+v*1.1+4
+   const v=a.speed,r=a.half+lookAhead(a,v)+4
    advance(a,time,dt,around(a,r+a.half),crowd(a.x+a.d*r/2,a.z+a.c*r/2,r/2+a.half+2,a),crowd,here)
    a.rest=null;a.sure=undefined
    if(!a.line.loop&&a.travel+a.half>=a.line.d-.05){
@@ -479,10 +525,10 @@ function enter(a,time,here,crowd){
  seat(a)
  const near=here.filter(b=>abs(b.x-a.x)<40+b.reach&&abs(b.z-a.z)<40+b.reach),things=crowd(a.x,a.z,a.half+6,a)
  const taken=near.some(b=>touches(a.bodies,b.bodies)||b.ahead&&touches(a.bodies,b.ahead)||jammed(a,b))||things.some(o=>touches(a.bodies,[o]))
- const [zone]=taken?[]:zonesOf(a.line,0,2*a.half+.5)
+ const [zone]=taken?[]:zonesOf(a,0,2*a.half+.5)
  if(taken||zone&&permit(a,zone,crowd,here,time)){a.held=wait;return}
  a.since=time;reserve(a)
- a.speed=min(a.cruise,limitAt(a.line,a.travel),braked(min(halt(a,time),clear(a,near,things,30,here))-1.8,0,0))
+ a.speed=min(a.cruise,limitAt(a.line,a.travel)*sqrt(gripOf(a)),braked(min(halt(a,time),clear(a,near,things,30,here))-1.8,0,0,a,a.met?a.conditions?.delay:0))
  forget(a)
  a.there=a.new=true
  here.push(a)
@@ -494,7 +540,7 @@ export function place(cars,time,crowd,here=[]){
    a.there=false;a.claim=a.gate=a.since=a.held=a.dwell=a.brake=a.by=a.full=0;a.next=null
    const {line,half}=a,start=a.travel
    for(let k=0;k<40&&!a.there;k++){
-     const at=a.travel,zone=zonesOf(line,at-half,at+half+.2)[0]
+     const at=a.travel,zone=zonesOf(a,at-half,at+half+.2)[0]
      if(!line.loop&&at<half)break
      if(zone){a.travel=zone.hold-half-.3;if(a.travel>at-.01)a.travel=at-1.5;continue}
      seat(a)
@@ -511,9 +557,9 @@ export function place(cars,time,crowd,here=[]){
  for(const a of cars)if(a.there){
    const near=here.filter(b=>b!==a&&abs(b.x-a.x)<50&&abs(b.z-a.z)<50),front=a.travel+a.half
    let room=min(halt(a,time)-.2,clear(a,near,crowd(a.x+15*a.d,a.z+15*a.c,20,a),36,here)-1.8)
-   const [zone]=zonesOf(a.line,front,front+40)
+   const [zone]=zonesOf(a,front,front+40)
    if(zone)room=min(room,zone.hold-front-.2)
-   a.speed=max(0,min(a.cruise,limitAt(a.line,a.travel),braked(room,0,0)))
+   a.speed=max(0,min(a.cruise,limitAt(a.line,a.travel)*sqrt(gripOf(a)),braked(room,0,0,a,a.met?a.conditions?.delay:0)))
    forget(a)
  }
 }

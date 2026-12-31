@@ -1,4 +1,4 @@
-import {viewer} from './mirror.js?v=1f299a82ae99'
+import {viewer} from './mirror.js?v=a24778a34563'
 // From a point to a solid. The upright box around a long wall that runs at 45
 // degrees reaches over the whole street, so walls and boxes use their own.
 function beside(tree,q,[x,y,z]){
@@ -61,6 +61,63 @@ export function irisTaps(blades,count=64){
     out.set([r*Math.cos(a),-r*Math.sin(a),r/blade(a),r/blade((a+turn/2)%turn)],4*i)
   }
   return out
+}
+// The round background can normalize by the sum of its samples. These
+// radii fit the disc's response to sinusoids over a range of frequencies.
+// Alternating the phase keeps the outer points off the inner spokes.
+// Large foreground discs, polygonal stops and the distant veil use the
+// original equal-area spiral, in the first 64 entries.
+let profiles
+export const irisBytes=(64+40+25*33)*4*Float32Array.BYTES_PER_ELEMENT
+export function irisTable(blades){
+  const out=new Float32Array(irisBytes/Float32Array.BYTES_PER_ELEMENT)
+  out.set(irisTaps(blades))
+  let i=64*4
+  const radii=[.1955045723388461,.4393297515890137,.658165440020141,.8957151027824461]
+  for(let j=0;j<4;j++){
+    const n=(j+1)*4,r=radii[j]
+    for(let k=0;k<n;k++){
+      const a=(k+(j%2?.5:0)+.125)*2*Math.PI/n
+      out[i++]=r*Math.cos(a);out[i++]=-r*Math.sin(a)
+      out[i++]=r;out[i++]=r
+    }
+  }
+  out.set(profiles??=pupilCells(),104*4)
+  return out
+}
+// The response of a circular aperture to each unit texel in one
+// octant. Each edge crosses a cell in at most sqrt(2) texels. Store
+// only this interval, in groups of three segments with shared ends.
+function pupilQuarter(x,y,r){
+  const a=Math.min(r,x),b=Math.min(r,y)
+  if(a*a+b*b<=r*r)return a*b
+  const p=Math.sqrt(Math.max(0,r*r-b*b))
+  return .5*(p*b+a*Math.sqrt(Math.max(0,r*r-a*a))+r*r*(Math.asin(a/r)-Math.asin(p/r)))
+}
+function pupilCell(x,y,r){
+  const l=x?x-.5:0,t=y?y-.5:0
+  if(l*l+t*t>=r*r)return 0
+  const a=x+.5,b=y+.5
+  if(a*a+b*b<=r*r)return 1
+  const q=pupilQuarter
+  return ((x?1:2)*(y?1:2))*Math.max(0,q(a,b,r)-q(l,b,r)-q(a,t,r)+q(l,t,r))
+}
+function pupilCells(){
+  const cells=[]
+  for(let x=0;x<=6;x++)for(let y=0;y<=x;y++){
+    const lo=Math.hypot(Math.max(0,x-.5),Math.max(0,y-.5))
+    const hi=Math.hypot(x+.5,y+.5)
+    if(lo<6.5)cells.push({x,y,lo,hi})
+  }
+  const table=new Float32Array(4*cells.length*33)
+  let k=0
+  for(const {x,y,lo,hi} of cells.sort((a,b)=>a.lo-b.lo)){
+    table.set([x,y,lo,96/(hi-lo)],k)
+    k+=4
+    for(let j=0;j<96;j+=3)
+      for(let i=0;i<=3;i++)table[k++]=pupilCell(x,y,lo+(hi-lo)*(j+i)/96)
+  }
+  return table
 }
 // How wide the light of a point far away is spread, seen from the plane of
 // focus: at four places 8 mm apart from the middle of the film outwards, the

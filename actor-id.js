@@ -1,5 +1,5 @@
-import {styleOf,tinted} from './solids.js?v=1f299a82ae99'
-export {actorLimit,dynamicWords} from './budget.js?v=1f299a82ae99'
+import {styleOf,tinted} from './solids.js?v=a24778a34563'
+export {actorLimit,dynamicWords} from './budget.js?v=a24778a34563'
 // Buffer indices and sort order are temporary. Keep the host mapping
 // only while the exact immutable geometry sent with a pick is resident.
 // At most two 8-word BVH nodes, a 16-word solid and one four-word
@@ -14,6 +14,10 @@ export function indexActors(buffer,entries){
  groups.set(buffer,entries)
  return buffer
 }
+// Rigid poses belong to the same immutable leaf packet as picks. A
+// different camera or a second traversal may have moved the world on.
+export const rigidGroups=packet=>groups.get(packet)?.filter(g=>g.rigid)
+export const posedGroups=packet=>groups.get(packet)?.filter(g=>g.rigid||g.stride)
 export function tagActor(buffer,hit,offset){
  if(!(offset>=0)||!hit||!buffer)return
  const leaf=(offset-buffer[1])/16

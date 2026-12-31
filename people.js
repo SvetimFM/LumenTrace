@@ -7,15 +7,16 @@
 // Metres and radians, in the frame of the person: u to the right, y up from the
 // ground, v ahead. A bone has a frame of its own, with its origin at the joint it
 // starts from and y pointing back along it, up in whoever stands.
-import {rng} from './world.js?v=1f299a82ae99'
-import {measures,men,women,boys,girls} from './bodies.js?v=1f299a82ae99'
-import {agesOf,outfitOf} from './wardrobe.js?v=1f299a82ae99'
-import {solidsOf,setPart,finish} from './parts.js?v=1f299a82ae99'
-import {turned,limb,tip,pitched,extents} from './solids.js?v=1f299a82ae99'
-import {substanceId} from './substance.js?v=1f299a82ae99'
-import {hullId,hulls} from './hull.js?v=1f299a82ae99'
-import {face,locks,moves,reach,upTo} from './faces.js?v=1f299a82ae99'
-const {abs,min,max,sqrt,sin,cos,exp,log,floor,round,PI}=Math,hypot=(x,y,z=0)=>sqrt(x*x+y*y+z*z)
+import {openCanopy,holdingUp,duckUnder} from './umbrella.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
+import {measures,men,women,boys,girls} from './bodies.js?v=a24778a34563'
+import {agesOf,clearTransmission,outfitOf} from './wardrobe.js?v=a24778a34563'
+import {solidsOf,setPart,finish} from './parts.js?v=a24778a34563'
+import {turned,limb,tip,pitched,extents} from './solids.js?v=a24778a34563'
+import {substanceId} from './substance.js?v=a24778a34563'
+import {hullId,hulls} from './hull.js?v=a24778a34563'
+import {face,faceOf,faceZone,fitBeard,locks,moves,reach,spectacles,upTo} from './faces.js?v=a24778a34563'
+const {abs,min,max,sqrt,atan2,sin,cos,exp,log,floor,round,PI}=Math,hypot=(x,y,z=0)=>sqrt(x*x+y*y+z*z)
 const at=Object.fromEntries(measures.map((m,i)=>[m,i])),K=men.axes.length
 const smooth=x=>{x=max(0,min(1,x));return x*x*(3-2*x)}
 const between=(list,x,k)=>{
@@ -84,7 +85,7 @@ export function skeletonOf(b,sole=.025){
  const hip=b.hip-.012*b.stature/1.75,knee=b.knee-.016,k=b.stature/1.75
  return {sole,hip:hip+sole,hips:.255*b.hipwide,thigh:hip-knee,shin:knee-b.ankle,ankle:b.ankle+sole,
    waist:b.crotch+.15*b.stature-hip,shoulder:b.shoulder-.04*k-(b.crotch+.15*b.stature),shoulders:b.acromia/2-.028*k,back:-.012*k,
-   upper:b.upperarm-.03*k,fore:b.forearm,hand:b.hand,
+   upper:b.upperarm-.03*k,fore:b.forearm,hand:b.hand,side:b.hipwide*.5,cuff:b.wrist/TWO,
    // How far the sole reaches ahead of the ankle and behind it.
    toe:.211*b.foot/.27,heel:.075*b.foot/.27,
    neck:b.shoulder+.012*k-(b.crotch+.15*b.stature),above:b.stature-hip,
@@ -143,6 +144,15 @@ export function dressed(b,look,complete=true){
      setPart(A,put,p,{x:0,y,z,yaw:0,su,tall,sv},{},[])
      for(const q of A){
        if(p.role)[q[9],q[10]]=cover[p.role]
+       // Upright volumes of hair have the width and depth of the head.
+       // setPart otherwise keeps both radii fixed, as for a metal post.
+       if(bone===B.head&&p.role==='hair'&&p.shape==='limb'){q[4]*=su;q[6]*=sv}
+       // The rim is the lens perimeter, so its ellipse must stretch
+       // with both head dimensions. Keep only its thickness fixed.
+       if(p.role==='frame'&&p.shape==='log'){q[4]*=su;q[6]*=tall}
+       if(bone===B.head&&q[3]===9&&faceZone[p.role]){
+         q[11]=faceZone[p.role]+(look.stubble&&(p.role==='jaw'||p.role==='chin')?64:0)
+       }
        add(bone,q,max(least,p.level),upTo[p.role]??4)
        if(moves[p.role])parts.at(-1).move=moves[p.role]
      }
@@ -258,6 +268,14 @@ export function dressed(b,look,complete=true){
  // Arms: sleeves as long as they are, the inner one a little longer, and skin.
  const biceps=b.biceps/TWO*.9,elbow=.043*k,lowarm=b.lowarm/TWO*.92,wrist=b.wrist/TWO
  const arm=s.upper+s.fore,sleeve=(shell.sleeve??1)*arm,inner=over&&top?(top.sleeve??1)*arm:0
+ s.cuff=sleeve>=.94*arm?wrist+.8*(shell.sleeves??.012)+.006*k:wrist+.004*k
+ // The sleeve cap turns with the upper arm. Its seam across the
+ // shoulder stays on the chest, even when the elbow swings forward.
+ if(sleeve>.05&&complete){
+   const seam=shell.sleeves??.012
+   add(B.chest,[0,s.shoulder-.011*k,s.back,9,s.shoulders+.049*k+.8*seam,.094*k+.45*seam,
+     min(.9*thick,.115*k+seam),1,0,...cloth,0,0,0,0,1],2)
+ }
  for(let j=0;j<2;j++){
    const U=side('upper',j),F=side('fore',j),H=side('hand',j),w=shell.sleeves??.012,cloth=shell.arms??shell.cover
    if(sleeve>.05){
@@ -283,20 +301,71 @@ export function dressed(b,look,complete=true){
    for(const [i,[q,lo,hi]] of handOf(b,extra.gloves??bare,j).entries())parts.push({bone:H,q,lo,hi,hand:i})
  }
  // The neck, down into the collar, the head and the face.
- tube(B.neck,.045*k,-(s.nod+.075*k),b.neck/TWO*.93,b.neck/TWO*1.03,bare,{lo:2})
+ tube(B.neck,.036*k,-(s.nod+.075*k),b.neck/TWO*.86,b.neck/TWO*1.02,bare,{lo:2,v:-.009*k,squash:.95})
  const scale=[b.headwide/.154,tallHead(b),b.headlong/.199]
- const covers={skin:bare,shade:[look.shade,297],lips:[look.lips,297],hair:[hair.colour,298],brow:[look.brow,298],iris:[look.iris,200+substanceId('plastic-gloss')],white:[look.white,200+substanceId('plastic-gloss')],
+ const jaw=look.stubble?[look.stubble,297]:bare,rouged=[look.flush??look.shade,297]
+ const covers={crownSkin:bare,jaw,chin:jaw,cheek:rouged,ear:rouged,skin:bare,shade:[look.shade,297],lips:[look.lips,297],hair:[hair.colour,298],brow:[look.brow,298],iris:[look.iris,200+substanceId('plastic-gloss')],white:[look.white,200+substanceId('plastic-gloss')],
    flush:[look.flush??look.shade,297],lid:bare,under:[look.under??look.shade,297],lip2:[look.lips,297],lash:[look.lash??look.brow,298],pupil:finish(substanceId('plastic-gloss'),0x0b0908),deep:[look.deep??look.shade,297],almond:[look.iris,200+substanceId('plastic-gloss')],
    hair2:[hair.colour2??hair.colour,298],hair3:[hair.colour3??hair.colour,298],
    hat:hat?.cover,hat2:hat?.cover2,dark:[.4,290],visor:finish(substanceId('plastic-gloss'),0x0d1014),cloth,cloth2:inside.cover,inner:inside.cover}
  const known=Object.fromEntries(Object.entries(covers).filter(([,c])=>c))
- bits(B.head,face(b,scale,look.seed),known,scale)
- if(look.beard)bits(B.head,look.beard,known,scale)
+ const features=faceOf(b,scale,look.seed)
+ s.rim=extra.held?.find(q=>q.side===1&&q.rim)?.rim
+ s.lip=[features.mouth*scale[1],(features.front(0,features.mouth)+.006)*scale[2]]
+ const firstFace=parts.length
+ bits(B.head,face(b,scale,look.seed,features),known,scale)
+ if(complete){
+   s.portrait={F:features,scale}
+   for(let i=firstFace;i<parts.length;i++){
+     const q=parts[i].q,role=q[11]&63
+     parts[i].mask=q[3]!==9||role!==32
+   }
+ }
+ if(look.beard){
+   const start=parts.length
+   bits(B.head,look.beard,known,scale)
+   for(let i=start,end=parts.length;i<end;i++){
+     const part=parts[i],q=part.q
+     if(complete&&q[0]===0){
+       const width=1000*q[4]/scale[0],height=1000*q[5]/scale[1]
+       // Follow the fitted lips and jaw in a close portrait. Leave
+       // the separate side whiskers and the tiers seen from afar.
+       if(q[3]===24&&(q[11]&3)===1){
+         s.portrait.moustache={width:height,height:width}
+         part.mask=true
+       }else if(q[3]===9||q[3]===24){
+         s.portrait.beard={width,drop:max(0,height-1000*q[1]/scale[1]-116),round:q[3]===9}
+         part.mask=true
+       }
+     }
+     const other=fitBeard(features,scale,q)
+     if(other){add(B.head,other,part.lo);parts.at(-1).mask=part.mask}
+   }
+ }
+ const from=parts.length
  if(hair.text)bits(B.head,hat?.hides?hair.under??'':hair.text,known,scale)
- // From near, hair is strands.
+ // Individual strands on the distant head and the loose hair.
  if(!hat?.hides)bits(B.head,locks(hair.name,look.seed??0),known,scale)
+ if(complete&&!hat?.hides&&hair.text&&!['afro','curls','bald with a rim','receding'].includes(hair.name)){
+   s.portrait.comb=true
+   const hem=hair.hang
+   if(hem)s.portrait.hem=hem
+   // Keep the tail, bun and braids. Long locks and crown form one
+   // continuous surface in a portrait and its old locks farther away.
+   for(let i=from;i<parts.length;i++){
+     const q=parts[i].q
+     const knot=(hair.name==='ponytail'||hair.name==='bun')&&q[2]<-.06*scale[2]
+     if(hem||hair.name==='pixie'||!knot&&q[1]>.020*scale[1])parts[i].mask=true
+   }
+ }
  if(hat?.text)bits(B.head,hat.text,known,scale)
- if(extra.glasses)bits(B.head,extra.glasses,{...known,frame:extra.frame},scale)
+ if(extra.glasses){
+   // The pane pass already accounts for reflection at the two faces
+   // of a lens and a small loss through the clear substrate. Store
+   // the additional absorption needed for the pupil's light budget.
+   const loss=1-min(1,(extra.transmission??clearTransmission)/clearTransmission)
+   bits(B.head,spectacles(features,extra.glasses),{...known,frame:extra.frame,sunLens:[loss,96],clearLens:[0,96]},scale)
+ }
  // How far hair and hat are higher than the head.
  s.crown=max(0,...parts.filter(p=>p.bone===B.head).map(({q})=>q[1]+extents(q)[1]))-.1165*scale[1]
  // What lies on the trunk: collars, buttons, straps, a bag on the back. It is
@@ -319,9 +388,19 @@ export function dressed(b,look,complete=true){
  // An umbrella over the head, from the hand that holds it.
  if(look.umbrella!=null){
    const steel=finish(substanceId('steel-painted'),0x2a2b2e)
-   add(B.thing,[0,.7*k,0,15,.5,.2,.5,1,0,look.umbrella,1,0,0,0,0,1],0)
-   tube(B.thing,.9*k,-.05*k,.005,.005,steel,{lo:2,flat:true})
-   tube(B.thing,.05*k,-.09*k,.012,.012,[.3,290],{lo:3})
+   const {length,height,radius}=s.umbrella=openCanopy(k)
+   add(B.thing,[0,length,0,15,radius,height,radius,1,0,look.umbrella,1,0,0,0,0,1],0)
+   tube(B.thing,length+height+.012,-.05*k,.005,.005,steel,{lo:2,flat:true})
+   tube(B.thing,.055*k,-.084*k,.011*k,.011*k,[.3,290],{lo:3})
+   // The runner takes the load from eight spreaders. Their outer
+   // ends meet the ribs at a fixed fraction of the radius.
+   const hinge=length+.61*height,r=.61*radius,up=length+sqrt(1-.61*.61)*height-hinge-.003
+   tube(B.thing,hinge+.01,hinge-.033,.012,.012,steel,{lo:3,flat:true})
+   tube(B.thing,length+height+.015,length+height-.009,.01,.014,steel,{lo:3,flat:true})
+   if(complete)for(let i=0;i<8;i++){
+     const c=cos(i*PI/4),d=sin(i*PI/4),l=hypot(up,r)
+     add(B.thing,[.5*r*d,hinge+.5*up,.5*r*c,22,.0022,.5*l,.0022,c,d,...steel,turned(0,0,0),0,0,r/l,up/l],4)
+   }
  }
  // A body of a few pixels: trunk and head are enough.
  {
@@ -330,12 +409,13 @@ export function dressed(b,look,complete=true){
  }
  return kitOf(parts,s,b,look,complete)
 }
-// A hand from the wrist down, in one of four ways to hold it:
+// A hand from the wrist down, in one of six ways to hold it:
 //   0 open, its palm to the thigh     1 closed around something upright, or a handle
 //   2 flat on something, palm down    3 closed over a bar, palm down
+//   4 a cup with the axis along v       5 an umbrella handle
 // All have the same number of parts. postures.js names them.
 function handOf(b,cover,j,hold=0){
- const m=j?1:-1,h=b.hand,w=b.palm/2,k=b.stature/1.75,shut=hold&1,down=hold>1,parts=[]
+ const m=j?1:-1,h=b.hand,w=b.palm/2,k=b.stature/1.75,shut=hold&1,down=hold===2||hold===3,parts=[]
  // Where a part is: towards the side of the palm, away from the wrist, towards the
  // thumb. Half its thickness, length and breadth, how much narrower one end is (the
  // further one below zero), and how far it leans: away from the thumb, or with the palm
@@ -343,6 +423,31 @@ function handOf(b,cover,j,hold=0){
  const part=(lo,hi,p,y,t,thick,long,broad,taper,lean=0)=>{
    const s=taper<0?-1:1
    parts.push([[-m*(down?t:p),-y*h,down?-p:t,24,down?broad:thick,long*h,down?thick:broad,1,0,...cover,limb(0,abs(taper),0),0,0,s*sin(lean),s*cos(lean)],lo,hi])
+ }
+ if(hold===5){
+   // The shaft runs across the fist, from little finger to thumb.
+   part(2,2,.023*k,.38,0,.027*k,.31,w,.09)
+   part(3,4,0,.28,0,.016*k,.31,w*.97,.17)
+   part(3,3,.045*k,.42,0,.010*k,.13,w*.86,0)
+   for(let i=0;i<4;i++){
+     const r=.0094*k*(i===3?.88:1)
+     part(4,4,.045*k,.42,w*(.7-.46*i),r,.133,r,-.093)
+   }
+   part(3,4,.024*k,.287,1.02*w,.011*k,.097,.011*k,-.1,.37)
+   return parts
+ }
+ // The cup is wider than a handle. The fingertips rest on the
+ // outside of the wall. The thumb crosses the near side along u.
+ if(hold===4){
+   part(2,2,.002,.047/h,0,.02,.057/h,w,.08)
+   part(3,4,0,.041/h,0,.014*k,.052/h,w*.97,.12)
+   part(3,3,.006,.102/h,0,.011*k,.033/h,w*.92,0)
+   for(let i=0;i<4;i++){
+     const r=.0093*k*(i===3?.87:1)
+     part(4,4,.008-.0018*i,(.099-.002*i)/h,w*(.7-.46*i),r,[.035,.038,.034,.027][i]/h,r,-.14)
+   }
+   parts.push([[-m*.034,-.042,.4*w,24,.0105*k,.034,.011*k,1,0,...cover,limb(1,.09,0),0,0,0,1],3,4])
+   return parts
  }
  part(2,2,shut?.012*k:0,shut?.32:.5,0,(shut?.027:.017)*k,shut?.32:.5,w*.88,shut?.1:-.15)
  part(3,4,0,.28,0,.0172*k,.31,w*.97,.2)
@@ -369,7 +474,8 @@ function kitOf(parts,s,b,look,complete){
  // What there is from afar has the first numbers and keeps them when the rest is made.
  const list=[...parts.filter(p=>p.lo<2),...parts.filter(p=>p.lo>1)],number=new Map(list.map((p,i)=>[p,i]))
  const levels=(complete?[0,1,2,3,4]:[0,1]).map(l=>Uint8Array.from(parts.filter(p=>p.lo<=l&&p.hi>=l),p=>number.get(p)))
- return {whole:complete,n:list.length,q:Float32Array.from(list.flatMap(p=>p.q)),bone:Uint8Array.from(list,p=>p.bone),hand:Int8Array.from(list,p=>p.hand==null?-1:p.hand+(p.bone===B.handR?HAND:0)),hands:[],move:Uint8Array.from(list,p=>p.move??0),levels,counts:levels.map(l=>l.length),s,b,look,
+ const portrait=complete&&s.portrait?{...s.portrait,joint:1+list.findIndex(p=>p.mask),pieces:levels[4].filter(i=>!list[i].mask)}:null
+ return {portrait,whole:complete,n:list.length,q:Float32Array.from(list.flatMap(p=>p.q)),bone:Uint8Array.from(list,p=>p.bone),hand:Int8Array.from(list,p=>p.hand==null?-1:p.hand+(p.bone===B.handR?HAND:0)),hands:[],move:Uint8Array.from(list,p=>p.move??0),levels,counts:levels.map(l=>l.length),s,b,look,
    plain:[...levels[0]].every(i=>few>>list[i].bone&1)}
 }
 // Collars, buttons, faces and fingers of somebody are only made when they come so close
@@ -425,6 +531,30 @@ function link(b,ax,ay,az,bx,by,bz,c,d){
  const n=hypot(sa,ca)||1
  F[j]=ax;F[j+1]=ay;F[j+2]=az;F[j+3]=C;F[j+4]=S;F[j+5]=sa/n;F[j+6]=ca/n;F[j+7]=1
 }
+// A drink follows the hand up. The nearest point of the rim then
+// stays on the moving lips as the wrist turns. Work back to a wrist
+// target before solving the arm. The hand can turn around the cup
+// while the lip remains on the near side of its circular rim.
+function drinking(s,p,goal){
+ const w=p.grip[1],reach=smooth(w/.84),tilt=.37*reach+.34*smooth((w-.84)/.16)
+ const h=cupHand,yaw=p.chestYaw-.98+reach*(.56*(p.headYaw-p.chestYaw)-.47)
+ const [U,Y,v,radius]=s.rim,C=h.c=cos(yaw),S=h.d=sin(yaw)
+ const a=h.sa=-cos(tilt),b=h.ca=-sin(tilt)
+ const uN=sin(p.headYaw-yaw),yN=a*cos(p.headYaw-yaw)
+ const r=radius/hypot(uN,yN)
+ const u=U-r*uN,y=Y-r*yN,x=y*a+v*b
+ const [height,out]=s.lip
+ const X=px(B.head,0,height,out)-u*C-x*S
+ const top=py(B.head,0,height,out)-y*b+v*a
+ const Z=pz(B.head,0,height,out)+u*S-x*C
+ const arc=.042*4*reach*(1-reach)
+ h.u=goal.u+reach*(X-goal.u)+arc*sin(p.chestYaw)
+ h.y=goal.y+reach*(top-goal.y)
+ h.v=goal.v+reach*(Z-goal.v)+arc*cos(p.chestYaw)
+ return h
+}
+const cupHand={}
+
 // The joint between two bones of the lengths a and b that lead from P to Q, on
 // the side of the direction (x, y, z). Too far a goal is reached for in vain.
 const joint=[0,0,0,0,0,0]
@@ -446,19 +576,25 @@ function bend(Px,Py,Pz,Qx,Qy,Qz,a,b,x,y,z){
 // needs it. thing: the
 // upper and the lower end of what both hands hold, or null for an umbrella. slump:
 // how much shorter the back is than in whoever stands.
-// hold: in which of the four ways each hand is held. A flat one and one over a bar are
+// hold: in which of the six ways each hand is held. A flat one and one over a bar are
 // level, and their grip says how far the fingers point down.
 export function newPose(){return {hips:[0,0,0],slump:0,yaw:0,lean:0,chestYaw:0,chestLean:0,headYaw:0,headLean:0,knees:.04,
  foot:[{u:-.09,y:.09,v:0,yaw:-.1,lean:0},{u:.09,y:.09,v:0,yaw:.1,lean:0}],
- hand:[null,null],arm:[{ahead:0,out:.1,bend:.2},{ahead:0,out:.1,bend:.2}],elbows:[.35,-1,-.5],grip:[0,0],hold:[0,0],fist:null,upright:0,thing:null,gaze:[0,0],shut:0,brow:0,open:0}}
+ hand:[null,null],arm:[{ahead:0,out:.1,bend:.2},{ahead:0,out:.1,bend:.2}],elbows:[.35,-1,-.5],grip:[0,0],hold:[0,0],fist:null,upright:0,thing:null,gaze:[0,0],convergence:0,shut:0,brow:0,open:0}}
+export const gripOf=j=>holding[j]
 const holding=[0,0],closed=[0,0,0]
+let shaft=null,rail=null,shelter=null
 // far: only what somebody consists of who is drawn at the level 0 and holds nothing.
 // What the face of whoever was posed last does: where the eyes look, to the right
-// and up, how far they are shut, how far the brows are up and the mouth is open.
-const mien=[0,0,0,0,0]
+// and up, how far they are shut, how far the brows are up, how far the mouth
+// is open and the reciprocal viewing distance of a shared fixation point.
+const mien=[0,0,0,0,0,0]
 export function pose(s,p,far=false){
- mien[0]=p.gaze?.[0]??0;mien[1]=p.gaze?.[1]??0;mien[2]=p.shut??0;mien[3]=p.brow??0;mien[4]=p.open??0
- const {hips:[hu,hy,hv],yaw,lean,chestYaw,chestLean,headYaw,headLean}=p,k=s.stature/1.75,waist=s.waist-p.slump
+ shelter=null
+ shaft=p.thing?.shaft??null
+ rail=p.fist?.rail??null
+ mien[0]=p.gaze?.[0]??0;mien[1]=p.gaze?.[1]??0;mien[2]=p.shut??0;mien[3]=p.brow??0;mien[4]=p.open??0;mien[5]=p.convergence??0
+ const {hips:[hu,hy,hv],yaw,lean,chestYaw,chestLean,headYaw,headLean}=p,k=s.stature/1.75,waist=s.waist-p.slump-(s.umbrella?duckUnder(s,p.hand[1],hy):0)
  block(B.pelvis,hu,hy,hv,yaw,lean)
  block(B.chest,px(B.pelvis,0,waist,0),py(B.pelvis,0,waist,0),pz(B.pelvis,0,waist,0),chestYaw,chestLean)
  // The neck leans half as much ahead as the chest does.
@@ -482,18 +618,39 @@ export function pose(s,p,far=false){
    if(far)continue
    // The arm. Its shoulder follows the chest.
    const Sx=px(B.chest,m*s.shoulders,s.shoulder,s.back),Sy=py(B.chest,m*s.shoulders,s.shoulder,s.back),Sz=pz(B.chest,m*s.shoulders,s.shoulder,s.back)
-   const goal=p.hand[j],U=side('upper',j),R=side('fore',j),fist=goal&&p.fist?.[j]
-   for(let again=fist?4:0;again>=0;again--){
+   const cup=j===1&&s.rim&&p.hold[1]===4&&p.hand[1]
+   const cover=j===1&&s.umbrella&&p.hand[1]?.cover
+   if(cover)shelter=holdingUp(s,p.hand[1],F[8*B.head],F[8*B.head+1],F[8*B.head+2],Sx,Sy,Sz)
+   const goal=cover?shelter:cup?drinking(s,p,p.hand[1]):p.hand[j],U=side('upper',j),R=side('fore',j),fist=goal&&p.fist?.[j]
+   for(let again=fist&&!rail?4:0;again>=0;again--){
    let ex,ey,ez,wx,wy,wz
    if(goal){
      const [eu,eh,ev]=p.elbows
-     bend(Sx,Sy,Sz,goal.u,goal.y,goal.v,s.upper,s.fore,m*eu*cy+ev*sy,eh,ev*cy-m*eu*sy)
+     if(cover){
+       const e=goal.elbow
+       bend(Sx,Sy,Sz,goal.u,goal.y,goal.v,s.upper,s.fore,e[0],e[1],e[2])
+     }else if(cup){
+       // Bias the free elbow direction towards a straight wrist.
+       bend(Sx,Sy,Sz,goal.u,goal.y,goal.v,s.upper,s.fore,goal.sa*goal.d+.45*cy,goal.ca-.55,goal.sa*goal.c-.45*sy)
+     }else bend(Sx,Sy,Sz,goal.u,goal.y,goal.v,s.upper,s.fore,m*eu*cy+ev*sy,eh,ev*cy-m*eu*sy)
      ;[ex,ey,ez,wx,wy,wz]=joint
    }else{
-     const {ahead:t,out,bend:e}=p.arm[j],co=cos(out),q=t+e,o2=out*.55,sideways=s.upper*sin(out)*m,ahead1=s.upper*co*sin(t)
+     const {ahead:t,bend:e}=p.arm[j],q=t+e
+     // Let the free wrist pass round the hem. In the hip frame,
+     // solve the outward swing needed by the cuff as the hand passes
+     // the widest part of the garment. Held targets still drive IK.
+     const reach=(Sx-hu)*d+(Sz-hv)*c+s.upper*sin(t)+s.fore*sin(q)
+     const next=m*((Sx-hu)*c-(Sz-hv)*d),depth=s.side+s.cuff+.012*k
+     const gap=depth*sqrt(max(0,1-(reach/(depth+.124*k))**2))-next
+     const turn=.55-1.55*smooth((e-.48)/.44)
+     // A straight, adducted arm is a prescribed anatomical pose.
+     // Fade in the clearance over the first three degrees of swing.
+     const room=smooth(p.arm[j].out/.052)*max(0,gap)/(s.upper+s.fore*.55*turn)
+     const out=max(p.arm[j].out,min(.411,room*1.046)),co=cos(out),o2=out*.55,sideways=s.upper*sin(out)*m,ahead1=s.upper*co*sin(t)
      ex=Sx+sideways*cy+ahead1*sy;ey=Sy-s.upper*co*cos(t);ez=Sz-sideways*sy+ahead1*cy
-     const g=s.fore*sin(o2)*m*(e>.7?-1:.55),h=s.fore*cos(o2)*sin(q)
-     wx=ex+g*cy+h*sy;wy=ey-s.fore*cos(o2)*cos(q);wz=ez-g*sy+h*cy
+     const sideways2=sin(o2)*m*turn,g=s.fore*sideways2
+     const reach2=s.fore*sqrt(1-sideways2*sideways2),h=reach2*sin(q)
+     wx=ex+g*cy+h*sy;wy=ey-reach2*cos(q);wz=ez-g*sy+h*cy
    }
    link(U,Sx,Sy,Sz,ex,ey,ez,cy,sy)
    link(R,ex,ey,ez,wx,wy,wz,cy,sy)
@@ -505,8 +662,21 @@ export function pose(s,p,far=false){
      const w=smooth((abs(F[r+5])-.1)/.35),C=F[r+3]*w+cy*(1-w),S=F[r+4]*w+sy*(1-w),n=hypot(C,S)||1
      F[h+3]=C/n;F[h+4]=S/n
    }
-   if((holding[j]=p.hold[j]||(goal?0:s.carries[j]))>1){F[h+5]=F[r+5]>(fist?.5:0)?cg:-cg;F[h+6]=sg}
+   holding[j]=cover?5:p.hold[j]||(goal?0:s.carries[j])
+   if(cup||cover){F[h+3]=goal.c;F[h+4]=goal.d;F[h+5]=goal.sa;F[h+6]=goal.ca}
+   else if(holding[j]>1){F[h+5]=F[r+5]>(fist?.5:0)?cg:-cg;F[h+6]=sg}
    else{F[h+5]=F[r+5]*cg-F[r+6]*sg;F[h+6]=F[r+6]*cg+F[r+5]*sg}
+   if(shaft){
+     // The wrists have already been placed by the shared handle.
+     F[h+3]=shaft.c;F[h+4]=shaft.d;F[h+5]=-1;F[h+6]=0
+   }
+   if(rail?.j===j){F[h+3]=1;F[h+4]=0;F[h+5]=-1;F[h+6]=0}
+   if(!goal&&s.carries[j]){
+     // Gravity holds the handle nearly upright. Only a fraction of the
+     // forearm swing reaches the bag, in the plane of the stride.
+     F[h+3]=cy;F[h+4]=sy
+     F[h+5]=.23*F[h+5];F[h+6]=sqrt(1-F[h+5]*F[h+5])
+   }
    F[h+7]=1
    if(again){fistOf(j,closed);goal.u+=fist[0]-closed[0];goal.y+=fist[1]-closed[1];goal.v+=fist[2]-closed[2]}
    }
@@ -543,12 +713,25 @@ export function pose(s,p,far=false){
  }
  // What a hand holds upright, or both hold across.
  const h=8*B.handR,t=p.thing
- if(t)link(B.thing,t[0],t[1],t[2],t[3],t[4],t[5],c,d)
+ if(shelter){
+   const {a,b,e,c,d,sa,ca}=shelter
+   const l=.42*s.hand,r=.026*k,X=shelter.flat,T=shelter.roll
+   const x=F[h]-l*sa*d-r*(X*c-T*ca*d),y=F[h+1]-l*ca-r*T*sa,z=F[h+2]-l*sa*c+r*(X*d+T*ca*c)
+   block(B.thing,x,y,z,atan2(a,e),atan2(hypot(a,e),b))
+ }else if(t)link(B.thing,t[0],t[1],t[2],t[3],t[4],t[5],c,d)
  else block(B.thing,F[h]-.07*k*F[h+5]*F[h+4],F[h+1]-.07*k*F[h+6],F[h+2]-.07*k*F[h+5]*F[h+3],chestYaw,p.upright)
 }
 // Where the middle of a closed hand is as the bones lie now, in the frame of the body.
 export function fistOf(j,out){
  const h=8*side('hand',j)
+ if(shaft){
+   out[0]=F[h]-shaft.u;out[1]=F[h+1]-shaft.y;out[2]=F[h+2]-shaft.v
+   return out
+ }
+ if(rail?.j===j){
+   out[0]=F[h]-rail.u;out[1]=F[h+1];out[2]=F[h+2]-rail.v
+   return out
+ }
  out[0]=F[h]-.07*F[h+5]*F[h+4];out[1]=F[h+1]-.07*F[h+6];out[2]=F[h+2]-.07*F[h+5]*F[h+3]
  return out
 }
@@ -556,14 +739,24 @@ export function fistOf(j,out){
 // bones lie now, and returns the number behind them. `note` hears which part it is.
 // mask: a bit for every bone that can be seen. lean: how far somebody on two wheels
 // leans to the right with them. climb: how far the floor under them rises ahead.
-export function setPerson(out,n,kit,level,{x,y=0,z,c,d,vx=0,vz=0,lean=0,climb=0},note,only=-1,mask=-1){
- const list=kit.levels[level],{bone,hand}=kit,cl=cos(lean),sl=sin(lean),cc=cos(climb),sc=sin(climb)
+export function setPerson(out,n,kit,level,{x,y=0,z,c,d,vx=0,vz=0,lean=0,climb=0,aperture=32},note,only=-1,mask=-1,covered=0,omit=null){
+ const close=level===5,list=close?kit.portrait.pieces:kit.levels[level],{bone,hand}=kit,cl=cos(lean),sl=sin(lean),cc=cos(climb),sc=sin(climb)
  for(let i=only<0?0:only,end=only<0?list.length:only+1;i<end;i++){
    const p=only<0?list[i]:only,f=8*bone[p]
-   if(!(mask>>bone[p]&1))continue
+   if(!(mask>>bone[p]&1)||omit?.[p]||covered>>bone[p]&1&&hand[p]>=0)continue
    const way=hand[p]<0?0:holding[hand[p]<HAND?0:1],q=way?heldIn(kit,way):kit.q,j=16*(way?hand[p]:p)
    note?.(n,p+1)
    let u=q[j],h=q[j+1],v=q[j+2]*F[f+7]
+   if(way===5&&shelter){
+     const tmp=shelter.flat*u+shelter.roll*v
+     v=shelter.flat*v-shelter.roll*u;u=tmp
+   }
+   if(shaft&&way){
+     // Roll about the fore-aft direction so each fingertip follows
+     // the slope of the handle. In this grip +v points up.
+     const side=shaft.flat*u-shaft.rise*v
+     v=shaft.rise*u+shaft.flat*v;u=side
+   }
    const m=kit.move[p]
    if(m){
      // An eye turns in its place: the iris and the pupil go over the ball. Lids come
@@ -598,6 +791,16 @@ export function setPerson(out,n,kit,level,{x,y=0,z,c,d,vx=0,vz=0,lean=0,climb=0}
    out[k+7]=C1*C2-S1*S2;out[k+8]=S1*C2+C1*S2
    out[k+9]=q[j+9];out[k+10]=q[j+10];out[k+11]=q[j+11];out[k+12]=vx;out[k+13]=vz
    out[k+14]=lift;out[k+15]=level
+   if(close&&q[j+3]===9&&q[j+11]===32&&q[j+10]===289){
+     // A nearby face draws both eyes to the same point. Divide
+     // the target ray by its forward range before subtracting the
+     // signed offset of this eye, so a distant gaze has no parallax.
+     const gaze=atan2(sin(mien[0])-q[j]*mien[5],cos(mien[0]))
+     const u=max(1,min(511,round(448*sin(gaze))+256)),v=max(1,min(511,round(512*sin(mien[1]))+256))
+     out[k+9]=kit.look.iris
+     out[k+11]=-(u+512*v+262144*aperture)
+   }
+   if(shaft&&way)tip(out,k,shaft.flat,-shaft.rise,C1,S1)
    if(lean&&rods>>bone[p]&1)tip(out,k,cl,sl,c,d)
    if(climb)pitched(out,k,cc,sc,x,y,z,c,d)
  }

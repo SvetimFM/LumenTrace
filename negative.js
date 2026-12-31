@@ -1,10 +1,10 @@
 // Camera response for final photographs. The tracer supplies scene-linear RGB.
 // One simulated native photosite is sampled per output position. The field of
 // view, not the marketing megapixel count, determines diffraction on export.
-import {formats,exposure,counted} from './world.js?v=1f299a82ae99'
-import {sampleCharge,countPixel,signalGain} from './probe.js?v=1f299a82ae99'
-import {lostLights} from './gain-map.js?v=1f299a82ae99'
-import {imageScale,detectorDetail,pinhole as idealPupil} from './zoom.js?v=1f299a82ae99'
+import {formats,exposure,counted} from './world.js?v=a24778a34563'
+import {sampleCharge,countPixel,signalGain} from './probe.js?v=a24778a34563'
+import {lostLights} from './gain-map.js?v=a24778a34563'
+import {imageScale,detectorDetail,pinhole as idealPupil} from './zoom.js?v=a24778a34563'
 
 export {sampleCharge}
 export const blackLevel=512,whiteLevel=16383
@@ -83,7 +83,7 @@ function reduced(rgb,w,h,c,q,data){
  }
  return a
 }
-function project(rgb,w,h,c,profile,s,options,scratch){
+function project(rgb,w,h,c,profile,s,options,scratch,processor){
  // A probe has already spread every ray over the pupil of its own lens.
  const ratio=options.diffraction===false?0:profile.aperture*wavelengths[c]/profile.pixel
  const q=Math.max(1,Math.ceil(ratio/1.3))
@@ -108,10 +108,11 @@ function project(rgb,w,h,c,profile,s,options,scratch){
  const gw=Math.ceil(w/b),gh=Math.ceil(h/b)
  const ghostScale=[-.74,.46]
  const veil=ghosts?ghosts.reduce((sum,x)=>sum+x,0)/ghosts.length:0
+ const margin=kernel.reduce((m,v)=>Math.max(m,Math.abs(v[0])),0)
+ if(processor?.project(rgb,w,h,c,q,light,kernel,margin,b,ghosts,veil,chroma,reflection))return
  const blurred=q===1?null:new Float32Array(W*H)
  const offsets=Int32Array.from(kernel,([x,y])=>x+W*y)
  const weights=Float32Array.from(kernel,([,,weight])=>weight)
- const margin=kernel.reduce((m,v)=>Math.max(m,Math.abs(v[0])),0)
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
    const k=y*W+x
    let v=0
@@ -143,12 +144,13 @@ function project(rgb,w,h,c,profile,s,options,scratch){
    rgb[k]=v
  }
 }
-export function projectLens(rgb,w,h,s,options={}){
+export function projectLens(rgb,w,h,s,options={},processor=null){
  const profile=response(s,w,h)
  if(profile.pinhole)return rgb
  if(!s.optic&&!options.coating&&profile.aperture*wavelengths[0]<.154*profile.pixel)return rgb
- const scratch=new Float32Array(w*h)
- for(let c=0;c<3;c++)project(rgb,w,h,c,profile,s,options,scratch)
+ const plane=processor?.scratch(w,h)
+ const scratch=plane||new Float32Array(w*h)
+ for(let c=0;c<3;c++)project(rgb,w,h,c,profile,s,options,scratch,plane?processor:null)
  return rgb
 }
 
@@ -167,11 +169,15 @@ function countFilm(rgb,w,h,profile,beam,raw){
  }
  return {rgb,codes,w,h,profile:{...profile,mono:true,counted:true},clip:clipped/(w*h),headroom:range*signalGain/beam.counts}
 }
-export function exposeSensor(rgb,w,h,s,raw=true){
+export function exposeSensor(rgb,w,h,s,raw=true,processor=null){
  const profile=response(s,w,h),beam=counted(s,w/h),share=beam?.share??0
  if(share===1)return countFilm(rgb,w,h,profile,beam,raw)
  const {mono,read,electrons,factor,quantization,saturation}=profile
  const codes=raw?new Uint16Array(w*h):null
+ // The electron and mixed-beam models retain their own sampling rules.
+ const result=clipped=>({rgb,codes,w,h,profile,clip:clipped/(w*h),headroom:saturation/electrons})
+ const fast=!share&&processor?processor.expose(rgb,w,h,codes,s.seed,profile,blackLevel,whiteLevel):null
+ if(fast!=null)return result(fast)
  let clipped=0
  for(let y=0,k=0;y<h;y++)for(let x=0;x<w;x++,k++){
    const i=k*3,dx=(x+.5)/w-.5,dy=(y+.5)/h-.5
@@ -196,12 +202,12 @@ export function exposeSensor(rgb,w,h,s,raw=true){
    }
    if(mono)rgb[i+1]=rgb[i+2]=rgb[i]
  }
- return {rgb,codes,w,h,profile,clip:clipped/(w*h),headroom:saturation/electrons}
+ return result(clipped)
 }
-export function negative(rgb,w,h,s,options={}){
+export function negative(rgb,w,h,s,options={},processor=null){
  const beam=counted(s,w/h)
- if(!s.specimen&&!(beam?.share===1))projectLens(rgb,w,h,s,beam?{...options,diffraction:false}:options)
+ if(!s.specimen&&!(beam?.share===1))projectLens(rgb,w,h,s,beam?{...options,diffraction:false}:options,processor)
  const lights=options.lights&&!beam&&!s.specimen?lostLights(rgb,w,h,s,response(s,w,h)):null
- const sensor=exposeSensor(rgb,w,h,s,options.raw!==0)
+ const sensor=exposeSensor(rgb,w,h,s,options.raw!==0,processor)
  return lights?{...sensor,lights}:sensor
 }

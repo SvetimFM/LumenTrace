@@ -1,8 +1,8 @@
-import {plantIndex} from './plant-fields.js?v=1f299a82ae99'
+import {plantIndex} from './plant-fields.js?v=a24778a34563'
 // Rest charts for generated leaves, blossoms and insects. Resolve UV in
 // the current mesh, never persist its vertex numbers. Charts stay with
 // the unbent plant, so a BVH rebuild or a new subdivision is harmless.
-import {subjectBase,buildSubject} from './subjects.js?v=1f299a82ae99'
+import {subjectBase,buildSubject} from './subjects.js?v=a24778a34563'
 
 const charts=new WeakMap()
 const dot=(a,b)=>a.reduce((v,x,i)=>v+x*b[i],0)

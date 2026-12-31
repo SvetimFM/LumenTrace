@@ -10,17 +10,17 @@
 // Draws are seeded by the address of a building. Only what is mapped is ever
 // lent, never what was inferred, and only within 180 m: then a second map that
 // shows the same block says the same of it.
-import {earcut} from './geo.js?v=1f299a82ae99'
-import {inside} from './mapdata.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
-import {lotSeed,roofPlan} from './architecture.js?v=1f299a82ae99'
-import {citySeed} from './cities.js?v=1f299a82ae99'
-import {substances,substanceId} from './substance.js?v=1f299a82ae99'
-import {cultureAt,storeys,facades,styles,curved,since,frames,towers} from './cultures.js?v=1f299a82ae99'
-import {landmarksIn,factsOf} from './landmarks.js?v=1f299a82ae99'
-import {fitRoads} from './kerbs.js?v=1f299a82ae99'
-import {rgbOf,inkOf} from './earth-buildings.js?v=1f299a82ae99'
-import {tint} from './solids.js?v=1f299a82ae99'
+import {earcut} from './geo.js?v=a24778a34563'
+import {inside} from './mapdata.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
+import {lotSeed,roofPlan} from './architecture.js?v=a24778a34563'
+import {citySeed} from './cities.js?v=a24778a34563'
+import {substances,substanceId} from './substance.js?v=a24778a34563'
+import {cultureAt,storeys,facades,styles,curved,since,frames,towers} from './cultures.js?v=a24778a34563'
+import {landmarksIn,factsOf} from './landmarks.js?v=a24778a34563'
+import {fitRoads} from './kerbs.js?v=a24778a34563'
+import {rgbOf,inkOf} from './earth-buildings.js?v=a24778a34563'
+import {tint} from './solids.js?v=a24778a34563'
 const {abs,min,max,sqrt,exp,log,hypot,round,ceil,tan,imul,PI}=Math
 // Mappers write what they see from the street: "red" is the red of a tile or a
 // painted wall, not that of a lamp, and "grey" is concrete in the sun. Whoever

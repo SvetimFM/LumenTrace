@@ -1,5 +1,5 @@
-import {lotSeed} from './architecture.js?v=1f299a82ae99'
-import {anyWeather} from './weather.js?v=1f299a82ae99'
+import {lotSeed} from './architecture.js?v=a24778a34563'
+import {anyWeather} from './weather.js?v=a24778a34563'
 export const dailyHome='https://lumen-raylab-7pa.sorason.chatgpt.site/?daily=1'
 export const dateKey=(now=Date.now())=>new Date(now).toISOString().slice(0,10)
 const prompts=[

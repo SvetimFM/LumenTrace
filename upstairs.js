@@ -6,18 +6,18 @@
 //
 // Only the storey one is on has rooms. The stairs go on for one storey up and down,
 // so that nobody walks faster than the next floor is built.
-import {houseOf,storeyOf,roomHigh,inLift,PLASTER,WALL,WELL,THICK,roomId} from './storeys.js?v=1f299a82ae99'
-import {panesOf} from './panes.js?v=1f299a82ae99'
-import {outOf,within} from './premises.js?v=1f299a82ae99'
-import {paintedWall} from './fabric.js?v=1f299a82ae99'
-import {interiors} from './interiors.js?v=1f299a82ae99'
-import {household,share,kindNamed,dress} from './homes.js?v=1f299a82ae99'
-import {finish,surface} from './parts.js?v=1f299a82ae99'
-import {substanceId} from './substance.js?v=1f299a82ae99'
-import {raiseFloor} from './pavement.js?v=1f299a82ae99'
-import {heightAt} from './ground.js?v=1f299a82ae99'
-import {lotSeed} from './architecture.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
+import {houseOf,storeyOf,roomHigh,inLift,PLASTER,WALL,WELL,THICK,roomId} from './storeys.js?v=a24778a34563'
+import {panesOf} from './panes.js?v=a24778a34563'
+import {outOf,within} from './premises.js?v=a24778a34563'
+import {paintedWall} from './fabric.js?v=a24778a34563'
+import {interiors} from './interiors.js?v=a24778a34563'
+import {household,share,kindNamed,dress} from './homes.js?v=a24778a34563'
+import {finish,surface} from './parts.js?v=a24778a34563'
+import {substanceId} from './substance.js?v=a24778a34563'
+import {raiseFloor} from './pavement.js?v=a24778a34563'
+import {heightAt} from './ground.js?v=a24778a34563'
+import {lotSeed} from './architecture.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
 const {abs,min,max,sin,cos,atan2,ceil,hypot}=Math
 const SLAB=967,PANE=[0,96],LEAF=2.05
 // The parts of a flight are boxes, a step has the tread of the next one under it.

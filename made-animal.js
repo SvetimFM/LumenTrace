@@ -3,13 +3,19 @@
 // grazes, looks about, washes. does.path sends it along a way with feet that do not slide,
 // does.roam lets it wander within so many metres. The skins themselves are drawn by
 // animals.js with everything else that lives.
-import {beatOf,species,speciesOf} from './species.js?v=1f299a82ae99'
-import {drawBeast,beastOf,beastLevel,has as beast} from './beasts.js?v=1f299a82ae99'
-import {drawBird,birdOf,birdLevel,MODES,lookOf} from './birds.js?v=1f299a82ae99'
-import {drawSwimmer,swimmerKit,has as swimmer} from './swimmers.js?v=1f299a82ae99'
-import {drawFlutter,flutterKit,flutterLevel,has as flutter} from './flutters.js?v=1f299a82ae99'
-import {strideOf} from './gaits.js?v=1f299a82ae99'
-import {strollFlock} from './strollers.js?v=1f299a82ae99'
+import {beatOf,species,speciesOf} from './species.js?v=a24778a34563'
+import {drawBeast,beastOf,beastLevel,has as beast} from './beasts.js?v=a24778a34563'
+import {drawBird,birdOf,birdLevel,MODES,lookOf,solidsOf} from './birds.js?v=a24778a34563'
+import {drawSwimmer,swimmerKit,has as swimmer} from './swimmers.js?v=a24778a34563'
+import {drawFlutter,flutterKit,flutterLevel,has as flutter} from './flutters.js?v=a24778a34563'
+import {facetsOf,skinOf} from './skin.js?v=a24778a34563'
+import {geometrySide} from './spatial.js?v=a24778a34563'
+import {formats} from './world.js?v=a24778a34563'
+import {waterBase} from './water.js?v=a24778a34563'
+import {shoalAt,hasShoal} from './shoal.js?v=a24778a34563'
+import {strideOf} from './gaits.js?v=a24778a34563'
+import {rideWave} from './afloat.js?v=a24778a34563'
+import {strollFlock} from './strollers.js?v=a24778a34563'
 
 const {abs,atan2,cos,floor,hypot,max,min,PI,round,sin}=Math,TAU=2*PI
 const hash=(a,b=0)=>{const s=sin(a%9973*127.1+b*311.7)*43758.5453;return s-floor(s)}
@@ -55,10 +61,76 @@ function wayAlong(d){
 }
 const acts={cat:['sit','wash','lie','look'],beast:['graze','stand','look','graze'],hunter:['look','stand','roar','look']}
 const S=new Float32Array(14),pose=new Float64Array(8),P=[0,0,0],roams=new Map()
+const swimLevel=px=>px<19?0:px<56?1:px<164?2:px<430?3:4
+const cost=(kit,level)=>facetsOf(kit.spec,level)
+// A close view can afford a finer head without leaving the rest
+// of the school with only silhouettes. Hold the ceiling steady
+// through turns. The angular scale is independent of render size.
+export function animalBudget(s,scale,live){
+ if(!live)return 7000
+ if(!hasShoal(s))return 3000
+ return scale>=1.5*geometrySide?7000:5100
+}
+// Estimate the apparent direction of a swimmer through a level
+// interface. The cone encloses either orientation of the film and
+// the radius of the skin. Keep a silhouette outside it for the sun.
+function gateOf(s){
+ const [,w,h]=formats[s.sensor||0],slope=.5*hypot(w,h)/(s.lens||30)
+ const [x,y,z]=s.target,yaw=round(20*(s.yaw||0))/20,pitch=round(20*(s.pitch||0))/20
+ const u=sin(yaw),v=cos(yaw),c=cos(pitch),d=sin(pitch)
+ const level=waterBase(s,x,z)
+ return (p,L)=>{
+   const X=p[0]-x,Z=p[2]-z,D=u*X+v*Z,H=y-level
+   const depth=level-p[1],r=hypot(X,Z)
+   // One fixed-point correction to the apparent depth is enough
+   // here. Leave room for waves and the quantised camera angle.
+   const f=max(.01,H+.65*depth)
+   const Y=depth>0&&H>0?H+depth/Math.sqrt(1.333**2+(1.333**2-1)*(r/f)**2):y-p[1]
+   const ahead=D*c+Y*d,off=hypot(X*v-Z*u,D*d-Y*c)
+   const margin=max(.01,ahead)*slope+.51*L+.044*hypot(r,Y)
+   const rim=max(0,(off-margin)/(.36*margin+.03))
+   return .001+.999/(1+4*(off/margin)**4+26*rim**2)
+ }
+}
+// Allocate a silhouette to each visible member before refining any
+// one animal. The largest projected facets go first. The school cannot
+// thin out just because its nearest member is filling the frame.
+function dress(school,s,scale,free){
+ const plan=new Map(),[x,y,z]=s.target
+ let reserved=0
+ if(school){
+   const visible=[],inFrame=gateOf(s)
+   for(const {body,state} of school.values()){
+     const px=scale*body.L/max(.15,hypot(x-state[0],y-state[1],z-state[2]))
+     if(px<1.5)continue
+     const row=speciesOf(body.name),kit=swimmerKit(rowAt(row,body.L/row.long))
+     visible.push({state,px,importance:px*px*inFrame(state,body.L),kit,id:body.id,level:0,goal:swimLevel(px),n:cost(kit,0)})
+   }
+   visible.sort((a,b)=>b.px-a.px)
+   for(const f of visible)if(f.n<=free-reserved){plan.set(f.id,f);reserved+=f.n}
+   for(;;){
+     let next,priority=0
+     for(const f of plan.values()){
+       if(f.level>=f.goal||cost(f.kit,f.level+1)-f.n>free-reserved)continue
+       const q=f.importance/f.n
+       if(q>priority){priority=q;next=f}
+     }
+     if(!next)break
+     reserved-=next.n;next.n=cost(next.kit,++next.level);reserved+=next.n
+   }
+   // Give the first skin cast to the largest visible subject.
+   // Record order may start with a small fish behind the lens.
+   let first
+   for(const f of plan.values())if(!first||f.importance>first.importance)first=f
+   if(first)skinOf(first.kit.bodies,first.kit.spec,first.level)
+ }
+ return {plan,reserved}
+}
 // Draws the animals among the records. begin(first,end,record). Returns the next free place.
-export function drawAsked(s,scale,parts,at,free,begin,ground=()=>0){
+export function drawAsked(s,scale,parts,at,free,begin,ground=()=>0,water=null){
  const mine=(s.made??[]).filter(r=>r.what.startsWith('animal:'))
  if(!mine.length)return at
+ const school=shoalAt(s),outfit=dress(school,s,scale,free)
  const [cx,cy,cz]=s.target,first=at,far=mine.map(r=>[hypot(r.at[0]-cx,r.at[1]-cy,r.at[2]-cz),r]).sort((a,b)=>a[0]-b[0])
  for(const [,r] of far){
    const base=rowOf(r);if(!base)continue
@@ -69,7 +141,10 @@ export function drawAsked(s,scale,parts,at,free,begin,ground=()=>0){
      go=v*t;if(!d.loop&&go>way.long){go=way.long;v=0}
      way.at(go,P);x=P[0];z=P[1];yaw=P[2];y=way.high(go);rise=way.high
    }
-   const px=scale*max(row.long,row.span??0,row.tall)/max(.15,hypot(x-cx,y-cy,z-cz)),room=free-(at-first)
+   const swimming=outfit.plan.get(id)
+   if(school?.has(id)&&!swimming)continue
+   if(swimming)outfit.reserved-=swimming.n
+   const px=swimming?.px??scale*max(row.long,row.span??0,row.tall)/max(.15,hypot(x-cx,y-cy,z-cz)),room=free-(at-first)-outfit.reserved
    if(px<1.5)continue
    const fit=(level,costs)=>{while(level>0&&costs[level]>room)level--;return costs[level]>room?-1:level}
    let end=at
@@ -84,16 +159,32 @@ export function drawAsked(s,scale,parts,at,free,begin,ground=()=>0){
      }
      end=drawBeast(parts,at,kit,{...a,time:t,seed:id},level,floor_)
    }else if(kind==='bird'){
-     const kit=birdOf(row),level=fit(birdLevel(px),[60,260,900,2000,4000]);if(level<0)continue
+     const kit=birdOf(row)
      const flies=v>2.2||r.at[1]>ground(r.at[0],r.at[2])+30&&!way,slot=t*.21+own*9,peck=!v&&hash(id,floor(slot))<.45
+     // Feet and folded wings vary with the species. Fit the actual mesh.
+     let level=birdLevel(px)
+     while(level>=0&&solidsOf(kit,level,!flies)>room)level--
+     if(level<0)continue
      S.set([x,y,z,v*sin(yaw),0,v*cos(yaw),yaw,0,0,v?flies?MODES.flap:MODES.walk:peck?MODES.peck:MODES.stand,flies?t*beatOf(row,v)+own:go/(row.stride??.8*row.long),flies?1:0,flies?.7:0,v?t%60+2:slot%1/.21])
+     if(water&&row.speeds.swim&&!flies){
+       const level=water.level(x,z)
+       if(level!=null&&abs(level-y)<.08){
+         S[1]=level+.004;S[9]=MODES.swim;S[10]=t*max(.36,v/(.7*row.long))+own
+         rideWave(S,0,row,water.waves)
+       }
+     }
      end=drawBird(parts,at,kit,S,0,level,t,id,1)
    }else if(kind==='swimmer'){
-     const kit=swimmerKit(row),level=fit(px<20?0:px<60?1:px<200?2:px<700?3:4,[130,420,1100,2600,4600]);if(level<0)continue
-     // Without a way it swims on the spot. Its lowest point is where the record says.
-     const beat=max(.12,v?v/(.7*row.long):.22*(row.speeds.swim??.5)/(.7*row.long))
-     S.set([x,y+.5*row.tall+(v?0:.04*row.tall*sin(t*.7+own*6)),z,0,0,v,yaw,.04*sin(t*.4+own*9),0,7,t*beat+own,0,v?1:.45,1])
-     end=drawSwimmer(parts,at,kit,S,0,level,t,id)
+     const kit=swimming?.kit??swimmerKit(row)
+     let level=swimming?.level??swimLevel(px)
+     while(level>=0&&cost(kit,level)>room)level--
+     if(level<0)continue
+     if(!swimming){
+       // Without a way it swims on the spot. Its lowest point is where the record says.
+       const beat=max(.12,v?v/(.7*row.long):.22*(row.speeds.swim??.5)/(.7*row.long))
+       S.set([x,y+.5*row.tall+(v?0:.04*row.tall*sin(t*.7+own*6)),z,0,0,v,yaw,.04*sin(t*.4+own*9),0,7,t*beat+own,0,v?1:.45,1])
+     }
+     end=drawSwimmer(parts,at,kit,swimming?.state??S,0,level,t,id)
    }else if(kind==='flutter'){
      const kit=flutterKit(row),level=fit(flutterLevel(px),[30,80,260,600]);if(level<0)continue
      const f=t*1.3+own*20,sway=v?0:min(.5,6*row.long)

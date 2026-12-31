@@ -41,14 +41,14 @@
 //   wide5 slim5    only in a room at least 5 m wide, only in one that is not,
 //   deep6 flat6    and the same for its depth
 // Names of dist/interiors.js `sets` are small groups: a table with its chairs.
-import {kinds,parse} from './things.js?v=1f299a82ae99'
-import {drawnAt,setPart} from './parts.js?v=1f299a82ae99'
-import {support} from './solid-outline.js?v=1f299a82ae99'
-import {extents,inTheWay} from './solids.js?v=1f299a82ae99'
-import {substanceId} from './substance.js?v=1f299a82ae99'
-import {sets} from './interiors.js?v=1f299a82ae99'
-import {lotSeed} from './architecture.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
+import {kinds,parse} from './things.js?v=a24778a34563'
+import {drawnAt,setPart} from './parts.js?v=a24778a34563'
+import {support} from './solid-outline.js?v=a24778a34563'
+import {extents,inTheWay} from './solids.js?v=a24778a34563'
+import {substanceId} from './substance.js?v=a24778a34563'
+import {sets} from './interiors.js?v=a24778a34563'
+import {lotSeed} from './architecture.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
 const {abs,min,max,sin,cos,floor,ceil,round,hypot}=Math
 const RAD=Math.PI/180,CELL=.1
 // A room upstairs says where its windows are, and the ways into other rooms:
@@ -402,6 +402,21 @@ export function furnish({a,b,d,top,door,seed,country='',front=.17,posts=[],clear
      return true
    }
  }
+ // The grid of ceiling lights and the lights above counters are
+ // independent. Leave the first fixture and its cord clear when both
+ // layouts choose the same space.
+ const lights=[]
+ function mount(p){
+   if(p.o.row.light){
+     const {o,u,v,y,turn,su,cord}=p
+     const [x,X,z,Z]=turnBox(o.box.map((n,i)=>i<2?n*su:n),u,v,turn)
+     const low=y+o.low,high=y+o.high+cord
+     if(lights.some(b=>x<b.X&&X>b.x&&z<b.Z&&Z>b.z&&low<b.high&&high>b.low))return false
+     lights.push({x,X,z,Z,low,high})
+   }
+   hung.push(p)
+   return true
+ }
  // What hangs: over things that stand, or in a net below the ceiling.
  function hang(q){
    const list=pieces(q),at=[]
@@ -418,7 +433,7 @@ export function furnish({a,b,d,top,door,seed,country='',front=.17,posts=[],clear
    for(let i=0;i<n;i++){
      const [u,v,turn]=at[floor((i+.5)*at.length/n)],p=list[i%list.length],{o}=p.parts[0],y=q.y?min(q.y.part?q.y.part*top:q.y,top-o.high-.03):top-o.high-.005
      if(random()>=(q.share??1))continue
-     hung.push({name:p.parts[0].name,o,f:p.parts[0].f,u,v,y,turn,su:long(p),seed:floor(random()*2**32),cord:o.row.cord!==undefined?max(0,top-y-o.high):0})
+     mount({name:p.parts[0].name,o,f:p.parts[0].f,u,v,y,turn,su:long(p),seed:floor(random()*2**32),cord:o.row.cord!==undefined?max(0,top-y-o.high):0})
    }
  }
  const covered={}
@@ -448,7 +463,7 @@ export function furnish({a,b,d,top,door,seed,country='',front=.17,posts=[],clear
      if(slack&&!hidden(at+slack,at+slack+w,y,h)&&!pierced(at+slack,at+slack+w,y,h))at+=slack
      if(random()>=(q.share??1))continue
      const {o,f,name}=p.parts[0],m=(p.box[0]+p.box[1])/2,[u,v,turn]=onWall(side,at+w/2+hand(side)*-m,-p.box[2]+.004)
-     hung.push({name,o,f,u,v,y,turn,su:1,seed:floor(random()*2**32),cord:0})
+     if(!mount({name,o,f,u,v,y,turn,su:1,seed:floor(random()*2**32),cord:0}))continue
      own.push([at,at+w,y,y+h])
    }
  }

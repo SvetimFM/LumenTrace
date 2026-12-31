@@ -2,7 +2,9 @@
 // Skins are made of them: an animal is a few thousand, written anew every picture.
 //  0-2 corner A · 3 the number 26 · 4-6 corner B · 8, 12, 13 corner C
 //  7, 14, 15 the normals at A, B and C · 9, 11 the three colours
-//  10 200 + the substance (dist/substance.js)
+//  10 200 + the substance (dist/substance.js), or 96 for a water film.
+// For film, 9 and 11 are packed triples of bytes in A, B, C order.
+// 9 holds coverage and aeration, 11 the thickness (splash-sheet.js).
 // Every word is a whole number below 2^24, which a float keeps exactly. The twins
 // that read them are skinNormal and skinInk in optics/street.h and
 // dist/viewfinder.wgsl.
@@ -59,11 +61,44 @@ export function skinFacet(out,i,places,normals,colours,a,b,c,substance){
  out[i+14]=normals[b];out[i+15]=normals[c]
  out[i+9]=first(colours[a],ink);out[i+10]=200+substance;out[i+11]=second(colours[b],ink)
 }
+// Write an indexed mesh in a single pass. Keep the hot loop over
+// dense numeric buffers separate from isolated editable triangles.
+export function skinMesh(out,at,places,normals,colours,tri,material,each=null){
+ const n=tri.length/3
+ for(let t=0,j=0,i=at*16;t<n;t++,j+=3,i+=16){
+   const a=tri[j],b=tri[j+1],c=tri[j+2]
+   const A=3*a,B=3*b,C=3*c,ink=colours[c]
+   out[i]=places[A];out[i+1]=places[A+1];out[i+2]=places[A+2];out[i+3]=SKIN
+   out[i+4]=places[B];out[i+5]=places[B+1];out[i+6]=places[B+2];out[i+7]=normals[a]
+   out[i+8]=places[C];out[i+12]=places[C+1];out[i+13]=places[C+2]
+   out[i+14]=normals[b];out[i+15]=normals[c]
+   out[i+9]=first(colours[a],ink);out[i+10]=200+(each?each[t]:material);out[i+11]=second(colours[b],ink)
+ }
+}
+// A clear film uses the two colour words for optical properties.
+export function filmFacet(word,xyz,normals,air,depth,a,b,c){
+ skinFacet(word,0,xyz,normals,air,a,b,c,0)
+ word[9]=air[a]|air[b]<<8|air[c]<<16
+ word[10]=96
+ word[11]=depth[a]|depth[b]<<8|depth[c]<<16
+}
 // The box around a triangle whose words start at i, written as a node of a tree at j:
 // the least corner, a word that is left alone, the greatest corner.
 export function skinBox(words,i,out,j,room=.0002){
- for(let c=0;c<3;c++){
-   const u=words[i+c],v=words[i+4+c],w=words[c?i+11+c:i+8]
-   out[j+c]=min(u,v,w)-room;out[j+4+c]=max(u,v,w)+room
- }
+ const ax=words[i],bx=words[i+4],cx=words[i+8]
+ const ay=words[i+1],by=words[i+5],cy=words[i+12]
+ const az=words[i+2],bz=words[i+6],cz=words[i+13]
+ out[j]=min(ax,bx,cx)-room;out[j+4]=max(ax,bx,cx)+room
+ out[j+1]=min(ay,by,cy)-room;out[j+5]=max(ay,by,cy)+room
+ out[j+2]=min(az,bz,cz)-room;out[j+6]=max(az,bz,cz)+room
+}
+
+// Texture coordinates belong to the object before it turns. Like
+// an animal skin, a shaped surface carries both axes in the space
+// already reserved for its three corners in the moving packet.
+export function chartTriangle(word,a,b,c){
+ const span=max(abs(a[0]),abs(a[1]),abs(b[0]),abs(b[1]),abs(c[0]),abs(c[1]))
+ const step=2**Math.ceil(Math.log2(max(1.e-6,span/2047)))
+ const code=([u,v])=>2048+round(u/step)+4096*(2048+round(v/step))
+ word.chart=[code(a),code(b),code(c),step]
 }

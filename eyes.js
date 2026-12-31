@@ -5,10 +5,10 @@
 // This module is the dial: names that people know, one line that says what is seen and why,
 // the scale of the colours, and a thermometer that points at a place in the picture. How warm
 // things are is worked out in dist/heat.js, how it is shown in dist/eyes-film.js.
-import {canSee,filmWay,heatColour,longest,palettes,seeWith} from './eyes-film.js?v=1f299a82ae99'
-import {airAt,degrees,flashAt,heatOf,heatSpan,lightWay,surfaceRise} from './heat.js?v=1f299a82ae99'
-import {bat,soundLoss,soundSpeed} from './waves.js?v=1f299a82ae99'
-import {conditions} from './weather.js?v=1f299a82ae99'
+import {canSee,filmWay,heatColour,longest,palettes,seeWith} from './eyes-film.js?v=a24778a34563'
+import {airAt,degrees,flashAt,heatOf,heatSpan,lightWay,surfaceRise} from './heat.js?v=a24778a34563'
+import {bat,soundLoss,soundSpeed} from './waves.js?v=a24778a34563'
+import {conditions} from './weather.js?v=a24778a34563'
 
 // Fahrenheit where people read it.
 const american=()=>/^en-(US|LR|KY|BS|BZ)|^es-(US|PR)/.test(globalThis.navigator?.language||'')

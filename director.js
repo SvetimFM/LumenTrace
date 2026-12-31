@@ -7,18 +7,18 @@
 // What is seen is asked of the solids of the district (blockers.js), who walks where of
 // the solver of the traffic over the seconds of the film. Nothing is judged by pixels.
 // The same place, hour and take give the same film.
-import {blockers} from './blockers.js?v=1f299a82ae99'
-import {trafficAt,districtView,detailView} from './streets.js?v=1f299a82ae99'
-import {mapOf} from './years.js?v=1f299a82ae99'
-import {survey,landmarksOf} from './fabric.js?v=1f299a82ae99'
-import {heightAt} from './ground.js?v=1f299a82ae99'
-import {floorAt} from './pavement.js?v=1f299a82ae99'
-import {personOf} from './people.js?v=1f299a82ae99'
-import {climateOf} from './wardrobe.js?v=1f299a82ae99'
-import {inside,sunlight} from './mapdata.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
-import {pulse} from './score.js?v=1f299a82ae99'
-import {smooth,cruise,mix,field,aimAt,axisOf,project,fit,along,hand} from './moves.js?v=1f299a82ae99'
+import {blockers} from './blockers.js?v=a24778a34563'
+import {trafficAt,districtView,detailView} from './streets.js?v=a24778a34563'
+import {mapOf} from './years.js?v=a24778a34563'
+import {survey,landmarksOf} from './fabric.js?v=a24778a34563'
+import {heightAt} from './ground.js?v=a24778a34563'
+import {floorAt} from './pavement.js?v=a24778a34563'
+import {personOf} from './people.js?v=a24778a34563'
+import {climateOf} from './wardrobe.js?v=a24778a34563'
+import {inside,sunlight} from './mapdata.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
+import {pulse} from './score.js?v=a24778a34563'
+import {smooth,cruise,mix,field,aimAt,axisOf,project,fit,along,hand} from './moves.js?v=a24778a34563'
 const {max,min,abs,sin,cos,atan2,hypot,sqrt,floor,ceil,round,log,PI}=Math
 const hz=8,add=(a,b,k=1)=>a.map((v,i)=>v+k*b[i]),far=1e4
 const turn=a=>a-2*PI*round(a/(2*PI))
@@ -338,18 +338,24 @@ export async function direct(s,city,{take=0,aspect=16/9,seconds=20,stills=false,
      if(used.some(u=>hypot(u.eye[0]-o.eye[0],u.eye[2]-o.eye[2])<14||u.q&&u.q===o.q))continue
      // A camera of some weight needs its time to get going, however short the shot is.
      const axis=axisOf(o.look),side=[axis[2],0,-axis[0]],l=hypot(axis[0],axis[2])||1
+     // The peak second derivative of our speed ramp is 10 / sqrt(3).
+     // Limit jerk to 1.95 m/s³ even for a brief cutaway replacing a close-up.
+     const ease=min(.5,1.3/long),step=long*min(.42,1.95*(long*ease)**2*(1-ease/2)*Math.sqrt(3)/10)
      // Past something near, or towards what it is about. Never up and down.
      for(const [dx,dy,dz] of [[1,0,0],[-1,0,0],[0,0,1],[0,.6,.5],[0,0,0]]){
-       const step=long*.42,go=[(side[0]*dx+axis[0]*dz)/l*step,dy*step,(side[2]*dx+axis[2]*dz)/l*step]
+       const go=[(side[0]*dx+axis[0]*dz)/l*step,dy*step,(side[2]*dx+axis[2]*dz)/l*step]
        const a=add(o.eye,go,-.5),b=add(o.eye,go,.5)
-       a[1]=max(a[1],land(a[0],a[2])+1.2)
+       // Lift the dolly as a whole above the quay. Moving just one end
+       // changes its speed and makes it dive at a steep bank.
+       const lift=max(0,land(a[0],a[2])+1.2-a[1],land(b[0],b[2])+1.2-b[1])
+       a[1]+=lift;b[1]+=lift
        if(!see.free(a,b,.34))continue
        let ok=true
        for(let k=i;k<=j&&ok;k+=2)ok=stands(mix(a,b,(k-i)/(j-i||1)),k,null,.9)
        for(let k=i;k<=j&&ok;k+=3)ok=crowded(mix(a,b,(k-i)/(j-i||1)),o.look,o.lens,k)<most
        if(!ok)continue
        const d=o.q?hypot(o.q.x-o.eye[0],o.q.z-o.eye[2]):60,aim=add(o.eye,axis,d)
-       const shot={kind:'wide',goal:o.q,about:o.q?.name??null,eye:{from:a,to:b,ease:[min(.5,1.3/long),0]},aim:{from:aim,frame:[.5,.5]},lens:[o.lens,o.lens*(dz?1.03:1)],stop:5.6,hand:.12,score:o.score}
+       const shot={kind:'wide',goal:o.q,about:o.q?.name??null,eye:{from:a,to:b,ease:[ease,0]},aim:{from:aim,frame:[.5,.5]},lens:[o.lens,o.lens*(dz?1.03:1)],stop:5.6,hand:.12,score:o.score}
        if(!await holds(slot,shot)){if(++asked>9)return null;break}
        used.push(o)
        return shot

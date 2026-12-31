@@ -65,7 +65,7 @@ fn blurAt(p:vec2i)->f32{
 // have spread that light. These passes spread it, at a quarter of the output
 // scale: what lies in front of the plane of focus and what lies behind it are
 // kept apart, because the one covers what is sharp and the other is covered.
-@group(0) @binding(5) var<uniform> taps:array<vec4f,64>;
+@group(0) @binding(5) var<uniform> taps:array<vec4f,929>;
 @group(0) @binding(6) var farMap:texture_2d<f32>;
 @group(0) @binding(7) var nearMap:texture_2d<f32>;
 @group(0) @binding(8) var spreadMap:texture_2d<f32>;
@@ -97,13 +97,27 @@ struct Layers{@location(0) far:vec4f,@location(1) near:vec4f,@location(2) spread
  return o;
 }
 @fragment fn halve(@builtin(position) at:vec4f)->Layers{
- let last=vec2i(textureDimensions(farMap))-1;
+ // A mip with an odd parent spans one extra source texel. Preserve
+ // its area, and every defocus maximum, right up to the image edge.
+ let size=vec2i(textureDimensions(farMap));
+ let n=max(vec2i(2),size);
+ let dest=n/2;
+ let start=vec2i(at.xy);
+ let extra=n-2*dest;
+ let lo=vec2f(start*extra)/vec2f(dest);
+ let hi=vec2f((start+1)*extra)/vec2f(dest);
+ let norm=vec2f(dest)/vec2f(n);
+ let wx=vec3f(1.-lo.x,1.,hi.x)*norm.x;
+ let wy=vec3f(1.-lo.y,1.,hi.y)*norm.y;
  var o=Layers(vec4f(0.),vec4f(0.),vec4f(0.));
- for(var i=0;i<4;i++){
-   let p=min(2*vec2i(at.xy)+vec2i(i%2,i/2),last);
-   o.far+=.25*textureLoad(farMap,p,0);o.near+=.25*textureLoad(nearMap,p,0);
-   let s=textureLoad(spreadMap,p,0);
-   o.spread=vec4f(o.spread.xy+.25*s.xy,max(o.spread.z,s.z),o.spread.w+.25*s.w);
+ for(var y=0;y<2+extra.y;y++){
+   for(var x=0;x<2+extra.x;x++){
+     let p=min(2*start+vec2i(x,y),size-1);
+     let a=wx[x]*wy[y];
+     o.far+=a*textureLoad(farMap,p,0);o.near+=a*textureLoad(nearMap,p,0);
+     let s=textureLoad(spreadMap,p,0);
+     o.spread=vec4f(o.spread.xy+a*s.xy,max(o.spread.z,s.z),o.spread.w+a*s.w);
+   }
  }
  return o;
 }
@@ -116,11 +130,66 @@ fn reachOf(p:vec2i)->f32{
  if(widest<.5){return 0.;}
  let level=clamp(i32(ceil(log2(max(1.,widest)))),0,top);
  let size=vec2i(textureDimensions(spreadMap,level));
+ let cell=((2*p+1)*size)/(2*vec2i(textureDimensions(spreadMap)));
  var most=0.;
  for(var i=0;i<9;i++){
-   most=max(most,textureLoad(spreadMap,clamp((p>>vec2u(u32(level)))+vec2i(i%3-1,i/3-1),vec2i(0),size-1),level).z);
+   most=max(most,textureLoad(spreadMap,clamp(cell+vec2i(i%3-1,i/3-1),vec2i(0),size-1),level).z);
  }
  return most;
+}
+// Integrate the linear rim of a defocus disc against 2*x on the
+// unit pupil. A soft rim loses light if it ends outside the pupil,
+// and otherwise adds a little. The foreground needs its absolute
+// opacity, even where several different discs share a tile.
+fn discArea(q:f32)->f32{
+ let gap=.2216;
+ let d=min(q,1.);
+ let high=max(0.,d+.5*gap-1.);
+ let low=max(0.,.5*gap-d);
+ return d*d+gap*gap/12.-(high*high*(1.+high/3.)+low*low*low/3.)/gap;
+}
+// The radius varies within a pixel neighbourhood. Integrate the
+// source texels individually so a bright foreground edge never
+// borrows the radius of a dim background beside it.
+fn cellArea(c:f32,i:i32,rule:vec4f)->f32{
+ let t=(c-rule.z)*rule.w;
+ if(t<=0.){return 0.;}
+ if(t>=96.){return 1.;}
+ // Four values cover three linear segments in one uniform read.
+ let j=min(31,i32(t)/3);
+ let m=t-f32(3*j);
+ let n=clamp(i32(m),0,2);
+ let v=taps[i+1+j];
+ return mix(v[n],v[n+1],m-f32(n));
+}
+fn cellField(centre:vec2i,last:vec2i,radius:f32,front:bool)->vec4f{
+ var result=vec4f(0.);
+ for(var i=104;i<929;i+=33){
+   let rule=taps[i];
+   if(rule.z>=radius){break;}
+   // Swap axes and rotate by quarter turns. Visit the centre once.
+   let steps=select(4,1,i==104);
+   let sides=select(2,1,rule.y==0.||rule.x==rule.y);
+   for(var k=0;k<sides;k++){
+     var offset=vec2i(select(rule.xy,rule.yx,k==1));
+     for(var a=0;a<steps;a++){
+       let q=clamp(centre+offset,vec2i(0),last);
+       var rgb:vec4f;
+       if(front){rgb=textureLoad(nearMap,q,0);}
+       else{rgb=textureLoad(farMap,q,0);}
+       if(rgb.a>.001){
+         let weight=textureLoad(spreadMap,q,0).xy;
+         let c=min(radius,select(weight.x,weight.y,front)/rgb.a);
+         result+=rgb*(cellArea(c,i,rule)/max(.25,c*c));
+       }
+       offset=vec2i(-offset.y,offset.x);
+     }
+   }
+ }
+ let ink=result.rgb/max(1.e-6,result.a);
+ // Divide the foreground by pi. The background normalizes by its own weight.
+ let alpha=select(step(1.e-6,result.a),saturate(result.a*.31830988618),front);
+ return vec4f(ink*alpha,alpha);
 }
 struct Spread{@location(0) far:vec4f,@location(1) near:vec4f}
 @fragment fn gather(@builtin(position) at:vec4f)->Spread{
@@ -131,51 +200,75 @@ struct Spread{@location(0) far:vec4f,@location(1) near:vec4f}
    let q=clamp(p+vec2i(i%3-1,i/3-1),vec2i(0),vec2i(size)-1);
    own=max(own,textureLoad(spreadMap,q,0).x/max(.0001,textureLoad(farMap,q,0).a));
  }
- let radius=max(reach,own);
- if(radius<.5){return Spread(vec4f(0.),vec4f(0.));}
- // Each tap stands for the area around it.
- let gap=radius*.2216;let level=log2(max(1.,1.2*gap));
- var far=vec4f(0.);var near=vec4f(0.);
- // How far do discs behind the focus reach around here? Over the end of the
- // world nothing holds them back.
- let ring=log2(max(1.,radius));var typical=0.;var limit=own;var shown=0.;var whole=0.;
- if(veiled()){
-   typical=textureSampleLevel(spreadMap,smoothly,at.xy/size,ring).x/max(.0001,textureSampleLevel(farMap,smoothly,at.xy/size,ring).a);
-   if(textureLoad(spreadMap,p,0).w>textureLoad(farMap,p,0).a+.4){limit=1.e9;}
- }
+ if(max(reach,own)<.5){return Spread(vec4f(0.),vec4f(0.));}
  // The barrel of the lens cuts the disc into an ellipse.
  let place=4.*at.xy-.5*shownSize();let open=openingAt(place);
- let outward=place/max(.5,length(place));let aside=vec2f(-outward.y,outward.x);
+ let outward=select(vec2f(1.,0.),place/max(.5,length(place)),dot(place,place)>0.);let aside=vec2f(-outward.y,outward.x);
  let squeeze=vec2f(open.y,open.z)/sqrt(open.y*open.z);
- for(var i=0;i<64;i++){
-   let tap=radius*taps[i];
-   let uv=(at.xy+outward*(dot(tap.xy,outward)*squeeze.x)+aside*(dot(tap.xy,aside)*squeeze.y))/size;
-   let spread=textureSampleLevel(spreadMap,smoothly,uv,level);
-   if(veiled()){let w=saturate((typical-tap.w)/gap+.5);shown+=w*spread.w;whole+=w;}
-   if(limit>0.){
-     let light=textureSampleLevel(farMap,smoothly,uv,level);
-     if(light.a>.001){
-       // What lies further behind cannot reach over what covers it.
-       let c=min(spread.x/light.a,limit);
-       far+=light*saturate((c-tap.w)/gap+.5)/max(.25,c*c);
+ var far=vec4f(0.);var near=vec4f(0.);
+ // A foreground highlight can require a much larger disc than the
+ // background. Each layer chooses its own kernel and mip level.
+ let radius=select(own,max(own,reach),veiled());
+ let rings=!veiled()&&u[11]<3.;
+ let chart=rings&&u[47]<=.5;
+ let fade=select(1.,smoothstep(6.,6.5,radius),chart);
+ if(radius>=.5&&fade<1.){far=cellField(p,vec2i(size)-1,radius,false);}
+ if(radius>=.5&&fade>0.){
+   var weighted=vec4f(0.);
+   let gap=radius*.2216;
+   let pitch=select(1.2,1.28,rings);
+   let level=log2(max(1.,pitch*gap));
+   var typical=0.;var limit=own;var shown=0.;var whole=0.;
+   if(veiled()){
+     let ring=log2(max(1.,radius));
+     typical=textureSampleLevel(spreadMap,smoothly,at.xy/size,ring).x/max(.0001,textureSampleLevel(farMap,smoothly,at.xy/size,ring).a);
+     if(textureLoad(spreadMap,p,0).w>textureLoad(farMap,p,0).a+.4){limit=1.e9;}
+   }
+   // A round pupil samples four concentric rings. Keep the spiral for
+   // blade silhouettes and for the separately blurred distant layer.
+   let start=select(0,64,rings);
+   let count=select(64,40,rings);
+   for(var i=start;i<start+count;i++){
+     let tap=radius*taps[i];
+     let uv=(at.xy+outward*(dot(tap.xy,outward)*squeeze.x)+aside*(dot(tap.xy,aside)*squeeze.y))/size;
+     let spread=textureSampleLevel(spreadMap,smoothly,uv,level);
+     if(veiled()){let w=saturate((typical-tap.w)/gap+.5);shown+=w*spread.w;whole+=w;}
+     if(limit>0.){
+       let light=textureSampleLevel(farMap,smoothly,uv,level);
+       if(light.a>.001){
+         let c=min(spread.x/light.a,limit);
+         weighted+=light*saturate((c-tap.w)/gap+.5)/max(.25,c*c);
+       }
      }
    }
-   if(reach>0.){
+   let ink=weighted.rgb/max(1.e-6,weighted.a);
+   var part=step(1.e-6,weighted.a);
+   if(veiled()){
+     // What is in focus hides a part of this disc. Estimate that
+     // part from the background beside it.
+     part=saturate(weighted.a*radius*radius/64./max(.15,shown/max(whole,1.e-6)));
+   }
+   far=mix(far,vec4f(ink*part,part),fade);
+ }
+ let cross=select(1.,smoothstep(6.,6.5,reach),chart);
+ if(reach>=.5&&cross<1.){near=cellField(p,vec2i(size)-1,reach,true);}
+ if(reach>0.&&cross>0.){
+   var weighted=vec4f(0.);
+   let front=select(reach,max(reach,own),veiled());
+   let gap=front*.2216;let level=log2(max(1.,1.2*gap));
+   for(var i=0;i<64;i++){
+     let tap=front*taps[i];
+     let uv=(at.xy+outward*(dot(tap.xy,outward)*squeeze.x)+aside*(dot(tap.xy,aside)*squeeze.y))/size;
      let light=textureSampleLevel(nearMap,smoothly,uv,level);
      if(light.a>.001){
-       let c=spread.y/light.a;
-       near+=light*saturate((c-tap.z)/gap+.5)/max(.25,c*c);
+       let c=textureSampleLevel(spreadMap,smoothly,uv,level).y/light.a;
+       var area=c*c;
+       if(u[11]<3.){area=front*front*discArea(c/front);}
+       weighted+=light*saturate((c-tap.z)/gap+.5)/max(.25,area);
      }
    }
+   let cover=saturate(weighted.a*front*front/64.);
+   near=mix(near,vec4f(weighted.rgb/max(1.e-6,weighted.a),1.)*cover,cross);
  }
- // Where one disc after another overlaps, nothing behind is left to see.
- let cover=saturate(near.a*radius*radius/64.);
- let light=far.rgb/max(1.e-6,far.a);let over=vec4f(near.rgb/max(1.e-6,near.a),1.)*cover;
- if(veiled()){
-   // The rest of the disc shows what lies behind. What is in focus hides a part
-   // of it: that part is taken to be like the one beside it.
-   let part=saturate(far.a*radius*radius/64./max(.15,shown/max(whole,1.e-6)));
-   return Spread(vec4f(light,1.)*part,over);
- }
- return Spread(vec4f(light,step(1.e-6,far.a)),over);
+ return Spread(far,near);
 }

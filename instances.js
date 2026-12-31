@@ -1,5 +1,5 @@
-import {plantingTag} from './continuum.js?v=1f299a82ae99'
-import {compactPlants} from './plant-packet.js?v=1f299a82ae99'
+import {plantingTag} from './continuum.js?v=a24778a34563'
+import {compactPlants} from './plant-packet.js?v=a24778a34563'
 // District -> a small threaded tree of instances -> a mesh in each bed's own
 // metre frame. All generated beds are parallel to the local promenade. Keep
 // their vertex positions small even if the district's origin has shifted.

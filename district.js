@@ -1,26 +1,38 @@
-import {ready} from './made.js?v=1f299a82ae99'
-import {takePlant} from './subjects.js?v=1f299a82ae99'
-import {overlooks} from './overlooks.js?v=1f299a82ae99'
-import {extract} from './live-map.js?v=1f299a82ae99'
-import {complete} from './facts.js?v=1f299a82ae99'
-import {reliefAt} from './relief.js?v=1f299a82ae99'
-import {generateField} from './field.js?v=1f299a82ae99'
-import {prepareLand} from './earth-ground.js?v=1f299a82ae99'
-import {mappedBiome,generatedTile} from './pin-terrain.js?v=1f299a82ae99'
-import {settleVillages} from './villages.js?v=1f299a82ae99'
-import {nativeTrees} from './native-trees.js?v=1f299a82ae99'
-import {prepareDistrict,trafficAhead} from './streets.js?v=1f299a82ae99'
-import {settleShops} from './shops.js?v=1f299a82ae99'
-import {whatStands,placeSummary} from './gazetteer.js?v=1f299a82ae99'
-import {mapFor} from './years.js?v=1f299a82ae99'
-import {fetchFamous} from './famous.js?v=1f299a82ae99'
+import {ready} from './made.js?v=a24778a34563'
+import {takePlant} from './subjects.js?v=a24778a34563'
+import {overlooks} from './overlooks.js?v=a24778a34563'
+import {extract} from './live-map.js?v=a24778a34563'
+import {complete} from './facts.js?v=a24778a34563'
+import {reliefAt} from './relief.js?v=a24778a34563'
+import {generateField} from './field.js?v=a24778a34563'
+import {prepareLand} from './earth-ground.js?v=a24778a34563'
+import {mappedBiome,generatedTile} from './pin-terrain.js?v=a24778a34563'
+import {settleVillages} from './villages.js?v=a24778a34563'
+import {nativeTrees} from './native-trees.js?v=a24778a34563'
+import {geometryID,prepareDistrict,trafficAhead} from './streets.js?v=a24778a34563'
+import {settleShops} from './shops.js?v=a24778a34563'
+import {whatStands,placeSummary} from './gazetteer.js?v=a24778a34563'
+import {mapFor} from './years.js?v=a24778a34563'
+import {fetchFamous} from './famous.js?v=a24778a34563'
+
+// A pickup in the stairwell can belong to a landing on a different
+// floor. The doors are map-wide, but only rooms built for a particular
+// view have their fittings and upper-floor addresses. Remember the key,
+// never the transferred geometry.
+const furnished=new WeakMap()
+const roomKey=(scene,view)=>geometryID(scene)+'/'+(view?.rooms?.key??'')
+function buildForView(scene,view,g,motion){
+ const city=prepareDistrict(scene,view,g,motion)
+ if(g?.version>=2)furnished.set(g,roomKey(scene,view))
+ return city
+}
 
 // The vector streets and the height field have independent coverage and caches.
 // A missing source must never silently substitute a fictional city.
 async function terrain(lat,lon){
  const p=overlooks.find(p=>Math.abs(p.lat-lat)<.000001&&Math.abs(p.lon-lon)<.000001)
  if(p)try{
-   const {relief}=await fetch('./locations/'+p.id+'.json?v=1f299a82ae99').then(r=>r.json())
+   const {relief}=await fetch('./locations/'+p.id+'.json?v=a24778a34563').then(r=>r.json())
    relief.y=Float32Array.from(relief.y)
    return relief
  }catch{}
@@ -38,7 +50,7 @@ export async function district(job,vector=extract,elevation=terrain){
  if(kind==='mesh'){
    // The makers of what stands there come first: a kind may live in a file of its own.
    if(job.scene.made?.length)await ready(job.scene.made)
-   return prepareDistrict(job.scene,job.view,job.g,job.motion)
+   return buildForView(job.scene,job.view,job.g,job.motion)
  }
  if(kind==='traffic')return trafficAhead(job)
  if(kind==='field')return generateField(job.field,job.seed,ox,oz)
@@ -47,7 +59,9 @@ export async function district(job,vector=extract,elevation=terrain){
    // What a camera sees was built here. After a while that map has gone, and
    // with it where everything stands.
    const {g,scene,view,hit}=job
-   if(g.version>=2&&!settleShops.kept(g,scene.seed))prepareDistrict(scene,view,g)
+   if(g.version>=2&&(!settleShops.kept(g,scene.seed)||view?.rooms&&furnished.get(g)!==roomKey(scene,view))){
+     buildForView(scene,view,g)
+   }
    return whatStands(g,hit,scene.seed)
  }
  if(kind!=='map'||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>85||Math.abs(lon)>180)throw Error('Invalid location')

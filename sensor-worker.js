@@ -1,13 +1,14 @@
-import {develop} from './world.js?v=1f299a82ae99'
-import {negative,response} from './negative.js?v=1f299a82ae99'
-import {dng} from './dng.js?v=1f299a82ae99'
+import {sensorProcessor} from './sensor-simd.js?v=a24778a34563'
+import {develop} from './world.js?v=a24778a34563'
+import {negative,response} from './negative.js?v=a24778a34563'
+import {dng} from './dng.js?v=a24778a34563'
 
 // The main thread remains free to draw progress and cancel a 4K exposure.
 // Transfer the sensor image back for a sequence grade, or a finished print.
-self.onmessage=({data:{rgb,w,h,s,options,composite}})=>{
+self.onmessage=async({data:{rgb,w,h,s,options,composite}})=>{
  try{
    // A camera for warmth, X-rays or the night has no such lens and no such sensor, and no negative to keep.
-   const sensor=s.eyes===1||s.eyes>3&&s.eyes!==7?{clip:0,profile:response(s,w,h)}:negative(rgb,w,h,s,options)
+   const sensor=s.eyes===1||s.eyes>3&&s.eyes!==7?{clip:0,profile:response(s,w,h)}:negative(rgb,w,h,s,options,w*h>=32768?await sensorProcessor():null)
    const raw=sensor.codes?dng(sensor,s,composite||'Simulated exposure'):null
    const {clip,profile,lights}=sensor
    if(composite)self.postMessage({raw,rgb,clip,profile},[rgb.buffer])

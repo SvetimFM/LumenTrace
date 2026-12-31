@@ -1,9 +1,9 @@
-import {cloudSlots,cloudsOf,dogsAt} from './clouds.js?v=1f299a82ae99'
-import {bowTable,bowTop} from './bow.js?v=1f299a82ae99'
-import {realAir} from './air.js?v=1f299a82ae99'
-import {maxPacket} from './practical.js?v=1f299a82ae99'
-import {skyTable} from './skylight.js?v=1f299a82ae99'
-import {conditions} from './weather.js?v=1f299a82ae99'
+import {cloudSlots,cloudsOf,dogsAt} from './clouds.js?v=a24778a34563'
+import {bowTable,bowTop} from './bow.js?v=a24778a34563'
+import {realAir} from './air.js?v=a24778a34563'
+import {maxPacket} from './practical.js?v=a24778a34563'
+import {skyTable,skyMoments,photopic,outside} from './skylight.js?v=a24778a34563'
+import {conditions} from './weather.js?v=a24778a34563'
 // The lights of the night in the packet that both kernels read: the stars and planets where
 // they stand, the face of the Moon and its light on the street, and the glow over a town.
 // The almanac (dist/heavens.js) and its catalogue come after the first picture (dist/sky.js).
@@ -19,8 +19,8 @@ const SKY=6.4e-4,STAR=5.8e-5
 const {min,max,sin,cos,exp,asin,abs,hypot,floor,round,PI}=Math
 const smooth=(a,b,x)=>{const t=min(1,max(0,(x-a)/(b-a)));return t*t*(3-2*t)}
 export function heavens(given){
- return loading??=import('./heavens.js?v=1f299a82ae99').then(async m=>{await m.ready(given)
-   const b=given?given.milky:new Uint8Array(await (await fetch('./milkyway.bin?v=1f299a82ae99')).arrayBuffer())
+ return loading??=import('./heavens.js?v=a24778a34563').then(async m=>{await m.ready(given)
+   const b=given?given.milky:new Uint8Array(await (await fetch('./milkyway.bin?v=a24778a34563')).arrayBuffer())
    milky=b&&Float32Array.from({length:b.length/3},(_,i)=>b[3*i]+256*b[3*i+1]+65536*b[3*i+2])
    return almanac=m}).catch(e=>{loading=null;throw e})
 }
@@ -38,13 +38,22 @@ function moonlight(moon,disc,alt,town){
 export const townOf=(s,city)=>(s.neon??1)*min(1,(city?.lamps?.length??0)/260)
 // The light of the clear air for this height of the sun (dist/skylight.js). Kept while the sun
 // moves by less than a twentieth of a degree.
-let airKept,airSign
+let airKept,airSign,skyLux
 function airWords(s){
  const haze=round(20*conditions(s).haze)/20,alt=round(s.alt*1146)/1146,sign=haze+' '+alt
  if(sign===airSign)return airKept
- const t=skyTable({alt,haze}),b=new Float32Array(1039)
+ const t=skyTable({alt,haze}),b=new Float32Array(1039+54)
  b.set(t.low);b.set(t.step,3);b.set(t.peak,6);b[9]=t.peakSize;b.set(t.table,12);b.set(t.sky,1036)
+ b.set(skyMoments(t,alt),1039)
+ skyLux=outside*photopic(t.ground)
  airSign=sign;return airKept=b
+}
+// The same atmosphere, before the camera gain and compression used
+// to fit sunlight and the interiors of buildings into a single print.
+export function openLux(s){
+ if(!realAir(s)||!Number.isFinite(s.alt))return 75000*Math.max(0,Math.sin(s.alt??.6))
+ airWords(s)
+ return skyLux
 }
 // Now and then a star falls. Each eight seconds of the world have their own chance: an
 // hour has 60 of them, more than a patient eye counts on a common night, and those of the

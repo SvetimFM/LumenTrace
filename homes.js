@@ -12,10 +12,10 @@
 // and what lies about comes on top of all of them.
 //
 // The same address always has the same people and the same things.
-import {furnish,outlineOf} from './furnish.js?v=1f299a82ae99'
-import {sets} from './interiors.js?v=1f299a82ae99'
-import {lotSeed} from './architecture.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
+import {furnish,outlineOf} from './furnish.js?v=a24778a34563'
+import {sets} from './interiors.js?v=a24778a34563'
+import {lotSeed} from './architecture.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
 const {abs,min,max,floor,hypot}=Math
 
 // Groups of things as they stand in flats. Like the others in dist/interiors.js.

@@ -5,13 +5,14 @@
 // the map draws that building as it always has. What a file draws, the map does not:
 // covers() says so for a house, a statue or a box of the wider city. The outline of the
 // map stays, so people still walk around it.
-import {famous} from './landmark-index.js?v=1f299a82ae99'
-import {lotSeed} from './architecture.js?v=1f299a82ae99'
-import {landAt} from './earth-ground.js?v=1f299a82ae99'
-import {raiseFloor} from './pavement.js?v=1f299a82ae99'
-import {inside} from './mapdata.js?v=1f299a82ae99'
-import {standing,stood} from './stood.js?v=1f299a82ae99'
-import {light,isLit} from './landmark-light.js?v=1f299a82ae99'
+import {famous} from './landmark-index.js?v=a24778a34563'
+import {lotSeed} from './architecture.js?v=a24778a34563'
+import {landAt} from './earth-ground.js?v=a24778a34563'
+import {raiseFloor} from './pavement.js?v=a24778a34563'
+import {openMasonry} from './passages.js?v=a24778a34563'
+import {inside} from './mapdata.js?v=a24778a34563'
+import {standing,stood} from './stood.js?v=a24778a34563'
+import {light,isLit} from './landmark-light.js?v=a24778a34563'
 const {abs,cos,sin,hypot,max,min,round,PI}=Math,RAD=PI/180
 // A tower is seen from forty times its height, but never from beyond the haze.
 const FLOODS=4500
@@ -22,7 +23,7 @@ let kit=null,notes=null
 const read=globalThis.process?.versions?.node?globalThis.process.getBuiltinModule('node:module').createRequire(import.meta.url):null
 function load({id}){
  if(files.has(id))return
- if(!coming.has(id))coming.set(id,Promise.all([import('./landmark-kit.js?v=1f299a82ae99'),import(`./landmarks/${id}.js?v=1f299a82ae99`),import('./landmark-notes.js?v=1f299a82ae99')]).then(([k,m,n])=>{kit=k.kit;notes=n.notes;files.set(id,m.default)})
+ if(!coming.has(id))coming.set(id,Promise.all([import('./landmark-kit.js?v=a24778a34563'),import(`./landmarks/${id}.js?v=a24778a34563`),import('./landmark-notes.js?v=a24778a34563')]).then(([k,m,n])=>{kit=k.kit;notes=n.notes;files.set(id,m.default)})
    .catch(error=>{console.warn('The map draws '+id+' itself.',error)}).finally(()=>coming.delete(id)))
  return coming.get(id)
 }
@@ -35,7 +36,9 @@ function rowsNear(g){
  let rows=near.get(g)
  if(!rows){
    const ky=111320,kx=ky*cos(g.lat*RAD)
-   rows=!Number.isFinite(g.lat)?[]:famous.map(q=>({...q,x:(q.at[1]-g.lon)*kx,z:(q.at[0]-g.lat)*ky,seed:lotSeed(7919,...halves(q.id),979)})).filter(q=>hypot(q.x,q.z)<reachOf(q)&&(!g.year||(stood[q.id]?standing(q.id,g.year):!(q.year>g.year))))
+   // A survey can be inspected on its own before a model from
+   // published plans replaces the measured outline.
+   rows=g.surveyOnly||!Number.isFinite(g.lat)?[]:famous.map(q=>({...q,x:(q.at[1]-g.lon)*kx,z:(q.at[0]-g.lat)*ky,seed:lotSeed(7919,...halves(q.id),979)})).filter(q=>hypot(q.x,q.z)<reachOf(q)&&(!g.year||(stood[q.id]?standing(q.id,g.year):!(q.year>g.year))))
    near.set(g,rows)
  }
  return rows
@@ -44,9 +47,9 @@ export {load as fetchFile}
 export const fetchFamous=async g=>{await Promise.all(rowsNear(g).map(load))}
 function readNow(id){
  if(!read||files.has(id))return
- kit??=read('./landmark-kit.js?v=1f299a82ae99').kit
- notes??=read('./landmark-notes.js?v=1f299a82ae99').notes
- files.set(id,read(`./landmarks/${id}.js?v=1f299a82ae99`).default)
+ kit??=read('./landmark-kit.js?v=a24778a34563').kit
+ notes??=read('./landmark-notes.js?v=a24778a34563').notes
+ files.set(id,read(`./landmarks/${id}.js?v=a24778a34563`).default)
 }
 // A building on its own, around its foot and looking north. Null until its file is here.
 export function solidsAlone(id,level){
@@ -150,10 +153,23 @@ export const plots=g=>rowsNear(g).filter(q=>(!q.deep||q.court)&&!q.afloat).map(q
  const ring=q.court??p??(r?Array.from({length:24},(_,i)=>[r*sin(i*PI/12),r*cos(i*PI/12)]):[[-w/2,-l/2],[w/2,-l/2],[w/2,l/2],[-w/2,l/2]])
  return {id:q.id,p:ring.flatMap(to),front:front(q).map(to),...(q.court&&{court:true})}
 })
+// A surveyed arch replaces a map's rough heights. Carry its section down to
+// the same datum as the treads. A boat cares about the lowest point above it.
+export const channelsIn=g=>g.ground?.y?[]:famousIn(g).flatMap(q=>{
+ const {channel,quay=0}=files.get(q.id)
+ if(!channel)return []
+ const {half,depth,vault}=channel,c=cos(q.to*RAD),s=sin(q.to*RAD)
+ const p=[[-half,-depth],[half,-depth],[half,depth],[-half,depth]].flatMap(placed(q))
+ const air=(x,z,r=0)=>{
+   const dx=x-q.x,dz=z-q.z,u=abs(dx*c-dz*s),v=abs(dx*s+dz*c)
+   return u>half+r||v>depth+r?Infinity:max(0,vault(u+r)-quay-(g.canalLevel??0))
+ }
+ return [{q,p,air}]
+})
 // A bridge that a file draws is walked on as it is drawn, on its own steps.
 export const treadsIn=g=>g.ground?.y?[]:famousIn(g).flatMap(q=>{
  const {walk,quay=0}=files.get(q.id),c=cos(q.to*RAD),s=sin(q.to*RAD)
- return (walk?.treads??[]).map(([u,l,y])=>({x:q.x+u*c,z:q.z-u*s,dx:c,dz:-s,l,half:walk.half,y:y-quay}))
+ return (walk?.treads??[]).map(([u,l,y,v=0,half=walk.half])=>({x:q.x+u*c+v*s,z:q.z-u*s+v*c,dx:c,dz:-s,l,half,y:y-quay}))
 })
 // A mapped way that belongs to such a bridge, or null: {p, up, drawn}. What runs along it
 // climbs with its steps, ends where they end and is drawn already. A stair that leads off
@@ -219,7 +235,7 @@ export function layTreads(g,floor,land){
 }
 // Draws them into A, the largest in the picture first, with at most `room` solids.
 // `most` is for the one that fills the picture: whoever stands before it came for it.
-export function raiseFamous(A,g,view,sight,land,room,lamps,most=room){
+export function raiseFamous(A,g,view,sight,land,room,lamps,most=room,lots){
  let end=A.length+max(room,most)
  const rows=famousIn(g).map(q=>{
    const run=max(0,hypot(q.x-view.x,q.z-view.z)-footReach(q)),d=max(3,hypot(run,max(0,(view.altitude||0)-q.high)))
@@ -230,6 +246,8 @@ export function raiseFamous(A,g,view,sight,land,room,lamps,most=room){
    const {base,low}=footing(g,q,land)
    if(sight&&run>60&&!sight.clear(q.x,q.z,base+q.high,footReach(q)))continue
    const eye=[view.x,(land?land(view.x,view.z):0)+(view.altitude||1.7),view.z],ppm=view.pixels/d
+   const ways=lots&&run<320&&!files.get(q.id).walk?
+     lots.flatMap(lot=>lot.ways&&lot.base<2.2&&covers(g,lot)?.id===q.id?lot.ways:[]):[]
    for(const level of [...run<90&&(view.altitude||0)<q.high+60?[2]:[],...ppm>.45?[1]:[],0]){
      const k=kit(level,eye,q.seed)
      k.at(q.x,base,q.z,q.to,()=>{
@@ -238,9 +256,10 @@ export function raiseFamous(A,g,view,sight,land,room,lamps,most=room){
        // On a meadow the ground itself comes up to it, as a low mound.
        if(low>.5){const {w,l,r,p}=q.foot;if(r&&file.mound)k.cyl(0,0,-low-1,-.02,r+3*low+3,file.mound,{top:r});else if(r)k.cyl(0,0,-low-1,-.02,r,'concrete-cast #a8a296');else if(w)k.box(0,0,-low-1,-.02,w,l,'concrete-cast #a8a296');else if(p)k.prism(p,-low-1,-.02,'concrete-cast #a8a296')}
      })
-     if(A.length+k.out.length>end)continue
-     if(!drawn)end=max(end-max(0,most-room),A.length+k.out.length+400)
-     for(const p of k.out){
+     const solids=ways.length?openMasonry(k.out,ways,base):k.out
+     if(A.length+solids.length>end)continue
+     if(!drawn)end=max(end-max(0,most-room),A.length+solids.length+400)
+     for(const p of solids){
        p.instance=q.seed
        if(p.lamp){p[11]=-9-lamps.length;lamps.push([p[0],p[1],p[2],p[11]])}
        A.push(p)

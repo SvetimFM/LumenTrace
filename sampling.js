@@ -41,39 +41,110 @@ export function points(u,first,count){
 // one shift inside their cells (optics/persist.wgsl). Any fixed order of
 // shifts runs in step with a pan of the right speed, and then half of every
 // surface is never seen. How the picture moves is known, though. So the next
-// shift is the one farthest from where the last frames have looked, on the
-// surfaces as they have moved since, judged at 12 places of the picture.
-const judges=12,kept=12,choices=32
+// shift minimizes overlap with recent samples after moving them along
+// with their surfaces, judged at 24 places across the picture.
+const judges=24,kept=12,choices=24,lags=12
+// A fixed camera observes the same sample phase across the whole
+// field. When every retained shift has that property, one place
+// suffices. Spend part of the savings on a longer record instead.
+function fixedCamera(u){
+ if(u[1]!==6||u[1139]||u[1058]||u[1059]||u[1060]||u[1061]!==u[1112])return false
+ for(let k=1040;k<1049;k++)if(u[k]!==u[k+9])return false
+ return true
+}
 export class Shifts{
  constructor(){this.clear()}
- clear(){this.past=[];this.turn=0}
+ clear(){this.past=[];this.turn=0;this.rest=0}
  // u: camera of this frame and the last (dist/temporal.js), for w x h points
  next(u,w,h,share){
-   const {past}=this,turn=this.turn++
-   if(u[1039]<.5||this.share!==share||this.w!==w||this.h!==h)past.length=0
+   const {past}=this
+   if(u[1039]<.5||this.share!==share||this.w!==w||this.h!==h){past.length=0;this.turn=0}
+   const turn=this.turn++
    Object.assign(this,{share,w,h})
-   if(past.length){
+   // The sparse street scales (30% through 61%) need the longer
+   // sampling pattern. A turn, zoom or new view ends the run.
+   const fixed=past.length>0&&share<.68&&fixedCamera(u)
+   this.rest=fixed?this.rest+1:0
+   const settled=fixed&&this.rest>=past.length
+   if(!fixed&&past.length){
+     // Only the recent shifts have to follow a moving camera.
+     if(past.length>kept)past.splice(0,past.length-kept)
      const flow=this.flow(u,w,h)
      for(const at of past)for(let i=0;i<at.length;i++)at[i]+=flow[i]
    }
-   let best=[0,0],least=Infinity
-   for(let k=0;k<choices;k++){
-     const x=(turn*.41+k*.7548776662466927)%1,y=(turn*.73+k*.5698402909980532)%1
+
+   // Overlap integral of two Gaussian samples on a repeating grid.
+   // Integrating their product halves the exponent, and the two
+   // axes separate. Tabulate once per scale, using symmetry.
+   if(past.length&&this.lastScale!==share){
+     this.lastScale=share
+     const a=5.8*Math.LN2/(2*share*share)
+     const g=this.pairs=new Float32Array(1024)
+     for(let i=0;i<=512;i++){
+       const f=i/1024
+       let sum=0
+       for(let j=-2;j<=2;j++)sum+=Math.exp(-a*(f+j)*(f+j))
+       g[i]=g[-i&1023]=sum
+     }
+   }
+   // Shifts at two different times can line up with a moving object.
+   // If the same displacement occurs twice over equal time
+   // spans a, separated by b frames, both pairs can sample the
+   // same spot on an object travelling at that speed. Apply
+   // a small extra overlap cost at that predicted shift. Swapping a
+   // and b gives the same prediction, so count each pair once.
+   const n=past.length
+   let repeats=0
+   if(settled){
+     this.forecast??=new Float64Array(lags*(lags+1))
+     for(let a=1;a<=lags&&a+a<=n;a++)for(let b=a;b<=lags&&a+b<=n;b++){
+       const p=past[n-a],q=past[n-b],r=past[n-a-b]
+       this.forecast[repeats++]=p[0]+q[0]-r[0]
+       this.forecast[repeats++]=p[1]+q[1]-r[1]
+     }
+   }
+   // With no prior image, look through the centre of every pixel.
+   const g=this.pairs
+   let best=[.5,.5],least=Infinity
+   const sites=settled?1:judges
+   const extra=settled?8:0
+   let local=best
+   for(let k=0;past.length&&k<choices+extra;k++){
+     let x,y
+     if(k<choices){
+       x=(.5+turn*.41+k*.7548776662466927)%1
+       y=(.5+turn*.73+k*.5698402909980532)%1
+     }else{
+       // Search around the best point along the two axes.
+       // Wrap across the cell boundary like the Gaussian below.
+       const i=k-choices
+       if(i%4===0)local=best
+       const step=(i&1?-1:1)/(16<<(i>>2))
+       x=(1+local[0]+(i&2?0:step))%1
+       y=(1+local[1]+(i&2?step:0))%1
+     }
      let cost=0
-     for(let j=0;j<judges&&cost<least;j++){
+     for(let j=0;j<sites&&cost<least;j++){
        let sum=0,weight=1
-       for(let i=past.length-1;i>=0;i--,weight*=.94){
-         const at=past[i];let dx=x-at[2*j],dy=y-at[2*j+1]
-         dx-=Math.round(dx);dy-=Math.round(dy)
-         const near=1-1.1*(dx*dx+dy*dy)/(share*share)
-         if(near>0)sum+=weight*near*near*near
+       for(let i=past.length-1;i>=0;i--,weight*=0.94){
+         const at=past[i],dx=Math.round(1024*(x-at[2*j])),dy=Math.round(1024*(y-at[2*j+1]))
+         sum+=weight*g[dx&1023]*g[dy&1023]
        }
-       cost+=sum*sum
+       cost+=sum
+     }
+     if(settled){
+       let risk=0
+       for(let i=0;i<repeats;i+=2){
+         const dx=Math.round(1024*(x-this.forecast[i])),dy=Math.round(1024*(y-this.forecast[i+1]))
+         risk+=g[dx&1023]*g[dy&1023]
+       }
+       cost+=.035*risk
      }
      if(cost<least){least=cost;best=[x,y]}
    }
-   if(past.length>=kept)past.shift()
-   past.push(Float64Array.from({length:2*judges},(_,i)=>best[i&1]))
+   const sample=past.length>=(settled?48:kept)?past.shift():new Float64Array(2*judges)
+   for(let i=0;i<sample.length;i++)sample[i]=best[i&1]
+   past.push(sample)
    return best.map(v=>v-.5)
  }
  // How far the picture has moved since the last frame, in cells.
@@ -88,7 +159,9 @@ export class Shifts{
      return b>0&&disc>0?c/(b+Math.sqrt(disc))/n:1e9
    }
    for(let j=0;j<judges;j++){
-     const x=((j%4+.5)/4-.5)*w,y=((Math.floor(j/4)+.5)/3-.5)*h
+     // Distinct rows and columns sample the different speeds
+     // near the edge of a wide lens, even along a pure pan.
+     const x=((j+.5)/judges-.5)*w,y=((j*7%judges+.5)/judges-.5)*h
      // Through the window onto a tracked place (dist/surface-frame.js).
      if(u[1139]){
        out[2*j]=x-u[1140]*x-u[1141]*y-u[1144]*side;out[2*j+1]=y-u[1142]*x-u[1143]*y-u[1145]*side

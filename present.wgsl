@@ -217,10 +217,7 @@ fn displayColor(pos:vec2f)->vec4f{
    let edge=contour(color,pixel(p-x,size),pixel(p+x,size),pixel(p-y,size),pixel(p+y,size),p,size,u[1027],aa);
    color=mix(color,edge.rgb,edge.a);
  }
- if(u[4]<.16&&!window&&u[2168]!=1.&&(u[2168]<4.||u[2168]==6.||u[2168]==7.)){
-  let bloom=pixel(p+vec2i(2,0),size)+pixel(p-vec2i(2,0),size)+pixel(p+vec2i(0,2),size)+pixel(p-vec2i(0,2),size);
-  color+=.019*(1.-u[1372]*(1.-u[1373]))*max(bloom-1.7,vec3f(0));
- }
+ color=scatteredLight(color,pos);
  // A dog sees a quarter as sharply as we do, 8 lines in a degree (Miller and Murphy 1995).
  if(u[2168]==7.){
    let r=max(1.,.0007*u[33]*f32(size.x)/u[45]);let s=i32(round(r));let t=i32(round(.7071*r));
@@ -249,4 +246,91 @@ fn meter(@builtin(global_invocation_id) id:vec3u){
    let j=u32(pos.y)*u32(u[1020])+u32(pos.x);
    if(variance[j].y>=2u){atomicAdd(&histogram[128],1u);}
  }
+}
+
+// Lens scatter. The moving finder shares this part (optics/motion.py).
+// RGB is the light arriving from other pixels. Alpha is the fraction
+// of our own light sent to them. Only the optical channel participates.
+@group(0) @binding(4) var scatterMap:texture_2d<f32>;
+@group(0) @binding(5) var smoothly:sampler;
+fn scatteredLight(c:vec3f,pos:vec2f)->vec3f{
+ let at=pos/(4.*vec2f(textureDimensions(scatterMap)));
+ let haze=textureSampleLevel(scatterMap,smoothly,at,0.)/15.;
+ return c+(haze.rgb-haze.a*c)*(1.-u[1372]*(1.-u[1373]));
+}
+// For upsampling P, restrict by its transpose. Carry the column
+// sum in alpha. P averages at the corners by clamping, so collect
+// those same weights here even at odd dimensions and cropped edges.
+fn lensWeight(p:vec2i,size:vec2i,pos:vec2f,stepSize:i32)->f32{
+ let hi=vec2f((size+stepSize-1)/stepSize)-.5;
+ let q=clamp((vec2f(p)+.5)/f32(stepSize),vec2f(.5),hi);
+ let w=1.-abs(pos-q);
+ return w.x*w.y;
+}
+// One invocation handles a 4x4 patch between four output centres.
+// Divide its flux among those cells. A workgroup shares the results
+// across 15x15 output points, including a one-patch halo.
+@group(0) @binding(10) var downLens:texture_storage_2d<rgba16float,write>;
+var<workgroup> contributions:array<array<vec4f,256>,4>;
+@compute @workgroup_size(16,16)
+fn admit(@builtin(local_invocation_id) id:vec3u,@builtin(workgroup_id) tile:vec3u){
+ let size=vec2i(i32(u[1020]),i32(u[1021]));
+ let point=vec2i(tile.xy*15u+id.xy);
+ let firstPoint=4*point-2;
+ let last=(size+3)/4;
+ var nw=vec4f(0.);var ne=vec4f(0.);var sw=vec4f(0.);var se=vec4f(0.);
+ for(var j=0;j<4;j++){
+   let w=select(select((f32(j)+.5)*.25,1.,point.y==0),0.,point.y>=last.y);
+   for(var i=0;i<4;i++){
+     let p=firstPoint+vec2i(i,j);
+     if(all(vec2u(p)<vec2u(size))){
+       let t=select(select((f32(i)+.5)*.25,1.,point.x==0),0.,point.x>=last.x);
+       let c=pixel(p,size);
+       let flux=vec4f(clamp(c,vec3f(0.),vec3f(64000.)),1.);
+       let east=flux*t;let west=flux*(1.-t);
+       nw+=west*(1.-w);ne+=east*(1.-w);sw+=west*w;se+=east*w;
+     }
+   }
+ }
+ let k=id.x+16u*id.y;
+ contributions[0][k]=se;contributions[1][k]=sw;
+ contributions[2][k]=ne;contributions[3][k]=nw;
+ workgroupBarrier();
+ if(all(id.xy<vec2u(15))&&all(point<last)){
+   let total=contributions[0][k]+contributions[1][k+1u]+contributions[2][k+16u]+contributions[3][k+17u];
+   textureStore(downLens,point,total/16.);
+ }
+}
+// Restrict a level, then reassemble the octaves from broadest to
+// narrowest. Each interpolation uses precisely the above pixel centres.
+@group(0) @binding(6) var localMap:texture_2d<f32>;
+@fragment fn reduceLens(@builtin(position) pos:vec4f)->@location(0) vec4f{
+ let size=vec2i(textureDimensions(localMap));
+ let firstPoint=2*vec2i(pos.xy)-1;
+ var flux=vec4f(0.);
+ for(var j=0;j<4;j++){
+   for(var i=0;i<4;i++){
+     let p=firstPoint+vec2i(i,j);
+     if(all(vec2u(p)<vec2u(size))){
+       flux+=textureLoad(localMap,p,0)*lensWeight(p,size,pos.xy,2);
+     }
+   }
+ }
+ return flux*.25;
+}
+@fragment fn spreadLens(@builtin(position) pos:vec4f)->@location(0) vec4f{
+ let c=textureLoad(localMap,vec2i(pos.xy),0);
+ let at=pos.xy/(2.*vec2f(textureDimensions(scatterMap)));
+ let broad=textureSampleLevel(scatterMap,smoothly,at,0.);
+ // The effective RMS width of a tent and its transpose is about
+ // 1/sqrt(3) cells. Equal fractions per octave approximate a 1/r²
+ // tail. Taper its two ends in angular units as the lens changes.
+ let n=vec2f(textureDimensions(localMap));
+ let scale=max(max(n.x,n.y)/u[45],min(n.x,n.y)/u[46]);
+ let width=.57735/max(1.,scale*u[33]);
+ let a=width/.044;let b=.00083/width;
+ let share=.013/((1.+a*a)*(1.+b*b));
+ // Store the weighted sum near the native scale of a light.
+ // Five layers at most, 15*5*.013 < 1 even on the brightest pixel.
+ return broad+c*(15.*share/c.a);
 }

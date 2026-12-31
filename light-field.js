@@ -1,26 +1,26 @@
-import {plantingEyes,plantingRig} from './practical.js?v=1f299a82ae99'
-import {horizon} from './earth-render.js?v=1f299a82ae99'
-import {actorFrame} from './actor-frame.js?v=1f299a82ae99'
-import {withBeams} from './beams.js?v=1f299a82ae99'
-import {advanceGarden} from './plant-motion.js?v=1f299a82ae99'
-import {streetLights} from './stage.js?v=1f299a82ae99'
-import {geometrySide,localPoint,toDistrict,toGarden,districtVector,lensCentre} from './spatial.js?v=1f299a82ae99'
+import {plantingEyes,plantingRig} from './practical.js?v=a24778a34563'
+import {horizon} from './earth-render.js?v=a24778a34563'
+import {actorFrame} from './actor-frame.js?v=a24778a34563'
+import {streetEffects} from './street-effects.js?v=a24778a34563'
+import {advanceGarden} from './plant-motion.js?v=a24778a34563'
+import {streetLights} from './stage.js?v=a24778a34563'
+import {geometrySide,localPoint,toDistrict,toGarden,districtVector,lensCentre} from './spatial.js?v=a24778a34563'
 // A film exposure sees a hierarchy, independent of the active camera.
 // District vertices stay in the floating map frame. Flower vertices stay
 // within millimetres of their own origin, including at a map tile edge.
-import {assemble,maxBeds} from './instances.js?v=1f299a82ae99'
-import {pack,generate,filmScale} from './world.js?v=1f299a82ae99'
-import {packLights} from './lighting.js?v=1f299a82ae99'
-import {buildSubject,plantInstance,subjectBase} from './subjects.js?v=1f299a82ae99'
-import {districtView,places} from './streets.js?v=1f299a82ae99'
-import {mapOf} from './years.js?v=1f299a82ae99'
-import {habitatFrame,visiblePatch} from './roam.js?v=1f299a82ae99'
-import {seedBlooms,hasWorker,nearbyHabitat} from './seasons.js?v=1f299a82ae99'
-import {bindWorld,pier,here,sameLocation} from './continuum.js?v=1f299a82ae99'
-import {filmWay} from './eyes-film.js?v=1f299a82ae99'
-import {sunlight} from './mapdata.js?v=1f299a82ae99'
+import {assemble,maxBeds} from './instances.js?v=a24778a34563'
+import {pack,generate,filmScale} from './world.js?v=a24778a34563'
+import {packLights} from './lighting.js?v=a24778a34563'
+import {buildSubject,plantInstance,subjectBase} from './subjects.js?v=a24778a34563'
+import {districtView,places} from './streets.js?v=a24778a34563'
+import {mapOf} from './years.js?v=a24778a34563'
+import {habitatFrame,visiblePatch} from './roam.js?v=a24778a34563'
+import {seedBlooms,hasWorker,nearbyHabitat} from './seasons.js?v=a24778a34563'
+import {bindWorld,pier,here,sameLocation} from './continuum.js?v=a24778a34563'
+import {filmWay} from './eyes-film.js?v=a24778a34563'
+import {sunlight} from './mapdata.js?v=a24778a34563'
 
-import {districtViews} from './district-views.js?v=1f299a82ae99'
+import {districtViews} from './district-views.js?v=a24778a34563'
 const beds=new WeakMap()
 export function anchorOf(s,patch){
  return localPoint(s,patch.anchor)
@@ -211,7 +211,7 @@ export function plantingsFor(s,city,aspect){
  }
  return patch?[patch,...neighbours(ground,ground,city,patch,aspect)]:[]
 }
-export function composeFrame(camera,instance,quick=false,side=1440,aspect=1.5){
+export function composeFrame(camera,instance,quick=false,side=1440,aspect=1.5,instant=false){
  const {ground,patch,city,study,actors}=instance
  const params=streetLights(ground,pack(ground),city),optics=pack(camera)
  params.set(optics.subarray(1280,1324),1280)
@@ -265,24 +265,32 @@ export function composeFrame(camera,instance,quick=false,side=1440,aspect=1.5){
    // The eye rounded into another bed's coordinates can miss a
    // membrane by micrometres. Rebase each leaf before packing.
    params.set(k?toGarden(pupil,{anchor:p.anchor,heading}):params.subarray(30,33),plantingEyes+3*k)
-   p.mesh=parts.length===1?buildSubject(p.study,quick):plantInstance(p.study)
+   // A single bed across a street can group its triangles in the
+   // same wide leaves as a row of beds. Preserve the dense hierarchy
+   // for individual specimens at inspection distance.
+   p.mesh=parts.length===1&&!distant?buildSubject(p.study,quick):plantInstance(p.study)
  }
+ if(actors===undefined)syncBuilt(ground,city)
  const geometry={frame,source:city.static,...assemble(parts,frame,params,undefined,distant)}
  const observer=camera.type===6?ground:{...ground,target:toDistrict(lensCentre(camera),frame)}
  geometry.planet=horizon(observer,aspect,params,camera)
  geometry.patches=parts.slice(0,geometry.ids.length).map(item=>item.patch)
- const dynamic=actors===undefined?actorFrame(ground,city,quick,params).dynamic:actors
- return {geometry,dynamic,params:actors===undefined?withBeams(ground,city,params):params}
+ const dynamic=actors===undefined?actorFrame(ground,city,quick&&!instant,params).dynamic:actors
+ // Only an explicit null defers the street packet to the caller. An
+ // existing actor buffer needs the same sources as a freshly built one.
+ return {geometry,dynamic,params:actors===null?params:streetEffects(ground,city,params,dynamic)}
 }
-export function frameFor(s,city,actors,quick=false,side=1440,aspect=1.5,available=null){
+export function frameFor(s,city,actors,quick=false,side=1440,aspect=1.5,available=null,instant=false){
  side=geometrySide
  // The kernel of a bed knows no warmth, no echo and no X-rays. Those see it as the street does.
  if([1,4,5,8,9].includes(filmWay(s)))return null
  let instance
  if(s.type===7&&s.surround)instance=resolvedSite(s)
  if(s.type===6&&city){
-   const patches=quick&&available?available:plantingsFor(s,city,aspect)
+   // An explicit empty set keeps the parent even in a paused raster view.
+   const patches=available&&(quick||!available.length)?available:plantingsFor(s,city,aspect)
    if(patches.length)instance={...studyAt(s,city,patches[0]),patches,actors}
  }
- return instance?composeFrame(s,instance,quick,side,aspect):null
+ return instance?composeFrame(s,instance,quick,side,aspect,instant):null
 }
+import {syncBuilt} from './made-static.js?v=a24778a34563'

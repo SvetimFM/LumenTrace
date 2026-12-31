@@ -3,13 +3,13 @@
 // in it. The places lie in a grid that is fixed to the land, so a walk that lays the map
 // anew finds the same flocks where it left them. All coordinates here are those of the
 // land (ox and oz of the map are added).
-import {clearOf,dryAt,onRoad} from './traffic.js?v=1f299a82ae99'
-import {indoorsAt} from './fabric.js?v=1f299a82ae99'
-import {inside} from './mapdata.js?v=1f299a82ae99'
-import {heightAt} from './ground.js?v=1f299a82ae99'
-import {widthAt} from './junctions.js?v=1f299a82ae99'
-import {lotSeed} from './architecture.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
+import {clearOf,dryAt,onRoad} from './traffic.js?v=a24778a34563'
+import {indoorsAt} from './fabric.js?v=a24778a34563'
+import {inside} from './mapdata.js?v=a24778a34563'
+import {heightAt} from './ground.js?v=a24778a34563'
+import {widthAt} from './junctions.js?v=a24778a34563'
+import {lotSeed} from './architecture.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
 const {abs,ceil,cos,floor,hypot,max,min,PI,round,sin}=Math,TAU=2*PI
 const REACH=230,CELL=38,SKY=150,STEP=6
 
@@ -93,23 +93,7 @@ export function roostsOf(city,g,s,{lots=[],trees,things,level=()=>0,pools=[],wal
    if(abs(x)>REACH||abs(z)>REACH)continue
    settle('square',floor((x+ox)/CELL),floor((z+oz)/CELL),x,z)
  }
- // Water near the bank, where people throw bread and where a duck can go ashore.
- for(const [,p,y] of pools)for(const [i,j] of cellsOf(p,CELL,ox,oz,REACH)){
-   const r=rng(lotSeed(s.seed,i,j,1936)),key='water'+i+','+j
-   for(let k=0;k<6;k++){
-     const x=(i+r())*CELL-ox,z=(j+r())*CELL-oz
-     if(!inside(x,z,p))continue
-     let free=0
-     for(const next of [1.6,2.8,4.4,6.4,9]){
-       let all=true
-       for(let a=0;a<12&&all;a++){const X=x+next*sin(a*PI/6),Z=z+next*cos(a*PI/6);all=inside(X,Z,p)&&clearOf(city,X,Z,.3)}
-       if(!all)break
-       free=next
-     }
-     const old=best.get(key)
-     if(free>=2.8&&free<9&&(!old||free>old.r))best.set(key,{kind:'water',i,j,x:x+ox,z:z+oz,r:free,y})
-   }
- }
+ waterside(best,pools,s.seed,ox,oz,city)
  // Beside a house wall, away from the traffic: where a cat sits.
  for(const lot of lots)if(lot.edges&&!lot.f.open)for(const e of lot.edges)for(const [a,b] of e.runs??[]){
    if(b-a<3)continue
@@ -146,4 +130,37 @@ export function roostsOf(city,g,s,{lots=[],trees,things,level=()=>0,pools=[],wal
    if(i%3===0&&j%3===0)homes.push({kind:'wide',x,z,r:70,seed:lotSeed(s.seed,i,j,1941),lot:r(),wet})
  }
  return {homes,sky:skyline(g,lots,trees,ox,oz)}
+}
+
+function waterside(best,pools,seed,ox,oz,city){
+ // Water near the bank, where people throw bread and where a duck can go ashore.
+ for(const [,p,y] of pools)for(const [i,j] of cellsOf(p,CELL,ox,oz,REACH)){
+   const r=rng(lotSeed(seed,i,j,1936)),key='water'+i+','+j
+   for(let k=0;k<6;k++){
+     const x=(i+r())*CELL-ox,z=(j+r())*CELL-oz
+     if(!inside(x,z,p))continue
+     let free=0
+     for(const next of [1.6,2.8,4.4,6.4,9]){
+       let all=true
+       for(let a=0;a<12&&all;a++){const X=x+next*sin(a*PI/6),Z=z+next*cos(a*PI/6);all=inside(X,Z,p)&&(!city||clearOf(city,X,Z,.3))}
+       if(!all)break
+       free=next
+     }
+     const old=best.get(key)
+     if(free>=2.8&&free<9&&(!old||free>old.r))best.set(key,{kind:'water',i,j,x:x+ox,z:z+oz,r:free,y})
+   }
+ }
+}
+
+// A lake without streets has the same shoreline test. A flock belongs
+// to a cell of the world grid, even when a new tile moves the local origin.
+export function lakeRoosts(g,s,pools){
+ const best=new Map(),homes=[],ox=g.ox||0,oz=g.oz||0
+ waterside(best,pools,s.seed,ox,oz)
+ for(const {x,y,z,r,i,j} of best.values()){
+   if(homes.some(o=>hypot(o.x-x,o.z-z)<o.r+r+4))continue
+   const seed=lotSeed(s.seed,i,j,1937)
+   homes.push({kind:'water',x,y,z,r,seed,lot:rng(seed)()})
+ }
+ return {ox,oz,homes,waterOnly:true,sky:skyline(g,[],g.trees,ox,oz)}
 }

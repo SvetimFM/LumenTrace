@@ -6,17 +6,17 @@
 // district BVH and its roof, glass, wetting, shadow and emission models.
 // Work is bounded by the catchment of the bundled charts. Never apply
 // these inferences on top of a streamed survey or a private pin.
-import {rng} from './world.js?v=1f299a82ae99'
-import {lotSeed} from './architecture.js?v=1f299a82ae99'
-import {inside,spots} from './mapdata.js?v=1f299a82ae99'
-import {survey} from './fabric.js?v=1f299a82ae99'
-import {finish,dress} from './parts.js?v=1f299a82ae99'
-import {wallWord} from './solids.js?v=1f299a82ae99'
-import {substanceId} from './substance.js?v=1f299a82ae99'
-import {storeys} from './cultures.js?v=1f299a82ae99'
-import {facadeOf} from './facts.js?v=1f299a82ae99'
-import {landmarksIn,factsOf} from './landmarks.js?v=1f299a82ae99'
-import {coversPoint} from './famous.js?v=1f299a82ae99'
+import {rng} from './world.js?v=a24778a34563'
+import {lotSeed} from './architecture.js?v=a24778a34563'
+import {inside,spots} from './mapdata.js?v=a24778a34563'
+import {survey} from './fabric.js?v=a24778a34563'
+import {finish,dress} from './parts.js?v=a24778a34563'
+import {wallWord} from './solids.js?v=a24778a34563'
+import {substanceId} from './substance.js?v=a24778a34563'
+import {storeys} from './cultures.js?v=a24778a34563'
+import {facadeOf} from './facts.js?v=a24778a34563'
+import {landmarksIn,factsOf} from './landmarks.js?v=a24778a34563'
+import {coversPoint} from './famous.js?v=a24778a34563'
 
 const cache=new WeakMap()
 const {hypot,sin,cos,atan2,min,max}=Math
@@ -208,7 +208,11 @@ function abroad(g,view,sight){
 function horizon(A,box,s,g,view,sight,land){
  const aerial=view.altitude>0,rows=abroad(g,view,sight)
  // On hilly ground the terrain has taken its share of the solids before.
- const before=A.length,limit=land?aerial?3600:1500:aerial?4600:3400
+ // Over a canal the long lens spends more solids on the immediate
+ // banks. With a wide lens the whole surrounding skyline is in view.
+ const ppm=view.pixels/max(view.altitude,1)
+ const local=land?1:g.canalLevel!=null?min(1,max(0,(ppm-8)/16)):0
+ const before=A.length,limit=aerial?4600-1000*local:land?1500:3400
  for(const {q,d,size} of rows){
    if(A.length-before>limit)break
    const {x,z,w,l,like,k}=q,a=q.a<0?0:q.a,up=land?land(x,z):0,h=q.h+up,foot=q.foot?q.foot+up:up&&up-4

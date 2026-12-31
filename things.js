@@ -18,29 +18,30 @@
 // /country. The most special row wins. A new thing is a new row. What stands in
 // rooms and what a hand can place has its rows in dist/wares.js, with the words
 // that only they need. It is one table.
-import {wares} from './wares.js?v=1f299a82ae99'
-import {fittings} from './fittings.js?v=1f299a82ae99'
-import {household} from './household.js?v=1f299a82ae99'
-import {bygoneRows,thingIn,lightOf,stallLight} from './bygone-things.js?v=1f299a82ae99'
-import {wallAhead,indoorsAt} from './fabric.js?v=1f299a82ae99'
-import {stalls,setPosts} from './markets.js?v=1f299a82ae99'
-import {terraces} from './terraces.js?v=1f299a82ae99'
-import {drawnAt,finish,solidsOf,setPart} from './parts.js?v=1f299a82ae99'
-import {cultureAt,keepsLeft} from './cultures.js?v=1f299a82ae99'
-import {substanceId} from './substance.js?v=1f299a82ae99'
-import {lotSeed,placeSeed,perWorld} from './architecture.js?v=1f299a82ae99'
-import {settlement} from './land-cover.js?v=1f299a82ae99'
-import {heightAt} from './ground.js?v=1f299a82ae99'
-import {inside,zone} from './mapdata.js?v=1f299a82ae99'
-import {coversPoint} from './famous.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
-import {formNamed} from './named-forms.js?v=1f299a82ae99'
-import {around} from './cells.js?v=1f299a82ae99'
-import {standsAt,onCarriageway,carriageways} from './pavement.js?v=1f299a82ae99'
-import {waterWords} from './waters.js?v=1f299a82ae99'
-import {openFront,doorIn,outOf} from './premises.js?v=1f299a82ae99'
-import {lanesOf} from './lanes.js?v=1f299a82ae99'
-import {mouthAt,stretchOf,painted} from './platforms.js?v=1f299a82ae99'
+import {canvas} from './awning.js?v=a24778a34563'
+import {wares} from './wares.js?v=a24778a34563'
+import {fittings} from './fittings.js?v=a24778a34563'
+import {household} from './household.js?v=a24778a34563'
+import {bygoneRows,thingIn,lightOf,stallLight} from './bygone-things.js?v=a24778a34563'
+import {wallAhead,indoorsAt} from './fabric.js?v=a24778a34563'
+import {stalls,setPosts} from './markets.js?v=a24778a34563'
+import {terraces} from './terraces.js?v=a24778a34563'
+import {drawnAt,finish,solidsOf,setPart} from './parts.js?v=a24778a34563'
+import {cultureAt,keepsLeft} from './cultures.js?v=a24778a34563'
+import {substanceId} from './substance.js?v=a24778a34563'
+import {lotSeed,placeSeed,perWorld} from './architecture.js?v=a24778a34563'
+import {settlement} from './land-cover.js?v=a24778a34563'
+import {heightAt} from './ground.js?v=a24778a34563'
+import {inside,zone} from './mapdata.js?v=a24778a34563'
+import {coversPoint} from './famous.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
+import {formNamed} from './named-forms.js?v=a24778a34563'
+import {around} from './cells.js?v=a24778a34563'
+import {standsAt,onCarriageway,carriageways} from './pavement.js?v=a24778a34563'
+import {waterWords} from './waters.js?v=a24778a34563'
+import {openFront,doorIn,outOf} from './premises.js?v=a24778a34563'
+import {lanesOf} from './lanes.js?v=a24778a34563'
+import {mouthAt,stretchOf,painted} from './platforms.js?v=a24778a34563'
 const {abs,min,max,sin,cos,hypot,atan2,floor,round,ceil,PI}=Math
 const RAD=PI/180
 
@@ -596,13 +597,30 @@ export const kinds={
    box 1.5 1.28 1 .05 1.28 .05 steel-painted $4a5558`},
  seating:{high:.9,road:true,face:'along',repeat:[1.7,4,7],seats:[[.57,.47,0,-90],[-.57,.47,0,90]],parts:`
    rod 0 .73 0 .34 .015 .34 marble-white
-   rod 0 .36 0 .03 .36 .03 cast-iron
-   box .55 .45 0 .2 .02 .2 rattan
-   box .74 .68 0 .02 .2 .19 rattan
-   box -.55 .45 0 .2 .02 .2 rattan
-   box -.74 .68 0 .02 .2 .19 rattan
-   box .55 .22 0 .17 .22 .17 aluminium @1
-   box -.55 .22 0 .17 .22 .17 aluminium @1`},
+   rod 0 .714 0 .342 .009 .342 brass @1
+   rod 0 .36 0 .031 .36 .031 cast-iron
+   rod 0 .034 0 .17 .034 .17 cast-iron >.53 @1
+   rod 0 .68 0 .082 .035 .082 cast-iron >-.6 @2
+   box .55 .45 0 .2 .02 .2 rattan #886643|c39767|806043 |
+   box .739 .736 0 .015 .133 .187 rattan #835834|b38554|806043 |
+   rod .55 .219 0 .068 .219 .068 oak @-1 |
+   rod .739 .53 0 .015 .095 .015 oak @-1 |
+   strut .356 .009 .19 .394 .443 .158 .016 oak #674124 @1 |
+   strut .356 .009 -.19 .394 .443 -.158 .016 oak #674124 @1 |
+   strut .739 .008 .186 .699 .454 .169 .016 oak #674124 @1 |
+   strut .739 .008 -.186 .699 .454 -.169 .016 oak #674124 @1 |
+   strut .699 .43 .177 .742 .87 .177 .014 oak #674124 @1 |
+   strut .699 .43 -.177 .742 .87 -.177 .014 oak #674124 @1 |
+   log .744 .873 0 .017 .188 .017 oak #674124 @1 |
+   log .722 .6 0 .012 .187 .012 oak #674124 @2 |
+   bar .55 .192 .178 .012 .16 .012 oak #674124 @2 |
+   bar .55 .192 -.178 .012 .16 .012 oak #674124 @2 |
+   rod .185 .753 .034 .074 .008 .074 porcelain #efe7d8 %.71 @2 |
+   rod .185 .793 .034 .033 .035 .033 porcelain #f7f3ec >-.23 %.71 @2 |
+   bar .185 .795 .072 .017 .006 .017 porcelain #f7f3ec o.61 %.71 @2 |
+   rod .185 .827 .034 .036 .002 .036 porcelain #41251e %.71 @2 |
+   rod -.041 .81 -.147 .035 .065 .035 porcelain #496054 %.4 @2
+   rod -.041 .889 -.147 .017 .025 .017 porcelain #496054 %.4 @2`},
  signal:{high:3.6,face:'traffic',parts:`
    rod 0 1.75 0 .055 1.75 .055 steel-painted #2c2f31
    box 0 3.15 .1 .15 .46 .12 steel-painted #1b1d1f
@@ -727,7 +745,7 @@ export const settle=perWorld((g,world,map,ground,shops)=>{
  for(const q of shops?.list??[])if(q.facts.outside&&q.wall&&!q.level&&q.open>4.4)for(const [u,n] of terrace(q,q=>doorIn(openFront(q,g,world,map,country),world),shops.list)){
    const [x,z]=outOf(q,u,-1.75),w=TABLES*n/2
    if([-.8,0,.8].some(k=>onCarriageway(roads,...outOf(q,u+w*k,-2.85),.1))||g.water.some(([,p])=>inside(x+q.nx,z+q.nz,p)))continue
-   take('seating',x,z,{to:q.yaw/RAD,n:4*n},true)
+   take('seating',x,z,{to:q.yaw/RAD,n:4*n,canopy:canvas(q)},true)
  }
  // What stands on a roof that one can walk on, beside what the map has there.
  const aloft=list.filter(q=>q.f.over)

@@ -124,6 +124,7 @@ const rows=[
  ["hide","Hide","Animals",[0.17,0.15,0.135],0.68,0,"grain",1,"none","Not measured. Estimated colour of dry grey skin of an elephant, assumed","",{},"Protein"],
  ["scale","Scales","Animals",[0.24,0.25,0.23],0.32,0,"grain",1,"none","Not measured. Estimated colour of silver grey fish, assumed","",{},"Protein"],
  ["horn","Horn","Animals",[0.12,0.095,0.07],0.38,0,"grain",1,"none","Not measured. Estimated colour of dark beak, claw or hoof, assumed","",{},"Protein"],
+ ["straw-braid","Braided straw","Textiles",[0.37732,0.25337,0.13316],0.59,0,"weave",0,"like","Measured on a like material, dry reed stem (1 sample, USGS Spectral Library Version 7)","Public domain",{},"Cellulose"],
 ]
 const names=['name','label','group','rgb','roughness','metal','family','composition','basis','source','licence','osm','constituent']
 export const substances=Object.freeze(rows.map((r,id)=>{
@@ -147,7 +148,7 @@ export function fromOsm(kind,value){
 }
 // How the walls of a mapped building are divided (optics/facade.py). Ids are the
 // place in this list and append-only as well.
-export const facadeStyles=Object.freeze([["blank","A wall without windows"],["punched","Single windows"],["paired","Windows in pairs"],["ribbon","Bands of windows"],["curtain","A curtain wall"],["haussmann","A Haussmann front"],["georgian","A Georgian terrace"],["victorian","A Victorian front"],["brownstone","A brownstone front"],["prewar","A prewar apartment front"],["loft","A loft building"],["modern-panel","Prefabricated panels"],["zakkyo","A Tokyo mixed-use building"],["danchi","A housing estate"],["machiya","A town house of wood"],["gothic-venetian","A Venetian Gothic front"],["venetian-plain","A plain Venetian front"],["craftsman","A craftsman house"],["warehouse","A warehouse"],["brutalist","A front of raw concrete"],["storefront","A shop front"],["church","A church front"],["station","A station front"],["garage","A car park"]].map(([name,label],id)=>Object.freeze({id,name,label})))
+export const facadeStyles=Object.freeze([["blank","A wall without windows"],["punched","Single windows"],["paired","Windows in pairs"],["ribbon","Bands of windows"],["curtain","A curtain wall"],["haussmann","A Haussmann front"],["georgian","A Georgian terrace"],["victorian","A Victorian front"],["brownstone","A brownstone front"],["prewar","A prewar apartment front"],["loft","A loft building"],["modern-panel","Prefabricated panels"],["zakkyo","A Tokyo mixed-use building"],["danchi","A housing estate"],["machiya","A town house of wood"],["gothic-venetian","A Venetian Gothic front"],["venetian-plain","A plain Venetian front"],["craftsman","A craftsman house"],["warehouse","A warehouse"],["brutalist","A front of raw concrete"],["storefront","A shop front"],["church","A church front"],["station","A station front"],["garage","A car park"],["dormer","A dormer casement"],["portico","A round-arched portico"],["loggia","A Venetian loggia"],["sala","A Venetian reception floor"],["mezzanino","A Venetian mezzanine"]].map(([name,label],id)=>Object.freeze({id,name,label})))
 export const styleId=name=>facadeStyles.find(s=>s.name===name)?.id
 // The same numbers as optics/substance-table.h, for binding 4.
 export const substanceRow=64,substanceRows=256
@@ -270,6 +271,7 @@ const sheet=[
  [.17,.15,.135,.68,.033736,-.54679,1.8684,,,.135,.135,.13551,.14004,.14611,.14987,.15,.15464,.16367,.16978,.17,.17,.01,.12,1,1,1,,,,,,,,,,,,,,,,,420,420,.16,.3,60,60,.14,.14,6,6,.12,,1,,,,,,,,1,493382],
  [.24,.25,.23,.32,.047852,-.6915,1.9238,,,.23,.23,.23069,.23672,.24481,.24982,.25,.24768,.24316,.24011,.24,.24,.002,.16,1,1,1,,,,,,,,,,,,,,,,,340,340,.18,.16,40,40,.12,.05,,,,,1,,,,,,,,1,493382],
  [.12,.095,.07,.38,.046521,-.68143,1.9169,,,.07,.07,.070857,.078402,.088519,.094777,.095,.1008,.11209,.11972,.12,.12,.002,.1,1,1,1,,,,,,,,,,,,,,,,,90,700,.14,.08,12,60,.16,.03,,,,,1,,,,,,,,1,1017670],
+ [.39498,.26523,.1394,.59,.04,-.62225,1.887,,,.10305,.13166,.16506,.19725,.22468,.24691,.27851,.3081,.3283,.37174,.40673,.44351,.001,.16,1,1,1,.0022,.0036,.0001,.00018,.5,,-1,.52,.24,,.0011,.56,,,,4,1350,38,.16,.18,26,210,.11,.04,,,,,1,,,,,,,,,493926],
 ],bends=[
  [.92987,.89731,.70716,,,,,,,.57577,.6761,.75356,.81135,.85305,.88451,.90662,.91871,.92291,.91819,.90997,.89903],
  [2.4546,1.7217,1.099,,,,,,,.98199,1.0687,1.2049,1.3503,1.5055,1.6674,1.8432,2.0279,2.214,2.4026,2.5956,2.7883],
@@ -337,6 +339,11 @@ const sheet=[
  245:[3.6,1,,.6,1.6,1.6,1.5,.8,9,,.42,.8,3.24,1.1536,.2,.22,.2,.08,10,-1,2,.12,2,9,.016,,.04,2369065,2369065,.02,,4405812,,,-1,,.12,.018,1579292,,,,.16,.5,,.05,,.5,.25,,.65,.5,-1,,,,,,5,40,.006,,.1],
  246:[3.8,1,,.7,.9,2.9,.9,.6,9,,.4,,1,.7854,.22,.28,.16,.04,10,-1,1,,5,6,.04,,.08,2369065,2369065,.008,,4405812,,,-1,,.12,.018,1579292,,,,.16,.5,.35,.2,1,.9,.55,.4,.5,.2,-1,,,,212,,5,40,.003,,.2],
  247:[3.6,1,,.25,.35,9,1.05,.3,9,,.35,,,,,,,.04,-1,-1,1,,1,1,.03,,,14934489,14934489,-1,,4405812,,,-1,,.12,.018,1579292,,,,.16,.5,,.05,,.15,.05,,,.1,-1,.02,,,,204,6,40,,.15,.12],
+ 248:[1.2,1,,.105,.055,.92,.14,.15,9,,.04,,,,.065,,.06,.04,10,-1,1,,2,2,.033,,.05,13946555,13946555,.008,,4405812,,,-1,,.12,.018,1579292,,,,.16,.5,,.05,,,.05,,,.1,-1,,,,,,5,40,.004,.29,.08],
+ 249:[2.35,1,,.32,.68,1.73,.2,.38,9,,.42,,1,.7854,.125,.145,.08,.055,10,10,1,,2,3,.045,,.073,3419689,3419689,.008,,4405812,,,-1,,.12,.018,1579292,,,,.16,.5,,.05,,,.05,,,.1,-1,,,,,,5,40,,,.045],
+ 250:[1.5,1,,.32,.33,1.31,.13,.54,9,,.31,,1,.7854,.084,.119,.08,.025,10,-1,1,,2,3,.025,,.05,3419689,3419689,.008,,4405812,,,-1,.78,.19,.076,10,1,,,.16,.5,,.05,,,.05,,,.1,-1,,,,,,5,40,.004,.1,.04],
+ 251:[1.4,1,,.18,.24,1.31,.48,.55,9,,.25,,1,.7854,.084,.106,.12,.025,10,-1,1,,2,4,.021,,.042,3419689,3419689,.008,,4405812,,,-1,,.12,.018,1579292,,,,.16,.5,,.05,,,.05,,,.1,-1,,,,,,5,40,.004,.21,.045],
+ 252:[1.4,1,,.18,.32,1.12,.51,.55,9,,.19,,,,.084,.092,.092,.025,10,-1,1,,2,2,.03,,.049,3419689,3419689,.008,,4405812,,,-1,,.12,.018,1579292,,,,.16,.5,,.05,,.21,.18,.23,,.1,-1,,,,,,5,40,.003,.2,.04],
  176:[-2,,,,,,,,,,,,,,,,-1,,,,,,,,,,,,,,,,2,,,,,,,,,,,,,,,,3],
  177:[1,,1,,,,,,,,,,,,,,1,,1,,,,,,,,,,,,,,6,1,,,,,,,,,,,,,,,6,1],
  178:[5,1,,,,,,,,,,,,,,,5,1,,,,,,,,,,,,,,,7,1,,,,,,,,,,,,,,,4,1],
@@ -471,6 +478,7 @@ const known=[
  'nnn',
  'nnn',
  'nnn',
+ 'lll',
  'mml',
  'lll',
  'mmn',

@@ -126,10 +126,16 @@ fn hydroReturn(x:f32,z:f32,pitch:f32)->vec3f{
  let part:vec3f=hydroModes(x,z,0,i32(u[waterIndex+1912u]),pitch*pitch);
  return vec3f(-part.y,0.,-part.z);
 }
-fn hydroFinish(x:f32,z:f32,raw:vec3f)->vec3f{
+fn hydroFinish(x:f32,z:f32,raw:vec3f,mask:u32)->vec3f{
  var w:vec3f=raw;
- for(var i:i32=0;i<i32(u[waterIndex+1913u]);i++){
-   let off:u32=waterIndex+2120u+4u*u32(i);
+ var pending:u32=mask;
+ while(pending!=0u){
+   let i:u32=countTrailingZeros(pending);
+   if(i>=u32(u[waterIndex+1913u])){break;}
+   pending&=pending-1u;
+   // Four groups of four modes end at word 2024. The 128
+   // words above them belong to impulses until the volume header.
+   let off:u32=waterIndex+2024u+4u*i;
    let age:f32=u[off+2u]+waterClock;
    if(age<=0.||age>=4.){continue;}
    let dx:f32=x-u[off];
@@ -138,6 +144,9 @@ fn hydroFinish(x:f32,z:f32,raw:vec3f)->vec3f{
    let q:f32=r-u[waterIndex+1922u]*age;
    let width:f32=u[waterIndex+1923u]+.032*age;
    let sharp:f32=1./(width*width);
+   // Outside five envelope widths the displacement is below
+   // 10^-12 m even at the strongest allowed offshore strike.
+   if(q*q*sharp>25.){continue;}
    let env:f32=u[off+3u]*exp(-q*q*sharp-.94*age)/sqrt(1.+1.9*age)*smoothstep(0.,.075,age)*(1.-smoothstep(3.2,4.,age));
    let angle:f32=u[waterIndex+1920u]*r-u[waterIndex+1921u]*age;
    let sy:f32=sin(angle);
@@ -157,7 +166,7 @@ fn hydroFinish(x:f32,z:f32,raw:vec3f)->vec3f{
  return w;
 }
 fn waterField(x:f32,z:f32)->vec3f{
- return hydroFinish(x,z,hydroWave(x,z,0,i32(u[waterIndex+1912u])));
+ return hydroFinish(x,z,hydroWave(x,z,0,i32(u[waterIndex+1912u])),0xffffffffu);
 }
 fn waterInside(p:vec3f,level:f32)->bool{
  let y:f32=p.y-level;
@@ -205,6 +214,46 @@ fn waterRay(o:vec3f,d:vec3f,level:f32,bend:f32,side:f32,nearT:f32,farT:f32)->vec
  }
  if(arc==0.&&speed<0.){hiT=min(hiT,(-envelope-height)/speed);}
  if(loT>hiT){return miss;}
+ // On a planar approach all possible crossings fit between the two
+ // faces of the water slab. A radius at the midpoint of this segment
+ // can change by at most half its length. Drop distant annuli and
+ // tighten the majorants for the remaining ones before solving.
+ var ringsHere:u32=0xffffffffu;
+ var curvature:f32=u[waterIndex+1918u];
+ // The wide packets of the silk tray span most of its surface.
+ // Keep the full slope bound there. Changing the Newton bracket
+ // can move a secondary hit across a thread at grazing incidence.
+ if(u[waterIndex+1913u]>0.&&speed<0.&&bend==0.&&u[waterIndex+1923u]<.2){
+   ringsHere=0u;
+   let mid:f32=.5*(loT+hiT);
+   let cx:f32=o.x+d.x*mid;
+   let cz:f32=o.z+d.z*mid;
+   let margin:f32=.5*(hiT-loT)*run+.00001+.000001*(abs(cx)+abs(cz)+mid);
+   var slope:f32=u[waterIndex+1924u];
+   curvature=u[waterIndex+1925u];
+   for(var i:u32=0u;i<u32(u[waterIndex+1913u]);i++){
+     let ring:vec4f=hydroLoad(waterIndex+2024u+4u*i);
+     let age:f32=ring[2]+waterClock;
+     if(age<=0.||age>=4.){continue;}
+     let x:f32=cx-ring[0];
+     let z:f32=cz-ring[1];
+     let r:f32=sqrt(x*x+z*z+.000016);
+     let inv:f32=1./(u[waterIndex+1923u]+.032*age);
+     let gap:f32=max(0.,abs(r-u[waterIndex+1922u]*age)-margin)*inv;
+     if(gap>5.){continue;}
+     ringsHere|=1u<<i;
+     let amp:f32=ring[3]*exp(-gap*gap-.94*age)/sqrt(1.+1.9*age);
+     // For |q|/width = gap+v, exp(-v²) suppresses the remaining
+     // polynomial. 2v exp(-v²) <= 1, (4v²+2) exp(-v²) <= 4.
+     // Bound both the radial curvature and the transverse slope/r.
+     let high:f32=u[waterIndex+1920u]+(2.*gap+2.)*inv;
+     slope+=amp*(high-inv);
+     curvature+=amp*high*max(high,1./max(.004,r-margin));
+   }
+   let cap:f32=u[waterIndex+1917u];
+   if(cap>0.){curvature+=slope*slope/cap;}
+   span=run*slope;
+ }
  let simple:bool=speed< -span&&speed*speed-4.*arc*(height+envelope)>span*span;
  var t:f32=loT;
  if(simple){
@@ -262,7 +311,7 @@ fn waterRay(o:vec3f,d:vec3f,level:f32,bend:f32,side:f32,nearT:f32,farT:f32)->vec
      if(t>hiT){return miss;}
      continue;
    }
-   w=hydroFinish(x,z,w);
+   w=hydroFinish(x,z,w,ringsHere);
    let f:f32=bottom-side*w.x;
    let slope:f32=riseSpeed-side*(d.x*w.y+d.z*w.z);
    if(abs(f)<.00000009+.00000011*abs(t*speed)&&slope<0.){
@@ -280,7 +329,7 @@ fn waterRay(o:vec3f,d:vec3f,level:f32,bend:f32,side:f32,nearT:f32,farT:f32)->vec
      if(nextT<=lower||nextT>=upper){nextT=.5*(lower+upper);}
    }else{
      if(riseSpeed>=span){return miss;}
-     let c:f32=u[waterIndex+1918u]*planar+2.*abs(arc);
+     let c:f32=curvature*planar+2.*abs(arc);
      if(slope<0.&&slope*slope>2.*c*f){
        upper=min(upper,t+2.*f/(sqrt(slope*slope-2.*c*f)-slope));
        bracket=true;
@@ -313,10 +362,17 @@ fn random()->f32{
 }
 fn rgb(j:u32)->vec3f{return vec3f(u[j],u[j+1u],u[j+2u]);}
 fn sq(x:f32)->f32{return x*x;}
+// The two rows and two periodic columns fit in four lanes. Convert
+// through signed cells so a floor west or south of zero wraps too.
+const cornerX=vec4u(0,0,1,1);
+const cornerY=vec4u(0,1,0,1);
 fn noise(v:vec2f,m:u32)->f32{
- let i=vec2i(floor(v));let q=smoothstep(vec2f(0),vec2f(1),fract(v));
- let k=u32(i.y)*83839u+u32(u[0]);let a=k+(u32(i.x)&(m-1u));let b=k+((u32(i.x)+1u)&(m-1u));
- let w=units(vec4u(a,a+83839u,b,b+83839u));let e=mix(w.xy,w.zw,q.x);
+ let cell=vec2u(vec2i(floor(v)));
+ let x=(cell.x+cornerX)&vec4u(m-1u);
+ let y=(cell.y+cornerY)*83839u;
+ let w=units(x+y+u32(u[0]));
+ let q=smoothstep(vec2f(0),vec2f(1),fract(v));
+ let e=mix(w.xy,w.zw,q.x);
  return mix(e.x,e.y,q.y);
 }
 // Matched to optics/spectrum.h. All spectra are inferred from RGB.
@@ -411,7 +467,7 @@ fn wavesUnder(x:f32,z:f32,ahead:vec2f,long:f32,wide:f32)->Waves{
    let rest=(1.-keep*keep)*amp*amp;
    along+=rest*p*p;aside+=rest*q*q;whole+=amp*amp*p*p;
  }
- let w=hydroFinish(x,z,vec3f(hydroSum(h),tau*hydroSum(dx),tau*hydroSum(dz)));
+ let w=hydroFinish(x,z,vec3f(hydroSum(h),tau*hydroSum(dx),tau*hydroSum(dz)),0xffffffffu);
  let scale=.5*tau*tau/(max(vec2f(long,wide),vec2f(1.e-9))*max(vec2f(long,wide),vec2f(1.e-9)));
  return Waves(w.x,w.yz,scale*vec2f(hydroSum(along),hydroSum(aside)),hydroSum(along)/max(hydroSum(whole),1.e-20));
 }
@@ -904,6 +960,14 @@ fn pathBudget()->i32{
 // BEGIN drawing stub
 fn probeResponse(p:vec3f,d:vec3f,medium:i32)->Event{return finishPath(vec3f(0.));}
 // END drawing stub
+// At most one first-interface reflection waits while its transmission
+// is evaluated. Apply the common incident segment only once.
+var<private> splitShare:f32;
+var<private> splitOrigin:vec3f;
+var<private> splitDirection:vec3f;
+fn retainReflection(share:f32,origin:vec3f,direction:vec3f){
+ splitShare=share;splitOrigin=origin;splitDirection=direction;
+}
 fn integrate(origin:vec3f,direction:vec3f,maxDepth:i32)->vec3f{
  var p:vec3f=origin;
  var d:vec3f=direction;
@@ -920,7 +984,10 @@ fn integrate(origin:vec3f,direction:vec3f,maxDepth:i32)->vec3f{
  pathLength=0.;diffuseCone=0.;bundle=vec4f(1.,u[1015],0.,1.);carried=1.;loudest=0.;
  let limit:i32=clamp(maxDepth,0,32);
  var depth=0;
- for(var segment=0;segment<=limit+16;segment++){
+ var last=limit+16;
+ var reflected=vec3f(0.);var distance=0.;var pending=false;
+ splitShare=0.;
+ for(var segment=0;segment<=last;segment++){
    let nm=u[1280]*1.e9;
    pathWeight=beta;if(depth==0){passed=L;}
    var eventValue:Event;
@@ -937,14 +1004,25 @@ fn integrate(origin:vec3f,direction:vec3f,maxDepth:i32)->vec3f{
      primaryLight=L;
      if(sparseReturn){break;}
    }
-   if(depth==limit&&!eventValue.transfer){break;}
    beta*=bandValue(max(vec3f(0.),eventValue.weight));
+   if(splitShare>0.){
+     reflected=beta*splitShare;beta*=1.-splitShare;
+     distance=pathLength+length(splitOrigin-p);
+     splitShare=0.;pending=true;
+   }
    let peak:f32=max(beta.x,max(beta.y,beta.z));
-   if(peak<=0.){break;}
-   if(!eventValue.transfer&&!quick&&depth>=3&&peak<.95){
+   var done=peak<=0.||(!eventValue.transfer&&depth==limit)||segment==last;
+   if(!done&&!eventValue.transfer&&!quick&&depth>=3&&peak<.95){
      let survival:f32=max(.12,peak);
-     if(random()>=survival){break;}
+     done=random()>=survival;
      beta/=survival;
+   }
+   if(done){
+     if(!pending){break;}
+     pending=false;depth=1;medium= -1;last=segment+limit+16;
+     pathLength=distance;diffuseCone=0.;
+     p=splitOrigin;d=splitDirection;beta=reflected;
+     continue;
    }
    if(!eventValue.transfer){depth++;}
    pathLength+=length(eventValue.origin-p);
@@ -1251,18 +1329,22 @@ fn reliefQuery(x:f32,y:f32,px:f32,seed:f32,material:f32,du:f32,dv:f32)->vec3f{
 // surface, including for silhouette, shadow and transmission queries.
 // Keep integer periods around the girth so the last plate and first one
 // have the same boundary value and first derivative.
-fn barkUnit(col:f32,row:f32,period:f32,key:u32)->f32{
+fn barkUnit(col:f32,row:f32,period:f32,key:u32)->vec3f{
  let x:u32=u32(i32(floor(col)));
  let y:u32=u32(i32(floor(row)));
- let mask:u32=u32(period)-1u;
+ // The finest layer makes twelve scales per plate, so its period
+ // is not a power of two. Both sides of the seam need the same cell.
+ let count:u32=u32(period);
  let k:u32=key+y*83839u;
- let a:u32=k+(x&mask);
- let b:u32=k+((x+1u)&mask);
- let t:f32=smoothstep(0.,1.,fract(col));
- let q:f32=smoothstep(0.,1.,fract(row));
- let low:f32=mix(f32(hash32(a)>>8u),f32(hash32(b)>>8u),t);
- let high:f32=mix(f32(hash32(a+83839u)>>8u),f32(hash32(b+83839u)>>8u),t);
- return mix(low,high,q)/16777216.;
+ let a:u32=k+x%count;
+ let b:u32=k+(x+1u)%count;
+ // Value and both derivatives of the same cubic interpolation. There
+ // is no half-pixel estimate across the seam or across a narrow fault.
+ let x0:f32=fract(col);let y0:f32=fract(row);
+ let t:f32=smoothstep(0.,1.,x0);let q:f32=smoothstep(0.,1.,y0);
+ let aa:f32=unit(a);let ab:f32=unit(b);let ba:f32=unit(a+83839u);let bb:f32=unit(b+83839u);
+ let low:f32=mix(aa,ab,t);let high:f32=mix(ba,bb,t);
+ return vec3f(mix(low,high,q),6.*x0*(1.-x0)*mix(ab-aa,bb-ba,q),6.*y0*(1.-y0)*(high-low));
 }
 // Continuous angular coordinate, with matching tangents at quadrant
 // boundaries. Avoid an implementation-dependent atan2 at a fine edge.
@@ -1273,20 +1355,44 @@ fn barkTurn(x:f32,z:f32)->f32{
  if(z<0.){turn=4.-turn;}
  return turn*.25;
 }
-fn cutDepth(x:f32,y:f32,z:f32,height:f32,cols:f32,key:u32,kind:f32,amount:f32)->f32{
+fn rampSlope(a:f32,b:f32,v:f32)->f32{
+ let t:f32=saturate((v-a)/(b-a));
+ return 6.*t*(1.-t)/(b-a);
+}
+// Differentiate the noise, including the displacement of the next
+// octave by the previous ones. The second component is per column and
+// the third is per metre along the axis of the frustum.
+fn cutDepth(x:f32,y:f32,z:f32,height:f32,cols:f32,key:u32,kind:f32,amount:f32)->vec3f{
  let s:f32=barkTurn(x,z)*cols;
- let f:f32=barkUnit(s*.25,y*3.7,cols*.25,key);
- let ripple:f32=barkUnit(s*4.,y*79.,cols*4.,key+318u);
- let phase:f32=s+2.75*f+.087*ripple;
- let fold:f32=barkUnit(phase,y*11.,cols,key+811u);
- let scales:f32=barkUnit(phase*12.,y*310.,cols*12.,key+157u);
- let fault:f32=1.-smoothstep(.008,.173,abs(fold-.48));
- var cut:f32=.055+.27*f+.43*fault+.16*ripple+.034*scales;
+ let f:vec3f=barkUnit(s*.25,y*3.7,cols*.25,key);
+ let ripple:vec3f=barkUnit(s*4.,y*79.,cols*4.,key+318u);
+ let phase:f32=s+2.75*f.x+.087*ripple.x;
+ let ds:f32=1.+.6875*f.y+.348*ripple.y;
+ let dy:f32=10.175*f.z+6.873*ripple.z;
+ let fold:vec3f=barkUnit(phase,y*11.,cols,key+811u);
+ let scales:vec3f=barkUnit(phase*12.,y*310.,cols*12.,key+157u);
+ var depth:f32=0.;var across:f32=0.;var along:f32=0.;
  if(kind==128.){
-   let pore:f32=barkUnit(s*.25,y*121.,cols*.25,key+13u);
-   cut=.042+.16*f+.045*ripple+.35*smoothstep(.51,.87,pore)+.013*scales;
+   let pore:vec3f=barkUnit(s*.25,y*121.,cols*.25,key+13u);
+   let change:f32=.35*rampSlope(.51,.87,pore.x);
+   let chain:f32=.156*scales.y;
+   depth=.042+.16*f.x+.045*ripple.x+.35*smoothstep(.51,.87,pore.x)+.013*scales.x;
+   across=.04*f.y+.18*ripple.y+.25*change*pore.y+chain*ds;
+   along=.592*f.z+3.555*ripple.z+121.*change*pore.z+4.03*scales.z+chain*dy;
+ }else{
+   let fault:f32=1.-smoothstep(.008,.173,abs(fold.x-.48));
+   var change:f32=.43*rampSlope(.008,.173,abs(fold.x-.48));
+   if(fold.x>.48){change=-change;}
+   let chain:f32=change*fold.y+.408*scales.y;
+   depth=.055+.27*f.x+.43*fault+.16*ripple.x+.034*scales.x;
+   across=.0675*f.y+.64*ripple.y+chain*ds;
+   along=.999*f.z+12.64*ripple.z+11.*change*fold.z+10.54*scales.z+chain*dy;
  }
- return amount*cut*smoothstep(0.,.011,height-abs(y));
+ let end:f32=height-abs(y);
+ let fade:f32=smoothstep(0.,.011,end);
+ var limit:f32=rampSlope(0.,.011,end);
+ if(y>0.){limit=-limit;}
+ return vec3f(amount*depth*fade,amount*across*fade,amount*(along*fade+limit*depth));
 }
 // Travel inward along the actual line. Stop at the first contact, or
 // reject the chord if it clears a fissure. Return the line distance and
@@ -1307,7 +1413,6 @@ fn carveBark(x:f32,y:f32,z:f32,dx:f32,dy:f32,dz:f32,radius:f32,height:f32,grad:f
  var t:f32=0.;
  var prior:f32=0.;
  var before:f32=0.;
- var found:bool=false;
  var a:f32=x;
  var b:f32=y;
  var c:f32=z;
@@ -1320,9 +1425,16 @@ fn carveBark(x:f32,y:f32,z:f32,dx:f32,dy:f32,dz:f32,radius:f32,height:f32,grad:f
    rn=sqrt(a*a+c*c);
    let radial:f32=rn-(radius-grad*(height+b));
    if(radial>.000003&&i>0){break;}
-   let h:f32=cutDepth(a,b,c,height,cols,key,kind,amount);
-   let err:f32=radial+h;
-   if(abs(err)<.000000075){found=true;break;}
+   let h:vec3f=cutDepth(a,b,c,height,cols,key,kind,amount);
+   let err:f32=radial+h.x;
+   if(abs(err)<.000000075){
+     // Derivative of barkTurn with respect to arc length. Mirroring
+     // the four quadrants cancels the sign of the absolute values.
+     let span:f32=max(.000001,abs(a)+abs(c));
+     let w:f32=abs(c)/span;
+     let scale:f32=.25*cols*(1.+.392*(6.*w*(1.-w)-1.))*rn/(span*span);
+     return vec3f(t,h.y*scale,h.z);
+   }
    let inv:f32=1./max(.00001,rn);
    let along:f32=-signIn*((a*dx+c*dz)*inv+dy*grad);
    let slide:f32=abs(a*dz-c*dx)*inv;
@@ -1343,16 +1455,7 @@ fn carveBark(x:f32,y:f32,z:f32,dx:f32,dy:f32,dz:f32,radius:f32,height:f32,grad:f
    before=err;
    t+=step;
  }
- if(!found){return vec3f(1e8,0.,0.);}
- let eps:f32=.00004;
- let q:f32=eps/max(.00001,rn);
- // Four calls and not one in a loop. Apple's compiler unrolls such a loop wherever it is
- // copied to, and runs out of memory before a street is done (tests/dawn.mjs on a Mac).
- let u1:f32=cutDepth(a-q*c,b,c+q*a,height,cols,key,kind,amount);
- let u0:f32=cutDepth(a+q*c,b,c-q*a,height,cols,key,kind,amount);
- let v1:f32=cutDepth(a,b+eps,c,height,cols,key,kind,amount);
- let v0:f32=cutDepth(a,b-eps,c,height,cols,key,kind,amount);
- return vec3f(t,(u1-u0)/(2.*eps),(v1-v0)/(2.*eps));
+ return vec3f(1e8,0.,0.);
 }
 // The point image of a real objective, in every optical pipeline and in C.
 // Light from one point adds in intensity, so a film sample may stand at a

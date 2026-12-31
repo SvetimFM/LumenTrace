@@ -1,9 +1,9 @@
 // Only authored data belongs in an edit. Transient acceleration structures,
 // view parameters, typed arrays and rendered poses have different lifetimes.
 // A same-time pointer drag replaces one change, keeping undo inexpensive.
-import {tidy,madeKey} from './made.js?v=1f299a82ae99'
+import {tidy,madeKey} from './made.js?v=a24778a34563'
 const fields=['experiment','objects','lights','sunMode','az','alt','backdrop','rig','neon','fill','signs','power','wildlife','people','traffic',
-  'forecast','weatherStrength','past','snow','warmer','record','clouds','finish','skyMode','glow','waves','water','liquid','disp','ripple','ripples','poolDepth',
+  'forecast','weatherStrength','past','snow','warmer','record','clouds','finish','skyMode','glow','waves','seatShifts','footStops','greeting','water','liquid','disp','ripple','ripples','poolDepth',
   'glassMM','fluid','density','tilt','wetting','sheet','lightField','dabs','nextMade','loosened']
 const equal=(a,b)=>a===b||a&&b&&typeof a==='object'&&JSON.stringify(a)===JSON.stringify(b)
 // What somebody has made (dist/made.js) is journalled record by record, under the key
@@ -55,17 +55,28 @@ export function scheduleEdit(s,time,delta,before=s){
  else journal.events.splice(index,0,{time,changes})
  return s
 }
-export function replayEdits(s,time){
- if(s.journal){
-   const {initial,events}=s.journal
-   const resolved={...initial}
-   for(const e of events){
-     if(e.time>time)break
-     Object.assign(resolved,e.changes)
-   }
-   for(const key in resolved)if(!key.startsWith(MADE)&&!equal(s[key],resolved[key]))s[key]=structuredClone(resolved[key])
-   replayMade(s,resolved)
+function readJournal(s,time,clear){
+ const {initial,events}=s.journal
+ const resolved=clear?{...clear,...initial}:{...initial}
+ for(const e of events){
+   if(e.time>time)break
+   Object.assign(resolved,e.changes)
  }
+ for(const key in resolved)if(!key.startsWith(MADE)&&!equal(s[key],resolved[key]))s[key]=structuredClone(resolved[key])
+ replayMade(s,resolved)
+}
+// Two trials of the same scene can change different fields, or reuse
+// an id for two different toys. Revert keys unique to the outgoing
+// journal in the same pass as the incoming changes. Do not merge
+// either timeline or copy a current pose, camera or solver cache.
+export function swapJournal(s,next){
+ const old=s.journal
+ s.journal=next
+ readJournal(s,s.time,old?.initial)
+ return old
+}
+export function replayEdits(s,time){
+ if(s.journal)readJournal(s,time)
  if(s.paneSite){
    if(s.epoch!=null)s.paneSite.time=time
    replayEdits(s.paneSite,s.paneSite.time)
@@ -118,7 +129,7 @@ export function visitStore(limit=12){
 // Transfer authored state between tangent frames. Rebase every event as
 // well as the visible instant. A future seek must use the new origin too.
 // Only these local values belong in an orbital Gallery recipe.
-const districtKeys=['objects','nextEntity','made','nextMade','loosened','journal','plantings','planting','rainSetup','juneSetup','ox','oz','waves','ripples',
+const districtKeys=['objects','nextEntity','made','nextMade','loosened','journal','plantings','planting','rainSetup','juneSetup','ox','oz','waves','ripples','seatShifts','footStops','greeting',
  'fill','neon','traffic','people','signs','wildlife','power','forecast','weatherStrength','past','snow','warmer','record','eyes','eyesPalette','eyesSpan','eyesTime','eyesFrom','clouds']
 export function districtEdits(s){
  return structuredClone(Object.fromEntries(districtKeys.filter(k=>s[k]!=null).map(k=>[k,s[k]])))

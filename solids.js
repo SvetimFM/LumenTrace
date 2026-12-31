@@ -1,6 +1,56 @@
 // What a script has to know about the shape of a solid. The kernels read the
 // same sixteen words (optics/street.h, optics/solids.wgsl).
 
+import {packNormal,unpackNormal,skinFacet} from './skin-words.js?v=a24778a34563'
+const axisNormal=[0,0,0]
+export function spinNormal(code,m){
+ const [x,y,z]=unpackNormal(code,axisNormal)
+ return packNormal(m[0]*x+m[3]*y+m[6]*z,m[1]*x+m[4]*y+m[7]*z,m[2]*x+m[5]*y+m[8]*z)
+}
+// A rigid skin may arrive indexed. Keep the topology alongside the
+// ordinary triangles. At each pose a shared corner turns exactly once,
+// and every consumer sees the usual sixteen words in the usual order.
+const sections=new WeakMap()
+export function skinSection(out,P,N,C,index,matter){
+ let list=sections.get(out)
+ if(!list)sections.set(out,list=[])
+ list.push({first:out.length,P,N,C,index,matter,xyz:new Float64Array(P.length),normals:new Uint32Array(N.length)})
+ for(let i=0;i<index.length;i+=3){
+   const q=[]
+   skinFacet(q,0,P,N,C,index[i],index[i+1],index[i+2],matter)
+   out.push(q)
+ }
+}
+export function placedSkin(solids,word,emit,m,x,y,z,size,section=null){
+ const list=sections.get(solids)
+ if(!list)return 0
+ let next=0
+ for(const {first,P,N,C,index,matter,xyz,normals} of list){
+   if(first!==next)break
+   for(let j=0;j<N.length;j++){
+     const k=3*j,u=P[k]*size,v=P[k+1]*size,w=P[k+2]*size
+     xyz[k]=m[0]*u+m[3]*v+m[6]*w+x
+     xyz[k+1]=m[1]*u+m[4]*v+m[7]*w+y
+     xyz[k+2]=m[2]*u+m[5]*v+m[8]*w+z
+     normals[j]=spinNormal(N[j],m)
+   }
+   if(section){
+     const end=first+index.length/3
+     let i=first
+     while(i<end&&!solids[i].chart)i++
+     if(i===end){
+       section(xyz,normals,C,index,matter)
+       next=end
+       continue
+     }
+   }
+   for(let i=0;i<index.length;i+=3){
+     skinFacet(word,0,xyz,normals,C,index[i],index[i+1],index[i+2],matter)
+     emit(word,solids[next++].chart)
+   }
+ }
+ return next
+}
 // Half extents along the solid's own axes. A turned solid (22) and a limb (24)
 // name their radii first and last and half their length between them, whichever
 // way they lie.
@@ -56,15 +106,26 @@ export function anglesOf(m){
  return e<1e-6?[Math.atan2(-m[2],m[0]),m[7]<0?Math.PI/2:-Math.PI/2,0]:[Math.atan2(m[6],m[8]),Math.atan2(-m[7],e),Math.atan2(m[1],m[4])]
 }
 const own=new Float64Array(9),next=new Float64Array(9)
+function moveCorner(a,m,x,y,z,i,j,k){
+ const u=a[i],v=a[j],w=a[k]
+ a[i]=m[0]*u+m[3]*v+m[6]*w+x
+ a[j]=m[1]*u+m[4]*v+m[7]*w+y
+ a[k]=m[2]*u+m[5]*v+m[8]*w+z
+}
 // Moves the solid at i of a drawing about its foot point as the frame m says and then to
-// x, y, z. Triangles (20 and 21) take their corners along. A solid that only turns stays
+// x, y, z. Triangles (20, 21 and 26) take their corners along. A solid that only turns stays
 // upright, whatever the frame says.
 export function moveSolid(a,i,m,x=0,y=0,z=0){
- const go=(j,p=a[j],q=a[j+1],r=a[j+2])=>[m[0]*p+m[3]*q+m[6]*r+x,m[1]*p+m[4]*q+m[7]*r+y,m[2]*p+m[5]*q+m[8]*r+z]
- const type=a[i+3];[a[i],a[i+1],a[i+2]]=go(i)
+ const type=a[i+3]
+ moveCorner(a,m,x,y,z,i,i+1,i+2)
  if(type===20||type===21||type===26){
-   [a[i+4],a[i+5],a[i+6]]=go(i+4)
-   ;[a[i+8],a[i+12],a[i+13]]=go(0,a[i+8],a[i+12],a[i+13])
+   moveCorner(a,m,x,y,z,i+4,i+5,i+6)
+   moveCorner(a,m,x,y,z,i+8,i+12,i+13)
+   if(type===26){
+     a[i+7]=spinNormal(a[i+7],m)
+     a[i+14]=spinNormal(a[i+14],m)
+     a[i+15]=spinNormal(a[i+15],m)
+   }
    return a
  }
  if(!canRoll(type)&&type!==14&&type!==19){
@@ -90,9 +151,14 @@ export function themeOf(a,i=0){
  const type=a[i+3]
  return mapped(a,i)?200+readWall(a[i+15]).substance:type===3?a[i+14]>=200?a[i+14]:0:[2,7,9,21,22,24,25,26].includes(type)?a[i+10]:0
 }
+// compactBounds can promote grandchildren. The number of branch
+// nodes no longer determines the number of solids. An optional
+// camera traversal starts exactly where the packed solids end.
+export const solidEnd=a=>a[2]||a.length
+
 // Does any solid of a packed tree (streets.js) name what it is made of?
 export function named(a){
- if(a?.[0])for(let i=a[1],end=i+8*(a[0]+1);i<end;i+=16)if(themeOf(a,i)>=200)return true
+ if(a?.[0])for(let i=a[1],end=solidEnd(a);i<end;i+=16)if(themeOf(a,i)>=200)return true
  return false
 }
 // A finish keeps its measured colour with a tenth word below 1, which only
@@ -107,6 +173,9 @@ export function tinted(a,i=0,theme=themeOf(a,i)){
 }
 // The style of a mapped wall, see facadeStyles in substance.js.
 export const styleOf=(a,i=0)=>mapped(a,i)?readWall(a[i+15]).style:undefined
+// Bit 14 is spare above the two six-bit profiles. Mark canal
+// retaining walls and timber piles for the intertidal finish.
+export const MARINE=1<<14
 // The twelfth word of a turned solid. axis: 0 upright, 1 across, 2 along.
 // taper 1 is a cone, hole 0 a full body.
 export const turned=(axis=0,taper=0,hole=0)=>axis+4*Math.round(63*taper)+256*Math.round(63*hole)

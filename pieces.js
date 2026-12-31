@@ -1,8 +1,8 @@
 // The convex pieces that things are made of when they fall, and where two of them touch.
 // A piece is a body with flat sides, a ball, an egg or a round thing between two discs.
 // Only plain arithmetic and square roots, so that every machine finds the same numbers.
-import {extents,frameOf} from './solids.js?v=1f299a82ae99'
-import {hullBody} from './solid-outline.js?v=1f299a82ae99'
+import {extents,frameOf} from './solids.js?v=a24778a34563'
+import {hullBody} from './solid-outline.js?v=a24778a34563'
 const {abs,sqrt,max,min}=Math
 export const FLAT=0,BALL=1,ROUND=2,EGG=3
 let count=1
@@ -310,6 +310,208 @@ function nearestRound(p,x,y,z){
  return d
 }
 const scaled=new Float64Array(240),planes=new Float64Array(150),reach=new Float64Array(50)
+// A pair of ellipsoids, including a ball. The support radius in
+// direction n is sqrt(n·A n), where A is the rotated squared axes.
+// At first touch the centres differ by A n / hA + B n / hB.
+// Thus the normal is parallel to ((1-t) A + t B)^-1 d for just
+// one scalar t = hA / (hA + hB). A bracket still works edge-on.
+// Symmetric matrices are stored as xx, yy, zz, xy, yz, zx.
+const s1=new Float64Array(6),s2=new Float64Array(6)
+export function squaredAxes(p,out){
+ if(p.kind===BALL){
+   out[0]=out[1]=out[2]=p.r*p.r
+   out[3]=out[4]=out[5]=0
+   return
+ }
+ const m=p.m,s=p.size,a=s[0]*s[0],b=s[1]*s[1],c=s[2]*s[2]
+ for(let i=0;i<3;i++){
+   const j=(i+1)%3
+   out[i]=m[i]*m[i]*a+m[i+3]*m[i+3]*b+m[i+6]*m[i+6]*c
+   out[i+3]=m[i]*m[j]*a+m[i+3]*m[j+3]*b+m[i+6]*m[j+6]*c
+ }
+}
+function convexNormal(first,second,margin){
+ const dx=first.cx-second.cx,dy=first.cy-second.cy,dz=first.cz-second.cz
+ const l=sqrt(dx*dx+dy*dy+dz*dz)
+ if(l<1e-14){nx=nz=0;ny=1;return true}
+ nx=dx/l;ny=dy/l;nz=dz/l
+ squaredAxes(first,s1);squaredAxes(second,s2)
+ let t=.5,lo=0,hi=1,r=0,polish=false
+ let best=-Infinity,sx=nx,sy=ny,sz=nz
+ for(let k=0;k<34;k++){
+   const h=1-t,A=h*s1[0]+t*s2[0]+r,B=h*s1[1]+t*s2[1]+r,C=h*s1[2]+t*s2[2]+r
+   const D=h*s1[3]+t*s2[3],E=h*s1[4]+t*s2[4],F=h*s1[5]+t*s2[5]
+   // Cofactors give both the direction and the Newton derivatives.
+   const U=B*C-E*E,V=A*C-F*F,W=A*B-D*D,S=E*F-C*D,T=D*F-A*E,R=D*E-B*F
+   const x=U*dx+S*dy+R*dz,y=S*dx+V*dy+T*dz,z=R*dx+T*dy+W*dz
+   const scale=sqrt(x*x+y*y+z*z),det=A*U+D*S+F*R
+   if(!(scale>0&&A>0&&W>0&&det>0))break
+   nx=x/scale;ny=y/scale;nz=z/scale
+   const u=s1[0]*nx+s1[3]*ny+s1[5]*nz,v=s1[3]*nx+s1[1]*ny+s1[4]*nz,w=s1[5]*nx+s1[4]*ny+s1[2]*nz
+   const i=s2[0]*nx+s2[3]*ny+s2[5]*nz,j=s2[3]*nx+s2[1]*ny+s2[4]*nz,o=s2[5]*nx+s2[4]*ny+s2[2]*nz
+   const p=sqrt(nx*u+ny*v+nz*w),q=sqrt(nx*i+ny*j+nz*o)
+   // Any separating plane rules out contact. In deep overlap a
+   // trial can become singular. Keep the best valid plane so far.
+   const gap=dx*nx+dy*ny+dz*nz-p-q
+   if(gap>margin)return false
+   if(gap>=best-4e-15*l){best=gap;sx=nx;sy=ny;sz=nz}
+   const e=h*p-t*q
+   const K=(u*(U*i+S*j+R*o)+v*(S*i+V*j+T*o)+w*(R*i+T*j+W*o))/det
+   if(polish||abs(e)<0.00001*min(p,q)){
+     // A nonzero separation adds r I to the matrix, with
+     // r = gap hA hB / (hA + hB). Solve the two remaining
+     // equations (1-t) hA = t hB = 1 / |inverse(M) d|.
+     const L=det/scale,f=p*(h*p-L),g=q*(t*q-L)
+     if(max(abs(h*p-L),abs(t*q-L))<1e-12*max(p,q))break
+     const l=U*nx+S*ny+R*nz,m=S*nx+V*ny+T*nz,n=R*nx+T*ny+W*nz
+     const a=(u*l+v*m+w*n)/det,b=(i*l+j*m+o*n)/det
+     const a1=K+r*a,b1=K+r*b,a2=h*a,b2=t*b
+     const J=a1*b2+b1*a2
+     if(!(J>0))break
+     const dt=(f*b2-g*a2)/J
+     const move=dt>h?.8*h/dt:dt<=-t?-.8*t/dt:1
+     t+=move*dt
+     r+=move*(f*b1+g*a1)/J
+     polish=true
+     continue
+   }
+   // The derivative of the radius equation for the unnormalised
+   // inverse is proportional to -K (1/hA + 1/hB).
+   if(e>0)lo=t;else hi=t
+   const next=t+e/(K*(1/p+1/q))
+   t=next>lo&&next<hi?next:.5*(lo+hi)
+ }
+ nx=sx;ny=sy;nz=sz
+ return true
+}
+// Closest end disk. At a contact with signed gap g and outward normal
+// n, the difference from the disk to the ellipsoid centre is
+// (A + t I)v, where v=n/h, h²=n·A n and t=g h. Find t from v·A v=1.
+// At t=0 this is just the projection onto a disk in the ellipsoid's
+// metric. Eliminate the axial coordinate, leaving two radial ones.
+function diskPlane(e,o,dx,dy,dz,x,y,z,r){
+ const {ux,uy,uz}=o,wx=uy*dz-uz*dy,wy=uz*dx-ux*dz,wz=ux*dy-uy*dx
+ const A=s1
+ const square=(a,b,c,l,m,n)=>a*(A[0]*l+A[3]*m+A[5]*n)+b*(A[3]*l+A[1]*m+A[4]*n)+c*(A[5]*l+A[4]*m+A[2]*n)
+ const i=square(dx,dy,dz,dx,dy,dz),j=square(wx,wy,wz,wx,wy,wz),k=square(ux,uy,uz,ux,uy,uz)
+ const b=square(dx,dy,dz,wx,wy,wz),p=square(dx,dy,dz,ux,uy,uz),q=square(wx,wy,wz,ux,uy,uz)
+ const X=dx*x+dy*y+dz*z,Y=wx*x+wy*y+wz*z,Z=ux*x+uy*y+uz*z
+ let t=0,last=0,old=0
+ for(let step=0;step<15;step++){
+   const h=1/(k+t),a=i+t-p*p*h,d=j+t-q*q*h,c=b-p*q*h
+   const u=X-p*Z*h,v=Y-q*Z*h
+   // The disk point Q=(I+μC)⁻¹(u,v), C=[a c;c d], either lies
+   // inside at μ=0 or has length r. Newton on 1/|Q| is monotone.
+   let ex=u,ey=v,m=0,U=0,V=0
+   if(!r){
+     const det=a*d-c*c
+     ex=ey=0;U=(d*u-c*v)/det;V=(a*v-c*u)/det
+   }else if(u*u+v*v>r*r){
+     for(let iter=0;iter<16;iter++){
+       const L=1+m*a,N=1+m*d,M=m*c,det=L*N-M*M
+       ex=(N*u-M*v)/det;ey=(L*v-M*u)/det
+       const r2=ex*ex+ey*ey,err=sqrt(r2)/r-1
+       if(abs(err)<1e-13)break
+       const dot=(a*d-c*c)*m
+       const rate=(a+dot)*ex*ex+2*c*ex*ey+(d+dot)*ey*ey
+       m+=err*r2*det/rate
+     }
+     U=m*ex;V=m*ey
+   }
+   const W=(Z-p*U-q*V)*h,L=U*U+V*V+W*W
+   if(!(L>0))return false
+   const norm=sqrt(L),g=sqrt(i*U*U+j*V*V+k*W*W+2*(b*U*V+p*U*W+q*V*W))
+   nx=(U*dx+V*wx+W*ux)/norm;ny=(U*dy+V*wy+W*uy)/norm;nz=(U*dz+V*wz+W*uz)/norm
+   Q[0]=ex*dx+ey*wx;Q[1]=ex*dy+ey*wy;Q[2]=ex*dz+ey*wz
+   if(abs(g-1)<1e-12)break
+   // First step from the derivative at zero, then secants. For a
+   // deep overlap keep the last positive definite metric.
+   const gap=1-1/g
+   const next=t+(step&&gap!==old?gap*(t-last)/(old-gap):gap*g*g*g/L)
+   if(next<=-.98*e.r*e.r)break
+   last=t;old=gap;t=next
+ }
+ return true
+}
+// The support of a drum switches ends at the normal to its side.
+// Optimising across that jump can put the contact at the far end of
+// a long post. Solve separately on a flat end, the side and a rim.
+function eggDrum(e,o,margin){
+ const {ux,uy,uz,half,r0,r1}=o
+ const x=e.cx-o.cx,y=e.cy-o.cy,z=e.cz-o.cz,ax=x*ux+y*uy+z*uz
+ const A=s1
+ squaredAxes(e,A)
+ const qx=A[0]*ux+A[3]*uy+A[5]*uz,qy=A[3]*ux+A[1]*uy+A[4]*uz,qz=A[5]*ux+A[4]*uy+A[2]*uz
+ const H=sqrt(ux*qx+uy*qy+uz*qz),cap=abs(ax)-half-H
+ if(cap>margin)return false
+ const X=x-ax*ux,Y=y-ax*uy,Z=z-ax*uz
+ // Unit radial vector d, tangent w and side normal n=c d+s u.
+ // Maximise n·(E−O)−h(n)−c R. Its derivative around the axis,
+ // divided by c, is w·P with P=E−O−A n/h. The second derivative
+ // also knows the curvature of the ellipsoid in that direction.
+ const l=sqrt(4*half*half+(r0-r1)*(r0-r1)),c=2*half/l,s=(r0-r1)/l,R=.5*(r0+r1)
+ let a=X,b=Y,d=Z,m=sqrt(X*X+Y*Y+Z*Z)
+ if(m<1e-12){
+   if(abs(ux)<.8){a=0;b=uz;d=-uy}else{a=-uy;b=ux;d=0}
+   m=sqrt(a*a+b*b+d*d)
+ }
+ a/=m;b/=m;d/=m
+ let bestGap=-Infinity,foot=0,dx=a,dy=b,dz=d
+ for(let i=0;i<50;i++){
+   const wx=uy*d-uz*b,wy=uz*a-ux*d,wz=ux*b-uy*a
+   const u=c*a+s*ux,v=c*b+s*uy,w=c*d+s*uz
+   const iX=A[0]*u+A[3]*v+A[5]*w,iY=A[3]*u+A[1]*v+A[4]*w,iZ=A[5]*u+A[4]*v+A[2]*w
+   const h=sqrt(u*iX+v*iY+w*iZ),gap=u*x+v*y+w*z-h-c*R
+   if(gap>margin)return false
+   const along=(wx*iX+wy*iY+wz*iZ)/h,t=wx*X+wy*Y+wz*Z-along
+   if(gap>=bestGap-2e-14){
+     dx=a;dy=b;dz=d;bestGap=gap
+     foot=ax-(u*qx+v*qy+w*qz)/h-s*gap
+   }else{
+     // Halve an overshoot along the circle.
+     a+=dx;b+=dy;d+=dz
+     const f=1/sqrt(a*a+b*b+d*d)
+     a*=f;b*=f;d*=f
+     continue
+   }
+   const rad=a*X+b*Y+d*Z-(a*iX+b*iY+d*iZ)/h
+   if(abs(t)<1e-13&&rad>0)break
+   const ww=wx*(A[0]*wx+A[3]*wy+A[5]*wz)+wy*(A[3]*wx+A[1]*wy+A[4]*wz)+wz*(A[5]*wx+A[4]*wy+A[2]*wz)
+   const curvature=rad+c*(ww-along*along)/h
+   const step=t/max(1e-18,curvature),inv=1/sqrt(1+step*step)
+   a=(a+step*wx)*inv;b=(b+step*wy)*inv;d=(d+step*wz)*inv
+ }
+ // The side solution is exact between the ends. Near an end the
+ // maximum can also be on a disk. Compare valid supporting planes.
+ let aX=c*dx+s*ux,aY=c*dy+s*uy,aZ=c*dz+s*uz
+ const axial=max(-half,min(half,foot)),width=R-s*axial/c
+ ox=o.cx+axial*ux+width*dx;oy=o.cy+axial*uy+width*dy;oz=o.cz+axial*uz+width*dz
+ for(let end=-1;end<=1;end+=2){
+   const k=end*half,t=end>0?r1:r0,J=t*t,d=end*ax-half
+   if(d+H<min(0,bestGap)&&end*s>=0&&end*foot<half)continue
+   const px=X-end*(qx/H-H*ux),py=Y-end*(qy/H-H*uy),pz=Z-end*(qz/H-H*uz)
+   if(d>=0&&px*px+py*py+pz*pz<=J){
+     if(d-H>bestGap){
+       bestGap=d-H;aX=end*ux;aY=end*uy;aZ=end*uz
+       ox=o.cx+px+k*ux;oy=o.cy+py+k*uy;oz=o.cz+pz+k*uz
+     }
+     if(d>=H||end*s>=0)continue
+   }
+   // A disk is an ellipsoid with zero extent along the axis. Its
+   // separating plane counts only on the exposed side of this rim.
+   if(!diskPlane(e,o,dx,dy,dz,x-k*ux,y-k*uy,z-k*uz,t))continue
+   const dot=nx*ux+ny*uy+nz*uz
+   if(end*(dot-s)<=0)continue
+   const ex=o.cx+k*ux+Q[0],ey=o.cy+k*uy+Q[1],ez=o.cz+k*uz+Q[2]
+   side(e,-nx,-ny,-nz,P)
+   const gap=nx*(P[0]-ex)+ny*(P[1]-ey)+nz*(P[2]-ez)
+   if(gap<=bestGap)continue
+   bestGap=gap;aX=nx;aY=ny;aZ=nz
+   ox=ex;oy=ey;oz=ez
+ }
+ nx=aX;ny=aY;nz=aZ
+ return bestGap<=margin
+}
 // Where the pieces A and B touch or will within `margin`. Fills `touch`.
 export function meet(A,B,margin){
  touch.n=0
@@ -346,18 +548,10 @@ export function meet(A,B,margin){
      const a=nx/s[0],b=ny/s[1],c=nz/s[2],l=sqrt(a*a+b*b+c*c),X=ox*s[0],Y=oy*s[1],Z=oz*s[2]
      nx=(m[0]*a+m[3]*b+m[6]*c)/l;ny=(m[1]*a+m[4]*b+m[7]*c)/l;nz=(m[2]*a+m[5]*b+m[8]*c)/l
      ox=e.cx+m[0]*X+m[3]*Y+m[6]*Z;oy=e.cy+m[1]*X+m[4]*Y+m[7]*Z;oz=e.cz+m[2]*X+m[5]*Y+m[8]*Z
-   }else{
-     // Climb to the direction in which they are farthest apart.
-     let x=e.cx-o.cx,y=e.cy-o.cy,z=e.cz-o.cz;const far=sqrt(x*x+y*y+z*z)||1
-     nx=x/far;ny=y/far;nz=z/far;if(x===0&&y===0&&z===0)ny=1
-     for(let k=0;k<10;k++){
-       side(e,-nx,-ny,-nz,P);side(o,nx,ny,nz,Q)
-       x=P[0]-Q[0];y=P[1]-Q[1];z=P[2]-Q[2]
-       const d=x*nx+y*ny+z*nz;x=nx*far+x-d*nx;y=ny*far+y-d*ny;z=nz*far+z-d*nz
-       const l=sqrt(x*x+y*y+z*z);nx=x/l;ny=y/l;nz=z/l
-     }
+   }else if(o.kind===BALL||o.kind===EGG){
+     if(!convexNormal(e,o,margin))return 0
      side(o,nx,ny,nz,Q);ox=Q[0];oy=Q[1];oz=Q[2]
-   }
+   }else if(!eggDrum(e,o,margin))return 0
    side(e,-nx,-ny,-nz,P)
    const d=(P[0]-ox)*nx+(P[1]-oy)*ny+(P[2]-oz)*nz
    if(d>margin)return 0

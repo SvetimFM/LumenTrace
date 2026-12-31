@@ -1,4 +1,4 @@
-import {um,nm,grey,step,look,cells,core,strand,beds,felt,grid,wave,layer,helix,cellulose,shared} from './ladder-forms.js?v=1f299a82ae99'
+import {um,nm,grey,step,look,cells,core,strand,beds,felt,grid,wave,layer,helix,cellulose,shared} from './ladder-forms.js?v=a24778a34563'
 // Ladders of everything that has grown: wood, leaves, grass, bark, cloth,
 // leather, hair and bread. dist/ladder.js says what a level is.
 const mm=1e-3
@@ -415,6 +415,14 @@ export const ladders={
    wave(.0085,{sharp:1.6,octaves:2,relief:.14,echo:.1,mass:.5}))
  ]
 }
+// Plaits are made of split stems. Below the strip use the same
+// model of the plant as for the whole reeds on a roof.
+ladders['straw-braid']=[
+ step('Plaited strips',[[2.2*mm,3.6*mm],'one strip'],'drawn','braid','Strips pass over two neighbours and under the next two. The raised edges form diagonal ribs.',
+  grid(2200,{turn:0,wall:.06,shift:1,tall:1.64,corner:.16,relief:.52,rest:grey(.54),spread:.2,echo:-.36}),
+  layer(1180,{turn:59,duty:.43,bend:.12,tall:6,relief:.15,rest:grey(.90)})),
+ ...ladders.thatch.slice(1)
+]
 // Where the numbers come from. Where a level says 'drawn', the size is typical
 // and the title only says who describes the thing.
 export const sources={...shared,
@@ -427,6 +435,7 @@ export const sources={...shared,
  weathering:'Feist and Hon 1984, in The Chemistry of Solid Wood, describe weathering. Sizes typical',
  cedar:'IAWA list of features of softwoods 2004, IAWA J. 25, 1. Sizes typical of western red cedar',
  larch:'IAWA list of features of softwoods 2004, IAWA J. 25, 1. Sizes typical of larch and pine',
+ braid:'Assumed strip widths for the hat and its magnified view',
  reed:'Typical of common reed, Phragmites australis, no single measurement',
  silica:'Lau et al. 1978, Can. J. Bot. 56, 1696, describe silica in the skin of reed. Size typical',
  stonecrop:'Typical of biting stonecrop, Sedum acre, no single measurement',

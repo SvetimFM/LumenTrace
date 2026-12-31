@@ -1,12 +1,12 @@
 // Making by hand: say what should stand there and it stands there. Tap what was made
 // and move it, turn it, size it, colour it, copy it or take it away. Everything here
 // writes records of scene.made (dist/made.js), like a sentence or a script does.
-import * as made from './made.js?v=1f299a82ae99'
-import {editMade,meant,arrange,colours} from './made-agent.js?v=1f299a82ae99'
-import {tapped,pending,REST} from './made-static.js?v=1f299a82ae99'
-import {frameBasis,lensCentre} from './spatial.js?v=1f299a82ae99'
-import {filmScale} from './world.js?v=1f299a82ae99'
-import {drawn,drawing,areaRecord,lineRecord,rowRecords} from './make-tools.js?v=1f299a82ae99'
+import * as made from './made.js?v=a24778a34563'
+import {editMade,meant,arrange,colours} from './made-agent.js?v=a24778a34563'
+import {tapped,pending,REST} from './made-static.js?v=a24778a34563'
+import {frameBasis,lensCentre} from './spatial.js?v=a24778a34563'
+import {filmScale} from './world.js?v=a24778a34563'
+import {drawn,drawing,areaRecord,lineRecord,rowRecords} from './make-tools.js?v=a24778a34563'
 const {max,min,hypot,round,floor,PI,cos,sin,abs}=Math
 
 const css=`
@@ -18,6 +18,7 @@ const css=`
 #makeLayer button{font:inherit;color:inherit;background:none;border:0;border-radius:10px;min-width:40px;min-height:40px;padding:0 9px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 #makeLayer button:hover,#makeLayer button:focus-visible{background:rgba(255,255,255,.14);outline:none}
 #makeLayer button:focus-visible{box-shadow:0 0 0 2px #ffd76a}
+#makeLayer .bar button[aria-pressed=true]{background:#ffab76;color:#23180f}
 #makeLayer button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 #makeLayer .bar .name{padding:0 10px 0 8px;font-weight:600;white-space:nowrap;max-width:14em;overflow:hidden;text-overflow:ellipsis}
 #makeLayer .bar .name.said{max-width:30em;font-weight:500}
@@ -47,6 +48,7 @@ const css=`
 @media (prefers-reduced-motion:no-preference){#makeLayer .bar,#makeLayer .panel{transition:opacity .12s}}
 `
 const glyph={
+ water:'<svg viewBox="0 0 24 24"><path d="M12 2C9 7 5 11 5 14a7 7 0 0 0 14 0c0-3-4-7-7-12Z M8.5 14a3.5 3.5 0 0 0 3.5 3.5"/></svg>',
  move:'<svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>',
  left:'<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4.5h4.5"/></svg>',
  right:'<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-3-6.2M20 4v4.5h-4.5"/></svg>',
@@ -122,6 +124,14 @@ function studio(world){
    const line=list=>'M'+list.map(i=>pts[i][0].toFixed(1)+' '+pts[i][1].toFixed(1)).join('L')
    outline.setAttribute('d',line([0,1,2,3,0])+line([4,5,6,7,4])+[0,1,2,3].map(i=>line([i,i+4])).join(''))
    if(!bar)buildBar()
+   const control=made.makerOf(r.what)?.control
+   if(control){
+     const b=bar.querySelector('[data-act="'+control.icon+'"]'),on=control.on(r)
+     if(b&&b.getAttribute('aria-pressed')!==String(on)){
+       b.setAttribute('aria-pressed',String(on))
+       b.title=(on?'Turn off ':'Turn on ')+control.label.toLowerCase()
+     }
+   }
    const [w]=size(),top=min(...pts.map(p=>p[1])),mid=(min(...pts.map(p=>p[0]))+max(...pts.map(p=>p[0])))/2
    bar.hidden=false
    const half=bar.offsetWidth/2+8
@@ -148,6 +158,15 @@ function studio(world){
      return b
    }
    bar.append(Object.assign(document.createElement('span'),{className:'name'}))
+   // A switch operates the selected object in place. The same edit
+   // journal drives a live intervention, playback and subsequent seeks.
+   const control=made.makerOf(record()?.what)?.control
+   if(control)button(control.icon,control.label,()=>{
+     const id=chosen,r=record()
+     if(!r)return
+     world.act(s=>{made.change(s,id,control.patch(r,s))})
+     show();world.redraw(true)
+   })
    const grip=button('move','Drag to move')
    grip.classList.add('grip')
    grip.onpointerdown=e=>{
@@ -277,7 +296,7 @@ function studio(world){
    if(tool==='house'){
      // Every house has its own people and its own face.
      first={...first,does:{seed:1+floor(Math.random()*1e6)}}
-     const home=await import('./made-house.js?v=1f299a82ae99').catch(()=>null)
+     const home=await import('./made-house.js?v=a24778a34563').catch(()=>null)
      people=home?.dwellers?.(made.tidy({id:(s.nextMade??1),...first}))??[]
    }
    world.change(s=>{ids=made.add(s,[first,...people])})
@@ -287,7 +306,7 @@ function studio(world){
  // The style of the place: the culture of where the camera stands, if the map knows.
  async function styleHere(s){
    try{
-     const {cultureAt}=await import('./cultures.js?v=1f299a82ae99'),c=s.lat!=null?cultureAt(s.lat,s.lon):null
+     const {cultureAt}=await import('./cultures.js?v=a24778a34563'),c=s.lat!=null?cultureAt(s.lat,s.lon):null
      await made.ready(['house:plain'])
      // The house maker names its styles after the cultures.
      const word=c?.name.toLowerCase().replace(/[^a-z0-9]+/g,'-'),known=made.offer('house').find(n=>n.id===word||n.name===word||n.name===c?.name)
@@ -347,7 +366,7 @@ function studio(world){
    // What somebody took along from here before comes back as it was.
    const packed=list.find(f=>/\.json$/i.test(f.name))
    if(packed&&list.length===1){
-     const {openFile}=await import('./take.js?v=1f299a82ae99'),got=openFile(await packed.text())
+     const {openFile}=await import('./take.js?v=a24778a34563'),got=openFile(await packed.text())
      if(got.error){say(got.error);return}
      await made.ready(got.made)
      let ids=[]
@@ -360,7 +379,7 @@ function studio(world){
    if(!wanted.length){say('This is a file that Lumen can not build from. A GLB, glTF, OBJ, STL or PLY model works, and a picture.');return}
    const others=new Map()
    for(const f of list)if(!wanted.includes(f)||main.length>1&&/\.(bin|mtl)$/i.test(f.name))others.set(f.name,new Uint8Array(await f.arrayBuffer()))
-   const {bring}=await import('./made-mesh.js?v=1f299a82ae99')
+   const {bring}=await import('./made-mesh.js?v=a24778a34563')
    for(const f of wanted.slice(0,8)){
      say('Reading '+f.name+' …')
      const got=await bring(f.name,new Uint8Array(await f.arrayBuffer()),others,picture).catch(error=>({error:'This file could not be read: '+(error.message||'it is not what its name says')+'.'}))
@@ -437,13 +456,13 @@ function studio(world){
    if(!s?.made?.length){say('Nothing is made here yet.');return}
    if(how==='link'){
      // A link holds some thousand numbers. More than that goes into a file.
-     const {linkTo}=await import('./share.js?v=1f299a82ae99'),link=linkTo(s,location.href)
+     const {linkTo}=await import('./share.js?v=a24778a34563'),link=linkTo(s,location.href)
      if(!link){say('That is more than a link can carry. Take it as a file instead.');return}
      try{await navigator.clipboard.writeText(link);say('The link is copied. It opens this place with all '+s.made.length+' things.')}
      catch{history.replaceState(history.state,'',link);say('The address of this page is the link now. Copy it from there.')}
      return
    }
-   const {madeGlb,madeFile}=await import('./take.js?v=1f299a82ae99'),name=(s.name||s.key||'lumen').toString().toLowerCase().replace(/[^a-z0-9]+/g,'-')
+   const {madeGlb,madeFile}=await import('./take.js?v=a24778a34563'),name=(s.name||s.key||'lumen').toString().toLowerCase().replace(/[^a-z0-9]+/g,'-')
    if(how==='file'){
      const text=madeFile(s)
      if(text.error){say(text.error);return}

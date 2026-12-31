@@ -4,9 +4,10 @@
 // another with the forces of the step before (soft contacts and a second pass that takes
 // back what pushed them apart, after E. Catto, "Solver2D", 2024). Nothing here asks the
 // clock or a random number: the same start gives the same end, bit by bit.
-import {put,boxOf,meet,ground,touch,together,shifted,FLAT,BALL,ROUND,EGG} from './pieces.js?v=1f299a82ae99'
+import {put,boxOf,meet,ground,touch,together,shifted,FLAT,BALL,ROUND,EGG} from './pieces.js?v=a24778a34563'
 const {abs,sqrt,max,min,PI}=Math
-import {TICK,turnOf} from './throw.js?v=1f299a82ae99'
+import {discOf,skim,advanceDisc} from './skimming.js?v=a24778a34563'
+import {TICK,turnOf} from './throw.js?v=a24778a34563'
 export {TICK,turnOf}
 const PARTS=4,h=TICK/PARTS
 // Below this speed (m/s) nothing bounces: gravity gives a resting thing as much in a step.
@@ -18,11 +19,14 @@ const [still0,still1,still2]=soft(120,10),[both0,both1,both2]=soft(60,10)
 const PUSH=3
 // A row of S, one for each body that moves in this step.
 const W=32,V=0,O=3,D=6,Qt=9,IM=13,II=14,DR=20
+// The last three slots measure work once at the start of each tick.
+// Substeps reuse the first work slot for large overlap corrections.
+const LINK=29,BEFORE=30,AFTER=31,RELAX=30
 // A row of C, one for each point where two touch.
 const N=66
 const key=(a,b)=>a*67108864+b
 
-export function createRigid({gravity=9.80665,near=()=>[],land=null,water=null,pair=()=>({rub:.5,bounce:0,roll:0}),air=1.2}={}){
+export function createRigid({gravity=9.80665,near=()=>[],land=null,water=null,immersion=null,pair=()=>({rub:.5,bounce:0,roll:0}),air=1.2}={}){
  let S=new Float64Array(W*64),C=new Float64Array(N*256),rows=0
  let bodies=[],awake=[],names=1,tick=0,order=[],held=[],ties=[]
  const known=new Map(),hits=[],stats={awake:0,points:0,pairs:0}
@@ -39,6 +43,7 @@ export function createRigid({gravity=9.80665,near=()=>[],land=null,water=null,pa
      q,m:new Float64Array(9),v:[...v],w:[...w],far:max(...pieces.map(p=>p.far)),wide:0,asleep:false,calm:0,stay:new Float64Array(8),heap:0,row:0,box:new Float64Array(6),close:null,closeBox:new Float64Array(6),
      even:max(inertia[0],inertia[3],inertia[5])-min(inertia[0],inertia[3],inertia[5])<1e-6*inertia[0]&&abs(inertia[1])+abs(inertia[2])+abs(inertia[4])<1e-6*inertia[0],
      touched:false,wet:0,displaced:displaced??own?.volume??mass/density,fx:0,fy:0,fz:0,tx:0,ty:0,tz:0}
+   if(water&&pieces.length===1&&pieces[0].kind===EGG)b.disc=discOf(b,pieces[0])
    frame(b);place(b)
    b.wide=PI*(b.displaced*3/(4*PI))**(2/3)
    bodies.push(b);order.push(b)
@@ -99,7 +104,7 @@ export function createRigid({gravity=9.80665,near=()=>[],land=null,water=null,pa
  const speedOf=b=>sqrt(b.v[0]*b.v[0]+b.v[1]*b.v[1]+b.v[2]*b.v[2])+sqrt(b.w[0]*b.w[0]+b.w[1]*b.w[1]+b.w[2]*b.w[2])*b.far
  function step(){
    hits.length=0;rows=0;awake=[];tick++
-   for(const b of bodies)if(!b.asleep){b.quick=b.kinematic?0:speedOf(b)*TICK+.004+gravity*TICK*TICK;load(b)}
+   for(const b of bodies)if(!b.asleep){b.quick=speedOf(b)*TICK+(b.kinematic?0:.004+gravity*TICK*TICK);load(b)}
    if(!awake.length&&!held.length){stats.awake=stats.points=stats.pairs=0;return hits}
    for(const t of held)wake(t.b)
    pairs()
@@ -308,14 +313,24 @@ export function createRigid({gravity=9.80665,near=()=>[],land=null,water=null,pa
    for(let part=0;part<PARTS;part++){
      for(let i=0;i<count;i++){
        const b=awake[i],o=b.row;if(b.kinematic)continue
-       if(!b.even)gyrate(b,o)
+       if(!b.even&&!b.disc)gyrate(b,o)
+       if(b.disc?.water){
+         matrixInto(S[o+9],S[o+10],S[o+11],S[o+12],mm)
+         skim(b,S,o,mm,part*h,h)
+       }
        S[o]+=h*b.fx;S[o+1]+=h*(b.fy-gravity);S[o+2]+=h*b.fz
        S[o+3]+=h*b.tx;S[o+4]+=h*b.ty;S[o+5]+=h*b.tz
      }
-     warm()
-     hold();press(true)
+     if(!part&&rows)predict();else warm()
+     if(rows)for(const b of awake)S[b.row+RELAX]=0
+     hold()
+     const strong=press(true)
      move()
      hold(false);press(false)
+     // A correction fast enough to count as a new impact can leave
+     // pressure on a neighbouring contact. Relax those rows once
+     // more without moving anything or repeating the position bias.
+     if(strong)press(false,true)
    }
    bounce()
  }
@@ -345,23 +360,77 @@ export function createRigid({gravity=9.80665,near=()=>[],land=null,water=null,pa
    const q=k*S[b+IM];S[b]+=q*x;S[b+1]+=q*y;S[b+2]+=q*z
    S[b+3]+=k*C[i+3];S[b+4]+=k*C[i+4];S[b+5]+=k*C[i+5]
  }
- function warm(){
-   for(let r=0;r<rows;r++){
-     const o=N*r,a=C[o],b=C[o+1]
-     if(C[o+22])push(o,a,b,C[o+22],C[o+2],C[o+3],C[o+4],o+35)
-     if(C[o+23])push(o,a,b,C[o+23],C[o+11],C[o+12],C[o+13],o+41)
-     if(C[o+24])push(o,a,b,C[o+24],C[o+14],C[o+15],C[o+16],o+47)
-     if(C[o+53])twist(a,b,C[o+54],C[o+55],C[o+56])
+ // A cached impulse predicts support at rest. Just after an impact
+ // the same impulse can do positive work on the next tick. Measure
+ // its work on each connected set before using that prediction.
+ function warmGroup(a){
+   while(S[a+LINK]!==a){S[a+LINK]=S[S[a+LINK]+LINK];a=S[a+LINK]}
+   return a
+ }
+ // Generalised impulse dotted with the surface velocity. Include
+ // static friction, rolling resistance and driven surfaces in the
+ // same frame as press().
+ function powerAt(a,i,o,x,y,z){
+   return S[a]*x+S[a+1]*y+S[a+2]*z+
+     S[a+3]*(C[i+1]*z-C[i+2]*y+C[o+54])+
+     S[a+4]*(C[i+2]*x-C[i]*z+C[o+55])+
+     S[a+5]*(C[i]*y-C[i+1]*x+C[o+56])
+ }
+ function work(o,a,b){
+   const n=C[o+22],t=C[o+23],s=C[o+24]
+   const x=n*C[o+2]+t*C[o+11]+s*C[o+14],y=n*C[o+3]+t*C[o+12]+s*C[o+15],z=n*C[o+4]+t*C[o+13]+s*C[o+16]
+   const driven=C[o+62]?C[o+59]*x+C[o+60]*y+C[o+61]*z:0
+   return (b?powerAt(b,o+8,o,x,y,z):driven)-powerAt(a,o+5,o,x,y,z)
+ }
+ function stored(o){
+   return C[o+22]||C[o+23]||C[o+24]||C[o+54]||C[o+55]||C[o+56]
+ }
+ function predict(){
+   for(const b of awake){const o=b.row;S[o+LINK]=o;S[o+BEFORE]=S[o+AFTER]=0}
+   for(let o=0;o<N*rows;o+=N){
+     if(C[o+58]||!stored(o))continue
+     const a=warmGroup(C[o]),b=warmGroup(C[o+1])
+     S[max(a,b)+LINK]=min(a,b)
    }
+   for(let o=0;o<N*rows;o+=N)if(stored(o)){
+     const a=C[o],b=C[o+1],group=warmGroup(S[a+IM]?a:b)
+     S[group+BEFORE]+=work(o,a,b)
+   }
+   warm()
+   for(let o=0;o<N*rows;o+=N)if(stored(o)){
+     const a=C[o],b=C[o+1],group=warmGroup(S[a+IM]?a:b)
+     S[group+AFTER]+=work(o,a,b)
+   }
+   // Work at scale f is f·before + f²·(after−before)/2.
+   // If the full guess adds energy, minimise that quadratic on [0,1].
+   for(let o=0;o<N*rows;o+=N)if(stored(o)){
+     const a=C[o],b=C[o+1],group=warmGroup(S[a+IM]?a:b)
+     const before=S[group+BEFORE],after=S[group+AFTER]
+     if(before+after<=0)continue
+     const f=before<0?before/(before-after):0
+     applyGuess(o,a,b,f-1)
+     C[o+22]*=f;C[o+23]*=f;C[o+24]*=f;C[o+54]*=f;C[o+55]*=f;C[o+56]*=f
+   }
+ }
+ function applyGuess(o,a,b,f){
+   if(C[o+22])push(o,a,b,f*C[o+22],C[o+2],C[o+3],C[o+4],o+35)
+   if(C[o+23])push(o,a,b,f*C[o+23],C[o+11],C[o+12],C[o+13],o+41)
+   if(C[o+24])push(o,a,b,f*C[o+24],C[o+14],C[o+15],C[o+16],o+47)
+   if(C[o+53])twist(a,b,f*C[o+54],f*C[o+55],f*C[o+56])
+ }
+ function warm(){
+   for(let o=0;o<N*rows;o+=N)applyGuess(o,C[o],C[o+1],1)
  }
  function twist(a,b,x,y,z){
    const i=a+II;S[a+3]-=S[i]*x+S[i+1]*y+S[i+2]*z;S[a+4]-=S[i+1]*x+S[i+3]*y+S[i+4]*z;S[a+5]-=S[i+2]*x+S[i+4]*y+S[i+5]*z
    if(!b)return
    const j=b+II;S[b+3]+=S[j]*x+S[j+1]*y+S[j+2]*z;S[b+4]+=S[j+1]*x+S[j+3]*y+S[j+4]*z;S[b+5]+=S[j+2]*x+S[j+4]*y+S[j+5]*z
  }
- function press(biased){
+ function press(biased,relax=false){
+   let strong=false
    for(let r=0;r<rows;r++){
      const o=N*r,a=C[o],b=C[o+1],nx=C[o+2],ny=C[o+3],nz=C[o+4]
+     if(relax&&!S[a+RELAX]&&(!b||!S[b+RELAX]))continue
      // The gap now: it was measured at the start of the step.
      let x=C[o+29],y=C[o+30],z=C[o+31]
      let s=C[o+21]-(S[a+6]+S[a+20]*x+S[a+21]*y+S[a+22]*z)*nx-(S[a+7]+S[a+23]*x+S[a+24]*y+S[a+25]*z)*ny-(S[a+8]+S[a+26]*x+S[a+27]*y+S[a+28]*z)*nz
@@ -374,6 +443,7 @@ export function createRigid({gravity=9.80665,near=()=>[],land=null,water=null,pa
      let bias=0,ms=1,is=0
      if(s>0)bias=s/h
      else if(biased){if(C[o+58]){bias=max(still0*s,-PUSH);ms=still1;is=still2}else{bias=max(both0*s,-PUSH);ms=both1;is=both2}}
+     if(bias< -DULL){S[a+RELAX]=1;if(b)S[b+RELAX]=1;strong=true}
      const old=C[o+22];let now=old-C[o+17]*ms*(vn+bias)-is*old
      if(now<0)now=0
      // Either pass may be the one that first stops it.
@@ -402,6 +472,7 @@ export function createRigid({gravity=9.80665,near=()=>[],land=null,water=null,pa
        C[o+54]=p;C[o+55]=q;C[o+56]=r;twist(a,b,p-p0,q-q0,r-r0)
      }
    }
+   return strong
  }
  function bounce(){
    for(let r=0;r<rows;r++){
@@ -424,10 +495,14 @@ export function createRigid({gravity=9.80665,near=()=>[],land=null,water=null,pa
      if(!b.touched&&!b.kinematic){const k=.5*h*h;S[o+6]-=k*b.fx;S[o+7]-=k*(b.fy-gravity);S[o+8]-=k*b.fz}
      const x=S[o+3],y=S[o+4],z=S[o+5]
      if(!x&&!y&&!z)continue
-     const q0=S[o+9],q1=S[o+10],q2=S[o+11],q3=S[o+12],k=.5*h
-     let a=q0+k*(-x*q1-y*q2-z*q3),c=q1+k*(x*q0+y*q3-z*q2),d=q2+k*(y*q0+z*q1-x*q3),e=q3+k*(z*q0+x*q2-y*q1)
-     const l=1/sqrt(a*a+c*c+d*d+e*e);a*=l;c*=l;d*=l;e*=l
-     S[o+9]=a;S[o+10]=c;S[o+11]=d;S[o+12]=e
+     if(b.disc)advanceDisc(b.disc,S,o,h)
+     else{
+       const q0=S[o+9],q1=S[o+10],q2=S[o+11],q3=S[o+12],k=.5*h
+       let a=q0+k*(-x*q1-y*q2-z*q3),c=q1+k*(x*q0+y*q3-z*q2),d=q2+k*(y*q0+z*q1-x*q3),e=q3+k*(z*q0+x*q2-y*q1)
+       const l=1/sqrt(a*a+c*c+d*d+e*e);a*=l;c*=l;d*=l;e*=l
+       S[o+9]=a;S[o+10]=c;S[o+11]=d;S[o+12]=e
+     }
+     const a=S[o+9],c=S[o+10],d=S[o+11],e=S[o+12]
      // How far it has turned in this step, less nothing at all: R(q) R(q0)t - 1.
      const [p0,p1,p2,p3]=b.q
      const w=a*p0+c*p1+d*p2+e*p3,X=-a*p1+c*p0-d*p3+e*p2,Y=-a*p2+c*p3+d*p0-e*p1,Z=-a*p3-c*p2+d*p1+e*p0
@@ -493,33 +568,64 @@ export function createRigid({gravity=9.80665,near=()=>[],land=null,water=null,pa
  // moves through it.
  function swim(b){
    const w=water(b.x,b.z,b);b.wet=0
-   if(!w||b.box[1]>w.height)return
+   if(b.disc){
+     const q=b.disc
+     q.entry=null
+     q.water=w&&abs(b.y-w.height)<=b.far+b.quick?w:null
+     if(!w||!q.water&&b.y>w.height)q.touch=false
+   }
+   if(!w)return
+   const dx=w.dx??0,dz=w.dz??0
+   if(b.box[1]>w.height+b.far*(abs(dx)+abs(dz)))return
    let V=0,x=0,y=0,z=0,all=0
-   for(const p of b.pieces){const c=under(p,w);all+=c[4];if(c[0]>0){V+=c[0];x+=c[0]*c[1];y+=c[0]*c[2];z+=c[0]*c[3]}}
+   for(const p of b.pieces){const c=under(p,w.height,b,dx,dz);all+=c[4];if(c[0]>0){V+=c[0];x+=c[0]*c[1];y+=c[0]*c[2];z+=c[0]*c[3]}}
    if(V<=0)return
    x/=V;y/=V;z/=V
    const scale=b.displaced/all,wet=min(1,V/all),rho=w.density??1000,vol=V*scale,o=b.row
    b.wet=wet
    // Water that has to get out of the way moves along.
    const heavy=b.mass+.5*rho*vol,lift=rho*gravity*vol,u=w.vx??0,v=w.vz??0
-   const sx=S[o]-u,sy=S[o+1]-(w.vy??0),sz=S[o+2]-v,s=sqrt(sx*sx+sy*sy+sz*sz),area=b.wide*wet
+   // While planing, the broad face already has a pressure term.
+   // Only the thin edge contributes to residual form drag.
+   const sx=S[o]-u,sy=S[o+1]-(w.vy??0),sz=S[o+2]-v,s=sqrt(sx*sx+sy*sy+sz*sz),area=(b.disc&&wet<.98?PI*b.disc.r*b.disc.h:b.wide)*wet
    const k=.5*rho*.6*area*s/heavy,slow=(1-1/(1+k*TICK))/TICK
    // What bobs makes waves, and they take its energy away.
    const waves=(1-1/(1+(k+(wet<.98?.45:.05)*sqrt(gravity/Math.cbrt(vol)))*TICK))/TICK
    b.fx-=slow*sx;b.fz-=slow*sz;b.fy+=(lift-b.mass*gravity)/heavy+gravity-waves*sy
-   const rx=x-b.x,rz=z-b.z,i=o+II,tx=-rz*lift,tz=rx*lift
-   const share=b.mass/heavy,turn=(1-1/(1+(2.5+3*sqrt(S[o+3]**2+S[o+4]**2+S[o+5]**2))*wet*min(4,rho*vol/b.mass)*TICK))/TICK
-   b.tx+=share*(S[i]*tx+S[i+2]*tz)-turn*S[o+3];b.ty+=share*(S[i+1]*tx+S[i+4]*tz)-turn*S[o+4];b.tz+=share*(S[i+2]*tx+S[i+5]*tz)-turn*S[o+5]
+   // The pressure gradient is normal to the local free surface. Apply
+   // its resultant through the displaced centroid. A sphere on a slope
+   // accelerates sideways without picking up any fictitious spin.
+   b.fx-=dx*lift/heavy;b.fz-=dz*lift/heavy
+   const rx=x-b.x,ry=y-b.y,rz=z-b.z,i=o+II
+   if(immersion){
+     const a=S[o+3],c=S[o+4],d=S[o+5]
+     immersion(b,x,y,z,vol,sx+c*rz-d*ry,sy+d*rx-a*rz,sz+a*ry-c*rx,w)
+   }
+   const tx=-(rz+ry*dz)*lift,ty=(rx*dz-rz*dx)*lift,tz=(rx+ry*dx)*lift
+   const share=b.mass/heavy,spin=sqrt(S[o+3]**2+S[o+4]**2+S[o+5]**2)
+   // Smooth spinning faces mostly shear the water along their skin.
+   const drag=b.disc?2.5+.16*spin:2.5+3*spin
+   const turn=(1-1/(1+drag*wet*min(4,rho*vol/b.mass)*TICK))/TICK
+   b.tx+=share*(S[i]*tx+S[i+1]*ty+S[i+2]*tz)-turn*S[o+3];b.ty+=share*(S[i+1]*tx+S[i+3]*ty+S[i+4]*tz)-turn*S[o+4];b.tz+=share*(S[i+2]*tx+S[i+4]*ty+S[i+5]*tz)-turn*S[o+5]
  }
  // The part of a piece below a level: volume, its middle, and the volume of all of it.
- function under(p,w){
-   const H=w.height
+ function under(p,H,b,dx,dz){
    if(p.kind===BALL||p.kind===EGG){
-     const r=p.kind===BALL?p.r:sqrt((p.m[1]*p.size[0])**2+(p.m[4]*p.size[1])**2+(p.m[7]*p.size[2])**2),all=4/3*PI*(p.kind===BALL?r**3:p.size[0]*p.size[1]*p.size[2])
-     const t=max(0,min(2,(H-p.cy)/r+1)),part=t*t*(3-t)/4,up=part?-.75*(2-t)**2/(3-t):0
-     return [all*part,p.cx,p.cy+up*r,p.cz,all]
+     // A unit sphere stretched by the three semiaxes. Project the
+     // cutting plane into that sphere, then transform its cap back.
+     let X,Y,Z,all
+     if(p.kind===BALL){
+       Y=p.r*p.r;X=-dx*Y;Z=-dz*Y;all=4/3*PI*p.r**3
+     }else{
+       const m=p.m,[a,c,d]=p.size
+       const u=a*a*(m[1]-dx*m[0]-dz*m[2]),v=c*c*(m[4]-dx*m[3]-dz*m[5]),w=d*d*(m[7]-dx*m[6]-dz*m[8])
+       X=m[0]*u+m[3]*v+m[6]*w;Y=m[1]*u+m[4]*v+m[7]*w;Z=m[2]*u+m[5]*v+m[8]*w;all=4/3*PI*a*c*d
+     }
+     const r=sqrt(Y-dx*X-dz*Z),height=H+dx*(p.cx-b.x)+dz*(p.cz-b.z)
+     const t=max(0,min(2,(height-p.cy)/r+1)),part=t*t*(3-t)/4,up=part?-.75*(2-t)**2/((3-t)*r):0
+     return [all*part,p.cx+up*X,p.cy+up*Y,p.cz+up*Z,all]
    }
-   if(p.kind===FLAT&&!p.thin)return cut(p.wv,p.faces,H)
+   if(p.kind===FLAT&&!p.thin)return cut(p.wv,p.faces,H,b,dx,dz)
    if(p.kind===ROUND){
      // As a prism of eight sides with the same volume.
      const n=8,v=new Float64Array(6*n),f=[[],[]]
@@ -530,18 +636,25 @@ export function createRigid({gravity=9.80665,near=()=>[],land=null,water=null,pa
        for(const [e,t,r] of [[0,-p.half,p.r0],[1,p.half,p.r1]]){const o=3*(2*i+e);v[o]=p.cx+t*p.ux+r*(c*ex+s*gx);v[o+1]=p.cy+t*p.uy+r*(c*ey+s*gy);v[o+2]=p.cz+t*p.uz+r*(c*ez+s*gz)}
        f[0].unshift(2*i);f[1].push(2*i+1);const j=(i+1)%n;f.push([2*i,2*j,2*j+1,2*i+1])
      }
-     return cut(v,f,H)
+     return cut(v,f,H,b,dx,dz)
    }
    return [0,0,0,0,0]
  }
  // However hard others press on a thing, its middle never gets to the other side of a wall.
  function bar(b,ox,oy,oz){
-   const dx=b.x-ox,dy=b.y-oy,dz=b.z-oz
+   const dx=b.x-ox,dy=b.y-oy,dz=b.z-oz,cached=b.closeBox
+   // A blow from another body can carry the centre farther than
+   // its initial velocity predicted. Query the actual segment in
+   // that case, including when rest() found no walls at all.
+   const x0=min(ox,b.x),y0=min(oy,b.y),z0=min(oz,b.z),x1=max(ox,b.x),y1=max(oy,b.y),z1=max(oz,b.z)
+   const escaped=x0<cached[0]||x1>cached[3]||y0<cached[1]||y1>cached[4]||z0<cached[2]||z1>cached[5]
+   const walls=escaped?near([x0,y0,z0,x1,y1,z1],b):b.close
+   if(!walls.length)return
    let first=1,wx=0,wy=0,wz=0
-   for(const q of b.close){
+   for(const q of walls){
      if(q.kind!==FLAT)continue
-     const {wn,wd,box}=q
-     if(box[0]>max(ox,b.x)||box[3]<min(ox,b.x)||box[1]>max(oy,b.y)||box[4]<min(oy,b.y)||box[2]>max(oz,b.z)||box[5]<min(oz,b.z))continue
+     const {wn,wd}=q,box=q.box??=boxOf(q,new Float64Array(6))
+     if(box[0]>x1||box[3]<x0||box[1]>y1||box[4]<y0||box[2]>z1||box[5]<z0)continue
      // Only from outside: a thin sheet has no inside, and is asked by its two sides.
      let from=0,to=1,side=-1
      for(let i=0;i<wd.length&&from<=to;i++){
@@ -577,7 +690,7 @@ export function createRigid({gravity=9.80665,near=()=>[],land=null,water=null,pa
      for(let k=0;k<4;k++)b.q[k]=S[o+9+k]
      for(let k=0;k<3;k++){b.v[k]=S[o+k];b.w[k]=S[o+3+k]}
      if(b.kinematic){frame(b);place(b);continue}
-     if(b.close?.length&&(b.x!==ox||b.y!==oy||b.z!==oz))bar(b,ox,oy,oz)
+     if(b.x!==ox||b.y!==oy||b.z!==oz)bar(b,ox,oy,oz)
      if(air&&b.drag){
        const s=sqrt(b.v[0]**2+b.v[1]**2+b.v[2]**2),k=1/(1+.5*air*b.drag*b.wide/b.mass*s*TICK);b.v[0]*=k;b.v[1]*=k;b.v[2]*=k
      }
@@ -621,14 +734,18 @@ const eight=[1,.7071067811865476,0,-.7071067811865476,-1,-.7071067811865476,0,.7
 // A closed body cut by the level H: tetrahedra from a point on the level, so that the lid
 // of the cut adds nothing.
 const poly=new Float64Array(120)
-function cut(v,faces,H){
+function cut(v,faces,H,centre,dx,dz){
  let V=0,x=0,y=0,z=0,all=0
  const ox=v[0],oz=v[2]
+ // A vertical shear flattens the waterline without changing volume.
+ // Undo it at the resulting centroid. No temporary mesh is needed.
+ const top=H+dx*(ox-centre.x)+dz*(oz-centre.z)
+ const side=a=>v[a+1]-top-dx*(v[a]-ox)-dz*(v[a+2]-oz)
  for(const f of faces){
    let n=0
    for(let i=0;i<f.length;i++){
-     const a=3*f[i],b=3*f[(i+1)%f.length],p=v[a+1]-H,q=v[b+1]-H
-     if(i>1){const c=3*f[0],d=3*f[i-1];all+=tetra(v[c]-ox,v[c+1]-H,v[c+2]-oz,v[d]-ox,v[d+1]-H,v[d+2]-oz,v[a]-ox,p,v[a+2]-oz)}
+     const a=3*f[i],b=3*f[(i+1)%f.length],p=side(a),q=side(b)
+     if(i>1){const c=3*f[0],d=3*f[i-1];all+=tetra(v[c]-ox,side(c),v[c+2]-oz,v[d]-ox,side(d),v[d+2]-oz,v[a]-ox,p,v[a+2]-oz)}
      if(p<=0){poly[n++]=v[a]-ox;poly[n++]=p;poly[n++]=v[a+2]-oz}
      if(p<=0!==q<=0){const t=p/(p-q);poly[n++]=v[a]+t*(v[b]-v[a])-ox;poly[n++]=0;poly[n++]=v[a+2]+t*(v[b+2]-v[a+2])-oz}
    }
@@ -637,7 +754,7 @@ function cut(v,faces,H){
      V+=t;x+=t*(poly[0]+poly[i-3]+poly[i])/4;y+=t*(poly[1]+poly[i-2]+poly[i+1])/4;z+=t*(poly[2]+poly[i-1]+poly[i+2])/4
    }
  }
- return V>1e-12?[V,x/V+ox,y/V+H,z/V+oz,all]:[0,0,0,0,all]
+ return V>1e-12?[V,x/V+ox,(y+dx*x+dz*z)/V+top,z/V+oz,all]:[0,0,0,0,all]
 }
 const tetra=(a,b,c,d,e,f,g,h,i)=>(a*(e*i-f*h)-b*(d*i-f*g)+c*(d*h-e*g))/6
 const local=(m,x,y,z)=>[m[0]*x+m[1]*y+m[2]*z,m[3]*x+m[4]*y+m[5]*z,m[6]*x+m[7]*y+m[8]*z]

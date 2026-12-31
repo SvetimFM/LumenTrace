@@ -3,9 +3,9 @@
 // sent anywhere: the words come from the tables of the page, and the grammar is in the page.
 // The field itself belongs to the first minute (#frontField). This module gives it its ears:
 // world.ask(text), suggest(text), and the tool lumen_ask for agents. docs/ask.md has the contract.
-import {lexicon,nearest,fold} from './ask-words.js?v=1f299a82ae99'
-import {understand,describe} from './ask-parse.js?v=1f299a82ae99'
-import {carry} from './ask-do.js?v=1f299a82ae99'
+import {lexicon,nearest,fold} from './ask-words.js?v=a24778a34563'
+import {understand,describe} from './ask-parse.js?v=a24778a34563'
+import {carry} from './ask-do.js?v=a24778a34563'
 
 let home=null,lex=null,ready=null
 const memory={acts:[],it:[]},said=[]
@@ -13,14 +13,14 @@ const memory={acts:[],it:[]},said=[]
 // The one list of made things (dist/made.js), when the tools of this page make with it.
 let makes=null
 const making=()=>makes??=globalThis.lumenMCP?.listTools?.().some(t=>t.name==='lumen_edit'&&t.inputSchema?.properties?.action?.enum?.includes('make'))
- ?import('./made.js?v=1f299a82ae99').then(async made=>{await made.ready();return made}).catch(()=>null):null
+ ?import('./made.js?v=a24778a34563').then(async made=>{await made.ready();return made}).catch(()=>null):null
 // What its makers bring: the kinds of other teams with their own words. The catalogue, the cars and the people have theirs here.
 const ours=['thing','shape','vehicle','light','text']
 
 // Every table that has names. A new row there is a new word here.
 export async function tables(world){
  const [{catalogue},{vehicles},{substances},{destinations},{skies},made]=await Promise.all([
-   import('./catalogue.js?v=1f299a82ae99'),import('./vehicles.js?v=1f299a82ae99'),import('./substance.js?v=1f299a82ae99'),import('./agent-camera.js?v=1f299a82ae99'),import('./weather.js?v=1f299a82ae99'),making()])
+   import('./catalogue.js?v=a24778a34563'),import('./vehicles.js?v=a24778a34563'),import('./substance.js?v=a24778a34563'),import('./agent-camera.js?v=a24778a34563'),import('./weather.js?v=a24778a34563'),making()])
  return {
    things:catalogue().map(({name,title})=>({name,title})),
    vehicles:vehicles.filter(Boolean).map(({name,label,words})=>({name,label,words})),
@@ -73,7 +73,7 @@ export async function ask(world,text,{dry=false,only=null}={}){
  if(plan.acts[0].do==='help'&&plan.acts.length===1)
    return {ok:true,said:'Say a place, an hour, a weather, a thing, or a question.',chips:examples(world).map(e=>({label:e,text:e})),plan,understood,ms:took}
  if(dry)return {ok:true,said:understood.join(' · '),chips:chipsOf(plan,text),plan,understood,ms:took}
- const {sunlight}=await import('./mapdata.js?v=1f299a82ae99').catch(()=>({}))
+ const {sunlight}=await import('./mapdata.js?v=a24778a34563').catch(()=>({}))
  const out=await carry(world,plan,memory,lex,{sunlight,made:await making()})
  memory.acts=plan.acts
  if(!only&&said.at(-1)!==text)said.push(text)
@@ -92,7 +92,7 @@ async function elsewhere(world,text,plan){
  if(plan.acts.length&&!plan.unknown.length)return null
  // Asked for only when the page can stand in a place by its name: a file that is not there is an error in the console.
  if(!globalThis.lumenMCP?.listTools?.().some(t=>t.name==='lumen_open'&&t.inputSchema?.properties?.place))return null
- finder??=import('./find.js?v=1f299a82ae99').catch(()=>null)
+ finder??=import('./find.js?v=a24778a34563').catch(()=>null)
  const hit=await (await finder)?.spot?.(text)?.catch?.(()=>null)
  if(!hit?.place?.name)return null
  // Only when the place is the word that was not known: "a dragon and a chair" is not a journey.

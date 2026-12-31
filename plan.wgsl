@@ -426,18 +426,6 @@ fn scatter(k:u32)->vec2u{
  }
  geom[table+c]=vec2u(start,count|(geom[table+c].y&0x80000000u));
 }
-// The kernel of the rays can take a minute to compile on a device that has never
-// seen it. Until then every planned ray meets what the painter sees at its
-// pixel, in the very light that the painter assumes.
-@compute @workgroup_size(64) fn assume(@builtin(global_invocation_id) id:vec3u,@builtin(num_workgroups) groups:vec3u){
- let slot=id.y*groups.x*64u+id.x;
- if(slot>=slots()){return;}
- let word=geom[slots()+slot].x;
- if(word==0u){return;}
- let g=textureLoad(sight,place(word),0);
- geom[slot]=vec2u(pack2x16float(g.xy),pack2x16float(g.zw));
- for(var i=0u;i<3u;i++){film[4u*slot+i]=1.;}
-}
 @compute @workgroup_size(64) fn compare(@builtin(global_invocation_id) id:vec3u,@builtin(num_workgroups) groups:vec3u){
  let slot=id.y*groups.x*64u+id.x;
  let n=slots();

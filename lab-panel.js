@@ -1,7 +1,10 @@
 // The optics editor is an isolated control surface on the main camera.
-export const panel=`<link rel="stylesheet" href="style.css?v=1f299a82ae99"><div id="diagram">
+export const panel=`<link rel="stylesheet" href="style.css?v=a24778a34563"><div id="diagram">
 <header>
-  <div class="brand"><img src="prism.svg" alt=""><h1>Lumen</h1><button id="camera" title="Photograph this instrument in Light Studio">Camera ↗</button></div>
+  <div class="brand"><img src="prism.svg" alt=""><h1>Lumen</h1>
+    <button id="camera" aria-label="Camera" title="Photograph this instrument in Light Studio"><i data-i="camera"></i><span>Camera ↗</span></button>
+    <button id="waves" title="Open this plan in the wave simulator" disabled>Waves ↗</button>
+  </div>
   <div class="location">
     <button id="city" aria-expanded="false" aria-controls="cityList"><i data-i="pin"></i><span id="cityName">Paris, France</span><i data-i="down"></i></button>
     <div class="panel pop" id="cityList" hidden></div>

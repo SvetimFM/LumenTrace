@@ -1,4 +1,4 @@
-import {waterAt} from './waters.js?v=1f299a82ae99'
+import {waterAt} from './waters.js?v=a24778a34563'
 // The air of a real place. Its haze is a visibility: the distance at which a
 // dark thing keeps a fiftieth of its contrast against the sky (Koschmieder).
 // Equal steps of the control are equal ratios of the distance, from 59 km on

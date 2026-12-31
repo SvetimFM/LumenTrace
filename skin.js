@@ -10,8 +10,11 @@
 //          mesh. sees: the parts whose flesh it is cast onto, along: the line that its
 //          rays come from, melt: over how many metres cones flow together, tone(u,y,v,n):
 //          the linear colour of a corner
+// A tube can also give an explicit surface and its cuts at each
+// resolution. Such a surface can keep a thin eye or band visible even
+// when its width is smaller than the distance between uniform rings.
 // mirror: the same once more on the other side, with the bones whose names end in R.
-import {packNormal,packColour,skinFacet} from './skin-words.js?v=1f299a82ae99'
+import {packNormal,packColour,skinMesh} from './skin-words.js?v=a24778a34563'
 const {cos,exp,floor,hypot,log,max,min,PI,round,sin,sqrt}=Math
 const other=name=>name.replace(/L$/,'R')
 const flipped=([u,y,v])=>[-u,y,v]
@@ -87,7 +90,7 @@ function smoothly(line,n){
 // How finely each of the five sizes is cut, compared with what the drawing asks for.
 export const fineness=[.14,.3,.52,.85,1.3]
 // So many facets a body has at a level, known before it is cast.
-const cutsOf=(t,level)=>[max(3,round(t.rings*fineness[level])),max(level?t.least??4:3,round(t.around*fineness[level]))]
+const cutsOf=(t,level)=>t.cuts?.[level]??[max(3,round(t.rings*fineness[level])),max(level?t.least??4:3,round(t.around*fineness[level]))]
 export const facetsOf=(spec,level)=>spec.tubes.reduce((n,t)=>{
  if(level<(t.from??0)||level>(t.to??9))return n
  const [rings,around]=cutsOf(t,level)
@@ -95,6 +98,9 @@ export const facetsOf=(spec,level)=>spec.tubes.reduce((n,t)=>{
 },0)
 export function castSkin(spec,level=3){
  const names=bonesOf(spec),pos=[],nor=[],ink=[],bone=[],weight=[],tris=[],mats=[]
+ // A parametric surface can supply exact rest coordinates instead
+ // of reconstructing them from its posed position or a planar chart.
+ const wrap=spec.chartStep?[]:null
  const flesh=[]
  for(const q of spec.flesh){
    const full={wide:1,b:q.a,...q,r:Array.isArray(q.r)?q.r:[q.r,q.r]}
@@ -105,6 +111,30 @@ export function castSkin(spec,level=3){
  flesh.forEach(ready)
  const cast=(t,right)=>{
    if(level<(t.from??0)||level>(t.to??9))return
+   if(t.surface){
+     const [rings,around]=cutsOf(t,level)
+     const point=(p,n,c,links,uv)=>{
+       if(wrap)wrap.push(uv?.[0]??0,uv?.[1]??0)
+       pos.push(right?-p[0]:p[0],p[1],p[2])
+       nor.push(right?-n[0]:n[0],n[1],n[2])
+       ink.push(...c)
+       // The pose loop stops at the first zero. Omit vanished shares
+       // before padding, even at the exact transition between two bones.
+       let used=0
+       for(const [name,w] of links)if(w>0){
+         const index=names[right?other(name):name]
+         if(index==null||used===3)throw Error('Invalid skin weights for '+name)
+         bone.push(index);weight.push(w);used++
+       }
+       if(!used)throw Error('Missing skin weights')
+       for(;used<3;used++){bone.push(0);weight.push(0)}
+       return pos.length/3-1
+     }
+     t.surface(level,rings,around,point,(a,b,c)=>{
+       tris.push(a,right?c:b,right?b:c);mats.push(t.matter)
+     })
+     return
+   }
    const list=flesh.filter(q=>t.sees.includes(q.of)&&(!q.mirror||!t.mirror||!!q.right===right)),melt=t.melt??.02
    const line=right?t.along.map(flipped):t.along,[rings,around]=cutsOf(t,level),path=smoothly(line,rings)
    const far=t.far??2.2*max(...list.map(q=>max(...q.r)*max(1,q.wide))),first=pos.length/3
@@ -137,7 +167,11 @@ export function castSkin(spec,level=3){
    // Both ends are closed where the line goes out of the flesh.
    for(const [i,s] of [[0,-1],[rings-1,1]]){
      const tip=put(path[i],way(i).map(v=>s*v),.002)
-     for(let k=0;k<around;k++)face(grid[i][k],grid[i][(k+1)%around],tip)
+     for(let k=0;k<around;k++){
+       const a=grid[i][k],b=grid[i][(k+1)%around]
+       if(s<0)face(b,a,tip)
+       else face(a,b,tip)
+     }
    }
    return first
  }
@@ -148,7 +182,7 @@ export function castSkin(spec,level=3){
  const n=mats.length,tri=new Uint16Array(3*n),matter=new Uint8Array(n),code=new Uint16Array(pos.length/3)
  order.forEach((o,i)=>{for(let k=0;k<3;k++)tri[3*i+k]=tris[3*o+k];matter[i]=mats[o]})
  for(let i=0;i<code.length;i++)code[i]=packColour(ink[3*i],ink[3*i+1],ink[3*i+2])
- return {n,corners:pos.length/3,pos:Float32Array.from(pos),nor:Float32Array.from(nor),bone:Uint8Array.from(bone),weight:Float32Array.from(weight),tri,code,matter}
+ return {n,chart:spec.chart,marked:spec.marked,wrap,chartStep:spec.chartStep,corners:pos.length/3,pos:Float32Array.from(pos),nor:Float32Array.from(nor),bone:Uint8Array.from(bone),weight:Float32Array.from(weight),tri,code,matter}
 }
 // No moving picture waits for a skin: one is cast in each, and until its turn comes the
 // animal wears a simpler one. late says that somebody still waits (see actors.js).
@@ -215,12 +249,46 @@ export function carry(out,M,i,p){
  return out
 }
 
+// A moving mesh may travel with a chart in the packet's existing four
+// rest words per solid. Pack one (u,v) in each of three exact float
+// integers, then the number of metres per step. The colours and normals
+// of a seam remain independent of its (shared) material coordinates.
+const chartStreams=new WeakMap(),patterns=new WeakMap()
+export function attachSkinCharts(parts,charts){chartStreams.set(parts,charts)}
+function chartOf(mesh){
+ const saved=patterns.get(mesh)
+ if(saved)return saved
+ const {pos,tri,corners,n}=mesh
+ const uv=mesh.wrap??new Float64Array(2*corners),code=new Uint32Array(corners)
+ let span=0
+ // The nap runs aft along the sides and bends toward the spine. The
+ // same rest point always has the same address, even at a bent joint.
+ if(!mesh.wrap)for(let i=0,j=0;i<corners;i++,j+=3){
+   const x=pos[j],y=pos[j+1],z=pos[j+2]
+   const [u,v]=mesh.chart?mesh.chart(x,y,z):[y-.18*z-.47*Math.abs(x),z+.12*y+.42*Math.abs(x)]
+   uv[2*i]=u;uv[2*i+1]=v
+   span=max(span,Math.abs(u),Math.abs(v))
+ }
+ const step=mesh.chartStep??2**Math.ceil(Math.log2(max(.000001,span/2047)))
+ for(let i=0;i<corners;i++)code[i]=2048+round(uv[2*i]/step)+4096*(2048+round(uv[2*i+1]/step))
+ const chart=new Float32Array(4*n)
+ for(let i=0,k=0,t=0;i<n;i++,k+=4,t+=3){
+   chart[k]=code[tri[t]];chart[k+1]=code[tri[t+1]];chart[k+2]=code[tri[t+2]]
+   // The sign selects a marked skin. Zero means no chart, including
+   // a fin or an eye attached to a marked flank.
+   chart[k+3]=mesh.wrap&&!uv[2*tri[t]]?0:mesh.marked?-step:step
+ }
+ patterns.set(mesh,chart)
+ return chart
+}
 // --- the solids of a picture --------------------------------------------------
-let P=new Float64Array(3*4096),N=new Float64Array(4096)
+let P=new Float64Array(3*4096),N=new Uint32Array(4096)
 // Writes the triangles of a mesh whose bones are at M into out from solid number at on.
 export function drawSkin(out,at,mesh,M){
- const {corners,pos,nor,bone,weight,tri,code,matter,n}=mesh
- if(N.length<corners){N=new Float64Array(corners);P=new Float64Array(3*corners)}
+ const {corners,pos,nor,bone,weight,n}=mesh
+ const charts=chartStreams.get(out)
+ if(charts)charts.set(chartOf(mesh),4*at)
+ if(N.length<corners){N=new Uint32Array(corners);P=new Float64Array(3*corners)}
  for(let i=0,j=0;i<corners;i++,j+=3){
    const u=pos[j],y=pos[j+1],v=pos[j+2],a=nor[j],b=nor[j+1],c=nor[j+2]
    let X=0,Y=0,Z=0,A=0,B=0,C=0
@@ -233,6 +301,6 @@ export function drawSkin(out,at,mesh,M){
    P[j]=X;P[j+1]=Y;P[j+2]=Z
    N[i]=packNormal(A,B,C)
  }
- for(let i=0,j=0;i<n;i++,j+=3)skinFacet(out,16*(at+i),P,N,code,tri[j],tri[j+1],tri[j+2],matter[i])
+ skinMesh(out,at,P,N,mesh.code,mesh.tri,0,mesh.matter)
  return at+n
 }

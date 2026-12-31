@@ -12,14 +12,14 @@
 //   options  {turn,tilt} in degrees, turn as a compass: 90 looks to the right
 // Frames nest: at() moves and turns what is drawn within it, mirror() draws it on
 // both sides, ring() around the middle and row() along a line.
-import {substanceId,styleId} from './substance.js?v=1f299a82ae99'
-import {finish} from './parts.js?v=1f299a82ae99'
-import {turned,limb,tint,wallWord} from './solids.js?v=1f299a82ae99'
-import {hullId} from './hull.js?v=1f299a82ae99'
-import {inscription} from './lettering.js?v=1f299a82ae99'
-import {programOf} from './rooms.js?v=1f299a82ae99'
-import {earcut} from './geo.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
+import {substanceId,styleId} from './substance.js?v=a24778a34563'
+import {finish} from './parts.js?v=a24778a34563'
+import {turned,limb,tint,wallWord} from './solids.js?v=a24778a34563'
+import {hullId} from './hull.js?v=a24778a34563'
+import {inscription} from './lettering.js?v=a24778a34563'
+import {programOf} from './rooms.js?v=a24778a34563'
+import {earcut} from './geo.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
 const {abs,sin,cos,atan2,hypot,min,max,round,sqrt,PI}=Math
 const RAD=PI/180,WEDGE=hullId('wedge'),PYRAMID=hullId('pyramid')
 const looks=new Map()
@@ -155,7 +155,7 @@ export function kit(level=1,eye=null,seed=1){
      return q0
    },
    // ---- light and glass
-   pane(u,v,y0,y1,W,L,{turn=0}={}){return put(7,[u,(y0+y1)/2,v],W/2,(y1-y0)/2,L/2,[0,96],0,turn*RAD)},
+   pane(u,v,y0,y1,W,L,o){return k.box(u,v,y0,y1,W,L,[0,96],o)},
    glow(u,y,v,r){return put(8,[u,y,v],r,r,r,[.2,0])},
    // A lamp that comes on at dusk.
    lamp(u,y,v,r){const q=put(8,[u,y,v],r,r,r,[.2,0]);q.lamp=true;return q},

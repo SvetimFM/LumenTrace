@@ -1,20 +1,20 @@
-import {planetOffset} from './practical.js?v=1f299a82ae99'
-import {frame,instant,localClock,sunlightVector,pins,chartAt,chartRadius,pinAt,chartOffset,surfaceRay} from './earth-navigation.js?v=1f299a82ae99'
-export {orbitView,sunlightVector} from './earth-navigation.js?v=1f299a82ae99'
-export {pier as surface} from './continuum.js?v=1f299a82ae99'
-import {coasts,earthMasks} from './earth-coast.js?v=1f299a82ae99'
-import {universe,here} from './continuum.js?v=1f299a82ae99'
-import {locationFrame,groundPoint} from './roam.js?v=1f299a82ae99'
-import {rng,filmScale} from './world.js?v=1f299a82ae99'
-import {planetCamera} from './earth-film.js?v=1f299a82ae99'
-import {terrestrial} from './earth-flight.js?v=1f299a82ae99'
-import {surveyed,loadSurvey,surveyWithin,onSurvey,refineSurvey,weatherTurn,measuredDeck} from './earth-survey.js?v=1f299a82ae99'
-import {deviceProfile,sparing} from './device.js?v=1f299a82ae99'
-import {complete} from './facts.js?v=1f299a82ae99'
-import {grounded,groundFor,groundUnder,groundSeen,onGround,placeGround} from './surroundings.js?v=1f299a82ae99'
-import {realAir} from './air.js?v=1f299a82ae99'
-import {cloudSlots} from './clouds.js?v=1f299a82ae99'
-import {conditions,deckOf} from './weather.js?v=1f299a82ae99'
+import {planetOffset} from './practical.js?v=a24778a34563'
+import {frame,instant,localClock,sunlightVector,pins,chartAt,chartRadius,pinAt,chartOffset,surfaceRay} from './earth-navigation.js?v=a24778a34563'
+export {orbitView,sunlightVector} from './earth-navigation.js?v=a24778a34563'
+export {pier as surface} from './continuum.js?v=a24778a34563'
+import {coasts,earthMasks} from './earth-coast.js?v=a24778a34563'
+import {universe,here} from './continuum.js?v=a24778a34563'
+import {locationFrame,groundPoint} from './roam.js?v=a24778a34563'
+import {rng,filmScale} from './world.js?v=a24778a34563'
+import {planetCamera} from './earth-film.js?v=a24778a34563'
+import {terrestrial} from './earth-flight.js?v=a24778a34563'
+import {surveyed,loadSurvey,surveyWithin,onSurvey,refineSurvey,weatherTurn,measuredDeck} from './earth-survey.js?v=a24778a34563'
+import {deviceProfile,sparing} from './device.js?v=a24778a34563'
+import {complete} from './facts.js?v=a24778a34563'
+import {grounded,groundFor,groundUnder,groundSeen,onGround,placeGround} from './surroundings.js?v=a24778a34563'
+import {realAir} from './air.js?v=a24778a34563'
+import {cloudSlots} from './clouds.js?v=a24778a34563'
+import {conditions,deckOf} from './weather.js?v=a24778a34563'
 
 const {hypot,max,min}=Math
 const clamp=(x,a=0,b=1)=>min(b,max(a,x))
@@ -138,13 +138,13 @@ export async function earthScene(source,signal,redraw=()=>{},resolve){
        // Start the map job first. While the district worker waits for
        // network I/O it can build the provisional terrain. Cached maps
        // win immediately and bypass the provisional build entirely.
-       const {resolvePin,resolveTerrain,cachedPin}=await import('./stream.js?v=1f299a82ae99')
+       const {resolvePin,resolveTerrain,cachedPin}=await import('./stream.js?v=a24778a34563')
        if(!valid())return
        const lookup=remote?resolve||resolvePin:cachedPin
        const upgrade=lookup(pin.lat,pin.lon)?.then(map=>{
          if(map)install(map)
        },()=>{})
-       const {biomeAt}=await import('./pin-terrain.js?v=1f299a82ae99')
+       const {biomeAt}=await import('./pin-terrain.js?v=a24778a34563')
        if(!valid())return
        const home={...pin,biome:await biomeAt(pin.lat,pin.lon)}
        if(!valid())return
@@ -153,7 +153,7 @@ export async function earthScene(source,signal,redraw=()=>{},resolve){
        if(valid())pending=null
      }else{
        if(!cache.has(chart)){
-         const asset=new URL('./locations/'+chart+'.json?v=1f299a82ae99',import.meta.url)
+         const asset=new URL('./locations/'+chart+'.json?v=a24778a34563',import.meta.url)
          cache.set(chart,fetch(asset,{signal}).then(r=>r.json()).then(complete))
        }
        install(await cache.get(chart))

@@ -459,9 +459,257 @@
 #worldMenu button[aria-pressed=true]{border-color:#ff8040;color:#ffb48a}
 #worldMenu kbd{font-family:inherit;font-size:12px;line-height:1;color:#98989b}
 .gate>.layer{position:absolute;inset:0;pointer-events:none}
+/* Filling a window can put the sensor edges outside it. These are
+   controls, unlike an outline or a point pinned to the picture. */
+#view[data-fill] .gate>:is(#liveScenes,#heard,#ride:has(.rideBar)){
+ inset:max(0px,0px - var(--gate-y,0px)) max(0px,0px - var(--gate-x,0px))
+}
 #view[data-beside] #sceneTools>#worldMenu:not([hidden]){grid-column:1/-1;padding:0;border:0}
 
 /* What is heard, in words (dist/sound.js). */
 .heard{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);max-width:min(88%,560px);width:max-content;padding:5px 12px;border-radius:9px;background:#0c0c0fb8;color:#ececee;
  font-size:13px;line-height:1.35;text-align:center;text-wrap:balance}
 .heard[hidden]{display:none}
+
+/* Live scenes. The photographs come from the same street cameras. */
+#dialog:has(.liveChoices){max-width:min(94vw,760px)}
+.liveChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 14px}
+.liveChoices button{display:block;width:100%;height:auto;padding:0;text-align:left;white-space:normal;color:inherit;border-radius:10px;background:transparent}
+.liveChoices img{display:block;width:100%;aspect-ratio:2.1;object-fit:cover;border-radius:9px}
+.liveChoices span{display:block;padding:10px 4px 5px;font-weight:400;color:#bebfc5;font-size:14px;line-height:1.38}
+.liveChoices small{float:right;color:#acadb5;font-size:12px;line-height:23px}
+.liveChoices strong{display:block;margin-bottom:3px;color:#fafafa;font-size:16px;letter-spacing:-.02em;font-weight:580}
+.liveChoices button:is(:hover,:focus-visible) strong{color:#ffb382}
+#dialog[aria-busy=true] .liveChoices button,#liveScenes[aria-busy=true] button{cursor:progress;opacity:.66}
+#liveScenes>div{position:absolute;top:14px;right:14px;max-width:calc(100% - 28px);pointer-events:auto;
+ padding:1px 2px;color:white;border:1px solid #ffffff29;border-radius:24px;background:#111217c9;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+#liveScenes .liveRow,#liveScenes .liveTime{display:flex;align-items:center;justify-content:space-between}
+#liveScenes [hidden]{display:none}
+#liveScenes button{padding:0;min-width:44px;height:44px;border-radius:24px;color:white;background:transparent;font-size:14px}
+#liveScenes .reading{padding:0 10px;display:flex;gap:7px;align-items:center;justify-content:center;white-space:nowrap}
+#liveScenes .reading svg{flex-shrink:0;width:17px;height:17px}
+#liveScenes .reading[aria-expanded=true] svg{color:#ffbb90}
+#liveScenes .intervene{color:#ffbb90;font-weight:570;padding:0 10px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#liveScenes .recover{position:relative}
+#liveScenes .recover::after{content:"";position:absolute;left:10px;right:10px;bottom:6px;height:2px;
+ border-radius:1px;background:currentColor;transform-origin:left;transform:scaleX(var(--recovery,0))}
+#liveScenes .raceTimes{display:block;padding:0 4px 12px;text-align:center;white-space:pre}
+#liveScenes :is(.floatToy,.followFlock,.tune){display:flex;gap:6px;align-items:center;justify-content:center;padding:0 9px}
+#liveScenes :is(.floatToy,.followFlock,.tune) svg{color:#ffcc78}
+#liveScenes .tune[aria-expanded=true],#liveScenes :is(.floatToy,.followFlock)[aria-pressed=true]{background:#ffb17a30;box-shadow:inset 0 0 0 1px #ffc59196}
+@media(max-width:490px){#liveScenes :is(.floatToy,.followFlock,.tune) span{display:none}}
+#liveScenes button:disabled{opacity:.55}
+#liveScenes button:hover:not(:disabled){background:#ffffff1a}
+#liveScenes svg{width:19px;height:19px}
+#liveScenes span,#liveScenes output{font-size:13px;line-height:1.25;color:#edeef2;font-variant-numeric:tabular-nums}
+#liveScenes span:empty{display:none}
+#liveScenes #release{padding:0 10px;border-top:1px solid #ffffff26}
+#liveScenes .pond .tune[aria-expanded=true] svg{transform:rotate(180deg)}
+#liveScenes #release.lakeToys:not([hidden]){display:flex;align-items:center;justify-content:space-evenly}
+#liveScenes #release.lakeToys button{flex:1;white-space:nowrap;padding:0 5px}
+#liveScenes #release.lakeToys span{display:inline}
+@media(max-width:540px){
+ #liveScenes #release.lakeToys svg{display:none}
+ #liveScenes #release.lakeToys button{min-width:0;padding:0 3px}
+}
+@media(max-width:345px){
+ #liveScenes #release.lakeToys{padding-inline:4px}
+ #liveScenes #release.lakeToys span{font-size:12px}
+}
+@media(max-width:392px){
+ #liveScenes .pond .reading{gap:3px;padding:0 3px}
+ #liveScenes .pond .intervene{padding:0 3px}
+ #liveScenes .pond .intervene:has(+ .followFlock){font-size:13px}
+ #liveScenes .pond:has(.intervene[aria-label="Jump to change"]) .reading span{display:none}
+ #liveScenes .pond:has(.intervene[aria-label="Jump to change"]) .reading svg{display:block}
+ #liveScenes .pond .intervene[aria-label="Jump to change"]{white-space:normal;line-height:1.16}
+}
+@media(max-width:345px){
+ #liveScenes .pond .reading svg{display:block}
+ #liveScenes .pond .reading span{display:none}
+}
+#liveScenes #release label{display:grid;align-items:center;grid-template-columns:45px auto 67px;gap:6px}
+#liveScenes #release output{text-align:right;white-space:nowrap}
+#liveScenes #release input{min-width:0}
+#liveScenes #release .followFlock{width:100%;margin:0 0 7px}
+#liveScenes #release .followFlock span{display:inline}
+#liveScenes #release .course{display:flex;gap:3px;align-items:center;margin:0 0 6px}
+#liveScenes #release .course span{min-width:48px}
+#liveScenes #release .course button{flex:1;padding:0 5px}
+#liveScenes #release .course button[aria-pressed=true]{background:#ffb17a30;box-shadow:inset 0 0 0 1px #ffc59196;color:#ffca9d}
+@media(max-width:385px),(max-height:486px){
+ #liveScenes #release .course button{padding:0 2px;font-size:13px}
+}
+#liveScenes #release .raceViews{display:flex;gap:3px}
+#liveScenes #release .raceViews button{flex:1 0 auto;width:auto;white-space:nowrap;padding:0 6px;gap:4px}
+#liveScenes #release .raceViews .followFlock[aria-pressed=true]{background:#ffb17a30}
+@media(max-width:620px),(max-height:486px){
+ #liveScenes #release .raceViews svg{display:none}
+ #liveScenes #release .raceViews span{font-size:12px}
+}
+#liveScenes #release .followPair{display:flex;gap:3px}
+#liveScenes .followPair button{white-space:nowrap;flex:1;padding:0 4px}
+#liveScenes .followPair .aimThrow{display:flex;align-items:center;justify-content:center;gap:5px;flex:0 1 72px;color:#ffcc78;margin:0 0 7px}
+@media(max-width:490px),(max-height:486px){
+ #liveScenes .followPair .followFlock svg,#liveScenes .followPair .aimThrow span{display:none}
+ #liveScenes .followPair .aimThrow{flex-basis:44px}
+ #liveScenes #release .followPair button{padding:0 3px}
+}
+#liveScenes .liveTime{border-top:1px solid #ffffff26;min-width:min(322px,calc(100vw - 44px));padding:1px 0}
+#liveScenes .liveRuns:not([hidden]){display:flex;gap:4px;align-items:center;border-top:1px solid #ffffff26;padding:2px 0 1px}
+#liveScenes .liveRuns button:not([hidden]){display:flex;align-items:center;justify-content:center;gap:6px;flex:1;font-size:13px;white-space:nowrap}
+#liveScenes .liveRuns button[aria-pressed=true]{background:#ffb17a30;color:#ffcc98;box-shadow:inset 0 0 0 1px #ffc59196}
+#liveScenes .liveRuns button:last-child{flex:none;padding:0 14px}
+#liveScenes .liveRuns svg{color:#ffbb90;width:17px}
+#liveScenes .liveTime button[aria-keyshortcuts]{min-width:40px}
+#liveScenes .liveTime button[aria-keyshortcuts] svg{width:17px}
+#liveScenes .liveTime label{position:relative;min-width:0;flex:1;margin:0 2px}
+#liveScenes input{appearance:none;-webkit-appearance:none;display:block;width:100%;height:44px;padding:0;border:0;margin:0;background:transparent;cursor:pointer;touch-action:none;--track:linear-gradient(to right,#ffae79 0 var(--p),#ffffff42 var(--p) 100%)}
+#liveScenes input::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:var(--track)}
+#liveScenes input::-moz-range-track{height:4px;border-radius:4px;background:var(--track)}
+#liveScenes input::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:white;margin-top:-5px;box-shadow:0 1px 4px #0009}
+#liveScenes input::-moz-range-thumb{width:14px;height:14px;border-radius:50%;border:0;background:white;box-shadow:0 1px 4px #0009}
+#liveScenes .liveTime i{position:absolute;top:7px;width:5px;height:5px;border-radius:50%;background:#ffae79;transform:translateX(-50%);pointer-events:none}
+#liveScenes .liveTime output{min-width:63px;text-align:right;padding:0 6px;white-space:nowrap}
+#liveScenes .liveTime output:last-of-type{margin-right:4px}
+#liveScenes .liveTime button:last-child{margin-left:-6px}
+.calm #liveScenes>div{
+ top:calc(64px + env(safe-area-inset-top));
+ --side:max(16px,env(safe-area-inset-left),env(safe-area-inset-right));
+ right:var(--side);max-width:calc(100% - 2*var(--side))
+}
+/* Keep the time scale and the next throw usable together in landscape. */
+@media(max-height:486px) and (min-width:520px){
+ .calm #liveScenes>div{top:calc(58px + env(safe-area-inset-top))}
+ #liveScenes>div:has(#release:not([hidden])){
+   display:grid;grid-template-columns:56% 44%;grid-template-rows:auto auto;align-content:center;
+   align-items:center;width:624px
+ }
+ #liveScenes #release{grid-area:1/2/3/3;border-top:0;border-left:1px solid #ffffff26}
+ #liveScenes .liveTime{min-width:0}
+ #liveScenes .liveTime button:is(:first-child,:last-child,[aria-keyshortcuts]){min-width:38px}
+ #liveScenes .liveTime output:last-of-type{min-width:54px;margin-right:0;padding:0 2px}
+ #liveScenes .reading{padding:0 5px;gap:4px}
+ #liveScenes .intervene{padding:0 4px}
+ #liveScenes .tune span{display:none}
+ #liveScenes .raceTimes{padding:0 0 6px}
+ /* Keep the starting line visible between lane settings and camera
+    choices. The transparent middle of the two panels accepts taps. */
+ #liveScenes #release:not([hidden]):has(.raceViews){display:contents}
+ #liveScenes>div:has(#release:not([hidden]) .raceViews) :is(.liveRow,.liveTime,.liveRuns){grid-column:1}
+ #liveScenes #release:has(.raceViews) label{grid-area:1/2}
+ #liveScenes #release .course{grid-area:2/2;margin:0}
+ #liveScenes #release .raceViews{grid-area:3/2}
+ #liveScenes #release .raceTimes{grid-area:3/1;padding:0 3px;text-align:center}
+ #liveScenes #release:has(.raceViews) :is(label,.course,.raceViews){padding:0 8px;border-left:1px solid #ffffff26}
+ #liveScenes>div:has(.liveRuns:not([hidden])) #release .raceTimes{display:none}
+ #liveScenes>div:has(#release:not([hidden]) .raceViews):has(.liveTime[hidden]){
+   width:100%;grid-template-columns:min(39%,258px) min(39%,298px);justify-content:space-between;
+   padding:0;border:0;pointer-events:none;background:none;-webkit-backdrop-filter:none;backdrop-filter:none
+ }
+ #liveScenes>div:has(.liveTime[hidden]) #release:has(.raceViews) label{grid-area:1/1}
+ #liveScenes>div:has(.liveTime[hidden]) #release .course{grid-area:2/1}
+ #liveScenes>div:has(#release:not([hidden]) .raceViews):has(.liveTime[hidden]) .liveRow{grid-area:1/2;padding:0 4px}
+ #liveScenes>div:has(.liveTime[hidden]) #release .raceViews{grid-area:2/2}
+ #liveScenes>div:has(#release:not([hidden]) .raceViews):has(.liveTime[hidden]) :is(.liveRow,label,.raceViews,.course,.raceTimes){
+   background:#121418e8;border:0;pointer-events:auto;align-self:stretch
+ }
+ #liveScenes>div:has(#release:not([hidden]) .raceViews):has(.liveTime[hidden]) :is(.liveRow,#release label){border-radius:22px 22px 0 0}
+ #liveScenes>div:has(.liveTime[hidden]) #release :is(.raceViews,.course,.raceTimes){border-radius:0 0 22px 22px}
+ #liveScenes>div:has(.liveTime[hidden]) #release:has(.raceTimes:not([hidden])) .course{border-radius:0}
+ #liveScenes>div:has(.liveTime[hidden]) #release .raceTimes{padding:0 2px 5px}
+ /* Three throw sliders beside three rows of controls. Keep the caption
+    under the camera panel clear even when the timeline is open. */
+ #liveScenes>div:has(#release:not([hidden]) .followPair){grid-template-rows:repeat(3,auto)}
+ #liveScenes #release:not([hidden]):has(.followPair){display:contents}
+ #liveScenes #release:has(.followPair) label{
+   grid-column:2;padding:0 9px;border-left:1px solid #ffffff26;align-self:stretch
+ }
+ #liveScenes #release:has(.followPair) label:nth-child(1){grid-row:1}
+ #liveScenes #release:has(.followPair) label:nth-child(2){grid-row:2}
+ #liveScenes #release:has(.followPair) label:nth-child(3){grid-row:3}
+ #liveScenes #release .followPair{grid-column:1;margin:0 6px}
+ #liveScenes #release .followPair button{margin:0}
+ /* In a shallow gate, keep a full-width time scale. The three
+    comparison controls share the third row with the follow buttons. */
+ #liveScenes>div:has(#release:not([hidden])) .pond .followFlock span,
+ #liveScenes>div:has(#release:not([hidden])) .pond .reading span{display:none}
+ #liveScenes>div:has(#release:not([hidden])) .intervene{white-space:normal;line-height:1.14}
+ #liveScenes #release.lakeToys:not([hidden]){flex-direction:column;grid-area:1/2/-1/3;align-self:stretch}
+ #liveScenes #release.lakeToys button{flex:0 1 auto;width:100%;height:36px}
+ #liveScenes>div:has(.liveRuns:not([hidden])) #release:has(.raceTimes){grid-row:1/4;align-self:stretch}
+ #liveScenes #release:not([hidden]):has(.raceTimes){align-content:center}
+ #liveScenes #release:has(.raceTimes) .followFlock{margin:0}
+ #liveScenes>div:has(#release:not([hidden]) .followPair):has(.liveRuns:not([hidden])){
+   grid-template-columns:28% 28% 44%
+ }
+ #liveScenes>div:has(.liveRuns:not([hidden])) #release:has(.followPair) label{grid-column:3}
+ #liveScenes>div:has(.liveRuns:not([hidden])) #release .followPair{grid-row:3;gap:0;margin:0}
+ #liveScenes>div:has(.liveRuns:not([hidden])) #release .followPair span{display:none}
+ #liveScenes>div:has(.liveRuns:not([hidden])) #release .followPair svg{display:block}
+ #liveScenes>div:has(#release:not([hidden]) .followPair):has(.liveRuns:not([hidden])) :is(.liveRow,.liveTime){grid-column:1/3}
+ #liveScenes>div:has(#release:not([hidden]) .followPair) .liveRuns{grid-area:3/2;gap:0;border-top:0}
+ #liveScenes>div:has(#release:not([hidden]) .followPair) .liveRuns button{padding:0;font-size:12px}
+ #liveScenes>div:has(#release:not([hidden]) .followPair) .liveRuns span{display:none}
+}
+@media(max-height:486px) and (min-width:520px) and (max-width:720px){
+ #liveScenes>div:has(#release:not([hidden]) .raceViews):has(.liveTime[hidden]) .reading span{display:none}
+ #liveScenes>div:has(#release:not([hidden]) .raceViews):has(.liveTime[hidden]) button{min-width:40px;min-height:40px}
+ #liveScenes>div:has(#release:not([hidden]) .raceViews) :is(.reading,.intervene){padding:0 2px;font-size:12px}
+ #liveScenes #release .course span{min-width:40px;font-size:12px}
+ #liveScenes #release:has(.raceViews) :is(.course,.raceViews){padding:0 4px}
+ #liveScenes #release .raceViews button{padding:0 1px}
+ #liveScenes #release .raceViews button:last-child{flex-grow:1.1}
+ #liveScenes #release:has(.raceViews) label{grid-template-columns:40px auto 24px}
+ #liveScenes #release .raceTimes{font-size:12px}
+}
+/* At the narrowest landscape width, borrow the outside gutter.
+   Keep the same opening in the middle for both racing lanes. */
+@media(max-height:486px) and (min-width:520px) and (max-width:565px){
+ #liveScenes>div:has(#release:not([hidden]) .raceViews):has(.liveTime[hidden]){
+   --side:max(6px,env(safe-area-inset-left),env(safe-area-inset-right));
+   grid-template-columns:calc(39% + 2px) calc(39% + 2px)
+ }
+ #liveScenes>div:has(#release:not([hidden]) .raceViews):has(.liveTime[hidden]) .liveRow{padding:0}
+}
+@media(max-height:358px) and (min-width:520px){
+ #liveScenes #release input,#liveScenes>div:has(#release:not([hidden]) :is(.followPair,.raceViews)) :is(button,input),
+ #liveScenes>div:has(.liveRuns:not([hidden])) :is(button,input){height:38px}
+ #liveScenes .liveRuns:not([hidden]),#liveScenes .liveTime{padding:0}
+}
+@media(min-width:591px){
+ .liveChoices button:last-child:nth-child(odd){grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:center}
+ .liveChoices button:last-child:nth-child(odd) img{aspect-ratio:3.5}
+}
+@media(max-width:590px){
+ .liveChoices{grid-template-columns:1fr;gap:12px}
+ .liveChoices button{display:grid;grid-template-columns:32% 1fr;gap:11px;align-items:center}
+ .liveChoices img{height:100%;min-height:92px;aspect-ratio:auto}
+ .liveChoices span{font-size:13px;padding:4px 0}
+ .liveChoices small{float:none;display:block;line-height:1.3}
+ #liveScenes>div{top:62px}
+}
+@media(max-width:550px){#liveScenes .terrace .followFlock span{display:none}}
+@media(max-width:402px){
+ #liveScenes .terrace .reading{gap:3px;padding:0 3px}
+ #liveScenes .terrace .intervene{padding:0 3px;white-space:normal;line-height:1.16}
+}
+@media(max-width:361px){
+ #liveScenes .terrace .reading svg{display:block}
+ #liveScenes .terrace .reading span{display:none}
+}
+@media(max-width:395px){#liveScenes .reading{padding:0 5px;gap:4px}#liveScenes .intervene{padding:0 4px}}
+@media(max-width:352px){#liveScenes:has(:is(.followFlock,.tune):not([hidden])) .intervene{font-size:12px}#liveScenes .reading svg{display:none}#liveScenes .reading:has(span:empty) svg{display:block}#liveScenes span{font-size:12px}}
+
+@media(max-width:642px){
+ #liveScenes .terrace:has(.tune:not([hidden])) :is(.followFlock,.tune) span{display:none}
+}
+@media(max-width:406px){
+ #liveScenes .terrace:has(.tune:not([hidden])) .reading svg{display:block}
+ #liveScenes .terrace:has(.tune:not([hidden])) .reading span{display:none}
+}
+@media(max-width:373px){
+ #liveScenes>div:has(.terrace .tune:not([hidden])){right:3px;max-width:calc(100% - 6px)}
+ #liveScenes .terrace:has(.tune:not([hidden])) button{padding:0}
+ #liveScenes .terrace:has(.tune:not([hidden])) .intervene{font-size:12px;max-width:48px}
+}

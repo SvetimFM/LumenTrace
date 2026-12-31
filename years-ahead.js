@@ -2,10 +2,10 @@
 // more than a few things that follow from each: how far the sea rises, how many trees
 // stand in the streets, and what drives there. Houses stay as they are, because
 // nobody can say which ones will not. All of it is assumed, and says so.
-import {NOW} from './stood.js?v=1f299a82ae99'
-import {cultureAt} from './cultures.js?v=1f299a82ae99'
-import {citySeed} from './cities.js?v=1f299a82ae99'
-import {lotSeed} from './architecture.js?v=1f299a82ae99'
+import {NOW} from './stood.js?v=a24778a34563'
+import {cultureAt} from './cultures.js?v=a24778a34563'
+import {citySeed} from './cities.js?v=a24778a34563'
+import {lotSeed} from './architecture.js?v=a24778a34563'
 const {min,max,round,floor,hypot}=Math
 
 // Global mean sea level above that of 1995 to 2014, in metres: the middle and the likely

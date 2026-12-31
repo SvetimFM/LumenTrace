@@ -36,10 +36,14 @@ export const surfaces={
 }
 // Rain takes most of its grip with the first film of water. Snow lies on top of both.
 export function surfaceOf({rain=0,snow=0}={}){
- const {dry,wet}=surfaces,r=sqrt(clamp(rain,0,1)),s=clamp(snow,0,1)
+ return tyreSurface({water:sqrt(clamp(rain,0,1)),snow:clamp(snow,0,1)})
+}
+// Shares of water and snow cover, already resolved by the road model.
+export function tyreSurface({water:r,snow:s,grip}){
+ const {dry,wet}=surfaces
  if(!r&&!s)return dry
  const mix=k=>{const a=dry[k]+(wet[k]-dry[k])*r;return a+(surfaces.snow[k]-a)*s}
- return surface(mix('peak'),mix('slide'),mix('stiff'),mix('roll'))
+ return surface(grip??mix('peak'),mix('slide'),mix('stiff'),mix('roll'))
 }
 
 // Vehicles. What is measured or published stands beside its source, all the rest is
@@ -213,6 +217,12 @@ function pull(b,s,p,u,dt){
 }
 
 const none={climb:0,bank:0}
+// Both the driver looking down the road and the axle solver need the same
+// steering authority, including the loss of lateral force on a braking bike.
+export function steeringLock(s,road,speed,press=0){
+ const hold=min(.52*(road.peak*s.grip)*G,s.tip)*(s.lean?1-.5*press:1)
+ return min(s.lock,atan(s.base*hold/max(speed*speed,.01))+(s.lean?0:.1*(road.at/s.stiff)))
+}
 export function step(b,s,input,road,dt,ground=none){
  const {a,b:c,base:L,mass:m}=s,{C,T}=road,climb=ground.climb||0,bank=ground.bank||0
  const p=clamp(input.pedal||0,-1,1),hand=input.handbrake?1:0,turn=clamp(input.steer||0,-1,1)
@@ -225,7 +235,7 @@ export function step(b,s,input,road,dt,ground=none){
 
  // The steering. A key or a thumb pressed all the way asks for half of what the tyres hold
  // at this speed, and to the side of a skid for as much as the skid itself.
- const hold=min(.52*mu*G,s.tip)*(s.lean?1-.5*b.press:1),room=min(s.lock,atan(L*hold/max(u*u,.01))+(s.lean?0:.1*at))
+ const room=steeringLock(s,road,u,b.press)
  const skid=pace>2?clamp(atan((v-c*r)/pace),-.5,.5)*(u>0?1:0):0
  const goal=clamp(turn*room+(turn*skid>0?turn*abs(skid):0),-s.lock,s.lock)
  const rate=min(.85,.1+room/.38)*(abs(goal)<abs(b.aim)||goal*b.aim<0?1.6:1)*dt

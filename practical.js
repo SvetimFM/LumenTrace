@@ -19,13 +19,16 @@ export const plantingEyes=planetOffset+64
 // The pane owns the wet interface at 320. Keep the full plant rig
 // alongside its pupil even if both are mounted for one exposure.
 export const plantingRig=plantingEyes+24
-// A spectrum (eight quads), physical bounds, and eight timed impacts.
+// A spectrum (four quads), physical bounds, and 32 timed impacts.
 // Keep space for the active medium even under a linked camera.
 export const waterOffset=plantingRig+24,waterWords=256
 // Then words of their own for another way to see (dist/heat.js; not in 1200..1279, where the
 // sampler writes the points of its next samples before every dispatch), for the weather
 // (dist/weather.js, dist/plumes.js) and for the sky (dist/clouds.js).
 export const eyesOffset=waterOffset+waterWords,eyesWords=32,weatherOffset=eyesOffset+eyesWords,cloudsOffset=weatherOffset+96
+// 32 words of sky, followed by three independently lit screen faces.
+export const displayAt=cloudsOffset+32
+export const groundLightAt=cloudsOffset+63
 const overflow=cloudsOffset+64
 export const lampOffset=i=>i<8?256+8*i:overflow+8*(i-8)
 export const packetSize=n=>overflow+8*Math.max(0,n-8)

@@ -1,13 +1,21 @@
-import {lampOffset} from './practical.js?v=1f299a82ae99'
+import {lampOffset} from './practical.js?v=a24778a34563'
 // Ground coordinates in metres. u points inland and v follows the boardwalk.
 // Both the light sampler and the mesh use these anchors, even on a worker.
-import {pier} from './continuum.js?v=1f299a82ae99'
+import {pier} from './continuum.js?v=a24778a34563'
 const [east,,north]=pier.anchor,c=Math.cos(pier.heading),b=Math.sin(pier.heading)
 export function pierPoint(s,u,y,v){
  return [east+u*c+v*b-(s.ox||0),y,north-u*b+v*c-(s.oz||0)]
 }
 export function pierUV(x,z){
  return [(x-east)*c-(z-north)*b,(x-east)*b+(z-north)*c]
+}
+// One parcel supplies the soil, the walkable opening and the grass mask.
+// The pier and café replace part of the surveyed square at this site.
+const U=2.8,V=-19.35,W=7,L=24.75
+export const inVerge=(u,v,inset=0)=>Math.abs(u-U)<=W-inset&&Math.abs(v-V)<=L-inset
+export function pierVerge(s){
+ const [x,,z]=pierPoint(s,U,0,V)
+ return [x,z,c,b,W,L]
 }
 export const shop={front:1.58,back:6.72,left:4.54,right:-3.66,door:-2.64}
 // Space outside the open door stays free for pedestrians and passing cameras.

@@ -12,10 +12,10 @@
 //   cone   metres from the middle to the hem of a skirt that stands out from the waist
 //   back   what a skirt has behind the hips, hose: colours of stockings
 // Rows without a source of their own are assumed, after dated photographs of streets.
-import {rng} from './world.js?v=1f299a82ae99'
-import {finish} from './parts.js?v=1f299a82ae99'
-import {substanceId} from './substance.js?v=1f299a82ae99'
-import {cultureAt} from './cultures.js?v=1f299a82ae99'
+import {rng} from './world.js?v=a24778a34563'
+import {finish} from './parts.js?v=a24778a34563'
+import {substanceId} from './substance.js?v=a24778a34563'
+import {cultureAt} from './cultures.js?v=a24778a34563'
 const {floor,min,max,abs}=Math
 
 // --- what was counted ---------------------------------------------------
@@ -318,9 +318,9 @@ export const hats=[
  row('bowler',[1860,1938],'suit formal work',22,{...men,made:'felt',colours:'17181b 17181b 23262b 3a2a20',second:'17181b',text:'ball 0 .082 -.008 .0875 .076 .106 hat\n'+brim(.07,.118,.138,.006)+'\n'+ribbon(.084,.0885,.107)}),
  row('homburg',[1885,1955],'formal suit',10,{...men,made:'felt',colours:'3a3d44 23262b 4a4438 17181b',second:'17181b',text:crown(.116,.087,.05,.106,' >.1')+'\n'+brim(.069,.13,.15,.006)+'\n'+ribbon(.082,.0895,.108,.014)}),
  row('flat cap',[1880,2009],'work child',30,{...men,made:'felt',colours:tweed+' 23262b 3a3630',text:'ball 0 .06 -.01 .085 .062 .103 hat\nrod 0 .102 .0 .108 .017 .128 hat >.24 t6\nlimb-v 0 .072 .1 .056 .042 .007 hat t16 @1'}),
- row('straw boater',[1880,1930],'suit formal young plain lady child',26,{warmth:[0,1],made:'rattan',colours:'d9c08a e3cf9c',second:'1c1d21 1c2c44 7a2028',text:crown(.105,.088,.036,.106)+'\n'+brim(.072,.148,.162)+'\n'+ribbon(.084,.0895,.1075)}),
+ row('straw boater',[1880,1930],'suit formal young plain lady child',26,{warmth:[0,1],made:'straw-braid',colours:'d9c08a e3cf9c',second:'1c1d21 1c2c44 7a2028',text:crown(.105,.088,.036,.106)+'\n'+brim(.072,.148,.162)+'\n'+ribbon(.084,.0895,.1075)}),
  row('soft felt hat',[1908,1968],'formal suit work',34,{...men,made:'felt',colours:'5b5147 4a4d52 3a3d44 6e6350 23262b 8a7a66',second:'17181b 3a2a20',text:crown(.117,.087,.054,.106,' >.16')+'\n'+brim(.066,.142,.16,.005,' t3')+'\n'+ribbon(.08,.0895,.1085,.015)+'\nball .034 .142 .058 .03 .03 .05 hat | @3'}),
- row('straw hat with a soft brim',[1900,1965],'formal suit work',14,{...men,warmth:[0,1],made:'rattan',colours:'e6d9b8 e3cf9c d8cdb4',second:'17181b 3a2a20',text:crown(.115,.087,.05,.106,' >.12')+'\n'+brim(.068,.142,.16)+'\n'+ribbon(.08,.0895,.1085,.014)}),
+ row('straw hat with a soft brim',[1900,1965],'formal suit work',14,{...men,warmth:[0,1],made:'straw-braid',colours:'e6d9b8 e3cf9c d8cdb4',second:'17181b 3a2a20',text:crown(.115,.087,.05,.106,' >.12')+'\n'+brim(.068,.142,.16)+'\n'+ribbon(.08,.0895,.1085,.014)}),
  row('beret',[1920,2009],'work young child',5,{made:'felt',colours:'17181b 1c2c44 23262b 5a2f35',text:'rod 0 .095 -.012 .118 .018 .128 hat >.3 t-6\nlog 0 .066 -.01 .085 .02 .104 hat o.8 t86 @3'}),
  row('small hat with a narrow brim',[1955,1984],'formal suit young',18,{...men,made:'felt',colours:'4a4d52 5b5147 3a4a3a 23262b',second:'17181b 5a2f35',text:crown(.108,.086,.046,.105,' >.18')+'\n'+brim(.068,.114,.134)+'\n'+ribbon(.08,.0885,.1075,.013)}),
  row('cap with a visor',[1968,2009],'young work child',16,{made:'cotton',colours:bold+' 1c2c55 23262b',text:'ball 0 .06 -.008 .087 .078 .106 hat\nlimb-v 0 .058 .12 .06 .055 .007 hat t9 @1'}),
@@ -329,7 +329,7 @@ export const hats=[
  row('bonnet',[1850,1903],'plain work lady',18,{...women,from:34,made:'silk',colours:deep,second:'17181b 5a2028 4a4d52',text:'ball 0 .05 -.034 .093 .1 .1 hat\nrod 0 .102 .036 .092 .012 .066 hat >.3 t-40 @2\nball .03 .14 .02 .028 .02 .024 hat2 @2\narm .078 .02 .03 .012 -.118 .062 .006 hat2 | @3'}),
  row('light bonnet',[1850,1868],'lady plain work',10,{...women,till:46,made:'silk',colours:spring+' '+deep,second:'17181b 5a2028 4a4d52',text:'ball 0 .05 -.034 .093 .1 .1 hat\nrod 0 .102 .036 .092 .012 .066 hat >.3 t-40 @2\nball .03 .14 .02 .028 .02 .024 hat2 @2\narm .078 .02 .03 .012 -.118 .062 .006 hat2 | @3'}),
  row('small hat worn high',[1866,1898],'lady plain young',20,{...women,made:'felt',colours:deep,second:'7a2028 4a4d52 8a6a2a 2f5a4a',text:crown(.15,.066,.034,.076,' >.1')+'\n'+brim(.118,.1,.112)+'\nball .03 .17 -.02 .024 .04 .024 hat2 @2'}),
- row('wide hat with a trimmed crown',[1896,1916],'lady plain',30,{...women,made:'rattan',colours:'23262b 17181b d9c08a 5a4030 e6d3a8 4a2c2a',second:'f1eee4 c98a96 7a2028 6a7a5a 8a6a8a 23262b',text:brim(.108,.215,.225,.006,' t4')+'\n'+crown(.136,.115,.03,.125,' >.1')+'\n'+[[.05,.15,.075,.05],[-.045,.152,.07,.046],[.1,.146,0,.048],[-.09,.15,-.03,.05],[.01,.168,.02,.055]].map(([u,y,v,r],i)=>`ball ${u} ${y} ${v} ${r} ${(.7*r).toFixed(3)} ${r} hat2 @${i<3?1:2}`).join('\n')}),
+ row('wide hat with a trimmed crown',[1896,1916],'lady plain',30,{...women,made:'straw-braid',colours:'23262b 17181b d9c08a 5a4030 e6d3a8 4a2c2a',second:'f1eee4 c98a96 7a2028 6a7a5a 8a6a8a 23262b',text:brim(.108,.215,.225,.006,' t4')+'\n'+crown(.136,.115,.03,.125,' >.1')+'\n'+[[.05,.15,.075,.05],[-.045,.152,.07,.046],[.1,.146,0,.048],[-.09,.15,-.03,.05],[.01,.168,.02,.055]].map(([u,y,v,r],i)=>`ball ${u} ${y} ${v} ${r} ${(.7*r).toFixed(3)} ${r} hat2 @${i<3?1:2}`).join('\n')}),
  row('tall narrow hat',[1911,1921],'lady plain young',20,{...women,made:'felt',colours:deep+' 23262b',second:'7a2028 6b6e72 8a6a2a',text:crown(.122,.09,.056,.106,' >.1')+'\n'+brim(.07,.128,.144)+'\n'+ribbon(.084,.0925,.1085,.014)+'\nlimb .07 .17 -.02 .012 .06 .02 hat2 @2'}),
  row('cloche',[1920,1933],'lady plain young work',60,{...women,made:'felt',colours:rayon+' 5b5147 8a7a66 23262b d8d2c4',second:'23262b d8d2c4 7a2028',text:'ball 0 .054 -.012 .0965 .098 .114 hat\nrod 0 .026 .002 .105 .012 .124 hat >.16 t5\nrod 0 .05 -.01 .0985 .013 .1155 hat2 @2'}),
  row('small tilted hat',[1931,1948],'lady plain young',34,{...women,made:'felt',colours:rayon+' 23262b 4a4d52 6e6350',second:'23262b 7a2028 d8d2c4',text:'rod .02 .116 .014 .084 .024 .096 hat >.2 r8 t10\nrod .02 .096 .014 .112 .005 .126 hat r8 t10\nlimb .07 .15 -.03 .008 .045 .018 hat2 t-20 @2'}),
@@ -339,19 +339,18 @@ export const hats=[
  row('pillbox',[1958,1968],'lady young',26,{...women,made:'felt',colours:'f4f2ec e8c4c0 b3312c 9fc0d4 23262b e3c96a',text:'rod 0 .14 -.038 .07 .026 .074 hat'}),
  row('big soft cap',[1963,1976],'young',14,{...women,made:'felt',colours:earth+' 23262b b3312c 2b3f8f',text:'rod 0 .11 -.012 .124 .032 .134 hat >.3\nlimb-v 0 .072 .1 .06 .046 .008 hat t14 @1'}),
  row('wide-brimmed hat of the seventies',[1967,1980],'young lady',14,{...women,made:'felt',colours:earth+' 23262b',second:'17181b',text:crown(.108,.09,.046,.108,' >.14')+'\n'+brim(.07,.19,.205,.005)+'\n'+ribbon(.082,.0915,.1095)}),
- row('sun hat',[1905,2009],'lady plain young child',10,{...women,warmth:[0,1],made:'rattan',colours:'d9c08a e6d3a8 f1e9d2',second:'23262b 7a2028 f4f2ec',text:'ball 0 .075 -.008 .093 .078 .108 hat\nrod 0 .06 -.006 .17 .006 .18 hat\n'+ribbon(.078,.096,.112)}),
- row('sailor hat of a child',[1870,1935],'child',18,{made:'rattan',colours:'d9c08a 1c2c44 f4f2ec',second:'1c2c44 17181b',text:'rod 0 .1 -.016 .1 .024 .112 hat\nrod 0 .076 -.02 .14 .006 .15 hat t-10\n'+ribbon(.082,.103,.116)}),
+ row('sun hat',[1905,2009],'lady plain young child',10,{...women,warmth:[0,1],made:'straw-braid',colours:'d9c08a e6d3a8 f1e9d2',second:'23262b 7a2028 f4f2ec',text:'ball 0 .075 -.008 .093 .078 .108 hat\nrod 0 .06 -.006 .17 .006 .18 hat\n'+ribbon(.078,.096,.112)}),
+ row('sailor hat of a child',[1870,1935],'child',18,{made:'straw-braid',colours:'d9c08a 1c2c44 f4f2ec',second:'1c2c44 17181b',text:'rod 0 .1 -.016 .1 .024 .112 hat\nrod 0 .076 -.02 .14 .006 .15 hat t-10\n'+ribbon(.082,.103,.116)}),
  // Japan.
  row('hat with Japanese dress',[1872,1955],'jp',30,{...men,made:'felt',colours:'5b5147 23262b 4a4438 6e6350',second:'17181b',text:crown(.114,.087,.05,.106,' >.14')+'\n'+brim(.067,.134,.152)+'\n'+ribbon(.08,.0895,.1085,.014)}),
- row('straw hat with Japanese dress',[1890,1950],'jp',40,{...men,warmth:[0,1],made:'rattan',colours:'d9c08a e3cf9c',second:'1c1d21',text:crown(.105,.088,.036,.106)+'\n'+brim(.072,.148,.162)+'\n'+ribbon(.084,.0895,.1075)}),
+ row('straw hat with Japanese dress',[1890,1950],'jp',40,{...men,warmth:[0,1],made:'straw-braid',colours:'d9c08a e3cf9c',second:'1c1d21',text:crown(.105,.088,.036,.106)+'\n'+brim(.072,.148,.162)+'\n'+ribbon(.084,.0895,.1075)}),
  row('cap of a pupil',[1886,1985],'pupil jpchild',30,{...men,made:'felt',colours:'17181b 1c1d28',second:'b39a5a',text:'rod 0 .086 -.01 .087 .022 .105 hat\nrod 0 .114 -.004 .108 .012 .122 hat >.1\nlimb-v 0 .062 .108 .052 .034 .006 dark t20 @1\nball 0 .1 .112 .01 .01 .004 hat2 @3'}),
- row('round straw hat of a pupil',[1905,1965],'pupil jpchild',12,{...women,warmth:[0,2],made:'rattan',colours:'d9c08a 1c2c44',second:'1c2c44',text:'ball 0 .072 -.01 .09 .07 .106 hat\nrod 0 .066 -.01 .13 .005 .145 hat\n'+ribbon(.078,.092,.11)}),
+ row('round straw hat of a pupil',[1905,1965],'pupil jpchild',12,{...women,warmth:[0,2],made:'straw-braid',colours:'d9c08a 1c2c44',second:'1c2c44',text:'ball 0 .072 -.01 .09 .07 .106 hat\nrod 0 .066 -.01 .13 .005 .145 hat\n'+ribbon(.078,.092,.11)}),
 ].map(q=>({hides:true,...q}))
-const rims=(w,h,r)=>`log .032 .005 .099 ${w} .0014 ${h} frame o.${r} | @3\nbar 0 .011 .1 .0014 .0105 .0014 frame @4\narm .053 .01 .096 .078 .012 .0 .0012 frame | @4`
 export const glasses=[
- row('round spectacles',[1850,1945],null,1,{text:rims(.0195,.0195,92),frames:'8a7a4a 6b6e72 b39a5a 3a2418'}),
- row('horn-rimmed spectacles',[1925,2009],null,1,{text:rims(.024,.0195,80),frames:'17181b 3a2418 5a3420'}),
- row('large spectacles',[1970,1992],null,1,{text:rims(.028,.026,88),frames:'8a7a4a 3a2418 8a8d90 7a2028'}),
+ row('round spectacles',[1850,1945],null,1,{rim:{w:.0195,h:.0195,opening:.92},frames:'8a7a4a 6b6e72 b39a5a 3a2418'}),
+ row('horn-rimmed spectacles',[1925,2009],null,1,{rim:{w:.024,h:.0195,opening:.80},frames:'17181b 3a2418 5a3420'}),
+ row('large spectacles',[1970,1992],null,1,{rim:{w:.028,h:.026,opening:.88},frames:'8a7a4a 3a2418 8a8d90 7a2028'}),
 ]
 export const bags=[
  row('basket',[1850,1965],'plain work jp',18,{...women,at:'hand',made:'rattan',colours:'a8834e 8a6a3a c09a5e',text:'hull 0 -.29 0 .095 .085 .15 cloth =tub @1\narm 0 -.2 .13 0 -.095 .02 .007 cloth @3\narm 0 -.2 -.13 0 -.095 -.02 .007 cloth @3'}),
@@ -371,7 +370,7 @@ export const bags=[
 ]
 // What a hand holds, and since when: before that people do something else with it.
 export const things={
- cup:{made:'ceramic-tile',colours:'f4f2ec f1eee4',second:'f4f2ec',text:'log -.045 -.085 .012 .036 .036 .034 cloth >-.2\nlog -.045 -.085 -.026 .058 .058 .004 cloth2 @2'},
+ cup:{rim:[-.052,-.087,.046,.037],made:'ceramic-tile',colours:'f4f2ec f1eee4',second:'f4f2ec',text:'log -.052 -.087 .012 .03 .034 .03 cloth >-.2\nlog -.052 -.087 .044 .037 .002 .037 cloth2 o.92 @2'},
  book:{made:'paper',colours:'e9e4d2 ddd6c0',second:'e9e4d2',text:'box -.17 -.11 .06 .1 .0015 .15 cloth r9 t20\nbox .03 -.11 .06 .1 .0015 .15 cloth r-9 t20\nbox -.07 -.114 .06 .19 .0015 .148 cloth2 t20'},
 }
 const instead=[
@@ -596,7 +595,7 @@ function finished(look,{seed,b,year,region,who,sits,legs,does,ways,job,child,wom
  if((bottom.leg??1)<.9&&!bottom.skirt&&year<1965)bottom.hose=paint('cotton','23262b 3a3630 4a4d50 8a8478',r())
  // A hat leaves something of the hair to be seen, and a scarf what is over the forehead.
  if(look.hat?.shows)look.hair={...look.hair,under:(look.hair.under??'')+'\n'+look.hat.shows}
- if(extra.glasses&&spec&&extra.glasses===spec.text)extra.frame=paint('steel-painted',spec.frames,r())
+ if(extra.glasses&&spec&&extra.glasses===spec.rim)extra.frame=paint('steel-painted',spec.frames,r())
  // An apron over the skirt of whoever works.
  if(woman&&!native&&!does&&who==='work'&&!over&&bottom.skirt&&!sits&&year<1950&&r()<.75&&bottom.skirt.long>.4)
    extra.apron={long:.86*bottom.skirt.long,flare:bottom.skirt.flare,cover:paint('cotton','f1eee4 e9e4d8 3a4f6a 5b6470 d8d2c4',r())}

@@ -3,7 +3,7 @@
 // free staging slot. A busy readback ring skips a timing, never a frame.
 // A listener receives each reading instead of the log, so that the ray
 // budget can follow the GPU for hours without collecting anything.
-export function gpuTiming(device,listen=null){
+export function gpuTiming(device,listen=null,keep=!listen){
  if(!device.features?.has('timestamp-query'))return null
  const usage=GPUBufferUsage
  const querySet=device.createQuerySet({type:'timestamp',count:4})
@@ -18,12 +18,25 @@ export function gpuTiming(device,listen=null){
  // Before the trace of a planned frame come the passes that aim it.
  const lead={querySet,beginningOfPassWriteIndex:0}
  const aimed={trace:{querySet,beginningOfPassWriteIndex:2,endOfPassWriteIndex:1},display:{querySet,endOfPassWriteIndex:3}}
+ // A tiled GPU can launch the next vertex stage long before the
+ // preceding fragments finish. Time adjacent passes end to end,
+ // including the last film if there is one. These intervals divide
+ // the critical path, not the busy time of individual shader cores.
+ const direct={surface:{querySet,endOfPassWriteIndex:2},
+   trace:{querySet,endOfPassWriteIndex:1},display:aimed.display}
  return {
-   reserve(planned=false){
+   reserve(planned=false,surfaces=false){
      const slot=slots.find(s=>!s.pending)
      if(!slot){skipped++;return null}
+     // A warmed sky can skip both compute passes. Shadows, underwater
+     // light and mirrors can all come first. Write query zero exactly
+     // once, whichever optional pass actually opens this frame.
+     let pending=planned
      return {
-       trace,display,...(planned?{lead,...aimed}:null),
+       trace,display,...(planned?surfaces?direct:aimed:null),
+       firstPass(){
+         if(pending){pending=false;return lead}
+       },
        resolve(cmd){
          cmd.resolveQuerySet(querySet,0,4,resolution,0)
          cmd.copyBufferToBuffer(resolution,0,slot.staging,0,32)
@@ -37,8 +50,18 @@ export function gpuTiming(device,listen=null){
              // the two ends have an order that every architecture keeps.
              const [a,b,c,d]=new BigUint64Array(slot.staging.getMappedRange())
              if(b<a||d<b||d===a||d-a>20000000000n||planned&&(c<a||c>b)){skipped++;return}
-             const reading={submitted,traceMs:Number(b-(planned?c:a))/1e6,frameMs:Number(d-a)/1e6}
-             if(listen)listen(reading,note);else readings.push(reading)
+             // A direct frame uses this slot for the local lighting pass.
+             // Its entire cost is independent of the count of paths.
+             const reading={submitted,traceMs:note?.rays===0?0:Number(b-(planned?c:a))/1e6,frameMs:Number(d-a)/1e6}
+              // The direct path has three ordered intervals in the same
+              // four queries. No extra passes, counters or readback.
+              if(keep&&planned&&note?.rays===0){
+                reading.beforeLightMs=Number(c-a)/1e6
+                reading.localLightMs=Number(b-c)/1e6
+                reading.afterLightMs=Number(d-b)/1e6
+              }
+             listen?.(reading,note)
+             if(keep)readings.push(reading)
            }finally{slot.staging.unmap()}
          },()=>{skipped++}).finally(()=>{slot.pending=null})
        }

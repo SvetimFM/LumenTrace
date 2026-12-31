@@ -1,18 +1,19 @@
 // Tree local axes: +Y along each branch, X/Z along its cross section.
 // The existing oriented-ellipsoid BVH bounds also bound tapered wood and leaf
 // volumes. The ray kernel resolves individual leaves *inside* each volume.
-import {heightAt} from './ground.js?v=1f299a82ae99'
-import {settlement,coverAt} from './land-cover.js?v=1f299a82ae99'
-import {onWalk} from './seasons.js?v=1f299a82ae99'
-import {lotSeed} from './architecture.js?v=1f299a82ae99'
-import {inside} from './mapdata.js?v=1f299a82ae99'
-import {openSight,sown} from './famous.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
-import {datesOf} from './phenology.js?v=1f299a82ae99'
-import {extents,inTheWay} from './solids.js?v=1f299a82ae99'
-import {trunkOf,footOf} from './genus.js?v=1f299a82ae99'
-import {dress,autumnOf} from './leaves.js?v=1f299a82ae99'
-import {habitOf,cutBack,pollard} from './habits.js?v=1f299a82ae99'
+import {timberline} from './timberline.js?v=a24778a34563'
+import {heightAt} from './ground.js?v=a24778a34563'
+import {settlement,coverAt} from './land-cover.js?v=a24778a34563'
+import {onWalk} from './seasons.js?v=a24778a34563'
+import {lotSeed} from './architecture.js?v=a24778a34563'
+import {inside} from './mapdata.js?v=a24778a34563'
+import {openSight,sown} from './famous.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
+import {datesOf} from './phenology.js?v=a24778a34563'
+import {extents,inTheWay} from './solids.js?v=a24778a34563'
+import {trunkOf,footOf} from './genus.js?v=a24778a34563'
+import {dress,autumnOf} from './leaves.js?v=a24778a34563'
+import {habitOf,cutBack,pollard} from './habits.js?v=a24778a34563'
 const {PI,sin,cos,atan2,asin,abs,min,max,hypot,round,floor,sqrt}=Math
 const smooth=(a,b,v)=>{const t=max(0,min(1,(v-a)/(b-a)));return t*t*(3-2*t)}
 // A climatological approximation, not an observed weather record. Opposite
@@ -64,7 +65,7 @@ export function solidsOf(row,kind,tier){
 }
 // Its genus, and what a measured crown says about it: a slim poplar, a plane that is cut back.
 const rowOf=({h,species,genus='',air,trunk=0,wide=0})=>air&&cutBack(genus,trunk,air[0])?pollard:habitOf(genus,species,air?air[0]/h:wide)
-export function growTree({x,z,h,key,species,street=false,wide=1,turn=1,air=null,genus='',trunk=0,habit},date,lat,tier){
+export function growTree({x,z,h,key,species,singleCrown=false,lakeside=false,street=false,wide=1,turn=1,air=null,thin=false,genus='',trunk=0,habit},date,lat,tier){
  const out=[],pine=species===2,scrub=species===4,birch=species===1,cherry=species===3
  const base=rng(key),variation=base(),phase=base()*2*PI
  // Larch, dawn redwood and swamp cypress turn, and stand bare.
@@ -92,6 +93,10 @@ export function growTree({x,z,h,key,species,street=false,wide=1,turn=1,air=null,
  // Use the same tapered shaft and attachment points even at the coarsest
  // resolution. A hit on bark must survive rebuilding at macro distance.
  const spine=f=>plus([x,h*f,z],lean,drift*f,0)
+ // At less than six returns per m² even large trees have unobserved
+ // outer twigs. Allow up to half a one-metre cell of leafy margin.
+ // Leave the measured centre, height and woody skeleton alone.
+ const fringe=air&&thin?leaf*min(.5,.25*width):0
  const fullness=v=>.69+.31*smooth(0,.63,v)
  function tuft(center,rx,ry,rz,a,tilt,k,kind=species,amount=leaf){
    // Dormant buds occupy the end of a twig. The branch stream is independent
@@ -101,6 +106,7 @@ export function growTree({x,z,h,key,species,street=false,wide=1,turn=1,air=null,
    const tint=flush?.959:pine&&!(turn>.4&&genus)?.16+.12*(1-bud*(1-drop)):.232-.19*(1-bud)+.611*fall
    const scale=fullness(density)
    if(density<=.006||density<.4*k*k)return false
+   if(fringe&&kind!==5){rx+=min(.5*rx,fringe);rz+=min(.5*rz,fringe)}
    out.push([...center,9,rx*scale,ry*scale,rz*scale,cos(a),sin(a),k,120+kind,
       min(99,round(100*density))+min(.99,tint),0,0,sin(tilt),cos(tilt)])
    return true
@@ -209,10 +215,21 @@ export function growTree({x,z,h,key,species,street=false,wide=1,turn=1,air=null,
      }else tuft(c,...size,way,tilt,k,species,much*leaf)
    }
  }
+ if(!tier){
+   if(singleCrown&&out.length===3){
+     mergeCrown(out)
+     if(lakeside){
+       const cap=out[1]
+       cap[4]*=1.24;cap[6]*=1.24
+       cap[11]=max(cap[11],round(77*leaf)+cap[11]%1)
+     }
+   }
+   return out
+ }
  const seen=scaffold.map(q=>({...q,radius:min(.86*at(q.f),at(start)*(q.w/load/(slim?1.2:1))**(1/pipe))}))
  // What of a limb is left after so much of its length: its branches have taken their share.
  const rest=u=>(.14+.86*(1-u))**(1/pipe),knee=rest(.47)
- for(const q of seen)if(tier){
+ for(const q of seen){
    if(tier<2&&q.j>1&&(q.j-2)%stride(species))continue
    const {j,a,root,elbow,tip,L,radius,k}=q
    axis(root,elbow,radius,knee)
@@ -285,7 +302,6 @@ export function growTree({x,z,h,key,species,street=false,wide=1,turn=1,air=null,
      }
    }
  }
- if(!tier)return out
  // The leader's own leaves close the crown at its top.
  tuft(middle(.86),width*max(.2,.62*reach(.86)),h*tall*.12,width*max(.2,.62*reach(.86)),phase,0,.58)
  if(tier>=2)axis(spine(-.006),spine(.046),girth*1.4,.67)
@@ -331,6 +347,67 @@ function covered(polygons,x,z){
 }
 // Every part of a tree carries the number of the place where it stands.
 export const treeKey=(world,x,z)=>lotSeed(world,round(x*10),round(z*10),347)
+// Where only a few pixels remain, fit the two lobes inside one crown.
+// The tapered trunk and its endpoints are unchanged. Match the vertical
+// extent and the density integrated over both original ellipsoids.
+function mergeCrown(parts){
+ const b=parts.pop(),a=parts[1]
+ const span=q=>hypot(q[5]*q[15],q[6]*q[14])
+ const bottom=min(a[1]-span(a),b[1]-span(b)),top=max(a[1]+span(a),b[1]+span(b))
+ const mass=q=>q[4]*q[5]*q[6]*floor(q[11])
+ const total=mass(a)+mass(b),weight=total?mass(b)/total:.5
+ const r=max(a[4],b[4])+.25*hypot(a[0]-b[0],a[2]-b[2])
+ for(const i of [0,2])a[i]+=(b[i]-a[i])*weight
+ a[1]=(top+bottom)/2;a[5]=(top-bottom)/2
+ a[4]=r;a[6]=.94*r
+ a[11]=min(99,max(1,round(total/(a[4]*a[5]*a[6]))))+(a[11]%1)
+ a[14]=0;a[15]=1
+}
+// A single distant envelope carries the whorls, leaf state and instance
+// of a tree too far away to resolve its branches. Its foot overlaps the
+// slope so that even an isolated tree has no gap underneath it.
+export function plantSlopes(A,g,s,view,surface,limit){
+ const spare=min(5100,max(0,limit-A.length))
+ if(!spare)return 0
+ const lat=[g.lat,g.lon],days=new Map()
+ const picked=view.instance==null?null:(X,Z)=>treeKey(s.seed,X,Z)===view.instance
+ const stems=timberline(g,view,surface,spare,picked)
+ let trees=0
+ for(const {x,z,y,h,v} of stems){
+   if(A.length===limit)break
+   const key=treeKey(s.seed,x+g.ox,z+g.oz),species=v<.76?2:v<.92?1:0
+   const base=rng(key),k=base(),a=2*PI*base(),n=round(16*k),state=17*species+n
+   if(!days.has(state))days.set(state,phenology(s.date,lat,species,n/16))
+   const season=days.get(state),pine=species===2
+   const r=h*(pine?.207:species===1?.153:.248)*(.72+.51*base())
+   const density=round((pine?83:51)*season.leaf)
+   const tint=pine?.16+.12*(1-season.bud*(1-season.drop)):.232-.19*(1-season.bud)+.611*season.fall
+   const part=[x,y+.465*h,z,9,r,.535*h,r*.94,cos(a),sin(a),k,120+species,max(9,density)+tint,0,0,0,1]
+   if(!density)part.twigs=true
+   dress(part,{species},season,g.lat,n-8)
+   part.instance=key
+   A.push(part);trees++
+   // Keep the very same envelope (including its leaf coordinates) if the
+   // camera travels into it. Add a bole, limbs and fine shoots from the
+   // same root, omitting the two coarse lobes they would otherwise carry.
+   if(key===view.instance){
+     const tree={x,z,h,key,species},row=rowOf({...tree,wide:0})
+     let tier=4
+     while(tier>0&&solidsOf(row,species,tier)>limit-A.length+2)tier--
+     if(limit>A.length){
+       const detail=growTree(tree,s.date,lat,tier)
+       detail.splice(1,2)
+       for(const q of detail){
+         if(A.length===limit)break
+         dress(q,tree,season,g.lat,n-8)
+         q.instance=key;q[1]+=y;A.push(q)
+       }
+     }
+   }
+ }
+ return trees
+}
+
 export function plantCanopy(A,g,s,view,paths,limit,stats){
  if(g.field==='orbit'||g.gates||g.biome==='sea'||g.ground?.code===4)return
  const aerial=view.altitude>=32&&!g.field
@@ -344,7 +421,7 @@ export function plantCanopy(A,g,s,view,paths,limit,stats){
    if(seen.has(key))return
    seen.add(key)
    const d=hypot(x-view.x,z-view.z,max(0,(view.altitude||0)-.72*h))
-   candidates.push({x,z,h,key,species,d,street,wide,turn,air,genus,trunk})
+   candidates.push({x,z,h,key,species,d,street,wide,turn,air,genus,trunk,thin:g.laser?.thin})
  }
  if(lake){
    // A band of spruce follows the opposite shore. Use the same shoreline
@@ -439,7 +516,7 @@ export function plantCanopy(A,g,s,view,paths,limit,stats){
  // Reserve the maximum cost over the year. Bare trees never free up extra
  // branches for their neighbours and trees never displace actors or buildings.
  let budget=min(limit-A.length,lake?10200:7300)
- const cost=(tree,tier)=>solidsOf(tree.habit??=rowOf({...tree,wide:0}),tree.species,tier)
+ const cost=(tree,tier)=>tier===0&&tree.singleCrown?2:solidsOf(tree.habit??=rowOf({...tree,wide:0}),tree.species,tier)
  function refine(tree,level){
    for(let t=min(level,tree.level);t>tree.tier;t--){
      const extra=cost(tree,t)-cost(tree,tree.tier)
@@ -455,6 +532,9 @@ export function plantCanopy(A,g,s,view,paths,limit,stats){
  let subject=null,best=Infinity
  for(const tree of candidates){
    const {x,z,d,h,species}=tree,px=view.pixels*h/max(1,d)
+   // Beyond the shore, a single long conifer envelope keeps the
+   // leader on the bole. Its internal cover still resolves each whorl.
+   if(lake&&species===2&&d>=175)tree.lakeside=tree.singleCrown=true
    tree.tier=-1
    tree.level=d<15&&px>295?4:d<37&&px>120?3:d<74&&px>63?2:(d<112&&px>32||aerial&&px>18)?1:0
    if(species===4)tree.level=px>=66?3:px>=26?2:px>=10?1:0
@@ -480,7 +560,16 @@ export function plantCanopy(A,g,s,view,paths,limit,stats){
  for(const tree of candidates)if(tree.d<74)refine(tree,1)
  for(const tree of candidates)if(tree.d<35)refine(tree,2)
  for(const tree of candidates)if(tree.d<20)refine(tree,3)
- if(mapped)for(const tree of candidates)refine(tree,0)
+ if(mapped){
+   // Pay for trunks first when the district is full. Beyond 240 m
+   // prefer a single crown to a gap in an avenue. Retain both lobes
+   // wherever the allocation permits it, nearest trees first.
+   for(const tree of candidates){
+     if(!aerial&&tree.d>240&&tree.species!==4&&tree.tier<0)tree.singleCrown=true
+     refine(tree,0)
+   }
+   for(const tree of candidates)if(tree.singleCrown&&tree.tier===0&&budget>0){tree.singleCrown=false;budget--}
+ }
  for(const tree of candidates)refine(tree,4)
  let count=0,wood=0,clusters=0,fine=0
  for(const tree of candidates){

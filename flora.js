@@ -1,16 +1,16 @@
 // The trees of a mapped city. The map says where they stand, often what they
 // are and how tall. The canopy grows them. What a genus is like: dist/genus.js
-import {treeIn} from './tree-years.js?v=1f299a82ae99'
-import {cultureAt} from './cultures.js?v=1f299a82ae99'
-import {loops,signed} from './facts.js?v=1f299a82ae99'
-import {countryOf} from './things.js?v=1f299a82ae99'
-import {onCarriageway} from './pavement.js?v=1f299a82ae99'
-import {lotSeed,placeSeed,perWorld} from './architecture.js?v=1f299a82ae99'
-import {inside} from './mapdata.js?v=1f299a82ae99'
-import {cellAt,put,around,away,boundsOf,covering} from './cells.js?v=1f299a82ae99'
-import {polyBounds,covered} from './habitat.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
-import {genera,trunkOf,wideOf,wideFor} from './genus.js?v=1f299a82ae99'
+import {treeIn} from './tree-years.js?v=a24778a34563'
+import {cultureAt} from './cultures.js?v=a24778a34563'
+import {loops,signed} from './facts.js?v=a24778a34563'
+import {countryOf} from './things.js?v=a24778a34563'
+import {onCarriageway} from './pavement.js?v=a24778a34563'
+import {lotSeed,placeSeed,perWorld} from './architecture.js?v=a24778a34563'
+import {inside} from './mapdata.js?v=a24778a34563'
+import {cellAt,put,around,away,boundsOf,covering} from './cells.js?v=a24778a34563'
+import {polyBounds,covered} from './habitat.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
+import {genera,trunkOf,wideOf,wideFor} from './genus.js?v=a24778a34563'
 export {genera}
 const {abs,min,max,hypot,floor,ceil,round,exp,log,sin,cos,PI}=Math
 
@@ -29,8 +29,8 @@ const draw=(words,random)=>{
 // Rows for the canopy: [x, z, height, seed 0..1, habit, crown, autumn, whence,
 // measured crown, genus, half the thickness of the trunk]. What is not mapped comes from
 // the nearest tree that is, else from the country. Where a laser went over the city, a
-// tree has the crown that it saw: [radius, foot, metres east and north of the trunk]. It
-// saw every tree, so none is made up.
+// tree has the crown that it saw: [radius, foot, metres east and north of the trunk].
+// A relocated trunk also keeps the original survey point at index 11.
 // What people walk around: every trunk. A bush gives way.
 export function trunksOf(trees){
  const out=[]
@@ -60,7 +60,7 @@ export const treesOf=perWorld((g,world,map,ground)=>{
    plot(block.p,X,Z,1.2+block.p.reduce((r,_,i,p)=>i%2?r:max(r,hypot(p[i]-X,p[i+1]-Z)),0))
  }
  for(const o of map.lots)if(o.base<2.5&&!parts.has(o))plot(o.p,o.X,o.Z,o.reach+1.2)
- const walled=(x,z)=>(houses.get(cellAt(x,z,24))??[]).some(({p,X,Z,r})=>hypot(X-x,Z-z)<=r&&(inside(x,z,p)||inside(x+1.2,z,p)||inside(x-1.2,z,p)||inside(x,z+1.2,p)||inside(x,z-1.2,p)))
+ const walled=(x,z,space=1.2)=>(houses.get(cellAt(x,z,24))??[]).some(({p,X,Z,r})=>hypot(X-x,Z-z)<=r&&(inside(x,z,p)||inside(x+space,z,p)||inside(x-space,z,p)||inside(x,z+space,p)||inside(x,z-space,p)))
  function plant(x,z,f,row,from){
    const random=rng(placeSeed(world,g,x,z,611)),v=random()
    const near=row?null:beside(x,z,q=>q.row)
@@ -88,21 +88,47 @@ export const treesOf=perWorld((g,world,map,ground)=>{
  const spans=[...g.roads.filter(q=>q[3]).map(([w,p])=>[p,w/2+1]),...g.paths.filter(q=>q[3]?.bridge).map(([,w,p])=>[p,(w||3)/2+1])].map(([p,w])=>({p,w,b:boundsOf(p)})),wet=polyBounds(g.water)
  const over=(x,z)=>spans.some(({p,w,b})=>x>b[0]-w&&x<b[2]+w&&z>b[1]-w&&z<b[3]+w&&away(p,x,z)<w)
  const heart=q=>[0,1].map(k=>q.reduce((a,v,i)=>i%2===k?a+v:a,0)/q.length*2),piers=spans.length?g.water.flatMap(([,p])=>loops(p).slice(1)).filter(q=>abs(signed(q))<300&&over(...heart(q))):[]
- const free=(x,z)=>!onCarriageway(ground.roads,x,z,.8)&&!over(x,z)&&!piers.some(p=>inside(x,z,p))&&!covered(wet,x,z,0)&&!walled(x,z)
+ const free=(x,z,space)=>!onCarriageway(ground.roads,x,z,space??.8)&&!over(x,z)&&!piers.some(p=>inside(x,z,p))&&!covered(wet,x,z,0)&&!walled(x,z,space)
+ // Search outwards from a survey point, at the map's decimetre precision.
+ const nearby=(x,z,r,from=0,space)=>{
+   for(let d=from;d<=r;d+=.5)for(let i=0,n=space?ceil(24*d)+8:d?ceil(5*d)+3:1;i<n;i++){
+     const u=round(10*(x+d*sin(2*PI*i/n)))/10,v=round(10*(z+d*cos(2*PI*i/n)))/10
+     if(free(u,v,space))return [u,v]
+   }
+   return null
+ }
  // A few trees of the map stand in a house, a river or a street of the same map: one of the
  // two was drawn a little aside. They get the nearest place that is free, or none.
  for(const q of said){
    const amiss=covered(wet,q.x,q.z,0)||onCarriageway(ground.roads,q.x,q.z,-.2)||(houses.get(cellAt(q.x,q.z,24))??[]).some(o=>inside(q.x,q.z,o.p))
-   let at=amiss?null:[q.x,q.z]
-   for(let d=.5;d<=4&&!at;d+=.5)for(let i=0,n=ceil(5*d)+3;i<n&&!at;i++){
-     const u=round(10*(q.x+d*sin(2*PI*i/n)))/10,v=round(10*(q.z+d*cos(2*PI*i/n)))/10
-     if(free(u,v))at=[u,v]
+   let at=amiss?nearby(q.x,q.z,4,.5):[q.x,q.z]
+   // A narrow planted strip can hold a trunk even when there is no
+   // pavement around it. Sample this last gap every 25 cm or less,
+   // allowing for basal flare and a further 15 cm of clearance.
+   if(!at&&q.f.air){
+     const radius=q.f.girth?q.f.girth/(2*PI):trunkOf(q.f.air[0],q.row?.kind,q.row?.name)
+     at=nearby(q.x,q.z,4,.5,.15+1.25*radius)
+   }
+   // A crown over a wide road may be all we can reliably place. Give
+   // it the same search as a measured tree missing from the map.
+   if(!at&&q.f.air){
+     const [,r,,dx=0,dz=0]=q.f.air
+     at=nearby(q.x+dx,q.z+dz,r+2)
    }
    if(!at)continue
    // In another year it may not have been planted yet.
    const before=out.length
    plant(...at,q.f,q.row,'mapped')
-   if(amiss&&out.length>before)out.at(-1).push([q.x,q.z])
+   if(amiss&&out.length>before){
+     const tree=out.at(-1),crown=tree[8]
+     tree.push([q.x,q.z])
+     // Only the trunk had to move. The survey expresses the centre
+     // of the crown as an offset from the original mapped position.
+     if(crown){
+       crown[2]=(crown[2]??0)+q.x-at[0]
+       crown[3]=(crown[3]??0)+q.z-at[1]
+     }
+   }
  }
  const rows=(g.edges??[]).filter(([kind,,,f])=>kind==='tree_row'&&f?.species)
  // In a lane without a pavement no tree has room. What is slim there is a pole
@@ -113,11 +139,7 @@ export const treesOf=perWorld((g,world,map,ground)=>{
  }
  for(const [x,z,h,r,foot,told] of g.found??[]){
    if(pole(x,z,r))continue
-   let at=null
-   for(let d=0;d<=r+2&&!at;d+=.5)for(let i=0,n=d?ceil(5*d)+3:1;i<n;i++){
-     const u=round(10*(x+d*sin(2*PI*i/n)))/10,v=round(10*(z+d*cos(2*PI*i/n)))/10
-     if(free(u,v)){at=[u,v];break}
-   }
+   const at=nearby(x,z,r+2)
    if(!at)continue
    const row=rows.find(([,,p])=>away(p,...at)<4)
    plant(...at,{...told,air:[h,r,foot,x-at[0],z-at[1]]},genusOf(told)??genusOf(row?.[3]),'air')

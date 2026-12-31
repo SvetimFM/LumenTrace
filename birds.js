@@ -10,10 +10,11 @@
 //   wing    arm: the share of the arm in the half span, sharp: how pointed, slot: open
 //           fingers at the end
 //   wears   colours of its parts in the order of `places`, a dot for the one before
-import {skinOf,newPose,turnBone,turnOf,aim,carry,bonesOf} from './skin.js?v=1f299a82ae99'
-import {packNormal,packColour,skinFacet} from './skin-words.js?v=1f299a82ae99'
-import {substanceId} from './substance.js?v=1f299a82ae99'
-import {bodyOf} from './flock.js?v=1f299a82ae99'
+import {skinOf,newPose,turnBone,turnOf,aim,carry,bonesOf} from './skin.js?v=a24778a34563'
+import {packNormal,packColour,skinFacet} from './skin-words.js?v=a24778a34563'
+import {mallard} from './mallard.js?v=a24778a34563'
+import {substanceId} from './substance.js?v=a24778a34563'
+import {bodyOf,MODES} from './flock.js?v=a24778a34563'
 const {abs,atan2,cos,floor,hypot,max,min,PI,sin,sqrt}=Math,TAU=2*PI,RAD=PI/180
 const smooth=x=>{x=max(0,min(1,x));return x*x*(3-2*x)},mix=(a,b,t)=>a+(b-a)*t
 export const places=['crown','face','throat','neck','breast','belly','back','rump','covert','arm','hand','tip','under','tail','band','bill','leg','eye']
@@ -193,20 +194,32 @@ function drawing(q,L){
      const s=.88+.12*sin(x*L*900*(.3/L))+.1*(noise(x*50,h*50,3)-.5)
      return c.map(w=>w*s)
    }}]}
+ if(q.name==='mallard'){
+   const dress=marked=>{
+     const {body,wing,chart,mantle}=mallard(q,J,L,m,marked)
+     const spec={bones,flesh:A,chart,marked,tubes:[{...tubes[0],to:0},...body,tubes.find(t=>t.sees.includes('shin'))]}
+     return {spec,fold:{...fold,tubes:[wing],chart:mantle,marked}}
+   }
+   // The coarsest distant skin keeps the common body. Keep the
+   // common lower leg between the thigh and the webbed foot.
+   J.tail=J.body(-.432*long,.312*deep)
+   return {...dress(false),J,marked:{...dress(true),bodies:[],folds:[]}}
+ }
  return {spec:{bones,flesh:A,tubes},fold,J}
 }
 const round=Math.round,kits=new Map()
 // Everything about a kind of bird that no picture changes. row: of dist/species.js.
 export function birdOf(row){
- let kit=kits.get(row.name)
+ const key=row.name+row.long+'/'+row.span
+ let kit=kits.get(key)
  if(kit)return kit
- const q=lookOf(row.name)??lookOf('rock-pigeon'),L=row.long,{spec,fold,J}=drawing(q,L)
+ const q=lookOf(row.name)??lookOf('rock-pigeon'),L=row.long,{spec,fold,J,marked}=drawing(q,L)
  const half=(row.span-J.wide*L*.8)/2,chord=row.area?row.area/row.span:.3*half
  // Who says where it goes (flock.js) and who draws it use one step and one height, else
  // its feet would slide and its body would jump when it leaves the ground.
  const {stride}=bodyOf(row),stand=spec.bones[bonesOf(spec).trunk][2][1]
- kit={row,q,L,J,spec,fold,stride,stand,half,chord,names:bonesOf(spec),bodies:[],folds:[],M:newPose(spec.bones.length)}
- kits.set(row.name,kit)
+ kit={row,q,L,J,spec,fold,marked,stride,stand,half,chord,names:bonesOf(spec),bodies:[],folds:[],M:newPose(spec.bones.length)}
+ kits.set(key,kit)
  return kit
 }
 const bodyAt=(kit,l)=>skinOf(kit.bodies,kit.spec,l),foldAt=(kit,l)=>skinOf(kit.folds,kit.fold,l)
@@ -237,7 +250,7 @@ function feather(out,at,M,i,p,f,n,wide,long,cuts,ca,cb,stuff,slope){
      corner(M,i,p[0]+f[0]*l+s[0]*e*h+n[0]*(sag+d),p[1]+f[1]*l+s[1]*e*h+n[1]*(sag+d),p[2]+f[2]*l+s[2]*e*h+n[2]*(sag+d),n[0]+.28*e*s[0],n[1]+.28*e*s[1],n[2]+.28*e*s[2],c)
    }
  }
- for(let k=0;k<m-1;k++){const a=2*k;skinFacet(out,16*at++,FP,FN,FC,a,a+1,a+3,stuff);skinFacet(out,16*at++,FP,FN,FC,a,a+3,a+2,stuff)}
+ for(let k=0;k<m-1;k++){const a=2*k;skinFacet(out,16*at++,FP,FN,FC,a,a+3,a+1,stuff);skinFacet(out,16*at++,FP,FN,FC,a,a+2,a+3,stuff)}
  return at
 }
 // How a wing stands: up: how high the arm and the hand are lifted (radians), open: how
@@ -314,7 +327,8 @@ function tailOf(out,at,kit,M,i,level,spread,stuff,lift){
 }
 
 // --- how it holds itself ------------------------------------------------------
-export const MODES={stand:0,walk:1,peck:2,flap:3,glide:4,rise:5,land:6,swim:7,preen:8,perch:9}
+export {MODES}
+const onWater=m=>m===MODES.swim||m===MODES.dabble
 const R=new Float64Array(9),I=[1,0,0,0,1,0,0,0,1],va=[0,0,0],vb=[0,0,0]
 const way=(o,a,b)=>{const x=b[0]-a[0],y=b[1]-a[1],z=b[2]-a[2],n=hypot(x,y,z)||1;o[0]=x/n;o[1]=y/n;o[2]=z/n;return o}
 // The knee of a leg or of a neck between p and r, with the parts a and b long, bent
@@ -330,16 +344,18 @@ const T={base:[0,0,0],mid:[0,0,0],head:[0,0,0],hip:[0,0,0],ankle:[0,0,0],foot:[0
 export function drawBird(out,at,kit,s,j,level,time=0,seed=0,size=1){
  const {J,L,names:B,spec,M,row,q}=kit,at0=n=>spec.bones[B[n]][2],m=kit.stuff??=matter().feather
  const mode=s[j+9],phase=s[j+10],open=s[j+11],effort=s[j+12],since=s[j+13],air=mode>=3&&mode<=6,lean=q.lean*RAD
- // Whoever flies is level, whoever stands leans.
- turnOf(R,s[j+6],air?s[j+7]:0,air?s[j+8]:0)
+ // The waterline pitches and rolls with the surface under the bird.
+ const swims=onWater(mode),tilt=air||swims
+ turnOf(R,s[j+6],tilt?s[j+7]:0,tilt?s[j+8]:0)
  for(let k=0;k<9;k++)R[k]*=size
- const C=at0('trunk'),swims=mode===MODES.swim
+ const C=at0('trunk')
  turnBone(M,0,-1,R,air?C:[0,swims?(J.up-.16*J.deep)*L:0,0],[s[j],s[j+1],s[j+2]])
  let bow=air?-lean:swims?-lean*.8:0,reach=0,look=0,dip=0,bob=0
  const own=time*.37+seed*61,alert=sin(own*1.7)*sin(own*.61+2)
  if(mode===MODES.peck){const c=since*1.6%1;reach=smooth(min(since*4,1))*(.62+.38*smooth(1-abs(c-.45)*4.2));bow=-.62*reach-lean*.3*reach}
+ if(mode===MODES.dabble){reach=effort;bow-=reach*(q.neck[0]>.28?.32:.68)}
  if(mode===MODES.preen){reach=.0;look=2.4*smooth(since*2)*(seed>.5?1:-1);dip=.35+.12*sin(time*9)}
- if(!air&&mode!==MODES.peck&&mode!==MODES.preen)look=.7*smooth(abs(alert)*1.6-.3)*(alert<0?-1:1)*(mode===MODES.walk?.25:1)
+ if(!air&&mode!==MODES.dabble&&mode!==MODES.peck&&mode!==MODES.preen)look=.7*smooth(abs(alert)*1.6-.3)*(alert<0?-1:1)*(mode===MODES.walk?.25:1)
  // The body goes up and down with every step, and against the wing in the air.
  const beat=TAU*phase,heave=air?-.03*L*effort*sin(beat):mode===MODES.walk?.012*L*cos(2*beat):0
  turnOf(R,0,bow,0)
@@ -358,7 +374,7 @@ export function drawBird(out,at,kit,s,j,level,time=0,seed=0,size=1){
      bob=(c<.62?.31-c:mix(-.31,.31,smooth((c-.62)/.38)))*step*(row.bobs===false?.15:.8)
      T.head[2]+=bob
    }
-   if(reach){T.head[1]=mix(T.head[1],T.base[1]-.8*neck,reach);T.head[1]=max(T.head[1],q.bill[0]*L*.95);T.head[2]=mix(T.head[2],T.base[2]+.55*neck,reach);nod=-1.15*reach}
+   if(reach){T.head[1]=mix(T.head[1],T.base[1]-.8*neck,reach);if(!swims)T.head[1]=max(T.head[1],q.bill[0]*L*.95);T.head[2]=mix(T.head[2],T.base[2]+.55*neck,reach);nod=-1.15*reach}
    if(dip){T.head[1]-=dip*.35*neck;T.head[2]-=dip*.5*neck;nod=-.7}
  }
  T.head[0]=0
@@ -383,17 +399,26 @@ export function drawBird(out,at,kit,s,j,level,time=0,seed=0,size=1){
      T.foot[1]=T.hip[1]-mix(.3*b,.92*(a+b),out*.8);T.foot[2]=T.hip[2]+mix(row.legsBack?-(a+b)*.98:-.75*b,.35*b,out)
      if(row.legsBack&&out<.5)T.foot[1]=T.hip[1]-.1*b
      toe=mix(-1.5,.5,out)
-     if(swims){T.foot[1]=T.hip[1]-.7*(a+b);T.foot[2]=T.hip[2]+.35*b*sin(TAU*(phase+(sign>0?.5:0)));toe=-.4}
+     if(swims){
+       // When sin(phase) is positive it is the right foot that pushes
+       // back. The dipole in paddle-wakes.js follows this same stroke.
+       const push=sign*sin(TAU*phase)
+       T.foot[1]=T.hip[1]-(.66+.094*push)*(a+b)
+       T.foot[2]=T.hip[2]+sign*.79*b*cos(TAU*phase)
+       toe=-.58-.53*push
+     }
    }
    knee(T.ankle,T.hip,T.foot,a,b,-1);T.ankle[0]=ankle[0]
    aim(R,way(va,hip,ankle),way(vb,T.hip,T.ankle));turnBone(M,B['thigh'+side],parent,R,hip,T.hip)
    aim(R,way(va,ankle,foot),way(vb,T.ankle,T.foot));turnBone(M,B['shin'+side],parent,R,ankle,T.ankle)
    turnOf(R,0,toe,0);turnBone(M,B['foot'+side],parent,R,foot,T.foot)
  }
- at=skin(out,at,bodyAt(kit,level),M)
+ // A bird keeps its plumage across a seek, a change of pose or a new view.
+ const dress=kit.marked&&Math.imul(seed,0x9e3779b9)<0?kit.marked:kit
+ at=skin(out,at,bodyAt(dress,level),M)
  const wide=air?mode===MODES.land||mode===MODES.rise?.75:.16+.3*abs(s[j+8])*.6:.05
  at=tailOf(out,at,kit,M,B.trunk,level,wide+.03,m,air?(mode===MODES.land?-.5:0):0)
- if(open<.25){if(level)at=skin(out,at,foldAt(kit,level),M)}
+ if(open<.25){if(level)at=skin(out,at,foldAt(dress,level),M)}
  else{
    const x=smooth((open-.25)/.6),big=mix(.2,1.15,effort)*(row.sweeps??1),down=sin(beat),lag=sin(beat-.65),up=max(0,cos(beat))*effort
    // On the way up the wing is drawn in, the hand more than the arm.
@@ -413,8 +438,9 @@ export function solidsOf(kit,level,folded){
 export const SPECK=6
 export function drawSpeck(out,at,kit,s,j){
  const {L,M,half,chord,q}=kit,m=kit.stuff??=matter().feather,K=kit.wingInks??=wingInks(q),mode=s[j+9],air=mode>=3&&mode<=6
- turnOf(R,s[j+6],air?s[j+7]:0,air?s[j+8]:0)
- turnBone(M,0,-1,R,[0,0,0],[s[j],s[j+1]+(air?0:kit.stand),s[j+2]])
+ const swims=onWater(mode),tilt=air||swims
+ turnOf(R,s[j+6],tilt?s[j+7]:0,tilt?s[j+8]:0)
+ turnBone(M,0,-1,R,[0,0,0],[s[j],s[j+1]+(air?0:swims?.16*kit.J.deep*L:kit.stand),s[j+2]])
  count=0
  const thick=.13*L,nose=.42*L,tail=-.5*L
  for(const [x,y] of [[0,thick],[thick,0]]){
@@ -434,8 +460,9 @@ export function drawSpeck(out,at,kit,s,j){
 export const DOT=2
 export function drawDot(out,at,kit,s,j){
  const {L,M,half,q}=kit,m=kit.stuff??=matter().feather,K=kit.wingInks??=wingInks(q),mode=s[j+9],air=mode>=3&&mode<=6
- turnOf(R,s[j+6],air?s[j+7]:0,air?s[j+8]:0)
- turnBone(M,0,-1,R,[0,0,0],[s[j],s[j+1]+(air?0:kit.stand),s[j+2]])
+ const swims=onWater(mode),tilt=air||swims
+ turnOf(R,s[j+6],tilt?s[j+7]:0,tilt?s[j+8]:0)
+ turnBone(M,0,-1,R,[0,0,0],[s[j],s[j+1]+(air?0:swims?.16*kit.J.deep*L:kit.stand),s[j+2]])
  count=0
  const open=air&&s[j+11]>.25,up=open?.1+.9*mix(.2,1.15,s[j+12])*(kit.row.sweeps??1)*sin(TAU*s[j+10]):1.35,far=open?half*mix(.6,1,s[j+11]):.16*L
  for(const e of [-1,1]){
@@ -444,4 +471,4 @@ export function drawDot(out,at,kit,s,j){
  }
  return at
 }
-import {drawSkin as skin,facetsOf} from './skin.js?v=1f299a82ae99'
+import {drawSkin as skin,facetsOf} from './skin.js?v=a24778a34563'

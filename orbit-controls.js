@@ -1,5 +1,5 @@
-import {geographic} from './geographic.js?v=1f299a82ae99'
-import {snapshotOrbit,orbitShot} from './earth-record.js?v=1f299a82ae99'
+import {geographic} from './geographic.js?v=a24778a34563'
+import {snapshotOrbit,orbitShot} from './earth-record.js?v=a24778a34563'
 
 // Only controls, navigation state and legacy Gallery storage live here.
 // Preview, still, RAW and offline film all go to the active darkroom.

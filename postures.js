@@ -2,11 +2,13 @@
 // bench, behind a counter. Each is a row of data, for somebody 1.75 m tall, and
 // people.js bends knees and elbows to it. Metres and radians in the frame of the
 // person: u to the right, y up, v ahead.
-import {doneIn} from './bygone-dress.js?v=1f299a82ae99'
+import {doneIn} from './bygone-dress.js?v=a24778a34563'
+import {every,busy} from './sipping.js?v=a24778a34563'
+import {stroke} from './rowing.js?v=a24778a34563'
 const {abs,min,max,sin,cos,asin,sqrt,floor,PI}=Math
 // The ways to hold a hand: open, closed around something upright or a handle, flat on
-// something, closed over a bar.
-export const holds={open:0,round:1,flat:2,over:3}
+// something, closed over a bar, wrapped around a cup.
+export const holds={open:0,round:1,flat:2,over:3,cup:4}
 // What the hands do. From the waist, along the trunk: how far out, up and ahead the
 // wrist is, how far the hand bends on from the arm. `lap` ones are taken from the
 // hips and do not lean with the trunk. A hand that is not named hangs. Whoever is
@@ -29,7 +31,7 @@ export const gestures={
  typing:{left:[-.06,.17,.25],right:[.075,.18,.26],grip:-.5,head:.45,holds:'phone'},
  call:{right:[.13,.5,.09],grip:-1.1,head:.02,elbow:[.35,-1,.9],hold:'open round',holds:'phone'},
  reading:both(.13,.18,.3,{grip:-.6,head:.36,holds:'book'}),
- drinking:{right:[.1,.22,.27],grip:-.3,head:.05,holds:'cup',wave:[-.04,.24,-.09],every:11,busy:.35},
+ drinking:{right:[.14,.165,.226],head:.05,hold:'open cup',holds:'cup',every,busy},
  photo:{left:[-.075,.5,.24],right:[.085,.5,.24],grip:-.9,head:-.02,elbow:[.5,-1,.2],holds:'camera'},
  serving:{left:[-.2,.06,.3],right:[.18,.08,.33],grip:-.1,head:.24,wave:[.09,.03,.1],every:3.1},
  talking:{left:[-.19,.08,.2],right:[.17,.18,.27],grip:-.5,head:0,wave:[.06,.09,.05],every:1.7},
@@ -58,14 +60,17 @@ export function gesture(p,s,name,time=0,seed=0){
  const x=g.every?(time/g.every+seed*7.3)%1/(g.busy??1):0,w=x<1?.5-.5*cos(2*PI*x):0
  for(let j=0;j<2;j++){
    const h=j?g.right:g.left
-   if(!h)continue
+   // Keep a loaded hand down at the handle. The free one can still
+   // gesture or bring a phone to the ear.
+   if(!h||s.carries?.[j])continue
    const m=j===g.still?none:g.wave??none,u=(h[0]+m[0]*w)*k+(j?wide:-wide),y=(h[1]+m[1]*w)*k,v=(h[2]+m[2]*w)*k+deep
    if(g.lap)put(p,j,p.hips[0]+u,p.hips[1]+y,p.hips[2]+v)
    else put(p,j,...fromWaist(p,s,u,y,v))
-   p.grip[j]=g.grip??0;p.hold[j]=g.hold?holds[g.hold.split(' ')[j]]:0
+   // For a cup the pose solver needs the progress of the lift.
+   p.grip[j]=g.holds==='cup'?w:g.grip??0;p.hold[j]=g.hold?holds[g.hold.split(' ')[j]]:0
  }
  [p.elbows[0],p.elbows[1],p.elbows[2]]=g.elbow??(g.back?[.6,-1,-1]:[.45,-1,-.5])
- p.headLean=(g.head??.04)+.02*sin(seed*33)
+ p.headLean=(g.head??.04)+.02*sin(seed*33)-(g.holds==='cup'?.135*w*w:0)
  if(g.thing){const [a,b,c,d,e,f]=g.thing.map(x=>x*k);p.thing=[...fromWaist(p,s,a,b,c+deep),...fromWaist(p,s,d,e,f+deep)]}
 }
 // Where the trunk leans, the head stays upright and looks about a little.
@@ -182,6 +187,7 @@ const idle=Object.fromEntries(Object.entries({
  table:'table drinking talking phone table drinking talking typing reading',
  ride:'strap phone strap rests strap folded',
  wait:'phone rests folded pockets rests behind typing pockets call phone',
+ boarding:'phone rests folded pockets rests behind typing pockets folded phone rests behind',
  queue:'rests phone folded pockets rests typing',
  look:'rests behind folded pockets photo rests',
  serve:'serving',
@@ -264,6 +270,30 @@ export function saddleFor(s,t,free){
  const rise=y+sqrt(max(.01,D*D-dv*dv))-perch(s)-c.y
  return free?rise:max(-.13,min(.07,rise))
 }
+// Balance over the feet on a tilting deck. Only the part of the
+// vertical through the hips that still lies inside the stance can
+// be followed. Let the knees yield, and the arm take up the rest.
+function brace(p,s,c,doing){
+ const across=sin(doing.heel||0),forward=sin(doing.dive||0)
+ if(Number.isFinite(c.roof))p.hips[1]=min(p.hips[1],max(p.hips[1]-.14,c.roof-s.above-(s.crown??0)-.035))
+ if(!across&&!forward)return
+ const leg=.985*(s.thigh+s.shin),shift=v=>leg*v/sqrt(1+v*v*144)
+ p.hips[0]-=shift(across);p.hips[2]+=shift(forward)
+ p.hips[1]=min(p.hips[1],...p.foot.map((q,j)=>q.y+sqrt(max(.04,leg*leg-(q.v-p.hips[2])**2-(q.u-p.hips[0]-(j?s.hips:-s.hips))**2))))
+}
+// At a vertical rail the grip height follows the passenger's reach.
+// Keep the hand fixed while the deck rolls under the other shoulder.
+function grasp(p,s,c,seed){
+ const [x,z]=c.post,j=x>0?1:0
+ if(s.carries?.[j])return
+ const y=min(c.y+s.stature*(.75+.13*(seed*211.2%1)),(c.roof??Infinity)-.36)
+ // The palm and the four curled fingers straddle the pole.
+ const u=(j?1:-1)*.019*s.stature/1.75,v=-.4*s.hand
+ put(p,j,x+u,y,z+v)
+ p.fist=[null,null];p.fist[j]=[x,y,z];p.fist.rail={j,u,v}
+ p.hold[j]=holds.round
+ p.elbows[0]=.55;p.elbows[1]=-1;p.elbows[2]=-.5
+}
 // Whoever is on a vehicle. c: their place, t: the drawing of its kind, doing: what
 // it does at this moment, speed: how fast, act: what a passenger does. The person
 // is c.u beside the middle, and a passenger is posed as if at v 0.
@@ -278,23 +308,40 @@ export function aboard(p,s,c,t,doing,speed,act,time,seed){
    else levers(p,s,row,c)
  }else if(c.act==='ride'){
    stand(p,s,{floor:c.y,v,apart:.13,time,seed})
+   if(row.plan==='boat')brace(p,s,c,doing)
    gesture(p,s,act,time,seed)
+   if(act==='strap'&&c.post)grasp(p,s,c,seed)
  }else if(c.act==='steer'){
    stand(p,s,{floor:c.y,v:c.v,apart:.14,time,seed})
+   if(row.plan==='boat')brace(p,s,c,doing)
    hold(p,s,helm,c.u,doing.steer,[0,.2]);p.headLean=.02
  }else if(c.act==='row'){
-   // One stroke every two metres: a push ahead, and more slowly back.
-   const x=doing.way/2%1,f=x<.42?-cos(PI*x/.42):cos(PI*(x-.42)/.58),[fu,fy,fv]=row.oar,rise=.06*sin(2*PI*x)
-   stand(p,s,{floor:c.y,v:c.v,apart:.1,toes:.5,lean:.1+.1*f,time:0,seed:.3})
-   p.hips[2]+=.05*f
-   // With the feet that far apart the hips are lower.
+   const o=stroke(row,doing.way),f=o.sweep,x=o.u-c.u
+   stand(p,s,{floor:c.y,v:c.v,apart:.135,toes:.51,time:0,seed:.3})
+   // Follow the inboard end. Turn the shoulders with the handle.
+   p.hips[0]=.375*(x+.18*o.du);p.hips[2]=c.v+.052+.077*f
+   p.lean=.18+.17*f;p.chestLean=.315+.264*f
+   p.chestYaw=-.75*Math.atan2(o.dv,o.du)
+   p.headLean=.03;p.headYaw*=.4
    p.hips[1]=c.y+s.ankle+min(...p.foot.map((q,j)=>sqrt((.985*(s.thigh+s.shin))**2-(q.v-p.hips[2])**2-(q.u-p.hips[0]-(j?s.hips:-s.hips))**2)))
-   p.lean=.06+.05*f;p.headLean=.03;p.headYaw*=.4
-   const e=[-.1,c.y+1.2*k+rise-.05*f,c.v+(.46+.14*f)*k],d=[fu-c.u-e[0],fy-e[1],fv-e[2]],l=sqrt(d[0]**2+d[1]**2+d[2]**2)
-   for(let i=0;i<3;i++)d[i]/=l
-   put(p,0,e[0]-.01,e[1]+.02,e[2]-.07*k);put(p,1,e[0]+.4*d[0],e[1]+.4*d[1]+.02,e[2]+.4*d[2]-.07*k)
-   p.elbows[0]=.7;p.elbows[1]=-1;p.elbows[2]=-.2;p.grip[0]=p.grip[1]=-.2;p.hold[0]=p.hold[1]=holds.round
-   p.thing=[...e,e[0]+4.1*d[0],e[1]+4.1*d[1],e[2]+4.1*d[2]]
+   // In the palm frame the grip is .41 hand lengths forward
+   // and the wrist rests one shaft radius above the contact.
+   const flat=Math.hypot(o.du,o.dv),a=o.du/flat,b=-o.dv/flat
+   const depth=.023,advance=.41*s.hand
+   const shaft={c:a,d:b,flat,rise:o.dy,u:-advance*b-depth*a*o.dy,y:depth*flat,v:-advance*a+depth*b*o.dy}
+   // Lower the pelvis as needed for the lower of the two wrists.
+   for(let j=0;j<2;j++){
+     const along=.37*k*j
+     const u=x+along*o.du+shaft.u,h=o.y+along*o.dy+shaft.y,v=o.v+along*o.dv+shaft.v
+     const [U,H,V]=fromWaist(p,s,j?s.shoulders:-s.shoulders,s.shoulder,s.back)
+     const rest=(.973*(s.upper+s.fore))**2-(u-U)**2-(v-V)**2
+     p.hips[1]+=min(0,h-H+sqrt(max(0,rest)))
+     put(p,j,u,h,v)
+     p.hold[j]=holds.over
+   }
+   p.elbows[0]=.7;p.elbows[1]=-1;p.elbows[2]=-.2
+   p.thing=[x,o.y,o.v,o.tipU-c.u,o.tipY,o.tipV]
+   p.thing.shaft=shaft
  }else if(c.act==='haul'){
    // Between the shafts of a cart. A foot that stands stays where it is on the ground.
    const runs=row.top>1.8,far=(runs?2.1:1.3)*k,down=runs?.4:.6,[hu,hy,hv]=row.push,lively=smooth(speed/.5),ahead=hv>c.v

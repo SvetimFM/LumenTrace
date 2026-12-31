@@ -2,15 +2,16 @@
 // a map, as rounds like those beside the kerbs (footways.js). There on one side of
 // the path and back on the other, around whatever stands on it, and never where
 // somebody already walks or drives. Metres.
-import {chains,dotted,swerve,runs} from './chains.js?v=1f299a82ae99'
-import {endsOf,ring} from './footways.js?v=1f299a82ae99'
-import {clearOf,dryAt,onRoad} from './traffic.js?v=1f299a82ae99'
-import {taken} from './ways.js?v=1f299a82ae99'
-import {survey,indoorsAt} from './fabric.js?v=1f299a82ae99'
-import {raisedWays,jetties} from './pavement.js?v=1f299a82ae99'
-import {cellAt,covering,put} from './cells.js?v=1f299a82ae99'
-import {lotSeed} from './architecture.js?v=1f299a82ae99'
-import {inside} from './mapdata.js?v=1f299a82ae99'
+import {chains,dotted,swerve,runs} from './chains.js?v=a24778a34563'
+import {endsOf,ring} from './footways.js?v=a24778a34563'
+import {clearOf,dryAt,onRoad} from './traffic.js?v=a24778a34563'
+import {taken} from './ways.js?v=a24778a34563'
+import {survey,indoorsAt} from './fabric.js?v=a24778a34563'
+import {raisedWays,jetties,treadSeam,jettyTop} from './pavement.js?v=a24778a34563'
+import {treadsIn} from './famous.js?v=a24778a34563'
+import {cellAt,covering,put} from './cells.js?v=a24778a34563'
+import {lotSeed} from './architecture.js?v=a24778a34563'
+import {inside} from './mapdata.js?v=a24778a34563'
 const {abs,min,max,round,hypot,sin,cos}=Math
 // How far from the middle of the map, and how much room somebody needs to each side.
 const REACH=240,BODY=.32,SIZE=8
@@ -22,15 +23,20 @@ function decksOf(g,map){
  const cells=new Map()
  const add=q=>{const {x,z,dx,dz,l,half}=q,X=x+dx*l,Z=z+dz*l;for(const k of covering(min(x,X)-half,min(z,Z)-half,max(x,X)+half,max(z,Z)+half,SIZE))put(cells,k,q)}
  raisedWays(g,map).spans.forEach(add)
+ // A surveyed centreline can miss the wide first steps of a landmark
+ // bridge. Keep the same tread edges and elevations as the walkable
+ // floor so a wheeled outing cannot be sent over the side of a flight.
+ for(const t of treadsIn(g))add({...t,x:t.x-t.dx*t.l/2,z:t.z-t.dz*t.l/2,y0:t.y,y1:t.y,seam:treadSeam})
  for(const {half,p} of jetties(g,map))for(let i=2;i<p.length;i+=2){
    const x=p[i-2],z=p[i-1],l=hypot(p[i]-x,p[i+1]-z)
-   if(l>.05)add({x,z,dx:(p[i]-x)/l,dz:(p[i+1]-z)/l,l,half,y0:.34,y1:.34})
+   if(l>.05)add({x,z,dx:(p[i]-x)/l,dz:(p[i+1]-z)/l,l,half,y0:jettyTop(g),y1:jettyTop(g)})
  }
  return (x,z,y)=>{
    let best=null
    for(const q of cells.get(cellAt(x,z,SIZE))??[]){
      const v=(x-q.x)*q.dx+(z-q.z)*q.dz
-     if(v<-.3||v>q.l+.3||abs((x-q.x)*q.dz-(z-q.z)*q.dx)>q.half)continue
+     const pad=q.seam??.3
+     if(v<-pad||v>q.l+pad||abs((x-q.x)*q.dz-(z-q.z)*q.dx)>q.half)continue
      const h=q.y0+(q.y1-q.y0)*min(1,max(0,v/q.l))
      if(h<=y+.9&&h>(best??-Infinity))best=h
    }

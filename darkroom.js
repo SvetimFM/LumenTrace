@@ -1,30 +1,31 @@
-import {districtViews} from './district-views.js?v=1f299a82ae99'
-import {lensCentre} from './spatial.js?v=1f299a82ae99'
-import {PlantStream,preparePlants} from './plant-stream.js?v=1f299a82ae99'
-import {sectionPick} from './surface-frame.js?v=1f299a82ae99'
-import {fixedShutter} from './shutter.js?v=1f299a82ae99'
-import {tagActor,tagInstance,tagBed} from './actor-id.js?v=1f299a82ae99'
-import {Refinement} from './refinement.js?v=1f299a82ae99'
-import {spherical,coverage} from './coverage.js?v=1f299a82ae99'
-import {deviceProfile,cpuFilm,stripHeight} from './device.js?v=1f299a82ae99'
-import {watchScreen} from './highlights.js?v=1f299a82ae99'
-import {filmAspect} from './gate.js?v=1f299a82ae99'
-import {loadLens,lensKernel} from './lens-module.js?v=1f299a82ae99'
-import {sceneFrame,primaryTree} from './scene-frame.js?v=1f299a82ae99'
-import {dimensions,FilmBudget,RayBudget,passes,sectionOnly,opaqueDistrict} from './transport.js?v=1f299a82ae99'
-import {develop,engine,formats} from './world.js?v=1f299a82ae99';
-import {districtView,cameraTree,detailView,withTraversal} from './streets.js?v=1f299a82ae99';
-import {mapOf} from './years.js?v=1f299a82ae99';
-import {mesh,takeMesh,geometryID,resolveDistrict} from './stream.js?v=1f299a82ae99';
-import {loadPortrait} from './subjects.js?v=1f299a82ae99';
-import {edgeAA,resolveBounces,resolveChecker} from './antialias.js?v=1f299a82ae99';
-import {History} from './temporal.js?v=1f299a82ae99';
-import {gpuPreview,queryFor} from './gpu.js?v=1f299a82ae99';
-import {Warmth} from './warmth.js?v=1f299a82ae99'
-import {syncWorker,prepareLight,prepareTables} from './residency.js?v=1f299a82ae99';
-import {terrestrial} from './earth-flight.js?v=1f299a82ae99'
-import {onSurvey} from './earth-survey.js?v=1f299a82ae99'
-import {onGround} from './surroundings.js?v=1f299a82ae99'
+import {districtViews} from './district-views.js?v=a24778a34563'
+import {lensCentre} from './spatial.js?v=a24778a34563'
+import {PlantStream,preparePlants} from './plant-stream.js?v=a24778a34563'
+import {sectionPick} from './surface-frame.js?v=a24778a34563'
+import {fixedShutter} from './shutter.js?v=a24778a34563'
+import {tagActor,tagInstance,tagBed} from './actor-id.js?v=a24778a34563'
+import {Refinement} from './refinement.js?v=a24778a34563'
+import {spherical,coverage} from './coverage.js?v=a24778a34563'
+import {deviceProfile,cpuFilm,stripHeight} from './device.js?v=a24778a34563'
+import {watchScreen} from './highlights.js?v=a24778a34563'
+import {filmAspect} from './gate.js?v=a24778a34563'
+import {loadLens,lensKernel} from './lens-module.js?v=a24778a34563'
+import {sceneFrame,primaryTree} from './scene-frame.js?v=a24778a34563'
+import {dimensions,FilmBudget,RayBudget,StreetBudget,passes,sectionOnly,opaqueDistrict} from './transport.js?v=a24778a34563'
+import {develop,engine,formats} from './world.js?v=a24778a34563';
+import {districtView,cameraTree,detailView,withTraversal} from './streets.js?v=a24778a34563';
+import {mapOf} from './years.js?v=a24778a34563';
+import {mesh,takeMesh,geometryID,resolveDistrict} from './stream.js?v=a24778a34563';
+import {loadPortrait} from './subjects.js?v=a24778a34563';
+import {edgeAA,resolveBounces,resolveChecker} from './antialias.js?v=a24778a34563';
+import {History} from './temporal.js?v=a24778a34563';
+import {gpuPreview,queryFor} from './gpu.js?v=a24778a34563';
+import {FrameLead} from './frame-lead.js?v=a24778a34563'
+import {Warmth} from './warmth.js?v=a24778a34563'
+import {syncWorker,prepareLight,prepareTables} from './residency.js?v=a24778a34563';
+import {terrestrial} from './earth-flight.js?v=a24778a34563'
+import {onSurvey} from './earth-survey.js?v=a24778a34563'
+import {onGround} from './surroundings.js?v=a24778a34563'
 // The viewfinder stays on WASM while the browser replaces a lost
 // graphics process. Limit both the frequency and the total attempts.
 const adapterDelays=[1000,5000,20000,60000,120000]
@@ -95,9 +96,12 @@ export class Darkroom{
       this.resumeGeometry()
     })
   }
-  resumeGeometry(){
+  resumeGeometry({district=false}={}){
     if(!this.scene||this.exporting||this.geometryError||this.next?.deferred)return
-    this.history.clear()
+    // A district worker returning during a Raster pan is equivalent
+    // to a cache hit in installView. History.write still rejects a cut,
+    // a changed scene or an edit. Flowers and stills resolve afresh.
+    if(!district||!this.requestedQuick||!this.rasterOnly||this.pendingGoal)this.history.clear()
     this.requestedGoal=this.pendingGoal
     this.update(this.scene,this.requestedQuick)
   }
@@ -130,15 +134,15 @@ export class Darkroom{
       }
     }else if(action!=='status')throw Error('Unknown refinement control')
     const state=this.geometryError?{status:'failed',message:this.geometryError,samples:0,target:0}:
-      (this.goal??this.pendingGoal)?.read()??{status:this.quick?'moving':this.busy||this.painting?'rendering':'idle',
-      samples:this.quick?0:this.output?.n??this.progressive??0,target:this.quick?0:this.maxSamples}
+      (this.goal??this.pendingGoal)?.read()??{status:this.quick?'moving':this.busy||this.painting&&!this.rasterOnly||this.rasterOnly&&!this.device?'rendering':'idle',
+      samples:this.quick||this.rasterOnly?0:this.output?.n??this.progressive??0,target:this.quick||this.rasterOnly?0:this.maxSamples}
     const active=this.device&&!this.device.lost?this.device:null
     const backend=active?.label||'WASM'
     const adapter=active?.name??lensKernel(this.previewAssets?.module)
-    const fallback=active?'':this.backend==='cpu'?'WASM selected':
+    const fallback=this.rayError||(active?'':this.backend==='cpu'?'WASM selected':
       this.warming?'WebGPU pipeline compiling':this.probing?'Connecting to WebGPU':
       this.device?.lost?this.reason||'GPU device lost':this.goal?.n&&this.renderer()?'Continuing the WASM exposure':
-      this.reason||'WebGPU unavailable'
+      this.reason||'WebGPU unavailable')
     return {...state,loading:!!this.loadingGeometry,backend,adapter,fallback,
       resolution:this.sourceSize?.slice(),output:this.frameSize?.slice(),cacheBytes:this.viewBytes}
   }
@@ -159,11 +163,18 @@ export class Darkroom{
     const g=this.gpu;
     return g&&!g.lost&&!g.failed?.has(s?.type)?g:null
   }
-  resolved(label,w,h,output=null,planned=false){
+  resolved(label,w,h,output=null,planned=false,display=output,surface=null){
     // A planned frame fills every output pixel. Its rays have no grid.
     const key=label+' · '+(planned?output.join('×')+' · '+Math.round(w*h/1000)+'k rays':w+'×'+h+(output?' ↑':''));
-    this.sourceSize=[w,h];this.frameSize=output||this.sourceSize;
-    if(key!==this.frame){this.frame=key;this.feedback('device')}
+    const previous=this.frameSize,grid=this.temporalSize,old=this.surfaceSize;
+    this.sourceSize=[w,h];this.frameSize=display||this.sourceSize;
+    this.temporalSize=output;
+    this.surfaceSize=planned?surface:output?this.sourceSize:null;
+    if(key!==this.frame||this.frameSize[0]!==previous?.[0]||this.frameSize[1]!==previous?.[1]||
+       grid?.[0]!==output?.[0]||grid?.[1]!==output?.[1]||
+       this.surfaceSize?.[0]!==old?.[0]||this.surfaceSize?.[1]!==old?.[1]){
+      this.frame=key;this.feedback('device')
+    }
   }
   async portrait(){
     if(this.hasPortrait)return true;
@@ -229,10 +240,16 @@ export class Darkroom{
   relight(){
     if(!this.exporting&&this.gpu?.relight?.(this.bright))this.redisplay(true)
   }
-  async init(head=false){
+  prepareStreet(basin=false){
+    // The adapter and the district can arrive in either order.
+    this.basinExpected=basin
+    const g=this.gpu
+    if(!this.lean&&this.backend!=='cpu'&&g?.canPresent&&!g.lost)g.prepareStreet?.(basin)
+  }
+  async init(head=false,liveStreet=false){
     const [wasm,atlas]=await Promise.all([
       loadLens(),
-      fetch('./type.bin?v=1f299a82ae99').then(r=>r.arrayBuffer()).then(x=>new Uint8Array(x)),
+      fetch('./type.bin?v=a24778a34563').then(r=>r.arrayBuffer()).then(x=>new Uint8Array(x)),
       head?this.portrait():null
     ]);
     if(this.disposed)return
@@ -242,13 +259,24 @@ export class Darkroom{
     onSurvey(late,this.closing.signal);onGround(late,this.closing.signal)
     this.live=document.getElementById('liveGPU');
     watchScreen(()=>this.relight(),this.closing.signal)
-    // A phone closes pages in the background that hold much memory. The film and the
-    // spare workers go, as under a sheet, and come back with the page.
-    let away
+    // A short tab switch should keep the view ready. After a longer
+    // absence an explicit raster view can give back its history, shadow
+    // maps and mirrors. An optical accumulation belongs to its owner.
+    let away,eviction
+    const cancel=()=>{clearTimeout(eviction);eviction=null}
+    const canRelease=()=>this.rasterOnly&&this.detail==='raster'&&!this.covers.size&&
+      !this.exporting&&!this.viewport&&!this.goal&&!this.requestedGoal&&!this.pendingGoal
+    const {signal}=this.closing
+    signal.addEventListener('abort',cancel,{once:true})
     document.addEventListener('visibilitychange',()=>{
-      if(document.hidden){if(this.profile.compact)away??=this.cover()}
-      else{away?.();away=null}
-    },{signal:this.closing.signal})
+      cancel()
+      if(!document.hidden){away?.();away=null;return}
+      if(this.profile.compact){away??=this.cover();return}
+      if(canRelease())eviction=setTimeout(()=>{
+        eviction=null
+        if(document.hidden&&canRelease())away=this.cover(false,true)
+      },30000)
+    },{signal})
     this.previewAssets={module:wasm,atlas};
     this.connectGPU=async(recovery=false)=>{
       if(this.disposed||this.probing||this.exporting)return;
@@ -274,6 +302,7 @@ export class Darkroom{
         if(this.previewAssets.prints)g.setPrints(this.previewAssets.prints);
         this.gpu=g;this.photoFailed=false;this.reason='';
         this.optKey=null;this.gpuSpeed=null;
+        if(liveStreet&&!this.scene&&!recovery)this.prepareStreet(this.basinExpected)
         // A late adapter must also accelerate the composition already on screen.
         if(this.backend!=='cpu')this.redisplay()
       }catch(error){
@@ -288,11 +317,18 @@ export class Darkroom{
     };
     this.workerBudget=this.profile.workers;
     this.ensureWorkers(1);
-    if(this.backend!=='cpu')this.connectGPU()
+    if(this.backend!=='cpu'){
+      const loading=this.connectGPU()
+      // An explicit raster preview does not start an interim worker
+      // exposure. Unsupported devices still use the normal fallback.
+      if(this.detail==='raster')await loading
+    }
   }
   // Only call on final departure. A cached page must be able to resume.
   dispose(){
+    this.releasePose?.()
     this.warmth?.stop()
+    clearTimeout(this.exposureTimer)
     if(this.disposed)return
     this.disposed=true
     this.closing.abort()
@@ -311,7 +347,7 @@ export class Darkroom{
     if(this.disposed||!count||this.team.length>=count)return;
     const {module,atlas,prints}=this.previewAssets;
     while(this.team.length<count){
-      const w=new Worker('./trace-worker.js?v=1f299a82ae99',{type:'module'});
+      const w=new Worker('./trace-worker.js?v=a24778a34563',{type:'module'});
       w.onmessage=({data})=>this.complete(w,data);
       w.onerror=error=>{error.preventDefault?.();this.loseWorker(w,error)}
       w.onmessageerror=w.onerror
@@ -499,7 +535,7 @@ export class Darkroom{
         // The active frame can use its result even at zero cache budget.
         this.installView(base,city)
       }
-      this.resumeGeometry()
+      this.resumeGeometry({district:true})
     }
     task.then(city=>finish(city),error=>finish(null,error))
   }
@@ -556,18 +592,20 @@ export class Darkroom{
     }
   }
   // A covered viewport does not request samples.
-  cover(keepWorkers=false){
+  cover(keepWorkers=false,resumeMotion=false){
+    this.releasePose?.()
     if(this.exporting)return ()=>{};
     this.stopRefinement()
+    const moving=resumeMotion&&this.quick&&this.scene
     const token={};this.covers.add(token);
-    this.deferred=this.next?.scene||this.deferred||((this.busy||this.quick)&&this.scene);
+    this.deferred=this.next?.scene||this.deferred||((this.busy||this.quick||this.painting)&&this.scene);
     this.id++;this.tasks.length=0;this.next=this.pendingFrame=this.sequence=null;
     this.busy=false;this.history.clear();if(!keepWorkers)this.releaseWorkers();this.spare=null;
-    if(!keepWorkers)this.device?.releaseFilm?.();
+    if(!keepWorkers)this.device?.releaseFilm?.(this.rasterOnly&&this.detail==='raster');
     return (redraw=true)=>{
       if(!this.covers.delete(token)||this.covers.size||!this.deferred)return;
       const scene=this.deferred;this.deferred=null;
-      if(redraw)this.update(scene)
+      if(redraw)this.update(scene,scene===moving)
     }
   }
   cancelCoverage(){
@@ -605,8 +643,16 @@ export class Darkroom{
     }
     return flight.task=load()
   }
+  // On a busy street the last submitted view can finish between
+  // display callbacks. Reserve its successor without packing a pose.
+  // The scene is live, so begin() takes the latest state at dispatch.
+  // Never replace a waiting manual edit, still or new destination.
+  acceptsMotion(scene){
+    return !this.busy||!this.quick||!!this.streetMotion&&scene===this.scene&&!this.next
+  }
   update(scene,quick=false,post=false){
     if(this.exporting||this.accept&&!this.accept(scene))return;
+    if(this.exposureTimer!=null){clearTimeout(this.exposureTimer);this.exposureTimer=null}
     if(this.covers.size){this.deferred=scene;return}
     if(spherical(scene))return this.project(scene,quick)
     if(this.chart&&!scene.orbitProjection){this.cancelCoverage();this.projection=null}
@@ -626,6 +672,7 @@ export class Darkroom{
     try{return draw()}finally{scene.focus=focus}
   }
   prepareFrame(scene,quick,post=false){
+    this.releasePose?.()
     this.geometryError=null
     const started=performance.now();
     const changed=this.scene?.type!==scene.type;
@@ -633,6 +680,7 @@ export class Darkroom{
     // Discard the remaining strips at the first worker response. A turn
     // within the same world must still finish, even under continuous input.
     const destination=[scene.type,scene.key,scene.seed,scene.lightField,scene.paneSite?.key,scene.orbitProjection?.city,scene.specimen?.mode,+!!scene.specimen?.pupal].join('/');
+    if(this.streetBudget&&(!quick||scene!==this.scene||this.destination!==destination))this.streetBudget.lead=null
     if(this.destination!==destination){
       this.destination=destination;this.output=null;
       if(this.busy&&this.running?.id===this.id)this.running.obsolete=true
@@ -662,15 +710,21 @@ export class Darkroom{
     }
     const city=scene.orbitProjection?this.projection?.city:this.city
     const {width:W=this.canvas.clientWidth,height:H=this.canvas.clientHeight}=this.viewport??{},aspect=filmAspect(scene,W,H)
-    const available=this.plantFallback?null:this.plants.preview(scene,city,aspect,this.lodSide||1440)
+    // A raster preview sees the street's stems and the live pollinators.
+    // Only an optical exposure, a pick or an inspection needs the linked mesh.
+    const device=this.renderer(scene)
+    const surface=this.detail==='raster'&&this.temporal&&device?.canPresent&&!device.motionError&&scene.type===6&&
+      !this.requestedGoal&&!this.viewport&&!this.exporting&&!scene.inspect&&!scene.specimen&&!scene.optic&&!scene.orbitProjection
+    if(surface)this.plants.stop()
+    const available=surface?[]:this.plantFallback?null:this.plants.preview(scene,city,aspect,this.lodSide||1440)
     this.requestedQuick=quick
-    this.loadingGeometry=waiting||available!==null
+    this.loadingGeometry=waiting||!surface&&available!==null
     this.pendingGoal=this.loadingGeometry?this.requestedGoal:null
     // Parent coverage may be presented once as a draft. A final
     // accumulation starts from zero on the complete set of children.
     if(this.loadingGeometry){quick=true;this.requestedGoal=null}
     const frame=this.asShown(scene,()=>sceneFrame(scene,{projection:this.projection,city,quick,portrait:this.portraitMap,
-      side:this.lodSide||1440,aspect,available,
+      side:this.lodSide||1440,aspect,available,raster:surface,
       bounces:Math.min(10,this.bounces??10)}));
     this.actorsKey=frame.actorsKey;
     this.geometry=frame.geometry;this.dynamic=frame.dynamic;
@@ -701,33 +755,66 @@ export class Darkroom{
     }
     return {geometry,dynamic:snap.dynamic,params:snap.params,scene:at}
   }
+  // Wait for a complete picture and a pause in input. Starting the
+  // expensive shader even once between two gestures can block WebKit's
+  // GPU process. Requested films and native detail always go straight in.
+  afterPause(device){
+    this.exposureTimer=setTimeout(()=>{
+      this.exposureTimer=null
+      if(this.disposed||this.quick||this.busy||this.exporting||this.covers.size||
+        !this.painting||this.renderer()!==device)return
+      const job=device.compiling?.(this.geometry,this.packed,this.dynamic)
+      if(job)this.watchKernel(device,job)
+      else this.redisplay()
+    },800)
+    this.exposureTimer.unref?.()
+  }
+  watchKernel(device,pending){
+    this.warming=pending
+    const type=this.scene.type
+    pending.then(()=>{
+      if(this.warming!==pending)return
+      this.warming=null
+      if(this.renderer()===device&&!this.covers.size)this.redisplay()
+    },error=>{
+      if(this.warming!==pending)return
+      this.warming=null
+      if(type===6&&device.rayIssue?.(pending)){
+        this.rayError=device.rayIssue(pending)
+        this.feedback('device')
+        if(this.renderer()===device&&!this.covers.size)this.redisplay()
+        return
+      }
+      this.reason=String(error.message).slice(0,180)
+      device.failed??=new Set()
+      device.failed.add(type)
+      this.feedback('device')
+    })
+  }
   previewDevice(quick=false){
     const device=this.renderer()
     this.painting=false
-    const pending=device?.canPresent&&device.compiling?.(this.geometry,this.packed,this.dynamic,quick&&this.temporal)
+    const eligible=this.temporal&&!this.goal&&!this.viewport&&this.detail!=='native'&&device?.canPresent&&!device.motionError
+    const requested=eligible&&this.detail==='raster'&&this.scene.type===6&&
+      device.painting?.(this.geometry,this.packed,this.dynamic)
+    this.rasterOnly=!!requested
+    const direct=requested||eligible&&device.deferRays?.(this.geometry,this.packed,this.dynamic,quick)
+    const pending=!direct&&device?.canPresent&&device.compiling?.(this.geometry,this.packed,this.dynamic,quick&&this.temporal)
+    this.rayError=this.scene.type===6&&pending&&device.rayIssue?.(pending)||''
     if(!pending){
       this.warming=null
       if(this.scene?.orbitProjection)device?.prewarm?.('habitat')
-      return device
+      if(!direct)return device
     }
-    if(this.warming!==pending){
-      this.warming=pending
-      const type=this.scene.type
-      pending.then(()=>{
-        if(this.warming!==pending)return
-        this.warming=null
-        if(this.renderer()===device&&!this.covers.size)this.redisplay()
-      },error=>{
-        if(this.warming!==pending)return
-        this.warming=null
-        this.reason=String(error.message).slice(0,180)
-        device.failed??=new Set()
-        device.failed.add(type)
-        this.feedback('device')
-      })
-    }
+    // A driver can lose the large street pipeline after the view is
+    // already running. Keep motion on the GPU. Let stills, inspection
+    // and unsupported lenses go to the full worker renderer.
+    if(this.rayError){
+      this.warming=null
+      if(!quick||this.goal||this.viewport||this.scene.inspect)return null
+    }else if(pending&&this.warming!==pending)this.watchKernel(device,pending)
     // The painter of a street is ready long before the kernel of its rays.
-    const painter=this.temporal&&this.detail!=='native'&&!device.motionError?device.painting?.(this.geometry,this.packed,this.dynamic):null
+    const painter=requested||(this.temporal&&this.detail!=='native'&&!device.motionError?device.painting?.(this.geometry,this.packed,this.dynamic):null)
     if(painter===true){
       this.painting=true
       const dressing=device.dressing?.(this.geometry,this.packed,this.dynamic)
@@ -758,8 +845,14 @@ export class Darkroom{
     const previous=this.device;
     // While the shutter is waiting on a cold GPU, existing worker jobs
     // can finish, but the GPU belongs to the upcoming exposure.
+    this.rasterOnly=false
     this.device=this.exporting?null:this.previewDevice(quick);
     if(previous&&previous!==this.device)previous.releaseFilm?.();
+    if(this.rasterOnly&&!this.device){
+      // The pending painter schedules redisplay on completion or error.
+      this.quick=quick;this.busy=false
+      return
+    }
     this.physicalSide=this.viewport?Math.max(W,H):nativeSide(W,H,devicePixelRatio||1,this.device?.capacity);
     this.displaySide=this.viewport||this.goal||this.detail==='native'||!this.device?.previewCapacity?this.physicalSide:
       nativeSide(W,H,devicePixelRatio||1,this.device.previewCapacity);
@@ -774,12 +867,24 @@ export class Darkroom{
     const whole=!!this.scene.orbitProjection&&this.detail==='native'
     const temporal=!!(!whole&&!fleeting&&this.device?.canPresent&&!this.device.motionError&&this.temporal)
     this.reconstruct=temporal&&!!quick
+    this.streetMotion=null
+    if(this.reconstruct&&this.scene.type===6&&!this.scene.inspect&&!this.viewport&&!this.goal&&
+       this.detail!=='native'&&this.device?.previewCapacity&&this.device.plans?.(this.geometry,this.packed,128,128)==='list'){
+      const key=[this.displaySide,ar,this.target,this.detail].join('/')
+      if(this.streetKey!==key||this.streetDevice!==this.device){
+        this.streetKey=key;this.streetDevice=this.device
+        const [w,h]=dimensions(ar,this.displaySide)
+        this.streetBudget=new StreetBudget(w*h,this.profile.touch,this.detail==='fast'||this.rasterOnly,this.rasterOnly)
+      }
+      this.streetMotion=this.streetBudget
+      this.displaySide=Math.min(this.displaySide,nativeSide(...dimensions(ar,this.displaySide),1,this.streetMotion.area))
+    }
     // A view that comes to rest keeps its picture. A photo starts afresh.
     this.resting=temporal&&!quick&&(!!this.history.last||this.painting)&&!this.exporting
     if(!this.reconstruct&&!this.resting)this.history.clear();
     this.strata=null
     this.passGeo=this.geometry;this.passDyn=this.dynamic;
-    if(this.scene.type===6&&this.geometry){
+    if(this.scene.type===6&&this.geometry&&!this.rasterOnly){
       const s=this.scene,split=!this.device?.canPresent||!!this.device.splitBVH;
       const source=this.geometry.source||this.geometry,eye=s.distance?lensCentre(s):s.target
       const focus=this.packed[35]
@@ -894,9 +999,15 @@ export class Darkroom{
       this.rayStage=stage;this.rayDevice=device
       // A beam reads one value per pixel, and light only fills in the rest.
       const max=Math.max(4096,Math.floor(kind==='scan'?w*h:w*h/4)),small=device.previewCapacity&&this.profile.tier!=='desktop'
-      // Until the first frames have been timed, an integrated GPU is assumed.
-      const share=old?this.rays.share:Math.min(1,Math.sqrt(1.6e6/(w*h)))
-      this.rays=new RayBudget({min:Math.min(max,kind==='scan'?max>>4:small?6144:kind==='list'?8192:16384),max,ms:.8*1000/this.target,
+      // The first few submissions may all precede a usable timer reading.
+      // A touch screen can show 1.2 M pixels but an ordinary tablet street
+      // only paints about 0.1–0.2 M new surface samples each frame.
+      // Start in that range. After the first budget, retain the learned
+      // scale through a resize. Still and native grids are independent.
+      const available=this.streetMotion&&this.profile.touch?2e5:1.6e6
+      const share=old?this.rays.share:Math.min(1,Math.sqrt(available/(w*h)))
+      this.rays=new RayBudget({min:Math.min(max,kind==='scan'?max>>4:small?6144:kind==='list'?8192:16384),max,
+        ms:this.streetMotion?.allowance(this.target)??.8*1000/this.target,
         pixels:Math.min(max,old||(kind==='scan'?max>>1:small?16384:65536)),share})
       this.gaugeAt=0
     }
@@ -919,25 +1030,32 @@ export class Darkroom{
     }
     let kept=false
     // The frames keep their size, so that the still can hand its light back.
-    for(let i=0;i<Math.min(16,8/rays.share);i++){
+    // At rest, resolve the full live grid even if the last moving
+    // frame had to reduce its coverage. This is the final raster image.
+    const share=this.rasterOnly?1:rays.share
+    const aspect=kind==='list'&&!this.goal&&!this.viewport?this.aspect:0
+    for(let i=0;i<Math.min(16,8/share);i++){
       const p=params.slice()
       if(!this.passGeo)p[10]=0
-      p.set(grid,1020);p[1106]=rays.share
+      p.set(grid,1020);p[1106]=share
       // A view that opens at rest has no picture yet. The painter makes one.
-      if(!this.history.write(p,this.scene,...out,device,undefined,true)&&(i||!this.painting)){this.history.clear();return kept}
+      if(!this.history.write(p,this.scene,...out,device,undefined,true,aspect)&&(i||!this.painting)){this.history.clear();return kept}
       const shown=await device.live(this.passGeo,this.passDyn,p,...grid,this.scene,-1,false,
-        tables&&{...tables,params:p},null,show,obsolete,{})
+        tables&&{...tables,params:p},null,show,obsolete,{},this.rasterOnly?'only':this.painting&&!this.warming)
       if(shown===false||obsolete())return kept
-      kept=true
+      kept=shown?.painted?shown:true
     }
     return kept
   }
-  pace(rays,gauge,held,count,ms){
+  pace(rays,gauge,held,count,ms,share){
     // Without a GPU clock the fence is the only witness, and it often waits
     // for a display tick. Then only react to frames that miss their tick.
     if(!gauge){
       const period=1000/this.target
       if(count)rays.record(count,ms>.8*period&&ms<1.2*period?rays.ms:ms)
+      // A street can already move while the exposure kernel is being
+      // compiled. On devices without timestamps it still needs a budget.
+      else rays.measure({rays:0,frameMs:ms,traceMs:0,share},held)
     }else if(gauge.submitted!==this.gaugeAt){
       this.gaugeAt=gauge.submitted
       rays.measure(gauge,held)
@@ -1051,24 +1169,40 @@ export class Darkroom{
       const grid=rays?rays.grid(...out):dimensions(ar,center)
       // Jitter follows the central density. The viewfinder and Test walk
       // report the physical dispatch size, including peripheral savings.
-      if(out){params.set(grid,1020);params[1106]=rays?.share??1;this.history.write(params,this.scene,...out,device,undefined,!!rays)}
+      if(out){params.set(grid,1020);params[1106]=rays?.share??1;this.history.write(params,this.scene,...out,device,undefined,!!rays,this.streetMotion?ar:0)}
       const [w,h]=out&&!rays&&device.motionGrid?device.motionGrid(params,grid,out,this.detail,size):grid;
       if(sectionOnly(params)||params[1329]>0||params[1]===13&&params[1342]){
         tables=await prepareTables(this,params,this.passGeo,this.passDyn,w,h,device.liveCaustics)
         if(id!==this.id)return
         params=tables.params
       }
-      const stage=this.budgetStage,pipelined=this.quick,plantBytes=this.passGeo?.bytes??0,beds=this.passGeo?.ids?.length??0;
-      const complete=(submitted,service,gauge)=>{
+      const stage=this.budgetStage,pipelined=this.quick,street=this.streetMotion,plantBytes=this.passGeo?.bytes??0,beds=this.passGeo?.ids?.length??0;
+      // A live desktop Raster frame has no shutter or convergence
+      // work to protect. Regular motion keeps advancing the clock.
+      const late=pipelined&&street?.rasterOnly&&!this.profile.touch&&this.latePose!==false
+      const lead=late?(street.lead??=new FrameLead()):null
+      let finished=false,wake
+      const complete=(submitted,service,gauge,work)=>{
+        finished=true;wake?.()
         if(!this.quick||this.exporting||this.device!==device||this.scene.type!==sceneType||this.budgetStage!==stage)return;
         const now=performance.now();
         // CPU preparation and GPU execution overlap while walking. Bound
         // the estimate by wall time and guard against batched callbacks.
         const latency=now-start+cpu;
+        lead?.observe(now,service,submitted-start+cpu)
         const cost=pipelined&&service>0?Math.min(latency,Math.max(submitted-start+cpu,service,latency*.5)):latency;
-        this.measureFrame?.({now,w,h,size:out||[w,h],prepareMs:cpu,submitMs:submitted-start,
+        this.measureFrame?.({now,submitted,w,h,size:out||[w,h],...work,prepareMs:cpu,submitMs:submitted-start,
           fenceMs:service,latencyMs:latency,costMs:cost,plantBytes,beds})
-        if(rays)this.pace(rays,gauge,submitted-start+cpu,params[1019]&1024?0:w*h,cost)
+        if(rays){
+          // Without GPU timestamps, the completed frame still gives
+          // us the whole cost of a Raster view. There were no rays to
+          // subtract. Keep the CPU and queue costs in that estimate.
+          const direct=street?.rasterOnly&&work?.samples===0&&service>0
+          const reading=gauge||(direct&&{submitted,rays:0,frameMs:cost,traceMs:0,share:work.share})
+          street?.pace(reading?rays:null,this.target,gauge?service:cost)
+          this.pace(rays,reading,submitted-start+cpu,work?.samples??(params[1019]&1024?0:w*h),cost,work?.share)
+          street?.record(rays,reading)
+        }
         else this.adjust(size,cost,true,{now,latency})
         this.fps(rays?out[1]:h)
       };
@@ -1088,14 +1222,39 @@ export class Darkroom{
       if(this.next&&(kept||this.painting))return this.begin()
       // The still exposure waits for its kernel. Then the view is shown again.
       const waits=kept&&this.painting
-      const presented=kept||await device.live(this.passGeo,this.passDyn,params,w,h,this.scene,-1,false,tables,pipelined?complete:null,show,obsolete);
+      const panel=!show&&pipelined&&out&&this.edge?street?.presentation(...out,ar):null
+      const result=kept||await device.live(this.passGeo,this.passDyn,params,w,h,this.scene,-1,false,tables,pipelined?complete:null,show,obsolete,undefined,this.rasterOnly?'only':!!street?.raster,panel,
+        !show&&pipelined?street?.reflection:undefined,!show&&pipelined?street?.surfaceDetail:undefined);
       if(this.id!==id)return;
-      if(presented===false&&this.next)return this.begin()
+      if(result===false&&this.next)return this.begin()
+      // live() has waited for the previous submission. Its successor
+      // is now on the GPU. Leave the next pose mutable until it's due.
+      // Manual edits, covers, a still or a fast fence end the wait.
+      if(lead&&!finished&&result?.painted&&!show&&(!this.next||this.next.deferred)&&!this.disposed){
+        const ms=lead.wait(performance.now())
+        if(ms){
+          await new Promise(resolve=>{
+            const timer=setTimeout(resolve,ms)
+            wake=this.releasePose=()=>{clearTimeout(timer);resolve()}
+          })
+          if(this.releasePose===wake)this.releasePose=null
+          wake=null
+          if(this.id!==id)return
+        }
+      }
       this.live.hidden=!!show;
       this.pendingFrame=this.output=null;
-      this.resolved(device.label,w,h,out,!!rays);this.feedback('present');
+      if(result?.painted)this.resolved(this.rasterOnly?device.label+' · Raster':device.label,...result.painted,out,false,result.presented)
+      else{
+        // The ray list and the visible surfaces of a planned frame
+        // have different dimensions. Only the latter feeds upscaling.
+        const surface=kind==='list'&&(params[1019]&32)?[params[1036],params[1037]]:null
+        this.resolved(device.label,w,h,out,!!rays,result?.presented,surface)
+      }
+      this.feedback('present');
       if(this.next)return this.begin();
       this.releaseWorkers();
+      if(waits&&!this.warming&&!this.rasterOnly)this.afterPause(device)
       if(this.quick||waits){this.busy=false;return}
       const goal=this.goal
       this.adaptiveStill=!!(device.adaptiveStill&&(goal?goal.noise>0:!this.still));
@@ -1180,6 +1339,7 @@ export class Darkroom{
     })
   }
   lock(keepPreview=false){
+    this.releasePose?.()
     this.stopRefinement()
     this.plants.stop();this.plantPick?.abort();this.pendingGoal=null;this.loadingGeometry=false
     if(keepPreview&&!this.device){this.exporting=true;return}

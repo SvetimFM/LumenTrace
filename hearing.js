@@ -3,23 +3,24 @@
 // power because of its cause (sound-causes.js); distance, air, houses and the head decide
 // what is left of it at each ear (acoustics.js, obstacles.js). No audio and no page here:
 // a node test hears the same street.
-import {bands,p0,pascals,levelA,curveA,airLosses,barrier,softGround,ears,threshold} from './acoustics.js?v=1f299a82ae99'
-import {categoryOf,vehiclePower,engineOf,groundOf,stepEnergy,strike,rainLevel,rateOf,dropsOn,treePower,draught,gust,cityHum} from './sound-causes.js?v=1f299a82ae99'
-import {wordFor,hoofEnergy,hoofRing} from './bygone-sound.js?v=1f299a82ae99'
-import {electricIn} from './bygone-fleets.js?v=1f299a82ae99'
-import {pavedIn} from './bygone-streets.js?v=1f299a82ae99'
-import {obstacles,detour,around,canyon,image} from './obstacles.js?v=1f299a82ae99'
-import {conditions} from './weather.js?v=1f299a82ae99'
-import {frameBasis,lensCentre} from './spatial.js?v=1f299a82ae99'
-import {heightAt} from './ground.js?v=1f299a82ae99'
-import {usual} from './pavement.js?v=1f299a82ae99'
-import {cultureAt} from './cultures.js?v=1f299a82ae99'
-import {substances} from './substance.js?v=1f299a82ae99'
-import {inside} from './mapdata.js?v=1f299a82ae99'
-import {pulse} from './rhythm.js?v=1f299a82ae99'
-import {within} from './premises.js?v=1f299a82ae99'
-import {interiors} from './interiors.js?v=1f299a82ae99'
-import {roomAt,roomSound,letIn,ajar,rainOn,airOf,suit} from './sound-rooms.js?v=1f299a82ae99'
+import {bands,p0,pascals,levelA,curveA,airLosses,barrier,softGround,ears,threshold} from './acoustics.js?v=a24778a34563'
+import {categoryOf,vehiclePower,engineOf,groundOf,stepEnergy,strike,rainLevel,rateOf,dropsOn,treePower,draught,gust,cityHum} from './sound-causes.js?v=a24778a34563'
+import {wordFor,hoofEnergy,hoofRing} from './bygone-sound.js?v=a24778a34563'
+import {electricIn} from './bygone-fleets.js?v=a24778a34563'
+import {pavedIn} from './bygone-streets.js?v=a24778a34563'
+import {obstacles,detour,around,canyon,image} from './obstacles.js?v=a24778a34563'
+import {conditions} from './weather.js?v=a24778a34563'
+import {frameBasis,lensCentre} from './spatial.js?v=a24778a34563'
+import {heightAt} from './ground.js?v=a24778a34563'
+import {usual} from './pavement.js?v=a24778a34563'
+import {cultureAt} from './cultures.js?v=a24778a34563'
+import {substances} from './substance.js?v=a24778a34563'
+import {inside} from './mapdata.js?v=a24778a34563'
+import {pulse} from './rhythm.js?v=a24778a34563'
+import {within} from './premises.js?v=a24778a34563'
+import {interiors} from './interiors.js?v=a24778a34563'
+import {underCanvas} from './rain-sound.js?v=a24778a34563'
+import {roomAt,roomSound,letIn,ajar,rainOn,airOf,suit} from './sound-rooms.js?v=a24778a34563'
 const {hypot,min,max,abs,sqrt,pow,log10,floor,ceil,round,sin,cos,PI}=Math
 const SPEED=343,OWN=10,ECHOES=3,REACH=260
 // The page's wind of 1 as metres a second: a gentle breeze (assumed). Still air is never quite still.
@@ -75,8 +76,10 @@ export class Hearing{
    this.late=max(0,min(.5,time-this.seenAt))
    this.wheels(people);this.feet(people);this.own(s,map)
    for(const [i,bed] of this.beds.entries())if(bed.some(v=>v>0))this.place('bed'+i,none().map((_,b)=>sqrt(bed[b])),[at[0]+50*sin(i*PI/2),at[1],at[2]+50*cos(i*PI/2)],{plain:true,send:.4*this.back(60)})
-   this.weather(s,map,wind)
-   for(const cause of this.causes){this.call=cause.call;cause(this,s,{city,map,wind,flocks})}
+   this.weather(s,map,wind,city)
+   // Untagged sources inherit Function.prototype.call. It is neither a
+   // signal class nor transferable to the audio worklet.
+   for(const cause of this.causes){this.call=typeof cause.call==='string'?cause.call:undefined;cause(this,s,{city,map,wind,flocks})}
    this.call=undefined
    const drops=this.drops
    thin(this.voices)
@@ -339,7 +342,7 @@ export class Hearing{
      this.say('own:'+g,levelA(energy.map(e=>10*log10(e*1.8/(p0*p0))))-4,null)
    }
  }
- weather(s,map,wind){
+ weather(s,map,wind,city){
    const {sky,at,ground,wall}=this,h=at[1]-ground,everywhere=(id,level,said,seed,open)=>{
      if(wall&&!open)level=level.map((v,b)=>v+20*log10(wall[b]))
      const p=none();for(let b=0;b<8;b++){p[b]=pascals(level[b]);this.total[b]+=p[b]*p[b]}
@@ -348,8 +351,10 @@ export class Hearing{
    }
    this.drops=[]
    if(sky.fall>.01&&h<400){
-     const rate=rateOf(sky.fall),leafy=this.here.floor==='grass',level=rainLevel(rate,leafy?57.5:55.5)
-     everywhere('rain',level.map(v=>v-max(0,20*log10(max(1,h)/12))),sky.fall>.75?'downpour':'rain',5)
+     const rate=sky.rain>0?sky.rain:rateOf(sky.fall),leafy=this.here.floor==='grass',level=rainLevel(rate,leafy?57.5:55.5)
+     everywhere('rain',level.map(v=>v-max(0,20*log10(max(1,h)/12))),rate>=10?'downpour':'rain',5)
+     const fabric=!this.room&&h<10&&underCanvas(city?.shades,sky,at)
+     if(fabric>.0001)everywhere('awning',rainOn('awning',rate).map(v=>v+10*log10(fabric)),'awning',72)
      // A hall has nothing above it but its roof.
      if(this.inside?.volume>1500)everywhere('roof',rainOn('tiles',rate,{roof:this.inside.volume/this.room.top,area8:this.inside.area8}),'roof',6,true)
      // Those that fall within a step of the ear are heard one by one.
@@ -462,7 +467,7 @@ export function floorUnder(map,x,z){
 // know what it was. The loudest two or three, and each stays long enough to be read.
 export const words={traffic:'Traffic',bus:'A bus','idle bus':'A bus waits',car:'A car','idle car':'An engine idles',tram:'A tram',hooves:'Hooves on the street',handcart:'A handcart',rickshaw:'A rickshaw',motorcycle:'A motorcycle',scooter:'A scooter',bicycle:'A bicycle',lorry:'A lorry',boat:'A boat',gondola:'An oar in the water',
  crowd:'Footsteps all around','steps:stone':'Footsteps','steps:carpet':'Soft steps','steps:gravel':'Steps on gravel','steps:snow':'Steps in the snow','own:carpet':'Your steps on the carpet','own:gravel':'Your steps on gravel','own:snow':'Your steps in the snow','own:wood':'Your steps on wood',roof:'Rain on the roof','steps:grass':'Steps in the grass','steps:sand':'Steps in the sand','steps:wood':'Steps on wood','own:stone':'Your steps','own:grass':'Your steps in the grass','own:sand':'Your steps in the sand',
- rain:'Rain',downpour:'Heavy rain',town:'The city, far away',wind:'Wind',leaves:'Leaves in the wind'}
+ rain:'Rain',awning:'Rain on canvas',downpour:'Heavy rain',town:'The city, far away',wind:'Wind',leaves:'Leaves in the wind'}
 const wide=new Set(['traffic','crowd','rain','downpour','town','wind'])
 export const phrases={
  forget(){this.kept=[];this.then=-9},

@@ -26,7 +26,7 @@
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "name": "How LumenTrace renders long rays and moving subjects · LumenTrace", "url": "https://svetimfm.github.io/LumenTrace/research.html", "description": "Explore camera-aware acceleration, sampling, path lengths and the limits of browser-based ray tracing.", "image": "https://svetimfm.github.io/LumenTrace/cards/streets.jpg", "inLanguage": "en"}</script>
 <!-- /social --><link rel="icon" href="iris.svg">
 <style>
-@font-face{font-family:Inter;src:url(inter.woff2?v=1f299a82ae99)}
+@font-face{font-family:Inter;src:url(inter.woff2?v=a24778a34563)}
 :root{font:16px/1.65 Inter,system-ui;color:#b5bcc6;background:#101113;color-scheme:dark}
 body{max-width:760px;padding:2rem max(18px,4vw) 5rem;margin:auto}
 a{color:#ffa378;text-decoration-thickness:1px;text-underline-offset:4px}
@@ -52,25 +52,260 @@ button[aria-pressed=true]{color:#ffb08b;border-color:#ff905e9d;background:#ff7d4
 .studies img{width:100%;display:block;margin-bottom:6px;border-radius:10px}
 li{padding:6px 0}
 ul{padding-left:18px}
-#motion{scroll-margin-top:22px}
+#motion,#metalfx{scroll-margin-top:22px}
+#compare .tests{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 14px;margin-bottom:12px}
+#compare .tests .buttons{margin:0}
+#compare #study{gap:2px;box-shadow:0 0 0 1px #ffffff24;border-radius:9px}
+#compare #study button{border-color:transparent;background:transparent}
+#compare #study button[aria-pressed=true]{background:#35373b;color:white}
+#compare button:focus-visible{outline:2px solid #ff9762;outline-offset:2px}
+.accuracy{width:100%;border-spacing:0;font-size:14px;text-align:right;font-variant-numeric:tabular-nums}
+.accuracy caption{text-align:left;color:#f4f4f5;font-size:16px;font-weight:550;padding:8px 0}
+.accuracy th,.accuracy td{padding:8px 2px;border-bottom:1px solid #343438}
+.accuracy th:first-child{text-align:left}
+.accuracy th{font-weight:500}
+.accuracy thead{color:#f4f4f5}
+@media(max-width:420px){.accuracy{font-size:12px}}
 #compare{padding:14px}
 #compare .buttons{margin-top:12px}
 #compare .buttons span{margin-right:auto;font-size:13px}
-#compare button{padding:8px 11px}
-#pair{--split:48%;isolation:isolate;overflow:hidden;position:relative;border-radius:9px;background:#0c101b;aspect-ratio:16/9}
-#pair img,#split{position:absolute;inset:0;width:100%;height:100%;margin:0;display:block}
-#pair img+img{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+#compare [hidden]{display:none}
+#compare .buttons#subjects{margin:0}
+@media(max-width:640px){
+ #compare .tests{display:grid;grid-template-columns:1fr}
+ #compare .tests .buttons{display:grid}
+ #compare .buttons#study,#compare.metal .buttons#subjects{grid-template-columns:1fr 1fr}
+ #compare .buttons#subjects{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+#compare button{padding:9px 12px;min-height:40px}
+#lensNote a,#metalNote a,#openLive{display:block;margin-top:8px;width:fit-content}
+@media(max-width:520px){
+ #compare{padding:10px}
+ #compare .buttons{display:grid;align-items:stretch;grid-template-columns:1fr 1.24fr .96fr}
+ #compare .buttons#subjects{grid-template-columns:1fr 1fr}
+ #compare .buttons span{grid-column:1 / -1}
+ #compare button{min-width:0;padding:8px 4px;font-size:12px;min-height:44px}
+
+}
+#pair{--split:48%;isolation:isolate;overflow:hidden;position:relative;border-radius:9px;background:#0c101b;aspect-ratio:980/653}
+#pair img,#pair .left,#split{position:absolute;inset:0;width:100%;height:100%;margin:0;display:block}
+#pair .left{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+#pair img{transform-origin:var(--focus,60% 20%);transform:scale(var(--zoom,1))}
+@media(prefers-reduced-motion:no-preference){#pair img{transition:transform .16s ease-out}}
 #pair::after{content:"";position:absolute;top:0;bottom:0;left:var(--split);width:1px;background:white;pointer-events:none}
 #pair::before{content:"‹ ›";font:600 17px/32px system-ui;text-align:center;position:absolute;top:50%;left:var(--split);transform:translate(-50%,-50%);width:32px;color:#18191c;border-radius:50%;background:white;z-index:2;pointer-events:none}
 #pair span{position:absolute;bottom:9px;left:9px;border-radius:6px;background:#080a10bd;padding:3px 9px;color:white;font-size:12px}
 #pair span+span{left:auto;right:9px}
 #split{opacity:0;cursor:ew-resize;z-index:1;touch-action:pan-y}
+#pair:has(#region:not([hidden]))::before{top:70%}
+#pair:has(#region:not([hidden])) img{transition:none}
+#region{position:absolute;box-shadow:0 0 0 1px #ffe9d99e,0 0 0 2px #25140942;pointer-events:none}
+#errors{display:flex;align-items:center;justify-content:space-between;gap:8px 14px;padding-top:12px;font-size:13px;border-top:1px solid #ffffff18;margin-top:12px}
+#errors label{display:flex;align-items:center;gap:9px}
+#detail{font:inherit;color:white;background:#101113;padding:8px;border-radius:8px;border:1px solid #ffffff29;min-height:40px;cursor:pointer}
+#detail:focus-visible{outline:2px solid #ff9762;outline-offset:2px}
+#errors output{display:block;text-align:right;font-variant-numeric:tabular-nums}
+#flip{color:#f5f4f3;display:block}
+@media(max-width:550px){
+ #errors{display:block}
+ #errors label{justify-content:space-between}
+ #detail{min-height:44px}
+ #errors output{text-align:left;margin-top:6px}
+}
 #pair:focus-within{outline:2px solid #ff9762;outline-offset:3px}
 #compare figcaption{margin-top:12px}
+.studyIndex{display:flex;flex-wrap:wrap;gap:5px 20px;font-size:14px;margin-bottom:22px}
+.studyIndex a,#inCamera{text-decoration:none}
+.studyIndex a:hover,#inCamera:hover{text-decoration:underline}
+:is(#schoolStudy,#orderStudy){padding:16px}
+:is(#schoolStudy,#orderStudy) .studyFoot{display:flex;align-items:center;gap:4px 20px;flex-wrap:wrap;margin-top:12px;font-size:13px}
+:is(#schoolStudy,#orderStudy) .studyFoot span{flex:1 1 200px;color:#afb7c1}
+#inCamera{display:block;padding:10px 0;font-weight:550;font-size:14px}
+#inCamera:not([href]){display:none}
+:is(.shoalSide,.orderSide) strong b{font-size:.86em;font-weight:500;letter-spacing:0;margin-right:.4em;color:#86dfce}
+.schools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+:is(.shoalSide,.orderSide){min-width:0}
+:is(.shoalSide,.orderSide) strong{display:block;letter-spacing:-.02em;margin:0 0 9px;font-size:15px}
+:is(.shoalSide,.orderSide) canvas,#splash{display:block;border-radius:10px;width:100%;height:auto}
+:is(.shoalSide,.orderSide) canvas{background:#0e2c32}
+#splash{border:0;padding:0;cursor:crosshair;touch-action:manipulation}
+#splash:hover{box-shadow:0 0 0 1px #74daee}
+:is(#schoolStudy,#orderStudy) :focus-visible{outline:2px solid #ffc69c;outline-offset:3px}
+:is(#schoolStudy,#orderStudy) dl{display:flex;justify-content:space-between;margin:10px 1px 2px;gap:4px;font-size:13px;color:#afb7c1}
+:is(#schoolStudy,#orderStudy) dl div{min-width:0}
+:is(#schoolStudy,#orderStudy) dl div:last-child{text-align:right}
+:is(#schoolStudy,#orderStudy) dd{font-size:18px;line-height:1.35;margin:0;font-weight:550;letter-spacing:-.025em;font-variant-numeric:tabular-nums;color:#b9f1df}
+:is(#schoolStudy,#orderStudy) dd.gap{color:#ffb883}
+.swimControls{display:grid;grid-template-columns:78px minmax(0,1fr) auto auto;align-items:center;gap:12px;margin:14px 0 12px;border-top:1px solid #ffffff1c;padding-top:14px}
+.swimControls input{width:100%;min-width:0;accent-color:#ffa378;margin:0;height:36px;cursor:pointer}
+.swimControls output{font-size:13px;font-variant-numeric:tabular-nums;color:#f4f4f5;text-align:right;min-width:47px}
+.swimControls button{padding:10px;min-height:40px}
+.swimControls button:disabled{color:#949ba5;cursor:default}
+:is(#swim,#orderPlay){background:#ffac81;color:#221611;font-weight:600;border-color:transparent}
+:is(#swim,#orderPlay):not(:disabled):hover{background:#ffc097}
+#place:not(:disabled):hover{border-color:#ffac81}
+#splashNote{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+:is(#schoolStudy,#orderStudy)[data-error] #splashNote{position:static;width:auto;height:auto;clip-path:none}
+@media(max-width:550px){
+ :is(#schoolStudy,#orderStudy){padding:12px}
+ .schools{gap:10px}
+ :is(#schoolStudy,#orderStudy) dl{font-size:11px}
+ :is(#schoolStudy,#orderStudy) dd{font-size:15px}
+ .swimControls{grid-template-columns:74px minmax(20px,1fr) auto auto;gap:8px}
+ .swimControls button{padding:8px}
+}
+@media(max-width:440px){
+ .swimControls{grid-template-columns:1fr 1fr auto}
+ .swimControls input{grid-area:1/1/2/3}
+ .swimControls output{grid-area:1/3}
+ #place{grid-column:2/4}
+ :is(.shoalSide,.orderSide) strong{font-size:13px}
+ :is(#schoolStudy,#orderStudy) dl{display:block;margin:8px 0 0}
+ :is(#schoolStudy,#orderStudy) dl div{display:flex;justify-content:space-between;gap:3px;align-items:baseline;flex-wrap:wrap}
+ :is(#schoolStudy,#orderStudy) dd{font-size:13px}
+}
+#alarmStudy{border-top:1px solid #ffffff1c}
+#alarmStudy:not([open])+#landingStudy{margin-top:0}
+.signalReadout{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:14px;padding-block:0 6px;font-size:13px;line-height:1.5}
+.signalReadout table{width:100%;font-size:inherit;border-collapse:collapse;font-variant-numeric:tabular-nums;line-height:1.9}
+.signalReadout th{text-align:left;font-weight:400}
+.signalReadout td,.signalReadout thead th+th{text-align:right;width:16%;font-weight:600;color:#ecfaf8}
+.signalReadout thead th{color:#afb7c1}
+.signalReadout tbody tr{border-top:1px solid #ffffff14}
+.signalReadout tbody tr:last-child th{padding-left:20px}
+.signalReadout tr:last-child td{font-weight:400}
+.signalReadout i{display:inline-block;width:20px;font-style:normal;font-size:15px;line-height:1}
+.signalReadout tbody tr:nth-child(1) th,.signalReadout tbody tr:last-child{color:#83dfff}
+.signalReadout tbody tr:nth-child(2) th{color:#ffbf86}
+.signalReadout tbody tr:nth-child(3) th{color:#ffbce7}
+.signalReadout p{margin:0 0 10px}
+.signalReadout button{padding:9px 12px;min-height:40px}
+.signalReadout button+button{margin-left:4px}
+.signalReadout button:disabled{opacity:.6;cursor:default}
+@media(max-width:610px){
+ .signalReadout{grid-template-columns:1fr}
+ .signalReadout button{padding:8px}
+}
+#landingStudy{margin:10px 0 14px;border-block:1px solid #ffffff1c}
+:is(#alarmStudy,#landingStudy) summary{cursor:pointer;padding:11px 0;color:#b9f1df;font-weight:550;font-size:14px;line-height:1.5}
+:is(#alarmStudy,#landingStudy) summary:hover{color:#eefcf7}
+:is(#alarmStudy,#landingStudy) summary::marker{color:#86dfce}
+:is(#alarmStudy,#landingStudy) summary span{margin-left:8px;font-size:13px;color:#afb7c1;font-weight:400;font-variant-numeric:tabular-nums}
+.landingReadout{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:center;padding:2px 0 14px}
+#dropMap{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));background:#0b222c;border-radius:10px}
+#dropMap button{position:relative;display:grid;place-items:center;aspect-ratio:1;padding:0;border:0;background:transparent;border-radius:6px;font-size:16px;line-height:1;font-weight:650;touch-action:manipulation}
+#dropMap button::before{content:"";width:12%;aspect-ratio:1;border-radius:50%;background:#68858b}
+#dropMap button[data-gap]::before{position:absolute;width:var(--diameter);background:currentColor}
+#dropMap button[data-gap]::after{position:relative;content:attr(data-gap);color:#0b222c}
+#dropMap button[data-gap="+"]{color:#86dfce}
+#dropMap button[data-gap="−"]{color:#ffac81}
+#dropMap button:disabled{cursor:default;opacity:.28}
+#dropMap button:not(:disabled):hover{background:#ffffff21}
+#dropMap button[aria-pressed=true]{box-shadow:inset 0 0 0 1.5px #e0fcff}
+:is(#schoolStudy,#orderStudy) #dropMap :focus-visible{outline-offset:-1px;z-index:1}
+.landingStats{min-width:0;padding:0 clamp(0px,1.2vw,15px);font-size:13px;line-height:1.5}
+.landingStats strong{color:#f4f4f5;font-size:15px}
+.landingStats ul{list-style:none;margin:10px 0;padding:0;font-size:14px;line-height:2}
+.landingStats li{display:flex;gap:6px;align-items:baseline}
+.landingStats li:first-child{color:#86dfce}
+.landingStats li:last-child{color:#ffac81}
+.landingStats b{margin-left:auto;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+#spotReading{display:block;color:#e2eff2;min-height:21px;font-variant-numeric:tabular-nums}
+@media(max-width:610px){
+ .landingReadout{grid-template-columns:1fr}
+ #dropMap{width:min(100%,345px);margin:auto}
+ .landingStats{padding:0}
+ .landingStats ul{display:flex;justify-content:space-between;gap:4px;line-height:1.4;font-size:12px}
+ .landingStats li{display:grid;gap:1px;justify-items:start}
+ .landingStats b{margin:0}
+}
+@media(max-width:400px){#dropMap button{font-size:13px}}
+#alignment{border-block:1px solid #ffffff25;margin:26px 0;scroll-margin-top:24px}
+#alignment>summary{cursor:pointer;font-size:19px;color:#b9f1df;font-weight:600;letter-spacing:-.02em;padding:15px 0}
+#alignment>summary::marker{color:#86dfce}
+#alignment>summary:hover{color:#effdf8}
+#alignment>p{margin:0 0 15px}
+#alignment>small{margin:0 0 21px}
+#orderStudy{margin:0 0 14px}
+.orderChoices{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:end;margin-bottom:15px}
+.orderChoices label{display:grid;gap:4px;min-width:0;color:#afb7c1;font-size:13px;flex:1 0 110px}
+.orderChoices label:first-child{flex:2 1 212px}
+.orderChoices select{display:block;max-width:100%;width:100%;min-width:0;color:#f2f5f6;background:#25292e;border:1px solid #464b50;border-radius:8px;font:inherit;font-size:15px;height:40px;padding:0 6px}
+#orderTurn{min-height:40px}
+#orderNote{color:#dae9e4}
+#orderStudy .swimControls button{white-space:nowrap}
+@media(max-width:520px){
+ .orderChoices{gap:8px}
+ .orderChoices select{font-size:14px}
+ .orderChoices label:first-child{flex:2 1 180px}
+ .orderChoices label:last-child{flex:1 0 90px}
+}
+#orderStudy .studyFoot{margin-bottom:10px}
+:is(#recency,#pupil){margin:18px 0;scroll-margin-top:20px;border-block:1px solid #ffffff25}
+:is(#recency,#pupil) summary{font-weight:600;letter-spacing:-.015em;cursor:pointer;color:#c8eee6;padding:14px 0}
+:is(#recency,#pupil) summary:hover{color:#f2fffa}
+:is(#recency,#pupil) p{margin-top:0}
+:is(#recency,#pupil) figure{margin:0 0 16px;font-variant-numeric:tabular-nums}
+#recency .overlap{color:#ffbc81}
+#recency .late{color:#8eebd4}
+#recency .single{color:#c7b6ff}
+.ageHeader{display:flex;gap:6px 18px;flex-wrap:wrap;align-items:center;font-size:15px;letter-spacing:-.015em}
+.ageHeader input{width:100%;min-width:0;flex:1 0 144px;accent-color:#ffe1b5;margin:0;height:38px;cursor:pointer}
+.ageHeader input:focus-visible{outline:2px solid #ffbc81;outline-offset:2px}
+.ageHeader output{display:inline-block;color:#ffe1b5;font-weight:600;min-width:55px}
+.agePlot{height:clamp(132px,23vw,186px);margin:18px 24px 34px 44px;position:relative;font-size:12px;color:#aeb3bd}
+.agePlot svg{display:block;width:100%;height:100%;overflow:visible}
+.agePlot :is(path,line){fill:none;stroke:#ffffff24;vector-effect:non-scaling-stroke;stroke-width:1}
+.agePlot path[class]{stroke:currentColor;stroke-width:2.25}
+.agePlot path.late{stroke-width:3}
+.agePlot path.single{stroke-dasharray:4 5}
+.agePlot line{stroke:#ffffffae}
+.agePlot i{position:absolute;width:8px;height:8px;border:1px solid #101113;background:currentColor;transform:translate(-50%,-50%);border-radius:50%}
+.agePlot>span{position:absolute;right:calc(100% + 9px);transform:translateY(-50%);top:0}
+.agePlot>span:nth-child(2){top:50%}
+.agePlot>span:nth-child(3){top:100%}
+.agePlot div{display:flex;justify-content:space-between;padding-top:7px}
+.agePlot b{font-weight:400;white-space:nowrap;width:0;display:flex;justify-content:center}
+#recency table{width:100%;border-collapse:collapse;font-size:14px;line-height:1.35;margin:0 0 12px}
+#recency thead{color:#acb2bb;font-size:13px}
+#recency table :is(th,td){font-weight:500;text-align:right;padding:7px 0 7px 6px;vertical-align:bottom;border-bottom:1px solid #ffffff13}
+#recency th:first-child{text-align:left;padding-left:0}
+#recency td{white-space:nowrap}
+#recency td:last-child{font-weight:600;width:21%}
+@media(max-width:560px){
+ :is(#recency,#pupil) figure{padding:12px}
+ .ageHeader{font-size:14px}
+ .agePlot{margin:13px 21px 34px 38px;font-size:11px}
+ #recency table,#recency thead{font-size:12px}
+ #recency td:last-child{width:23%}
+}
+#pupil fieldset{padding:0;border:0;min-width:0;margin:0}
+#pupil legend{font-size:14px;padding:0;margin:0 auto 6px}
+#pupil .buttons{display:grid;grid-template-columns:repeat(5,1fr);max-width:314px;margin:auto}
+#pupil button{padding:10px 4px;min-height:40px}
+#pupil button:focus-visible{outline:2px solid #ffbc81;outline-offset:2px}
+.discPair{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px auto;max-width:530px}
+.sampleDisc{text-align:center;color:#c5cbd3;font-size:14px;line-height:1.55;--ink:#ffaf74}
+.sampleDisc+.sampleDisc{--ink:#80e1c9}
+.sampleDisc svg{display:block;width:100%;aspect-ratio:1;color:var(--ink);margin:6px 0 10px;cursor:ew-resize;touch-action:pan-y}
+.sampleDisc strong,.sampleDisc b{font-weight:600;color:var(--ink);font-size:16px}
+.sampleDisc span{display:block;font-size:13px}
+#pupil figcaption{margin-top:12px}
+#pupil .matrixIntro{border-top:1px solid #ffffff19;padding:12px 0 0;margin:10px 0;font-size:14px;line-height:1.5}
+.filmGrid{font-size:13px;text-align:center;line-height:1.4;color:#ffaf74}
+.filmGrid+.filmGrid{color:#80e1c9}
+.filmGrid svg{display:block;width:100%;height:100px;margin:5px 0 8px}
+#pupil .matrixPair{margin:12px auto 0}
+@media(max-width:420px){
+ #pupil button{min-height:44px}
+ .sampleDisc{font-size:12px}
+ .sampleDisc b,.sampleDisc strong{font-size:14px}
+}
 </style>
 <nav><a href="./"><img src="iris.svg" alt="">Lumen</a><a href="./">Open camera ↗</a></nav>
 <main>
 <h1>What makes a long ray expensive?</h1>
+<div class="studyIndex"><a href="./?live=race&amp;preview=raster">Play the duck race ↗</a><a href="#motion">Compare frames</a><a href="#recency">Time the camera</a><a href="#school">Move a splash</a><a href="#alignment">Test schooling rules</a><a href="#capture">Time a photograph</a><a href="#pupil">Look through a lens</a></div>
 <p>A ray across an empty bay can be cheaper than a ray through a shop window. The work comes from how many candidate surfaces the ray tests, how much memory it reads and how often the light changes direction.</p>
 <p>In a city, try a rooftop at 70 m, zoom to 135 mm, then open <strong>Performance and quality → Test speed</strong>. Lumen renders the same moment twice on your selected renderer. The ratio compares camera-optimized throughput with the full scene traversal. A value below 1 means the full version won on that run. Lumen remembers the faster choice until you change the composition, renderer or bounce limit, or reload the camera. Repeat a close result to check for timing noise.</p>
 <h2 id="world">Walk from the glass to the skyline</h2>
@@ -84,7 +319,7 @@ ul{padding-left:18px}
 <p>With the Ideal zoom, Lumen also excludes boxes outside a conservative view cone. For a sensor half-width <em>h</em>, focal length <em>f</em>, iris radius <em>r</em> and focus distance <em>D</em>, its horizontal bound at forward depth <em>z</em> is <strong>r + z(h/f + r/D)</strong>. All lengths use the same units. Both axes use the longer sensor dimension to cover rotations and crops. Fixed and imported lenses keep the whole scene because their projected rays can curve away from this model.</p>
 <p>The smaller tree only serves camera rays. A mirror, a shadow or wet asphalt can still see geometry behind you. On accelerated walks with the Ideal zoom, the cone includes up to 4 m of camera travel and 0.15 radians of rotation. Crossing either boundary rebuilds it. People and vehicles share one spatial key per character or car. Projected height controls the number of parts, so zooming reveals umbrella ribs, sleeves and wheel spokes. Stopped views and photographs get a fresh camera order. City rays can travel up to 1,200 m within the loaded scene. Map coverage still limits which buildings exist.</p>
 <figure>
-<div class="buttons" aria-label="Test lens"><button>28 mm</button><button>85 mm</button><button>135 mm</button><button>250 mm</button></div>
+<div id="lensTests" class="buttons" aria-label="Test lens"><button>28 mm</button><button>85 mm</button><button>135 mm</button><button>250 mm</button></div>
 <div id="chart" aria-live="polite"></div>
 <figcaption id="caption"></figcaption>
 <p><small>Gray shows the original tree. Orange shows the camera tree. Median time in milliseconds for one WebAssembly worker on the shared test host, 224 × 132, two samples per pixel. Seven alternating timed pairs after warm-up. Tree preparation, upload and image processing excluded. Other background work can affect absolute timings. Faster or slower results are possible on other systems.</small></p>
@@ -96,25 +331,224 @@ ul{padding-left:18px}
 <p>For glass in front of another surface, increase <strong>bounces</strong>. Entering and leaving a water bead can already use two. Zero is useful as a direct-light comparison. Faint paths can terminate early. The limit counts scene interactions, excluding lens surfaces and shadow tests. Additional bounces help only where light continues to another surface.</p>
 <p>Viewfinder motion trades resolution and shading detail for response. The settled preview caps the requested depth at ten. The shutter uses the chosen depth through 32, and up to 4,096 camera samples per pixel. The capture works in strips, accumulates linear light before tone mapping and adapts dispatch size to measured completion time.</p>
 <h2>What the live image costs</h2>
-<p>Read the badge in the lower left for the actual renderer and pixel count. GPU first asks for a high-performance WebGPU device. Motion and static exposures use the same geometry and path tracer on each device. Earth and microscope views use WebAssembly. WASM workers handle fallback rendering, optical preparation and picking.</p>
-<h2 id="motion">Shibuya, mid-stride</h2>
-<p>Drag across the crosswalk and watch the window frames, umbrellas and ripples. Switch the left side to the 16-sample exposure to see where live tracing still loses detail.</p>
+<p>The renderer badge shows the device and pixel count. In a live scene, Raster draws visible surfaces on the GPU and reuses recent samples as the camera moves. Speed and Detail can add paths for indirect light. Open <strong>Performance &amp; quality</strong> to see the sizes of the last moving frame. WebAssembly handles fallback rendering, optical preparation and picking.</p>
+<details id="recency">
+  <summary>How recent is the camera pose?</summary>
+  <p>A camera can finish two pictures in quick succession even when both show old input. This test follows the ducks for 144 frames. The Mac prepares the next pose early, waits a few milliseconds, or waits for the GPU to finish.</p>
+  <figure>
+    <div class="ageHeader">
+      <label for="ageLimit">Time with a pose older than <output for="ageLimit" aria-live="off">50 ms</output></label>
+      <input id="ageLimit" disabled type="range" min="0" max="100" value="50" aria-label="Pose age limit">
+    </div>
+    <div class="agePlot" aria-hidden="true">
+      <span>100%</span><span>50%</span><span>0%</span>
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+        <path d="M0,0H100 M0,50H100 M0,100H100 M25,0V100 M50,0V100 M75,0V100"/>
+        <path class="overlap"/><path class="late"/><path class="single"/>
+        <line y1="0" y2="100"/>
+      </svg>
+      <i class="overlap"></i><i class="late"></i><i class="single"></i>
+      <div><b>0</b><b>25</b><b>50</b><b>75</b><b>100 ms</b></div>
+    </div>
+    <table aria-label="Camera schedule comparison">
+      <thead><tr><th scope="col">Prepare next pose</th><th scope="col">FPS</th><th scope="col">Mean age</th><th scope="col">Over limit</th></tr></thead>
+      <tbody>
+        <tr><th scope="row" class="overlap">Early</th><td>38.9</td><td>63.8 ms</td><td class="overlap">98.7%</td></tr>
+        <tr><th scope="row" class="late">Brief wait</th><td>38.5</td><td>47.0 ms</td><td class="late">37.8%</td></tr>
+        <tr><th scope="row" class="single">After GPU</th><td>31.9</td><td>46.7 ms</td><td class="single">39.1%</td></tr>
+      </tbody>
+    </table>
+    <figcaption>One offscreen run per setting on an M4 Mac mini. Each image uses 749 × 499 fresh surface samples and a 1440 × 960 output. Age starts when the camera begins preparing the pose. The newest completed pose keeps ageing until the next completion. The test excludes input dispatch, window composition and display refresh.</figcaption>
+  </figure>
+</details>
+<h2 id="motion">A frame in motion</h2>
+<p>Drag across the lettering, the reeds or the water behind the trout. Compare a moving image with an earlier build, then switch to the reference. The MetalFX test shows how two upscalers handle the same crossing and duck race.</p>
 <figure id="compare">
+<div class="tests">
+<div class="buttons" id="study" role="group" aria-label="Reconstruction test">
+<button data-study="live" aria-pressed="true">Live image</button>
+<button data-study="metal" aria-pressed="false">MetalFX test</button>
+</div>
+<div class="buttons" id="subjects" role="group" aria-label="Camera view">
+<button data-view="rain" aria-pressed="true">Crossing</button>
+<button data-view="race" aria-pressed="false">Duck race</button>
+<button data-view="trout" aria-pressed="false">Trout</button>
+<button data-view="walk" aria-pressed="false">Traced walk</button>
+</div>
+</div>
 <div id="pair">
-<img src="motion/temporal.webp" width="768" height="432" alt="Shibuya crossing, reconstructed during a walk">
-<img id="comparison" src="motion/single.webp" width="768" height="432" alt="Shibuya crossing, single frame">
-<span id="leftLabel">Single frame</span><span>Temporal</span>
+<img id="motionFrame" src="motion/rain-live.png" width="980" height="653" alt="Reconstructed frame during a turn at the Shibuya crossing">
+<div class="left"><img id="comparison" src="motion/rain-earlier.png" width="980" height="653" alt="Same turn with the earlier reconstruction"></div>
+<div id="region" aria-hidden="true" hidden></div>
+<span id="leftLabel">Earlier</span><span id="rightLabel">Current</span>
 <input id="split" type="range" min="0" max="100" value="48" aria-label="Reveal the left image">
 </div>
-<div class="buttons"><span>Compare with</span><button data-photo="single" aria-pressed="true">Single frame</button><button data-photo="reference" aria-pressed="false">16 samples</button></div>
-<figcaption>Same camera pose, time, exposure and 768 × 432 grid. The live frames use WebGPU shaders on Mesa llvmpipe. The reference uses 16 WebAssembly samples per pixel. The slider compares the displayed images.</figcaption>
+<div class="buttons" role="group" aria-label="Comparison controls">
+<span>Compare with</span>
+<button data-photo="single" aria-pressed="true">Earlier</button>
+<button data-photo="reference" aria-pressed="false">Still reference</button>
+<button id="inspectFrame" aria-controls="pair" aria-pressed="false">Zoom 2×</button>
+</div>
+<div id="errors" hidden>
+<label for="detail">Inspect <select id="detail" aria-controls="pair"></select></label>
+<output for="detail"><span id="errorsAt"></span><strong id="flip"></strong></output>
+</div>
+<figcaption><span id="rasterNote">Each moving frame combines 294 × 196 fresh samples with earlier views to form 980 × 653 pixels. Both runs use the same camera, time and sampling pattern. The still reference takes several full-size passes at that instant. All three images use Raster on an M4 Mac mini through WebGPU on Metal.
+<a id="openLive" href="./?live=rain&amp;preview=raster">Play the crossing ↗</a></span>
+<span id="metalNote" hidden>
+<span id="scaleNote"></span> Choose <strong>16 samples</strong> to show the reference on the left. The numbers give mean FLIP error against that reference. Lower is closer. Selecting a detail outlines the area measured. <a href="#metalfx">How we compared them ↓</a></span>
+<span id="lensNote" hidden>Look below the trout’s jaw and behind its fin. The earlier lens softened a rectangle of water when something passed close to the camera. Drag across the image to see the correction. <strong>Disc area</strong> computes exactly how much of each texel lies inside a circular blur. It uses the same 256 × 189 foreground and background layers as the live lens. Both are approximations of what a real lens sees.
+<a href="./?live=shoal&amp;preview=raster&amp;chase=18">Open this chase at 8.75 s and choose Close-up ↗</a></span>
+<span id="traceNote" hidden>Same camera pose, time, exposure and 768 × 432 grid. The live frames use WebGPU shaders on Mesa llvmpipe. The reference uses 16 WebAssembly samples per pixel. The slider compares the displayed images.</span></figcaption>
 </figure>
-<p>In this walking frame, the average error fell from 0.01851 to 0.01708. With the camera and scene held still for 11 temporal frames, it fell from 0.01827 to 0.01296. Both comparisons use mean absolute RGB error after clipping linear values to [0, 1] and taking the square root, before display grading. These two frames illustrate one scene. They do not measure frame rate or flicker over a full walk.</p>
-<p><strong>Try your own GPU.</strong> In a street, open the renderer badge and select <strong>Test walk</strong>. The test warms up and times five seconds of completed frames. At 60 fps each frame has 16.7 ms. The 95th percentile shows how long the slower frames took. Use Native to compare filters at the same pixel count. Detail adapts the tracing grid to measured render time. Speed can go lower. The arrow on the badge marks reconstruction at display size, subject to a 3,840-pixel long edge and 8.29 million pixels.</p>
-<p><strong>Save report · JSON</strong> downloads the completed frame times, tracing and display sizes, renderer, and a replay link for supported public setups. Private pins are omitted. If the adapter supports timestamp queries, the report separates the ray pass from the whole GPU interval through the final display pass. Wall-clock frame times also reflect preparation, queueing and browser scheduling. The memory estimate counts application buffers and history textures. Browser and driver allocations are outside that estimate.</p>
+<div id="walkNotes" hidden><p>In this walking frame, the average error fell from 0.01851 to 0.01708. With the camera and scene held still for 11 temporal frames, it fell from 0.01827 to 0.01296. Both comparisons use mean absolute RGB error after clipping linear values to [0, 1] and taking the square root, before display grading. These two frames illustrate one scene. They do not measure frame rate or flicker over a full walk.</p></div>
+<p><strong>Try your own GPU.</strong> On a street, open <strong>Performance &amp; quality</strong> and choose <strong>Test walk</strong>. After warmup, the test counts five seconds of completed frames. Look at the 95th percentile for a sense of the slower frames. At 24 FPS, a frame has 41.7 ms. The saved report shows the sizes used for fresh samples, reconstruction and display.</p>
+<p><strong>Save report · JSON</strong> downloads the completed frame times, surface and ray counts, changes of canvas size, renderer, and a replay link for supported public setups. Private pins are omitted. If the adapter supports timestamp queries, the report separates the ray pass from the whole GPU interval through the final display pass. Wall-clock frame times also reflect preparation, queueing and browser scheduling. The memory estimate counts application buffers and history textures. Browser and driver allocations are outside that estimate.</p>
 <p>The RTX 3070 Ti preset targets 60 fps with adaptive detail, temporal filtering, a 24 MiB planting budget and 2560-pixel photos at 32 samples per pixel. It applies settings on any device. Check the active renderer and run the walk to measure your own hardware.</p>
-<p>WebGPU uses an eight-position sampling pattern across all 11 scenes. The motion pass projects the visible point into the previous frame, accounting for camera movement, actor velocity and the displacement of each flower head. It checks depth and surface tags at each of four taps, bounds the old colour using nearby samples and shortens its memory during turns. The filter estimates RGB variance from nearby points on the same surface, clips inconsistent history and smooths small fluctuations when the local mean agrees with the previous frame. Wet surfaces get a wider filter. Reflections, swinging limbs and newly exposed edges can still shimmer.</p>
+<p>When the camera turns, the GPU chooses sample positions to fill gaps in recent frames. Depth and motion tell it which old samples still describe the same surface. At a clear step in depth the projected geometry can locate an edge between samples. Figures crossing one another, shifting reflections and newly exposed surfaces can still shimmer.</p>
 <p>Live defocus uses an approximate circle of confusion. For multi-element lenses, Lumen samples the angle of the central ray at 16 positions on the sensor. That curve approximates the projection for reusing samples, including with the Helios-44M. The approximation can misalign fine details at close focus. Stopping to refine or taking a photo starts a fresh exposure and samples the iris. WASM is a single-frame motion fallback.</p>
+<h2 id="metalfx">How much detail survives enlargement?</h2>
+<p>At Mirror Lake, the surface of the water and the image reflected in it move differently. At Shibuya, a single pixel can cover an umbrella, part of a letter and a distant light. A motion vector alone can’t track all three.</p>
+<p>We replayed 22 frames of each scene on an M4 Mac mini. <a href="https://developer.apple.com/videos/play/wwdc2022/10103/">MetalFX</a> received the exposed colour, jitter, depth and motion. A <a href="https://developer.apple.com/videos/play/wwdc2025/211/">reactive mask</a> marked water and deforming surfaces. Lumen also uses surface identities and fine coverage. The two reconstructions started with the same colour samples.</p>
+<p>We held the clock still at five points along each path and drew 16 fresh samples at every output pixel. Below, a smaller number means a closer match. The error is the average absolute difference between colour channels after compressing the brightest values, on a scale of 0 to 255. The test precedes lens blur, grain and display adjustments.</p>
+<table class="accuracy">
+<caption>Average error at 980 × 653 pixels</caption>
+<thead><tr><th scope="col">View</th><th scope="col">Input</th><th scope="col">Lumen</th><th scope="col">MetalFX</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a href="?study=metal&amp;view=race#motion">Duck race</a></th><td>353 × 235</td><td>2.24</td><td>2.46</td></tr>
+<tr><th scope="row">Duck race</th><td>510 × 340</td><td>1.87</td><td>1.99</td></tr>
+<tr><th scope="row"><a href="?study=metal&amp;view=rain#motion">Crossing</a></th><td>353 × 235</td><td>2.80</td><td>3.38</td></tr>
+<tr><th scope="row">Crossing</th><td>510 × 340</td><td>2.38</td><td>2.78</td></tr>
+</tbody></table>
+<p>More input pixels can change the result. At 431 × 287 on the lake, MetalFX reached 2.16, ahead of Lumen’s 2.24 at the smaller grid. The scaler itself took about a quarter of a millisecond. Drawing the extra pixels costs more. This was an offline replay, and the live camera still uses Lumen’s reconstruction.</p>
+<p>What changes at display size? We applied the same curve to all three images from the last frame, then measured <a href="https://research.nvidia.com/publication/flip">FLIP</a> error at an assumed 30 pixels per degree. Lumen was closer to the 16-sample reference across the frame and around the blue duck’s <a href="?study=metal&amp;view=race&amp;detail=eye#motion">eye</a>. MetalFX was closer at its <a href="?study=metal&amp;view=race&amp;detail=bill#motion">bill</a>. Zooming in leaves those measurements unchanged. A single frame cannot show flicker.</p>
+<h2 id="aperture">Where should the blur stop?</h2>
+<p>In the <a href="?view=trout#motion">trout close-up</a>, a point in the foreground spreads across a much wider circle than a stone on the bottom. Our earlier lens used the widest circle in the neighborhood to choose how much detail to keep in both layers. That left a soft rectangle behind a moving fin.</p>
+<p>The <a href="https://people.eecs.berkeley.edu/~barsky/Blur/GI.2009.dof.rectangle.spreading.pdf">layered approach of Kosloff and colleagues</a> asks how each source pixel spreads its own light. For a small circular blur, Lumen calculates the area of a square inside the aperture at different radii. The GPU can reuse that calculation across the whole image. Every movement of the fish changes which squares contribute and by how much. A wider blur uses groups of samples around the pupil.</p>
+<p>For four additional views of the chase, we compared both lenses with a direct calculation on the same foreground and background layers. Mean brightness error fell by 78% across 152,413 test locations. This measures the lens alone. The drawing of the scales, the water and the stones is the same in both versions.</p>
+<h2 id="school">Can one splash change a chase?</h2>
+<p>Sixteen minnows and a trout start in the same positions. A splash lands in the second pool a quarter of a second in. Tap that pool to move the splash without changing its strength or direction. Drag the slider to compare the two runs.</p>
+<figure id="schoolStudy" aria-busy="true" aria-labelledby="school">
+  <div class="schools">
+    <div class="shoalSide">
+      <strong><b>A</b>Undisturbed</strong>
+      <canvas width="360" height="360" role="img" aria-label="Undisturbed school, viewed from above"></canvas>
+      <dl><div><dt>Mouth gap</dt><dd class="gap">–</dd></div><div><dt>Alignment</dt><dd class="alignment">–</dd></div></dl>
+    </div>
+    <div class="shoalSide">
+      <strong><b>B</b>One splash</strong>
+      <button type="button" id="splash" aria-label="Move the splash. Arrow keys move 10 cm. Enter centres it." disabled><canvas width="360" height="360" aria-hidden="true"></canvas></button>
+      <dl><div><dt>Mouth gap</dt><dd class="gap">–</dd></div><div><dt>Alignment</dt><dd class="alignment">–</dd></div></dl>
+    </div>
+  </div>
+  <div class="swimControls">
+    <button type="button" id="swim" disabled>Play</button>
+    <input id="swimTime" type="range" aria-label="Elapsed simulation time" min="0" max="192" value="18" disabled>
+    <output id="swimRead" for="swimTime" aria-live="off">0.75 s</output>
+    <button type="button" id="place" disabled>Reset splash</button>
+  </div>
+  <details id="alarmStudy">
+    <summary>Who passed the alarm?</summary>
+    <div class="signalReadout">
+      <table aria-label="Minnows by strongest alarm signal at this step">
+        <thead><tr><th scope="col">Strongest signal</th><th scope="col">A</th><th scope="col">B</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><i aria-hidden="true">○</i>Splash</th><td></td><td></td></tr>
+          <tr><th scope="row"><i aria-hidden="true">◇</i>Trout</th><td></td><td></td></tr>
+          <tr><th scope="row"><i aria-hidden="true">↗</i>Neighbour</th><td></td><td></td></tr>
+          <tr><th scope="row">Of those, from splash</th><td></td><td></td></tr>
+        </tbody>
+      </table>
+      <div>
+        <p>Centre the splash, then step forward. An arrow points from the sender to the minnow it alerted one step later. Fish relying on memory or with an alarm at 2% or less have no mark.</p>
+        <button type="button" id="centreDrop" disabled>Centre splash</button><button type="button" id="nextTick" disabled>Next step</button>
+      </div>
+    </div>
+  </details>
+  <details id="landingStudy">
+    <summary>Map 81 landing spots <span id="spotCount"></span></summary>
+    <div class="landingReadout">
+      <div id="dropMap" role="group" aria-label="Splash locations. Move with the arrow keys and choose with Enter." aria-busy="true"></div>
+      <div class="landingStats">
+        <strong>Change in mouth gap</strong>
+        <ul>
+          <li>+ Wider <b id="wider">–</b></li>
+          <li>Within 1 cm <b id="similar">–</b></li>
+          <li>− Narrower <b id="narrower">–</b></li>
+        </ul>
+        Each mark is a separate run. Larger circles mean a bigger change from A. Pick a spot to try it in B. Drag time to see which effects reverse.
+        <span id="spotReading" aria-live="off"></span>
+      </div>
+    </div>
+  </details>
+  <figcaption id="swimCaption">The dashed line joins the trout’s mouth to the nearest minnow. The gap includes depth. The gold trail follows the trout. Alignment reaches 100% when all minnows point in the same direction. The blue dot marks the splash.</figcaption>
+  <div class="studyFoot"><a id="inCamera">Compare in 3D ↗</a><span>Open both runs at this instant. Switch between A and B in the camera.</span></div>
+  <div id="splashNote" role="status"></div>
+</figure>
+<p>Each swimmer moves water. A current that pushes harder at one end of a body than the other can turn it. The simulation calculates this turn from the change in water velocity along the fish. A new heading changes the current that nearby fish feel on the next step. Neither run specifies which minnow the trout will chase.</p>
+<small>The overhead views run the same simulation as the camera at 24 steps per second. The turning rule follows <a href="https://www.irphe.fr/~eloy/assets/pdf/PRL2018.pdf">Filella et al.</a> in a three-dimensional flow. The alignment measure follows <a href="https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1002915">Tunstrøm et al.</a> The fish are simulated and the overhead outlines are simplified.</small>
+<details id="alignment">
+  <summary id="orderTitle">What brings a school into line?</summary>
+  <p>Release sixteen minnows, each facing a different way. There’s no trout and no splash. Can they line up without trying to follow one another? Switch between <b>No social steering</b> and <b>Usual rules</b> at the same instant.</p>
+  <figure id="orderStudy" aria-labelledby="orderTitle" aria-busy="true">
+    <div class="orderChoices">
+      <label>Steering
+        <select id="orderRule" disabled>
+          <option value="usual">Usual rules</option>
+          <option value="noMatch">No velocity matching</option>
+          <option value="noPrediction">No prediction</option>
+          <option value="positions">Positions only</option>
+          <option value="physical" selected>No social steering</option>
+        </select>
+      </label>
+      <label>Release
+        <select id="orderSeed" disabled>
+          <option value="0">1 of 16</option>
+          <option value="1">2 of 16</option>
+          <option value="2">3 of 16</option>
+          <option value="3">4 of 16</option>
+          <option value="4">5 of 16</option>
+          <option value="5">6 of 16</option>
+          <option value="6">7 of 16</option>
+          <option value="7">8 of 16</option>
+          <option value="8">9 of 16</option>
+          <option value="9">10 of 16</option>
+          <option value="10">11 of 16</option>
+          <option value="11">12 of 16</option>
+          <option value="12">13 of 16</option>
+          <option value="13">14 of 16</option>
+          <option value="14">15 of 16</option>
+          <option value="15">16 of 16</option>
+        </select>
+      </label>
+    </div>
+    <div class="schools">
+      <div class="orderSide">
+        <strong>Channel current</strong>
+        <canvas width="360" height="360" role="img" aria-label="Sixteen minnows in channel current, viewed from above"></canvas>
+        <dl><div><dt>Alignment</dt><dd>–</dd></div><div><dt>Circling</dt><dd class="gap">–</dd></div></dl>
+      </div>
+      <div class="orderSide">
+        <strong>Still water</strong>
+        <canvas width="360" height="360" role="img" aria-label="Sixteen minnows in still water, viewed from above"></canvas>
+        <dl><div><dt>Alignment</dt><dd>–</dd></div><div><dt>Circling</dt><dd class="gap">–</dd></div></dl>
+      </div>
+    </div>
+    <div class="swimControls">
+      <button type="button" id="orderPlay" disabled>Play</button>
+      <input id="orderTime" type="range" aria-label="Time since release" min="0" max="288" value="72" disabled>
+      <output id="orderRead" for="orderTime" aria-live="off">3.00 s</output>
+      <button type="button" id="orderStart" disabled>Reset time</button>
+    </div>
+    <div class="studyFoot">
+      <button type="button" disabled id="orderTurn">Show circling</button>
+      <span>Jump to a turn in the still pool. Move the clock back a second to see it form.</span>
+    </div>
+    <figcaption><span id="orderNote" role="status">Preparing both schools…</span> Both views follow the group at the same scale. Pale dots mark noses, gold trails show the last half second and blue arrows show the current. At 100% alignment, every fish faces the same way. At 100% circling, all point clockwise around the group’s centre or all point anticlockwise.</figcaption>
+  </figure>
+  <small>The releases exchange headings between starting positions. Every minnow starts in every direction once. Water displacement, contact and a tendency to stay near home remain active in all five tests. <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3219116/">Katz and colleagues</a> studied alignment in golden shiners. These trials test the rules of the simulated minnows.</small>
+</details>
+
 <h2>What actually moves</h2>
 <p>In <a href="flowers.html">Flowers</a>, drag one bloom against another. Each stem has five flexible segments and a fixed root. The simulation advances at 90 steps per second with seven rounds of length and collision corrections per step. Wind and damping affect the swing. Collision tests use spheres around the blooms and capsules along the stems. Individual petal tips may overlap. Each displayed pose refits the ray tracing tree. Freeze holds the arrangement, including the pollen, for focusing and capture.</p>
 <p>Cars follow mapped lanes. The solver projects oriented vehicle footprints onto their local axes to find the distance to a collision. A six-metre grid limits the search for obstacles. Braking accounts for crossing signals, other vehicles, pedestrians, street props and the walking camera. People sidestep and separate using discs, with more room for umbrellas. This models avoidance. Fine details like fabric and mirrors can still intersect. Jumping in time or reopening a shared city link rebuilds traffic from the routes. A local Gallery shot retains the solved positions.</p>
@@ -122,6 +556,53 @@ ul{padding-left:18px}
 <h2>A shutter that sees time</h2>
 <p>In <a href="nocturne.html">Nocturne</a>, pull the fabric, freeze and wind back. The scene stores four seconds of simulated motion. Continuous exposure samples that history across the shutter interval. Strobe takes five instants. Trichrome exposes red at the beginning, green in the middle and blue at the end. Try 1/2 s against a stationary horizon to see motion turn into color.</p>
 <p>The fabric is a constrained triangle mesh. For a photograph, the tracer samples intermediate poses and bounds the moving triangles over time, then traces reflected paths from the rippled water. The material and eclipse lighting are artistic approximations. In motion, rays sample a single pose. Pausing lets the camera resolve the full exposure.</p>
+<h2 id="capture">One photograph, fewer transfers</h2>
+<p>A moving subject needs light from different instants. We panned the camera through 32 of them at 1920 × 1280 on the M4. Reading the film back in strips at each instant brought 1.26 GB to the CPU. Accumulating the same samples in order on the GPU reduced that to 39 MB. The linear image and DNG matched byte for byte.</p>
+<p>The shutter stage took 1.21 seconds in that run, down from 3.68 seconds. It needed an extra 34 MiB of GPU film storage. Lens processing, the sensor and file encoding add time after the shutter closes.</p>
+<p>At <strong>2556 × 1704</strong>, the Mac app took 5.36 seconds through file encoding when the CPU read each strip at every instant. With a three-channel sum on the GPU it took 2.55 seconds. The 32-sample DNG matched, including the copy saved by the app. That is one pair on an M4, with both the camera and scene ready. Bigger images can keep part of the film on the GPU. Small devices can still use strips throughout.</p>
+<details id="pupil">
+  <summary>How many dots can see the light?</summary>
+  <p>Imagine a bright wall partly hidden by a dark edge. From one point on the film, each dot looks through a different part of a round lens. Drag the edge or use the slider. The camera counts how many dots see the wall. The second layout changes angles and keeps each dot’s distance from the centre.</p>
+  <figure>
+    <fieldset disabled>
+      <legend>Samples per pixel</legend>
+      <div class="buttons" role="group" aria-label="Samples per pixel">
+        <button type="button" value="4" aria-pressed="false">4</button>
+        <button type="button" value="8" aria-pressed="true">8</button>
+        <button type="button" value="16" aria-pressed="false">16</button>
+        <button type="button" value="32" aria-pressed="false">32</button>
+        <button type="button" value="64" aria-pressed="false">64</button>
+      </div>
+      <div class="discPair">
+        <div class="sampleDisc">
+          <strong>Camera</strong>
+          <svg viewBox="-105 -105 210 210" aria-hidden="true"></svg>
+          <b>–</b> bright
+          <span class="cellCount"></span>
+          <span class="rms"></span>
+        </div>
+        <div class="sampleDisc">
+          <strong>Alternative</strong>
+          <svg viewBox="-105 -105 210 210" aria-hidden="true"></svg>
+          <b>–</b> bright
+          <span class="cellCount"></span>
+          <span class="rms"></span>
+        </div>
+      </div>
+      <div class="ageHeader">
+        <label for="edgeOffset">Bright area <output for="edgeOffset">–</output></label>
+        <input type="range" id="edgeOffset" aria-label="Edge position" min="-100" max="100" value="20">
+      </div>
+    </fieldset>
+    <p class="matrixIntro"><strong>Now include the pixel.</strong> Each dot also has a position on the film. The rows below show height within a pixel, the columns show angle around the lens. Colour marks a combination the camera visited at least once.</p>
+    <div class="discPair matrixPair">
+      <div class="filmGrid">Camera<svg aria-hidden="true"></svg><span></span></div>
+      <div class="filmGrid">Alternative<svg aria-hidden="true"></svg><span></span></div>
+    </div>
+    <figcaption>The rings and spokes above divide the pupil into cells of equal area. The error under each lens is the root mean square in percentage points (pp) over uniformly distributed edge angles, offsets from −1 to 1 radius and independent random shifts of the pattern. The lower grids show coverage only.</figcaption>
+  </figure>
+  <p>At four samples the alternative visits twice as many pupil cells. Both have the same average error at one point on the film. At eight the alternative wins, at sixteen the camera does. Try 64 and look at the gaps below. The alternative fills just 16 of 64 combinations. In two tests with half a pixel of blur it made 70–75% more error when sampling the whole pixel. The camera keeps the original sequence.</p>
+</details>
 <h2>What the papers change</h2>
 <ul>
 <li><a href="https://doi.org/10.1111/cgf.14018">Yang, Liu and Salvi, A Survey of Temporal Antialiasing Techniques</a> (2020) separates sample accumulation from history validation. Lumen uses a subpixel sequence and rejects history at depth or surface changes.</li>
@@ -130,7 +611,8 @@ ul{padding-left:18px}
 <li><a href="https://jcgt.org/published/0002/02/02/">Ize, Robust BVH Ray Traversal</a> (2013) explains precision failures at box boundaries. Lumen pads the far slab test and uses a stable primitive order for equal distances on coincident roads. This is a practical guard, without a formal guarantee for every GPU.</li>
 <li><a href="https://research.nvidia.com/publication/2017-07_efficient-incoherent-ray-traversal-gpus-through-compressed-wide-bvhs">Ylitie, Karras and Laine</a> (HPG 2017) combine compressed wide trees with direction-aware traversal. <a href="https://graphics.cs.utah.edu/research/projects/bvh-merged-nodes/">Haydel and colleagues</a> (HPG 2026) group internal nodes and leaves to reduce memory traffic in hardware traversal. Lumen retains its threaded binary layout and reuses primitive records across both search orders. Appending a camera tree costs extra storage. Its value depends on how many boxes can be skipped.</li>
 <li><a href="https://dcgi.fel.cvut.cz/projects/ubvh/">UBVH</a> (HPG 2025) unifies triangle and node tests. The scan could benefit from that approach. The street scene also has oriented boxes, ellipsoids and moving instances, which need different tests. <a href="https://wbrbr.org/publications/FusedCollapsing/data/paper.pdf">Fused Collapsing</a> (HPG 2025) targets wide-tree construction. A static city is built once and reused for many exposures, so the first experiment here targeted traversal.</li>
-<li><a href="https://perso.liris.cnrs.fr/david.coeurjolly/publication/quadquad-24/">Quad-Optimized Low-Discrepancy Sequences</a> (SIGGRAPH 2024) explores spatial coordination between adjacent pixels. The current digital shifts stratify individual camera dimensions. Spatial error shaping remains an open comparison.</li>
+<li><a href="https://perso.liris.cnrs.fr/david.coeurjolly/publication/quadquad-24/">Quad-Optimized Low-Discrepancy Sequences</a> (2024) improves the uniformity of pairs and groups of four dimensions in a sample sequence. A camera needs to cover both the pixel and the entrance pupil. Four good one-dimensional histograms can still hide gaps when the coordinates are viewed together.</li>
+<li><a href="https://abdallagafar.com/publications/zsampler/">Ahmed and Wonka</a> (2020) assign portions of a sequence to nearby pixels in a hierarchical order. Lumen currently shifts each pixel’s sequence independently. Test a different arrangement on the original sensor grid and after filtering. Grain can become less visible at a distance while individual pixels remain just as noisy.</li>
 </ul>
 <h2>Model limits</h2>
 <p>WebGPU runs compute shaders. Lumen has no explicit access to dedicated ray-tracing cores. Numerical checks ran on a Mesa llvmpipe software adapter and WebAssembly. The chart reports CPU timings only. The in-camera speed test is a short local estimate, sensitive to scene content, compilation, device load and thermal limits.</p>
@@ -138,5 +620,5 @@ ul{padding-left:18px}
 <p>Softbox controls sample circular emitters with inverse-square attenuation. Skin uses a colour scan, wrapped diffuse shading and a highlight lobe. Close studies approximate indirect light with cosine-sampled paths. Water beads use an index of 1.333 and a Fresnel approximation. The flower and leaf backgrounds use procedural light fields.</p>
 <small>Portrait adapted from Infinite, 3D Head Scan by Lee Perry-Smith, CC BY 3.0. <a href="credits.txt">Attribution and optical data</a></small>
 </main>
-<script type="module" src="measurements.js?v=1f299a82ae99"></script>
+<script type="module" src="measurements.js?v=a24778a34563"></script>
 </html>

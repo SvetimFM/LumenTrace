@@ -1,21 +1,21 @@
-import {horizon} from './earth-render.js?v=1f299a82ae99'
-import {districtViews} from './district-views.js?v=1f299a82ae99'
-import {actorFrame} from './actor-frame.js?v=1f299a82ae99'
-import {withBeams} from './beams.js?v=1f299a82ae99'
-import {streetLights} from './stage.js?v=1f299a82ae99'
+import {horizon} from './earth-render.js?v=a24778a34563'
+import {districtViews} from './district-views.js?v=a24778a34563'
+import {actorFrame} from './actor-frame.js?v=a24778a34563'
+import {streetEffects} from './street-effects.js?v=a24778a34563'
+import {streetLights} from './stage.js?v=a24778a34563'
 // A wet pane is local to its camera. The outer scene keeps the exact same
 // map, material seed, solar direction, clock, props and actor acceleration
 // structure as a normal district exposure. The cap index follows the
 // resident planting nodes. Both remain visible to secondary rays.
-import {wetSurface} from './rain-glass.js?v=1f299a82ae99'
-import {pack} from './world.js?v=1f299a82ae99'
-import {districtView,places,street,attach} from './streets.js?v=1f299a82ae99'
-import {mapOf} from './years.js?v=1f299a82ae99'
-import {fields,frameField,generateField} from './field.js?v=1f299a82ae99'
-import {fieldDestination} from './stream.js?v=1f299a82ae99'
-import {frameFor} from './light-field.js?v=1f299a82ae99'
-import {plantingEyes} from './practical.js?v=1f299a82ae99'
-import {frameBasis,lensCentre,toGarden,gardenVector,toDistrict,localPoint} from './spatial.js?v=1f299a82ae99'
+import {wetSurface} from './rain-glass.js?v=a24778a34563'
+import {pack} from './world.js?v=a24778a34563'
+import {districtView,places,street,attach} from './streets.js?v=a24778a34563'
+import {mapOf} from './years.js?v=a24778a34563'
+import {fields,frameField,generateField} from './field.js?v=a24778a34563'
+import {fieldDestination} from './stream.js?v=a24778a34563'
+import {frameFor} from './light-field.js?v=a24778a34563'
+import {plantingEyes} from './practical.js?v=a24778a34563'
+import {frameBasis,lensCentre,toGarden,gardenVector,toDistrict,localPoint} from './spatial.js?v=a24778a34563'
 
 export const windowFields=['quay','alpine','canyon','estuary']
 export const hereWindow=3+windowFields.length
@@ -122,11 +122,11 @@ function includeSurface(geometry,params,caps){
  }
  return {...geometry,detail:data.detail}
 }
-export function windowFrame(s,quick,side,aspect=1.5,available=null){
+export function windowFrame(s,quick,side,aspect=1.5,available=null,instant=false){
  const {ground,scene:eye,basis,base,city}=paneContext(s)
- const field=frameFor(eye,city,null,quick,side,aspect,available)
- const {dynamic}=actorFrame(ground,city,quick,field?.params)
- const params=withBeams(ground,city,field?.params??streetLights(ground,pack(ground),city)),lens=pack(s)
+ const field=frameFor(eye,city,null,quick,side,aspect,available,instant)
+ const {dynamic}=actorFrame(ground,city,quick&&!instant,field?.params)
+ const params=streetEffects(ground,city,field?.params??streetLights(ground,pack(ground),city),dynamic),lens=pack(s)
  params.set(lens.subarray(1280,1324),1280)
  params[1327]=lens[1327]
  params.set(lens.subarray(1389,1395),1389)

@@ -10,14 +10,14 @@
 //
 // A bird is 14 numbers:
 //   0-2 place: the height of the feet on the ground or a perch, of the body's centre in the
-//       air. The two are `stand` metres apart at the moment of the change
+//       air. A swimmer uses the waterline. The first two are `stand` metres apart at the moment of the change
 //   3-5 velocity · 6 heading, 0 looks along +z, positive turns to +x · 7 pitch, up positive ·
 //   8 bank, right wing down positive · 9 mode · 10 phase: beats of the wings in the air (it goes
 //   on in a glide, where the effort is 0), pairs of steps on the ground (`stride` metres each) ·
 //   11 how far the wings are open · 12 effort, the share of the full beat · 13 seconds in this mode
-//   (one peck takes PECK seconds)
+//   (one peck takes PECK seconds). A dabbling bird uses effort for how far it dips.
 const {abs,atan2,asin,cos,sin,floor,hypot,imul,max,min,PI,sqrt,atan,tan}=Math
-export const MODES={stand:0,walk:1,peck:2,flap:3,glide:4,rise:5,land:6,swim:7,preen:8,perch:9}
+export const MODES={stand:0,walk:1,peck:2,flap:3,glide:4,rise:5,land:6,swim:7,preen:8,perch:9,dabble:10}
 export const STRIDE=14,PECK=.6
 const G=9.81,TAU=2*PI
 
@@ -149,9 +149,9 @@ export function squareFlock({seed=1,count=40,row,home,ground=()=>0,free=()=>true
      const s=startles[i]
      if(!(s.time>=e.t0&&s.time<e.t1))continue
      const o=e.seen[m]
-     if(!o||o.time!==s.time||o.loud!==s.loud||o.at[0]!==s.at[0]||o.at[1]!==s.at[1]||o.at[2]!==s.at[2]){
+     if(!o||o.time!==s.time||o.swoop!==s.swoop||o.loud!==s.loud||o.at[0]!==s.at[0]||o.at[1]!==s.at[1]||o.at[2]!==s.at[2]){
        forget(e,m,o?min(o.time,s.time):s.time)
-       e.seen.push({time:s.time,loud:s.loud,at:[...s.at]})
+       e.seen.push({time:s.time,loud:s.loud,swoop:s.swoop,at:[...s.at]})
      }
      m++
    }
@@ -331,10 +331,20 @@ export function squareFlock({seed=1,count=40,row,home,ground=()=>0,free=()=>true
    for(let i=0;i<count;i++){
      when[i]=1e9
      const q=find(e,i,s.time)
-     if(e.rows[i][q+KIND]===AIR){up[i]=1;continue}
+     // Already committed to launch? Another alarm during the short
+     // reaction delay cannot start a second flight from the same feet.
+     if(e.rows[i][(e.n[i]-1)*W+KIND]===AIR){up[i]=1;continue}
      onGround(e,i,q,s.time,state,14*i)
      const d=hypot(state[14*i]-x,state[14*i+1]-y,state[14*i+2]-z)
-     if(d<reach){when[i]=.05+.4*d/reach+.15*dice(k,i,50);any=true}
+     if(d<reach){
+       if(s.swoop){
+         // Heads down and birds looking away hear it from their neighbours.
+         const j=i*STRIDE,h=state[j+6]
+         if(d>.55*reach&&(state[j+9]===MODES.peck||state[j+9]===MODES.preen||
+             (x-state[j])*sin(h)+(z-state[j+2])*cos(h)<-.45*d))continue
+       }
+       when[i]=.05+.4*d/reach+.15*dice(k,i,50);any=true
+     }
    }
    if(!any)return
    company(state,up);spread(k,.7+.9*s.loud)
@@ -615,6 +625,127 @@ export function squareFlock({seed=1,count=40,row,home,ground=()=>0,free=()=>true
   rises(t){let k=floor(t/EVERY);if(t<starts(k))k--;return starts(k)},
  }
 }
+
+// --- a peregrine and the pigeons it watches ----------------------------------
+// A half turn over the roofs can be exchanged for a dive, a low pass over
+// one bird and a climb. Match position, velocity and acceleration at all
+// three joins. The other half of the circuit stays untouched.
+const RADIUS=22,DOWN_TIME=2.8,SWEEP=6.6,OMEGA=PI/SWEEP
+function circleAbove(home,route,t){
+ const a=route.angle+OMEGA*t,x=RADIUS*sin(a),z=RADIUS*cos(a)
+ S[0]=home.x+x;S[1]=route.high;S[2]=home.z+z
+ S[3]=OMEGA*z;S[4]=0;S[5]=-OMEGA*x
+ S[6]=-(OMEGA**2)*x;S[7]=0;S[8]=-(OMEGA**2)*z
+}
+function passAt(path,t){
+ if(t<DOWN_TIME)onCurve(path,0,t)
+ else onCurve(path,18,t-DOWN_TIME)
+}
+function approach(home,route,point,clear){
+ const path=new Float64Array(36),a=route.angle,velocity=[-13*sin(a),0,-13*cos(a)]
+ for(let i=0;i<=1;i++){
+   circleAbove(home,route,i*SWEEP)
+   for(let k=0;k<3;k++){
+     const p=point[k],v=velocity[k],g=k===1?12:0
+     if(i)fit(path,18+6*k,SWEEP-DOWN_TIME,p,v,g,S[k],S[k+3],S[k+6])
+     else fit(path,6*k,DOWN_TIME,S[k],S[k+3],S[k+6],p,v,g)
+   }
+ }
+ if(max(pull(path,0,DOWN_TIME),pull(path,18,SWEEP-DOWN_TIME))>3*G)return null
+ // Check the actual curve over the map's six-metre cells. Include a wing
+ // either side. If even one roof or crown blocks the way the dive is off.
+ for(let i=0;i<=320;i++){
+   passAt(path,i*SWEEP/320)
+   if(S[1]<1.2+max(clear(S[0]-.7,S[2]-.7),clear(S[0]+.7,S[2]-.7),
+                    clear(S[0]-.7,S[2]+.7),clear(S[0]+.7,S[2]+.7)))return null
+ }
+ return path
+}
+// Where can a bird get down into a square? This is tested once per home.
+// Storms, night, the absence of pigeons and the territory are up to animals.js.
+export function huntingGround(home,base,clear){
+ let high=base+21
+ for(let i=0;i<112;i++){
+   const a=TAU*i/112
+   for(const r of [RADIUS-1.5,RADIUS,RADIUS+1.5])
+     high=max(high,clear(home.x+r*sin(a),home.z+r*cos(a))+3)
+   if(high>base+37)return null
+ }
+ const start=TAU*dice(home.seed,8,3)
+ for(let i=0;i<16;i++){
+   const route={high,angle:start+2.39996*i}
+   if(approach(home,route,[home.x,base+2.8,home.z],clear))return route
+ }
+ return null
+}
+
+export function peregrinePair(prey,row,home,route,clear,ground){
+ const body=bodyOf(row),first=6+8*dice(home.seed,6,3),every=12*SWEEP
+ const flock=new Float32Array(prey.count*STRIDE),one=new Float32Array(STRIDE)
+ // Look for the most exposed pigeon, favouring one busy feeding. The
+ // victim is chosen from its position now. Nobody knows its next decision.
+ function scout(time,cues){
+   prey.at(time,cues,flock)
+   const targets=[]
+   for(let i=0;i<flock.length;i+=STRIDE){
+     const x=flock[i],z=flock[i+2],mode=flock[i+9]
+     if(mode!==MODES.walk&&mode!==MODES.stand&&mode!==MODES.peck&&mode!==MODES.preen)continue
+     if(abs(flock[i+1]-ground(x,z))>.1)continue
+     let cover=0
+     for(let j=0;j<flock.length;j+=STRIDE)if(i!==j){
+       const d=(x-flock[j])**2+(flock[i+1]-flock[j+1])**2+(z-flock[j+2])**2
+       if(d<9)cover+=1/(1+d)
+     }
+     targets.push({i,score:cover-(mode===MODES.peck?.75:0)})
+   }
+   targets.sort((a,b)=>a.score-b.score)
+   for(const {i} of targets){
+     const point=[flock[i],flock[i+1]+2.8,flock[i+2]]
+     const path=approach(home,route,point,clear)
+     if(!path)continue
+     // The approaching silhouette crosses the pigeons' warning range.
+     // Pass the actual position to the ordinary neighbour alarm, which
+     // sees the birds where they are then, not at the time of commitment.
+     let dt=0
+     for(;dt<DOWN_TIME;dt+=1/80){
+       passAt(path,dt)
+       if(hypot(S[0]-point[0],S[1]-point[1]+2.8,S[2]-point[2])<2.25*prey.body.shy)break
+     }
+     return {time,path,target:i/STRIDE,cue:{time:time+dt,at:[S[0],S[1],S[2]],loud:1.6,swoop:true}}
+   }
+ }
+ // Replay the same small event list for drawings, sound and contacts. Every
+ // natural mass takeoff resets the flock. Its first seconds can still depend
+ // on the epoch before it. A changed startle can change the choice of prey.
+ let epoch,known=[],cues=[],passes=[],next
+ function plan(t,list){
+   const start=prey.rises(t-BOARD)
+   if(start!==epoch||list.length!==known.length||list.some((s,i)=>{
+     const a=known[i]
+     return a.time!==s.time||a.loud!==s.loud||a.at.some((x,k)=>x!==s.at[k])
+   })){
+     epoch=start;known=list.map(s=>({...s,at:[...s.at]}));cues=known.slice();passes=[]
+     next=Math.ceil((start-first)/every)
+   }
+   while(first+next*every<=t){
+     const time=first+next++*every
+     if(time-prey.rises(time)<BOARD||prey.rises(time+SWEEP)>time)continue
+     const dive=scout(time,cues)
+     if(dive){passes.push(dive);cues.push(dive.cue);cues.sort((a,b)=>a.time-b.time)}
+   }
+   return passes.find(p=>p.time<=t&&p.time+SWEEP>=t)
+ }
+ const hunter={count:1,first,every,at(t,list=NONE,out=one){
+   const dive=plan(t,list)
+   if(dive)passAt(dive.path,t-dive.time)
+   else circleAbove(home,route,(t-first)%every)
+   const effort=smooth(S[4]/5),fold=smooth(-S[4]/10)
+   fly(out,0,body,effort>.05?MODES.flap:MODES.glide,body.beat*(t%1000),1-.53*fold,effort,1,1,0,1)
+   return out
+ }}
+ return {hunter,prey:{...prey,at(t,list=NONE,out){plan(t,list);return prey.at(t,cues,out)}}}
+}
+
 
 // --- birds that are always in the air ------------------------------------------
 // kind: gulls, swifts, crows (these take perches too), skein or murmuration. They do not mind startles.

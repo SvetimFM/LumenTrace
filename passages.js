@@ -3,8 +3,8 @@
 // that stand on it. The walls that such a way meets get an opening as high as
 // the storeys it needs, a house has a ceiling over it, and a side that runs
 // along the front stands on piers.
-import {inside} from './mapdata.js?v=1f299a82ae99'
-import {crossed,put} from './cells.js?v=1f299a82ae99'
+import {inside} from './mapdata.js?v=a24778a34563'
+import {crossed,put} from './cells.js?v=a24778a34563'
 const {abs,min,max,hypot,ceil,round}=Math
 
 const kinds=new Set(['footway','sidewalk','pedestrian','path','cycleway','steps','road'])
@@ -12,12 +12,12 @@ const BAY=3.9,PIER=.52
 
 // Adds to every lot its `ways` [{x,z,dx,dz,l,left,right,foot,high,walls}] and to its
 // edges their `gaps` [from, to, height, piers, how deep the arcade is].
-export function openPassages(g,{lots,cells,cell}){
+export function openPassages(g,{lots,cells,cell,courts=[]}){
  const found=[]
  // Above the street only a covered way leads through a house, one that stands
  // about as high as the way.
  const walks=[...g.paths.filter(q=>kinds.has(q[0])&&(!q[3]?.bridge||q[3].covered)),...(g.decks??[]).filter(q=>q[0]==='path'&&q[3]?.covered)]
- const ways=[...g.roads.filter(r=>!r[3]).map(([w,p])=>({p,w:1.12*w+.9,foot:0,clear:4.2,covered:true,road:true})),
+ const ways=[...courts.map(q=>({...q.way})),...g.roads.filter(r=>!r[3]).map(([w,p])=>({p,w:1.12*w+.9,foot:0,clear:4.2,covered:true,road:true})),
    ...walks.map(([kind,w,p,f])=>({p,w:min(6,w||(f?.covered?3.2:2.4)),foot:min(...f?.up??[0]),clear:2.35+(f?.top||0),covered:!!f?.covered,shy:kind==='sidewalk'}))]
  for(const way of ways){
    const {p}=way,at=[],met=new Map(),sum=[0]
@@ -87,6 +87,46 @@ function takes({way:{p,w},sum,from,to},lot){
    for(const v of [-.4,-.2,0,.2,.4])if(inside(x+(Z-z)/l*v*w,z-(X-x)/l*v*w,lot.p))return true
  }
  return false
+}
+
+// A hand-modelled facade can replace several map lots at once. Its
+// solid masonry must still leave room for the mapped ways through those
+// lots. Work in each wall's own frame. Cut a lintel above the way and
+// retain the walls to either side. Aligned walls only, so an oblique
+// crossing cannot remove a large triangular piece of unrelated masonry.
+export function openMasonry(solids,ways,base){
+ let list=solids
+ for(const way of ways){
+   const end=base+way.high,foot=base+way.foot
+   const shift=(way.right-way.left)/2,half=(way.left+way.right)/2
+   const x=way.x+way.dx*way.l/2+shift*way.dz,z=way.z+way.dz*way.l/2-shift*way.dx
+   const parts=[]
+   for(const p of list){
+     const low=p[1]-p[5],high=p[1]+p[5]
+     if(p[3]!==7||p[14]||p.lamp||low>=end||high<=foot){parts.push(p);continue}
+     const c=p[7],d=p[8],w=p[4],l=p[6]
+     const du=Math.abs(way.dx*c-way.dz*d),dv=Math.abs(way.dx*d+way.dz*c)
+     if(min(du,dv)>.08){parts.push(p);continue}
+     const u=(x-p[0])*c-(z-p[2])*d,v=(x-p[0])*d+(z-p[2])*c
+     const W=(.5*way.l+.25)*du+half*dv,L=(.5*way.l+.25)*dv+half*du
+     const a=max(-w,u-W),b=min(w,u+W),i=max(-l,v-L),j=min(l,v+L)
+     if(a>=b||i>=j){parts.push(p);continue}
+     function slab(x0,x1,z0,z1,y0,y1){
+       if(min(x1-x0,z1-z0,y1-y0)<.005)return
+       const q=p.slice(),X=(x0+x1)/2,Z=(z0+z1)/2
+       q[0]+=X*c+Z*d;q[1]=(y0+y1)/2;q[2]+=Z*c-X*d
+       q[4]=(x1-x0)/2;q[5]=(y1-y0)/2;q[6]=(z1-z0)/2
+       parts.push(q)
+     }
+     slab(-w,w,-l,l,end,high)
+     slab(-w,w,-l,l,low,foot)
+     const y0=max(low,foot),y1=min(high,end)
+     slab(-w,a,-l,l,y0,y1);slab(b,w,-l,l,y0,y1)
+     slab(a,b,-l,i,y0,y1);slab(a,b,j,l,y0,y1)
+   }
+   list=parts
+ }
+ return list
 }
 function lay({way,lot,from,to,sum}){
  const {p,w}=way,rise=lot.rise,tall=lot.eave-lot.base

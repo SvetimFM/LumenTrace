@@ -15,12 +15,13 @@
 //            4 cold
 //   text     what is on it, in the words of parts.js, on a trunk that is .43 m wide
 //            and .276 deep, with the waist at 0 and the neck at .4
-import {airOf,conditions} from './weather.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
-import {finish} from './parts.js?v=1f299a82ae99'
-import {finishTone} from './facts.js?v=1f299a82ae99'
-import {substanceId} from './substance.js?v=1f299a82ae99'
-import {eraOf,dressYear,servesAs} from './bygone-dress.js?v=1f299a82ae99'
+import {airOf,conditions} from './weather.js?v=a24778a34563'
+import {oarWood} from './rowing.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
+import {finish} from './parts.js?v=a24778a34563'
+import {finishTone} from './facts.js?v=a24778a34563'
+import {substanceId} from './substance.js?v=a24778a34563'
+import {eraOf,dressYear,servesAs} from './bygone-dress.js?v=a24778a34563'
 const {floor,min,max}=Math
 
 const dull='23262b 2e3440 3a3f45 4a4d50 5b5147 6e675d 8a8478 b5ab9b d8d2c4 efece4 1c2c44 2f4a63 3f5a4a 5a2f35'
@@ -102,24 +103,25 @@ export const shoes=[
 const cap=(up=.036,back=-.014,w=.0815,h=.092,l=.1005)=>`ball 0 ${up} ${back} ${w} ${h} ${l} hair`
 // What falls behind the ears: as wide as the head and down to y.
 const fall=(y,w=.09,l=.07,back=-.046)=>`limb 0 ${((.115+y)/2).toFixed(3)} ${back} ${w} ${((.115-y)/2).toFixed(3)} ${l} hair b.04 @1`
+// hang is the depth in millimetres below the head joint at rest.
 export const cuts=[
  {name:'cropped',share:14,wearer:1,text:cap(.033,-.0085,.0785,.0905,.0985)},
  {name:'short',share:26,wearer:1,text:cap(.038,-.012,.082,.093,.1025)+'\nball 0 .073 .001 .071 .054 .096 hair @2'},
- {name:'side parting',share:16,wearer:1,text:cap(.036,-.013,.0815,.092,.1015)+'\nball -.015 .072 .002 .07 .058 .0965 hair @2\nball .044 .066 -.004 .042 .056 .088 hair @3'},
+ {name:'side parting',share:16,wearer:1,text:cap(.036,-.013,.0815,.092,.1015)+'\nball -.018 .079 -.001 .068 .052 .09 hair @2\nball .045 .069 -.005 .04 .052 .084 hair @3'},
  {name:'quiff',share:9,wearer:1,text:cap(.034,-.014,.079,.09,.1)+'\nball 0 .09 .018 .06 .05 .083 hair @2\nball 0 .1 -.018 .066 .036 .088 hair @3'},
- {name:'curls',share:8,text:cap(.04,-.012,.083,.09,.1)+'\n'+[[-.05,.1,.045],[.05,.1,.045],[0,.125,.03],[-.065,.075,-.01],[.065,.075,-.01],[-.035,.13,-.03],[.035,.13,-.03],[0,.09,-.085],[-.05,.05,-.075],[.05,.05,-.075],[0,.118,.066]].map(p=>`ball ${p.join(' ')} .034 .032 .034 hair @2`).join('\n')},
+ {name:'curls',share:8,text:cap(.044,-.012,.0805,.087,.1)+'\n'+[[-.05,.1,.045],[.05,.1,.045],[0,.125,.03],[-.065,.075,-.01],[.065,.075,-.01],[-.035,.13,-.03],[.035,.13,-.03],[0,.09,-.085],[-.05,.05,-.075],[.05,.05,-.075],[0,.118,.066]].map(p=>`ball ${p.join(' ')} .034 .032 .034 hair @2`).join('\n')},
  {name:'receding',share:9,wearer:1,from:38,text:'ball 0 .024 -.024 .0805 .08 .0935 hair'},
- {name:'bald with a rim',share:6,wearer:1,from:45,text:'ball 0 -.004 -.022 .0805 .062 .086 hair'},
+ {name:'bald with a rim',share:6,wearer:1,from:45,text:'ball 0 -.004 -.028 .0785 .062 .081 hair'},
  {name:'bald',share:4,wearer:1,from:26,text:''},
- {name:'pixie',share:8,wearer:0,text:cap(.036,-.012,.0815,.094,.1015)+'\nball -.014 .064 .003 .07 .064 .0955 hair @2\nball .066 .012 .012 .017 .038 .032 hair | @3'},
- {name:'bob',share:16,wearer:0,text:cap(.036,-.014,.0845,.095,.101)+'\n'+fall(-.1,.094,.082,-.036)+'\nball -.02 .064 .001 .07 .066 .0975 hair @2\nball .046 .06 -.004 .044 .066 .09 hair @3',under:fall(-.1,.09,.078,-.038)},
- {name:'long',share:20,wearer:0,text:cap(.036,-.014,.0845,.095,.1015)+'\n'+fall(-.23)+'\nball -.02 .066 .001 .07 .064 .0975 hair @2\nball .046 .06 -.004 .044 .066 .09 hair @3\nlimb .071 -.08 -.014 .015 .11 .034 hair | @3',under:fall(-.23,.086,.066,-.048)},
- {name:'long, parted in the middle',share:12,wearer:0,text:cap(.032,-.018,.082,.093,.1)+'\n'+fall(-.26)+'\nball .043 .042 -.01 .047 .088 .097 hair | @2\nlimb .072 -.09 -.012 .015 .13 .034 hair | @3',under:fall(-.26,.086,.066,-.048)},
+ {name:'pixie',share:8,wearer:0,text:cap(.036,-.012,.0815,.094,.1015)+'\nball -.014 .064 .003 .07 .064 .0955 hair @2\nball .066 .012 .03 .016 .036 .025 hair | @3'},
+ {name:'bob',hang:100,share:16,wearer:0,text:cap(.036,-.014,.0845,.095,.101)+'\n'+fall(-.1,.094,.069,-.051)+'\nball -.02 .064 .001 .07 .066 .0975 hair @2\nball .046 .06 -.004 .044 .066 .09 hair @3',under:fall(-.1,.09,.066,-.05)},
+ {name:'long',hang:230,share:20,wearer:0,text:cap(.036,-.014,.0845,.095,.1015)+'\n'+fall(-.23)+'\nball -.02 .066 .001 .07 .064 .0975 hair @2\nball .046 .06 -.004 .044 .066 .09 hair @3\nlimb .071 -.08 -.04 .015 .11 .031 hair t-10 | @3',under:fall(-.23,.086,.066,-.048)},
+ {name:'long, parted in the middle',hang:260,share:12,wearer:0,text:cap(.032,-.018,.082,.093,.1)+'\n'+fall(-.26)+'\nball .043 .042 -.01 .047 .088 .097 hair | @2\nlimb .072 -.09 -.04 .015 .13 .031 hair t-10 | @3',under:fall(-.26,.086,.066,-.048)},
  {name:'ponytail',share:16,wearer:0,text:cap(.034,-.0115,.0795,.0915,.1)+'\nball 0 .055 -.112 .02 .02 .02 hair @2\nlimb 0 -.035 -.135 .026 .1 .03 hair >.3 t8 @1',under:'limb 0 -.06 -.125 .026 .09 .03 hair >.3 t8 @1'},
  {name:'bun',share:10,wearer:0,text:cap(.034,-.0115,.0795,.0915,.1)+'\nball 0 .1 -.088 .036 .033 .036 hair @1'},
  {name:'braids',share:4,wearer:0,text:cap(.034,-.0115,.0795,.0915,.1)+'\n'+[0,1,2,3,4,5].map(i=>`ball .07 ${-.04-i*.036} ${-.03+i*.008} .016 .022 .016 hair | @2`).join('\n')},
- {name:'afro',share:4,text:'ball 0 .072 -.034 .122 .112 .116 hair\nball 0 .082 -.006 .106 .08 .105 hair @3'},
- {name:'shoulder-long',share:3,wearer:1,text:cap(.036,-.016,.0835,.094,.101)+'\n'+fall(-.17,.088,.068),under:fall(-.17,.084,.064)},
+ {name:'afro',share:4,text:'ball 0 .096 -.034 .122 .089 .116 hair\nball 0 .082 -.006 .106 .08 .105 hair @3'},
+ {name:'shoulder-long',hang:170,share:3,wearer:1,text:cap(.036,-.016,.0835,.094,.101)+'\n'+fall(-.17,.088,.068),under:fall(-.17,.084,.064)},
 ]
 export const beards=[
  {name:'stubble',share:20,text:'ball 0 -.068 .03 .0605 .046 .064 stubble @3'},
@@ -134,8 +136,8 @@ export const hats=[
  {name:'cap',warmth:[0,4],share:9,hides:true,made:'cotton',colours:dull+' '+bold,text:'ball 0 .06 -.008 .087 .078 .106 hat\nlimb-v 0 .058 .12 .06 .055 .007 hat t9 @1'},
  {name:'beanie',warmth:[3,4],share:22,hides:true,made:'felt',colours:dull+' '+bold,text:'ball 0 .062 -.012 .0905 .092 .11 hat\nlog 0 .044 -.01 .09 .02 .108 hat o.8 t86 @3'},
  {name:'bucket hat',warmth:[0,2],share:3,hides:true,made:'cotton',colours:dull+' f4f2ec',text:'rod 0 .1 -.006 .098 .045 .112 hat >.18\nrod 0 .05 -.006 .15 .012 .163 hat >.3'},
- {name:'sun hat',warmth:[0,1],share:4,wearer:0,hides:true,made:'rattan',colours:'d9c08a e6d3a8',text:'ball 0 .075 -.008 .093 .078 .108 hat\nrod 0 .06 -.006 .19 .006 .2 hat',second:'23262b'},
- {name:'boater',share:0,hides:true,made:'rattan',colours:'d9c08a',second:'8f1d22 1c2c44',text:'rod 0 .105 -.008 .088 .036 .106 hat\nrod 0 .072 -.006 .148 .005 .162 hat\nrod 0 .084 -.008 .0895 .012 .1075 hat2 @2'},
+ {name:'sun hat',warmth:[0,1],share:4,wearer:0,hides:true,made:'straw-braid',colours:'d9c08a e6d3a8',text:'ball 0 .109 -.008 .092 .044 .108 hat\nrod 0 .086 -.008 .095 .025 .111 hat >.04\nrod 0 .06 -.006 .183 .0026 .198 hat\nrod 0 .071 -.008 .096 .009 .112 hat2 @2\nrod 0 .06 -.006 .184 .0029 .199 hat2 o.982 @3',second:'23262b'},
+ {name:'boater',share:0,hides:true,made:'straw-braid',colours:'d9c08a',second:'8f1d22 1c2c44',text:'rod 0 .105 -.008 .088 .036 .106 hat\nrod 0 .072 -.006 .148 .005 .162 hat\nrod 0 .084 -.008 .0895 .012 .1075 hat2 @2'},
  {name:'peaked cap',share:0,hides:true,made:'felt',colours:'17181b 1c2c44',text:'rod 0 .09 -.01 .088 .024 .106 hat\nrod 0 .124 -.006 .118 .014 .13 hat >.1\nlimb-v 0 .064 .11 .058 .04 .007 dark t22 @2'},
  {name:'helmet',share:0,hides:true,made:'plastic-gloss',colours:'f4f2ec e6d92e',text:'ball 0 .068 -.006 .098 .09 .122 hat\nrod 0 .056 .0 .112 .006 .142 hat @1\nlog 0 .1 -.004 .012 .124 .062 hat @3'},
  {name:'cycle helmet',share:0,hides:true,made:'plastic-gloss',colours:'f4f2ec 23262b b3312c 2e6fb0 e6d92e 8a8478',text:'ball 0 .078 -.01 .092 .078 .125 hat\n'+[.034,.068].map(u=>[.095,.04,-.02,-.075,-.115].map((v,i,l)=>i?ridge(u,l[i-1],v):'').join('\n')).join('\n')+'\narm .078 .05 .03 .02 -.105 .06 .004 dark | @4'},
@@ -143,9 +145,13 @@ export const hats=[
  {name:'felt hat',warmth:[2,4],share:2,wearer:1,hides:true,made:'felt',colours:'23262b 5b5147 6e675d',text:'rod 0 .105 -.008 .092 .052 .11 hat >.12\nrod 0 .056 -.006 .145 .006 .16 hat'},
  {name:'headscarf',warmth:[0,4],share:3,wearer:0,hides:true,only:true,made:'silk',colours:dull+' c9587a 2aa0a4 e9e4d8',text:'ball 0 .032 -.016 .09 .1 .104 hat\nlimb 0 -.06 -.012 .078 .1 .076 hat\nlimb 0 -.16 .01 .105 .07 .09 hat @1'},
 ]
+// Normal transmission through two uncoated faces at n = 1.52.
+// Include the small substrate loss from the moving pane pass.
+const reflection=(.52/2.52)**2
+export const clearTransmission=.988*(1-reflection)/(1+reflection)
 export const glasses=[
- {name:'glasses',share:24,text:'log .032 .007 .099 .0215 .0016 .0185 frame o.86 | @3\nbar 0 .011 .1 .0014 .0105 .0014 frame @4\narm .053 .01 .096 .078 .012 .0 .0014 frame | @4'},
- {name:'sunglasses',share:10,sun:true,text:'log .032 .005 .0985 .023 .0018 .0185 frame | @3\nbar 0 .011 .1 .0014 .0105 .0014 frame @4\narm .053 .01 .096 .078 .012 .0 .0014 frame | @4'},
+ {name:'glasses',share:24,rim:{w:.0215,h:.0185,opening:.921}},
+ {name:'sunglasses',share:10,sun:true,rim:{w:.023,h:.0185,opening:.92,wrap:true}},
 ]
 export const bags=[
  {name:'backpack',share:15,at:'chest',made:'cotton',colours:dull+' '+bold,text:'hull 0 .16 -.21 .145 .2 .078 cloth =pillow @1\nhull 0 .09 -.288 .11 .1 .025 cloth =pillow @2\n'+braces},
@@ -163,12 +169,14 @@ export const bags=[
 export const things={
  phone:{made:'plastic-gloss',colours:'17181b f1efe8 2e3440 8a3f4a',second:'0b1420',text:'box -.022 -.098 .05 .0365 .0042 .074 cloth t18\nbox -.022 -.0925 .0525 .0335 .0008 .0695 cloth2 t18 @2'},
  book:{made:'paper',colours:'f4f0e4',second:'8f1d22 1c2c44 3f5a4a d9b13b',text:'box -.135 -.1 .03 .066 .006 .095 cloth r9 t20\nbox -.005 -.1 .03 .066 .006 .095 cloth r-9 t20\nbox -.07 -.109 .03 .138 .002 .1 cloth2 t20'},
- cup:{made:'paper',colours:'f1efe8 b39a72 3f5a4a',second:'23262b f1efe8',text:'log -.045 -.085 .012 .037 .037 .055 cloth >-.2\nlog -.045 -.085 .07 .04 .04 .006 cloth2 @2'},
+ // Lid centre in the hand, then its radius. A log's half-length
+ // is its middle dimension, including when its axis is along v.
+ cup:{rim:[-.052,-.087,.076,.04],made:'paper',colours:'f1efe8 b39a72 3f5a4a',second:'23262b f1efe8',text:'log -.052 -.087 .012 .0325 .055 .0325 cloth >-.2\nlog -.052 -.087 .07 .04 .006 .04 cloth2 @2'},
  camera:{made:'plastic-matte',colours:'17181b',second:'2b2d30',text:'box -.085 -.1 .02 .068 .024 .046 cloth\nbar -.085 -.1 .02 .02 .02 .02 cloth @4\nrod -.085 -.15 .015 .034 .04 .034 cloth2\nbox -.085 -.1 .072 .02 .02 .01 cloth @2'},
  map:{made:'paper',colours:'f4f0e4',second:'cfe0c8 c9d9e6 e9d9b8',text:'box -.19 -.12 .05 .21 .001 .15 cloth t26\nbox -.19 -.1195 .05 .19 .001 .13 cloth2 t26 @2'},
  flag:{made:'cotton',colours:'d9772b b3312c 2e6fb0 e3b23a',second:'d8d8d2',text:'rod 0 -.12 .02 .006 .33 .006 cloth2\nbox 0 -.36 .13 .003 .08 .11 cloth'},
  guitar:{made:'pine',colours:'c98f4a a8642c d9a860',second:'3a2418',whole:true,text:'bar 0 -.8 0 .19 .05 .19 cloth\nbar 0 -.55 0 .142 .05 .142 cloth\nbox 0 -.68 0 .0495 .1 .115 cloth\nbar .0505 -.62 0 .047 .002 .047 cloth2 @2\nbox .046 -.27 0 .011 .2 .027 cloth2\nbox .04 -.04 0 .009 .085 .034 cloth2\nbox .053 -.82 0 .006 .009 .06 cloth2 @3'},
- oar:{made:'walnut',colours:'6b4226',second:'8a5a34',whole:true,text:'limb 0 -1.45 0 .026 1.55 .026 cloth\nbox 0 -3.35 0 .012 .75 .085 cloth2'},
+ oar:{made:'walnut',colours:'6b4226',second:'8a5a34',whole:true,text:oarWood},
 }
 // What somebody wears because of what they do: names of rows above, each with its
 // colours. `-` for nothing there. helmet: the share of them that has one. apron: how
@@ -269,16 +277,22 @@ export function outfitOf(seed,b,climate='mild',role=''){
  const extra={worn:[],held:[]}
  // The right hand holds the umbrella up, and a bag would go up with it before the face.
  const right=+(r()<.6)
- if(bag)(bag.at==='hand'?extra.held:extra.worn).push({...bag,side:wet&&!bare&&bag.at==='hand'?0:right})
+ // The right hand is occupied by the umbrella or an object. Both hands
+ // read a book, play a guitar or frame a photograph.
+ if(bag?.at==='hand'){
+   if(!ways.some(w=>['book','camera','guitar','map'].includes(w)))
+     extra.held.push({...bag,side:wet&&!bare||ways.some(w=>things[w])?0:right})
+ }else if(bag)extra.worn.push({...bag,side:right})
  for(const way of ways)if(things[way])extra.held.push({...made(things[way]),side:1})
- if(spec){extra.glasses=spec.text;extra.frame=finish(substanceId('plastic-gloss'),spec.sun?0x0c0d10:dye('17181b 17181b 3a2418 8a8478 5a2f35'))}
+ if(spec){extra.glasses=spec.rim;extra.transmission=spec.sun?.16:clearTransmission;extra.frame=finish(substanceId('plastic-gloss'),spec.sun?0x0c0d10:dye('17181b 17181b 3a2418 8a8478 5a2f35'))}
  if(job.apron)extra.apron=made(job.apron)
  if(heat===4&&r()<.55)extra.gloves=finish(substanceId('leather-black'),dye('17181b 23262b 3a2418 5b5147'))
  const look={umbrella:wet&&!bare?seed*41%1:undefined,skin:tone(skin),skinned:skin,shade:tone(shade(skin,.86)),lips:tone(mix(shade(skin,.8),0xa04a48,.45)),white:finishTone(0xe9e4dc),iris:finishTone(irises[deep>.42?floor(r()*2):floor(r()*irises.length)]),
    // Blood under the skin of cheeks and ears, lashes darker than the brows, and hair
    // that is not of one tone.
    seed,deep:tone(shade(mix(skin,0x5a2a28,.5),.45)),flush:tone(mix(skin,0xb5524c,.12-.05*deep)),under:tone(shade(skin,.93)),lash:hair(shade(grey?0x3a3835:hairs[natural],.55)),
-   brow:hair(shade(grey?0x5f5b56:hairs[natural],.9)),hair:{...cut,colour:hair(hue),colour2:hair(shade(hue,1.22)),colour3:hair(shade(hue,.74))},beard:beard?.text.replaceAll('stubble','shade'),
+   brow:hair(shade(grey?0x5f5b56:hairs[natural],.9)),hair:{...cut,colour:hair(hue),colour2:hair(shade(hue,1.22)),colour3:hair(shade(hue,.74))},beard:beard?.name==='stubble'?undefined:beard?.text.replaceAll('stubble','shade'),
+   stubble:beard?.name==='stubble'?tone(shade(skin,.952)):undefined,
    top,over,bottom,feet,hat,extra}
  return era?era.finish(look):look
 }

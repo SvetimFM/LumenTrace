@@ -6,14 +6,14 @@
 // New York lets no water main push higher than six storeys, so taller houses have a tank
 // of cedar on a frame of steel: 10 000 gallons are 3.7 m across and as high. Houses in
 // Japan have one of plastic panels, two metres by a metre and a half.
-import {outOf,within} from './premises.js?v=1f299a82ae99'
-import {outlineOf} from './furnish.js?v=1f299a82ae99'
-import {inside} from './mapdata.js?v=1f299a82ae99'
-import {finish} from './parts.js?v=1f299a82ae99'
-import {substanceId} from './substance.js?v=1f299a82ae99'
-import {turned} from './solids.js?v=1f299a82ae99'
-import {lotSeed} from './architecture.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
+import {outOf,within} from './premises.js?v=a24778a34563'
+import {outlineOf} from './furnish.js?v=a24778a34563'
+import {inside} from './mapdata.js?v=a24778a34563'
+import {finish} from './parts.js?v=a24778a34563'
+import {substanceId} from './substance.js?v=a24778a34563'
+import {turned} from './solids.js?v=a24778a34563'
+import {lotSeed} from './architecture.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
 const {hypot,sin,cos,atan2,PI}=Math
 const paint=(name,colour,tone)=>finish(substanceId(name),colour,tone)
 

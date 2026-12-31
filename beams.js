@@ -1,10 +1,10 @@
 // The lamps of vehicles as they light a street at night. Their shape is in
 // optics/beams.wgsl, one text for both kernels. Here is which of them count for a
 // picture, and their records at the end of its packet.
-import {shining} from './actors.js?v=1f299a82ae99'
-import {setVehicle} from './vehicles.js?v=1f299a82ae99'
-import * as light from './practical.js?v=1f299a82ae99'
-import {conditions} from './weather.js?v=1f299a82ae99'
+import {shining} from './actors.js?v=a24778a34563'
+import {setVehicle,vehicles} from './vehicles.js?v=a24778a34563'
+import * as light from './practical.js?v=a24778a34563'
+import {conditions} from './weather.js?v=a24778a34563'
 
 const {luxPerUnit,maxPacket}=light
 // How many pairs of head lamps and of stop lamps a picture has at most, and the
@@ -43,9 +43,8 @@ export function beamsOf(s,city){
  const out=[]
  if(!(s.alt<.06)||!(s.neon>0)||!city?.bodies)return out
  const sky=conditions(s),unit=s.neon*gain(s.alt)/luxPerUnit
- for(const a of city.bodies)if(a.car){
+ for(const a of city.bodies)if(a.car&&vehicles[a.kind].plan!=='boat'){
    const {spot,state,t}=shining(s,a,sky,city),{row}=t
-   if(row.plan==='boat')continue
    const lamps=lampsOf(t),{c,d}=spot,climb=state.climb,cc=Math.cos(climb),sc=Math.sin(climb)
    const small=row.plan==='cycle'&&row.top
    const add=(p,way,candela,tone,reach)=>{

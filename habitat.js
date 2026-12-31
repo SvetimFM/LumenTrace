@@ -1,12 +1,12 @@
 // The vegetation and flight path planner runs once on the district worker.
 // Only a compact list of safe points and flight curves leaves the worker.
-import {coverAt,settlement} from './land-cover.js?v=1f299a82ae99'
-import {lotSeed} from './architecture.js?v=1f299a82ae99'
-import {grounds} from './facts.js?v=1f299a82ae99'
-import {inside} from './mapdata.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
-import {extents,inTheWay} from './solids.js?v=1f299a82ae99'
-import {cellAt,spread} from './cells.js?v=1f299a82ae99'
+import {coverAt,settlement} from './land-cover.js?v=a24778a34563'
+import {lotSeed} from './architecture.js?v=a24778a34563'
+import {grounds} from './facts.js?v=a24778a34563'
+import {inside} from './mapdata.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
+import {extents,inTheWay} from './solids.js?v=a24778a34563'
+import {cellAt,spread} from './cells.js?v=a24778a34563'
 const {abs,min,max,round,hypot,sin,cos}=Math
 // Every view asks for the bounds of the same outlines, so a list keeps its own.
 const known=new WeakMap()

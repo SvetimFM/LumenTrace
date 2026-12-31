@@ -2,13 +2,13 @@
 // says whether a half-metre square can hold roots. Four 16-bit words
 // travel in the existing solid record, independent of resolution or time.
 // Complete squares merge without moving a single seed in the child cells.
-import {lotSeed} from './architecture.js?v=1f299a82ae99'
-import {grounds} from './facts.js?v=1f299a82ae99'
-import {pierUV,shop} from './pier-site.js?v=1f299a82ae99'
-import {phenology} from './canopy.js?v=1f299a82ae99'
-import {paved} from './pavement.js?v=1f299a82ae99'
-import {lawnOn,lawnWord,tall,worn,isBed} from './verdure.js?v=1f299a82ae99'
-import {polyBounds,covered} from './habitat.js?v=1f299a82ae99'
+import {lotSeed} from './architecture.js?v=a24778a34563'
+import {grounds} from './facts.js?v=a24778a34563'
+import {pierUV,shop,inVerge} from './pier-site.js?v=a24778a34563'
+import {phenology} from './canopy.js?v=a24778a34563'
+import {paved} from './pavement.js?v=a24778a34563'
+import {lawnOn,lawnWord,tall,worn,isBed} from './verdure.js?v=a24778a34563'
+import {polyBounds,covered} from './habitat.js?v=a24778a34563'
 
 const {ceil,floor,abs,min,max}=Math
 const cache=new WeakMap()
@@ -36,7 +36,7 @@ function quad(x,z,w,l,c,s){
  return [x-X-u,z-Z-v,x+X-u,z+Z-v,x+X+u,z+Z+v,x-X+u,z-Z+v]
 }
 // Whether a 4 m tile around this point touches the site of the pier.
-const besidePier=(x,z)=>{const [u,v]=pierUV(x,z);return u>=-4.2&&u<=9.8&&v>=-44.1&&v<=7.6}
+const besidePier=(x,z)=>inVerge(...pierUV(x,z),-Math.SQRT2*2)
 function areas(g,s,paths){
  const {ox=0,oz=0}=g
  const wild=g.wild&&!g.ground
@@ -108,34 +108,35 @@ function areas(g,s,paths){
    const b=Math.sin(a),c=Math.cos(a)
    paint(quad(x+b*l*.5,z+c*l*.5,.56*width+.16,l*.5+.62,c,b))
  }
+ let unpaved
  if(g.version>=2){
    for(const {p} of worn(g))paint(p)
    for(const q of g.green)if(isBed(q))paint(q[1])
    // The pier brings its own boards and its own verge along them.
-   const before=s.key==='seattle'&&masks.slice()
+   if(s.key==='seattle')unpaved=masks.slice()
    for(const p of paved(g,paths))paint(p)
-   if(before)for(let j=0;j<h;j++)for(let i=0;i<w;i++){
-     const k=2*(i+w*j)
-     if((masks[k]!==before[k]||masks[k+1]!==before[k+1])&&besidePier(xc+4*i+ox+2,zc+4*j+oz+2)){masks[k]=before[k];masks[k+1]=before[k+1]}
-   }
  }
  // Avoid blades hanging over polygon edges, including the water line.
  // Intersect the four neighbours of each candidate. A pair holds the
  // lower and upper four rows of an 8 x 8 bit image.
- const core=masks.slice()
- for(let j=0;j<h;j++)for(let i=0;i<w;i++){
-   const index=2*(i+w*j)
-   for(let a=0;a<2;a++){
-     const k=index+a,bits=masks[k]
-     if(!bits)continue
-     const before=a?masks[k-1]:masks[k-2*w+1]
-     const after=a?masks[k+2*w-1]:masks[k+1]
-     const left=i?masks[k-2]:0,right=i+1<w?masks[k+2]:0
-     core[k]=bits&((bits<<8)|(before>>>24))&((bits>>>8)|(after<<24))&
-       ((bits<<1&0xfefefefe)|(left>>>7&0x01010101))&
-       ((bits>>>1&0x7f7f7f7f)|(right<<7&0x80808080))
+ function erode(masks){
+   const core=masks.slice()
+   for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+     const index=2*(i+w*j)
+     for(let a=0;a<2;a++){
+       const k=index+a,bits=masks[k]
+       if(!bits)continue
+       const before=a?masks[k-1]:masks[k-2*w+1]
+       const after=a?masks[k+2*w-1]:masks[k+1]
+       const left=i?masks[k-2]:0,right=i+1<w?masks[k+2]:0
+       core[k]=bits&((bits<<8)|(before>>>24))&((bits>>>8)|(after<<24))&
+         ((bits<<1&0xfefefefe)|(left>>>7&0x01010101))&
+         ((bits>>>1&0x7f7f7f7f)|(right<<7&0x80808080))
+     }
    }
+   return core
  }
+ const core=erode(masks)
  // One leaf bounds a block of adjacent masks. Omit empty rows at the
  // edges and keep complete rectangles inline. Sparse blocks share the
  // district allocation. Offsets count four-word masks after the bounds.
@@ -144,6 +145,9 @@ function areas(g,s,paths){
  // municipal polygons retain their surveyed mask. The high precision
  // cost belongs only to the narrow interface with the actual hardscape.
  if(s.key==='seattle'){
+   // Shrink independently so restoring a park cannot also restore
+   // an adjacent footpath cell on the far side of the cut.
+   const park=unpaved?erode(unpaved):core
    function reserved(u,v){
      if(abs(u)<1.27&&v> -41.17&&v<.16)return true
      if(u>.84&&u<shop.back+.17&&v>shop.right-.17&&v<shop.left+.17)return true
@@ -151,7 +155,7 @@ function areas(g,s,paths){
    }
    for(let j=0;j<h;j++)for(let i=0;i<w;i++){
      const k=2*(i+w*j)
-     if(!(core[k]|core[k+1]))continue
+     if(!(park[k]|park[k+1]))continue
      const x=xc+4*i,z=zc+4*j
      if(!besidePier(x+ox+2,z+oz+2))continue
      const offset=-1-words.length/4
@@ -161,8 +165,13 @@ function areas(g,s,paths){
          let mask=0
          for(let l=0;l<16;l++){
            const X=a*8+(l&7),Z=b*8+row+(l>>3)
-           if(!((core[k+(Z>>4)]>>((X>>2)+8*((Z>>2)&3)))&1))continue
-           if(!reserved(...pierUV(x+ox+(X+.5)*.125,z+oz+(Z+.5)*.125))){
+           const bit=1<<((X>>2)+8*((Z>>2)&3))
+           if(!(park[k+(Z>>4)]&bit))continue
+           const [u,v]=pierUV(x+ox+(X+.5)*.125,z+oz+(Z+.5)*.125)
+           // A tile can straddle the path. Restore only those eighth-metre
+           // squares whose entire footprint clears the edge of the paving.
+           if(!(core[k+(Z>>4)]&bit)&&!inVerge(u,v,.09))continue
+           if(!reserved(u,v)){
              mask|=1<<l
              n++
            }

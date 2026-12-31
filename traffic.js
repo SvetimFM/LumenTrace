@@ -1,26 +1,32 @@
 // Metres, seconds and radians. Paths give free-flow positions. The contact
 // solver owns the positions and velocities consumed by every rendering path.
-import {floorAt} from './pavement.js?v=1f299a82ae99'
-import {heightAt} from './ground.js?v=1f299a82ae99'
-import {levelAt} from './water-levels.js?v=1f299a82ae99'
-import {inPassage} from './passages.js?v=1f299a82ae99'
-import {inside} from './mapdata.js?v=1f299a82ae99'
-import {cellAt,covering,put as file} from './cells.js?v=1f299a82ae99'
-import {extents,inTheWay} from './solids.js?v=1f299a82ae99'
-import {barriers} from './lettering.js?v=1f299a82ae99'
-import {wallsOf,madeKey} from './made.js?v=1f299a82ae99'
-import {halfSizes} from './stage.js?v=1f299a82ae99'
-import {vehicles} from './vehicles.js?v=1f299a82ae99'
-import {startWalk,walkOn} from './gait.js?v=1f299a82ae99'
-import {startDog,goOn} from './dogs.js?v=1f299a82ae99'
-import {gap,separate,overlap,around} from './contact.js?v=1f299a82ae99'
-import {drive,place,seat,recall,record,pullOf,strip,LONG} from './driving.js?v=1f299a82ae99'
-import {sway} from './sway.js?v=1f299a82ae99'
-import {wayOf} from './ways.js?v=1f299a82ae99'
-import {keepTo,through,lagOf,onLap,overRoad,placeOn,roomAt} from './footways.js?v=1f299a82ae99'
-import {abreast,behind,farOf} from './company.js?v=1f299a82ae99'
-import {shelterOf} from './weather.js?v=1f299a82ae99'
-import {tapeOf,active,lay,outline,stands,ahead as onwards} from './driven.js?v=1f299a82ae99'
+import {floorAt} from './pavement.js?v=a24778a34563'
+import {heightAt} from './ground.js?v=a24778a34563'
+import {levelAt} from './water-levels.js?v=a24778a34563'
+import {inPassage} from './passages.js?v=a24778a34563'
+import {inside} from './mapdata.js?v=a24778a34563'
+import {cellAt,covering,put as file} from './cells.js?v=a24778a34563'
+import {extents,inTheWay} from './solids.js?v=a24778a34563'
+import {barriers} from './lettering.js?v=a24778a34563'
+import {wallsOf,madeKey} from './made.js?v=a24778a34563'
+import {halfSizes} from './stage.js?v=a24778a34563'
+import {vehicles} from './vehicles.js?v=a24778a34563'
+import {startWalk,walkOn} from './gait.js?v=a24778a34563'
+import {startDog,goOn} from './dogs.js?v=a24778a34563'
+import {gap,separate,overlap,around} from './contact.js?v=a24778a34563'
+import {drive,place,seat,recall,record,pullOf,strip,LONG} from './driving.js?v=a24778a34563'
+import {sway} from './sway.js?v=a24778a34563'
+import {wayOf} from './ways.js?v=a24778a34563'
+import {keepTo,through,lagOf,onLap,overRoad,placeOn,roomAt} from './footways.js?v=a24778a34563'
+import {abreast,behind,farOf} from './company.js?v=a24778a34563'
+import {shelterOf} from './weather.js?v=a24778a34563'
+import {roadProfile} from './traffic-weather.js?v=a24778a34563'
+import {tyreField,longBytes} from './tyre-tracks.js?v=a24778a34563'
+import {afloat} from './wakes.js?v=a24778a34563'
+import {seatLoad} from './bench.js?v=a24778a34563'
+import {hullPressure} from './hull-pressure.js?v=a24778a34563'
+import {roadsideKey,roadsideWalls} from './roadside.js?v=a24778a34563'
+import {tapeOf,active,lay,outline,stands,ahead as onwards} from './driven.js?v=a24778a34563'
 export {gap,separate}
 const {abs,min,max,sqrt,hypot,floor,cos,sin,atan2,fround,PI}=Math
 const mod=(t,n)=>t-floor(t/n)*n
@@ -82,20 +88,33 @@ function boundaries(city){
 // solver knows nothing of it: a view lays its floor, and each foot stands on
 // that one. map: where the land and the waters have heights of their own, whoever is on
 // a bridge stands on that, and a boat lies as high as its water.
-export function stand(floor,list,map){
+export function stand(floor,list,map,scene,live=false){
  const land=map?.ground?.y?map.ground:null
+ const boats=[]
  for(const a of list)if(a.car){
-   if(vehicles[a.kind].plan==='boat'){if(land)a.lift=levelAt(map,a.x,a.z)??0}
+   if(vehicles[a.kind].plan==='boat'){
+     if(map?.canalLevel!=null)a.lift=map.canalLevel
+     else if(land)a.lift=levelAt(map,a.x,a.z)??0
+     a.trim=seatLoad(scene,a,vehicles[a.kind])
+     boats.push(a)
+   }
    else if(a.free&&land)stands(a,land)
  }else if(!(a.ground&&a.floor===floor)){
    a.floor=floor
    // The paint of a crossing and the deck of a bridge lie a little higher.
-   const {bridge,over,crossing,high}=a.route??{},least=bridge?.071:crossing?.045:.003
+   // The goal can be a few steps ahead, and a restored checkpoint has
+   // already charged this tick's delay to its clock. Use the position
+   // actually reached on the path for the height in either case.
+   const route=a.route??{},lap=route.lap
+   const at=lap&&a.step?onLap(lap,a.step.p[a.i+20]):null
+   const high=at?at[4]:route.high,over=at?at[3]:route.over,bridge=at?lap.route!=null&&over:route.bridge
+   const least=bridge?.071:route.crossing?.045:.003
    // Steps and bridges are laid near the camera only. Further away their height is
    // that of the way over them.
    const paved=high?(x,z)=>{const y=floor?floorAt(floor,x,z,high+.45):0;return y>high-.5?y:high}:(x,z)=>max(least,floor?floorAt(floor,x,z):0)
    a.ground=!land?paved:bridge||over?(x,z)=>max(paved(x,z)+heightAt(land,x,z),heightAt(land,x,z,Infinity)):(x,z)=>paved(x,z)+heightAt(land,x,z)
  }
+ if(boats.length)afloat(boats,boats[0].step?.time??0,hullPressure(scene),live)
  return list
 }
 // For each participant: seed, x, z, how far a vehicle has come on its way or how
@@ -107,6 +126,9 @@ export function stand(floor,list,map){
 // the kerb.
 export const STRIDE=22
 // Neither in a house nor in the water.
+export function poolAt(city,x,z){
+ for(const t of nearby(city.water,x,z))if(x>t.x&&x<t.X&&z>t.z&&z<t.Z&&inside(x,z,t.p))return t.level??0
+}
 export function dryAt(city,x,z,bridge){
  const over=t=>x>t.x&&x<t.X&&z>t.z&&z<t.Z&&inside(x,z,t.p)
  if(nearby(city.houses,x,z).some(t=>over(t)&&!inPassage(t,x,z)))return false
@@ -167,8 +189,8 @@ const wishes=[1,-1].map(side=>[0,.16,-.16,.35,-.35,.65,-.65,1.1,-1.1,1.6,-1.6].f
  return {u,v,turn,cost:hypot(1.5*(1-u),v)+(turn<0?.05:0)}
 })).concat({u:0,v:0,turn:0,cost:1.5}).sort((a,b)=>a.cost-b.cost))
 // What stands in the way, as one word. A step goes on from the last one only if it is the same.
-export const obstaclesKey=s=>JSON.stringify([s.walker,s.objects,shelterOf(s),madeKey(s)])
-export function resolveTraffic(s,city,queue){
+export const obstaclesKey=s=>JSON.stringify([s.walker,s.objects,shelterOf(s),s.roadside?roadsideKey(s):madeKey(s)])
+export function resolveTraffic(s,city,queue,trailBytes=0){
  if(!queue.length){s.transit=null;return city.bodies=[]}
  const bins=city.walls??=boundaries(city)
  for(const c of bins.used)c.moving.length=c.props.length=0
@@ -180,14 +202,20 @@ export function resolveTraffic(s,city,queue){
    if(o.y-h<2.2&&o.y+h>.08)box(bins,o.x,o.z,w,l,cos(o.angle),sin(o.angle),o.y+h)
  }
  // What somebody has made stands in the way like anything else.
- wallsOf(s,(...shape)=>box(bins,...shape))
+ if(s.roadside)roadsideWalls(s,(...shape)=>box(bins,...shape))
+ else wallsOf(s,(...shape)=>box(bins,...shape))
  if(cy<2.4)put(bins,cell(cx),cell(cz),{x:cx,z:cz,c:1,d:0,w:.35,l:.35,radius:.35})
  const prev=s.transit,key=[s.key,s.seed,s.people,s.traffic].join('/')
  const tile=[city.view?.x,city.view?.z].join('/')
  const delta=prev?.key===key?s.time-prev.time:Infinity
  // In single precision: thirty micrometres at the edge of a map, and twice as many
  // checkpoints. Whoever is solved goes on from what is written here.
- const data=new Float32Array(((queue.at(-1)?.id??-1)+1)*STRIDE),cars=[],people=[],out=[],neighbors=[]
+ // The worker transfers this buffer once, including any short motion histories.
+ const count=queue.at(-1).id+1,bytes=count*STRIDE*4
+ const surface=roadProfile(s)
+ let extra=0
+ if(trailBytes)for(const a of queue)if(a.car&&(surface.snowy||vehicles[a.kind??a.route?.kind]?.plan==='boat'))extra+=longBytes
+ const buffer=new ArrayBuffer(bytes+count*trailBytes+extra),data=new Float32Array(buffer,0,count*STRIDE),cars=[],people=[],out=[],neighbors=[]
  let old=delta>=0&&delta<=.5?prev.data:null
  const dt=old?delta:0,reordered=old&&tile!==prev.tile
  // A new detail tile reorders streets by current distance. Match the
@@ -293,7 +321,20 @@ export function resolveTraffic(s,city,queue){
  }
  // A solved tick emits the cars first, then pedestrians. Reinstating a
  // checkpoint must preserve that order, including ties in projected size.
- if(replay)return city.bodies=visitors.concat(cars,people)
+ if(replay)return city.bodies=cars.concat(visitors,people)
+ // Everybody meets the same street, including a track left by a
+ // visitor. Build it before the first vehicle moves this tick.
+ const tracks=(surface.wet||surface.snowy)&&dt>0&&!reordered&&prev.trail?tyreField(s,cars,visitors,prev,null,surface.snowy):null
+ for(const a of cars){
+   const road=a.row.plan==='boat'||a.row.plan==='tram'?null:
+     surface(a.x,a.z,a.bridge?a.lift:undefined,a.route.high,a,tracks)
+   a.conditions=road
+   if(road){
+     a.pull*=road.grip
+     a.cruise=min(road.limit,a.cruise*road.pace)
+     if(!a.known)a.speed=a.cruise
+   }
+ }
  let stamp=city.contactStamp||0
  const permits=[]
  // Whoever is on a round keeps to where there is room. Its map knows the walls.
@@ -496,7 +537,12 @@ export function resolveTraffic(s,city,queue){
    if(moves){
      const near=neighbors.reduce((d,b)=>b.person?min(d,(b.x-a.x)**2+(b.z-a.z)**2):d,Infinity)
      // Two who have come to a stand before one another are still an arm's length apart.
-     if(near<1.44&&a.cruise&&!a.idle&&!a.kept&&hypot(a.x-x0,a.z-z0)<.3*dt)a.slim=min(1,a.slim+.8*dt)
+     // A planned pause to regroup is not a failed attempt to squeeze
+     // through the crowd. Otherwise each pause narrows the leader's
+     // shoulders, which itself releases the pause on the next tick.
+     // Even a waiting companion can be pressed by a cart. Turn a
+     // shoulder to let it through without walking away from the group.
+     if(near<1.44&&a.cruise&&!a.route?.pausing&&(!a.idle||a.back)&&!a.kept&&a.waits<.5&&hypot(a.x-x0,a.z-z0)<.3*dt)a.slim=min(1,a.slim+.8*dt)
      else if(near>.64)a.slim=max(0,a.slim-.8*dt)
    }
    // Being held up makes everything later that somebody is going to do, and who
@@ -504,6 +550,7 @@ export function resolveTraffic(s,city,queue){
    if(moves&&a.cruise&&alone){
      const x=a.goalX-a.x,z=a.goalZ-a.z,ahead=lap?lagOf(lap,a.route.q,a.at):x*a.d+z*a.c
      const behind=(lap?ahead:max(ahead,min(hypot(x,z)-1.2,2)))-a.cruise*a.cruise/4.8-.3
+     if(a.route?.hurry&&!a.route.pausing)a.late=max(0,a.late-dt*a.route.hurry)
      if(behind>0)a.late+=behind/a.cruise
      else if(ahead<-.15&&a.late>0)a.late=max(0,a.late+(ahead+.15)/a.cruise)
    }
@@ -625,11 +672,39 @@ export function resolveTraffic(s,city,queue){
    }
    return far
  }
+ // At the far kerb people settle into a queue facing the next green.
+ // Leave a shoulder's width on the side of an approaching through
+ // pedestrian. Use their pavement tangent even if they have had to
+ // turn away. The target stays on this side of the kerb, and still
+ // goes through the velocity and contact tests below.
+ function letPass(a){
+   let x=0,z=0,weight=0
+   for(const b of neighbors){
+     if(!b.route?.lap||!b.cruise||b.road||b.skip||!b.hasPast)continue
+     const X=a.goalX-b.x,Z=a.goalZ-b.z
+     if(X*X+Z*Z>5)continue
+     const yaw=onLap(b.route.lap,b.at+.42)[2],c=cos(yaw),d=sin(yaw)
+     const along=X*d+Z*c,side=X*c-Z*d
+     const space=a.radius+b.radius+.18-abs(side)
+     if(space<=0||along<-.78||along>1.86)continue
+     const w=min(1,(along+.78)/.6,(1.86-along)/.92),step=(side>0?1:-1)*space*w
+     x+=step*c;z-=step*d;weight+=w
+   }
+   if(!weight)return
+   const [[u,v],[U,V]]=a.route.way,l=hypot(U-u,V-v)
+   const d=(U-u)/l,c=(V-v)/l
+   x/=max(1,weight);z/=max(1,weight)
+   const gap=(a.goalX+x-U)*d+(a.goalZ+z-V)*c
+   const back=max(0,a.radius+.18-gap)
+   a.goalX+=x+back*d;a.goalZ+=z+back*c
+ }
  // One step towards the goal, which goes ahead at its own pace: as fast as one
  // can still brake before it, no faster than the crowd lets one, and gently.
  function step(a,vx,vz){
    a.kept=false;a.next=null
+   const road=surface(a.x,a.z,undefined,a.route?.high)
    const {lap,q,way}=a.route??{}
+   if(a.route?.scramble&&!a.cruise&&s.time>a.route.turn+2)letPass(a)
    let x=a.goalX-a.x,z=a.goalZ-a.z,far=hypot(x,z),crowd=1,detour=false,aside=0,next=null
    if(lap){
      // Along the round, wherever it leads, and not straight to the goal. Whoever
@@ -661,8 +736,16 @@ export function resolveTraffic(s,city,queue){
    }
    for(const b of neighbors)if(b.person&&(b.x-a.x)**2+(b.z-a.z)**2<2.56)crowd++
    // Who is late hurries, but not in a crowd.
-   const dense=crowded(crowd/8.04),most=(a.cruise?max(.7,a.cruise)*(dense+1.5*max(0,dense-.8)):.9)*(1-a.waits*(1-a.slim))
-   a.apart=.6*dense*dense
+   const dense=crowded(crowd/8.04),hurry=max(.7,a.cruise)*(dense+1.5*max(0,dense-.8))
+   // Keep the goal and crossing clock. A shorter stride leaves the walker
+   // behind it and that delay travels with them to the next signal.
+   const giveWay=a.slim*(1-a.waits)
+   // The group's pace is a target, not a hard limit. A companion
+   // following a detour needs a little spare speed to draw level again.
+   // The same snow and rain slow both the target and this correction.
+   const catchUp=a.after&&!a.route.pet?min(.4,max(0,.55*(far-.25-lagAt(a.cruise)))):0
+   const most=a.route?.pausing?0:(a.cruise?road?min(hurry,(a.cruise+catchUp)*road.walk):hurry:.9)*(1-a.waits*(1-giveWay))
+   a.apart=(.6+(road?.delay??0)*.35)*dense*dense
    const speed=detour?min(most,.4+2*far):far<(a.cruise?.02:.12)?0:min(most,sqrt(4.8*far),far/dt)
    x*=speed/max(far,1e-6);z*=speed/max(far,1e-6)
    if(next&&!detour&&speed){const [X,Z,on]=through(lap,a.at,a,...next,speed*dt);x=(X-a.x)/dt;z=(Z-a.z)/dt;a.at=on}
@@ -683,13 +766,22 @@ export function resolveTraffic(s,city,queue){
    // and touches nobody soon. On equal terms people pass on their side, and who has
    // stood in a crowd for some seconds takes smaller gaps.
    const horizon=aside>.05?.5:2.4-2*a.slim
-   if((speed||startled)&&neighbors.length&&touch(a,x,z,vx,vz,horizon)<horizon){
+   const dose=speed&&!startled&&!a.back&&!a.road&&surface.exposure?.(a.x,a.z,a.route?.high)
+   const exposed=dose&&dose(x,z)>.04
+   if(exposed&&!detour){
+     // Rejoin the route beyond the spray. A goal only one stride in
+     // front would pull the walker back across the jet at every step.
+     const X=x+a.d*speed,Z=z+a.c*speed,r=speed/max(.01,hypot(X,Z))
+     x=X*r;z=Z*r
+   }
+   if((speed||startled)&&(exposed||neighbors.length&&touch(a,x,z,vx,vz,horizon)<horizon)){
      let best=Infinity,X=0,Z=0
      for(const w of wishes[+!!city.left]){
        if(w.cost>=best)break
        const p=x*w.u+z*w.v,o=z*w.u-x*w.v,t=touch(a,p,o,vx,vz,horizon)
        // Who has got no further for a while rather goes aside than to stand on.
        let cost=w.cost+(t<horizon?.7*(horizon/max(t,.12)-1):0)+(w.u||w.v?0:.4*a.slim)
+       if(exposed)cost+=dose(p,o)*(1-.85*a.slim)+.26*hypot(p-vx,o-vz)
        if(cost>=best)continue
        // Not where there is no room.
        if(w.turn&&lap&&keepTo(lap,a.at,{x:a.x+p*.7,z:a.z+o*.7}))cost+=.8
@@ -697,7 +789,7 @@ export function resolveTraffic(s,city,queue){
      }
      x=X;z=Z
    }
-   const ax=x-vx,az=z-vz,push=hypot(ax,az),share=min(1,(startled?9:3.6)*dt/max(push,1e-6))
+   const ax=x-vx,az=z-vz,push=hypot(ax,az),share=min(1,(startled?9:3.6)*(road?.pace??1)*dt/max(push,1e-6))
    x=(vx+share*ax)*dt;z=(vz+share*az)*dt
    // Whoever is about to step off the kerb looks for what comes, over the whole
    // width of the road, and waits while somebody else has the right to go there.
@@ -729,13 +821,15 @@ export function resolveTraffic(s,city,queue){
      const u=(a.x+x-b.x)*b.c-(a.z+z-b.z)*b.d
      const v=(a.x+x-b.x)*b.d+(a.z+z-b.z)*b.c
      const old=(a.x-b.x)*b.c-(a.z-b.z)*b.d
-     if(abs(u)<b.w+a.radius+.18&&abs(u)<abs(old)&&v> -b.l-.3&&v<b.l+.52+(kerb?.8+b.speed/7:.55)*b.speed){x=0;z=0;break}
+     const gap=kerb?.8+(road?.delay??0)+b.speed/(7*(road?.grip??1)):.55
+     if(abs(u)<b.w+a.radius+.18&&abs(u)<abs(old)&&v> -b.l-.3&&v<b.l+.52+gap*b.speed){x=0;z=0;break}
    }
    if(permits.length&&reserved(a,a.x+x,a.z+z)&&!reserved(a,a.x,a.z))x=z=0
    a.x+=x;a.z+=z
  }
  city.contactStamp=stamp
  s.transit={key,tile,time:s.time,data,obstacles}
+ if(surface.snowy)s.transit.snowy=true
  return city.bodies=out
 }
 // A walking camera stays clear of agents. Only an explicitly simulated

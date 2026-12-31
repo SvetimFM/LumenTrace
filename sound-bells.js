@@ -1,13 +1,14 @@
 // Bells: those of the churches at the quarters and the hours, the bell of a temple at six, and
 // the small voices of a crossing that say when one may walk (the evening of Japan: sound-chime.js). A stroke is a function of
 // the world's clock and of the tower, so the same moment always has the same sound.
-import {pascals,weighA} from './acoustics.js?v=1f299a82ae99'
-import {signalAt} from './junctions.js?v=1f299a82ae99'
-import {cultureAt} from './cultures.js?v=1f299a82ae99'
-import {countryOf} from './things.js?v=1f299a82ae99'
-import {heightAt} from './ground.js?v=1f299a82ae99'
-import {evening,words as more} from './sound-chime.js?v=1f299a82ae99'
-import {dayOf,mute,ringing} from './sound-calendar.js?v=1f299a82ae99'
+import {pascals,weighA} from './acoustics.js?v=a24778a34563'
+import {cycle as scramblePeriod,walk as scrambleWalk} from './scramble.js?v=a24778a34563'
+import {signalAt} from './junctions.js?v=a24778a34563'
+import {cultureAt} from './cultures.js?v=a24778a34563'
+import {countryOf} from './things.js?v=a24778a34563'
+import {heightAt} from './ground.js?v=a24778a34563'
+import {evening,words as more} from './sound-chime.js?v=a24778a34563'
+import {dayOf,mute,ringing} from './sound-calendar.js?v=a24778a34563'
 const {min,max,abs,sqrt,cbrt,pow,log10,log2,exp,floor,round,hypot,cos,sin}=Math
 export const words={bell:'A church bell',bells:'Church bells',westminster:'Big Ben','temple bell':'A temple bell',crossing:'The crossing says walk',cuckoo:'A cuckoo at the crossing',chirp:'A chirp at the crossing',...more}
 
@@ -270,15 +271,17 @@ function crossings(h,s,city,map){
    if(d<40&&!(call.share&&hash(round(c.x*4),round(c.z*4))>call.share))near.push([d,c])
  }
  near.sort((a,b)=>a[0]-b[0])
- const T=h.time,cycle=floor(T/40)*40
+ const T=h.time
  for(const [i,[d,c]] of near.slice(0,2).entries()){
-   const long=c.w*.56+.3,ends=[-1,1].map(m=>[c.x+cos(c.a)*long*m,(s.ground?heightAt(s.ground,c.x,c.z):h.ground)+call.high,c.z-sin(c.a)*long*m])
+   const period=c.group===6?scramblePeriod:40,cycle=floor(T/period)*period
+   const green=c.group===6?scrambleWalk:14
+   const long=c.w*.56+(c.group===6?.58:.3),ends=[-1,1].map(m=>[c.x+cos(c.a)*long*m,(s.ground?heightAt(s.ground,c.x,c.z):h.ground)+call.high,c.z-sin(c.a)*long*m])
    const more=ends.map(([x,y,z],m)=>h.way(8e6+m+2*(round(c.x*3)*4099+round(c.z*3)),x,y-h.ground,z))
    const walks=signalAt(c.group,T)==='walk',fades=-20*log10(max(1,d)),loud=max(call.loud,min(89,(h.used??0)+5))
-   for(const start of [cycle,cycle+40]){
+   for(const start of [cycle,cycle+period]){
      if(call.every){
        const cuckoo=abs(cos(c.a))>.7071
-       for(let n=0,t=start+.25;t<start+13;n++,t+=call.every){
+       for(let n=0,t=start+.25;t<start+green-1;n++,t+=call.every){
          const when=h.due(t)
          if(when===null||signalAt(c.group,t)!=='walk')continue
          const m=n%2,p=pascals(loud)
@@ -291,7 +294,7 @@ function crossings(h,s,city,map){
        }
      }else for(const [m,end] of ends.entries()){
        const tick=1/call.tick,shift=m*tick*.4
-       for(let t=max(start,start+floor((h.from-start-shift)/tick)*tick);t<min(start+14,h.until);t+=tick){
+       for(let t=max(start,start+floor((h.from-start-shift)/tick)*tick);t<min(start+green,h.until);t+=tick){
          const when=h.due(t+shift)
          if(when!==null&&signalAt(c.group,t)==='walk')h.shoot(end,{when,more:more[m],...call.bleep?{attack:.012,note:call.bleep,tones:[[call.hz,call.hz,pascals(loud),1]]}:{attack:.0025,tones:[[call.hz,call.hz,pascals(loud),.012],[call.hz*2.4,call.hz*2.4,pascals(loud-9),.006]]}})
        }

@@ -4,26 +4,26 @@
 // assumed. The card on the page
 // and lumen_pick show what whatStands() finds, lumen_inspect counts the facts
 // of the whole map with placeSummary().
-import {survey,partAt,lotKey,landmarksOf,thingsOn} from './fabric.js?v=1f299a82ae99'
-import {landAt} from './earth-ground.js?v=1f299a82ae99'
-import {farHouseAt} from './neighbourhood.js?v=1f299a82ae99'
-import {settleShops} from './shops.js?v=1f299a82ae99'
-import {settle,mapped} from './things.js?v=1f299a82ae99'
-import {settleRooms,hoursOf,within} from './premises.js?v=1f299a82ae99'
-import {weekFrom} from './hours.js?v=1f299a82ae99'
-import {thingsOf} from './chambers.js?v=1f299a82ae99'
-import {partsOf} from './gates.js?v=1f299a82ae99'
-import {treesOf} from './flora.js?v=1f299a82ae99'
-import {treeKey} from './canopy.js?v=1f299a82ae99'
-import {callOf} from './genus.js?v=1f299a82ae99'
-import {blossomTime} from './leaves.js?v=1f299a82ae99'
-import {factKinds,known,kindOf,keeps} from './facts.js?v=1f299a82ae99'
-import {substances} from './substance.js?v=1f299a82ae99'
-import {inside} from './mapdata.js?v=1f299a82ae99'
-import {famousIn,fileOf,noteOf} from './famous.js?v=1f299a82ae99'
-import {away} from './cells.js?v=1f299a82ae99'
-import {bornOf} from './years.js?v=1f299a82ae99'
-import {stoneOf} from './pavement.js?v=1f299a82ae99'
+import {survey,partAt,lotKey,landmarksOf,thingsOn} from './fabric.js?v=a24778a34563'
+import {landAt} from './earth-ground.js?v=a24778a34563'
+import {farHouseAt} from './neighbourhood.js?v=a24778a34563'
+import {settleShops} from './shops.js?v=a24778a34563'
+import {settle,mapped} from './things.js?v=a24778a34563'
+import {settleRooms,hoursOf,within} from './premises.js?v=a24778a34563'
+import {weekFrom} from './hours.js?v=a24778a34563'
+import {thingsOf} from './chambers.js?v=a24778a34563'
+import {partsOf} from './gates.js?v=a24778a34563'
+import {treesOf} from './flora.js?v=a24778a34563'
+import {treeKey} from './canopy.js?v=a24778a34563'
+import {callOf} from './genus.js?v=a24778a34563'
+import {blossomTime} from './leaves.js?v=a24778a34563'
+import {factKinds,known,kindOf,keeps} from './facts.js?v=a24778a34563'
+import {substances} from './substance.js?v=a24778a34563'
+import {inside} from './mapdata.js?v=a24778a34563'
+import {famousIn,fileOf,noteOf} from './famous.js?v=a24778a34563'
+import {away} from './cells.js?v=a24778a34563'
+import {bornOf} from './years.js?v=a24778a34563'
+import {stoneOf} from './pavement.js?v=a24778a34563'
 const {abs,hypot,round,floor,min,max,PI}=Math
 
 // How a fact is known, most certain first: the first words of known(), how sure
@@ -32,7 +32,7 @@ export const basis=[
  ['mapped','sure','OpenStreetMap has it.'],
  ['measured from the air','sure','An open laser survey from a plane saw it from above. Where the map says something else, that has a line of its own.'],
  ['from the city\'s records','sure','An open register of the city has it, such as the one for its taxes. Where that only knows a period, the card says around.'],
- ['from published descriptions','sure','Published descriptions of the building say so. The map does not.'],
+ ['from published descriptions','sure','Published descriptions of the building give this information.'],
  ["from the city's register",'sure','The tree register of the city has it. The year is the one in which it was written down.'],
  ['from its registered','derived','Worked out from the girth that the tree register of the city has.'],
  ['from its height','derived','Worked out from the height, as trunks of this kind of tree grow in cities.'],
@@ -84,10 +84,14 @@ function house(g,map,lot,world){
  // The same year that decides from when on it stands there (dist/years.js).
  const born=bornOf(g,f),row=lines.findIndex(q=>q.what==='Built')
  if(born)lines.splice(row<0?lines.length:row,+(row>=0),line('Built',builtIn(f,born.year,basisOf(born.how)[1]==='sure'),born.how))
+ // A construction date on the map may be earlier than the opening
+ // or later than the original building. Keep both sources visible.
+ if(born&&known(f,'year')==='mapped'&&born.year!==f.year)
+   lines.splice(lines.findIndex(q=>q.what==='Built')+1,0,line('Year on the map',String(f.year),'mapped'))
  if(f.bygone)lines.push(line('House','One of its time. What really stood here is not on the map','assumed'))
  if(lot.deck){
-   lines[0]=line('Height',metres(lot.h,false),'from its mapped steps')
-   lines.splice(1,0,line('Roof','A terrace: mapped steps lead up to it','from its mapped steps'),line('Rail, seats and plants','What such roofs have','assumed'))
+   if(!lot.deck.measured)lines[0]=line('Height',metres(lot.h,false),'from its mapped steps')
+   lines.splice(1,0,line('Roof','Mapped steps lead to a terrace','from its mapped steps'),line('Rail, seats and plants','What such roofs have','assumed'))
  }
  if(top.h>lot.h+1)lines.splice(1,0,line('Highest part',metres(top.h,basisOf(known(top.f,'height'))[1]==='sure'),known(top.f,'height')))
  // The laser decided, but nobody hides what the map says. A height that is right
@@ -170,11 +174,13 @@ function tree(g,row){
  const f=(where?(g.found??[]).find(q=>hypot(q[0]-where[0],q[1]-where[1])<.06)?.[5]:(g.things?.tree??[]).find(q=>q[0]===ox&&q[1]===oz)?.[2])??{}
  const {laser,register}=g,flown=`measured from the air in ${laser?.year}`,listed=`from the city's register of ${register?.year}`
  const said=k=>f.listed?.includes(k)?listed:'mapped',name=callOf(genus),latin=plain(f.species)
- const lines=[line('Place',...from==='air'?['Where the laser saw a crown',flown]:planted[from]??['Among the plants of the region','assumed'])]
+ const lines=[line('Place',...from==='air'?['Where the laser saw a crown',flown]:row?.[11]?['Mapped tree','mapped']:planted[from]??['Among the plants of the region','assumed'])]
+ if(row?.[11])lines.push(line('Trunk position',metres(hypot(x-ox,z-oz),true)+' from the mapped point to clear an obstacle','assumed'))
  if(h)lines.push(line('Height',metres(h,crown||f.h),crown?flown:f.h?'mapped':f.girth?'from its '+(f.listed?.includes('girth')?'registered':'mapped')+' girth':'assumed'))
  // Where the two differ by more than two metres, both are here to see.
  if(crown&&f.h&&abs(f.h-h)>2)lines.push(line('Height on the map',metres(f.h,true),'mapped'))
  if(crown)lines.push(line('Crown',`${metres(2*crown[0],true)} wide, from ${metres(crown[1],true)} up`,flown))
+ if(crown&&laser?.thin)lines.push(line('Outer leaves','Up to half a metre beyond the sparse survey','assumed'))
  // A girth that can not be that of a tree of this height is not drawn, see dist/flora.js.
  if(half){const drawn=abs(2*PI*half-f.girth)<.01;lines.push(line('Trunk',`${drawn?'':'about '}${round(200*half)} cm thick`,drawn?said('girth'):'from its height'))}
  lines.push(line('Species',latin||name||'Usual in the region',f.species?said('species'):'assumed'))
@@ -235,6 +241,19 @@ function furnished(g,map,shops,world,x,z,address){
  const home=partAt(map,x,z),settled=roomsOf(g,world,map,shops)
  if(!home||!settled)return null
  for(const lot of partsOf(map,home))for(const room of settled.of(lot)){
+   // Upper storeys use their own addresses. A landing can be seen
+   // from the street through the well. Keep its entrance and its
+   // source on the card, with the inferred floor labelled separately.
+   if(room.house?.flats)for(const floor of room.house.flats.values())for(const upper of floor){
+     if(upper.q.seed===address){
+       const place=gate(g,room.q,room)
+       place.lines.push(line('Storey',String(upper.storey+1),'assumed'),line('Interior',upper.kind.title,'assumed'))
+       return place
+     }
+     const furniture=upper.flat<0?thingsOf(upper,shops.country):upper.laid
+     const own=furniture?.items.find(o=>o.address===address)
+     if(own)return fitting(own.o,upper)
+   }
    const [u,v]=within(room.q,x,z)
    if(u<room.a-.4||u>room.b+.4||v<-.4||v>room.d+.4)continue
    const own=thingsOf(room,shops.country).items.find(o=>o.address===address)

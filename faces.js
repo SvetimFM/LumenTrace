@@ -25,6 +25,10 @@ const skull=[[0,.024,-.004],[.077,.0925,.0985]]
 export const moves={lid:1,lash:6,iris:2,pupil:3,brow:4,lip2:5}
 // What is only there up to a level: the almond of an eye, until the eye itself is.
 export const upTo={almond:3}
+// On an ellipsoid the axis bits are zero. The remaining bits describe
+// surface zones so pores, whiskers and highlights stay on a moving face.
+// optics/sight.wgsl uses the same order.
+export const faceZone={crownSkin:4,jaw:8,chin:12,cheek:16,ear:20,iris:24,pupil:28,white:32,lid:36,under:40,lip2:44,sunLens:48,clearLens:52}
 // How far an iris and a pupil are from the middle of their eye, how far a lid and
 // its lashes come ahead when they shut (they turn over the ball), and how far a brow
 // and a lower lip go at most. Metres.
@@ -54,19 +58,78 @@ export function faceOf(b,scale,seed=0){
    wide:(1+.14*v(7))*(1+.08*old)*(man?1.06:.96),out:(1+.13*v(8))*(young?.8:1),tip:.003*v(9),
    lips:(.0245+.002*v(10))*(young?.9:1),full:(man?.9:1.12)*(1+.2*v(11))*(1-.25*old),chinWide:(man?.036:.031)+.002*v(12)}
 }
+// The two portrait grids share the same upper fold and its back edge.
+// Return millimetres in the head frame and the tint at a point on a
+// radial band. The frame of a pair of glasses uses that edge too.
+const radii=[.23,.47,.68,.85,1,.8]
+const bell=x=>Math.exp(-x*x)
+const fade=(x,a,b)=>{const s=max(0,min(1,(x-a)/(b-a)));return s*s*(3-2*s)}
+export function earOf(F){
+ const tall=F.ear*1000,wide=16.1+.19*(tall-30)+.64*F.v(26)
+ const spread=1.85*F.v(39),lean=.144+.031*F.v(43)
+ const attached=.5+.5*F.v(27)
+ return (row,up,front)=>{
+   const r=radii[row]??0
+   const lobe=fade(-up,.51,.96),tragus=bell((up+.21)/.28)*max(0,front)
+   const arch=(1-lobe)*(1-.9*fade(front,.19,.98))
+   const Y=-.14*(1-r)+up*r*(1-(.025+.048*attached)*lobe)
+   const curl=.96+.175*Y-.065*lobe
+   const Z=.21*(1-r)+r*(front*curl+.13*lobe-.154*tragus)
+   const y=-9+tall*Y,z=-3+wide*Z-lean*tall*Y
+   // A raised fork above the hollow curves into the antihelix.
+   // Lower down, both ridges flatten and meet at the lobule.
+   const fork=bell((up-.78)/.27)*max(0,-front)
+   let ridge=-2.1,light=.29
+   if(row===0){ridge=1.2*fork+2.95*tragus;light=.49+.29*tragus}
+   if(row===1){ridge=4.1*arch+3.6*tragus-1.7*fork;light=.84+.15*arch}
+   if(row===2){ridge=-1.45*arch+4.7*fork+1.6*lobe;light=.8-.24*arch+.31*fork}
+   if(row===3){ridge=4.25*(1-.86*lobe)-2*tragus;light=.99-.22*tragus}
+   if(row===4){ridge=.26;light=.83}
+   if(row===5){ridge=-13;light=.57}
+   const x=81.7+spread-4.23*Z+ridge+.58*Y-(.6+2.3*attached)*lobe*r
+   return [x,y,z,light]
+ }
+}
+// Fit both rims to the same landmarks as the portrait. The widest
+// frames need room for the nose even on a face with close-set eyes.
+// Halfway across the rim profile the lens meets the frame. Run each
+// temple out past the side of the head, then back to the ear.
+export function spectacles(F,{w,h,opening,wrap}){
+ const x=max(F.apart,w+.0075),y=F.eyes-.0015
+ const z=max(.099,F.front(F.apart,F.eyes)+.017)
+ const wire=wrap?.00165:.0014,depth=wrap?.0032:.00165
+ const aperture=(1+opening)*.5
+ const place=[x,y,z].map(f).join(' '),tilt=wrap?' r5 t3':''
+ const rise=.3*h,edge=.952*w*aperture
+ const slope=wrap?sin(5*PI/180)*edge:0,high=z+(wrap?.0523*rise:0)
+ const pinna=earOf(F),rim=pinna(4,1,0),root=pinna(5,1,0)
+ // Seat the centre of the wire on the slope behind the upper rim.
+ const seat=[0,1,2].map(i=>.001*(.62*rim[i]+.38*root[i]))
+ const top=y+rise,ear=seat[1]
+ const hinge=[x+edge,top,high-slope].map(f).join(' ')
+ const bend=[.074,.55*top+.45*ear,.063].map(f).join(' ')
+ return [
+   `log ${place} ${w} ${wire} ${h} frame o${opening}${tilt} | @3`,
+   `ball ${place} ${f(w*aperture)} ${f(h*aperture)} ${depth} ${wrap?'sunLens':'clearLens'}${tilt} | @3`,
+   `bar 0 ${f(top)} ${f(high+slope)} .0013 ${f(x-edge)} .0014 frame @4`,
+   `strut ${hinge} ${bend} ${wire} frame | @4`,
+   `strut ${bend} ${seat.map(f).join(' ')} ${wire} frame | @4`,
+ ].join('\n')
+}
+
 // The words of a face. level 3 has a dark almond for an eye, level 4 an eye.
-export function face(b,scale,seed=0){
- const F=faceOf(b,scale,seed),{front,eyes:ye,apart:e,jaw}=F,L=[]
- L.push(`ball 0 .024 -.004 .077 .0925 .0985 skin`,
-  `limb 0 -.044 .0195 ${f(jaw[1][0])} .067 .064 skin b.05 @2`,
-  `ball 0 -.091 .048 ${f(F.chinWide)} .025 .029 skin @3`,
-  `ball .076 -.008 -.004 .009 ${f(F.ear)} .019 flush | @2`)
+export function face(b,scale,seed=0,F=faceOf(b,scale,seed)){
+ const {front,eyes:ye,apart:e,jaw}=F,L=[]
+ L.push(`ball 0 .024 -.004 .077 .0925 .0985 crownSkin`,
+  `ball 0 -.044 .0195 ${f(jaw[1][0])} .067 .064 jaw @2`,
+  `ball 0 -.083 .045 ${f(F.chinWide+.003)} .033 .032 chin @3`,
+  `ball .073 -.009 -.003 .0105 ${f(F.ear)} .017 ear t-11 | @2`)
  // Cheekbones: as wide as they were measured, and a little redder than the rest.
  {
-   // They lie in the face and lift it by two millimetres: a ball that reached past
+   // They lie in the face and lift it by about a millimetre: a ball that reached past
    // the side of the head made cheeks like a hamster's.
-   const u=F.cheeks-.036,y=ye-.032,z=front(u,y)
-   L.push(`ball ${f(u)} ${f(y)} ${f(z-.0105)} .026 .022 .012 flush | @3`)
+   const u=F.cheeks-.035,y=ye-.032,z=front(u,y)
+   L.push(`ball ${f(u)} ${f(y)} ${f(z-.0145)} .0235 .019 .014 cheek r31 | @3`)
  }
  // An eye: the ball, wider than high as the lids leave it open, the iris as a disc
  // on it and the pupil in that, an upper lid with its lashes and a lower one. From
@@ -82,7 +145,7 @@ export function face(b,scale,seed=0){
  // Brows lie on the bone over the eyes and thin out to the temples.
  {
    const y=ye+F.browUp,a=e-.02,c=e+.025
-   L.push(`arm ${f(a)} ${f(y-.0015-F.slant)} ${f(front(a,y)+.0005)} ${f(c)} ${f(y+F.slant-.002)} ${f(front(c,y-.002)+.0005)} ${f(F.brow)} brow >.5 | @3`)
+   L.push(`arm ${f(a)} ${f(y-.0015-F.slant)} ${f(front(a,y)+.0019)} ${f(c)} ${f(y+F.slant-.002)} ${f(front(c,y-.002)+.0029)} ${f(F.brow)} brow >.5 | @3`)
  }
  // The nose: its back from the tip up to its root, the tip, the wings and what is
  // dark under them.
@@ -96,15 +159,39 @@ export function face(b,scale,seed=0){
  // The mouth: two lips that thin out to its corners, the line between them, and
  // the dark behind it when the lower one goes down.
  {
-   const y=F.mouth,z=front(0,y),m=F.lips,zc=front(m,y),t=F.full
+   const y=F.mouth,z=front(0,y)+.0018,m=F.lips,zc=front(m,y)+.0029,t=F.full
    L.push(`arm .0004 ${f(y+.0034*t)} ${f(z+.001)} ${f(m)} ${f(y+.0006)} ${f(zc-.002)} ${f(.0037*t)} lips >.4 | @3`,
-    `arm .0004 ${f(y-.0041*t)} ${f(z+.0006)} ${f(m*.93)} ${f(y-.0006)} ${f(zc-.0025)} ${f(.0046*t)} lip2 >.45 | @3`,
+    `ball 0 ${f(y-.0042*t)} ${f(z-.0004)} ${f(m*.88)} ${f(.0045*t)} .0048 lip2 @3`,
     `arm 0 ${f(y)} ${f(z+.0004+.0026*t)} ${f(m)} ${f(y+.0004)} ${f(zc-.0004)} .0012 deep >.2 | @4`,
     `ball 0 ${f(y-.002)} ${f(z-.0045)} ${f(m*.7)} .006 .006 deep @4`)
  }
  return L.join('\n')
 }
 
+// Fit the beard between the lower lip and the chin. The templates supply
+// its width and length. Fitting against an average head can bury both lips
+// in hair, or leave a moustache hanging above the upper lip.
+export function fitBeard(F,scale,q){
+ const [,up,out]=scale
+ if(q[3]===24&&(q[11]&3)===1){
+   // Two lobes, fitted to the actual curve from the philtrum to
+   // either corner of the mouth. Leave the upper lip uncovered.
+   const half=min(.031*scale[0],q[5]),radius=.56*half
+   const x=half-radius,h=min(.0055*up,q[4]),y=F.mouth+.0049+h/up
+   q[0]=x;q[1]=y*up;q[2]=(F.front(x/scale[0],y)-.0012)*out
+   q[3]=9;q[4]=radius;q[5]=h;q[6]*=.86;q[11]=0
+   const other=q.slice()
+   other[0]=-x
+   return other
+ }else if(q[0]===0){
+   const bottom=q[1]-q[5],top=(F.mouth-.010)*up
+   q[1]=(top+bottom)/2;q[5]=(top-bottom)/2
+   if(q[3]===9){
+     // The point of a goatee stands a little ahead of the chin.
+     q[2]=.091*out-q[6]
+   }
+ }
+}
 // --- hair -----------------------------------------------------------------
 // Locks on a cut of wardrobe.js: strands of three tones that lie on the cap, fall
 // over the forehead and hang down behind. A point of the cap by its bearing from
@@ -153,19 +240,34 @@ function fringe(seed,low=.055,n=6,sweep=0,r=.0075){
 function hanging(seed,y,n=8,w=.09,l=.07,back=-.046,r=.0125){
  const L=[]
  for(let i=0;i<n;i++){
-   const az=PI-((i+.5)/n*2-1)*1.9,a=on(az,.035,.97),low=y+.006+.02*lot(seed,70+i)
+   const az=PI-((i+.5)/n*2-1)*1.56,a=on(az,.035,.97),low=y+.006+.02*lot(seed,70+i)
    L.push(strand(a,[w*.95*sin(az),low,back+l*.95*cos(az)],r+.002*lot(seed,60+i),i,.3))
  }
  return L
 }
 const side=s=>lot(s,31)<.5?-.03:.03
+// Small overlapping curls follow the volume of the cut. Stagger the
+// whorls so that the silhouette stays irregular in profile and from above.
+function coils(seed){
+ const out=[]
+ for(const [ring,n,offset] of [[0,9,0],[1,6,.46],[2,2,.19]])for(let i=0;i<n;i++){
+   const k=100+ring*40+i*4,angle=2*PI*(i+offset+.24*lot(seed,k))/n
+   const y=[.076,.137,.166][ring]+.012*(lot(seed,k+1)-.5)
+   const reach=[.097,.075,.029][ring],r=.028+.011*lot(seed,k+2)
+   const x=reach*sin(angle),z=-.029+.94*reach*cos(angle)
+   const colour=tones[Math.floor(3*lot(seed,k+3))]
+   out.push(`ball ${[x,y,z,r,1.12*r,.98*r].map(f).join(' ')} ${colour} @${(i+ring)%2?4:3}`)
+ }
+ return out
+}
 const styles={
+ afro:coils,
  cropped:s=>combed(s,null,.0082),
  short:s=>[...combed(s),...fringe(s,.078,5,0,.007)],
- 'side parting':s=>[...combed(s,side(s)),...fringe(s,.072,3,-side(s)*30,.007)],
+ 'side parting':s=>[...combed(s,side(s)),...fringe(s,.066,5,-side(s)*27,.007)],
  quiff:s=>combed(s),
  pixie:s=>[...combed(s,side(s)),...fringe(s,.064,4,-side(s)*30)],
- bob:s=>[...combed(s,side(s),.0115,4),...fringe(s,.058,4),...hanging(s,-.1,7,.094,.082,-.036)],
+ bob:s=>[...combed(s,side(s),.0115,4),...fringe(s,.058,4),...hanging(s,-.1,7,.094,.069,-.051)],
  long:s=>[...combed(s,side(s),.0115,4),...fringe(s,.066,3,-side(s)*30),...hanging(s,-.23,7)],
  'long, parted in the middle':s=>[...combed(s,0,.0115,4),...hanging(s,-.26,7)],
  ponytail:s=>combed(s),bun:s=>combed(s),braids:s=>combed(s,0),

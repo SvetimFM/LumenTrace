@@ -3,9 +3,9 @@
 // benches, walls. One goes up the street and one comes back beside it, so that
 // people keep to their side, and a pair of them is a round: nobody comes out of
 // nowhere, and nobody has a goal inside a post. Metres.
-import {gap,sidewalk,widthAt} from './junctions.js?v=1f299a82ae99'
-import {roomFor,clearOf,onRoad} from './traffic.js?v=1f299a82ae99'
-import {curbLine,drivePose,lanesOf} from './lanes.js?v=1f299a82ae99'
+import {gap,sidewalk,widthAt} from './junctions.js?v=a24778a34563'
+import {roomFor,clearOf,onRoad} from './traffic.js?v=a24778a34563'
+import {curbLine,drivePose,lanesOf} from './lanes.js?v=a24778a34563'
 const {abs,min,max,floor,round,atan2,hypot,sin,cos,sqrt,PI}=Math
 const sat=x=>min(1,max(0,x)),wrap=a=>a-2*PI*round(a/(2*PI))
 // Places across the pavement every quarter of a metre, from the kerb outwards.
@@ -492,7 +492,8 @@ export function planLaps(city,sample){
      continue
    }
    path.spans??=path.tx.filter(e=>e.bridge).map(e=>[e.d,e.d+e.l])
-   const narrow=i=>path.spans.some(p=>p[0]<i+7&&p[1]>i-7)&&widthAt(path,i)<7.8
+   const crossings=path.junctions.filter(j=>j.group>=4)
+   const narrow=i=>crossings.some(j=>i>j.at-gap(j,1)&&i<j.at+gap(j,-1))||path.spans.some(p=>p[0]<i+7&&p[1]>i-7)&&widthAt(path,i)<7.8
    for(const m of [1,-1]){
      const owner=2*path.index+(m>0?1:0),open=openings(city,path,m,sample,lanes,owner),there=[],back=[]
      const smooth=raw=>ease(city,path,m,open,raw,sample)

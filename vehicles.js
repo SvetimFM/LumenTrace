@@ -36,14 +36,15 @@
 //   wears            what the one who drives has on, and what the others have:
 //                    rows of `uniforms` in wardrobe.js
 // A new kind is a new row. Ids belong to saved scenes and are append-only.
-import {solidsOf,setPart,pulled,isBar,drawnAt} from './parts.js?v=1f299a82ae99'
-import {finishTone} from './facts.js?v=1f299a82ae99'
-import {substanceId} from './substance.js?v=1f299a82ae99'
-import {tip,pitched} from './solids.js?v=1f299a82ae99'
-import {bodyFrames,onSprings} from './sway.js?v=1f299a82ae99'
-import {driveOf,onLoop} from './chain.js?v=1f299a82ae99'
-import {hulls} from './hull.js?v=1f299a82ae99'
-import {moreRows,moreRims,morePlans} from './vehicles-more.js?v=1f299a82ae99'
+import {solidsOf,setPart,pulled,isBar,drawnAt} from './parts.js?v=a24778a34563'
+import {finishTone} from './facts.js?v=a24778a34563'
+import {substanceId} from './substance.js?v=a24778a34563'
+import {tip,pitched} from './solids.js?v=a24778a34563'
+import {bodyFrames,onSprings} from './sway.js?v=a24778a34563'
+import {driveOf,onLoop} from './chain.js?v=a24778a34563'
+import {hulls} from './hull.js?v=a24778a34563'
+import {waterBus,waterTaxi} from './venice-boats.js?v=a24778a34563'
+import {moreRows,moreRims,morePlans} from './vehicles-more.js?v=a24778a34563'
 const {abs,asin,atan2,cos,sin,hypot,max,min,sqrt,PI}=Math
 
 // What stands in a row in place of a substance: its two colours, its glass, its
@@ -109,6 +110,32 @@ const tyreOf=t=>{
 // They hand out blocks: a text, where it stands and how far it is stretched, and
 // for whatever moves by itself the axle it turns with or the section it is in.
 const each=(list,line)=>list.map(line).join('\n')
+// Plan of hull 101 at the gunwale. Taper the timber and the painted
+// strake together instead of running straight rails past the bow.
+const sandoloEdge=[[.579,-3.1],[.657,-1.60],[.661,.48],[.515,1.92],[.276,2.78],[.033,3.16]]
+const sandoloTrim=each(sandoloEdge.slice(1),([x,z],i)=>{
+ const [u,v]=sandoloEdge[i]
+ return `strut ${u} .478 ${v} ${x} .478 ${z} .028 walnut #673924 | @1
+   strut ${u*.984} .415 ${v} ${x*.984} .415 ${z} .013 paint #2d514e | @2`
+})
+// Shared by road and canal deliveries. Sizes are half extents, the
+// elevation is the surface underneath. Tape wraps over both short ends.
+function parcel(x,floor,z,w,h,l,tone=.5){
+ const y=floor+h,top=y+h
+ return `box ${x} ${y} ${z} ${w} ${h} ${l} cardboard ~${tone}
+   box ${x} ${top} ${z} .029 .002 ${l} plastic-gloss #ba854e @2
+   ${each([-1,1],s=>`box ${x} ${top-.052} ${z+s*l} .029 .054 .002 plastic-gloss #ba854e @3`)}
+   box ${x+w*.5} ${top} ${z-.05} .078 .002 .1 paint #ebebe2 @2
+   ${each([-.05,-.027,0],u=>`box ${x+w*.5+u} ${top+.002} ${z-.057} .006 .001 .068 paint #3e4241 @4`)}`
+}
+function tote(x,floor,z,w,h,l,colour){
+ const y=floor+h,top=y+h,plastic='plastic-matte #'+colour
+ return `box ${x} ${y} ${z} ${w} ${h} ${l} ${plastic}
+   box ${x} ${top-.02} ${z} ${w+.015} .022 ${l+.015} ${plastic} @1
+   box ${x} ${top+.002} ${z} ${w-.04} .004 ${l-.04} ${plastic} @2
+   ${each([-1,1],s=>`box ${x} ${top-.09} ${z+s*l} .084 .023 .003 ${dark} @2
+   ${each([-.75,0,.75],u=>`box ${x+s*w} ${y} ${z+u*l} .009 ${h*.85} .016 ${plastic} @3`)}`)}`
+}
 // A single seat ahead is the one of whoever drives.
 const alone=(seats,u)=>u<0&&!seats.some(o=>o[0]===-u)?' driver':''
 const plans={
@@ -158,7 +185,7 @@ const plans={
  // A cab over its axle, drawn 2 m wide with its front at 0, and what it carries. Where
  // somebody sits in it says where the wheel, the dashboard and the backrests are.
  // `nose`: where its front is, if something reaches beyond it.
- truck:({long,nose=long/2,cab,body,crew:[[,,,seat]]},at=(v,most=0)=>(min(seat+v,nose-most)-nose)*1.6/cab[2])=>[{by:[cab[0],cab[1]/2.28,cab[2]/1.6],at:[0,0,nose],text:`
+ truck:({long,nose=long/2,cab,column=.435,body,crew:[[,,,seat]]},at=(v,most=0)=>(min(seat+v,nose-most)-nose)*1.6/cab[2])=>[{by:[cab[0],cab[1]/2.28,cab[2]/1.6],at:[0,0,nose],text:`
    hull 0 0 0 - - - paint =truck-cab
    hull 0 0 0 - - - pane =truck-cab-cabin
    hull 0 0 0 - - - paint =truck-cab-roof
@@ -182,7 +209,7 @@ const plans={
    arm .64 1.36 .012 .12 1.48 .012 .008 rubber #0b0b0c +f @3
    box 0 1.3 -.75 .9 .01 .7 ${dark} @3
    box 0 1.33 ${at(.62,.24)} .9 .08 .17 ${dark} @3
-   log -.45 1.45 ${at(.435)} ${.22/cab[0]} .014 ${.22/cab[0]} helm o.88 t45 driver @3
+   log -.45 1.45 ${at(column)} ${.22/cab[0]} .014 ${.22/cab[0]} helm o.88 t45 driver @3
    hull .45 1.42 ${at(-.28)} .24 .36 ${.144/cab[2]} leather-black =backrest r180 t9 | @3`},{text:body}],
 
  // Buses. A coach is one stiff piece of one, from where it begins to where it
@@ -406,7 +433,7 @@ const rows=[
   seats:[[-.6,1.46,2.43,.26]],dash:[1.5,3.46],plates:[.72,.72],crew:[['drive',-.6,1.14,2.7]],
   extra:`box .002 .66 -.9 3.2 .05 .02 aluminium +s | @1
    box .002 2.86 -.9 3.2 .03 .012 aluminium +s | @2`},
- {id:19,name:'box-truck',label:'Box truck',long:6.7,wide:2.25,high:3.3,base:4.0,front:2.32,axles:[[2.32,1],[-1.68,0,1]],tyre:'205/75 R16',rim:'truck',plan:'truck',cab:[1.0,2.28,1.7],
+ {id:19,name:'box-truck',label:'Box truck',long:6.7,wide:2.25,high:3.3,base:4.0,front:2.32,axles:[[2.32,1],[-1.68,0,1]],tyre:'205/75 R16',rim:'truck',plan:'truck',cab:[1.0,2.28,1.7],column:.415,
   source:'A 3.5 tonne Luton box: 6700 x 2250 x 3300 mm, wheelbase 4000 mm (vandimensions.com)',crew:[['drive',-.45,1.1,2.45],['sit*',.45,1.1,2.45]],
   body:`box 0 2.09 -.9 1.125 1.21 2.45 paint2
    box 0 2.87 2.12 1.115 .43 .6 paint2 @1
@@ -598,36 +625,8 @@ const rows=[
    beam 0 .15 .22 0 .24 .4 .05 ${dark} d.03
    hull 0 .27 -.47 .045 .012 .13 ${black} =pillow t14 @1
    led 0 .23 -.575 .03 .014 .01 tail`},
- {id:33,name:'vaporetto',wears:['boatman'],label:'Water bus',halts:true,top:3.1,long:23.93,wide:4.22,high:3.3,plan:'boat',floor:1.06,wake:1,
-  source:'Vaporetto of series 90: 23.93 x 4.22 m (Wikipedia). The height above the water is assumed',
-  crew:[['steer',0,1.06,4.86],['sit*',1.25,1.5,8.95],['sit*',-1.25,1.5,8.15],['sit*',.75,1.5,-5.45],['sit*',-1.25,1.5,-6.35],['sit*',.75,1.5,-7.25],['ride*',1.2,1.06,2.6],['ride*',-1.0,1.06,1.6],['ride*',.3,1.06,.7],['ride*',-1.4,1.06,-.9],['ride*',1.3,1.06,-1.8],['ride*',.4,1.06,3.6]],
-  body:`hull 0 .22 0 2.05 .78 11.965 paint =ferry
-   box 0 .72 .2 2.1 .06 9.4 ${black}
-   hull 0 1.01 0 1.98 .05 11.6 decking #7f8a8c =ferry @1
-   hull 0 2.1 7.9 1.8 1.05 2.5 pane =ferry
-   hull 0 1.35 7.9 1.84 .36 2.54 paint2 =ferry
-   hull 0 2.1 -6.6 1.8 1.05 3.0 pane =block
-   box 0 1.35 -6.6 1.84 .36 3.04 paint2
-   hull 0 3.2 -.4 2.05 .075 9.9 paint2 =ferry
-   box 0 3.11 -.4 1.95 .03 9.2 paint2 @1
-   hull 0 2.49 5.0 1.35 .68 .55 pane =cab-glass @1
-   box 0 1.4 5.0 1.4 .45 .6 paint2 @1
-   log 0 1.98 5.24 .2 .013 .2 helm o.88 t40 @3
-   ${each([8.6,7.7,6.8,5.9,-4.1,-5.1,-6.1,-7.1,-8.1,-9.1],z=>`box 1.815 2.4 ${z} .02 .74 .05 paint2 | @1`)}
-   box 1.1 2.4 10.0 .04 .74 .03 paint2 | @1
-   ${each([3.9,2.2,.4,-1.5,-3.2],z=>`rod 1.9 2.05 ${z} .035 1.08 .035 stainless-steel | @1`)}
-   bar 1.92 1.95 -1.2 .02 .001 .02 stainless-steel @4
-   log 1.93 1.98 -2.3 .02 .9 .02 stainless-steel | @2
-   log 1.93 1.6 -2.3 .015 .9 .015 stainless-steel | @2
-   log 1.93 1.98 1.3 .02 .85 .02 stainless-steel | @2
-   ${each([9.0,8.2,-5.4,-6.3,-7.2,-8.1],z=>`hull 1.05 1.42 ${z} .55 .08 .22 plastic-gloss #a9763f =seat | @2
-   hull 1.05 1.75 ${z-.24} .55 .3 .04 plastic-gloss #a9763f =backrest r180 | @2`)}
-   led .8 3.06 -6.6 .06 .012 2.4 inside | @1
-   led .8 3.06 8.0 .06 .012 1.6 inside | @1
-   led .5 3.3 6.2 .06 .05 .05 head |
-   led 0 1.3 -11.2 .05 .05 .03 tail
-   ${each([7,3,-1,-5],z=>`bar 2.1 .55 ${z} .13 .06 .13 rubber #141517 o.5 | @2`)}`},
- {id:34,name:'gondola',wears:['gondolier'],label:'Gondola',top:1.1,long:11.03,wide:1.4375,high:1.7,plan:'boat',oar:[.7,.97,-2.8],floor:.535,wake:.15,
+ waterBus,
+ {id:34,name:'gondola',wears:['gondolier'],label:'Gondola',top:1.1,long:11.03,wide:1.4375,high:1.7,plan:'boat',oar:[.7,1.28,-2.8],floor:.535,wake:.15,
   source:'A gondola: 11.03 m overall, 1.4375 m wide (veniceboats.com). The height of the iron is assumed',
   crew:[['row',-.14,.75,-3.55],['sit*',.26,.68,-.57],['sit*',-.26,.68,-.57],['sit*',.4,.72,.6]],
   body:`hull 0 0 0 - - - plastic-gloss #0c0c0e =gondola
@@ -650,49 +649,51 @@ const rows=[
    hull 0 1.5 5.36 .013 .2 .15 aluminium #d3d7da =pillow t14
    ${each([0,1,2,3,4,5],i=>`box 0 ${(.87+i*.088).toFixed(3)} 5.45 .012 .027 .065 aluminium #d3d7da @2`)}
    box 0 1.31 5.25 .012 .027 .07 aluminium #d3d7da @2
-   arm .62 .5 -2.9 .7 .95 -2.8 .035 walnut #5a3420 @1`},
- {id:35,name:'water-taxi',wears:['boatman'],label:'Water taxi',top:2.8,long:9.3,wide:2.25,high:1.75,plan:'boat',floor:.53,wake:1,
-  source:'Electric water taxi of Venice: 9.30 x 2.25 m (boatingnz.co.nz). The height above the water is assumed',
-  crew:[['steer',-.3,.36,.86],['sit*',.55,.82,-3.68],['sit*',-.5,.82,-3.68],['sit*',.6,.72,-1.0]],
-  body:`hull 0 .22 0 1.09 .56 4.65 walnut #6b3216 =launch
-   hull 0 .74 0 1.125 .035 4.63 plastic-gloss #f2efe6 =launch
-   hull 0 .785 2.55 .84 .012 1.95 teak #b5814a =launch
-   hull 0 1.24 -.85 .92 .48 1.55 pane =cab-glass
-   box 0 .92 -.85 .94 .16 1.57 walnut #7a3a1a
-   hull 0 1.71 -.9 .97 .035 1.62 plastic-gloss #f2efe6 =octagon
-   ${each([-2.3,-1.5,-.7,.05],z=>`box .9 1.35 ${z} .02 .36 .035 walnut #7a3a1a | @1`)}
-   hull 0 1.05 1.75 .84 .24 .035 pane =block t-24 @1
-   box 0 .95 1.45 .8 .1 .2 walnut #7a3a1a @1
-   log -.3 1.26 1.2 .17 .012 .17 helm o.86 t30 @3
-   box 0 .8 .98 .62 .006 .26 plastic-matte #050506 @1
-   box 0 .5 -3.2 .85 .03 1.0 teak #b5814a @1
-   hull 0 .72 -3.6 .8 .1 .28 leather-brown #e9e2d2 =seat @1
-   hull 0 1.0 -3.9 .8 .22 .07 leather-brown #e9e2d2 =backrest r180 @1
-   rod 0 1.25 -4.5 .012 .5 .012 chrome @2
-   led .5 .72 4.0 .03 .03 .03 head |
-   led 0 .85 -4.62 .04 .03 .02 tail
-   ${each([1.6,-1,-3],z=>`limb 1.17 .42 ${z} .07 .2 .07 plastic-gloss #f2efe6 | @2`)}`},
- {id:36,name:'cargo-boat',wears:['boatman'],label:'Cargo boat',top:2.2,long:7.4,wide:1.85,high:1.51,plan:'boat',wake:.7,
+   arm .62 .5 -2.9 .7 1.25 -2.8 .035 walnut #5a3420 @1
+   arm .7 1.22 -2.8 .705 1.37 -2.72 .023 walnut #70492c @2
+   arm .7 1.22 -2.8 .69 1.32 -2.88 .022 walnut #70492c @2`},
+ waterTaxi,
+ {id:36,name:'cargo-boat',wears:['boatman'],label:'Cargo boat',top:2.2,long:7.4,wide:1.85,high:1.51,plan:'boat',floor:.718,wake:.7,
   source:'Mototopo: 7.40 x 1.85 m (Padiglione delle Navi, Venice). The height above the water is assumed',
-  crew:[['steer',.05,.4,-2.72]],
+  crew:[['steer',.05,.718,-2.72]],
   body:`hull 0 .2 0 .9 .5 3.7 paint =launch
    hull 0 .67 0 .925 .04 3.69 pine #8a5a33 =launch
-   box 0 .68 .5 .72 .02 2.0 decking #77685a @1
-   box -.3 .95 1.5 .36 .26 .4 cardboard
-   box .38 .9 1.35 .3 .2 .34 cardboard ~.7
-   box .1 1.35 1.45 .34 .16 .32 cardboard ~.3
-   box -.3 .9 .5 .32 .2 .4 plastic-matte #3f6b4a
-   box .38 1.0 .45 .3 .3 .38 pine #b98c55
-   box -.1 .85 -.6 .5 .16 .4 plastic-matte #2f5f8d
-   box .3 1.15 -.62 .26 .14 .3 cardboard ~.5 @1
-   box 0 .95 -2.1 .5 .28 .16 paint2
-   log 0 1.3 -2.3 .16 .012 .16 helm o.86 t40 @3
+   hull 0 .51 0 .913 .055 3.705 rubber #262724 =launch @1
+   beam .75 .752 -3.57 .875 .752 .51 .042 teak #814320 | @1
+   beam .875 .752 .51 .685 .752 2.14 .042 teak #814320 | @1
+   beam .685 .752 2.14 .355 .752 3.12 .042 teak #814320 | @1
+   beam .355 .752 3.12 0 .752 3.64 .042 teak #814320 | @1
+   box 0 .751 -3.58 .77 .04 .044 teak #814320 @1
+   ${each([.095,.285,.475,.665],x=>`box ${x} .71 -.79 .003 .001 2.67 paint #352d26 | @3`)}
+   ${parcel(-.33,.71,1.5,.33,.24,.4)}
+   ${parcel(.35,.71,1.35,.31,.24,.34,.7)}
+   ${parcel(.06,1.19,1.45,.34,.16,.32,.3)}
+   ${tote(-.34,.71,.5,.32,.2,.4,'3f6b4a')}
+   ${parcel(.38,.71,.45,.3,.3,.38,.64)}
+   ${tote(-.08,.71,-.58,.54,.16,.4,'2f5f8d')}
+   ${parcel(.15,1.038,-.62,.26,.14,.3)}
+   ${each([-1,1],s=>`beam ${s*.78} .746 -.62 ${s*.54-.08} 1.054 -.62 .011 cotton #ce8124 d.023 @2`)}
+   box -.36 1.057 -.62 .29 .009 .023 cotton #ce8124 @2
+   beam -.07 1.056 -.62 -.08 1.335 -.62 .011 cotton #ce8124 d.023 @2
+   box .15 1.335 -.62 .23 .009 .023 cotton #ce8124 @2
+   beam .38 1.336 -.62 .46 1.054 -.62 .011 cotton #ce8124 d.023 @2
+   box 0 1.08 -2.1 .46 .37 .16 paint2
+   box 0 1.45 -2.1 .49 .025 .18 teak #84563d @1
+   box .23 1.49 -2.14 .12 .03 .1 ${dark} t-23 @2
+   strut .05 1.39 -2.1 .05 1.618 -2.32 .034 stainless-steel @2
+   log .05 1.618 -2.32 .16 .012 .16 helm o.86 t40 @2
+   bar .05 1.618 -2.32 .154 .009 .009 stainless-steel @3
    box 0 .712 -2.72 .5 .006 .4 plastic-matte #050506 @1
-   rod .72 .95 -3.3 .016 .24 .016 stainless-steel | @2
-   bar 0 1.18 -3.3 .016 .72 .016 stainless-steel @2
+   rod .69 1.014 -3.36 .016 .304 .016 stainless-steel | @2
+   bar 0 1.318 -3.36 .016 .69 .016 stainless-steel @2
+   bar 0 1.05 -3.36 .012 .69 .012 stainless-steel @2
+   ${each([3.02,-3.25],z=>`rod 0 .769 ${z} .032 .063 .032 bronze @2
+   bar 0 .826 ${z} .018 .116 .018 bronze @2`)}
    led .4 .62 3.0 .03 .03 .03 head |
    led 0 .8 -3.68 .04 .03 .02 tail
-   ${each([1.6,-.4,-2.4],z=>`bar .96 .4 ${z} .16 .05 .16 rubber #141517 o.5 | @2`)}`},
+   ${each([[.85,1.6],[.961,-.4],[.917,-2.4]],([x,z])=>`bar ${x} .4 ${z} .16 .05 .16 rubber #141517 o.52 | @1
+   strut ${x+.022} .495 ${z} ${x-.095} .789 ${z+.04} .016 cotton #ddcaa3 | @2
+   strut ${x-.095} .789 ${z+.04} ${x-.155} .725 ${z+.055} .013 cotton #ddcaa3 | @3`)}`},
  {id:37,name:'kei-truck',label:'Kei truck',long:3.395,wide:1.475,high:1.765,base:1.905,front:1.03,tyre:'145/80 R12',rim:'steel',plan:'truck',cab:[.735,1.76,1.36],
   source:'Suzuki Carry: 3395 x 1475 x 1765 to 1885 mm, wheelbase 1905 mm (Wikipedia)',crew:[['drive',-.34,.72,.88]],
   body:`box 0 .67 -.7 .73 .03 1.0 paint
@@ -704,9 +705,9 @@ const rows=[
    led .5 .56 -1.695 .035 .035 .012 stop | @1
    led .7 .56 -1.695 .03 .035 .012 turn | @1
    led 0 .5 -1.69 .1 .1 .006 plate @1
-   box -.3 .9 -.3 .3 .2 .3 cardboard
-   box .32 .86 -.35 .28 .16 .4 plastic-matte #3a6ea5
-   box -.25 .84 -1.1 .34 .14 .35 cardboard ~.7 @1`},
+   ${parcel(-.3,.7,-.3,.3,.2,.3)}
+   ${tote(.32,.7,-.35,.28,.16,.4,'3a6ea5')}
+   ${parcel(-.25,.7,-1.1,.34,.14,.35,.7)}`},
  {id:38,name:'ambulance-box',wears:['medic','medic'],label:'Ambulance',like:'pickup',long:6.96,wide:2.413,high:2.692,base:4.01,front:2.55,tyre:'225/75 R16',rim:'steel',
   source:'Type III ambulance on a Ford E-450: 271 to 278 x 95 x 106 in, wheelbase 158 in (Demers MX 164, penncare.net)',
   by:[1,1,1],at:[0,0,.54],crew:[['drive',-.42,.84,.76],['sit*',.42,.84,.76]],
@@ -728,18 +729,45 @@ const rows=[
   source:'New Flyer Xcelsior, 40 foot: 41 ft x 102 in x 10 ft 6 in, wheelbase 283.75 in (Wikipedia)',
   coaches:[{long:12.5,high:3.2,by:[1.016,1,1],face:'{bus}',back:true,pillars:[4.5,2.9,1.6,.9,-.6,-2.1,-3.6,-5.0],doors:[[5.25,.6],[.2,.62]],benches:[[2.6],[1.7],[-1.0],[-1.9],[-2.8,.7],[-3.7,.7],[-4.6,.7],[-5.3,.7]]}],
   crew:[['drive',-.62,.98,5.03],['sit*',.86,.96,2.54],['sit*',-.86,.96,1.64],['sit*',-.62,.96,-1.06],['sit*',.86,.96,-1.96],['sit*',-.86,1.3,-2.86],['sit*',.62,1.3,-3.76],['sit*',-.86,1.3,-4.66],['ride*',.45,.38,.1],['ride*',-.4,.38,.7]]},
- {id:41,name:'sandolo',label:'Rowing boat',top:1.3,long:6.47,wide:1.35,high:.47,plan:'boat',oar:[.62,.78,-1.75],floor:.33,wake:.1,
+ {id:41,name:'sandolo',label:'Rowing boat',top:1.3,long:6.47,wide:1.35,high:.47,plan:'boat',oar:[.62,1.08,-1.75],floor:.466,wake:.1,
   source:'Sandolo: 6.47 x 1.35 m (Padiglione delle Navi, Venice). The height above the water is assumed',
-  crew:[['row',-.14,.47,-2.35]],
+  crew:[['row',-.14,.47,-2.35],['sit*',0,.848,.56]],
   body:`hull 0 .14 0 .655 .32 3.235 paint =launch
    hull 0 .44 0 .675 .025 3.2 paint2 =launch
+   ${sandoloTrim}
    hull 0 .455 -.2 .52 .012 2.2 pine #8a6a48 =octagon @1
-   box 0 .47 .6 .56 .02 .1 pine #a47c50 @1
+   ${each([.085,.258,.431],x=>`box ${x} .467 -.3 .083 .003 1.48 pine ${x===.258?'#ad8256':'#b48a60'} | @2`)}
+   box 0 .476 1.34 .52 .016 .051 walnut #694228 @2
+   box 0 .477 1.92 .45 .013 .083 walnut #785533 @2
+   hull 0 .474 2.31 .345 .012 .285 pine #996f48 =octagon @2
+   rod 0 .536 2.58 .033 .071 .033 brass @2
+   strut -.094 .589 2.58 .094 .589 2.58 .022 brass @3
+   strut .066 .49 2.36 .028 .515 2.58 .013 cotton #e0c78d @3
+   ${each(Array.from({length:12},(_,i)=>i),i=>{
+      const at=t=>[.093*Math.cos(t*Math.PI/6),.501+.002*t,2.237+.139*Math.sin(t*Math.PI/6)].map(v=>v.toFixed(4)).join(' ')
+      return `strut ${at(i)} ${at(i+1)} .014 cotton #d8bd8b @3`
+   })}
+   box 0 .826 .56 .5 .022 .136 pine #a47c50 @1
+   box 0 .824 .425 .493 .019 .006 walnut #593923 @2
+   rod .368 .848 .56 .012 .003 .012 brass | @3
+   box .37 .64 .56 .024 .174 .105 pine #7d5630 | @1
+   box 0 .52 .56 .44 .035 .076 pine #865b35 @2
    box 0 .47 -.7 .56 .02 .1 pine #a47c50 @1
    hull 0 .455 -2.4 .4 .015 .62 pine #a47c50 =octagon @1
-   hull .6 .6 -1.75 .035 .17 .09 walnut #5a3420 =cab-glass @2
+   hull .607 .748 -1.75 .035 .305 .072 walnut #5a3420 =cab-glass @1
+   arm .615 1.02 -1.75 .624 1.17 -1.67 .021 walnut #70492c @2
+   arm .615 1.02 -1.75 .62 1.12 -1.83 .021 walnut #70492c @2
    arm -.35 .52 1.6 -.3 .5 -2.0 .022 pine #b98c55 @2
-   box 0 .56 -3.1 .16 .2 .1 ${black} @1`},
+   strut -.565 .478 -3.1 .565 .478 -3.1 .033 walnut #64381b @1
+   hull 0 .482 -2.99 .50 .018 .155 walnut #86502c =octagon @1
+   box 0 .508 -2.97 .14 .011 .061 brass #a2763e @2
+   rod .062 .551 -2.97 .021 .038 .021 brass | @2
+   strut -.154 .586 -2.97 .154 .586 -2.97 .022 brass @2
+   strut -.44 .49 -2.91 -.5 .49 -2.48 .025 walnut #845235 | @2
+   box .25 .28 -3.224 .21 .025 .012 paint2 | @3
+   rod .34 .507 -3.03 .014 .008 .014 stainless-steel | @3
+   ${each([0,1],i=>`strut -.107 ${.537+i*.023} -3 .107 ${.557+i*.023} -2.945 .012 cotton #ecdbac @3`)}
+   strut .082 .523 -2.974 .456 .476 -2.746 .012 cotton #ecdbac @3`},
  // What people push and pull on the pavement. The origin is where company.js puts it:
  // below its middle, and below the hips of whoever sits in a wheelchair. hold: where
  // the wrists of the left and the right hand are. pull: the middle of a handle that
@@ -802,6 +830,14 @@ export function asVehicle(r){
 }
 for(const r of [...rows,...moreRows])vehicles[r.id]=asVehicle(r)
 export const vehicleId=name=>vehicles.findIndex(r=>r?.name===name)
+// The contact patch and the model share an axle. Steering, twin tyres,
+// open wheels and single-track vehicles all use the same dimensions here.
+export function tyrePatch(r,axle){
+ const [z,steer,twin,,,,apart,broad=r.wheel.w]=axle
+ const single=r.plan==='cycle',half=broad/2*(twin?2.1:1)
+ const arch=r.arch!==false&&r.bare!==true&&!(z>r.bare)&&r.plan!=='hitch'&&!single&&r.plan!=='tram'&&r.plan!=='cart'&&(r.plan!=='truck'||steer)
+ return {half,arch,out:single?0:apart??r.wide/2-half-(arch?-.014:r.plan==='tram'?.12:r.plan==='cart'?0:.02)}
+}
 // The same solids in another size, somewhere else, or turned round with two
 // numbers below zero. What lay on a slope lies on it still.
 function placed(parts,[a,b,c]=[1,1,1],[x,y,z]=[0,0,0]){
@@ -941,11 +977,11 @@ export function templateOf(id,country='us',hand=-1,make=true){
  for(const text of [r.extra,r.dress?.[country]??r.dress?.us])if(text)take(solidsOf(say(text),roles,body))
  // Wheels: the arch in the body, the tyre and its rim. A cycle has one on each
  // axle, everything else two, or four of them close together.
- const {r:R0,w:tread,rim}=r.wheel??{},single=r.plan==='cycle',wide=r.wide/2
- for(const [z,steer,twin,section=0,own,rimOf=r.rim,apart,broad=tread] of !r.wheel?[]:r.axles??[[r.front,1],[r.front-r.base,0]]){
+ const {r:R0,rim}=r.wheel??{},single=r.plan==='cycle',wide=r.wide/2
+ for(const axle of !r.wheel?[]:r.axles??[[r.front,1],[r.front-r.base,0]]){
    // The arch lies in the skirt of the body. Behind the cab of a lorry there is
    // none, and a streetcar keeps its wheels to itself.
-   const R=own??R0,half=broad/2*(twin?2.1:1),arch=r.arch!==false&&r.bare!==true&&!(z>r.bare)&&r.plan!=='hitch'&&!single&&r.plan!=='tram'&&r.plan!=='cart'&&(r.plan!=='truck'||steer),out=apart??wide-half-(arch?-.014:r.plan==='tram'?.12:r.plan==='cart'?0:.02)
+   const [z,steer,,section=0,own,rimOf=r.rim,apart]=axle,R=own??R0,{half,arch,out}=tyrePatch(r,axle)
    if(arch)for(const s of [-1,1])take(solidsOf(`hull ${s*(wide-.053)} ${(2*R+.235)/2} ${z} .054 ${(2*R-.165)/2} ${R+.045+.02*R} plastic-matte #050506 =arch @1`),{section})
    for(const s of single||apart===0?[1]:[-1,1]){
      axles.push({at:[single?0:s*out,R,z],steer,rise:0,r:R,section,...(r.retracts&&{folds:true})})
@@ -989,8 +1025,20 @@ export function templateOf(id,country='us',hand=-1,make=true){
  // What is over their heads: nobody sits higher than that lets them.
  // What is behind them, a headrest or the wall of a cab, keeps them from leaning back.
  for(const c of crew){
-   const all=r.plan==='cycle'||r.plan==='boat'?[]:list.filter(p=>p.job!==3)
-   c.roof=min(Infinity,...all.flatMap(({q})=>[-.09,.09].flatMap(u=>[-.3,-.1].map(v=>underside(q,c.u+u,c.v+(c.turn?-v:v))))).filter(y=>y>c.y+.7))
+   // A pole in front of a standing place, at the width of a shoulder.
+   // Read it directly from the drawing so the hand follows any resize.
+   if(c.act==='ride'&&!c.turn){
+     let best=.15
+     for(const {q} of list){
+       if(q[3]!==22||(q[11]&3)||q[15]<.9999||q[4]>.035||q[1]-q[5]>c.y+1||q[1]+q[5]<c.y+1.72)continue
+       const u=q[0]-c.u,v=q[2]-c.v,d=hypot(abs(u)-.32,v-.29)
+       if(d<best){best=d;c.post=[u,v]}
+     }
+   }
+   const all=r.plan==='cycle'||r.plan==='boat'&&!/ride|steer/.test(c.act)?[]:list.filter(p=>p.job!==3)
+   // The helmsman stands ahead of the saloon and leans into the wheel.
+   const above=c.act==='steer'?[0,.16]:c.act==='ride'?[-.1,.1]:[-.3,-.1]
+   c.roof=min(Infinity,...all.flatMap(({q})=>[-.09,.09].flatMap(u=>above.map(v=>underside(q,c.u+u,c.v+(c.turn?-v:v))))).filter(y=>y>c.y+.7))
    c.wall=c.turn?-Infinity:max(-Infinity,...all.flatMap(({q})=>[-.05,.05].flatMap(u=>[.7,.78,.86].map(y=>front(q,c.u+u,min(c.y+y,c.roof-.03))))).filter(v=>v<c.v-.1))
  }
  t={row:r,flaked:r.plan==='car'||r.plan==='cycle',crew,ride:r.ride,hand,axles,hinges:r.hinges??[],lights,helm,...packed(list,axles),signs,country,plate,written:new Map(),bones:r.standing?.(r),coat:r.coat}

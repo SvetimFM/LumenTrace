@@ -1,17 +1,18 @@
-export {wildlife,insectPose} from './flight.js?v=1f299a82ae99'
-import {onWalk,shoreline,plantBeds} from './seasons.js?v=1f299a82ae99'
-import {lotSeed} from './architecture.js?v=1f299a82ae99'
-import {grounds} from './facts.js?v=1f299a82ae99'
-import {rng} from './world.js?v=1f299a82ae99'
-import {urbanHabitat,pairBlooms,polyBounds,lawnsOf,covered} from './habitat.js?v=1f299a82ae99'
-import {phenology} from './canopy.js?v=1f299a82ae99'
-import {heightAt} from './ground.js?v=1f299a82ae99'
-import {coverAt,settlement} from './land-cover.js?v=1f299a82ae99'
+import {riverbanks} from './riverbanks.js?v=a24778a34563'
+export {wildlife,insectPose} from './flight.js?v=a24778a34563'
+import {onWalk,shoreline,plantBeds} from './seasons.js?v=a24778a34563'
+import {lotSeed} from './architecture.js?v=a24778a34563'
+import {grounds} from './facts.js?v=a24778a34563'
+import {rng} from './world.js?v=a24778a34563'
+import {urbanHabitat,pairBlooms,polyBounds,lawnsOf,covered} from './habitat.js?v=a24778a34563'
+import {phenology} from './canopy.js?v=a24778a34563'
+import {heightAt} from './ground.js?v=a24778a34563'
+import {coverAt,settlement} from './land-cover.js?v=a24778a34563'
 
 const {PI,cos,sin,max,min,round,hypot,abs,atan2}=Math, TAU=2*PI
 // Vegetation is generated on the district worker. It never takes space
 // reserved for roads, buildings, terrain or the dynamic object editor.
-export function createHabitat(A,box,g,s,view,limit,stats){
+export function createHabitat(A,box,g,s,view,limit,stats,level){
  if(g.field==='orbit'||g.gates||g.biome==='sea'||g.ground?.code===4)return null
  const {ox=0,oz=0,field}=g,desert=field==='canyon'||g.biome==='arid',lake=field==='alpine'
  const wild=g.ground?settlement(g,view.x,view.z)<=.2:lake||desert||!!g.wild||!!g.synthetic
@@ -23,7 +24,7 @@ export function createHabitat(A,box,g,s,view,limit,stats){
  const dormant=!(desert||leafAmount>.05||bloom>.15)
  const warm=desert?1:max(bloom,leafAmount*(1-fall))
  const barren=wild&&!field&&(abs(g.lat)>68||g.relief?.base>g.relief?.snow)
- const gardens=plantBeds(A,box,g,s,view,end-370,!barren&&!dormant&&warm>.04)
+ const gardens=plantBeds(A,box,g,s,view,end-370,!barren&&!dormant&&warm>.04,level)
  const px=view.pixels,camX=view.x+ox,camZ=view.z+oz
  const houses=polyBounds(g.buildings),lots=polyBounds(grounds(g).filter(([,,base])=>!base)),pools=polyBounds(g.water)
  const footprint=(x,z,r=0)=>covered(lots,x,z,r)
@@ -214,5 +215,6 @@ export function createHabitat(A,box,g,s,view,limit,stats){
    f.y+=highest
  }
  stats.plants=A.length-start
+ if(g.current)stats.banks=riverbanks(A,box,g,s,view,min(1490,limit-A.length-7600),warm)
  return {nectar,links:pairBlooms(nectar),flocks,wild,desert,warm,patches:gardens}
 }

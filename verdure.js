@@ -1,15 +1,15 @@
 // What grows close to the ground and on walls, and what the trees drop: hedges, beds,
 // climbers, weeds and fallen leaves. Each is one box full of leaves (type 9, theme
 // 130), which the kernels fill cell by cell (optics/verdure.wgsl).
-import {phenology} from './canopy.js?v=1f299a82ae99'
-import {lotSeed} from './architecture.js?v=1f299a82ae99'
-import {countryOf} from './things.js?v=1f299a82ae99'
-import {cultureAt} from './cultures.js?v=1f299a82ae99'
-import {polyBounds,covered} from './habitat.js?v=1f299a82ae99'
-import {inside} from './mapdata.js?v=1f299a82ae99'
-import {readWall} from './solids.js?v=1f299a82ae99'
-import {wears,autumnOf} from './leaves.js?v=1f299a82ae99'
-import {substanceId} from './substance.js?v=1f299a82ae99'
+import {phenology} from './canopy.js?v=a24778a34563'
+import {lotSeed} from './architecture.js?v=a24778a34563'
+import {countryOf} from './things.js?v=a24778a34563'
+import {cultureAt} from './cultures.js?v=a24778a34563'
+import {polyBounds,covered} from './habitat.js?v=a24778a34563'
+import {inside} from './mapdata.js?v=a24778a34563'
+import {readWall} from './solids.js?v=a24778a34563'
+import {wears,autumnOf} from './leaves.js?v=a24778a34563'
+import {substanceId} from './substance.js?v=a24778a34563'
 const {min,max,round,floor,hypot,atan2,abs}=Math
 const clamp=v=>min(1,max(0,v))
 
@@ -245,9 +245,11 @@ export function climb(A,box,g,date,view,limit,reach=80){
 
 // Weeds in the joints: at the foot of a wall, where nobody treads and the rain runs down, and
 // about the foot of street trees. They sprout in April and the frost takes most of them.
+// Even a 14 cm tuft still occupies two pixels at 64 m on a 960 px focal
+// plane. Keep those across a square, always giving the nearest walls priority.
 // How many metres of wall in a hundred have them, by country, is assumed.
 const joints={uk:.3,fr:.26,us:.3,it:.4,jp:.14}
-export function weeds(A,box,g,date,view,{trees=[],level=()=>0,onWay=()=>false,limit=160,reach=34}={}){
+export function weeds(A,box,g,date,view,{trees=[],level=()=>0,onWay=()=>false,limit=160,reach=64}={}){
  const {day}=phenology(date,g.lat??45),grown=clamp((day-95)/45)*(1-.8*clamp((day-300)/40)),cover=.1+.5*grown,rows=[]
  const share=(joints[countryOf(cultureAt(g.lat,g.lon))]??.28)*(.35+.65*grown),doors=doorsOf(g),wet=polyBounds(g.water),walls=polyBounds(g.buildings)
  for(const {q,n} of feet(A,g,view,reach,()=>true)){

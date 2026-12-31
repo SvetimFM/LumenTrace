@@ -60,12 +60,31 @@ fn blurAt(p:vec2i)->f32{
 
 @group(0) @binding(4) var borderMap:texture_2d<f32>;
 // optics/sight.py: where the border of the surface in a pixel crosses its row
-// (x) or its column (y), -1 to 1 pixel from the middle. 0 for no border.
-fn borderAt(p:vec2i)->vec2f{
- let code=round(255.*textureLoad(borderMap,p,0).x);
- if(code==0.){return vec2f(0.);}
- if(code<128.){return vec2f(.0001+(code-64.)/63.,0.);}
- return vec2f(0.,.0001+(code-191.)/63.);
+// (x) or its column (y), with a slope when available.
+// A straight boundary contributes to the sample that owns it
+// and to its neighbour. With a tilted edge an extra triangular
+// area lies on both sides of the pixel boundary. The terms are
+// equal, preserving the net coverage across the two pixels.
+fn edgeArea(code:vec2f,next:bool)->vec2f{
+ if(code.x==0.){return vec2f(0.);}
+ let row=code.x<128.;
+ let t=(code.x-select(191.,64.,row))/63.;
+ var way=sign(t+.0001);
+ var at=abs(t+.0001)-.5;
+ var tip=0.;
+ if(code.y>0.){
+   let positive=code.y>=128.;
+   let slope=abs(code.y-select(64.,191.,positive))/63.;
+   way=select(-1.,1.,positive);
+   at=abs(t)-.5;
+   let leg=max(0.,.5*slope-abs(at));
+   tip=.5*leg*leg/max(.00001,slope);
+ }
+ let amount=way*(max(0.,select(-at,at,next))+tip);
+ return select(vec2f(0.,amount),vec2f(amount,0.),row);
+}
+fn borderAt(p:vec2i,next:bool)->vec2f{
+ return edgeArea(round(255.*textureLoad(borderMap,p,0).xy),next);
 }
 // optics/iris.wgsl: what lies behind the plane of focus and what lies in front
 // of it, each blurred by the iris, at a quarter of the scale.
@@ -100,6 +119,7 @@ fn alphaOf(s:Ledger,chance:vec3f)->f32{
 }
 var<private> sun:vec3f;
 var<private> tm:f32;
+const quick=true;
 fn hash32(input:u32)->u32{
  var a=input;a^=a>>16u;a*=0x7feb352du;a^=a>>15u;a*=0x846ca68bu;return a^(a>>16u);
 }
@@ -108,10 +128,16 @@ fn units(j:vec4u)->vec4f{
  var a=j;a^=a>>vec4u(16u);a*=0x7feb352du;a^=a>>vec4u(15u);a*=0x846ca68bu;return vec4f((a^(a>>vec4u(16u)))>>vec4u(8u))/16777216.;
 }
 fn rgb(j:u32)->vec3f{return vec3f(u[j],u[j+1u],u[j+2u]);}
+fn sq(x:f32)->f32{return x*x;}
+const cornerX=vec4u(0,0,1,1);
+const cornerY=vec4u(0,1,0,1);
 fn noise(v:vec2f,m:u32)->f32{
- let i=vec2i(floor(v));let q=smoothstep(vec2f(0),vec2f(1),fract(v));
- let k=u32(i.y)*83839u+u32(u[0]);let a=k+(u32(i.x)&(m-1u));let b=k+((u32(i.x)+1u)&(m-1u));
- let w=units(vec4u(a,a+83839u,b,b+83839u));let e=mix(w.xy,w.zw,q.x);
+ let cell=vec2u(vec2i(floor(v)));
+ let x=(cell.x+cornerX)&vec4u(m-1u);
+ let y=(cell.y+cornerY)*83839u;
+ let w=units(x+y+u32(u[0]));
+ let q=smoothstep(vec2f(0),vec2f(1),fract(v));
+ let e=mix(w.xy,w.zw,q.x);
  return mix(e.x,e.y,q.y);
 }
 fn linkedLaunch()->bool{
@@ -134,6 +160,21 @@ var<private> sunlight:vec3f;
 fn sunHeight()->f32{return select(u[4],u[2315],u[2314]>0.);}
 fn byHeat()->bool{return u[2168]==1.;}
 fn byFlash()->bool{return u[2168]==4.;}
+fn lightsAt(pos:vec3f)->vec3u{
+ let n=u32(u[53]);let head=u32(u[1395]);
+ if(head==0u||u[1401]!=u[53]){return vec3u(0u,n,n);}
+ let dim=vec2i(i32(u[1398]),i32(u[1399]));
+ let count=u32(u[1400]);
+ let ij=vec2i(floor(pos.xz/50.)-vec2f(u[1396],u[1397]));
+ if(any(ij<vec2i(0))||any(ij>=dim)){return vec3u(0u,count,count);}
+ let k=head+u32(ij.x+ij.y*dim.x);
+ let first=u32(u[k]);
+ return vec3u(first,count,count+u32(u[k+1u])-first);
+}
+fn lampAt(span:vec3u,i:u32)->u32{
+ if(i>=span.y){return u32(u[span.x+i-span.y]);}
+ return select(2296u,256u,i<8u)+8u*i;
+}
 fn sunAir(l:f32,h:f32)->vec3f{
  let rise=l+.01772*sqrt(h);let up=max(0.,rise);let m=1./(up+.025*exp(-11.*up));
  return vec3f(1.826,1.858,1.926)*smoothstep(-.016,.016,rise)*
@@ -146,7 +187,59 @@ fn planetSky(l:f32)->vec3f{
  let up=max(0.,l);
  return twilight(l)+vec3f(.1668,.2619,.4933)*up/(up+vec3f(.2544,.2964,.4333));
 }
-fn fieldValue(x:f32,y:f32)->f32{return noise(vec2f(x,y),4096u);}
+fn fieldValue(x:f32,y:f32)->f32{
+ return noise(vec2f(x,y),4096u);
+}
+fn canopyTime(p:vec3f,d:vec3f,near:f32)->f32{
+ let A:f32=.29*(d.x*d.x+d.z*d.z)+d.y*d.y;
+ let B:f32=.29*(d.x*p.x+d.z*p.z)+d.y*p.y;
+ let C:f32=.29*(p.x*p.x+p.z*p.z)+p.y*p.y-1.;
+ var loT:f32=-1.e15;var hiT:f32=1.e15;
+ for(var i:i32=0;i<4;i++){
+   let x:f32=select(1.,.41421356,i>1);
+   let z:f32=select(.41421356,1.,i>1)*select(-1.,1.,(i&1)==0);
+   let e:f32=x*d.x+z*d.z;let f:f32=x*p.x+z*p.z;
+   let a:f32=A+.71*e*e;let b:f32=B+.71*e*f;
+   let delta:f32=b*b-a*(C+.71*f*f);
+   if(delta<0.){return 1.e15;}
+   let span:f32=sqrt(delta);
+   loT=max(loT,(-b-span)/a);hiT=min(hiT,(-b+span)/a);
+ }
+ if(hiT<loT){return 1.e15;}
+ if(loT>=near&&p.y+d.y*loT>=0.){return loT;}
+ if(hiT>=near&&p.y+d.y*hiT>=0.){return hiT;}
+ return 1.e15;
+}
+fn rainOnCanopy(x:vec3f,d:vec3f,nx:f32,nz:f32,radius:f32)->bool{
+ let norm2:f32=sqrt(nx*nx+nz*nz);
+ let c:f32=nz/norm2;let s:f32=nx/norm2;
+ let a:f32=norm2-2.;let b:f32=sqrt(max(0.,1.-a*a));
+ let z:f32=d.x*s+d.z*c;let h:f32=x.x*s+x.z*c;
+ let k:f32=.495/.183;
+ let D:vec3f=vec3f((d.x*c-d.z*s)/radius,(b*d.y+a*z)*k/radius,(b*z-a*d.y)/radius);
+ let P:vec3f=vec3f((x.x*c-x.z*s)/radius,(b*x.y+a*h)*k/radius,(b*h-a*x.y)/radius);
+ let t:f32=-(P.x*D.x+P.y*D.y+P.z*D.z)/(D.x*D.x+D.y*D.y+D.z*D.z);
+ let m:vec3f=vec3f(P.x+t*D.x,P.y+t*D.y,P.z+t*D.z);
+ return m.x*m.x+m.y*m.y+m.z*m.z<=1.&&canopyTime(m,D,-t)<1.e14;
+}
+fn breathCDF(t:f32)->f32{
+ let x:f32=max(-1.,min(1.,t));
+ return x*(.9375+x*x*(.1875*x*x-.625));
+}
+fn breathDepth(o:vec3f,d:vec3f,reach:f32,axial:f32,r:f32,yaw:f32)->f32{
+ let u:f32=sin(yaw);let v:f32=cos(yaw);
+ let k:f32=r*r/(axial*axial)-1.;
+ let a:f32=u*d.x+v*d.z;
+ let b:f32=1.+k*a*a;
+ let t:f32=-(o.x*d.x+o.y*d.y+o.z*d.z+k*a*(u*o.x+v*o.z))/b;
+ let x:f32=o.x+t*d.x;let y:f32=o.y+t*d.y;let z:f32=o.z+t*d.z;
+ let f:f32=u*x+v*z;
+ let g:f32=r*r-x*x-y*y-z*z-k*f*f;
+ if(g<=0.){return 0.;}
+ let h:f32=sqrt(g/b);
+ let q:f32=g/(r*r);
+ return q*q*h/axial*(breathCDF((reach-t)/h)-breathCDF(-t/h));
+}
 fn puffDepth(ox:f32,oy:f32,oz:f32,d:vec3f,reach:f32,a:f32,now:f32,rise:f32,size:f32,wx:f32,wz:f32,key:f32)->f32{
  let away:f32=a*a*rise*.7;
  let r:f32=size*(.4+1.5*a);
@@ -161,23 +254,161 @@ fn puffDepth(ox:f32,oy:f32,oz:f32,d:vec3f,reach:f32,a:f32,now:f32,rise:f32,size:
  let n:f32=.6*fieldValue(1.3*u0+now*7.3+key,1.3*v0-1.1*a)+.4*fieldValue(3.6*u0-now*3.1,3.6*v0+key-2.3*a);
  return exp(-1.4*b)*smoothstep(.22,.74,n+.25*exp(-3.*b))*smoothstep(0.,.1,a)*(1.-a)*smoothstep(-r,r,reach-s)*smoothstep(-r,r,s)*1.9/(.6+1.8*a);
 }
-fn flameAt(x:f32,h:f32,key:f32,t:f32)->f32{
- if(h<0.||h>1.2){return 0.;}
- let sway:f32=.5*h*(fieldValue(1.7*h-1.9*t,key)-.5);
- let wide:f32=.56*sqrt(max(0.,1.05-h))*smoothstep(-.12,.16,h);
- let body:f32=1.-smoothstep(.25*wide,wide+.001,abs(x-sway));
- let lick:f32=.62*fieldValue(3.4*x+key,2.1*h-2.7*t)+.38*fieldValue(8.*x-key,4.7*h-5.1*t);
- return body*smoothstep(.72*h-.06,.72*h+.24,lick);
+struct Flame{red:f32,green:f32,blue:f32,left:f32}
+fn flameLight(o:vec3f,d:vec3f,reach:f32,rise:f32,size:f32,wx:f32,wz:f32,key:f32,t:f32,thick:f32)->Flame{
+ var light:Flame=Flame(0.,0.,0.,1.);
+ let y:f32=o.y/rise;let b:f32=d.y/rise;
+ let x:f32=o.x/size-.23*wx*y;let a:f32=d.x/size-.23*wx*b;
+ let z:f32=o.z/size-.23*wz*y;let c:f32=d.z/size-.23*wz*b;
+ let m:f32=a*a+b*b+c*c;
+ let at:f32=-(x*a+(y-.48)*b+z*c)/m;
+ let u:f32=x+a*at;let v:f32=y+b*at-.48;let w:f32=z+c*at;
+ let r:f32=.86-u*u-v*v-w*w;
+ if(r<=0.){return light;}
+ let halfSpan:f32=sqrt(r/m);
+ let near:f32=max(0.,at-halfSpan);let far:f32=at+halfSpan;
+ if(near>=min(reach,far)){return light;}
+ var end:f32=near;
+ let wind:f32=t/sqrt(max(.08,rise));
+ for(var j:i32=0;j<76;j++){
+   let start:f32=end;
+   let p:f32=f32(j+1)/76.;
+   end=near+(far-near)*p*(1.-0.8*(1.-p)*(2.*p-1.));
+   let width:f32=min(end,reach)-start;
+   if(width<=0.){break;}
+   let open:f32=width/size*thick;
+   let s:f32=start+.5*width;
+   let h:f32=y+s*b;
+   if(h< -.075||h>1.23){continue;}
+   let X:f32=x+s*a;let Z:f32=z+s*c;
+   if(X*X+Z*Z>.58+.23*h){continue;}
+   let drift:f32=h-.93*wind;
+   let bend:f32=.15+.49*h;
+   let U:f32=X+bend*(fieldValue(2.5*Z+key,3.2*drift)-.5);
+   let V:f32=Z+bend*(fieldValue(2.5*X-key,3.2*drift+17.)-.5);
+   let body:f32=U*U+V*V;
+   var margin:f32=.392-.624*h-2.41*body;
+   if(margin<=-.636){continue;}
+   let curl:f32=fieldValue(5.7*U+key+2.7*V,2.61*drift+4.6*V);
+   margin+=.64*(curl-.5);
+   if(margin<=-.316){continue;}
+   let fold:f32=fieldValue(10.4*V-6.9*U,4.8*drift+key-2.6*U-1.84*curl);
+   margin+=.36*(fold-.5);
+   if(margin<=-.136){continue;}
+   let rag:f32=fieldValue(26.8*U+12.1*V+1.3*fold,9.*drift-7.2*V-2.*curl);
+   let gas:f32=margin+.22*(rag-.5);
+   let soot:f32=smoothstep(-.026,.075,gas)*smoothstep(-.075,.14,h)*(1.-smoothstep(.85,1.23,h));
+   let edge:f32=1.-smoothstep(.016,.13,abs(gas-.055));
+   let hot:f32=smoothstep(.01,.45,gas+.091*(fold-.5));
+   let layer:f32=1.-exp(-open*soot*(1.48+4.1*edge));
+   let energy:f32=light.left*layer*(.38+.62*smoothstep(-.025,.108,gas));
+   light.red+=energy*(10.+9.*edge);
+   light.green+=energy*(.32+8.3*hot+1.35*edge);
+   light.blue+=energy*(.024+2.94*hot*hot+.07*edge);
+   light.left*=1.-layer;
+ }
+ return light;
 }
-fn jetAt(x:f32,h:f32,key:f32,t:f32)->f32{
- if(h<0.||h>1.1||abs(x)>.6){return 0.;}
- var sum:f32=.9*(1.-smoothstep(.01,.035+.05*h,abs(x)))*(1.-smoothstep(.93,1.04,h));
- let out:f32=abs(x)*2.;
- let sheet:f32=.86*(1.-(2.*out-1.)*(2.*out-1.));
- sum+=.8*(1.-smoothstep(.02,.1,abs(h-sheet)));
- sum+=.35*(1.-smoothstep(sheet-.2,sheet+.02,h));
- let drops:f32=.55*fieldValue(41.*x+key,9.*h+7.3*t)+.45*fieldValue(97.*x,23.*h+16.*t);
- return min(1.,sum*smoothstep(.3,.72,drops)*1.5);
+fn jetDepth(o:vec3f,d:vec3f,reach:f32,rise:f32,size:f32,wx:f32,kind:f32,key:f32,t:f32,window:f32)->f32{
+ let ring:bool=key>=64.&&key<128.;let single:bool=key>=192.;
+ let spray:bool=key>=128.&&!single;
+ let wind:f32=select(wx,8.*(kind-4.25),kind>4.);
+ let nx:f32=.085*wind*8.*rise/9.81;let nz:f32=-.36*nx;
+ let flight:f32=sqrt(8.*rise/9.81);
+ let high:f32=floor(window/4096.);
+ let young:f32=(window-4096.*high)/4095.;
+ let old:f32=high/4095.;
+ if(old<=young){return 0.;}
+ let step:f32=(old-young)/16.;
+ var depth:f32=0.;
+ for(var i:i32=0;i<8;i++){
+   let phase:f32=key+f32(i)*1.731;
+   let angle:f32=select(.7853981634*f32(i),193.57079633-key,single);
+   let start:f32=select(select(0.,.565,ring),2.46153846,single)*size;
+   let radius:f32=select(select(.49,.16,spray),0.,single)*size;
+   let travel:f32=select(radius-start,-.78*start,ring);
+   let vx:f32=travel*cos(angle);let vz:f32=travel*sin(angle);
+   let x:f32=start*cos(angle)-o.x;let z:f32=start*sin(angle)-o.z;
+   let base:f32=x*d.z-z*d.x;let slope:f32=vx*d.z-vz*d.x;let curve:f32=nx*d.z-nz*d.x;
+   let left:f32=base+young*(slope+young*curve);
+   let right:f32=base+old*(slope+old*curve);
+   let mid:f32=base+.5*(young+old)*slope+young*old*curve;
+   let pad:f32=size*(.0081+.02*old+.092*old*old)*select(1.,2.,single||spray);
+   if(min(left,min(mid,right))>pad||max(left,max(mid,right))< -pad){
+     if(single){break;}
+     continue;
+   }
+   for(var j:i32=0;j<16;j++){
+     let a:f32=young+step*f32(j);let b:f32=a+step;
+     let X:f32=x+a*(vx+a*nx);let Y:f32=4.*rise*a*(1.-a)-o.y;let Z:f32=z+a*(vz+a*nz);
+     let U:f32=step*(vx+(a+b)*nx);let V:f32=step*4.*rise*(1.-a-b);let W:f32=step*(vz+(a+b)*nz);
+     let s:f32=X*d.x+Y*d.y+Z*d.z;let l:f32=U*d.x+V*d.y+W*d.z;
+     let u:f32=X-s*d.x;let v:f32=Y-s*d.y;let w:f32=Z-s*d.z;
+     let dx:f32=U-l*d.x;let dy:f32=V-l*d.y;let dz:f32=W-l*d.z;
+     let rr:f32=max(1.e-10,dx*dx+dy*dy+dz*dz);
+     let f:f32=-(u*dx+v*dy+w*dz)/rr;
+     let along:f32=max(0.,min(1.,f));
+     let spot:f32=s+along*l;
+     if(spot<=0.||spot>reach){continue;}
+     let age:f32=a+step*along;
+     let r:f32=size*(.004+.01*age+.046*age*age)*select(1.,2.,single||spray);
+     let A:f32=(u+along*dx)/r;let B:f32=(v+along*dy)/r;let C:f32=(w+along*dz)/r;
+     let q:f32=A*A+B*B+C*C;
+     if(q>4.){continue;}
+     let width:f32=sqrt(rr)/r;
+     let edge:f32=smoothstep(-1.,1.,width*f)-smoothstep(-1.,1.,width*(f-1.));
+     let drops:f32=fieldValue(phase+2.3*(A+B),2.6*C+159.*(age*flight-t));
+     let gain:f32=.062+3.2*smoothstep(.39,.88,drops);
+     depth+=edge*exp(-1.47*q)*gain/(1.+2.8*age);
+   }
+   if(single){break;}
+ }
+ return depth*select(.69,.26,ring);
+}
+fn headlight(h:f32,v:f32)->f32{
+ let near:f32=max(0.,h);
+ let edge:f32=-.64+1.14*(1.-exp(-.235*near));
+ let low:f32=max(0.,edge-v);
+ let high:f32=max(0.,v-edge);
+ let lit:f32=1./(1.+exp(min(40.,(v-edge)*12.)));
+ let a:f32=(h-1.3)/6.6;
+ let b:f32=(low-.45)/1.5;
+ let c:f32=h/24.;
+ let e:f32=low/8.;
+ let hot:f32=9500./((1.+a*a)*(1.+a*a)*(1.+b*b));
+ let wide:f32=3500./((1.+c*c)*(1.+c*c)*(1.+e*e));
+ let f:f32=high/5.;
+ let g:f32=h/15.;
+ return lit*(hot+wide)+(1.-lit)*205./((1.+f*f)*(1.+g*g));
+}
+fn beamColour(tone:f32)->vec3f{
+ if(tone<0.){return vec3f(3.1,.07,.02);}
+ return vec3f(.96+.52*tone,1.01-.08*tone,1.05-.67*tone);
+}
+fn beamFlux(j:u32,side:f32,pos:vec3f,n:vec3f,leaf:bool,depth:f32,shift:f32)->f32{
+ let fx:f32=u[j+4u];
+ let fz:f32=u[j+5u];
+ let x:f32=pos.x-u[j]-u[j+8u]*shift-side*u[j+3u]*fz;
+ let y:f32=pos.y-u[j+1u];
+ let z:f32=pos.z-u[j+2u]-u[j+9u]*shift+side*u[j+3u]*fx;
+ let ahead:f32=x*fx+z*fz;
+ let l2:f32=x*x+y*y+z*z;
+ if(ahead<.05||l2>8100.){return 0.;}
+ var nl:f32=-(x*n.x+y*n.y+z*n.z)/sqrt(l2);
+ if(nl<=0.){
+   if(!leaf){return 0.;}
+   nl=-nl*exp(-.45*depth/max(.35,-nl));
+ }
+ let h:f32=57.3*(x*fz-z*fx)*u[j+7u]/ahead;
+ let v:f32=57.3*(y/ahead-u[j+6u]);
+ var power:f32=0.;
+ if(u[j+11u]>=0.){power=headlight(h,v);}
+ else{power=1./((1.+h*h/900.)*(1.+v*v/200.));}
+ return max(0.,power*u[j+10u]*nl/(l2+.01)*(1.-smoothstep(3600.,8100.,l2))-.0002);
+}
+fn beamRay(j:u32,side:f32,pos:vec3f,shift:f32)->vec3f{
+ let s:f32=side*u[j+3u];
+ return vec3f(u[j]+u[j+8u]*shift+s*u[j+5u]-pos.x,u[j+1u]-pos.y,u[j+2u]+u[j+9u]*shift-s*u[j+4u]-pos.z);
 }
 fn skyMean()->vec3f{
  let l=sin(sunHeight());let k=4.9-2.1*u[49];let low=2./(k*k)*(1.-exp(-k)*(1.+k));
@@ -230,43 +461,214 @@ fn streetLighting()->f32{
  }
  return 0.;
 }
-fn precipitation(p:vec3f,d:vec3f,reach:f32)->f32{
- let snow=u[60]<0.;
- let drift=u[62]+(tm-u[38])*u[61];
- var cover=0.;
- for(var j=0u;j<2u;j++){
-   let side=j==1u;
-   let origin=p.xz+vec2f(u[55],u[56])+vec2f(1.,-.36)*drift;
-   let start=select(origin.y,origin.x,side);
-   let dir=select(d.z,d.x,side);
-   if(abs(dir)<.001){continue;}
-   var plane=floor(start)+select(0.,1.,dir>0.);
-   for(var i=0;i<9;i++){
-     let t=(plane-start)/dir;
-     if(t>=reach||t>=10.){break;}
-     let id=u32(i32(plane))*1640531513u+u32(u[0])+317u*j;
-     plane+=sign(dir);
-     if(t<.23){continue;}
-     let velocity=select(6.2,.83,snow)*(.74+.56*unit(id));
-     var x=select(origin.x,origin.y,side)+t*select(d.x,d.z,side);
-     if(snow){x+=.087*sin(tm*1.83+6.*unit(id));}
-     let X=x*4.;
-     let Y=(p.y+t*d.y+velocity*tm)*2.;
-     let k=id+u32(i32(floor(X)))*70423u+u32(i32(floor(Y)))*83839u;
-     if(unit(k)>.69*abs(u[60])){continue;}
-     var dx=.25*(fract(X)-.13-.74*unit(k+1u));
-     let dy=.5*(fract(Y)-.19-.62*unit(k+2u));
-     let radius=select(.0032,.013,snow)*(.6+.8*unit(k+3u));
-     let py=max(0.,abs(dy)-select(.015,0.,snow));
-     dx+=dy*u[61]*select(1.,-.36,side)/velocity;
-     let width=max(radius,.62*streetFootprint(t));
-     let mask=saturate(1.-(dx*dx+py*py)/(width*width));
-     cover+=mask*(radius/width)*select(1.,radius/width,snow)*smoothstep(.23,.7,t)*(1.-smoothstep(6.,10.,t));
+fn shelteredDrop(p:vec3f,velocity:f32)->bool{
+ let at=u32(abs(u[2214]));
+ if(at<2u){return false;}
+ let wind=vec2f(1.,-.36)*u[61];
+ for(var k=at+1u;k<u32(u[at]);k+=8u){
+   let x=p-vec3f(u[k],u[k+1u],u[k+2u]);
+   let n=vec2f(u[k+3u],u[k+4u]);
+   let g=u[k+7u];
+   let extent=u[k+5u];
+   if(extent<0.){
+     if(x.y> -extent){continue;}
+     let d=vec3f(u[k+6u]-wind.x,velocity,g-wind.y);
+     if(rainOnCanopy(x,d,n.x,n.y,-extent)){return true;}
+     continue;
+   }
+   let t=-(x.y+g*dot(n,x.xz))/(velocity-g*dot(n,wind));
+   let r=x.xz-t*wind;
+   let v=-dot(n,r);
+   if(t>=0.&&v>=0.&&v<=extent&&abs(dot(n,vec2f(r.y,-r.x)))<=u[k+6u]){return true;}
+ }
+ return false;
+}
+fn rainArea(v:f32,k:f32)->f32{
+ let radius=log(10.3/(9.65-v))/1200.;
+ let count=14.495*k*k*max(k,.69*k*k);
+ return count*radius*radius;
+}
+fn rainStop(d:vec3f)->vec3f{
+ if(!quick){return vec3f(0.);}
+ let toward=max(1e-3,dot(rgb(1040u),d));
+ let f=min(u[33],950.*u[35]);
+ return vec3f(min(.018,.5*u[36]),.0005*f/u[34],toward/max(.001,u[35]));
+}
+fn streak(offset:vec3f,relative:vec3f,span:f32,area:f32,spread:f32)->f32{
+ let w2=1.5*area+spread;
+ let r2=dot(offset,offset);
+ if(span<.015*sqrt(w2)){return max(0.,1.-r2/w2)*(2.*area/w2);}
+ let y=dot(offset,relative);
+ let h2=w2-r2+y*y;
+ if(h2<=0.||y*y>(h2+span*span)*2.){return 0.;}
+ let h=sqrt(h2);
+ let a=max(-h,y-span);let b=min(h,y+span);
+ return (area/(w2*w2))*max(0.,b-a)/span*max(0.,h2-(a*a+a*b+b*b)/3.);
+}
+fn dropPhase(c:f32)->f32{
+ let a=sqrt(.5+.5*clamp(c,.125,1.));
+ let den=25.-24.*a;
+ return .02+.92*4.*(4.-3.*a)*(4.-3./a)/(den*den);
+}
+fn fallPhase(c:f32)->f32{
+ if(u[60]>=0.){return dropPhase(c);}
+ let x=min(1.,abs(c));
+ return .212206590789*(sqrt(max(0.,1.-x*x))+x*asin(x));
+}
+fn flakeArea(unitSize:f32,k:f32)->f32{
+ let r=(.6+.8*unitSize)*k;
+ return .00008164729*r*r*max(1.,.69*k);
+}
+fn particlePhase(c:f32,fall:bool)->f32{
+ if(!fall){return .25;}
+ return fallPhase(c);
+}
+fn particleLight(pos:vec3f,d:vec3f,fall:bool)->vec3f{
+ var shine=vec3f(0.);
+ if(fall){shine=sunlight*fallPhase(dot(d,sun));}
+ if(u[53]>0.){
+   let span=lightsAt(pos);
+   for(var i=0u;i<span.z;i++){
+     let j=lampAt(span,i);
+     let ray=rgb(j)-pos;let r2=dot(ray,ray);let a=sq(u[j+3u]);
+     if(r2<625.&&r2>1e-6){
+       let phase=particlePhase(dot(d,ray)*inverseSqrt(r2),fall);
+       shine+=rgb(j+4u)*(phase*8.*a/(r2+a)*(1.-smoothstep(324.,625.,r2)));
+     }
    }
  }
- return min(.93,cover*select(.66,.95,snow));
+ if(u[1951]>0.){
+   let base=u32(u[1951]);let shift=tm-u[38];
+   for(var i=0u;i<u32(u[base])*2u;i++){
+     let j=base+1u+(i>>1u)*12u;
+     let side=2.*f32(i&1u)-1.;
+     let ray=beamRay(j,side,pos,shift);
+     let imp=ray*inverseSqrt(max(.000001,dot(ray,ray)));
+     let f=beamFlux(j,side,pos,imp,false,0.,shift);
+     if(f>0.){shine+=beamColour(u[j+11u])*(f*particlePhase(dot(d,imp),fall));}
+   }
+ }
+ return shine;
+}
+struct FallColumn{
+ gap:vec2f, base:f32, velocity:f32, id:u32,
+}
+struct AirParticle{
+ centre:vec3f, speed:vec3f, area:f32,
+}
+fn fallOrigin(p:vec3f)->vec2f{
+ let drift=u[62]+(tm-u[38])*u[61];
+ return p.xz+vec2f(u[55],u[56])-vec2f(1.,-.36)*drift;
+}
+fn fallTurn()->vec2f{
+ let spin=1.83*tm;
+ return vec2f(cos(spin),sin(spin));
+}
+fn fallColumn(ij:vec2i,gap:vec2f,y:f32)->FallColumn{
+ let id=u32(ij.x)*1640531513u+u32(ij.y)*70423u+u32(u[0]);
+ let velocity=select(6.2,.83,u[60]<0.)*(.74+.56*unit(id));
+ let base=y+velocity*tm+unit(id+1u)*(4./9.);
+ return FallColumn(gap,base,velocity,id);
+}
+fn fallCell(col:FallColumn,level:i32,turn:vec2f)->AirParticle{
+ let k=col.id+u32(level)*83839u+4u;
+ let random=units(vec4u(k)+vec4u(0u,1u,2u,4u));
+ let amount=abs(u[60]);
+ if(random.x>.69*amount){return AirParticle();}
+ let snow=u[60]<0.;
+ let delta=select(.14,.12,snow)*(random.yz-.5);
+ var jitter=vec2f(delta.x+delta.y,delta.x-delta.y);
+ var v=vec2f(1.,-.36)*u[61];
+ var area:f32;
+ if(snow){
+   jitter=vec2f(dot(jitter,vec2f(turn.x,-turn.y)),dot(jitter,turn.yx));
+   v+=1.83*vec2f(jitter.y,-jitter.x);
+   area=flakeArea(unit(k+3u),amount);
+ }else{area=rainArea(col.velocity,amount);}
+ let a=col.gap+jitter;
+ let z=vec3f(a.x,col.base-f32(level)*(4./9.)+.184*(random.w-.5),a.y);
+ return AirParticle(-z,vec3f(v.x,-col.velocity,v.y),area);
+}
+fn fallMask(particle:AirParticle,d:vec3f,t:f32,exposure:vec3f)->f32{
+ let o=t*d-particle.centre;
+ let cell=streetFootprint(t);
+ let blur=exposure.y*(1.-t*exposure.z);
+ var spread=1.5*blur*blur+.5*cell*cell;
+ if(u[60]<0.){spread+=(2./.95-1.5)*particle.area;}
+ let r=particle.speed-dot(d,particle.speed)*d;
+ let len=max(.0001,length(r));
+ let mask=streak(o,r/len,exposure.x*len,particle.area,spread);
+ return mask*smoothstep(.23,.7,t)*(1.-smoothstep(6.,10.,t));
+}
+fn precipitation(p:vec3f,d:vec3f,reach:f32)->vec2f{
+ let end=min(10.,reach);
+ if(end<=.23){return vec2f(0.);}
+ let snow=u[60]<0.;
+ let wind=vec2f(1.,-.36)*u[61];
+ let origin=fallOrigin(p);
+ let exposure=rainStop(d);
+ let major=abs(d.x)>abs(d.z);
+ let A=select(origin.yx,origin,major);
+ let D=select(d.zx,d.xz,major);
+ let h=length(D);
+ let slope=D.y/select(1.,D.x,h>0.);
+ let flat=select(vec2f(0.,1.),d.xz/select(1.,h,h>0.),h>0.);
+ let right=vec2f(flat.y,-flat.x);
+ let turn=fallTurn();
+ let k0=abs(u[60]);
+ let areaBound=select(1.5*rainArea(8.06,k0),(2./.95)*flakeArea(1.,k0),snow);
+ let defocus=exposure.y*max(1.,abs(1.-end*exposure.z));
+ let disk=sqrt(areaBound+1.5*defocus*defocus+.5*sq(streetFootprint(end)));
+ let wiggle=select(0.,.22,snow);
+ let width=select(.14,.12,snow);
+ let wide=width+disk+exposure.x*(abs(dot(wind,right))+wiggle);
+ let extent=width+disk+exposure.x*(length(wind)+wiggle+h*abs(d.y)*select(8.061,1.08,snow));
+ let first=i32(ceil((A.x+min(.23*D.x,end*D.x)-extent)/.375-.5));
+ let last=i32(floor((A.x+max(.23*D.x,end*D.x)+extent)/.375-.5));
+ let across=wide*sqrt(1.+slope*slope);
+ var cover=0.;var moment=0.;
+ for(var i=first;i<=last;i++){
+   let line=A.y+((f32(i)+.5)*.375-A.x)*slope;
+   let left=i32(ceil((line-across)/.375-.5));
+   let rightmost=i32(floor((line+across)/.375-.5));
+   for(var j=left;j<=rightmost;j++){
+     let ij=select(vec2i(j,i),vec2i(i,j),major);
+     let gap=origin-(vec2f(ij)+.5)*.375;
+     let col=fallColumn(ij,gap,p.y);
+     let base=col.base;
+     let velocity=col.velocity;
+     let swept=disk+exposure.x*(h*velocity+abs(d.y)*(abs(dot(wind,flat))+wiggle));
+     let bound=.092*h+width*abs(d.y)+swept;
+     let y=base*h-d.y*dot(gap,flat);
+     let pad=.092+disk+exposure.x*(velocity+.5*(abs(dot(wind,flat))+wiggle));
+     var lo=base+min(d.y*.23,d.y*end)-pad;
+     var hi=base+max(d.y*.23,d.y*end)+pad;
+     if(h>.00001){
+       lo=max(lo,(y-bound)/h);
+       hi=min(hi,(y+bound)/h);
+     }
+     let stop=i32(floor(hi*2.25));
+     for(var level=i32(ceil(lo*2.25));level<=stop;level++){
+       let particle=fallCell(col,level,turn);
+       if(particle.area<=0.){continue;}
+       let t=dot(particle.centre,d);
+       if(t<.23||t>=end){continue;}
+       let mask=fallMask(particle,d,t,exposure);
+       if(mask<=0.||shelteredDrop(p+particle.centre,velocity)){continue;}
+       moment+=t*mask;cover+=mask;
+     }
+   }
+ }
+ return vec2f(min(.93,cover),moment/max(1e-10,cover));
+}
+fn rainBeam(p:vec3f,d:vec3f,reach:f32)->vec4f{
+ let rain=precipitation(p,d,reach);
+ var tint=mist+vec3f(.19+.29*day);
+ if(rain.x>0.){tint+=particleLight(p+rain.y*d,d,true);}
+ return vec4f(tint,rain.x);
 }
 fn plumes(p:vec3f,d:vec3f,reach:f32)->vec4f{
+ var balance=vec2f(0.);
  var sum=vec3f(0.);var open=1.;let wx=u[2210];let wz=u[2211];
  let white=mist+vec3f(.19+.29*day)+sunlight*(.16*max(0.,sun.y));
  for(var i=0u;i<u32(u[2215]);i++){
@@ -277,28 +679,45 @@ fn plumes(p:vec3f,d:vec3f,reach:f32)->vec4f{
    let m=o+d*s-vec3f(0.,.5*rise,0.);
    if(dot(m,m)>far*far||s< -far){continue;}
    if(kind==2||kind==4){
-     let flat=length(d.xz);let at=-dot(o.xz,d.xz)/max(1e-4,flat*flat);
-     if(flat<.03||at<.05||at>reach){continue;}
-     let x=(o.x*d.z-o.z*d.x)/(flat*size);let h=(o.y+d.y*at)/rise;
      if(kind==2){
-       let f=flameAt(x,h,key,tm);
-       sum+=mix(vec3f(11.,5.2,1.3),vec3f(7.,1.5,.12),saturate(1.15*h))*(open*f*thick);open*=1.-.55*f;
-     }else{let f=.8*thick*jetAt(x,h,key,tm);sum+=white*(1.25*open*f);open*=1.-f;}
+       let light=flameLight(o,d,reach,rise,size,wx,wz,key,tm,thick);
+       sum+=open*vec3f(light.red,light.green,light.blue);open*=light.left;
+     }else{
+       let f=1.-exp(-jetDepth(o,d,reach,rise,size,wx,u[q+6u],key,tm,thick));
+       let gain=1.25*open*f;
+       balance+=gain*vec2f(1.,clamp(s,0.,reach));
+       sum+=white*gain;open*=1.-f;
+     }
      continue;
    }
-   let span=select(rise/select(1.05,1.5,kind==1),3.4,kind==3);var thickness=0.;
-   for(var j=0;j<6;j++){
-     let beat=tm/span+select(f32(j)/6.,-.035*f32(j),kind==3)+.01*key;let now=floor(beat);
-     let a=(beat-now)*select(1.,1.7,kind==3);
-     if(a>=1.){continue;}
-     thickness+=puffDepth(o.x,o.y,o.z,d,reach,a,now+f32(j)*31.,rise,size,select(wx,sin(key)*2.6,kind==3),select(wz,cos(key)*2.6,kind==3),key);
+   var thickness=0.;
+   if(kind==3){
+     thickness=breathDepth(o,d,reach,rise,size,key);
+   }else{
+     let span=rise/select(1.05,1.5,kind==1);
+     for(var j=0;j<6;j++){
+       let beat=tm/span+f32(j)/6.+.01*key;let now=floor(beat);
+       thickness+=puffDepth(o.x,o.y,o.z,d,reach,beat-now,now+f32(j)*31.,rise,size,wx,wz,key);
+     }
    }
    let f=1.-exp(-thick*thickness);
-   sum+=white*(open*f*select(1.05,.2,kind==1));open*=1.-f;
+   let gain=open*f*select(1.05,.2,kind==1);
+   balance+=gain*vec2f(1.,clamp(s,0.,reach));
+   sum+=white*gain;open*=1.-f;
+ }
+ if(balance.x>0.&&(u[53]>0.||u[1951]>0.)){
+   let at=p+d*(balance.y/balance.x);
+   sum+=balance.x*particleLight(at,d,false);
  }
  return vec4f(sum,open);
 }
 fn lensAngle(i:i32)->f32{if(i<=0){return 0.;}return u[1063+min(i,16)];}
+@group(0) @binding(11) var fallingMap:texture_2d<f32>;
+fn fallEye()->vec3f{
+ var p:vec3f=rgb(30u)-u[29]*rgb(1040u);
+ if(linkedLaunch()){p=rgb(552u);}
+ return p;
+}
 fn rainfall(color:vec3f,pos:vec2f,depth:f32)->vec3f{
  let sensor:vec2f=pos-.5*shownSize();
  let across:vec3f=rgb(1043u)*sensor.x-rgb(1046u)*sensor.y;
@@ -309,15 +728,22 @@ fn rainfall(color:vec3f,pos:vec2f,depth:f32)->vec3f{
    let theta:f32=mix(lensAngle(i32(k)),lensAngle(i32(k)+1),fract(k));
    d=rgb(1040u)*cos(theta)+across*(sin(theta)/max(.00001,radial));
  }
- var p:vec3f=rgb(30u)-u[29]*rgb(1040u);
- if(linkedLaunch()){p=rgb(552u);}
+ let p=fallEye();
  tm=u[38];
  let ready:f32=streetLighting();
  let reach=select(54000.,depth,depth>0.);
  let seen=plumes(p,d,reach);
  let behind=color*seen.a+seen.rgb;
  if(u[60]==0.){return behind+ready;}
- return mix(behind,mist+vec3f(.19+.29*day)+ready,precipitation(p,d,reach));
+ if(textureDimensions(fallingMap).x>1u){
+   let balance=textureLoad(fallingMap,vec2i(pos),0).rg;
+   if(balance.x<=0.){return behind+ready;}
+   let t=clamp(balance.y/balance.x,.23,min(10.,max(.23,reach)));
+   let tint=mist+vec3f(.19+.29*day)+particleLight(p+d*t,d,true);
+   return mix(behind,tint+ready,min(.93,balance.x));
+ }
+ let rain=rainBeam(p,d,reach);
+ return mix(behind,rain.rgb+ready,rain.w);
 }
 // Contour coverage. Classify in bounded display light, then mix in
 // compressed HDR so that a small glint cannot flood a dark foreground.
@@ -480,15 +906,261 @@ fn grade(linear:vec3f,q:vec2f,index:u32,frameKey:u32)->vec4f{
  if(wide>0.){return vec4f(vivid(pow(clamp(y,vec3f(0),vec3f(1))+glow*lit*opened(color),vec3f(.455))),1.);}
  return vec4f(pow(clamp(y,vec3f(0),vec3f(1)),vec3f(.455)),1.);
 }
+// First-order background deflection by a compact parcel of warm air.
+// Its index deficit inside |x| < 1 is delta * (1 - |x|^2)^2.
+// The gradient vanishes on the boundary. x is the local position divided
+// by the three radii. No sampled volume or walk through depth is needed.
+fn airMoments(v:f32)->vec3f{
+ let s=v*v;
+ return vec3f(v*(1.-s/3.),s*(.5-.25*s),v*s*(1./3.-s*.2));
+}
+// Integrate (1 - t/reach) grad(n)/n0 from the lens to the visible
+// point. The last component is the distance to the front of the lens
+// of air, used to reject an offset that would fetch a foreground object.
+fn parcelGradient(o:vec3f,d:vec3f,reach:f32,inv:vec3f,delta:f32)->vec4f{
+ let x=o*inv;let a=d*inv;let aa=dot(a,a);
+ let mid=-dot(x,a)/aa;
+ let foot=x+mid*a;
+ let r=1.-dot(foot,foot);
+ let empty=vec4f(0.,0.,0.,reach);
+ if(r<=0.){return empty;}
+ let halfWidth=sqrt(r/aa);
+ if(mid+halfWidth<=0.||mid-halfWidth>=reach){return empty;}
+ var I=vec3f(4./3.,0.,4./15.);
+ if(mid<halfWidth||mid+halfWidth>reach){
+   I=airMoments(min(1.,(reach-mid)/halfWidth))-airMoments(max(-1.,-mid/halfWidth));
+ }
+ let k=((reach-mid)*I.xy-halfWidth*I.yz)/reach;
+ let g=(4.*delta*r*halfWidth)*inv*(foot*k.x+(a*halfWidth)*k.y);
+ return vec4f(g,max(0.,mid-halfWidth));
+}
+// Dry air at 20 C, 101.325 kPa and 633 nm. Scale n - 1 with
+// relative density. The density inside the plume is a model.
+const airExcess=.0002718/1.0002718;
+fn hotColumn(o:vec3f,d:vec3f,reach:f32,rise:f32,size:f32,wind:vec2f,key:f32,time:f32,opacity:f32)->vec4f{
+ var g=vec3f(0.);var front=reach;
+ let drift=.23*size/rise*wind;
+ // Move into the frame of flameLight. Shear both offset and
+ // direction, then take the gradient back by the transpose.
+ let a=vec3f(o.x-drift.x*o.y,o.y,o.z-drift.y*o.y);
+ let b=vec3f(d.x-drift.x*d.y,d.y,d.z-drift.y*d.y);
+ let halfHeight=rise;
+ let at=vec3f(0.,halfHeight,0.)-a;
+ let t=clamp(dot(b,at)/dot(b,b),0.,reach);
+ let off=at-b*t;
+ if(dot(off,off)>1.28*rise*rise+size*size){return vec4f(g,front);}
+ // Equally spaced rising centres. The vertical half axis equals
+ // their spacing. Adjacent squared profiles sum to at most 9/8.
+ let fall=.64*airExcess*smoothstep(0.,.19,opacity);
+ let lift=.93*time/sqrt(max(.08,rise));
+ let v=fract(lift*5.);
+ for(var j=0;j<10;j++){
+   let h=(f32(j)+v)*.2;
+   let hot=smoothstep(.04,.33,h)*(1.-smoothstep(.78,1.93,h));
+   if(hot==0.){continue;}
+   let dy=a.y-h*rise;
+   let ty=clamp(-dy*b.y/(b.y*b.y+1.e-16),0.,reach);
+   if(abs(dy+ty*b.y)>=.2*rise){continue;}
+   // Advect the same lateral folds as the emitting sheet. The centre
+   // stays on a single fold for its entire rise through the packet.
+   let phase=3.2*(h-lift);
+   let bend=min(.77,.15+.49*h);
+   let sway=bend*(vec2f(fieldValue(key,phase),fieldValue(-key,phase+17.))-.5);
+   let loc=vec3f(a.x+size*sway.x,dy,a.z+size*sway.y);
+   let width=size*(.25+.1*h);
+   let q=parcelGradient(loc,b,reach,vec3f(1./width,5./rise,1./width),hot*fall);
+   g+=q.xyz;front=min(front,q.w);
+ }
+ return vec4f(g.x,g.y-dot(g.xz,drift),g.z,front);
+}
+// The longitudinal component of the bend cancels in the perspective
+// quotient. A mapped sky is a distant background, not a foreground.
+fn airImage(g:vec3f,d:vec3f,look:vec3f,right:vec3f,up:vec3f,sensor:vec2f,f:f32)->vec2f{
+ return (f*vec2f(dot(g,right),-dot(g,up))-sensor*dot(g,look))/dot(d,look);
+}
+fn hotShift(pos:vec2f)->vec2f{
+ if(u[1]!=6.||u[2215]<1.||u[47]>.5||!kept()){return vec2f(0.);}
+ var bend=vec2f(0.);var front=54000.;
+ for(var i=0u;i<u32(u[2215]);i++){
+   let k=2216u+8u*i;
+   if(i32(u[k+6u])!=2){continue;}
+   let f=shownScale();let sensor=pos-.5*shownSize();
+   let look=rgb(1040u);let right=rgb(1043u);let up=rgb(1046u);
+   let d=normalize(f*look+sensor.x*right-sensor.y*up);
+   var p=rgb(30u)-u[29]*look;
+   if(linkedLaunch()){p=rgb(552u);}
+   let q=hotColumn(p-rgb(k),d,depthAt(vec2i(pos)),u[k+3u],u[k+4u],vec2f(u[2210],u[2211]),u[k+7u],u[38],u[k+5u]);
+   bend+=airImage(q.xyz,d,look,right,up,sensor,f);front=min(front,q.w);
+ }
+ if(dot(bend,bend)<.000001){return vec2f(0.);}
+ let offsetPos=clamp(pos+bend,vec2f(.5),shownSize()-.5);
+ if(depthAt(vec2i(offsetPos))<front){return vec2f(0.);}
+ return offsetPos-pos;
+}
 
-// The light of the moving picture before it is developed. scattered: with the
-// light that the film spreads around a lamp.
-fn exposed(pos:vec4f,scattered:bool)->vec3f{
+// Light behind the iris, before lens scatter and grading.
+// A reduced street view needs evidence for a contrast increase.
+// An isolated first sample cannot tell a line from a point. Let a
+// higher sampling rate or accumulated observations supply that
+// evidence. Bound each channel before undoing the exposure transform,
+// which is very sensitive to overshoot near a lamp or bright window.
+// A thin upright stroke has substantial curvature across the
+// stroke but very little along it. A single bright sample has
+// the same sign of curvature on both axes. Change that sample
+// towards its neighbours before reversing the exposure curve.
+fn grainDetail(c:vec3f,l:vec3f,r:vec3f,a:vec3f,b:vec3f,full:vec3f,share:f32,gain:f32,edge:f32)->vec3f{
+ if(edge<=0.||share>=.86){return full;}
+ let soft=saturate((edge-1.)/.35);
+ let Y=vec3f(.25,.50,.25)*gain;
+ let v=vec2f(dot(l-c,Y),dot(a-c,Y));let w=vec2f(dot(r-c,Y),dot(b-c,Y));
+ let slope=.5*(v-w);let bend=.5*(v+w);
+ let power=bend*bend;let tangent=slope*slope;
+ let strong=max(power.x,power.y);
+ let centre=dot(c,Y);
+ let step=abs(v)+abs(w);
+ let rel=dot(step,step)+.000004;
+ let peak=saturate(1.5*min(power.x,power.y)/(strong+max(tangent.x,tangent.y)+.000004));
+ let together=smoothstep(0.,.14,bend.x*bend.y*8./rel);
+ let dense=1.-smoothstep(.36,.86,share);
+ let upper=smoothstep(.34,.87,centre);
+ let noise=(.55+.45*upper)*mix(.62,.81,soft)*peak*together;
+ let ridge=saturate(1.-noise)*smoothstep(.05,.19,dot(tangent,vec2f(1.))/rel);
+ let force=tangent+power;
+ let weight=(force+.000004)/(force.x+force.y+.000008);
+ let X=.5*(l+r)-c;let Z=.5*(a+b)-c;
+ let across=weight.x*X+weight.y*Z;
+ let along=weight.y*X+weight.x*Z;
+ let lean=mix(.39,.4,soft)*ridge;
+ let add=mix(.15,.14,soft)*ridge*(1.-upper);
+ let below=min(c,min(min(l,r),min(a,b)));let above=max(c,max(max(l,r),max(a,b)));
+ let broad=(.5*noise)*(X+Z);
+ let grain=lean*along-add*across;
+ let centreSharp=mix(full,c,saturate(.15*soft+.66*noise+.37*lean));
+ let result=clamp(centreSharp+broad+grain,below,above);
+ let amount=dense*smoothstep(.00005,.002,rel);
+ let now=mix(full,result,amount);
+ let lift=gain*(max(now.x,max(now.y,now.z))-max(c.x,max(c.y,c.z)));
+ let room=max(0.,1.-gain*max(c.x,max(c.y,c.z)));
+ return mix(c,now,min(1.,.24*room/max(.000001,lift)));
+}
+fn streetDetail(c:vec3f,delta:vec3f,low:vec3f,high:vec3f,n:f32,share:f32,gain:f32)->vec3f{
+ let trust=max(smoothstep(.72,2.,n),smoothstep(.52,.91,share));
+ let restored=max(.25*c,c+mix(.14,1.24,trust)*delta);
+ let next=clamp(restored,low,high);
+ let peak=gain*max(c.x,max(c.y,c.z));
+ // The inverse exposure divides by the remaining headroom. Spend
+ // at most a fraction of it, preserving the direction of the colour
+ // correction even when a different channel becomes the maximum.
+ let lift=gain*max(next.x,max(next.y,next.z))-peak;
+ let room=max(0.,1.-peak);
+ if(lift>0.24*room){return mix(c,next,0.24*room/lift);}
+ return next;
+}
+// Coverage at the boundary between a focused surface and the distant
+// layer behind it. All offsets and pixel widths use the paint grid.
+// These are conditional moments of a straight line in a 3x3 stencil.
+// In each octant the normal is (1,s). Uniform angle and perpendicular
+// distance induce density (1+s*s)^(-3/2) in slope and intercept.
+fn crossedField(offset:vec2f,r:f32,axes:vec4f,corners:vec4f)->f32{
+ // 24 of the 256 neighbourhoods admit a single cut that
+ // separates the centre from one of its four axial neighbours.
+ let k=dot(axes+corners,vec4f(1.));
+ let m=vec2f(axes.y-axes.x,axes.w-axes.z)+
+   vec2f(corners.y-corners.x,corners.z-corners.x)+
+   vec2f(corners.w-corners.z,corners.w-corners.y);
+ let q=dot(m,m);
+ let g=abs(m);
+ let t=offset*sign(m);
+ let s=r*r;
+ var mean=0.;var variance=0.;
+ if(k==3.&&q==9.){
+   let y=select(offset.x,offset.y,g.x>g.y);
+   mean=t.x+t.y-.5;
+   variance=.04309+.038446*y*y+.086537*s;
+ }else if(k==3.&&q==8.){
+   let x=t.x+t.y;
+   mean=.906182*x-.5;
+   variance=.037531+.025116*dot(offset,offset)-.008802*x*x+.13958*s;
+ }else if((k==2.&&q==5.)||(k==4.&&q==10.)){
+   let x=select(t.yx,t,g.x>g.y);
+   mean=x.x+.454965*x.y-select(.832948,.167052,k==4.);
+   variance=.013894+.039269*x.y*x.y+select(.00575,-.00575,k==4.)*x.y+.103855*s;
+ }else{return 0.;}
+ let h=saturate(.5+mean*inverseSqrt(36.*variance));
+ // A symmetric Beta(4,4) distribution on [0,1] has variance
+ // 1/36. Its cumulative distribution has finite support.
+ let z=h*h;
+ return saturate(z*z*(35.+h*(-84.+h*(70.-20.*h))));
+}
+// A fish seen through the surface has the same water tag as the
+// stones behind it. The material contour cannot separate them.
+// Only correct a depth step across which the lens switches layers.
+fn focusEdge(p:vec2i,blur:f32,image:vec3f,centre:vec3f)->vec3f{
+ let grid=vec2i(textureDimensions(depthMap));
+ let base=paintedAt(p);
+ let src=textureLoad(depthMap,base,0).xy;
+ if(src.y<320.||src.y>=384.||blur< -3.8||any(base<=vec2i(0))||any(base+1>=grid)){return image;}
+ let scale=u[1106];
+ let far=blur>3.6;
+ let z=abs(src.x);
+ let split=select(1.-smoothstep(1.4,3.8,abs(blur)),smoothstep(3.6,5.2,blur),far);
+ if(split==0.){return image;}
+ let a=textureLoad(depthMap,base+vec2i(-1,0),0).xy;
+ let b=textureLoad(depthMap,base+vec2i( 1,0),0).xy;
+ let c=textureLoad(depthMap,base+vec2i(0,-1),0).xy;
+ let d=textureLoad(depthMap,base+vec2i(0, 1),0).xy;
+ let v=abs(vec4f(a.x,b.x,c.x,d.x));
+ let jump=select(v-z,z-v,far);
+ let tags=vec4f(a.y,b.y,c.y,d.y);
+ let across=vec4f((jump>vec4f(.06*z))&(tags>=vec4f(320.))&(tags<vec4f(384.)));
+ let step=vec2f(across.y-across.x,across.w-across.z);
+ if(dot(step,step)==0.){return image;}
+ // Across a small angle the radius is approximately affine in
+ // reciprocal distance. Infer the other side's circle of confusion
+ // from the same aperture, without looking up a second lens.
+ let o=openingAt(vec2f(p)+.5-.5*shownSize());
+ let strength=sqrt(o.y*o.z)*shownScale();
+ let focus=strength-(strength-blur)*z/max(.01,dot(across,v)/dot(across,vec4f(1.)));
+ let confidence=select(smoothstep(3.6,5.2,focus),1.-smoothstep(1.4,3.8,abs(focus)),far);
+ if(confidence<=0.){return image;}
+ let shift=(vec2f(p)+.5-.5*shownSize())*scale+.5*vec2f(grid)-vec2f(u[1034],u[1035])-vec2f(base)-.5;
+ let x=vec2i(-1,-1);let y=vec2i(1,-1);
+ let nw=textureLoad(depthMap,base+x,0).xy;
+ let ne=textureLoad(depthMap,base+y,0).xy;
+ let sw=textureLoad(depthMap,base-y,0).xy;
+ let se=textureLoad(depthMap,base-x,0).xy;
+ let material=vec4f(nw.y,ne.y,sw.y,se.y);
+ let w=abs(vec4f(nw.x,ne.x,sw.x,se.x));
+ let diagonal=select(w-z,z-w,far);
+ let corner=vec4f((diagonal>vec4f(.06*z))&(material>=vec4f(320.))&(material<vec4f(384.)));
+ let part=crossedField(shift,scale,across,corner);
+ if(part<.0001){return image;}
+ let weight=part*split*confidence;
+ // At a background pixel the unblurred reconstruction already
+ // contains the thin fin at the right location. Borrowing a whole
+ // foreground neighbour would drag its texture across the edge.
+ if(far){return mix(image,centre,weight);}
+ let uv=(vec2f(p)+.5)/(4.*vec2f(textureDimensions(farBlur)));
+ let back=textureSampleLevel(farBlur,smoothly,uv,0.);
+ if(back.a<=.1){return image;}
+ return mix(image,back.rgb/back.a,weight);
+}
+override heatHaze:bool=true;
+fn exposed(sensorPoint:vec4f)->vec3f{
 
  let size:vec2f=shownSize();
  let last:vec2i=vec2i(size)-vec2i(1);
+ var shift=vec2f(0.);
+ if(heatHaze){shift=hotShift(sensorPoint.xy);}
+ let displaced=heatHaze&&any(shift!=vec2f(0.));
+ let pos=vec4f(sensorPoint.xy+shift,sensorPoint.zw);
  let p:vec2i=vec2i(pos.xy);
- let center:vec3f=pixel(p);
+ var center:vec3f=pixel(p);
+ var through=vec3f(0.);
+ if(displaced){
+   through=textureSampleLevel(imageMap,smoothly,pos.xy/size,0.).rgb;
+   center=unprint(through);
+ }
  var color:vec3f=center;
  let z:f32=axialAt(p);
  // A narrow blur is found here. A wide one comes from optics/iris.wgsl.
@@ -530,13 +1202,28 @@ fn exposed(pos:vec4f,scattered:bool)->vec3f{
    if(kept()){
      if(sharp){
        // Give back what the reads of the kept picture have cost it.
-       let own=textureLoad(imageMap,p,0);let name=nameAt(p);
-       let owed=min(vec2f(.25),.25/ledgerOf(own.a).left-.25);
-       var full=max(.25*own.rgb,own.rgb+owed.x*(2.*own.rgb-l-r)+owed.y*(2.*own.rgb-a-b));
-       // Beside an outline that would draw a bright or a dark line. There a
-       // pixel stays between its neighbours.
-       if(nameAt(max(p-x,vec2i(0)))!=name||nameAt(min(p+x,last))!=name||nameAt(max(p-y,vec2i(0)))!=name||nameAt(min(p+y,last))!=name){
-         full=clamp(full,min(own.rgb,min(min(l,r),min(a,b))),max(own.rgb,max(max(l,r),max(a,b))));
+       let own=textureLoad(imageMap,p,0);
+       let book=ledgerOf(own.a);
+       let owed=min(vec2f(.25),.25/book.left-.25);
+       var full:vec3f;
+       if(u[1]==6.&&u[1106]<1.){
+         let delta=owed.x*(2.*own.rgb-l-r)+owed.y*(2.*own.rgb-a-b);
+         full=streetDetail(own.rgb,delta,min(own.rgb,min(min(l,r),min(a,b))),
+                           max(own.rgb,max(max(l,r),max(a,b))),book.n,u[1106],u[1027]);
+         full=grainDetail(own.rgb,l,r,a,b,full,u[1106],u[1027],u[1083]);
+       }else{
+         full=max(.25*own.rgb,own.rgb+owed.x*(2.*own.rgb-l-r)+owed.y*(2.*own.rgb-a-b));
+         // At an outline, stay between the neighbouring colours.
+         let name=nameAt(p);
+         if(nameAt(max(p-x,vec2i(0)))!=name||nameAt(min(p+x,last))!=name||nameAt(max(p-y,vec2i(0)))!=name||nameAt(min(p+y,last))!=name){
+           full=clamp(full,min(own.rgb,min(min(l,r),min(a,b))),max(own.rgb,max(max(l,r),max(a,b))));
+         }
+       }
+       if(displaced){
+         // The correction vanishes at a pixel boundary, where the
+         // neighbouring cell will take over the subpixel footprint.
+         let w=abs(pos.xy-vec2f(p)-.5);
+         full=through+max(0.,1.-2.*max(w.x,w.y))*(full-own.rgb);
        }
        color=unprint(full);
      }
@@ -552,10 +1239,11 @@ fn exposed(pos:vec4f,scattered:bool)->vec3f{
        // pixel shows the neighbour there. A neighbour whose border lies past
        // the edge between them reaches in. Without known surfaces, an outline
        // is guessed from the brightness around it.
-       let own:vec2f=borderAt(p);
-       let past:vec4f=vec4f(borderAt(max(p-x,vec2i(0))).x,-borderAt(min(p+x,last)).x,borderAt(max(p-y,vec2i(0))).y,-borderAt(min(p+y,last)).y);
+       let own:vec2f=borderAt(p,false);
+       let past:vec4f=vec4f(borderAt(max(p-x,vec2i(0)),true).x,-borderAt(min(p+x,last),true).x,
+          borderAt(max(p-y,vec2i(0)),true).y,-borderAt(min(p+y,last),true).y);
        let ends:vec4f=vec4f(-own.x,own.x,-own.y,own.y);
-       let part:vec4f=select(vec4f(0.),.5-ends,ends>vec4f(0.))*step(ends,vec4f(.5))+max(vec4f(0.),past-.5);
+       let part=max(vec4f(0.),ends)+max(vec4f(0.),past);
        let whole:f32=dot(part,vec4f(1.));
        color=(center*max(0.,1.-whole)+part.x*l+part.y*r+part.z*a+part.w*b)/max(1.,whole);
        detail=0.;
@@ -566,8 +1254,11 @@ fn exposed(pos:vec4f,scattered:bool)->vec3f{
      }
      color+=detail*clamp(.23*(center-.25*sum),-.12*center,.12*center);
    }
-   // Light that scatters in the film has passed the lens before.
-   if(scattered&&select(u[4],u[2315],u[2314]>0.)<.16){color+=.019*(1.-u[1372]*(1.-u[1373]))*max(select(4.*color,sum,sharp)-vec3f(1.7),vec3f(0.));}
+ }
+ // Early raster, temporal colour, a live water layer and the iris.
+ let waterBits=2048u|1024u|32u|2u;
+ if(layered&&!veiled&&!displaced&&u[1]==6.&&(u32(u[1019])&waterBits)==waterBits&&u[2167]>0.&&u[1083]>0.){
+   color=focusEdge(p,blur,color,center);
  }
  if(layered){
    let before=textureSampleLevel(nearBlur,smoothly,pos.xy/(4.*vec2f(textureDimensions(nearBlur))),0.);
@@ -577,14 +1268,14 @@ fn exposed(pos:vec4f,scattered:bool)->vec3f{
    if(bare>0.){color=mix(color,behind.rgb/behind.a,bare);}
    color=color*(1.-before.a)+before.rgb;
  }
- if(u[1]==6.&&(u[60]!=0.||u[2215]>0.)){color=rainfall(color,pos.xy,depthAt(p));}
+ if(u[1]==6.&&(u[60]!=0.||u[2215]>0.)){color=rainfall(color,sensorPoint.xy,depthAt(vec2i(sensorPoint.xy)));}
  return color;
 }
 @fragment fn fragment(@builtin(position) pos:vec4f)->@location(0) vec4f{
  let size:vec2f=shownSize();
  let p:vec2i=vec2i(pos.xy);
  let q:vec2f=pos.xy/size-vec2f(.5);
- let color:vec3f=exposed(pos,true);
+ let color:vec3f=scatteredLight(exposed(pos),pos.xy);
  // A beam in motion scans anew for every frame.
  let result:vec4f=grade(color,q,u32(p.y)*u32(size.x)+u32(p.x),mixBits(bitcast<u32>(u[1034])));
  return result;
@@ -593,7 +1284,195 @@ fn exposed(pos:vec4f,scattered:bool)->vec3f{
 @fragment fn carry(@builtin(position) pos:vec4f)->@location(0) vec4f{
  return vec4f(textureLoad(imageMap,vec2i(pos.xy),0).rgb,1.);
 }
+// When the presentation is larger than the temporal image, filter
+// along the contour and restore contrast across it. This is the only
+// pass that runs at the presentation size. The graded values stay in
+// the colour space of the current panel.
+struct ScreenPoint{
+ @builtin(position) at:vec4f,
+ @location(0) uv:vec2f
+}
+@vertex fn panelCorner(@builtin(vertex_index) i:u32)->ScreenPoint{
+ let uv=vec2f(f32((i&1u)*2u),f32(i&2u));
+ return ScreenPoint(vec4f(uv*vec2f(2.,-2.)+vec2f(-1.,1.),0.,1.),uv);
+}
+fn screenValue(pos:vec2i,last:vec2i)->vec3f{
+ return textureLoad(imageMap,clamp(pos,vec2i(0),last),0).rgb;
+}
+fn panelSample(uv:vec2f)->vec3f{
+ return textureSampleLevel(imageMap,smoothly,uv,0.).rgb;
+}
+@fragment fn enlarge(pixel:ScreenPoint)->@location(0) vec4f{
+ let unit=1./vec2f(textureDimensions(imageMap));
+ let last=vec2i(textureDimensions(imageMap))-vec2i(1);
+ let at=pixel.uv/unit-.5;
+ let cell=vec2i(floor(at));
+ let f=fract(at);
+ let a=screenValue(cell,last);
+ let b=screenValue(cell+vec2i(1,0),last);
+ let c=screenValue(cell+vec2i(0,1),last);
+ let d=screenValue(cell+vec2i(1),last);
+ let west=mix(a,c,f.y);let east=mix(b,d,f.y);
+ let above=mix(a,b,f.x);let below=mix(c,d,f.x);
+ let base=mix(west,east,f.x);
+ // Four filtered reads complete the outside ring. Each is
+ // interpolated only along the row or column of the display pixel.
+ let l=mix(panelSample(pixel.uv-vec2f((1.+f.x)*unit.x,0.)),west,f.x);
+ let r=mix(east,panelSample(pixel.uv+vec2f((2.-f.x)*unit.x,0.)),f.x);
+ let t=mix(panelSample(pixel.uv-vec2f(0.,(1.+f.y)*unit.y)),above,f.y);
+ let z=mix(below,panelSample(pixel.uv+vec2f(0.,(2.-f.y)*unit.y)),f.y);
+ let w=vec3f(.25,.5,.25);
+ let inner=vec2f(dot(east-west,w),dot(below-above,w));
+ let outer=vec2f(dot(r-l,w),dot(z-t,w));
+ let g=outer+.1*inner;
+ let power=dot(g,g);
+ let normal=g*inverseSqrt(power+.000062);
+ let ddx=2.*base-l-r;let ddy=2.*base-t-z;
+ let diff=a+d-b-c;
+ let second=.5*vec2f(dot(ddx,w),dot(ddy,w));
+ let p=.74*dot(second,second);
+ let mixed=dot(diff,w);
+ let agree=saturate(2.9*dot(inner,outer)/(dot(outer,outer)+2.1025*dot(inner,inner)+p+.12*mixed*mixed+.000246));
+ let sure=power/(power+p+.24*mixed*mixed+.000554)*(.83+.17*agree);
+ let shift=1.13*unit*vec2f(normal.y,-normal.x);
+ let along=2.*base-panelSample(pixel.uv+shift)-panelSample(pixel.uv-shift);
+ let across=normal.x*normal.x*ddx+normal.y*normal.y*ddy-.82*normal.x*normal.y*diff;
+ let soften=.15*sure*along+.04125*(1.-sure)*(ddx+ddy);
+ let curve=.845*(.60+.40*sure)*f*(1.-f);
+ let lift=.08*sure*(1.-.38*saturate((dot(w,base)-.57)*2.7));
+ let prediction=base+curve.x*ddx+curve.y*ddy+lift*across;
+ let lo=min(min(a,b),min(c,d));let hi=max(max(a,b),max(c,d));
+ let least=min(min(l,r),min(t,z));let most=max(max(l,r),max(t,z));
+ let colour=clamp(prediction,lo,hi)-soften;
+ return vec4f(clamp(colour,mix(lo,min(lo,least),.04),mix(hi,max(hi,most),.04)),1.);
+}
 // The same as light, for the still that follows it (dist/still.wgsl).
 @fragment fn plain(@builtin(position) pos:vec4f)->@location(0) vec4f{
- return vec4f(clamp(exposed(pos,false),vec3f(0.),vec3f(64000.)),1.);
+ return vec4f(clamp(exposed(pos),vec3f(0.),vec3f(64000.)),1.);
+}
+// Lens scatter. The moving finder shares this part (optics/motion.py).
+// RGB is the light arriving from other pixels. Alpha is the fraction
+// of our own light sent to them. Only the optical channel participates.
+@group(0) @binding(9) var scatterMap:texture_2d<f32>;
+
+fn scatteredLight(c:vec3f,pos:vec2f)->vec3f{
+ let at=pos/(4.*vec2f(textureDimensions(scatterMap)));
+ let haze=textureSampleLevel(scatterMap,smoothly,at,0.)/15.;
+ return c+(haze.rgb-haze.a*c)*(1.-u[1372]*(1.-u[1373]));
+}
+// For upsampling P, restrict by its transpose. Carry the column
+// sum in alpha. P averages at the corners by clamping, so collect
+// those same weights here even at odd dimensions and cropped edges.
+fn lensWeight(p:vec2i,size:vec2i,pos:vec2f,stepSize:i32)->f32{
+ let hi=vec2f((size+stepSize-1)/stepSize)-.5;
+ let q=clamp((vec2f(p)+.5)/f32(stepSize),vec2f(.5),hi);
+ let w=1.-abs(pos-q);
+ return w.x*w.y;
+}
+// One invocation handles a 4x4 patch between four output centres.
+// Divide its flux among those cells. A workgroup shares the results
+// across 15x15 output points, including a one-patch halo.
+@group(0) @binding(10) var downLens:texture_storage_2d<rgba16float,write>;
+var<workgroup> contributions:array<array<vec4f,256>,4>;
+@compute @workgroup_size(16,16)
+fn admit(@builtin(local_invocation_id) id:vec3u,@builtin(workgroup_id) tile:vec3u){
+ let size=vec2i(shownSize());
+ let point=vec2i(tile.xy*15u+id.xy);
+ let firstPoint=4*point-2;
+ let last=(size+3)/4;
+ var nw=vec4f(0.);var ne=vec4f(0.);var sw=vec4f(0.);var se=vec4f(0.);
+ for(var j=0;j<4;j++){
+   let w=select(select((f32(j)+.5)*.25,1.,point.y==0),0.,point.y>=last.y);
+   for(var i=0;i<4;i++){
+     let p=firstPoint+vec2i(i,j);
+     if(all(vec2u(p)<vec2u(size))){
+       let t=select(select((f32(i)+.5)*.25,1.,point.x==0),0.,point.x>=last.x);
+       let c=pixel(p);
+       let flux=vec4f(clamp(c,vec3f(0.),vec3f(64000.)),1.);
+       let east=flux*t;let west=flux*(1.-t);
+       nw+=west*(1.-w);ne+=east*(1.-w);sw+=west*w;se+=east*w;
+     }
+   }
+ }
+ let k=id.x+16u*id.y;
+ contributions[0][k]=se;contributions[1][k]=sw;
+ contributions[2][k]=ne;contributions[3][k]=nw;
+ workgroupBarrier();
+ if(all(id.xy<vec2u(15))&&all(point<last)){
+   let total=contributions[0][k]+contributions[1][k+1u]+contributions[2][k+16u]+contributions[3][k+17u];
+   textureStore(downLens,point,total/16.);
+ }
+}
+
+// Project the moving volume directly onto the sensor. Each column
+// owns its drops independently of the eye and the frame being shown.
+// The uniform is the conservative box from dist/precipitation.js.
+struct FallDomain{start:vec4i,count:vec4u,}
+@group(0) @binding(12) var<uniform> domain:FallDomain;
+struct FlightCell{
+ @builtin(position) pos:vec4f,
+ @location(0) @interpolate(flat) delta:vec4f,
+ @location(1) @interpolate(flat) speed:vec3f,
+}
+// Tangent slopes of a sphere in the xz and yz planes. On an axis
+// the tangent m satisfies (x - m z)^2 = r^2 (1 + m^2).
+fn sphereSlopes(c:vec3f,r2:f32)->vec4f{
+ let b=max(c.z*c.z-r2,1e-9);
+ let mid=c.xy*c.z;
+ let width=sqrt(r2*(c.xy*c.xy+b));
+ return vec4f(mid-width,mid+width)/b;
+}
+@vertex fn fallingVertex(@builtin(vertex_index) point:u32,@builtin(instance_index) index:u32)->FlightCell{
+ var f:FlightCell;
+ f.pos=vec4f(2.,2.,0.,1.);
+ tm=u[38];
+ let eye=fallEye();
+ let origin=fallOrigin(eye);
+ let nx=domain.count.x;let nz=domain.count.z;
+ let ij=vec2i(floor(origin/.375))+vec2i(i32(index%nx),i32(index/nx%nz))+domain.start.xz;
+ let col=fallColumn(ij,origin-(vec2f(ij)+.5)*.375,eye.y);
+ let level=i32(floor(col.base*2.25+.5))+i32(index/(nx*nz))+domain.start.y;
+ let particle=fallCell(col,level,fallTurn());
+ let C=particle.centre;
+ let d2=dot(C,C);
+ if(particle.area<=0.||d2>=101.||d2<.23*.23){return f;}
+ let film=mat3x3f(rgb(1043u),-rgb(1046u),rgb(1040u));
+ let P=C*film;
+ // Larger cones stay on the general optical path.
+ let size=shownSize();
+ let scale=shownScale();
+ if(P.z< -.6||any((abs(P.xy)-.6)*scale>.5*size*(P.z+.6))){return f;}
+ // The swept capsule is the convex hull of the two end spheres.
+ // Bound blur over all directions that can see this particle.
+ let exposure=rainStop(rgb(1040u));
+ let sweep=exposure.x*(particle.speed*film);
+ let dist=sqrt(d2);
+ let blur=exposure.y*max(1.,abs(1.-dist*exposure.z));
+ let spot=dist/scale;
+ let r2=select(1.5,2./.95,u[60]<0.)*particle.area+1.5*blur*blur+.5*spot*spot;
+ var rect=vec4f(-1.,-1.,1.,1.);
+ if(P.z-abs(sweep.z)>sqrt(r2)){
+   let a=sphereSlopes(P+sweep,r2);
+   let b=sphereSlopes(P-sweep,r2);
+   let lo=min(a.xy,b.xy)*scale-.01;
+   let hi=max(a.zw,b.zw)*scale+.01;
+   rect=vec4f(lo,hi)*2./size.xyxy;
+ }
+ if(any(rect.xy>vec2f(1.))||any(rect.zw<vec2f(-1.))||shelteredDrop(eye+C,col.velocity)){return f;}
+ let edge=(vec2u(point)&vec2u(1u,2u))!=vec2u(0u);
+ let pt=select(rect.xy,rect.zw,edge);
+ f.pos=vec4f(clamp(pt,vec2f(-1.),vec2f(1.))*vec2f(1.,-1.),0.,1.);
+ f.delta=vec4f(C,particle.area);
+ f.speed=particle.speed;
+ return f;
+}
+@fragment fn fallingImage(f:FlightCell)->@location(0) vec2f{
+ let pos=f.pos.xy-.5*shownSize();
+ let d=normalize(rgb(1040u)*shownScale()+pos.x*rgb(1043u)-pos.y*rgb(1046u));
+ let t=dot(f.delta.xyz,d);
+ if(t<.23||t>=10.||t>=depthAt(vec2i(f.pos.xy))){discard;}
+ let particle=AirParticle(f.delta.xyz,f.speed,f.delta.w);
+ let mask=fallMask(particle,d,t,rainStop(d));
+ // Coverage and its first depth moment add in any order.
+ return vec2f(mask,t*mask);
 }

@@ -7,7 +7,7 @@
 // the solver keeps of each tick (driving.js). Within a tick the pull is the same, and
 // for that there is a formula: any moment is reached without small steps, and the same
 // one whether somebody jumps there or has watched.
-import {frameFrom,frameOf,setFrame,canRoll} from './solids.js?v=1f299a82ae99'
+import {frameFrom,frameOf,setFrame,canRoll} from './solids.js?v=a24778a34563'
 const {exp,cos,sin,sqrt,abs,min,tan,PI}=Math
 const g=9.81
 // roll and pitch: degrees for a pull of one g, hz: how often it would swing in a second,
@@ -80,8 +80,9 @@ export function bodyOf(a){
 // stands at frame {x,y,z,c,d}. A section behind a hinge has springs of its own: it rolls
 // with the one before it, about its own length. Null when everything is level.
 const frames=[],mat=new Float64Array(9),mine=new Float64Array(9)
+const waterline={v:0,y:0}
 export function bodyFrames(row,{dive=0,heel=0,climb=0,folds},{x,y=0,z,c,d}){
- const k=dive||heel?springsOf(row):null
+ const k=dive||heel?row.plan==='boat'?waterline:springsOf(row):null
  if(!k)return null
  const {hinges=[]}=row
  let a=Math.atan2(d,c),X=x,Z=z,from=0

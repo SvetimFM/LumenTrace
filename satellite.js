@@ -8,12 +8,12 @@
 // 40 km follows the land of dist/country.js in the colours of the satellite.
 //
 // Nothing here asks the network by itself: dist/satellite-worker.js hands in the requests.
-import {side,cells,fine,home,near,brightest,withHead} from './surroundings.js?v=1f299a82ae99'
-import {passes,clearDays,openImage,look,unusable} from './imagery.js?v=1f299a82ae99'
-import {groundSquare,around} from './ground-colour.js?v=1f299a82ae99'
-import {agreement,tiedSquare} from './ground-wide.js?v=1f299a82ae99'
-import {coverOf} from './ground-map.js?v=1f299a82ae99'
-import {squaresAround,readTile} from './country.js?v=1f299a82ae99'
+import {side,cells,fine,home,near,brightest,withHead} from './surroundings.js?v=a24778a34563'
+import {passes,clearDays,openImage,look,unusable} from './imagery.js?v=a24778a34563'
+import {groundSquare,around} from './ground-colour.js?v=a24778a34563'
+import {agreement,tiedSquare} from './ground-wide.js?v=a24778a34563'
+import {coverOf} from './ground-map.js?v=a24778a34563'
+import {squaresAround,readTile} from './country.js?v=a24778a34563'
 const {min,max,round,floor,abs}=Math,many=side*side,bands=['red','green','blue','nir'],widest=fine-1
 const smooth=x=>{const t=min(1,max(0,x));return t*t*(3-2*t)}
 

@@ -1,4 +1,4 @@
-import {after,dryStreet,depthOf,poolShare,snowAlbedo,rainExtinction,snowExtinction,sightOf,FILM} from './weather-budget.js?v=1f299a82ae99'
+import {after,dryStreet,depthOf,poolShare,snowAlbedo,rainExtinction,snowExtinction,sightOf,FILM} from './weather-budget.js?v=a24778a34563'
 // The weather of a scene: one answer for the eye, the ear, the people and the ground.
 // It follows from the scene alone, at its absolute time, so that scrubbing, Play and
 // exposures agree. dist/weather-budget.js knows where the water goes.
@@ -53,6 +53,72 @@ function recorded(r,at){
    sun:max(0,sin(PI*(hour-6)/12))*700*(1-.75*cloud**3),storm:(r.code?.[i]??0)>=95?.8:0,fog:[45,48].includes(r.code?.[i])}
 }
 
+// Intervals seen by a local heat source. A new storm has no influence
+// before its edit. Showers use a fixed one-second lattice and a recording
+// keeps its original hourly bins, independent of the order of exposures.
+const forcingKeys=['forecast','weatherStrength','record','wind']
+// Where an outlet can carry only liquid, the fourth argument keeps
+// separate the part of this water that was already liquid in the air.
+export function rainfall(s,q,from,to,emit,windOnly=false,detailFrom=-Infinity){
+ const tape=s.journal
+ const changes=tape&&forcingKeys.some(k=>Object.hasOwn(tape.initial,k))
+ if(!changes&&s.forecast!==RECORD&&(windOnly||s.forecast!==SHOWERS)){
+   emit(from,(q.rain+q.snowing)/3600,q.breeze,q.rain/3600)
+   return
+ }
+ const sky={...s,time:0}
+ const set=values=>{
+   for(const key of forcingKeys)if(Object.hasOwn(values,key))sky[key]=values[key]
+ }
+ const interval=end=>{
+   if(from>=end)return
+   const mode=hasWeather(sky)?sky.forecast??0:0,level=sky.weatherStrength??.8,wind=(sky.wind||0)*BREEZE
+   if(mode===SHOWERS&&!windOnly){
+     // A cold hearth can remember a valve event long after the fine
+     // weather history. Bound the replay of remote shower ticks by
+     // using the same mean flux as airAt for that earlier interval.
+     if(from<detailFrom){
+       const liquid=.4*rainOf(level)/3600
+       emit(from,liquid,wind,liquid)
+       from=min(end,detailFrom)
+     }
+     const phase=((sky.seed??0)%997)*.0063
+     while(from<end){
+       const tick=floor(from)
+       const liquid=rainOf(level*front(tick+.5,phase))/3600
+       emit(from,liquid,wind,liquid)
+       from=min(end,tick+1)
+     }
+   }else if(mode===RECORD&&sky.record){
+     const start=(Date.parse(sky.record.from)||0)/36e5
+     const origin=round((start-hoursOf(sky))*3600)
+     while(from<end){
+       const hour=floor((from-origin)/3600)
+       const air=recorded(sky.record,start+hour+.5)
+       emit(from,air?(air.rain+air.snowing)/3600:0,air?.wind??wind,(air?.rain??0)/3600)
+       // recorded() holds the first and last hour outside the tape.
+       // Traverse either constant tail just once on an extended seek.
+       const n=sky.record.temp?.length??0
+       from=hour>=n-1||!n?end:min(end,origin+3600*max(0,hour+1))
+     }
+   }else{
+     const air=airAt(sky,mode,level,wind,hoursOf(sky)+from/3600)
+     emit(from,(air.rain+air.snowing)/3600,air.wind,air.rain/3600)
+     from=end
+   }
+ }
+ if(changes){
+   set(tape.initial)
+   for(const e of tape.events){
+     if(e.time>=to)break
+     if(!forcingKeys.some(k=>Object.hasOwn(e.changes,k)))continue
+     interval(e.time)
+     set(e.changes)
+   }
+ }
+ interval(to)
+}
+
 const SOAK=6,FAR=24*40
 // The way of each street through time, the last few. Only a memory of what follows from
 // its key anyway: with or without it the answer is the same.
@@ -84,7 +150,7 @@ function street(s,mode,level,wind,now){
 }
 
 let last=null
-const asked=['type','overlook','field','rain','weather','forecast','weatherStrength','wind','time','seed','date','hour','lat','snow','record','past','warmer','people','traffic']
+const asked=['type','overlook','field','rain','weather','forecast','weatherStrength','wind','time','seed','date','hour','lat','snow','record','past','warmer','people','traffic','journal']
 // wet, haze, fall, drift and offset are what the kernels have always read. The rest has units:
 // rain, snowing mm/h of water · temp °C · humid, cloud, storm 0 to 1 (cloud undefined:
 // nobody has said) · breeze, gust m/s · film 0 to 1 of what the pores hold · pool the share
@@ -95,6 +161,19 @@ export function conditions(s){
  const is=worked(s)
  last={of:asked.map(k=>s[k]),is}
  return is
+}
+// The weather control changes velocity, leaving all drops where they
+// were at the edit. Integrate each wind interval. The origin is common
+// to all exposures, independent of the order in which they are taken.
+function windTravel(s,t,phase,speed){
+ const distance=x=>x+.23*(cos(phase)-cos(.81*x+phase))/.81
+ if(!(t>0&&s.journal&&forcingKeys.some(k=>Object.hasOwn(s.journal.initial,k))))return speed*distance(t)
+ let offset=0,v=0
+ rainfall(s,null,0,t,(at,water,w)=>{
+   offset+=(v-w)*distance(at)
+   v=w
+ },true)
+ return (offset+v*distance(t))/BREEZE
 }
 function worked(s){
  const mode=s.forecast??0,level=mode===RECORD?1:s.weatherStrength??.8,active=!!(mode&&level&&hasWeather(s)),by=s.rain??0
@@ -117,7 +196,7 @@ function worked(s){
  const speed=air.wind/BREEZE*(snow?.42:1.25)
  // Integrate the gust instead of multiplying instantaneous speed by time.
  const drift=speed*(1+.23*sin(.81*t+phase))
- const offset=speed*(t+.23*(cos(phase)-cos(.81*t+phase))/.81)
+ const offset=falls?windTravel(s,t,phase,air.wind/BREEZE)*(snow?.42:1.25):0
  const film=max(by,min(1,q.film/FILM)),dim=m===MIST||m===FOG?1:snow?.72:.57
  // How far one sees, by the drops and flakes themselves. A mist by its strength.
  const k=rainExtinction(air.rain)+snowExtinction(air.snowing)
@@ -142,6 +221,14 @@ export function deckOf(q){
 }
 export function packWeather(a,q){
  a.set([q.pool>.002?.5+.14*deviate(min(.6,q.pool)):-1,clamp(.12+.3*Math.sqrt(q.rain))*+(q.rain>.05),q.lying,q.white,q.lying?q.wheels:0,q.lying?q.feet:0],2200)
+}
+// Flight depends on what is falling now, including the gaps in a shower.
+// Rain and snow are mm/h of water, gusts are m/s. The response curves
+// are estimates. A manual wetness setting also soaks the feeding sites.
+// Water stored in the road after a shower does not keep falling on wings.
+export function flightExposure(s){
+ const {rain,snowing,gust}=conditions(s)
+ return max(smooth(.6,1,s.rain??0),smooth(.1,12,rain),.85*smooth(.08,4,snowing),smooth(9,19,gust))
 }
 // For plans that last longer than a shower: how many hold an umbrella under such a sky.
 export function shelterOf(s){
@@ -170,16 +257,19 @@ export function anyWeather(s,x){
 }
 // Another weather from this moment on. What lies on the street stays there and goes its way:
 // after rain it dries, after snow it thaws. dry: forget it.
-export function turned(s,want){
+// A live intervention starts at this instant. Retain the water and
+// the exact timestamp, even for a few drops. The camera preset keeps
+// its usual six-hour preview when no interval has been requested.
+export function turned(s,want,{gradual=false}={}){
  const out={...want}
  if(!hasWeather(s))return out
- const q=conditions(s),now=hoursOf(s),n=x=>+x.toFixed(4),m=want.forecast??s.forecast??0
+ const q=conditions(s),now=hoursOf(s),n=x=>gradual?x:+x.toFixed(4),m=want.forecast??s.forecast??0
  if(want.dry||want.rain!==undefined||want.snow!==undefined){delete out.dry;out.past=undefined;return out}
  if(m===RECORD){out.past=undefined;return out}
- if(want.forecast===undefined&&want.weatherStrength===undefined)return out
+ if(want.forecast===undefined&&want.weatherStrength===undefined&&!gradual)return out
  // Wetness and snow by hand become water like all other, and can dry.
- const swe=q.lying*1000*.12,rest=[n(now),n(q.film*FILM),n(1.3*(q.pool/.2)**(1/.6)),n(swe),120,n(q.lying?log(.85/q.white)/log(1/.94):0),0]
- out.past=rest[1]>.004||rest[2]>.02||rest[3]>.2?rest:undefined
+ const swe=q.lying*1000*.12,rest=[n(now),n(q.film*FILM),n(1.3*(q.pool/.2)**(1/.6)),n(swe),120,n(q.lying?log(.85/q.white)/log(1/.94):0),gradual?1:0]
+ out.past=gradual||rest[1]>.004||rest[2]>.02||rest[3]>.2?rest:undefined
  out.rain=0
  if(s.snow)out.snow=0
  return out

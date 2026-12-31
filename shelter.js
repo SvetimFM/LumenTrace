@@ -1,8 +1,8 @@
 // Where somebody is who has no sky above: in a house, in a shop, or below the ground. Its lamps
 // burn there whatever the town does with its own.
-import {within} from './premises.js?v=1f299a82ae99'
-import {storeyAt} from './storeys.js?v=1f299a82ae99'
-import {toStation,HALL,DEEP} from './platforms.js?v=1f299a82ae99'
+import {within} from './premises.js?v=a24778a34563'
+import {storeyAt} from './storeys.js?v=a24778a34563'
+import {toStation,HALL,DEEP} from './platforms.js?v=a24778a34563'
 const {abs,hypot,max,min}=Math
 const EYE=1.6
 // The house in which somebody is: the record of its hall, the storey, and the side of

@@ -1,24 +1,24 @@
-import {basinFloor} from './water.js?v=1f299a82ae99'
-import {propOffset,lampOffset,indexLights,maxPacket} from './practical.js?v=1f299a82ae99'
-import {appendEntity,removeEntity,maxDistrictProps,propCapacity} from './entity.js?v=1f299a82ae99'
-import {heightAt} from './ground.js?v=1f299a82ae99'
-import {conditions,packWeather} from './weather.js?v=1f299a82ae99'
-import {packFlash} from './lightning.js?v=1f299a82ae99'
-import {packAir} from './air.js?v=1f299a82ae99'
-import {packClouds} from './clouds.js?v=1f299a82ae99'
-import {packNight} from './night.js?v=1f299a82ae99'
-import {frameBasis} from './spatial.js?v=1f299a82ae99'
+import {basinFloor} from './water.js?v=a24778a34563'
+import {propOffset,lampOffset,indexLights,maxPacket} from './practical.js?v=a24778a34563'
+import {appendEntity,removeEntity,maxDistrictProps,propCapacity} from './entity.js?v=a24778a34563'
+import {heightAt} from './ground.js?v=a24778a34563'
+import {conditions,packWeather} from './weather.js?v=a24778a34563'
+import {packFlash} from './lightning.js?v=a24778a34563'
+import {packAir} from './air.js?v=a24778a34563'
+import {packClouds} from './clouds.js?v=a24778a34563'
+import {packNight} from './night.js?v=a24778a34563'
+import {frameBasis} from './spatial.js?v=a24778a34563'
 export {frameBasis}
 // City editing is expressed in world metres. Camera motion leaves props in place.
-import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=1f299a82ae99';
-import {sculpture,textLabel,TEXT_FORM} from './lettering.js?v=1f299a82ae99';
-import {structural,structureNames,structureRecipe} from './structure-geometry.js?v=1f299a82ae99';
-import {isThing,thingRecipe,thingLights} from './catalogue.js?v=1f299a82ae99';
-import {lampsOf} from './made.js?v=1f299a82ae99'
-import {shopLights} from './pier-site.js?v=1f299a82ae99'
-import {within} from './premises.js?v=1f299a82ae99'
-import {lampsFor} from './shelter.js?v=1f299a82ae99'
-import {sunlight} from './mapdata.js?v=1f299a82ae99';
+import {clamp,filmScale,object,materials,changeMaterial} from './world.js?v=a24778a34563';
+import {sculpture,textLabel,TEXT_FORM} from './lettering.js?v=a24778a34563';
+import {structural,structureNames,structureRecipe} from './structure-geometry.js?v=a24778a34563';
+import {isThing,thingRecipe,thingLights} from './catalogue.js?v=a24778a34563';
+import {lampsOf} from './made.js?v=a24778a34563'
+import {shopLights} from './pier-site.js?v=a24778a34563'
+import {within} from './premises.js?v=a24778a34563'
+import {lampsFor} from './shelter.js?v=a24778a34563'
+import {sunlight} from './mapdata.js?v=a24778a34563';
 const {cos,sin,tan,atan2,hypot,PI}=Math,rad=PI/180;
 export const instants=['Clock','Sunrise','Noon','Golden hour','Blue hour','Night','Manual'];
 export const finishes=['Light','Chrome','Crystal','Gold','Amber','Lagoon','Porcelain','Obsidian'];
@@ -135,33 +135,37 @@ const FADE=1.5
 function openRooms(s,a,rooms,dim,ways){
  const [x,y,z]=s.target,near=[]
  for(const r of rooms)if(r.open){
-   const [u,v]=within(r,x,z)
-   near.push([hypot(Math.max(r.a-u,0,u-r.b),Math.max(-v,0,v-r.d),Math.max(0,y-r.y-r.top,r.above?r.y-y:0)),r])
+   const [u,v]=within(r,x,z),t=r.tunnel??0
+   near.push([hypot(Math.max(r.a-u,0,u-r.b),Math.max(-v-t,0,v-r.d-t),Math.max(0,y-r.y-r.top,r.y-y)),r])
  }
  const n=Math.min(ROOMS,near.length),holes=a[1387]?ways:[]
- if(!n||a.length+n*ROOM_WORDS+holes.length*6>maxPacket)return a
+ if(!n&&!holes.length||a.length+n*ROOM_WORDS+holes.length*6>maxPacket)return a
  near.sort((p,q)=>p[0]-q[0]||p[1].i-q[1].i)
  const b=new Float32Array(a.length+n*ROOM_WORDS+holes.length*6),next=near[n]?.[0]??Infinity
  b.set(a);b[1384]=a.length;b[1385]=n
  for(let i=0;i<n;i++){
-   const {X,Z,yaw,a:from,b:to,d,y,top,above,opening:[wide,high],sky,tunnel=0,fill:[r,g,l,least]}=near[i][1],own=Math.min(1,(next-near[i][0])/FADE),m=own*dim(least)
+   const {X,Z,yaw,a:from,b:to,d,y,top,opening:[wide,high],sky,tunnel=0,fill:[r,g,l,least]}=near[i][1],own=Math.min(1,(next-near[i][0])/FADE),m=own*dim(least)
    // The walls, the back and the ceiling belong to it, with their inner faces, and the
-   // tunnel at both its ends.
-   b.set([X-tunnel*sin(yaw),Z-tunnel*cos(yaw),cos(yaw),sin(yaw),from-.03,to+.03,d+.03+2*tunnel,y+top+.03,wide,high,1+(sky-1)*own,above?y-.3:-1e5,r*m,g*m,l*m],a.length+i*ROOM_WORDS)
+   // tunnel at both its ends. Bound the underside too. Otherwise a
+   // shop can light the platform or the tunnel on the floor below.
+   b.set([X-tunnel*sin(yaw),Z-tunnel*cos(yaw),cos(yaw),sin(yaw),from-.03,to+.03,d+.03+2*tunnel,y+top+.03,wide,high,1+(sky-1)*own,y-.3,r*m,g*m,l*m],a.length+i*ROOM_WORDS)
  }
- // The ways down to a station, where the ground is open (groundOpen in
+ // The district quays and ways down to a station open the ground (groundOpen in
  // optics/street.h).
  for(const [i,h] of holes.entries())b.set(h,a.length+n*ROOM_WORDS+i*6)
  b[1387]+=holes.length
  // Nothing falls from the sky on whoever is in one.
- if(!near[0][0])b[60]=0
+ if(n&&!near[0][0])b[60]=0
  return b
 }
 export function packStreet(s,a){
  a[1387]=+!!(s.key&&!s.field&&!s.overlook)
  if(s.objects.length>maxDistrictProps)throw RangeError("Too many district props")
  const sky=conditions(s)
- a.set([sky.fall,sky.drift,sky.offset,s.ground?.code||0],60)
+ // Rain carries a rate, including storms and recorded weather. Its
+ // fourth root controls occupied cells, the rest sets drops per cell.
+ const fall=sky.fall>0?Math.sqrt(Math.sqrt(sky.rain/20)):sky.fall
+ a.set([fall,sky.drift,sky.offset,s.ground?.code||0],60)
   a.set([sky.wet||+(sky.pool>.002)*.016,sky.haze,s.region||0,s.fill??1,s.neon??1,0],48);
   packAir(a,s,sky);packWeather(a,sky);packFlash(a,s);packClouds(a,s,sky)
  let count=0;

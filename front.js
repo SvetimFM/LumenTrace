@@ -109,23 +109,47 @@ function oneLine(row){
  more.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="5.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.5" cy="12" r="1.9"/></svg><span></span>'
  more.setAttribute('aria-controls',row.id);row.before(line);line.append(row,more)
  const tiles=()=>[...row.querySelectorAll('button')].filter(b=>!b.hidden)
- const over=()=>{const all=tiles(),top=all[0]?.offsetTop??0;return all.filter(b=>b.offsetTop>top+4)}
+ const over=all=>{const top=all[0]?.offsetTop??0;return all.filter(b=>b.offsetTop>top+4)}
+ const play=b=>b.dataset.for==='motion'||b.dataset.for==='walk'||['scenes','hands','sound'].includes(b.dataset.feature)||b.getAttribute('aria-pressed')==='true'
+ let jump
  const open=on=>{row.classList.toggle('open',on);fit()}
  let due=0
  function measure(){
    due=0
-   const wide=row.classList.contains('open')
-   // The button takes room of its own, so it is only there when the line is too long without it.
-   more.hidden=!wide;more.hidden=!wide&&!over().length
-   const hid=wide?[]:over()
-   for(const b of tiles())b.inert=hid.includes(b)
+   const wide=row.classList.contains('open'),all=tiles()
+   // Live scenes already have controls in the picture. Give the
+   // subject room and keep every active switch within reach.
+   const live=!wide&&all.some(b=>b.dataset.feature==='scenes'&&b.getAttribute('aria-pressed')==='true')
+   const rowButtons=live?all.filter(play):all
+   for(const b of all)b.classList.toggle('frontExtra',live&&!play(b))
+   more.hidden=!wide&&rowButtons.length===all.length
+   if(more.hidden&&over(rowButtons).length)more.hidden=false
+   const hid=wide?[]:over(rowButtons)
+   for(const b of all)b.inert=b.classList.contains('frontExtra')||hid.includes(b)
+   if(wide&&jump?.isConnected)jump.focus({preventScroll:true})
+   jump=null
    more.setAttribute('aria-expanded',String(wide));more.lastChild.textContent=wide?'Less':'More'
    more.title=wide?'One line again':'Everything this world can do'
  }
  const fit=()=>{due||=requestAnimationFrame(measure)}
- more.onclick=()=>open(!row.classList.contains('open'))
+ more.onclick=e=>{
+   const wide=row.classList.contains('open')
+   if(!wide&&!e.detail)jump=tiles().find(b=>b.inert)
+   open(!wide)
+ }
+ line.addEventListener('keydown',e=>{
+   if(e.key!=='Escape'||!row.classList.contains('open'))return
+   e.preventDefault();e.stopPropagation()
+   open(false);more.focus({preventScroll:true})
+ })
  row.addEventListener('click',e=>{if(e.target.closest('button')&&row.classList.contains('open'))open(false)})
- new ResizeObserver(fit).observe(line);new MutationObserver(fit).observe(row,{childList:true,subtree:true})
+ // Fitting reads layout twice. Do it when the line can actually change,
+ // never just because a new frame or a clock reading arrived.
+ new ResizeObserver(fit).observe(line)
+ new MutationObserver(records=>{
+   if(records.some(r=>r.type==='childList'||r.oldValue!==r.target.getAttribute(r.attributeName)))fit()
+ }).observe(row,{childList:true,subtree:true,attributes:true,attributeOldValue:true,attributeFilter:['hidden','aria-pressed']})
+ doc.fonts?.ready.then(fit)
  return fit
 }
 
@@ -134,7 +158,23 @@ function build(){
  if(!front||!field)return
  const stands=['motion','walk','aerial'].map(id=>stand(id))
  own.append(...stands)
- const fit=oneLine($('frontRow'))
+ // Full view is the camera's H switch. Keep one reachable way back
+ // when both the dock and the live controls leave the picture.
+ const full=stand('clean',b=>b.getAttribute('aria-label'))
+ full.id='frontClean'
+ full.setAttribute('aria-keyshortcuts','H')
+ $('frontTop').append(full)
+ stands.push(full)
+ // Open the table separately so that returning to the camera keeps unsaved edits.
+ const waves=Object.assign(doc.createElement('button'),{type:'button',id:'frontWaves',disabled:true,title:'Open the wave table in a new tab'})
+ waves.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M1 12c5 0 4-9 8-9s2 18 6 18 3-9 8-9"/></svg>Wave table ↗'
+ waves.onclick=()=>{
+   const key=world?.scene()?.key
+   const city=key==='nyc'?'manhattan':['paris','tokyo','seattle'].includes(key)?key:null
+   window.open('wave.html'+(city?'?city='+city:''),'_blank','noopener')
+ }
+ $('frontRow').append(waves)
+ oneLine($('frontRow'))()
  let due=0
  const sync=()=>{
    due=0
@@ -151,6 +191,7 @@ function build(){
    $('frontLast').hidden=!last||last==='none'
    $('frontLast').style.backgroundImage=last||''
    $('frontShare').hidden=!!earth||!!other||!world
+   full.hidden=full.hidden||!!earth||!!other||!world
    // The way back is the page's own. Whoever came down from the Earth and went nowhere else goes back up.
    if(earth)fell=true
    const back=$('frontBack'),to=returns()?$('passage').getAttribute('aria-label'):fell?'Back to the Earth':''
@@ -164,11 +205,14 @@ function build(){
    const sheet=earth?.querySelector('.efBackdrop:not([hidden])')
    front.dataset.over=[earth&&'earth',other&&'matter',sheet&&'sheet'].filter(Boolean).join(' ')
    $('frontLine').hidden=!!earth||!!other
-   fit()
  }
  const soon=()=>{due||=requestAnimationFrame(sync)}
  // Only what the calm view shows is watched: states of the left rail, the name, the hour, the last photograph.
  const watch=new MutationObserver(soon)
+ for(const b of stands){
+   const real=$(b.dataset.for)
+   if(real)watch.observe(real,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['aria-pressed','aria-label','hidden','title','disabled']})
+ }
  for(const [id,how] of [['railLeft',{subtree:true,attributes:true,attributeFilter:['hidden','aria-pressed','disabled']}],
    ['worldName',{childList:true,characterData:true,subtree:true}],['timePlace',{childList:true,characterData:true,subtree:true}],
    ['last',{attributes:true,attributeFilter:['style']}],['passage',{attributes:true,attributeFilter:['hidden','class','aria-label','disabled']}],['shoot',{attributes:true,attributeFilter:['disabled']}],['view',{childList:true}]]){
@@ -181,7 +225,13 @@ function build(){
  }).observe($('view'),{childList:true})
  sync()
  // What stands over the picture keeps clear of the dock, whatever its height is.
- new ResizeObserver(()=>root.style.setProperty('--front-dock',($('frontDock').offsetHeight+16)+'px')).observe($('frontDock'))
+ const dock=$('frontDock')
+ const space=new ResizeObserver(()=>{
+   // The safe area can be taller than the nominal bottom margin.
+   // The offset is independent of the sliding entrance animation.
+   if(front.clientHeight)root.style.setProperty('--front-dock',(front.clientHeight-dock.offsetTop)+'px')
+ })
+ space.observe(dock);space.observe(front)
 
  $('frontCamera').onclick=()=>setCalm(false)
  $('calmBtn').onclick=()=>setCalm(true)
@@ -531,6 +581,7 @@ if(ui)$('frontBack').onclick=()=>goBack().catch(error=>tell(error.message))
 export function attach(w){
  world=w;arrived(w)
  if(!ui)return
+ $('frontWaves').disabled=false
  ui.sync()
  const picture=$('screen')
  let moved=0
@@ -545,7 +596,11 @@ export function attach(w){
  const warm=$('frontWarm')
  let warmer=0
  const warming=()=>{
-   const room=w.room,on=!!(room&&room.backend!=='cpu'&&(room.warming||room.probing||room.adapterTimer!=null))
+   // The street already has a complete moving picture while the long
+   // exposure kernel compiles. Save the message for coarse drafts at
+   // startup and for the moment the photographer stops to refine.
+   const room=w.room,on=!!(room&&room.backend!=='cpu'&&!(room.painting&&room.quick)&&
+     (room.warming||room.probing||room.adapterTimer!=null))
    if(warm.hidden===on)warm.hidden=!on
    clearTimeout(warmer)
    if(on)warmer=setTimeout(warming,1500)
@@ -553,7 +608,6 @@ export function attach(w){
  warming()
  let shown=0
  w.on('shown',()=>{
-   ui.sync()
    warming()
    if(doc.querySelector('#view>#earthFlight,#view>#matter')||$('dialog')?.open)return
    shown++

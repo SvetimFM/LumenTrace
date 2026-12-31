@@ -1,9 +1,9 @@
 // What frightens the animals. Whoever walks into a flock, a ball that lands and a clap of
 // thunder are written into the scene as `startles`: when, where and how loud. From then on
 // the flight follows from the scene alone, so it can be stopped, sought and photographed.
-import {flocksOf,voicesOf} from './animals.js?v=1f299a82ae99'
-import {STRIDE,MODES} from './flock.js?v=1f299a82ae99'
-import {speciesOf} from './species.js?v=1f299a82ae99'
+import {flocksOf,voicesOf} from './animals.js?v=a24778a34563'
+import {STRIDE,MODES} from './flock.js?v=a24778a34563'
+import {speciesOf} from './species.js?v=a24778a34563'
 const {hypot,min,max}=Math
 const KEEP=24,LONG=500
 const ground=new Set([MODES.stand,MODES.walk,MODES.peck,MODES.preen])
@@ -22,7 +22,7 @@ export function nearest(s,city,[x,y,z],reach=12){
  for(const q of flocksOf(s,city,min(1.4,s.wildlife??1))){
    if(q.home.kind==='sky'||hypot(q.home.x-ox-x,q.home.z-oz-z)>q.home.r+reach)continue
    if(state.length<q.count*STRIDE)state=new Float32Array(q.count*STRIDE)
-   q.flock.at(s.time,s.startles??[],state)
+   q.flock.at(s.time,q.cues??s.startles??[],state)
    for(let i=0;i<q.count;i++){
      const j=i*STRIDE
      if(!ground.has(state[j+9]))continue
@@ -40,6 +40,9 @@ export function attach(world){
  world.on('step',(s,_,seconds)=>{
    const now=[s.target[0]+(s.ox||0),s.target[1],s.target[2]+(s.oz||0)],before=last
    last=now;rest-=seconds
+   // The eye can hang behind a vehicle or swing around it. Let the
+   // actual wheels and horn disturb the birds, never a moving camera.
+   if(s.riding&&!s.riding.afoot){moved=0;last=null;return}
    if(!before||!(seconds>0))return
    const way=hypot(now[0]-before[0],now[2]-before[2]),speed=way/seconds
    // A jump to another place is no step.

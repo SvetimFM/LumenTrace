@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- social -->
+<title>Wave table · Light and radio interference · LumenTrace</title>
+<meta name="description" content="Drag sources, shape glass and watch interference appear on a detector. Switch to radio waves and watch them spread through four cities.">
+<link rel="canonical" href="https://svetimfm.github.io/LumenTrace/wave.html">
+<link rel="sitemap" type="application/xml" href="https://svetimfm.github.io/LumenTrace/sitemap.xml">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="LumenTrace">
+<meta property="og:url" content="https://svetimfm.github.io/LumenTrace/wave.html">
+<meta property="og:title" content="Wave table · Light and radio interference · LumenTrace">
+<meta property="og:description" content="Drag sources, shape glass and watch interference appear on a detector. Switch to radio waves and watch them spread through four cities.">
+<meta property="og:image" content="https://svetimfm.github.io/LumenTrace/cards/wave.jpg">
+<meta property="og:image:secure_url" content="https://svetimfm.github.io/LumenTrace/cards/wave.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Light diffracting through two slits in the wave table">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Wave table · Light and radio interference · LumenTrace">
+<meta name="twitter:description" content="Drag sources, shape glass and watch interference appear on a detector. Switch to radio waves and watch them spread through four cities.">
+<meta name="twitter:image" content="https://svetimfm.github.io/LumenTrace/cards/wave.jpg">
+<meta name="twitter:image:alt" content="Light diffracting through two slits in the wave table">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Wave table · Light and radio interference · LumenTrace", "url": "https://svetimfm.github.io/LumenTrace/wave.html", "description": "Drag sources, shape glass and watch interference appear on a detector. Switch to radio waves and watch them spread through four cities.", "image": "https://svetimfm.github.io/LumenTrace/cards/wave.jpg", "inLanguage": "en", "applicationCategory": "MultimediaApplication", "operatingSystem": "Any", "browserRequirements": "JavaScript", "isAccessibleForFree": true}</script>
+<!-- /social -->
+<link rel="icon" href="iris.svg"><link rel="stylesheet" href="wave.css?v=a24778a34563">
+</head><body>
+<header>
+ <a class="brand" href="./"><img src="iris.svg" alt="">Lumen</a>
+ <h1>Wave table</h1>
+ <nav><a href="lab.html">Optics lab ↗</a><button id="help">Guide</button></nav>
+</header>
+<main>
+ <section>
+  <div class="row heading">
+   <select id="setup" aria-label="Experiment"></select>
+   <output id="engine">Starting…</output>
+  </div>
+  <div id="instrument">
+   <div id="stage" tabindex="0" aria-label="Wave field. Use arrow keys to move the first source, or Shift and arrows for the detector.">
+    <canvas id="surface"></canvas>
+    <div id="probe"><span></span></div><div id="lights"></div>
+    <span id="notice" role="status" hidden></span>
+   </div>
+   <canvas id="plot" width="210" height="720" aria-label="Relative intensity along the detector, normalised to its peak"></canvas>
+  </div>
+  <div class="row ruler">
+   <span id="span"></span><a id="credit" hidden href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
+   <span id="detector"></span>
+  </div>
+  <div class="row deck">
+   <button id="play" aria-label="Pause" title="Play or pause (Space)"><svg viewBox="0 0 24 24"><path id="playIcon"/></svg></button>
+   <button id="step" title="One time step (.)" aria-label="One time step"><svg viewBox="0 0 24 24"><path d="M5 5v14l10-7zM17 5h2v14h-2z"/></svg></button>
+   <select id="speed" aria-label="Playback speed"><option value="1">1×</option><option value="4">4×</option><option value="12">12×</option></select>
+   <button id="pulse" title="Send a single wave packet (P)">Pulse</button>
+   <button id="continuous" hidden>Continuous</button>
+   <output id="time"></output>
+  </div>
+  <p id="hint"></p>
+ </section>
+ <aside>
+  <div class="row"><h2>Edit field</h2><button id="undo" disabled>Undo</button><button id="reset">Reset</button></div>
+  <div class="tools" id="tools">
+   <button data-tool="move" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/></svg>Move</button>
+   <button data-tool="add"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg>Source</button>
+   <button data-tool="wall"><svg viewBox="0 0 24 24"><path d="M3 17 17 3l4 4L7 21zM6 14l4 4M10 10l4 4m0-8 4 4"/></svg>Mirror</button>
+   <button data-tool="glass"><svg viewBox="0 0 24 24"><path d="M3 19 12 4l9 15zM8 19l6-11"/></svg>Glass</button>
+   <button data-tool="erase"><svg viewBox="0 0 24 24"><path d="m3 14 11-11 7 7-10 10H9zM7 10l8 6M9 20h12"/></svg>Erase</button>
+   <button data-tool="probe"><svg viewBox="0 0 24 24"><path d="M4 4v16M8 17l3-9 3 7 3-10 3 12"/></svg>Detect</button>
+  </div>
+  <div class="divider"></div>
+  <label>Wavelength <output id="lambda"></output><input id="wavelength" type="range" min="420" max="700" step="5" value="560"></label>
+  <label id="phaseRow" hidden>Source 2 phase <output id="angle"></output><input id="phase" type="range" min="0" max="360" step="5" value="0"></label>
+  <label>Exposure <output id="ev"></output><input id="gain" type="range" min="-4" max="4" step=".25" value="0"></label>
+  <div class="modes"><button id="field" aria-pressed="true">Field</button><button id="intensity" aria-pressed="false">Intensity</button></div>
+  <div id="legend"></div>
+  <div class="row mesh"><label for="mesh">Grid</label><select id="mesh"><option value="320">320 × 180</option><option value="640" selected>640 × 360</option><option value="1280">1,280 × 720</option></select></div>
+ </aside>
+</main>
+<dialog id="guide">
+ <form method="dialog"><button>Close</button></form>
+ <h2>Watch waves meet</h2>
+ <p>Choose <b>Double slit</b>. Drag the vertical detector and compare the bright bands with the peaks at the right. Paint a mirror over one slit. Undo the stroke to bring the fringes back.</p>
+ <p>In <b>Twin sources</b>, set the second phase to 180° and watch the middle go dark in Intensity. <b>Pulse</b> clears the table and emits five cycles. Use 12× to follow them across the table.</p>
+ <p><b>Field</b> shows one signed component of the electric field. <b>Intensity</b> shows the squared amplitude on a compressed scale. The detector plots relative squared amplitude along the dashed line, scaled to its own peak.</p>
+ <p>This is a two-dimensional model of one polarisation. Glass has index 1.52. Mirrors and building footprints are perfect conductors. The outer margin absorbs outgoing waves. City experiments use radio wavelengths and idealised transmitters. They do not predict coverage.</p>
+ <p>Changing grid size keeps your edits and restarts the waves. The finer grid reduces numerical dispersion and improves curved edges.</p>
+ <p>Use the arrows to move the first source, Shift + arrows to move the detector, Space to pause, period to step, P for a pulse and Z to undo.</p>
+</dialog>
+<script type="module" src="wave.js?v=a24778a34563"></script>
+</body></html>
