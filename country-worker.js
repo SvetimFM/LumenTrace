@@ -1,10 +1,1 @@
-// Lays the land of dist/country.js out around a point, off the thread that flies the camera.
-import {squaresAround,readTile} from './country.js?v=a24778a34563'
-let survey=null
-self.onmessage=async({data:{place,layout,words}})=>{
- if(words)survey=words
- try{
-   const out=await squaresAround(place,layout,readTile,survey)
-   postMessage({out},[out.buffer])
- }catch(e){postMessage({error:e.message||'Land unavailable'})}
-}
+import{E as s,G as r}from"./part-ABXX3VWD.js?v=187a02b88d94";import"./part-MNPKA2S4.js?v=187a02b88d94";import"./part-GTEL3VVV.js?v=187a02b88d94";import"./part-X3STX6W4.js?v=187a02b88d94";import"./part-XZ2BVX2I.js?v=187a02b88d94";import"./part-WBL2GDER.js?v=187a02b88d94";var t=null;self.onmessage=async({data:{place:o,layout:l,words:a}})=>{if(a)t=a;try{const e=await r(o,l,s,t);postMessage({out:e},[e.buffer])}catch(e){postMessage({error:e.message||"Land unavailable"})}};

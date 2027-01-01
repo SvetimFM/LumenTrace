@@ -26,7 +26,7 @@
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "name": "How LumenTrace renders long rays and moving subjects · LumenTrace", "url": "https://svetimfm.github.io/LumenTrace/research.html", "description": "Explore camera-aware acceleration, sampling, path lengths and the limits of browser-based ray tracing.", "image": "https://svetimfm.github.io/LumenTrace/cards/streets.jpg", "inLanguage": "en"}</script>
 <!-- /social --><link rel="icon" href="iris.svg">
 <style>
-@font-face{font-family:Inter;src:url(inter.woff2?v=a24778a34563)}
+@font-face{font-family:Inter;src:url(inter.woff2?v=187a02b88d94)}
 :root{font:16px/1.65 Inter,system-ui;color:#b5bcc6;background:#101113;color-scheme:dark}
 body{max-width:760px;padding:2rem max(18px,4vw) 5rem;margin:auto}
 a{color:#ffa378;text-decoration-thickness:1px;text-underline-offset:4px}
@@ -305,7 +305,7 @@ ul{padding-left:18px}
 <nav><a href="./"><img src="iris.svg" alt="">Lumen</a><a href="./">Open camera ↗</a></nav>
 <main>
 <h1>What makes a long ray expensive?</h1>
-<div class="studyIndex"><a href="./?live=race&amp;preview=raster">Play the duck race ↗</a><a href="#motion">Compare frames</a><a href="#recency">Time the camera</a><a href="#school">Move a splash</a><a href="#alignment">Test schooling rules</a><a href="#capture">Time a photograph</a><a href="#pupil">Look through a lens</a></div>
+<div class="studyIndex"><a href="./?live=race&amp;preview=live">Play the duck race ↗</a><a href="#motion">Compare frames</a><a href="#recency">Time the camera</a><a href="#school">Move a splash</a><a href="#alignment">Test schooling rules</a><a href="#capture">Time a photograph</a><a href="#pupil">Look through a lens</a></div>
 <p>A ray across an empty bay can be cheaper than a ray through a shop window. The work comes from how many candidate surfaces the ray tests, how much memory it reads and how often the light changes direction.</p>
 <p>In a city, try a rooftop at 70 m, zoom to 135 mm, then open <strong>Performance and quality → Test speed</strong>. Lumen renders the same moment twice on your selected renderer. The ratio compares camera-optimized throughput with the full scene traversal. A value below 1 means the full version won on that run. Lumen remembers the faster choice until you change the composition, renderer or bounce limit, or reload the camera. Repeat a close result to check for timing noise.</p>
 <h2 id="world">Walk from the glass to the skyline</h2>
@@ -331,7 +331,7 @@ ul{padding-left:18px}
 <p>For glass in front of another surface, increase <strong>bounces</strong>. Entering and leaving a water bead can already use two. Zero is useful as a direct-light comparison. Faint paths can terminate early. The limit counts scene interactions, excluding lens surfaces and shadow tests. Additional bounces help only where light continues to another surface.</p>
 <p>Viewfinder motion trades resolution and shading detail for response. The settled preview caps the requested depth at ten. The shutter uses the chosen depth through 32, and up to 4,096 camera samples per pixel. The capture works in strips, accumulates linear light before tone mapping and adapts dispatch size to measured completion time.</p>
 <h2>What the live image costs</h2>
-<p>The renderer badge shows the device and pixel count. In a live scene, Raster draws visible surfaces on the GPU and reuses recent samples as the camera moves. Speed and Detail can add paths for indirect light. Open <strong>Performance &amp; quality</strong> to see the sizes of the last moving frame. WebAssembly handles fallback rendering, optical preparation and picking.</p>
+<p>On supported WebGPU streets, <strong>Live</strong> keeps the same renderer as you move and pause. It draws visible surfaces, follows rays through the water and reuses recent samples to fill the display. Open <strong>Performance &amp; quality</strong> to compare the fresh samples with the output size. Choose <strong>Full frame</strong> for a path-traced view, or <strong>Speed</strong> or <strong>Detail</strong> to start one whenever you stop. WebAssembly handles picking, optical preparation and software rendering.</p>
 <details id="recency">
   <summary>How recent is the camera pose?</summary>
   <p>A camera can finish two pictures in quick succession even when both show old input. This test follows the ducks for 144 frames. The Mac prepares the next pose early, waits a few milliseconds, or waits for the GPU to finish.</p>
@@ -393,12 +393,12 @@ ul{padding-left:18px}
 <label for="detail">Inspect <select id="detail" aria-controls="pair"></select></label>
 <output for="detail"><span id="errorsAt"></span><strong id="flip"></strong></output>
 </div>
-<figcaption><span id="rasterNote">Each moving frame combines 294 × 196 fresh samples with earlier views to form 980 × 653 pixels. Both runs use the same camera, time and sampling pattern. The still reference takes several full-size passes at that instant. All three images use Raster on an M4 Mac mini through WebGPU on Metal.
-<a id="openLive" href="./?live=rain&amp;preview=raster">Play the crossing ↗</a></span>
+<figcaption><span id="rasterNote">Each moving frame combines 294 × 196 fresh samples with earlier views to form 980 × 653 pixels. Both runs use the same camera, time and sampling pattern. The still reference takes several full-size passes at that instant. All three images use the Live surface renderer on an M4 Mac mini through WebGPU on Metal.
+<a id="openLive" href="./?live=rain&amp;preview=live">Play the crossing ↗</a></span>
 <span id="metalNote" hidden>
 <span id="scaleNote"></span> Choose <strong>16 samples</strong> to show the reference on the left. The numbers give mean FLIP error against that reference. Lower is closer. Selecting a detail outlines the area measured. <a href="#metalfx">How we compared them ↓</a></span>
 <span id="lensNote" hidden>Look below the trout’s jaw and behind its fin. The earlier lens softened a rectangle of water when something passed close to the camera. Drag across the image to see the correction. <strong>Disc area</strong> computes exactly how much of each texel lies inside a circular blur. It uses the same 256 × 189 foreground and background layers as the live lens. Both are approximations of what a real lens sees.
-<a href="./?live=shoal&amp;preview=raster&amp;chase=18">Open this chase at 8.75 s and choose Close-up ↗</a></span>
+<a href="./?live=shoal&amp;preview=live&amp;chase=18">Open this chase at 8.75 s and choose Close-up ↗</a></span>
 <span id="traceNote" hidden>Same camera pose, time, exposure and 768 × 432 grid. The live frames use WebGPU shaders on Mesa llvmpipe. The reference uses 16 WebAssembly samples per pixel. The slider compares the displayed images.</span></figcaption>
 </figure>
 <div id="walkNotes" hidden><p>In this walking frame, the average error fell from 0.01851 to 0.01708. With the camera and scene held still for 11 temporal frames, it fell from 0.01827 to 0.01296. Both comparisons use mean absolute RGB error after clipping linear values to [0, 1] and taking the square root, before display grading. These two frames illustrate one scene. They do not measure frame rate or flicker over a full walk.</p></div>
@@ -620,5 +620,5 @@ ul{padding-left:18px}
 <p>Softbox controls sample circular emitters with inverse-square attenuation. Skin uses a colour scan, wrapped diffuse shading and a highlight lobe. Close studies approximate indirect light with cosine-sampled paths. Water beads use an index of 1.333 and a Fresnel approximation. The flower and leaf backgrounds use procedural light fields.</p>
 <small>Portrait adapted from Infinite, 3D Head Scan by Lee Perry-Smith, CC BY 3.0. <a href="credits.txt">Attribution and optical data</a></small>
 </main>
-<script type="module" src="measurements.js?v=a24778a34563"></script>
+<script type="module" src="measurements.js?v=187a02b88d94"></script>
 </html>

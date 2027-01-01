@@ -1,0 +1,1 @@
+import{b as e}from"./part-GTEL3VVV.js?v=187a02b88d94";import"./part-WBL2GDER.js?v=187a02b88d94";self.onmessage=async({data:{w:a,blobs:o}})=>{try{const s=await e(a,o);postMessage(s,[s.buffer])}catch{postMessage(null)}};

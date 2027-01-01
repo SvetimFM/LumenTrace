@@ -1,18 +1,1 @@
-// The audio thread of the page. All it does is in sound-engine.js.
-import {Engine} from './sound-engine.js?v=a24778a34563'
-registerProcessor('world-sound',class extends AudioWorkletProcessor{
- constructor(){
-   super()
-   this.engine=new Engine(sampleRate);this.engine.frames=currentFrame;this.n=0
-   this.port.onmessage=({data})=>{if(data==='end')this.over=true;else this.engine.frame(data)}
-   this.port.postMessage({ready:true})
- }
- process(_,[out]){
-   const [left,right=left]=out
-   // The first block belongs to the clock of the context.
-   if(this.engine.frames!==currentFrame)this.engine.frames=currentFrame
-   this.engine.process(left,right)
-   if(!(this.n=this.n+1&63))this.port.postMessage({level:this.engine.level,peak:this.engine.peak,kept:this.engine.kept,voices:this.engine.voices.size,shots:this.engine.shots.length})
-   return !this.over
- }
-})
+import{a as t}from"./part-ID2DE37L.js?v=187a02b88d94";import"./part-WBL2GDER.js?v=187a02b88d94";registerProcessor("world-sound",class extends AudioWorkletProcessor{constructor(){super();this.engine=new t(sampleRate);this.engine.frames=currentFrame;this.n=0;this.port.onmessage=({data:e})=>{if(e==="end")this.over=true;else this.engine.frame(e)};this.port.postMessage({ready:true})}process(e,[i]){const[s,n=s]=i;if(this.engine.frames!==currentFrame)this.engine.frames=currentFrame;this.engine.process(s,n);if(!(this.n=this.n+1&63))this.port.postMessage({level:this.engine.level,peak:this.engine.peak,kept:this.engine.kept,voices:this.engine.voices.size,shots:this.engine.shots.length});return!this.over}});

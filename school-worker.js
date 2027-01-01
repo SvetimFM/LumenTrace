@@ -1,17 +1,1 @@
-// Start only when the landing map is open. One advancing school at
-// a time. Closing the map discards the worker and all its histories.
-import {chasePair} from './school-pair.js?v=a24778a34563'
-import {compareSpots} from './school-spots.js?v=a24778a34563'
-
-self.onmessage=async({data:indices})=>{
- try{
-   const run=compareSpots(await chasePair())
-   for(const index of indices){
-     const delta=run(index)
-     self.postMessage({index,delta},[delta.buffer])
-     await new Promise(resolve=>setTimeout(resolve,12))
-   }
- }catch{
-   self.postMessage({failed:true})
- }
-}
+import{d as a}from"./part-KWO7W6F7.js?v=187a02b88d94";import{e as t}from"./part-QCFHDBCZ.js?v=187a02b88d94";import"./part-BYS4YK6E.js?v=187a02b88d94";import"./part-WWQVGM4U.js?v=187a02b88d94";import"./part-2LCDNDVR.js?v=187a02b88d94";import"./part-2JUNE7JZ.js?v=187a02b88d94";import"./part-6UPMWC4B.js?v=187a02b88d94";import"./part-5PD62RUF.js?v=187a02b88d94";import"./part-GJABHCSR.js?v=187a02b88d94";import"./part-BH3GCXTG.js?v=187a02b88d94";import"./part-CUYHTFQM.js?v=187a02b88d94";import"./part-IWPIXWFU.js?v=187a02b88d94";import"./part-ZN6GJTKI.js?v=187a02b88d94";import"./part-ABXX3VWD.js?v=187a02b88d94";import"./part-MNPKA2S4.js?v=187a02b88d94";import"./part-GTEL3VVV.js?v=187a02b88d94";import"./part-X3STX6W4.js?v=187a02b88d94";import"./part-VS34FHQL.js?v=187a02b88d94";import"./part-GB3YFDFB.js?v=187a02b88d94";import"./part-MNCSEWD6.js?v=187a02b88d94";import"./part-RWI2FEKK.js?v=187a02b88d94";import"./part-6D7SBJMT.js?v=187a02b88d94";import"./part-CEQLNIHG.js?v=187a02b88d94";import"./part-NCBU5PCF.js?v=187a02b88d94";import"./part-3BRHSXDT.js?v=187a02b88d94";import"./part-UHQZ7RH3.js?v=187a02b88d94";import"./part-B5PRLQYA.js?v=187a02b88d94";import"./part-VX5Q6Z3W.js?v=187a02b88d94";import"./part-XZ2BVX2I.js?v=187a02b88d94";import"./part-WBL2GDER.js?v=187a02b88d94";self.onmessage=async({data:o})=>{try{const r=a(await t());for(const e of o){const s=r(e);self.postMessage({index:e,delta:s},[s.buffer]);await new Promise(f=>setTimeout(f,12))}}catch{self.postMessage({failed:true})}};
