@@ -1,4 +1,4 @@
-@font-face{font-family:Lumen;src:url(inter.woff2?v=187a02b88d94);font-weight:100 900;font-display:swap}
+@font-face{font-family:Lumen;src:url(inter.woff2?v=92f39349f33f);font-weight:100 900;font-display:swap}
 :root{color-scheme:dark;--line:#323439;--accent:#ff915f;--muted:#acb1ba;--paper:#eff0f2;background:#101114;color:var(--paper);font:14px Lumen,sans-serif;letter-spacing:-.016em}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
