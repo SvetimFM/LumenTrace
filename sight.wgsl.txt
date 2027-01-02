@@ -6523,7 +6523,7 @@ fn ownLook(p:vec3f,d:vec3f,h:Hit,road:bool)->vec3f{
  let land=!named&&t==20;
  let substance=madeOf(h.kind,h.prop,h.tilt);var made=select(-1,substance,named);
  var ink=vec3f(0.);
- let walled=named&&t==1&&h.prop.w==5.&&abs(n.y)<.5;
+ let walled=built&&named&&t==1&&h.prop.w==5.&&abs(n.y)<.5;
  var terrainInk=vec4f(0.);
  var terrain=Ground();
  if(land||substrate>0.){
@@ -6601,7 +6601,7 @@ fn ownLook(p:vec3f,d:vec3f,h:Hit,road:bool)->vec3f{
      let span=planeFootprint(d.xz,abs(d.y),streetFootprint(h.t));
      a*=walkWear(worn(u32(made)),pos.x+fixed[13].w,pos.z+fixed[14].x,span.x,span.y);
    }
- }else if(!named&&fixed[13].z<0.&&t==9&&c>=140){
+ }else if(built&&!named&&fixed[13].z<0.&&t==9&&c>=140){
    let coord:vec3f=h.uv/h.sz.xyz;
    let footprint:f32=streetFootprint(h.t)/max(.001,most(h.sz.xyz));
    a=dropPigment(c,coord,k,footprint);
@@ -6609,7 +6609,7 @@ fn ownLook(p:vec3f,d:vec3f,h:Hit,road:bool)->vec3f{
    let luminous:f32=select(select(.28,.018,c==150||c==152),1.27,c==146||c==148);
    let glint:f32=pow(saturate(2.*dot(n,d)*dot(n,sun)-dot(d,sun)),48.);
    e=a*(luminous+.54*rim)+vec3f(.39,.85,1.)*(1.26*glint*day+rim*select(.082,.48,c<150));
- }else if(!named&&fixed[13].z<0.&&t==0){
+ }else if(built&&!named&&fixed[13].z<0.&&t==0){
    let coord:vec2f=pos.xz+vec2f(fixed[13].w,fixed[14].x);
    let texel:f32=streetFootprint(h.t)/max(.26,abs(d.y));
    let crag:vec3f=reliefNoise(4.*coord,texel*4.);
@@ -6707,7 +6707,7 @@ fn ownLook(p:vec3f,d:vec3f,h:Hit,road:bool)->vec3f{
    if(byBand()){rock=beyondInk(-1,rock,false);}
    a=clouds.w*left*mix(contact*(.41+1.13*grain),1.,even)*rock;
    var town=vec3f(0.);let air=airColour;
-   if(fixed[463].y>0.){town=townUnder(pos,texel,terrain);}
+   if(built&&fixed[463].y>0.){town=townUnder(pos,texel,terrain);}
    e=clouds.xyz+clouds.w*mix(air,town,left);
    if(byHeat()){a=rock;slopeVeil=vec2f(clouds.w*left.x,clouds.x+clouds.w*(1.-left.x)*.9);}
  }else if(!named&&t>=18){
@@ -6716,7 +6716,7 @@ fn ownLook(p:vec3f,d:vec3f,h:Hit,road:bool)->vec3f{
    if(u[j]==2.){e=color*u[j+3u];}
    if(u[j]==3.){e=color*u[j+3u]*(1.6+.8*(1.-angle));a*=.085;}
    if(indirect&&u[j+3u]>0.){e*=unsampledLamp(k,p,pathDepth);}
- }else if(t==1){
+ }else if(built&&t==1){
    var cover=0.;var coat=0.;var kind=0.;var wallKey=0u;var bay=0.;var storey=0u;
    var view=vec4f(0.);var inset=0.;var look= -1.;var lamps=1.;var wall=ink;
    var size=vec4f(1.,1.,0.,1.);var above=0.;var habit=vec3f(0.,.15,.12);var deep=.03;
@@ -6833,7 +6833,7 @@ fn ownLook(p:vec3f,d:vec3f,h:Hit,road:bool)->vec3f{
      a=mix(wall,pane,cover);
      gloss=F*cover;glazing=cover;
    }
- }else if(!named&&t==6){
+ }else if(built&&!named&&t==6){
    let orient=select(1.,-1.,dot(n,vec3f(h.prop.x,0,h.sz.w))>0.);
    var mask=0.;
    if(!(k>=4.&&c>=0&&c<3)){mask=signInk(h,orient);}
@@ -6903,7 +6903,7 @@ fn ownLook(p:vec3f,d:vec3f,h:Hit,road:bool)->vec3f{
      a*=1.+rough*(grit.x-.5);
    }
    a*=wear.x;
- }else if(!named&&t==8){
+ }else if(built&&!named&&t==8){
    let shown=tm+.1;
    e=select(vec3f(9,5.3,2.53),select(vec3f(.03,6,2),vec3f(9,.04,.01),fract(shown/28.)<.5),k>.5);
    if(h.prop.w<= -9.){
@@ -6962,7 +6962,7 @@ fn ownLook(p:vec3f,d:vec3f,h:Hit,road:bool)->vec3f{
    n=normalize(vec3f(slope.x,1.,slope.y));
    a*=1.+.29*(grit.x-.5);
    gloss=.044*fixed[12].x;
- }else if(!named&&t==7){
+ }else if(built&&!named&&t==7){
    a=vec3f(.073);
    if(c==90){a=vec3f(.66,.28,.085);gloss=.09;}
    if(c==91){a=vec3f(.34,.373,.391);gloss=.048;}
@@ -7110,7 +7110,7 @@ fn ownLook(p:vec3f,d:vec3f,h:Hit,road:bool)->vec3f{
  else if(!named&&t==9&&c==129){
    a=grassTint(h.uv.x,h.uv.y,h.uv.z,k,streetFootprint(h.t));
  }
- else if(!named&&t==9&&c==130){
+ else if(built&&!named&&t==9&&c==130){
    a=thicketTint(h.uv.x,h.uv.y,h.uv.z,k,h.prop.w,streetFootprint(h.t));
  }
  else if(!named&&t==9){
@@ -7283,12 +7283,12 @@ fn ownLook(p:vec3f,d:vec3f,h:Hit,road:bool)->vec3f{
    }
    if(k>1.){a*=.79+.33*noise(pos.xz*.6,1024u);}
  }
- else if(!named&&t==13){
+ else if(built&&!named&&t==13){
    e=select(select(select(vec3f(9,8,6.8),vec3f(.12,.6,9),c==3),vec3f(4,2,.25),c==2),vec3f(12,.035,.008),c==1);
    if(c== -1){e=vec3f(6.5,1.1*k,.09*k*k)*k;}
    if(c>3&&!indirect){let w=turn(-d,h.sz.w,h.prop.x);e=beamColour(k)*lampLook(c,w.x,w.y,w.z,4.*h.sz.x*h.sz.y);}
  }
- else if(!named&&(t==10||t==11)){
+ else if(built&&!named&&(t==10||t==11)){
    a=select(enamel(k),vec3f(.99,.53,.034),h.prop.w==1.);
    if(t==11){
      a=mix(vec3f(.009,.019,.035),vec3f(.052,.108,.156),smoothstep(-.26,.19,h.uv.y));
@@ -7300,7 +7300,7 @@ fn ownLook(p:vec3f,d:vec3f,h:Hit,road:bool)->vec3f{
    }
    gloss=select(.125,.256,t==11)+.46*angle*angle;
    e=tint(i32(k*24.))*night*select(.011,.066,n.y>.1);
- }else if(!named&&(t==14||t==15)){
+ }else if(built&&!named&&(t==14||t==15)){
    let clothing=cloth(select(k,1.-k,t==15||c==4));
    a=mix(vec3f(.021,.027,.039),vec3f(.068,.119,.207),fract(k*71.));
    if(c==1){
@@ -7329,13 +7329,13 @@ fn ownLook(p:vec3f,d:vec3f,h:Hit,road:bool)->vec3f{
        n=normalize(n+(slope-n*dot(n,slope))*step(0.,dot(n,outOfSolid(h,h.uv))));
      }
    }
- }else if(!named&&t==12){
+ }else if(built&&!named&&t==12){
    a=vec3f(.012);
    if(c==1){
      let spoke=abs(cos(5.*atan2(h.uv.z,h.uv.y)));
      a=vec3f(select(.04,.49,spoke>.71||length(h.uv.yz)<.064||length(h.uv.yz)>.161));gloss=.105;
    }
- }else if(!named&&t==17){a=vec3f(.81);}
+ }else if(built&&!named&&t==17){a=vec3f(.81);}
  if(!land){n=siteNormal(n,topography);a*=1.+topography.tint;}
  var patina=0.;
  if(paving&&imprint.film>.01){
@@ -7902,6 +7902,8 @@ struct Face{@location(0) node:u32,@location(2) border:vec2f}
 override rounded:bool=false;
 // passes volume paint
 override named:bool=false;
+// passes paint
+override built:bool=true;
 // passes shapes volume sky paint
 override basin:bool=false;
 // passes shapes
